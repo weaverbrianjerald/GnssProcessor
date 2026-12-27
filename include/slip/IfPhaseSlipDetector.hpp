@@ -7,11 +7,11 @@
 * @note Built and wired on the network path; staged on the user and kinematic
 *       paths.  The network estimator pins station positions, which meets the
 *       static-site precondition of the position-uncertainty gating below.  The
-*       detector is compiled (see CMakeLists.txt), and when
-*       `network.cycle_slip.if_phase_td` is set, network setup
-*       (network/driver/SetupStations.cpp, a stage of networkSetup_)
-*       builds one per non-pivot station, or one per station under the
-*       prioritized phase datum.  On that path it runs with deferred flagging:
+*       detector is compiled (see CMakeLists.txt), and when `network.cycle_slip.if_phase_td` is set, network
+*       setup (network/driver/SetupStations.cpp, a stage of networkSetup_) builds one per non-pivot station.
+*       The pivot gets one too under the prioritized phase datum, and under the chain datum with
+*       `network.cycle_slip.unpinned_station_detectors`: it carries arcs there that it does not anchor
+*       (GnssConfig::networkStationNeedsSlipDetectors).  On that path it runs with deferred flagging:
 *       the driver pools the stations' double differences by signal pair, flags
 *       against the pooled MAD, and feeds the flags to the invariant-carry slip
 *       funnel (C3c) and, when the phase-leveling carry is the active

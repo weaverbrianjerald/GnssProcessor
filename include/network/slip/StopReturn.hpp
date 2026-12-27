@@ -5,11 +5,11 @@
  *        (@c network.stop_windup_walk) and, with the test of the held integers, the slip detector's memory cleared.
  *
  * The accumulated wind-up of a receiver and satellite is unwrapped against its value at the previous epoch, and a gap of
- * @c estimation.phase_windup_max_gap_s or more restarts it from the raw angle.  The restart loses the whole cycles, and
- * the arc's ambiguity on every band moves by as many.  When no epoch reaches the network for that long, every
- * accumulator restarts in the same epoch, and the integers held around the loops of the chain are then wrong by those
- * cycles.  Nothing in the measurements shows it at once: the same cycles on both bands leave the wide lane alone and move
- * the geometry-free combination by a few centimetres.
+ * @c estimation.phase_windup_max_gap_s or more restarts it from the raw angle (unless the gap bridge spans it,
+ * @c estimation.phase_windup_gap_bridge).  The restart loses the whole cycles, and the arc's ambiguity on every band
+ * moves by as many.  When no epoch reaches the network for that long, every accumulator restarts in the same epoch, and
+ * the integers held around the loops of the chain are then wrong by those cycles.  Nothing in the measurements shows it
+ * at once: the same cycles on both bands leave the wide lane alone and move the geometry-free value by centimetres.
  *
  * The angle needs no measurement.  At the first epoch after such a stop, and before any station's observation model is
  * evaluated, every accumulator that was live at the last epoch is moved through the stop in steps of
@@ -27,9 +27,9 @@
  * restarted from a snapshot, whose accumulators are restored, is served as well.
  *
  * With @c network.ring_fix.network_stop_test_level above 0 the same seam clears the memory of the stations'
- * ionosphere-free phase slip detectors when the stop is longer than the horizon of the carried ambiguities: the detector
- * has no gap limit of its own, and its first difference would span the stop.  No carried float crosses such a stop, and
- * the held integers that do are tested together (network/ar/RingFixStopTest.hpp).
+ * ionosphere-free phase slip detectors when the stop is longer than both @c network.ring_fix.network_stop_s and the
+ * horizon of the carried ambiguities: the detector has no gap limit of its own, and its first difference would span the
+ * stop.  No carried float crosses it; the held integers that do are tested together (network/ar/RingFixStopTest.hpp).
  *
  * Events: WINDUP @c stop_walk (one per stop) and WINDUP @c stop_arc_ended (one per line of sight not walked to the end);
  * a run-end line.  Off (default): nothing is read or written.

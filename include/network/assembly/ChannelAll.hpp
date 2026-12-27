@@ -14,8 +14,8 @@
  * (@c PppObservation::companion_codes and @c second_phases), so the receiver
  * inter-signal code state, the two sigma scales, the Melbourne-Wubbena guard, the
  * cell telemetry and the decoupling and re-coupling event counters work unchanged.  Their
- * allow-lists are ignored; their sigma scales apply to every non-canonical code
- * row and every non-canonical phase row respectively.
+ * allow-lists are ignored; their sigma scales apply to every non-canonical code row, and to every non-canonical phase
+ * row that has its band's latched phase beside it.
  *
  * Three questions the widening alone does not settle, and where they are handled:
  *
@@ -99,10 +99,10 @@ namespace GnssProcessor {
     /**
      * @brief Pure: is @p signal an extra channel of its band at this station?
      *
-     * The signal-against-latch test that the widening and the receiver side apply:
-     * a signal is extra when its band's latched signal of the same
-     * observation type is known, is present in the same record, and is not this
-     * signal.  An undecided latch answers false, which keeps the "change nothing"
+     * The test by which the widening reports a row as a companion or a second phase, restated for the unit suite (the
+     * model holds its own copy): a signal is extra when its band's latched signal of the same observation type is
+     * known, is present in the same record, and is not this signal.  The receiver side (@c ReceiverBiasResolver)
+     * does not ask for the presence.  An undecided latch answers false, which keeps the "change nothing"
      * contract every latch reader follows.
      *
      * @param signal    The RINEX observation key under test, e.g. "C2X".
@@ -114,13 +114,13 @@ namespace GnssProcessor {
                            bool canonical_present);
 
     /**
-     * @brief Pure: the extra channels the widening adds for one record.
+     * @brief Pure: the extra channels the widening reports for one record.
      *
-     * Reproduces @c PppModel::selectUncombinedSignals' widening decision over one
-     * observation's key set, so the unit suite can pin it without a model: every
-     * admitted 'C' or 'L' key whose band digit is in @p bands and which is not that
-     * band's canonical signal of the same type, when that canonical signal is known
-     * and present in @p keys.
+     * Restates, for the unit suite, what @c PppModel::selectUncombinedSignals reports as companions and second phases:
+     * every admitted 'C' or 'L' key whose band digit is in @p bands and which is not that band's canonical signal of
+     * the same type, when that canonical signal is known and present in @p keys.  With the canonical signal absent the
+     * model still adds the row, unreported, and this function leaves it out.  The model does not call it, so its test
+     * does not test the model.
      *
      * @param keys      The record's observation keys.
      * @param bands     The band digits the run selected.
@@ -143,8 +143,8 @@ namespace GnssProcessor {
      * @brief Fold one epoch into the census.  No-op unless the widening or a second
      *        constellation (@c networkMultiGnssActive) is active.
      *
-     * Called from the driver after @c present[] is final and after the per-epoch
-     * second-code and second-phase bookkeeping has republished its cell sets; at
+     * A row of @c kNetworkEpochObservers (slot RosterTail), so it runs after @c present[] is final and after the
+     * per-epoch second-code and second-phase bookkeeping has republished its cell sets; at
      * that point @c PppObservation::companion_codes / @c second_phases and the
      * stations' own state maps are all current.
      *
@@ -170,7 +170,7 @@ namespace GnssProcessor {
      *        the widening is not active.
      *
      * @param ctx Run context (the counters).
-     * @param config_ The run's configuration (the two sigma scales, the gate value).
+     * @param config_ The run's configuration (the channel mode, the coverage gate's value, @c network.sat_isc_state).
      * @param log Producer logger.
      * @param gap_extra_channel @c SlipQcCounters::gap_reentry_extra_channel, which
      *        lives on the driver's slip channel rather than in the context.

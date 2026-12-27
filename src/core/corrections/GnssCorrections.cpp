@@ -41,8 +41,8 @@ namespace GnssProcessor {
 
     // Shared validation constants for satellite geometry
     namespace {
-        constexpr double MIN_SAT_NORM  = 2.0e7;  // ~20 000 km (lowest MEO orbit)
-        constexpr double MAX_SAT_NORM  = 4.5e7;  // ~45 000 km (above BeiDou GEO)
+        constexpr double MIN_SAT_NORM  = Constants::SATELLITE_RADIUS_MIN;
+        constexpr double MAX_SAT_NORM  = Constants::SATELLITE_RADIUS_MAX;
         constexpr double MIN_RX_NORM   = 6.1e6;  // Earth surface min with margin
         constexpr double MAX_RX_NORM   = 6.6e6;  // Earth surface max + moderate altitude
         constexpr double MAX_VEL_NORM  = 5.0e3;  // ~5 km/s (GNSS satellites)
@@ -1548,7 +1548,8 @@ namespace GnssProcessor {
         const double fhr = (mjd - std::floor(mjd)) * 24.0;
 
         const Eigen::Vector3d disp =
-            computeSolidEarthTideDisplacement(receiver_pos, sun_pos, moon_pos, jc, fhr);
+            computeSolidEarthTideDisplacement(receiver_pos, sun_pos, moon_pos, jc, fhr,
+                                              solid_tide_iers_2007_sign_);
 
         const double stide = disp.dot(los);
         if (!std::isfinite(stide)) return 0.0;
@@ -1563,7 +1564,9 @@ namespace GnssProcessor {
     // Port of the IERS Conventions dehanttideinel routine (Dehant / Mathews /
     // Gipson), checked line by line against the POINT C translation
     // (reference_software/point/.../SolidEarth.cpp) and validated against the
-    // official IERS dehanttideinel test vector (see SolidEarthTideTest).  The
+    // official IERS dehanttideinel test vector (see SolidEarthTideTest).  One
+    // sign of the second step is a choice, setSolidEarthTideIers2007Sign: with
+    // it off the vector is met to 0.06 mm, with it on to 0.0002 mm.  The
     // permanent (zero-frequency) tide is retained, which gives conventional
     // tide-free coordinates, matching IGS/ITRF.
     //
@@ -1692,8 +1695,10 @@ namespace GnssProcessor {
 
         // STEP2DIU: Step-2 diurnal frequency correction (IERS 2010 Table 7.3a, 31 lines).
         // Columns: Doodson multipliers [s,h,p,N',ps], then dR_in, dR_out, dT_in, dT_out (mm).
+        // iers2007Sign: the east part subtracts its dT_out column, as the IERS routine does
+        // since its correction of 20 June 2007; off adds it, as the routine did before.
         Eigen::Vector3d st2Diurnal(double fhr, double jc, double lon,
-                                   double cPhi, double sPhi, double cLa, double sLa) {
+                                   double cPhi, double sPhi, double cLa, double sLa, bool iers2007Sign) {
             static constexpr double T[31][9] = {
                 {-3., 0., 2., 0., 0., -0.01,  0.00,  0.00,  0.00},
                 {-3., 2., 0., 0., 0., -0.01,  0.00,  0.00,  0.00},
@@ -1736,7 +1741,7 @@ namespace GnssProcessor {
                 const double st = std::sin(theta), ct = std::cos(theta);
                 dr += (r[5]*st + r[6]*ct) * 2.0 * sPhi * cPhi;
                 dn += (r[7]*st + r[8]*ct) * c2Phi;
-                de += (r[7]*ct + r[8]*st) * sPhi;
+                de += (iers2007Sign ? r[7]*ct - r[8]*st : r[7]*ct + r[8]*st) * sPhi;
             }
             dr *= 1e-3; dn *= 1e-3; de *= 1e-3;
             return Eigen::Vector3d(dr * cLa * cPhi - de * sLa - dn * sPhi * cLa,
@@ -1776,7 +1781,7 @@ namespace GnssProcessor {
 
     Eigen::Vector3d GnssCorrections::computeSolidEarthTideDisplacement(
         const Eigen::Vector3d& xSta, const Eigen::Vector3d& xSun,
-        const Eigen::Vector3d& xMon, double jc, double fhr) {
+        const Eigen::Vector3d& xMon, double jc, double fhr, bool iers_2007_sign) {
         const double rSta = xSta.norm(), rSun = xSun.norm(), rMon = xMon.norm();
         if (!(rSta > 0.0 && rSun > 0.0 && rMon > 0.0)) return Eigen::Vector3d::Zero();
 
@@ -1825,7 +1830,7 @@ namespace GnssProcessor {
         disp += st1L1    (xSun, xMon, fac2Sun, fac2Mon, cPhi, sPhi, cLa, sLa);
 
         // Step-2 frequency dependence: diurnal (Table 7.3a) + long-period (Table 7.3b).
-        disp += st2Diurnal(fhr, jc, lon, cPhi, sPhi, cLa, sLa);
+        disp += st2Diurnal(fhr, jc, lon, cPhi, sPhi, cLa, sLa, iers_2007_sign);
         disp += st2Lon   (fhr, jc, cPhi, sPhi, cLa, sLa);
         return disp;
     }
@@ -1876,7 +1881,7 @@ namespace GnssProcessor {
         bias_signals_.clear();
         size_t skipped_zero_code = 0;
         size_t skipped_glonass_code = 0;
-        // Code bias entries that are not applied, and so are left out of the index:
+        // Code bias entries that are no coverage, so left out of the index (getBiasCorrection still returns them):
         //
         // 1. Zero-valued entries.  Some MGEX products ship placeholder
         //    C2I/C6I entries for BeiDou with bias=0.0 (every satellite, every

@@ -71,13 +71,17 @@ public:
      *        receiver PCO/PCV terms, so @ref antennaMetres returns the satellite half
      *        only.  When non-empty, the receiver terms are enabled and the antenna must
      *        exist in the loaded ATX.
+     * @param attitude_laws Truth attitude follows the turn laws (@c corrections.eclipse_attitude).
+     * @param sat_pcv_azimuth_from_y Azimuth at which the satellite PCV tables are read
+     *        (@c corrections.sat_pcv_azimuth_from_y).
      */
     EphemerisProvider(const std::filesystem::path& setup_obs,
                       const std::vector<std::filesystem::path>& product_paths,
                       const std::filesystem::path& log_dir,
                       const std::filesystem::path& nav_path = {},
                       const std::string& rx_antenna_type = {},
-                      bool attitude_laws = false);
+                      bool attitude_laws = false,
+                      bool sat_pcv_azimuth_from_y = false);
 
     /// @brief Destroys the provider together with the parser, geometry and models it owns.
     ~EphemerisProvider();

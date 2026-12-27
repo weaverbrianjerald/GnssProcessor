@@ -67,8 +67,8 @@ CarryFoldDecision carryFoldDecide(const NetworkRunContext& ctx, const NetworkEst
         d.disposition = CarryDisposition::OnOscillator;
         return d;
     }
-    // The registry's rate; a phase-bias column of an armed (block, band) class takes the class's
-    // (network/carry/PhaseBiasQClass.hpp; no class: the registry's, byte-identical).
+    // The registry's rate; a band-5 phase-bias column of a drifting satellite takes its measured rate when larger, one
+    // of an armed (block, band) class the class's (network/carry/PhaseBiasQClass.hpp; neither: the registry's).
     const double q = cp.kind == SharedParamKind::PhaseBias
                          ? networkPhaseBiasQ(k.pb_q_classes, ctx.entities.sats, cp.sat, cp.signal,
                                              ctx.params.q(cp.kind))
@@ -127,8 +127,8 @@ double carryFoldVarEff(const NetworkRunContext& ctx, const CarryPrior& cp,
                        const CarryFoldDecision& d, double var, bool dense,
                        ClockAnchorFold* anchor) {
     const auto& k = ctx.knobs;
-    // A monitor-flagged clock folds at the reinit variance: a deliberate soft refloat,
-    // outside the floors, the VCE factor and the seam (each excludes inflate_q).
+    // A flagged entry (inflate_q: a clock, a phase bias or a code bias) folds at the reinit variance: a deliberate
+    // soft refloat, outside the floors, the VCE factor and the seam (each excludes inflate_q).
     if (d.disposition == CarryDisposition::Reinit) return k.clk_mon_reinit_var;
     double var_eff;
     if (k.cta_on && cp.kind == SharedParamKind::Clock) {

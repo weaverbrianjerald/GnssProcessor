@@ -1545,13 +1545,37 @@ namespace GnssProcessor {
          *
          * The owners that serve a user call it once, at construction (the real-time engine, the closed-loop consumer
          * with it, and @c CycleSlipManager).  The network's station detectors are not asked, so the keys never
-         * reach them.  Nothing changes when both are false.
+         * reach them; they have @ref applyStationLockLossScope.  Nothing changes when both are false.
          */
         void applyUserLockLossScope() {
             lli_taken_only_ = config_.getCycleSlipConfig().lli_taken_signals_only;
             lli_one_band_ = config_.getCycleSlipConfig().lli_one_band_reset;
         }
-        /// Whether @c estimation.cycle_slip.lli_taken_signals_only applies to this detector (@ref applyUserLockLossScope).
+        /**
+         * @brief Applies @c network.cycle_slip.lli_modelled_signals_only: the same rule for a station detector of the
+         *        network, "taken" being what the station's model observes.  The setup calls it once, at construction.
+         *        The satellite-epochs passed over are counted (@ref lockLossScopeCounts) and not listed, because the
+         *        network drains no list.
+         */
+        void applyStationLockLossScope() {
+            lli_taken_only_ = true;
+            list_passed_over_ = false;
+        }
+        /// The phases taken so far, by satellite; null while a bit on any phase counts.
+        const std::map<std::string, std::set<std::string>>* takenPhases() const {
+            return lli_taken_only_ ? &taken_phases_ : nullptr;
+        }
+        /// What the rule has done over the run, in satellite-epochs with a bit of the mask on a phase.
+        struct LockLossScopeCounts {
+            long long counted{ 0 };       ///< With a bit on a phase taken.
+            long long passed_over{ 0 };   ///< With bits on phases not taken only.
+            std::map<std::string, long long> passed_over_by_signal;   ///< "E:L6X" -> satellite-epochs passed over.
+        };
+        /// @return The counts; all zero while the rule does not apply.
+        LockLossScopeCounts lockLossScopeCounts() const {
+            return { lock_loss_counted_, lock_loss_passed_over_, passed_over_by_signal_ };
+        }
+        /// Whether a bit counts only on a phase taken (@ref applyUserLockLossScope, @ref applyStationLockLossScope).
         bool lockLossScopeActive() const { return lli_taken_only_; }
         /// Whether @c estimation.cycle_slip.lli_one_band_reset applies to this detector (@ref applyUserLockLossScope).
         bool oneBandLockLossActive() const { return lli_one_band_; }
@@ -1683,9 +1707,12 @@ namespace GnssProcessor {
         bool record_lane_events_{ false };     ///< An owner drains the list (@ref recordLaneEvents).
         std::vector<LaneEvent> lane_events_;   ///< Flagged samples since the last drain (only when recorded).
         std::map<std::string, std::array<long long, 2>> lane_event_counts_;   ///< "sig1/sig2" -> {slips, outliers with no slip}.
-        bool lli_taken_only_{ false };         ///< estimation.cycle_slip.lli_taken_signals_only (@ref applyUserLockLossScope).
-        /// Satellite -> the phases the user has taken on it so far (@ref noteTakenPhases_).  Never shortened: the filter
-        /// can keep the ambiguity of a phase it leaves out for some epochs.  Empty without the key.
+        /// A bit counts only on a phase taken: estimation.cycle_slip.lli_taken_signals_only at a user
+        /// (@ref applyUserLockLossScope), network.cycle_slip.lli_modelled_signals_only at a station.
+        bool lli_taken_only_{ false };
+        bool list_passed_over_{ true };        ///< The owner drains @ref passed_over_ (a user's does, a station's not).
+        /// Satellite -> the phases the owner has taken on it so far (@ref noteTakenPhases_).  Never shortened: the
+        /// filter can keep the ambiguity of a phase it leaves out for some epochs.  Empty without the key.
         std::map<std::string, std::set<std::string>> taken_phases_;
         std::vector<PassedOverLockLoss> passed_over_;   ///< Satellite-epochs passed over since the last drain.
         long long lock_loss_counted_{ 0 };      ///< Satellite-epochs with a bit on a taken phase (reset).

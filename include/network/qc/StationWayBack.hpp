@@ -3,16 +3,16 @@
  * @file StationWayBack.hpp
  * @brief The way back of a station the verdict holds out for good (@c network.station_verdict_retry).
  *
- * The verdict's return (network/qc/StationReturn.hpp) proves a station out once.  Four ends of it are final: the
- * station did not settle within the limit, it was named again after a return at its held coordinate, it went out for
- * the third time, or the pull named it after a return (a moving station).  With the way back armed a final edge is a
- * wait, not the end:
+ * The verdict's return (network/qc/StationReturn.hpp) proves a station out once.  It ends for good when the station
+ * did not settle within the limit, was named again after a return at its held coordinate, went out for the third
+ * time, or was named by the pull after a return (a moving station).  With the way back armed such a final edge is a
+ * wait, not the end (the operator's word is final without a retry, network/qc/StationCommands.hpp):
  *
- * - **The retry.**  @c network.station_verdict_retry_s after the final edge (one day) the station is proven again on
+ * - **The retry.**  @c network.station_verdict_retry_s after the final edge the station is proven again on
  *   its withheld data, by the same proof under the same bars: it returns adopted for a horizontal move, or at its held
  *   coordinate.  A station without data at that time waits for its first epoch with data; no retry is used up.
  * - **A failed retry**: the station does not settle, or it is out again, whatever names it, within
- *   @ref StationWayBackRule::kProvenS of its return.  The next wait is twice the last (1, 2 and 4 days).
+ *   @ref StationWayBackRule::kProvenS of its return.  The next wait is twice the last (1, 2, 4 times the first).
  * - **Abandoned**: after @ref StationWayBackRule::kMaxFailed failed retries in a row the station is reported once
  *   (@c sta_abandoned) and stays out.
  * - **Tried without end** (@c network.station_verdict_retry_every_s, default 0: off; 86400: once a day): in place of
@@ -55,7 +55,7 @@ struct NetworkEpoch;
 struct NetworkRunEndView;
 struct RinexObservation;
 
-/// The way back's numbers (the managing session's rulings of 2026-12-18; the first wait is a key).
+/// The way back's numbers (the first wait is a key, @c network.station_verdict_retry_s).
 struct StationWayBackRule {
     static constexpr int    kMaxFailed = 3;               ///< Failed retries in a row after which a station is abandoned, or tried without end.
     static constexpr double kProvenS = 86400.0;           ///< In this long after a return: proven, its count starts over (s).
@@ -103,8 +103,8 @@ bool stationWayBackRetryDue(const net::StationVerdictRecord& rec, double now_s);
 void stationWayBackStartRetry(net::StationVerdictRecord& rec);
 
 /**
- * @brief The end of the epoch for one station: an out edge of this epoch enters its history (and, inside the first day
- *        after a retry's return, ends that retry), then a final edge not yet read sets the next wait or abandons it.
+ * @brief The end of the epoch for one station: an out edge by a rule enters its history (and, inside the first day
+ *        after a retry's return, ends that retry), then a final edge not yet read, but for the operator's, sets a wait.
  * @param rec     The station's verdict; written.
  * @param now_s   This epoch (continuous GPS seconds).
  * @param retry_s The first wait (s).

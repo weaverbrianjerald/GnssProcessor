@@ -12,7 +12,9 @@ compare
             column); the held-out user's traces (closed_loop_*) reported; --hours cuts both at the same epoch.
   identity  (the default) whole files first: products.txt and every logs/*.csv of either run, by sha256; a trace in
             one run only is reported.  A differing trace is compared again without the wall-time columns of WALL_TIME
-            (named once here), and called identical but for them when that settles it.  A differing products.txt: the
+            (named once here), and called identical but for them when that settles it.  The comment lines above a
+            trace's header (its legend) are compared apart, so that new words there never hide a row.  A differing
+            products.txt: the
             comment lines compared on their own (the legend), the member records each run's own legend declares
             ("# phase families (network.phase_families): E:L1X=L1C ...") set aside and each checked against its
             identity's record of the same epoch, then the rest compared record by record; the records left in one run
@@ -260,8 +262,13 @@ def compare_products(pa, pb, ta, tb, hours):
 
 
 def csv_rows(path, drop_cols, hours):
+    """The comment lines above a trace's header, and the header with its rows (without drop_cols, cut at --hours)."""
     with open(path, encoding="utf-8", errors="replace") as fh:
-        header = fh.readline().rstrip("\r\n").split(",")
+        comments, first = [], fh.readline()
+        while first.startswith("#"):
+            comments.append(first.rstrip("\r\n"))
+            first = fh.readline()
+        header = first.rstrip("\r\n").split(",")
         keep = [i for i, h in enumerate(header) if h not in drop_cols]
         ti = header.index("tow") if "tow" in header else None
         out, t0 = [[header[i] for i in keep]], None
@@ -276,7 +283,7 @@ def csv_rows(path, drop_cols, hours):
                 except (ValueError, IndexError):
                     pass
             out.append([q[i] for i in keep if i < len(q)])
-    return out
+    return comments, out
 
 
 def compare_identity(ta, tb, hours):
@@ -300,17 +307,21 @@ def compare_identity(ta, tb, hours):
             tally["identical"] += 1
             continue
         wall = WALL_TIME.get(n, ())
-        ra, rb = csv_rows(a, wall, hours), csv_rows(b, wall, hours)
+        (ca, ra), (cb, rb) = csv_rows(a, wall, hours), csv_rows(b, wall, hours)
         if ra == rb:
-            if wall and hours is None:
+            if ca != cb:
+                out.append(f"logs/{n}: identical but for the comment lines above its header{user}")
+                tally["identical but for comment lines"] += 1
+            elif wall and hours is None:
                 out.append(f"logs/{n}: identical but for the wall-time columns ({', '.join(wall)}){user}")
                 tally["identical but for wall time"] += 1
             else:
                 tally["identical"] += 1
             continue
         d = first_diff([",".join(x) for x in ra], [",".join(x) for x in rb])
-        out.append(f"logs/{n}: DIFFER at line {d[0]}{user}" + (f" (wall-time columns {', '.join(wall)} left out)"
-                                                                if wall else "") + f"\n    {ta}: {d[1]}\n    {tb}: {d[2]}")
+        out.append(f"logs/{n}: DIFFER at line {len(ca) + d[0]}{user}"
+                   + (f" (wall-time columns {', '.join(wall)} left out)" if wall else "")
+                   + (" (its comment lines too)" if ca != cb else "") + f"\n    {ta}: {d[1]}\n    {tb}: {d[2]}")
         tally["differ"] += 1
     out.append(f"traces: {len(na | nb)}; " + ", ".join(f"{k} {v}" for k, v in sorted(tally.items())))
     return out
@@ -456,6 +467,14 @@ def selftest():
         check("logs/network_extra.csv: only in fam" in out, "a trace in one run only")
         out2 = "\n".join(compare_identity("sep", "sep2", None))
         check("products.txt: identical (sha256)" in out2 and "traces: 2; identical 2" in out2, "identical runs")
+        logs = {t: os.path.join(runs.run_dir(t), "logs", "network_legend.csv") for t in ("sep", "sep2")}
+        for rows, want in (
+                (("1,2", "1,2"), "logs/network_legend.csv: identical but for the comment lines above its header"),
+                (("1,2", "1,3"), "logs/network_legend.csv: DIFFER at line 2 (its comment lines too)")):
+            for (t, p), row in zip(logs.items(), rows):
+                with open(p, "w", encoding="utf-8", newline="\n") as fh:
+                    fh.write(f"# the legend of {t}\ntow,x\n{row}\n")
+            check(want in "\n".join(compare_identity("sep", "sep2", None)), "a legend with other words: " + want)
         leg = capture(compare_legacy, "fam", "sep", None)
         check("products.txt without member records: IDENTICAL" in leg and "member records fam 3, sep 0" in leg
               and "network_extra.csv" not in leg, "the legacy view sets aside B C1X too and skips a one-run trace")

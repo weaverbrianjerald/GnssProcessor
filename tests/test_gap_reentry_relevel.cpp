@@ -29,7 +29,7 @@
  *
  * ## Negative controls
  *
- * Four of the thirteen cases assert that nothing happens: the knob off, a clean
+ * Four of the cases assert that nothing happens: the knob off, a clean
  * measured return, an unmeasurable return with the conservative sub-knob off, and a
  * return with no carry (or an expired one) to protect.  Freeing an arc re-levels it
  * from one epoch of code, which is the re-coupling edge of invariant #1 (the
@@ -174,7 +174,7 @@ struct Harness {
     bool ddMarked(const char* sig) const {
         return carry_slipped_ambs.count({0, StateKeys::makeAmbiguityKey(kSat, sig)}) != 0;
     }
-    std::uint8_t cause(const char* sig) const {
+    std::uint16_t cause(const char* sig) const {
         const auto it = relevel.free_cause.find(
             {0, StateKeys::makeAmbiguityKey(kSat, sig)});
         return it == relevel.free_cause.end() ? 0 : it->second;
@@ -407,6 +407,26 @@ TEST(GapReentryRelevel, LliOnReturnFreesOnlyUnderItsSubKnob) {
         EXPECT_EQ(off.counters.gap_reentry_verdicts, 0);
         EXPECT_EQ(off.counters.gap_reentry_arcs, 0);
     }
+}
+
+// A digit without a loss of lock: 4 is BOC tracking of Galileo E1, which some receivers write at every epoch.  A
+// returning arc whose level did not move is bridged through it; the digits that say lock was lost, or that the half
+// cycle is open, free the arc.
+TEST(GapReentryRelevel, ADigitOfBocTrackingAloneFreesNothing) {
+    const auto freedAt = [](int digit, bool shifted) {
+        Harness h;
+        h.addResumption(/*measurable=*/true, shifted, /*lli1=*/digit, /*lli2=*/0);
+        h.run(false, true, true);
+        EXPECT_EQ(h.freed(kSig1), h.freed(kSig2));
+        EXPECT_EQ(h.counters.gap_reentry_freed_lli, h.freed(kSig1) && !shifted ? 2 : 0) << digit;
+        return h.freed(kSig1);
+    };
+    EXPECT_FALSE(freedAt(0, false));
+    EXPECT_FALSE(freedAt(4, false));
+    for (int digit : {1, 2, 3, 5, 6, 7}) EXPECT_TRUE(freedAt(digit, false)) << digit;
+    // A level that moved frees the arc whatever the digit says.
+    EXPECT_TRUE(freedAt(0, true));
+    EXPECT_TRUE(freedAt(4, true));
 }
 
 // ===========================================================================

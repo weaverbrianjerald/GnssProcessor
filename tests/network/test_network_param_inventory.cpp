@@ -261,6 +261,24 @@ bool anyLineHas(const std::vector<std::string>& lines, const std::string& needle
 
 }  // namespace
 
+// Only the single-band park holds a receiver phase bias at its seed: the note names it where a class has such a count.
+TEST(NetworkParamInventoryTest, AReceiverPhaseBiasHeldAtItsSeedIsExplained) {
+    const auto table = [](PD d) {
+        StationParamSlot s;
+        s.filled = true;
+        s.records.push_back({inst(rxPhaseBiasRef(System::GPS, *SignalId::fromObsCode(System::GPS, "L1C"))), d});
+        s.records.back().id.station = StationId{0};
+        ParamInventoryTally t;
+        t.addStation(0, s);
+        t.epochs = 1;
+        t.week_first = t.week_last = 2313;
+        t.tow_first = t.tow_last = 259215.0;
+        return paramInventoryTable(t, RxIfbRule{}, "first emitted epoch");
+    };
+    EXPECT_TRUE(anyLineHas(table(PD::HeldAtSeed), "network.station_single_band_park"));
+    EXPECT_FALSE(anyLineHas(table(PD::EstimatedLocal), "network.station_single_band_park"));
+}
+
 TEST(NetworkParamInventoryTest, TablePrintsOneLinePerClassAndTheWarning) {
     ParamInventoryTally t;
     for (int sta = 0; sta < 3; ++sta) t.addStation(sta, slotWithHeldIfb(sta));

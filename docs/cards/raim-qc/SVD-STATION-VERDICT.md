@@ -289,3 +289,6 @@ with GPS alone.
 
 The proof that nothing else moved: `D:/GnssProcessorSupport/gates/arming_A_1221/commit/scope_A.txt` (14 reference files changed by
 list A's keys alone; the frozen, BeiDou and retired files byte-equal). Branch `arm/list-A-2026-12-21`. No code changes, no loader default moves.
+
+**2026-12-22, a to-do closed: the proof's phase bound on more stations.** 39 different observed proofs at 23 stations on file: largest phase ratio 0.282 (GAMB00PYF, day 146) for the bound of 0.38, largest
+code ratio 0.45 for 3.0 (card SVD3, sixteenth part).

@@ -487,6 +487,7 @@ static void buildStationSlipDetectors(const NetworkSetupEnv& env, bool is_pivot,
         // the label.  Design: §14.10 of docs/record/SPEC_event_harness.md.
         st.mw_slip->setStationLabel(st.name);
         st.mw_slip->setCorrections(&st.model->getCorrections());
+        if (config_.networkCycleSlipLliModelledOnly()) st.mw_slip->applyStationLockLossScope();
         // The TurboEdit MW+GF integer repair resolver is built only for turbo_edit
         // (higher-rate 1 s data, where the geometry-free ionospheric drift over the
         // epoch gap is small enough to trust an integer).  mw_detect uses the same MW

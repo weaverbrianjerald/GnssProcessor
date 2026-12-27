@@ -6,7 +6,7 @@
 - **topic:** slip
 - **status:** open
 - **summary:** The continuation of card PSF (its file reached the 60 KB bar). E1's second round (`network.ring_fix.postfit_monitor`, off): the degrees of freedom pooled over the last 10 epochs, and a level shared by a station named a station event. Built `4372e6d`; its six checks read on 2026-12-02: identical when off, ladder and clean simulator clean, GUAM G09 unchanged, day 145's false level-tier release gone. Day 147's MAJU00MHL G30 is still released by the level tier and re-decided one cycle off, so round 2 alone does not fix day 147. Item (a), the settle test before a decision (`network.ring_fix.settle_test`, off), is built and replayed: it holds that wrong re-decision.
-- **dates in the text:** 2026-12-02
+- **dates in the text:** 2026-12-02; 2026-12-22 (one scale for both systems, read and kept)
 - **knobs / posture:** `network.ring_fix.postfit_monitor`, `network.ring_fix.settle_test`; both default off, nothing armed.
 - **code:** branch `qc/gf-burst-2026-12-01`: `4372e6d` (E1 round 2); the settle test after it.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_e1b_*` (E1 round 2's checks); scripts and outputs `D:/GnssProcessorSupport/gates/gf_burst/e12/` (`cs_replay11.py`, `cs_replay12.py`, `grade_e1b.py`).
@@ -257,3 +257,18 @@ a G06 mark there.
 
 **Reading.** The second round does what the item was for. On days 145 to 147 the gross code rows of CUSV00THA G06 no
 longer move G06's product, and no mark is emitted for them, which is what card SMK's users needed.
+
+## 2026-12-22: one scale for GPS and Galileo in the held-link monitor, read and kept
+
+**Occasion.** The order for the first row on two systems (`gates/week_1221/orders/forgotten_three_rows.md`) stopped at a line of the port inventory of 2026-12-06: the monitor and the settle test put both constellations into one scale.
+
+**What the code does.** `RingFixPostfit.cpp` groups the held links by elevation band only; `RingFixMonitorRow` carries no system. The settle test (`RingFix.cpp`) takes all candidates of an epoch into one cross-section, each over its own stated sigmas.
+
+**What it costs, measured on day 146 of 2026** (`gates/forgotten_1222/pooled_scale.py`, the record of round 50f): Galileo's residual scatters 0.83 to 0.93 times as much as GPS's by band (one epoch), 0.75 to 0.88 times (mean of ten epochs).
+Beyond six spreads, per 1,000 values: GPS 9.9, Galileo 5.1 in one scale; 8.3 and 6.9 each in its own.
+
+**A split does not mend it.** The card census replayed the monitor on the record's nine two-system runs (`gates/week_1221/reports/cards-census_13.md`): split by system it releases four right holds on the simulator, in one scale none; on the eight
+mornings 8 releases against 6; today's fixed 30 mm makes 25. The run lengths of 4 and 7 epochs were derived with one scale. So the test runs as coded.
+
+**State, 2026-12-22: runs missing.** In the run gate's line with a forecast frozen (`gates/forgotten_1222/FORECAST_BC_FROZEN_20261222_150805.md`): nine networks on two systems, nine on GPS alone, twelve planted wrong holds with their own
+controls, stations that creep without being opened, the network's stop of day 154. The two keys are read together, never one alone. It is a new test: the author arms it or not.

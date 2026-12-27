@@ -19,10 +19,10 @@ struct NetworkRunEndView;
  * @brief Run-end report: the phase-leveling carry: retirement families [A] to [D], the F3 local
  *        block, the response.
  *
- * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
- * beside it in LevelingCarryRunEnd.cpp, print in this order, each gated on its own knob:
- *   - networkLevelingRetirementRunEnd: leveling-carry retirement census [B] and [A]; F3, the clock
- *     gate.
+ * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined beside it in
+ * LevelingCarryRunEnd.cpp, print in this order, the census on every run:
+ *   - networkLevelingRetirementRunEnd: leveling-carry retirement census [B] and [A]; under their own
+ *     knobs the local block's line and the wet delay's event response.
  *   - networkLevelingResponseRunEnd: leveling-carry retirement census [C], [D] and the response.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).

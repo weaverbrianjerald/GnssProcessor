@@ -17,7 +17,7 @@ struct StateSnapshotCounters {
     /// with `closed_loop.state_snapshot` armed and `cl_snap_written == 0` has no
     /// consumer warm start to offer a leg, however clean the log reads.
     long long cl_snap_written = 0;       ///< consumer snapshots written with the network copy's tow
-    long long cl_snap_skipped = 0;       ///< history epochs where the consumer had not processed that tow (nothing written)
+    long long cl_snap_skipped = 0;       ///< not written: tow not processed, layout not serializable, or a failed write
 
     double prev_tow = -1.0;    ///< GPS time of week (s) of the previous processed epoch; -1 before the first (the step is then 0)
     int    prev_week = -1;     ///< GPS week of the previous processed epoch; -1 before the first
@@ -30,7 +30,7 @@ struct StateSnapshotCounters {
     double last_health_write_s = -1.0;   ///< content time of the last health row (s)
     double last_emit_content_s = -1.0;   ///< content time of the last emitted epoch (s)
     size_t n_sigma0_withheld = 0;   ///< epochs skipped specifically by the σ̂0 withhold ceiling (subset of n_skipped)
-    long long n_snap_parked_excluded  = 0;  ///< parked entries excluded from written snapshots
+    long long n_snap_parked_excluded  = 0;  ///< parked entries kept out of the D rows (also those the DP rows hold)
 
     // State-snapshot writer telemetry; the path stays in NetworkCarryState.
     // The carry blob is about 99 % of
@@ -66,10 +66,10 @@ struct StateSnapshotCounters {
     long long chain_restore_absent   = 0;   ///< warm resumes under the restore whose snapshot carries no section
     long long chain_restore_lines    = 0;   ///< lines of the restored section that an owner read
     long long chain_restore_unread   = 0;   ///< lines of the restored section that no owner read
-    // The station memory section (network.state_snapshot_station_memory_capture,
-    // network.resume_station_memory_restore; network/state/StationMemory.hpp).  A warm resume under the restore ends
-    // in one of three outcomes; the reason of a refusal is in the restore's log line.
-    long long snap_station_memory_records_last  = 0;   ///< wind-up records of the last snapshot's station memory section
+    // The station memory section (network.state_snapshot_station_memory_capture, network.resume_station_memory_restore;
+    // network/state/StationMemory.hpp).  The loader arms the restore only under accumulated wind-up, where an absent or
+    // refused section refuses the whole resume (station_memory_cold_starts): _refused and _absent below then stay 0.
+    long long snap_station_memory_records_last  = 0;   ///< records of every kind in the last station memory section
     long long station_memory_restored           = 0;   ///< warm resumes under the restore that restored the section
     long long station_memory_refused            = 0;   ///< warm resumes under the restore that refused it whole (fingerprint mismatch, or another build's section)
     long long station_memory_absent             = 0;   ///< warm resumes under the restore whose snapshot carries no section

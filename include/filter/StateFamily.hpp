@@ -48,7 +48,7 @@ namespace GnssProcessor {
         SatBias,            ///< Satellite code bias ("G01|C1W").
         SatPhaseBias,       ///< Satellite phase bias ("G01|L1C|PB"); network stations only.
         ReceiverPhaseBias,  ///< Receiver phase bias of the eq34 split ("GPS_RPB_L1C"); network only.
-        PhaseColour,        ///< Per-satellite phase colour state; network only.
+        PhaseColour,        ///< Per-satellite phase colour state; network stations, and the user when armed.
         SatClock,           ///< Satellite clock ("G01|SC"); network stations only.
         RxSatCodeBias,      ///< Receiver-satellite code bias ("G01|C1W"); the single-receiver filter only.
         IonoRowError,       ///< The error of a satellite's plane ionosphere correction at the user ("G01"); the real-time
@@ -104,7 +104,7 @@ namespace GnssProcessor {
      * @brief The process-noise rule of a family (`StateManager::getProcessNoiseMatrix`).
      */
     enum class QRule : std::uint8_t {
-        None,                 ///< No process noise (the network owns the family's prior).
+        None,                 ///< No filter.process_noise field: no noise, or a Gauss-Markov noise of the state's own.
         RandomWalk,           ///< q * dt on the diagonal.
         ObliquityRandomWalk,  ///< q / max(sin^2 el, 0.01) * dt, or the CWNA pair with the rate
                               ///< state; applied on every run that carries slant-ionosphere
@@ -127,7 +127,7 @@ namespace GnssProcessor {
         EstimateSatBiases,         ///< estimation.estimate_sat_biases (user rows; on the network, the OSB).
         NetworkSatPhaseBiases,     ///< The network producer with estimation.estimate_sat_phase_biases.
         NetworkPhaseDatumEq34,     ///< The network producer with network.phase_datum_eq34.
-        NetworkPhaseColour,        ///< network.phase_colour_state.
+        NetworkPhaseColour,        ///< network.phase_colour_state, or estimation.phase_colour_state at the user.
         NetworkSatClocks,          ///< The network producer with estimation.estimate_sat_clocks.
         RxSatCodeBias,             ///< The single-receiver filter, uncombined, with estimation.estimate_rx_sat_code_bias.
         IonoFileErrorState,        ///< network.closed_loop.iono_file with iono_file_error_state.
@@ -138,7 +138,7 @@ namespace GnssProcessor {
      */
     enum class InitialStdRule : std::uint8_t {
         ConfigField,     ///< filter.initial_std.\<field\> (@ref StateFamilySpec::initial_std).
-        AmbiguityStd,    ///< GnssConfig::getAmbiguityStd() (1000 m, no JSON key) unless the caller
+        AmbiguityStd,    ///< GnssConfig::getAmbiguityStd() (filter.initial_std.ambiguity, 1000 m) unless the caller
                          ///< passes an override.
         CallerSupplied,  ///< The creating code passes the variance (network.phase_colour_sigma_zen_m).
     };
@@ -195,10 +195,10 @@ namespace GnssProcessor {
      * (`RhsAttrib.hpp`), the tags are written to RT snapshot files.
      * Neither may change.
      *
-     * The phase-colour family has no snapshot tag: it exists only on network
-     * stations, which never write an RT snapshot.  The receiver-satellite
-     * code-bias family has none either: the real-time engine neither reads nor
-     * writes it, and a layout that holds one is refused by the snapshot writer.
+     * The phase-colour and the receiver-satellite code-bias family have no snapshot
+     * tag.  A network station never writes an RT snapshot, and a user's layout that
+     * holds a state of a family without a tag (the phase colour when armed there, a
+     * receiver-satellite code bias) is refused by the snapshot writer.
      */
     inline constexpr std::array<StateFamilySpec, kStateFamilyCount> kStateFamilies{{
         //  family / name / label prefix / snapshot tag

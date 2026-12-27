@@ -20,13 +20,13 @@
  * and the DD folds.  Rows are classed by their tags, station priors and shared folds by
  * their kinds' names, so the classes sum to the kernel's reduced RHS by construction.
  *
- * Known caveat, detected by the closure row: a within-epoch RAIM replay
- * rebuilds the kernel from modified row stacks after the shared-info captures
- * ran, and the closure row then reports the mismatch.  That RAIM tier is
- * carry_warm-gated, so it is inert with phase leveling off.
+ * Known caveat, detected by the closure row: a within-epoch replay (the RAIM tier, or the test of the
+ * held integers after a stop) folds edited copies of the station rows, and the frame holds the rows as
+ * assembled (the shared captures are the replay's own).  The closure row then reports the mismatch.
+ * The RAIM tier is carry_warm-gated, so it is inert with phase leveling off.
  *
  * Structure (SPEC_prefit_census_observability INC-0 / INC-5):
- *   - the row classifier lives in filter/NetworkRowClassify (it reads the rows' tags),
+ *   - the row classifier lives in network/assembly/RowClassify (it reads the rows' tags),
  *     one classifier shared with the census, the fuse and the topology ledger;
  *   - the decomposition runs off a @ref NetworkAttribFrame, so one code path
  *     serves the live epoch and a retained previous epoch.  The live path stores
@@ -76,7 +76,7 @@ struct AttribRow {
 
 /// 2-norm of @p v over the shared columns of family @p want, for the dumped
 /// per-family norms.  (@ref NetColFam is the enum of the classifier in
-/// NetworkRowClassify; the dump's column order sh/pb/cb/clk is part of the CSV
+/// network/assembly/RowClassify; the dump's column order sh/pb/cb/clk is part of the CSV
 /// contract.)
 double famNorm(const NetworkAttribFrame& f, const std::vector<NetColFam>& fam,
                const Eigen::VectorXd& v, NetColFam want) {
@@ -223,11 +223,11 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
 
     // Admission predicate: folded into the kernel this epoch, block built,
     // dimensions agree.  It appears twice; keep the two copies textually
-    // identical.  The second pass fills asm_ptr and must select the same
-    // stations in the same order, or a station would be paired with another
-    // station's kernel blocks.  It is written twice rather than hoisted because
-    // asm_own reallocates while the first pass fills it, so the pointers cannot
-    // be taken until it is complete.
+    // identical.  The second copy fills asm_ptr when no assembly is copied
+    // here (the live path, and a hand-over); it must select the same stations in
+    // the same order, or a station would be paired with another station's kernel
+    // blocks.  When the assemblies are copied the pointers are taken from asm_own
+    // once it is complete (reserved below, it does not reallocate while filled).
     std::vector<std::size_t> roster;   // each item's station index, for the local readout below
     // Each per-item vector takes at most one entry per station.  Reserving them first
     // means none reallocates while it is filled: a reallocation of asm_own copies every
@@ -268,7 +268,7 @@ void networkAttribCaptureFrame(NetworkAttribFrame& out, const SyncedEpoch& se,
     cutTo(out.Nrr_ldlt, roster.size());
     cutTo(out.ur, roster.size());
     if (!take_later) cutTo(out.asm_own, copy_now ? roster.size() : 0);
-    // Pointers are taken last because asm_own may reallocate while it is filled.
+    // Pointers are taken last: into asm_own, complete by now, or into asm_res when nothing was copied.
     out.asm_ptr.reserve(out.sta_name.size());
     if (copy_now) {
         for (const StationAssembly& R : out.asm_own) out.asm_ptr.push_back(&R);
@@ -1699,8 +1699,8 @@ void writeColumnShares(const NetworkAttribFrame& f, const NetworkRhsAttribDecomp
  * @brief Write `loc_<tow>.csv`, the decomposition of the named station-local solved
  *        increments (the format is documented at @ref networkRhsAttribDump).
  *
- * Nothing is written for a frame without the station-local capture (a retained previous
- * frame, which holds no solve @c x_s); the labels are then named once in the log.  An
+ * Nothing is written for a frame without the station-local capture (a retained previous frame or the
+ * dump of the sigma0 withhold path, which hold no solve @c x_s); that is then said once in the log.  An
  * unresolved label keeps its @c TARGET line with its note and is named once in the log.
  * The run log gives per target the increment and its split, the station nets (the ranking
  * unit: a station's per-kind parts cancel) and the two checks of the single parts.
@@ -1957,7 +1957,7 @@ void networkRhsAttribDump(const NetworkAttribFrame& f,
     // innovation change can be told apart; the class/station sums cannot
     // separate them.  About 3–4k rows per armed epoch; diagnostics-only.
     // The last column is the row's contribution kind: the
-    // class lumps kinds (cpl_row holds the coupling rows and all six carried-prior
+    // class lumps kinds (cpl_row holds the coupling rows and all eight carried-prior
     // block kinds), the kind names the one the row's builder declared.  It is
     // appended last so the columns before it keep their positions.
     std::vector<std::string> row_dump;
@@ -2058,8 +2058,8 @@ void networkRhsAttribDump(const NetworkAttribFrame& f,
 }
 
 void networkRhsAttribution(NetworkRun& run, const NetworkEpoch& ep) {
-    // ---- From the run and the epoch (generated by scripts/nom_ep1_cut.py,
-    //      each line checked by scripts/nom_ep1_verify.py). Reads bind through `ep`; writes bind
+    // ---- From the run and the epoch (the bindings, down to the marker that ends them, which
+    //      scripts/nom_epoch_lint.py reads). Reads bind through `ep`; writes bind
     //      through the output parameters and are marked `// written`. ----
     NetworkRunContext& ctx = run.ctx;
     const GnssConfig& config_ = run.config;

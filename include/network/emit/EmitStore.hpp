@@ -7,12 +7,12 @@
  *
  * Consumes the prepared @ref GnssProcessor::NetworkSolutionEpoch "NetworkSolutionEpoch" (and the datum-bump / withheld /
  * retro state @ref GnssProcessor::networkSolPrep "networkSolPrep" returned) and finalizes the epoch:
- *   - the emit-layer frame re-base on the emitted phase biases, the
- *     CLK-R clock emission re-base, the RS-4 warm-resume phase-bias seam mark and the
- *     PBH phase-bias hold, all baked into @c sol before the store push so a
- *     NetworkProductIO replay reproduces the emitter disc counters;
- *   - @c emitToStore, the signal-roster declaration, the JT and MS event
- *     drains, and the RTA-5 periodic S-contract re-broadcast;
+ *   - before the store push, so that the store, the file and a replay of the file agree, each under its own key and
+ *     in this order: the emit-layer frame re-base of the phase biases, the clock emission re-base, the phase-bias
+ *     hold, the warm-resume phase-bias seam mark, the phase-visible frame hold, the broadcast clock's wire stamp, the
+ *     chain's release marks and the phase-family members' records;
+ *   - @c emitToStore, the continuity guard's flags, the wander term, the signal-roster declaration, the drains of the
+ *     mark-scope and datum-scope events, and the periodic S-contract re-broadcast (RTA-5);
  *   - the RTA-10 per-epoch heartbeat + the on-disk product write (+ RTA-6 flush);
  *   - the emitted-epoch bookkeeping (n_emitted, grade-metric / last-emit anchors,
  *     the R12 within-epoch T2 flag-rate commit);
@@ -25,8 +25,8 @@
  * accumulator is an explicit reference into the caller's state.
  *
  * Ordering contract: runs after @ref GnssProcessor::networkSolPrep "networkSolPrep" (consumes its result) and
- * before the SB_IONODIAG/RAIM diagnostics + the epoch stash.  It mutates @c sol (the
- * re-bases and the hold), the emitter / product_writer (store push + on-disk write),
+ * before the SB_IONODIAG/RAIM diagnostics + the epoch stash.  It mutates @c sol (the re-bases, the holds, the wire
+ * stamp, the members' records, the guard's flags, the wander term), the emitter and product_writer (store, file),
  * persistent carries (n_emitted / first_emit_content_s / last_emit_content_s / the
  * contract pivot refresh) and the run-level closed-loop accumulators.  The caller keeps
  * the @c networkSubBegin/End(SB_EMITSTORE) brackets.
@@ -69,7 +69,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *        beyond ctx/config_/log/traces/setup carry the epoch-local assembly state,
  *        the five @ref GnssProcessor::NetworkSolPrepResult "NetworkSolPrepResult" locals (@c sol is re-based in place), the
  *        emit-layer engines (@ref GnssProcessor::NetworkEmitEngines "NetworkEmitEngines"; their switches are
- *        NetworkKnobs::emit_rebase_on), and the
+ *        NetworkKnobs::emit_rebase_on, clk_frame_hold and clk_jump_test), and the
  *        run-level closed-loop tally (@ref GnssProcessor::ClosedLoopTally "ClosedLoopTally"), which this function
  *        accumulates.
  *
@@ -87,8 +87,8 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *           ep.prep.serialized_consts (serialized_consts), ep.prep.retro_emit_sats
  *           (retro_emit_sats), ep.pass_a.present (present), ep.assembly.est_index_of
  *           (est_index_of), ep.pass_a.modeled (modeled), ep.pass_a.shared_phase_keys
- *           (shared_phase_keys), ep.funnel.carry_slipped_ambs (carry_slipped_ambs),
- *           ep.solve.we_t2_opp (we_t2_opp), ep.solve.we_t2_flag (we_t2_flag).
+ *           (shared_phase_keys), ep.funnel.carry_slipped_ambs (carry_slipped_ambs), ep.solve.we_t2_opp
+ *           (we_t2_opp), ep.solve.we_t2_flag (we_t2_flag), ep.events.phase_datum.chain (chain_obs).
  * @param sol [in/out] ep.prep.sol.
  *
  * The former parameters, by binding:
@@ -121,7 +121,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
 void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEpoch& sol);
 
 /**
- * @brief The phase-family members' records (network.phase_families; card NRF section 109.1, point 3 and amendment 3).
+ * @brief The phase-family members' records (network.phase_families).
  *
  * Each member signal's satellite phase-bias record repeats its family identity's (value, sigmas, settled flags, hold
  * generation), so a receiver that tracks the member finds its corrections.  In the codes-shared form
@@ -151,14 +151,14 @@ std::set<std::pair<std::string, std::string>> withPhaseFamilyMembers(
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the emit store: epochs emitted, skipped and withheld; heartbeats of a
- *        writer that never opened; the product contract round trip (B6).
+ * @brief Run-end report: the emit store: epochs emitted, skipped and withheld; a writer that never opened; the
+ *        product contract round trip (B6); the emitter's step tests, its continuity guard and the wander term.
  *
- * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
- * beside it in EmitStore.cpp, print in this order, each gated on its own knob:
- *   - networkEmitOutcomeRunEnd: producer complete: epochs emitted, skipped and withheld.
- *   - networkDeferredHeartbeatsRunEnd: heartbeats of a deferred product writer that never opened.
- *   - networkProductContractRunEnd: the product contract round trip (B6).
+ * The subsystem's one row of kNetworkRunEndReports.  Its nine sections, defined in EmitStore.cpp, print in this
+ * order, the first always and each other one under its own condition: networkEmitOutcomeRunEnd (epochs emitted,
+ * skipped and withheld), networkDeferredHeartbeatsRunEnd, networkProductContractRunEnd,
+ * networkPhaseVisibleStepRunEnd, networkStepClassRunEnd, networkCodeSetChangeSkipRunEnd,
+ * networkUnsettledStepsRunEnd, networkContinuityGuardRunEnd and networkWanderTermRunEnd.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0, or the last non-zero verdict of its sections.
@@ -169,9 +169,9 @@ int networkEmitStoreRunEnd(const NetworkRunEndView& v);
 
 /// @brief Run-scope counters of EmitStore, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct EmitStoreCounters {
-    long long n_pb_seam_keys_tested = 0; ///< phase-bias keys the first post-resume emit compared with a restored baseline, the jump test's own population (RS-4)
-    long long n_pb_seam_keys_over   = 0; ///< of those, keys beyond discThresholdM (RS-4)
-    long long n_pb_seam_marks       = 0; ///< constellations markDatumChange'd by the seam rule; 0 with the knob off, and 0 on a cold start (RS-4)
+    long long n_pb_seam_keys_tested = 0; ///< phase-bias keys the first post-resume emit compared with a restored baseline, the jump test's own population
+    long long n_pb_seam_keys_over   = 0; ///< of those, keys beyond discThresholdM
+    long long n_pb_seam_marks       = 0; ///< constellations markDatumChange'd by the seam rule; 0 with the knob off, and 0 on a cold start
     // Invariant #4 counters for the per-satellite consumer readout (
     // network.trace_consumer_sat).  0 epochs on an armed run means the consumer
     // deferred every epoch (admission gates) and the file is a bare header; 0 rows
@@ -201,7 +201,7 @@ struct EmitStoreCounters {
     long long n_mark_suppressed_by_scope_clk = 0;  ///< …of which the clock channel
     long long n_mark_suppressed_by_scope_cb  = 0;  ///< …of which the code-bias channel
     long long n_mark_suppressed_by_scope_pb  = 0;  ///< …of which the phase-bias channel
-    // --- Clock scope of a datum change (network.datum_change_mark_scope, card DHH) ---
+    // --- Clock scope of a datum change (network.datum_change_mark_scope) ---
     // Both edges of invariant #7 for a datum change: the satellites whose code and phase
     // channels the scope left alone, and those the purity check kept on every channel.
     // All zero with the scope off; a run with a handover that reports 0 scoped events

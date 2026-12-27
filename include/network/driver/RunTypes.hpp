@@ -15,6 +15,7 @@
 #include "network/carry/CouplingExact.hpp"  // CouplingExactCounters (StationAssembly)
 #include "network/assembly/ParamInventory.hpp" // StationParamSlot (StationAssembly)
 #include "network/assembly/Contributions.hpp" // RowTag, GimRowsOutcome (StationAssembly)
+#include "network/assembly/LatchCauses.hpp"  // latchCauseBit (RelevelEpochState's cause bits)
 #include "network/state/StationParams.hpp"      // StationParams (NetStation::params)
 #include "network/assembly/StationRows.hpp"      // StationRowInputs, StationRowContext (NetStation::rows)
 #include "network/qc/WithinEpochCulprits.hpp" // WithinEpochCulprits (EpochWorkspace::we_culprits)
@@ -215,9 +216,9 @@ struct NetStation {
     // --- flicker/gap signal integrity (docs/record/SPEC_flicker_gap_integrity.md, INC-2) ---
     // Per-satellite σ multiplier for this station's phase rows while that line of
     // sight is unvetted: not @c Stable because it re-entered, flickered, degraded or is
-    // new, which places it inside the structural window where no time-difference
-    // detector can operate (MW needs Welford history, IF-TD and the geometry-free arc trigger need three
-    // consecutive epochs).  The split at the fold divides the row's
+    // new, which places it inside the window where the time-difference detectors have no value yet or little
+    // history (MW needs Welford history, IF-TD the pair at the previous epoch too, the geometry-free arc trigger
+    // three consecutive epochs).  The split at the fold divides the row's
     // information by scale².  Code rows are untouched: they are slip-immune, and they
     // are what re-anchors the float.  The key is the satellite rather than the
     // ambiguity key because the demotion is a property of the line of sight: across a
@@ -1062,23 +1063,34 @@ struct RelevelPend {
 /// epoch starts with an empty one.  Not snapshotted, by design (forward-only response policy; an epoch after a
 /// resume degrades to the pre-fix path, the conservative direction).
 struct RelevelEpochState {
-    /// Freeing-cause bits (§7.6(c)).  A bitmask because one (station, amb key) can be
-    /// freed by several detectors in the same epoch (an LLI assertion corroborated by an
-    /// MW step marks twice).  The T4 bits name the RAIM erase causes, but the RAIM path writes neither
-    /// @c free_ambs nor @c free_cause (§7.6, confound (1)): only the injected-free drain sets
-    /// kCauseT4Attrib, and no site sets kCauseT4Consens.
-    enum : std::uint16_t {
-        kCauseMw        = 1,   ///< MW wide-lane integer-jump drain.
-        kCauseLli       = 2,   ///< Receiver LLI loss-of-lock drain.
-        kCauseIfTd      = 4,   ///< IF-phase time-difference pool drain.
-        kCauseT4Attrib  = 8,   ///< An arc a test schedule freed (arc_erase, mode free_epoch); the name is RAIM's attribution erase (T4), which does not write the latch.
-        kCauseT4Consens = 16,  ///< Set by no site; the name is RAIM's consensus erase (T3), which does not write the latch.
-        kCauseWindup    = 32,  ///< Wind-up accumulator restart response (§10.4).
-        kCauseGap       = 64,  ///< Gap re-entry (§G3-W1): back from a tracking break with a shifted level, an LLI or (gap_reentry_relevel_unmeasurable) no level to compare.
-        kCauseGfJump    = 128, ///< Geometry-free jump trigger (network/slip/GfArcJump.hpp) or the three-carrier test (network/slip/ThreeCarrier.hpp).
-        kCauseStationOpen = 256, ///< The earthquake response's restart (network/qc/StationOpen.hpp, routes B and C): the arcs of an opened station born since the event, or all of them.
-        kCauseEnd,               ///< Not a cause: stays last.  A new bit above it stops the compile at its counts and names (network/assembly/LatchCauses.hpp).
-    };
+    // Freeing-cause bits (§7.6(c)).  A bitmask because one (station, amb key) can be
+    // freed by several detectors in the same epoch (an LLI assertion corroborated by an
+    // MW step marks twice).  The T4 bits name the RAIM erase causes, but the RAIM path writes neither
+    // free_ambs nor free_cause (§7.6, confound (1)): only the injected-free drain sets
+    // kCauseT4Attrib, and no site sets kCauseT4Consens.  Each bit is the place of the cause's row in
+    // kLatchCauseRows (network/assembly/LatchCauses.hpp), where its count, its name and its words are.
+    /// MW wide-lane integer-jump drain.
+    static constexpr std::uint16_t kCauseMw = latchCauseBit("mw");
+    /// Receiver LLI loss-of-lock drain.
+    static constexpr std::uint16_t kCauseLli = latchCauseBit("lli");
+    /// IF-phase time-difference pool drain.
+    static constexpr std::uint16_t kCauseIfTd = latchCauseBit("if_td");
+    /// An arc a test schedule freed (arc_erase, mode free_epoch); the name is RAIM's attribution erase (T4), which
+    /// does not write the latch.
+    static constexpr std::uint16_t kCauseT4Attrib = latchCauseBit("t4_attrib");
+    /// Set by no site; the name is RAIM's consensus erase (T3), which does not write the latch.
+    static constexpr std::uint16_t kCauseT4Consens = latchCauseBit("t3_consensus");
+    /// Wind-up accumulator restart response (§10.4).
+    static constexpr std::uint16_t kCauseWindup = latchCauseBit("windup");
+    /// Gap re-entry (§G3-W1): back from a tracking break with a shifted level, an LLI or
+    /// (gap_reentry_relevel_unmeasurable) no level to compare.
+    static constexpr std::uint16_t kCauseGap = latchCauseBit("gap_reentry");
+    /// Geometry-free jump trigger (network/slip/GfArcJump.hpp) or the three-carrier test
+    /// (network/slip/ThreeCarrier.hpp).
+    static constexpr std::uint16_t kCauseGfJump = latchCauseBit("gf_jump");
+    /// The earthquake response's restart (network/qc/StationOpen.hpp, routes B and C): the arcs of an opened station
+    /// born since the event, or all of them.
+    static constexpr std::uint16_t kCauseStationOpen = latchCauseBit("station_open");
     /// (station idx, amb key) marked pending-reseed by a detector this epoch.  On the leveling vehicle the inject
     /// skips these, which gives each marked arc its free epoch; on the float vehicle they fold at birth strength.
     std::set<std::pair<int, std::string>> free_ambs;
@@ -1094,8 +1106,29 @@ struct RelevelEpochState {
     /// The measured break of each band this epoch, by (station idx, amb key) like @ref free_ambs: the size the
     /// detector measured, read by the float vehicle's drop of a latched arc (network/ar/AmbFloat.hpp).  Filled
     /// in PASS A: steps between adjacent epochs under network.amb_float_drop_jump_k, returns after a gap
-    /// under network.amb_float_drop_gap_cover.
+    /// under network.amb_float_drop_gap_cover.  @ref latchReturn marks a return nobody measured.
     std::map<std::pair<int, std::string>, BandBreak> band_break;
+
+    /**
+     * @brief Latches a carried arc that returns after a break: the latch, its cause and what is known of the break
+     *        in one write.
+     *
+     * The pending-reseed mark alone does not reach the carried level, because the birth step clears it before the
+     * fold; and a latch without its record reopens the level only to its birth variance about the old value.
+     *
+     * @param key      (station index, ambiguity key).
+     * @param cause    The cause bits (kCauseGap for a return).
+     * @param measured False when nobody measured the break: the drop then gives up the old level
+     *                 (ambDropCoverVar, network/ar/AmbFloat.hpp).
+     */
+    void latchReturn(const std::pair<int, std::string>& key, std::uint16_t cause, bool measured) {
+        free_ambs.insert(key);
+        free_cause[key] |= cause;
+        if (measured) return;
+        BandBreak& b = band_break[key];   // a step already recorded for the signal is kept
+        b.kind       = BandBreakKind::Gap;
+        b.unmeasured = true;
+    }
 
     /// @brief Empties every set and map (the unit tests reuse one object; a run's epoch starts with a fresh one).
     void clear() {

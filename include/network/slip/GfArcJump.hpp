@@ -18,8 +18,8 @@
  *     step of a few centimetres, and a geometry-free step of 0.41 to 0.92 m that the
  *     free slant ionosphere absorbs (rung S8, the only rung that produced wrong
  *     integers);
- *   - the epoch after an IF-TD flag: the detector restarts the satellite's chain, so a
- *     slip repeated one epoch later has no sample (rung S7, repetition 2).
+ *   - the epoch after an IF-TD flag: the detector restarts the satellite's chain, so a slip repeated one epoch later
+ *     has no sample (rung S7, repetition 2), unless network.cycle_slip.if_phase_td_reseed_on_flag keeps the chain.
  * The one pre-fit witness of all three is the raw geometry-free phase step.
  *
  * ## The test
@@ -54,12 +54,12 @@
  * the pending-reseed mark, the free-epoch latch (@c RelevelEpochState::free_ambs with
  * the cause bit @c kCauseGfJump), the invariant-carry funnel insert under carry_invariant, and
  * the void of any outstanding bridge pend of that (station, satellite).  A band the
- * common-band verdict refuses stays pinned (the same predicate every drain consults).
- * A band an earlier drain already freed this epoch takes only the cause bit, so the
+ * common-band verdict refuses stays pinned (the MW, loss-of-lock, IF-TD and three-carrier drains ask it too, re-entries
+ * and restarts do not).  A band an earlier drain already freed this epoch takes only the cause bit, so the
  * record names every tier that saw the slip while the response, and any pend that
  * drain created, is left as it was.  A cold carry makes the flag diagnostic.
  *
- * ## The joint form (network.cycle_slip.gf_arc_jump_joint_bar, card GFI)
+ * ## The joint form (network.cycle_slip.gf_arc_jump_joint_bar)
  *
  * At 30 s a disturbed ionosphere moves the geometry-free phase by up to tens of
  * centimetres per epoch, so a bar on |r| alone either fires on the ionosphere or misses
@@ -90,11 +90,11 @@
  * over |n1|, |n2| <= @ref GnssProcessor::kGfArcJumpJointMaxCycles "kGfArcJumpJointMaxCycles"; a term
  * with no scale is left out, and with no term left the line of sight is not tested
  * (counted).  A flag is T above the bar, the one parameter: the (1 - alpha) quantile of
- * T on clean data at a stated false-trip rate alpha (card GFI: 34.8 is alpha = 1e-3 on
- * day 144 of 2026).  The present trigger's floor and multiplier are not read.  Off (0,
- * the default) the trigger is the present one, byte-identical.
+ * T on clean data at a stated false-trip rate alpha (34.8 is alpha = 1e-3 on
+ * day 144 of 2026).  The present trigger's floor and multiplier decide nothing; its verdict is still formed, for the
+ * comparison at the run end and in the event row.  Off (0, the default) the trigger is the present one, byte-identical.
  *
- * ## The hybrid form (network.cycle_slip.gf_arc_jump_hybrid_m, card GFI2)
+ * ## The hybrid form (network.cycle_slip.gf_arc_jump_hybrid_m)
  *
  * The same three residuals and the same statistic T, with every scale and its law stated, so the flag is
  * a p-value at alpha = @ref GnssProcessor::kGfArcJumpHybridAlpha "kGfArcJumpHybridAlpha" and no bar is fitted
@@ -104,7 +104,7 @@
  *     those m values (r over the slant factor M, the MW step, the IF-TD sample over the elevation map, then
  *     times today's M or map), so the standardized term is Student t with m degrees of freedom; flagged
  *     values never enter it;
- *   - cold (fewer than m values; a new station from its second epoch): the station's other tested lines of
+ *   - cold (fewer than m values; a new station from its third epoch): the station's other tested lines of
  *     sight at this epoch, leave-one-out median and 1.4826 MAD times sqrt(1 + pi / (2n)) with at least
  *     @ref GnssProcessor::kGfArcJumpHybridMinOthers "kGfArcJumpHybridMinOthers" others, and Student t whose
  *     degrees of freedom and scale factor are fitted to the network's pool of these standardized values at
@@ -120,10 +120,10 @@
  *
  * ## State and threading
  *
- * The knob snapshot is @c SlipQcParams::gf_jump, the per-arc state
- * @c RawSlipHistory::gf_arcs, the run counters @c SlipQcCounters::gf_jump.  The drain
- * runs serially in station order (deterministic).  The state is not snapshotted, like
- * the rest of @c RawSlipHistory: a resumed run starts every arc cold.
+ * The knob snapshot is @c SlipQcParams::gf_jump, the per-arc state @c RawSlipHistory::gf_arcs, the run counters
+ * @c SlipQcCounters::gf_jump.  The drain runs serially in station order (deterministic).  A resumed run starts every
+ * arc cold, unless network.resume_station_memory_restore puts back each arc's last sample, reference, flag run and
+ * clean r values (network/state/StationMemory.hpp); the other fields of an arc start empty either way.
  */
 
 #include <array>
@@ -193,11 +193,11 @@ inline constexpr std::size_t kGfArcJumpJointStaMinOthers = 4;
 inline constexpr std::size_t kGfArcJumpJointTrailEpochs = 10;
 /// Finite station scales the trailing median needs.
 inline constexpr std::size_t kGfArcJumpJointTrailMin = 3;
-/// The hybrid form's significance level per tested line of sight: the false-trip rate the managing session
-/// set for the GF trigger (card GFI, ruling 2: 1 per 1,000 link-epochs).
+/// The hybrid form's significance level per tested line of sight: the false-trip rate set for the GF
+/// trigger (1 per 1,000 link-epochs).
 inline constexpr double kGfArcJumpHybridAlpha = 1.0e-3;
 /// Integer pairs of the hybrid form's union bound: the pairs nearest no slip, which carry the bound (farther
-/// pairs add tails orders of magnitude smaller; card GFI2).
+/// pairs add tails orders of magnitude smaller).
 inline constexpr std::size_t kGfArcJumpHybridNear = 24;
 /// Other tested lines of sight of the station a cold term needs: the smallest set whose MAD still tolerates
 /// one other slipped line of sight.
@@ -217,7 +217,7 @@ struct GfArcJumpParams {
     double witness_k{0.0};
     /// The joint form (gf_arc_jump_joint_bar; file banner, "The joint form"): 0 off (the present
     /// test); > 0 the bar on the log-likelihood ratio T, which then decides every flag in place of
-    /// floor_m and k.
+    /// floor_m and k (not read while hybrid_m is set: the hybrid form decides).
     double joint_bar{0.0};
     /// The hybrid form (gf_arc_jump_hybrid_m; file banner, "The hybrid form"): 0 off; m > 0 the values of a
     /// line of sight's own variance, and every flag a p-value at kGfArcJumpHybridAlpha.
@@ -244,11 +244,11 @@ struct GfArcJumpArc {
     /// The last @ref kGfArcJumpMwWindow Melbourne-Wubbena values (m), oldest first (the MW witness).
     std::deque<double> mw;
     /// The joint form: the previous one-epoch GF step (m), for the second difference the station
-    /// scale reads; valid when @ref has_prev_step.  Kept only while the joint form is armed.
+    /// scale reads; valid when @ref has_prev_step.  Kept only while the joint or the hybrid form is armed.
     double prev_step_m{0.0};
     bool   has_prev_step{false};  ///< @ref prev_step_m holds a step of this arc.
-    /// The joint form: the last @ref kGfArcJumpJointMwWindow MW values (m), oldest first.  Kept only
-    /// while the joint form is armed; not in the station memory (a resumed arc starts it empty).
+    /// The joint form: the last @ref kGfArcJumpJointMwWindow MW values (m), oldest first.  Kept only while the
+    /// joint or the hybrid form is armed; not in the station memory (a resumed arc starts it empty).
     std::deque<double> mw_joint;
     /// The hybrid form: the last MW value (m) and its processed-epoch index, for the one-epoch MW step.
     double    hyb_last_mw_m{0.0};
@@ -261,7 +261,7 @@ struct GfArcJumpArc {
 /// What one call of @ref gfArcJumpStep decided.
 struct GfArcJumpVerdict {
     bool   tested{false};     ///< r was formed and thresholded (an opportunity).
-    bool   flagged{false};    ///< |r| exceeded the threshold.
+    bool   flagged{false};    ///< |r| exceeded the threshold; after gfArcJumpSettle, the armed form's decision.
     bool   restarted{false};  ///< Continuity broke (gap, pair change, span change) on an arc that had a sample; the arc restarted.
     bool   reseeded{false};   ///< This flag completed a run of @ref kGfArcJumpMaxFlagRun; the next step seeds a fresh reference.
     double step_m{0.0};       ///< d(t) (m); 0 when no step was formed.
@@ -276,10 +276,10 @@ struct GfArcJumpVerdict {
     /// |MW - median of the arc's last MW values| (m); 0 with fewer than @ref kGfArcJumpMwMin, or no MW given.
     double mw_dev_m{0.0};
     /// The joint form: the second difference d(t) - d(t-1) (m), the station scale's input; NaN
-    /// without a previous step or with the joint form off.
+    /// without a previous step or with neither the joint nor the hybrid form armed.
     double y2_m{std::numeric_limits<double>::quiet_NaN()};
     /// The joint form: MW minus the median of the arc's previous MW values (m); NaN with fewer than
-    /// @ref kGfArcJumpJointMwMin or the joint form off.
+    /// @ref kGfArcJumpJointMwMin or with neither the joint nor the hybrid form armed.
     double mw_y_m{std::numeric_limits<double>::quiet_NaN()};
     /// The joint form: the interquartile range over 1.349 of those MW values (m); NaN as @ref mw_y_m.
     double mw_s_m{std::numeric_limits<double>::quiet_NaN()};
@@ -333,7 +333,7 @@ double gfArcJumpSlantFactor(double el_deg);
 
 /**
  * @brief The @p q quantile of @p v with linear interpolation between order statistics (position
- *        q (n - 1)), the rule of the card's replay.
+ *        q (n - 1)), as in the offline replay the joint form was designed on.
  * @param v The values (taken by value: sorted in place).
  * @param q The probability, in [0, 1].
  * @return The quantile; NaN for an empty sample.
@@ -405,7 +405,7 @@ inline constexpr int kGfArcJumpExactNodes = 4096;
 
 /**
  * @brief The exact null law of the joint statistic T (the largest pair statistic) for the geometry-free and wide-lane
- *        terms (card GFU, the managing session's choice of 2026-12-03 21:06).
+ *        terms.  The user's jump test calls it (RealTimeEngineGfJump.cpp); the network's drain keeps the union bound.
  *
  * Under the null the standardized terms z_k = y_k / s_k are independent Student t with nu_k degrees of freedom, and
  * T = max over the integer pairs q of 2 a_q . z - |a_q|^2 with a_q = Delta_q / s.  The event T < T_obs is the convex
@@ -436,9 +436,9 @@ double gfArcJumpExactPValue(const GfSlipSteps& steps, const double y[3], const d
 std::size_t gfArcJumpLooCentreScale(const std::vector<double>& x, std::size_t k, double& med, double& s);
 
 /**
- * @brief The first half of @ref gfArcJumpStep: continuity, the step, the per-arc evidence and the
- *        present test's verdict, without moving the reference.  @ref gfArcJumpSettle completes it.
- * @param arc        The arc's state; updated in place (levels and evidence, not the reference).
+ * @brief The first half of @ref gfArcJumpStep: continuity, the step, the per-arc evidence and the present test's
+ *        verdict, without moving a standing reference.  @ref gfArcJumpSettle completes it.
+ * @param arc        The arc's state; updated in place (levels, evidence, and the reference where a step seeds it).
  * @param epoch_idx  Monotonic processed-epoch index of this sample.
  * @param t_s        Time of this sample (continuous GPS seconds).
  * @param sig1       Primary-pair signal 1 the GF was formed on.
@@ -460,7 +460,7 @@ GfArcJumpVerdict gfArcJumpAdvance(GfArcJumpArc& arc, long long epoch_idx, double
  * @param arc     The arc's state.
  * @param v       The verdict of @ref gfArcJumpAdvance for this sample; @c flagged and
  *                @c reseeded are set here.
- * @param flagged The decision that stands (the present test's or the joint form's).
+ * @param flagged The decision that stands (the present test's, the joint form's or the hybrid form's).
  * @param p       Knob snapshot.
  */
 void gfArcJumpSettle(GfArcJumpArc& arc, GfArcJumpVerdict& v, bool flagged, const GfArcJumpParams& p);
@@ -493,15 +493,15 @@ struct GfArcJumpCounters {
     long long tests{0};            ///< Steps tested against a clean reference (the opportunities).
     long long flags{0};            ///< Tests flagged.
     long long flags_freed{0};      ///< Flags that freed at least one band (warm carry).
-    long long flags_coincident{0}; ///< Flags whose matched bands were all freed earlier this epoch by another drain (cause bit added only).
+    long long flags_coincident{0}; ///< Flags that freed nothing and matched a band an earlier drain freed this epoch (cause bit added).
     long long flags_cb_kept{0};    ///< Flags whose matched bands the common-band verdict all refused.
     long long flags_no_arc{0};     ///< Warm flags that matched no live ambiguity of the pair.
     long long flags_cold{0};       ///< Flags with the carry cold: diagnostic only.
     long long flags_pivot{0};      ///< Flags at a gauge-pinned station index below i_lo: never refloated locally.
-    long long flags_unwitnessed{0};///< Flags of the present test the witness rule kept out (no response); not in @ref flags.
+    long long flags_unwitnessed{0};///< Flags of the armed form the witness rule kept out (no response); not in @ref flags.
     long long flags_witnessed{0};  ///< Flags within the station's ionospheric scale that a second witness kept (in @ref flags).
-    long long joint_tests{0};        ///< The joint form: tests with at least one term (its opportunities).
-    long long joint_no_term{0};      ///< The joint form: tested lines of sight with no scale for any term (no test, no flag).
+    long long joint_tests{0};        ///< Joint or hybrid form (as every joint_* count): tests with at least one term.
+    long long joint_no_term{0};      ///< Tested lines of sight with no scale for any term (no test, no flag).
     long long joint_tests_if{0};     ///< ...of @ref joint_tests, with the ionosphere-free term.
     long long joint_flags_if{0};     ///< Joint flags with the ionosphere-free term (in @ref flags).
     long long joint_flags_no_if{0};  ///< Joint flags without it (no sample; in @ref flags).
@@ -514,9 +514,9 @@ struct GfArcJumpCounters {
     long long hybrid_terms_none{0};  ///< The hybrid form: terms absent (no value, or neither scale formed).
     long long hybrid_fits{0};        ///< The hybrid form: cold-term fits on the network's pool (term-epochs).
     long long hybrid_rejects_no_pair{0}; ///< The hybrid form: steps with p below alpha that no integer pair fits better than no slip (T <= 0): not flagged.
-    long long hybrid_fits_cold_nu{0};///< ...of those, with nu fixed (fewer than kCrossSectionNuMin values).
+    long long hybrid_fits_cold_nu{0};///< Of @ref hybrid_fits, those with nu fixed (below kCrossSectionNuMin values).
     double    hybrid_nu_sum{0.0};    ///< Sum of the fitted nu over @ref hybrid_fits (their mean at the run end).
-    std::string joint_max_t_id;      ///< "<station>|<satellite>@<tow>|el=<deg>" of it.
+    std::string joint_max_t_id;      ///< "<station>|<satellite>@<tow>|el=<deg>" of @ref joint_max_t.
     long long bands_freed{0};      ///< Ambiguities freed.
     long long bands_coincident{0}; ///< Ambiguities already freed this epoch that took the cause bit.
     long long bands_cb_kept{0};    ///< Ambiguities the common-band verdict kept pinned.
@@ -536,10 +536,10 @@ struct GfArcJumpCounters {
  *
  * Sited after the IF-TD driver and before the wind-up, gap re-entry and injected-free
  * drains, so a GF-freed pair enters this epoch's free-epoch latch before anything reads
- * it.  A no-op unless the knob is armed and the
- * raw observables were computed this epoch.  One event row per flag
- * (network_events.csv, tier @c T1_gf_jump, event @c gf_jump, statistic |r|, threshold
- * the bar applied).
+ * it.  A no-op unless the knob is armed and the raw observables were computed this epoch.
+ * One event row per flag (network_events.csv, tier @c T1_gf_jump, event @c gf_jump); its statistic and threshold are
+ * |r| and the bar applied, under the joint form T and its bar, under the hybrid form the p-value and alpha.  A flag
+ * the witness rule keeps out has its own row (event @c gf_jump_unwitnessed).
  *
  * @param qc                 The slip-QC channel: knobs, raw rows, per-arc state, counters;
  *                           every flagged line of sight is also recorded in
@@ -574,8 +574,8 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
 /**
  * @brief Run-end report: the arc-scoped GF jump trigger.
  *
- * The counters with the flag closure, the largest |r| tested and the largest unflagged
- * one with their identities, and the stations with the most flags.
+ * The counters with the flag closure, the largest |r| tested and the largest unflagged one with their identities, the
+ * stations with the most flags, and, where armed, a line for the witness rule and one for the joint or hybrid form.
  *
  * Gate: @c network.cycle_slip.gf_arc_jump (returns 0 at once when off).
  *

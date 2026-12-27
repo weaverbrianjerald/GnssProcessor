@@ -1,17 +1,7 @@
 % ============================================================
-%  Foundations: the shared mathematical basis of every other
-%  component document (notation, the state vector, the
-%  uncombined observation model, and the between-satellite /
-%  double-difference transformations).
-%
-%  These four sections are common definitions, not components.
-%  One document defines the symbol table, state layout and
-%  observation equations once; the other documents cite them
-%  (\Cref{sec:notation} ...).
-%
-%  The four \input'd files (notation.tex, state_vector.tex,
-%  observation_equations.tex, bssd_dd.tex) are content
-%  fragments.  Edit those, not this wrapper.
+%  Foundations: notation, state vector, observation equations and
+%  differences.  This file holds the headings.  The text is in the
+%  four files it reads.
 % ============================================================
 \documentclass[main.tex]{subfiles}
 \begin{document}
@@ -20,13 +10,13 @@
 \section{Notation and conventions}\label{sec:notation}
 \input{\subfix{notation.tex}}
 
-\section{State vector layout}\label{sec:state}
+\section{State vector}\label{sec:state}
 \input{\subfix{state_vector.tex}}
 
 \section{Observation equations}\label{sec:obs}
 \input{\subfix{observation_equations.tex}}
 
-\section{Differencing transformations}\label{sec:diff}
+\section{Differences between satellites and receivers}\label{sec:diff}
 \input{\subfix{bssd_dd.tex}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}

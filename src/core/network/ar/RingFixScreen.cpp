@@ -133,7 +133,7 @@ void stationIonosphere(const NetworkRun& run, const NetworkEpoch& ep, std::size_
     }
 }
 
-/// The chain's tree edges pinned on both bands of a considered pair, as links with the pair zero.
+/// The chain's tree edges pinned on both bands of a considered pair, as links at the whole numbers of their pins.
 void addTreeEdges(const NetworkRingFix& rf, const ChainEpochObs& chain, RingFixScreenEpoch& out) {
     std::map<std::pair<int, std::string>, std::vector<const ChainEdgeObs*>> bands;
     for (const ChainEdgeObs& e : chain.edges)

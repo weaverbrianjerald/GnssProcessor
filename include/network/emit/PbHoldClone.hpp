@@ -32,12 +32,12 @@
  * - Transfer: the hold writes the hold family's transfer minus the clone's frame-free passed
  *   motion (@ref GnssProcessor::PbHoldClone::phi "PbHoldClone::phi"), so the members of the hold family share one frame
  *   and its common-mode median and differ only by the passed motion.
- * - Lifetime: the parent clock's anchor engagement.  A LOOSE clock
- *   folds at the legacy rate, a datum device rather than a statement about motion, so a
- *   clone is born only at a stash at which the clock anchor holds its parent clock, and
- *   dies at the epoch the anchor withdraws the clock (a trip, a gap, a retired frame) or
- *   folds it at anything but the anchored variance.  The key carries the hold family's transfer
- *   in between, and the birth is queued again for the same generation.
+ * - Lifetime: the parent clock's anchor engagement.  A LOOSE clock folds at the legacy rate, a datum device
+ *   rather than a statement about motion, so a clone is born only at a stash at which the clock anchor holds
+ *   its parent clock, and dies at the epoch the anchor withdraws the clock (a trip, a gap, a retired frame) or
+ *   folds it at anything but the anchored variance.  The constellation's pinned clock has no anchor fold: a clone
+ *   is born on it whatever the anchor's state, and the second cause does not end it.  In between, the key carries
+ *   the hold family's transfer, and the birth is queued again for the same generation.
  *
  * The row form equals the first stage of a clone column in the estimator (a zero-noise
  * column informed only by its prior correlation with the border).
@@ -84,29 +84,29 @@ struct PbHoldCloneTerm {
     Eigen::Index col{-1};     ///< this epoch's shared column (set by the update; -1 = none)
 };
 
-/// Why a clone died.  After @c Withdrawn and @c Disengaged the key carries the hold family's
-/// transfer until the anchor holds again and a new clone is born in the same generation;
-/// after any other cause it carries the hold family's transfer for the rest of its generation.
+/// Why a clone died.  After @c Withdrawn and @c Disengaged the key carries the hold family's transfer until the
+/// anchor holds again and a new clone is born in the same generation; after any other death of its clock clone it
+/// carries it for the rest of the generation.  @c Followed and @c PairLost end block clones only; those never write.
 enum class PbHoldCloneDeath : int {
     None = 0,
     Unfactored,     ///< the epoch's exact inputs were not built or did not factor
     Stale,          ///< the row's stamp is not the stash the epoch's P belongs to
-    ParentOutside,  ///< the satellite's own clock term fell outside the dense block
-    RowFailed,      ///< the exact row came out non-finite
+    ParentOutside,  ///< the satellite's own clock term is outside the dense block, or it had no column or folded prior
+    RowFailed,      ///< the exact row came out non-finite, or its clone or history terms could not be marginalized
     NoStash,        ///< no dense stash at the epoch's end (the row cannot be re-harvested)
     Missed,         ///< alive at the stash but not updated this epoch
     Unlinked,       ///< every dense term was re-attributed away (no folded key carries the row)
     Withdrawn,      ///< the clock anchor's guard decoupled the parent clock this epoch (a trip, a gap, a retired frame); the birth is queued again
     Disengaged,     ///< the parent clock's fold this epoch was not the anchored one (LOOSE, or no prior folded); the birth is queued again
     Followed,       ///< a declared phase-datum step of the block clone's phase-bias pair (@ref PbHoldFollow); the birth is queued again
-    PairLost,       ///< a phase bias of the pair had no column or no folded prior this epoch; the birth is queued again
+    PairLost,       ///< a phase bias of the pair left the dense block or had no column or folded prior; queued again
     kCount
 };
 
 /// The declared step a block clone followed by retiring (@c PbHoldCloneDeath::Followed).
 enum class PbHoldFollow : int {
     None = 0,
-    Reref,      ///< a pair key re-referenced (the fold withheld its prior: a cold handover, an incumbent-less pin, a gate drop)
+    Reref,      ///< a pair key re-referenced, its prior withheld (by the anchor election, the eq34 chain or a network stop)
     Tenure,     ///< a new anchor tenure of a pair key's family without a re-reference (a continuous handover)
     Mark,       ///< an emitter mark on the satellite's phase-bias channel
     kCount
@@ -168,23 +168,23 @@ struct PbHoldClone {
     std::vector<PbHoldCloneTerm> terms;   ///< the clock row's terms (kind, satellite, signal, coefficient, stashed value and variance, column), revised at each update
     long long   updated_ep{-1};        ///< n_loop_epochs of the last update
     long long   queued_ep{-1};         ///< n_loop_epochs at which the birth was queued (a pending clone)
-    bool        rebirth{false};        ///< queued by a disengagement within the generation, not by its start
+    bool        rebirth{false};        ///< queued again in the generation (a death, a warm resume), not by its start
     // Instruments, valid after an update.
     double      W{0.0};                ///< sum of the fold inflations applied to the parent clock (m^2)
-    bool        w_valid{true};         ///< false once the parent left S (reinit / departure)
+    bool        w_valid{true};         ///< false once an update found the parent outside S (reinit, departure, pinned)
     /// The passed motion since birth, frame-free: the sum over the
     /// clone's epochs of the parent clock's step net of declared frame steps (its posterior
     /// minus the prior mean the solve folded) minus the revision of @f$x_0@f$.  Without a
     /// frame step it equals @f$\hat c(t|t) - x_0(t|t)@f$.  The hold writes the hold family's
     /// transfer minus this, so the smoothed and the phase-clock members share one frame.
     double      phi{0.0};
-    bool        phi_ok{false};         ///< the parent clock had a column this epoch
+    bool        phi_ok{false};         ///< set when an update has accumulated @ref phi, cleared at birth
     double      vpost{0.0};            ///< posterior variance of @f$c(t) - c(t_0)@f$ (m^2)
-    // The G3 prediction's inputs, from the stash at birth; NaN when the
+    // Two readings of the stash at birth, for the clone trace only (pd0_m2, f0); NaN when the
     // clock or the key's phase bias has no dense row (a pinned clock).
     double      pd0{std::numeric_limits<double>::quiet_NaN()};  ///< stated variance of D = c - p_j at birth (m^2)
     double      f0{std::numeric_limits<double>::quiet_NaN()};   ///< the clock's share of D at birth, (P_cc - P_cp) / P_D
-    // A block clone (@c ctx.carry.smh_block) carries, on this one lifetime, the
+    // A block clone (@c SatSignalState::smh_block) carries, on this one lifetime, the
     // clock row above and the phase-visible row below.  Unused on the smoothed hold's clock clones.
     bool        block{false};                  ///< a block clone
     PbHoldPair  pv_pair;                       ///< the band pair, fixed at birth
@@ -195,7 +195,7 @@ struct PbHoldClone {
     double      pv_phi{0.0};
     bool        pv_phi_ok{false};                  ///< as @ref phi_ok for the phase-visible row: set when an update has accumulated @ref pv_phi, cleared at birth
     double      pv_W{0.0};                    ///< sum of the fold inflation along D, g'Qg per epoch (m^2)
-    bool        pv_w_valid{true};              ///< false once a key of the functional left S
+    bool        pv_w_valid{true};              ///< false once a key of the functional was outside S (a pinned clock is)
     double      pv_vpost{0.0};                 ///< posterior variance of @f$D(t) - D(t_0)@f$ (m^2)
     double      pv_step_d{0.0};                ///< this epoch's frame-free step of D (m), read at the hold against the emitter's bar
     // The instruments of the revision member's replay (trace only).
@@ -211,7 +211,7 @@ struct PbHoldClone {
     double      pv_dw{0.0};                    ///< this epoch's fold inflation along D (0 with a key of the functional outside S) (m^2)
     PbHoldFollow follow{PbHoldFollow::None};   ///< the step a @c Followed death followed
     long long   died_ep{-1};                   ///< n_loop_epochs of the death
-    // The rows' terms in the shared history (empty unless X2 is armed).
+    // The rows' terms in the shared history (empty unless network.carry_coupling_shared_history is armed).
     PbHoldCloneShx shx;                        ///< the clock row's
     PbHoldCloneShx pv_shx;                     ///< the phase-visible row's
 };
@@ -271,9 +271,9 @@ PbHoldCloneStep pbHoldCloneAdvance(const PbHoldCloneInputs& in, const PbHoldClon
  *        @ref GnssProcessor::pbHoldCloneAdvance "pbHoldCloneAdvance" with the row's own keys in place of the parent clock.
  *
  * Pure.  A key of @p own outside the dense block (not stashed, not pinned) is the death
- * @c ParentOutside with @c outside_own its index; @c dW is the fold inflation along the
- * functional, @f$\sum_{a,b} g_a g_b Q_{ab}@f$ over the own keys in S (the seam's
- * off-diagonal noise included), and @c parent_in_s is true when every own key is in S.
+ * @c ParentOutside with @c outside_own its index.  @c parent_in_s is true when every own key is in S, and
+ * @c dW is then the fold inflation along the functional, @f$\sum_{a,b} g_a g_b Q_{ab}@f$ (a seam's off-diagonal
+ * noise included; no other noise pair joins two keys of one satellite), else 0.
  * With @p own the clock alone (g = 1) it is @ref GnssProcessor::pbHoldCloneAdvance "pbHoldCloneAdvance".
  * @param in      the epoch's inputs.
  * @param sat     the satellite of the own keys.
@@ -314,10 +314,10 @@ std::vector<PbHoldCloneOwn> pbHoldCloneOwnPv(const PbHoldPair& pair);
  *
  * @f$\sigma^2 + m'\Sigma m@f$, with @f$m@f$ the row's coefficients on the epoch's columns
  * (terms with a column and a dense prior; a datum-pinned term carries no variance): the
- * quantity the U0 test checks against an augmented filter that carries the functional at
+ * quantity tests/test_pb_hold_block.cpp checks against an augmented filter that carries the functional at
  * @f$t_0@f$ as a zero-noise state.  A column at or beyond @p Sig's dimension is skipped, as
- * in the posterior variance of the increment.  The revision member's freeze reads its fall
- * per epoch against the stated walk.
+ * in the posterior variance of the increment.  It is written to the clone trace (b_vd0_m2) and no step of the
+ * run reads it; the replay scripts/clock_level/rev_wire.py reads its fall per epoch against the stated walk.
  * @param terms  the row's terms with this epoch's columns (after an advance, or at birth).
  * @param var    the row's residual variance @f$\sigma^2@f$ (m^2).
  * @param Sig    the shared border's posterior covariance this epoch.
@@ -332,7 +332,7 @@ double pbHoldCloneRowValueVar(const std::vector<PbHoldCloneTerm>& terms, double 
  * Every S key of @p xe whose P row is in @p unfolded (its carried prior was not in the
  * solve: a clock the Q3 guard withdrew and re-solved, a constellation the fold skipped
  * at an un-transformed datum handover) moves to D on the Reinit route, S is renumbered,
- * the seam's off-diagonal noise is remapped (entries on a moved key dropped) and
+ * the off-diagonal noise (a seam's or the pivot frame's) is remapped (entries on a moved key dropped) and
  * @f$P_{SS}+Q_S@f$ is refactored (@c ok false if it does not factor).  With @p unfolded
  * empty the result equals @p xe.
  * @param xe        the epoch's inputs as built before the solve.
@@ -359,7 +359,7 @@ CouplingExactEpoch pbHoldCloneRestrictEpoch(const CouplingExactEpoch& xe,
  * built on, the result equals @c ClockCloneEpoch::rows_epoch.
  * @param xe          the epoch's inputs on the epoch's own columns (the exact-coupling epoch's, restricted to
  *                    the folded keys when the solve did not fold some).
- * @param clone_of_p  P row -> clone column, for each clock whose clone stood in at the fold.
+ * @param clone_of_p  P row -> clone column of each clock (or bias, carry_coupling_bias_clone) whose clone stood in.
  * @return the inputs on the clones (a copy of @p xe when nothing moves).
  */
 CouplingExactEpoch pbHoldCloneOnClones(const CouplingExactEpoch& xe,
@@ -484,7 +484,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * decoupled this epoch dies @c Withdrawn, and one whose parent was not folded at the
  * anchored variance dies @c Disengaged (a clone on the constellation's pinned clock is
  * exempt from the second); both queue the birth again.  The block clones
- * (@c ctx.carry.smh_block, carried whenever the smoothed hold is armed) take the same
+ * (@c SatSignalState::smh_block, carried whenever the smoothed hold is armed) take the same
  * engagement rule, then retire (@c Followed, the birth queued again) at a re-reference or a
  * new anchor tenure of either phase bias of their pair, and otherwise advance both rows:
  * the clock row as above and the phase-visible row over its functional, with a pair phase
@@ -500,8 +500,8 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * (@ref GnssProcessor::pbHoldCloneMarginalizeClones "pbHoldCloneMarginalizeClones") through the regression the coupling rows' harvest uses,
  * evaluated here on this epoch's final solve (the update precedes the harvest; the harvest
  * compares its own regression with this one, counted).  A row with clone terms and no
- * regression dies @c RowFailed.  Off, or with no clone stood in, the update is the one
- * above, byte for byte.
+ * regression dies @c RowFailed.  Off, or with no clone stood in and @c network.carry_coupling_shared_history
+ * off, the update is the one above, byte for byte.
  *
  * Epoch form; the explicit form and its forwarding adapter
  * retired (the unit tests call this form through
@@ -509,8 +509,8 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx).
  *            Read: run.log (log), run.engines.est (est).
- * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.solve.x_s (x_s), ep.ws
- *           (ws), ep.solve.plan.shared_datum (datum).
+ * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.solve.x_s (x_s), ep.ws (ws),
+ *           ep.solve.plan.shared_datum (datum), ep.events.phase_datum.eq34_reref (eq34_reref_ev).
  *
  * The former parameters, by binding:
  *   - @p ctx = run.ctx: the run context.
@@ -518,7 +518,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *   - @p est = run.engines.est: the estimator after this epoch's final solve.
  *   - @p x_s = ep.solve.x_s: the shared-border solution.
  *   - @p ws = ep.ws: the epoch's workspace (the fold's capture).
- *   - @p datum = ep.solve.plan.shared_datum: the datum the final solve applied (read by the clock-level regression; unread otherwise, so a caller without the knob may leave it empty).
+ *   - @p datum = ep.solve.plan.shared_datum: the datum the final solve applied (read by the clock-clone regression; unread otherwise, so a caller without the knob may leave it empty).
  */
 void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& ep);
 
@@ -529,8 +529,8 @@ void networkPbHoldCloneUpdate(NetworkRun& run, const NetworkEpoch& ep);
  * A clone alive but not advanced this epoch, or any clone at an epoch whose stash has no
  * dense block, dies.  A birth takes the satellite's stashed clock (M = -1, sigma2 = 0),
  * and only while the anchor holds that clock (anchored after this epoch's guard,
- * not decoupled in it), or, for the constellation's pinned clock, a pinned term (a
- * transfer of zero).  A pending birth whose clock is not stashed or not anchored waits
+ * not decoupled in it), or, for the constellation's pinned clock, a pinned term (a passed
+ * motion of zero).  A pending birth whose clock is not stashed or not anchored waits
  * for a later stash (counted by cause, with the wait); its key carries the hold family's
  * transfer meanwhile.  A pending birth of a superseded generation is dropped.  A block clone
  * is re-harvested row by row and born under the same rule, when the stash also
@@ -583,9 +583,9 @@ void networkPbHoldBlockAtHold(NetworkRunContext& ctx, const std::string& key,
 struct PbHoldCloneCounters {
     // --- Smoothed hold (network.emit_pb_hold_smoothed) ---
     long long smh_births           = 0;  ///< clones born on a stashed clock
-    long long smh_births_pinned    = 0;  ///< clones born on the constellation's pinned clock (a transfer of zero)
-    long long smh_births_deferred  = 0;  ///< clones born at least one stash after their birth was queued (section 9)
-    long long smh_rebirths         = 0;  ///< clones born after a disengagement within their generation (section 9)
+    long long smh_births_pinned    = 0;  ///< clones born on the constellation's pinned clock (a passed motion of zero)
+    long long smh_births_deferred  = 0;  ///< clones born at least one stash after their birth was queued
+    long long smh_rebirths         = 0;  ///< clones reborn in their generation (withdrawn, disengaged or warm-resumed)
     long long smh_defer_loose      = 0;  ///< stashes at which a pending birth waited because the anchor did not hold the clock
     long long smh_defer_nostash    = 0;  ///< stashes at which a pending birth waited for a stashed clock (or a dense stash)
     long long smh_pending_dropped  = 0;  ///< pending births dropped because their generation was superseded

@@ -37,6 +37,9 @@ A receiver that raises bit 2 at every epoch therefore had every affected ambigui
 the user's between-satellite reference changed at every epoch with it. The network's slip scan reads bit 0 only and
 is not touched by the key.
 
+*2026-12-22, card [LLN](LLN-NETWORK-LOCK-LOSS-DIGIT.md): this sentence, and the last one of section 2, no longer hold for the network's slip scan. It takes bits 0 and 1 of the key at every
+place that reads the digit (`network/slip/LossOfLock.hpp`), and never bit 2.*
+
 ## 2. Every path that fills the loss-of-lock digit the detector reads (check 2 of the order)
 
 | path | writer | bits it can set | bit 2 there |

@@ -444,6 +444,12 @@ namespace GnssProcessor {
         return az;
     }
 
+    double Antenna::satellitePcvAzimuth(const Eigen::Vector3d& los_body, bool from_y) {
+        const double az = (from_y ? std::atan2(los_body.x(), los_body.y())
+                                  : std::atan2(los_body.y(), los_body.x())) * 180.0 / Constants::PI;
+        return az < 0.0 ? az + 360.0 : az;
+    }
+
     Antenna::ReceiverMatch Antenna::matchReceiverAntenna(const std::vector<AntennaData>& antennas,
                                                          const std::string& rx_antenna_type,
                                                          bool enable_type_substitution) {
@@ -896,10 +902,9 @@ namespace GnssProcessor {
                 double nadir = std::acos(std::clamp(cos_nadir, -1.0, 1.0)) * 180.0 / Constants::PI;
                 
                 // For azimuth-dependent PCV, compute azimuth in satellite body frame
-                Eigen::Vector3d los_body = sat_frame * los;
-                double az_sat = std::atan2(los_body.y(), los_body.x()) * 180.0 / Constants::PI;
-                if (az_sat < 0.0) az_sat += 360.0;
-                
+                const double az_sat = satellitePcvAzimuth(
+                    sat_frame * los, config_.getModelCorrections().satellite_pcv_azimuth_from_y);
+
                 double dazi = sat_entry->dazi > 0.0 ? sat_entry->dazi : 5.0;
                 double dzen = sat_entry->dzen > 0.0 ? sat_entry->dzen : 1.0;
                 double zen1 = sat_entry->zen1;

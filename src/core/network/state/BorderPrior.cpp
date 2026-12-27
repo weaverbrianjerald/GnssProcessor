@@ -10,7 +10,7 @@
  *   networkInjectD2CarryPrior     the border carry fold (D2 diagonal or C1 dense), with
  *                                 its file-local READMIT helper readmitNoteSeed;
  *   networkInjectClockOscPrior    the two-state clock-model prior.
- * Called by the driver (network/driver/ApplicationNetwork.cpp) before PASS B:
+ * Called by the driver (network/driver/ApplicationNetworkEpoch.cpp) before PASS B:
  *   networkCouplingExactPrepare   the exact coupling update's inputs, built from
  *                                 the stash the D2 fold reads and the fold's own per-key
  *                                 decision.
@@ -248,7 +248,7 @@ void networkInjectPinBridgePrior(NetworkRunContext& ctx, EpochWorkspace& ws,
 namespace {
 
 // READMIT continuity: whether a parked entry's shared column is registered in this epoch's
-// layout is carryColumnPresent (filter/NetworkCarryDisposition), the one
+// layout is carryColumnPresent (network/state/CarryDisposition), the one
 // predicate the fold's decision and the stash's park share.
 
 /// READMIT continuity: bookkeeping and the re-coupling-edge event for one column seeded
@@ -337,7 +337,7 @@ void d2Tally(D2FoldEpoch& d, CarryPrior& cp, CarryDisposition disp) {
  * @brief The per-key read of the decision made once before PASS B, plus the clauses no earlier point can know (a clock-pivot handover) and the
  *        tally of what the fold applied.  Commits the anchor's per-satellite bookkeeping when the key folds.
  * @param fe The epoch's fold scope (written: prm_reexpressed_epoch).
- * @param cp The carried entry (its fold decision is read, and written when it was undecided).
+ * @param cp The carried entry (its decision is read; written when undecided, and when the fold retires or screens it).
  * @param dense true for the dense branch.
  * @param var_eff Out: the variance to fold.
  * @param seed_anchored Out: whether a re-admission seed was anchored.
@@ -353,10 +353,10 @@ bool d2FoldKey(D2FoldEpoch& fe, CarryPrior& cp, bool dense, double& var_eff, boo
     const double now_s = fe.now_s;
 
     // Both branches read each entry's fold decision, made once before
-    // PASS B by networkCarryDecide (filter/NetworkCarryDisposition) and read by the coupling
+    // PASS B by networkCarryDecide (network/state/CarryDisposition) and read by the coupling
     // rows too: the clauses in the fold's order (the SH prior folds its keys elsewhere; a
     // frame re-reference, the clock oscillator and a park do not fold; a
-    // monitor-flagged clock folds at the reinit variance; a seed at q over the gap since its
+    // flagged entry of any kind folds at the reinit variance; a seed at q over the gap since its
     // park; a clock under the Q3 anchor at the anchor's increment), the B4 floors, the VCE
     // factor and the switch-on seam's level noise (dense branch).  The fold adds the clause
     // no earlier point can know: a clock-pivot handover retires the changed constellations'
@@ -424,8 +424,8 @@ bool d2FoldKey(D2FoldEpoch& fe, CarryPrior& cp, bool dense, double& var_eff, boo
 }
 
 /**
- * @brief READMIT continuity: a clock-datum change retires a parked entry's frame as it skips the live carry of the changed constellations,
- *        but a parked entry cannot be re-stashed fresh next epoch, so it is dropped (and counted) rather than skipped.
+ * @brief READMIT continuity: at a clock-datum change, drops and counts the parked entries whose datum it retired (a park cannot be stashed
+ *        fresh), except where the S-transform released the constellation: those are kept, their value unchanged here.
  * @param d The epoch's fold scope.
  */
 void d2DropParkedAtDatumChange(D2FoldEpoch& d) {
@@ -560,10 +560,10 @@ void d2DenseSelect(D2FoldEpoch& d, D2DenseSet& set) {
     // on the shared border, which keeps the cross-covariances (most importantly
     // clock↔phase-bias) that the diagonal branch above discards.  Entry selection,
     // per-key skip rules and the per-key var_eff adjustments (inflate_q reinit, q·dt
-    // inflation, B4 floors) are identical to the diagonal branch; the only addition
-    // is the retained off-diagonals.  Keys with no matrix row (the first fold after a
-    // warm resume, or after a stash-side non-finite screen) fold through the legacy
-    // diagonal path, so the mode degrades per key and does not fail.  Keys skipped by
+    // inflation, B4 floors) are identical to the diagonal branch; the additions are the retained off-diagonals, a
+    // switch-on seam's level noise and the pairwise half of the pivot-frame clock noise.  Keys with no matrix row (a
+    // re-admission seed; the first fold after a warm resume without the border restore, or after a non-finite screen
+    // at the stash) take the legacy diagonal path, so the mode degrades per key and does not fail.  Keys skipped by
     // rule are marginalized (their rows and columns of P are not selected), which is
     // the exact treatment for a departed or retired parameter.
     dkeys.reserve(prev_carry.size());
@@ -609,7 +609,7 @@ void d2DenseSelect(D2FoldEpoch& d, D2DenseSet& set) {
 }
 
 /**
- * @brief Counts the keys of the dense set that a clock-pivot handover re-expressed after the exact coupling rows were built.  Read-only.
+ * @brief Counts the keys of the dense set that a handover or an ephemeris cut-over moved after the exact rows were built.  Read-only.
  * @param d The epoch's fold scope.
  * @param set The dense set.
  */
@@ -622,9 +622,9 @@ void d2DenseNoteExactCoupling(D2FoldEpoch& d, const D2DenseSet& set) {
     const std::size_t kd = dkeys.size();
 
     // The coupling rows were built in PASS B from the same decision
-    // (networkCouplingExactPrepare reads it).  A key in S that a
-    // clock-pivot handover re-expressed after the rows were built folds here on the
-    // re-expressed variance, while its rows were conditioned on the decided one; it is
+    // (networkCouplingExactPrepare reads it).  A key in S that a clock-pivot handover re-expressed, or an
+    // ephemeris cut-over re-leveled, after the rows were built folds here on its moved value or variance,
+    // while its rows were conditioned on the decided one; it is
     // counted (the retired ones are counted in d2FoldKey).  Read-only.
     if (ctx.knobs.carry_cpl_exact && ctx.carry.cxu_epoch.ok) {
         const CouplingExactEpoch& xe = ctx.carry.cxu_epoch;
@@ -795,8 +795,8 @@ void d2DenseFold(D2FoldEpoch& d, D2DenseSet& set, const Eigen::MatrixXd& cov_eff
 }
 
 /**
- * @brief Folds the keys the dense fold could not take (no row in the stashed block after a warm resume, a non-finite screen or a failed
- *        dense fold) as diagonal priors, and latches the first post-resume census count.
+ * @brief Folds the keys the dense fold could not take (a re-admission seed, no row in the stashed block after a warm resume or a
+ *        non-finite screen, a failed dense fold) as diagonal priors, and latches the first post-resume census count.
  * @param d The epoch's fold scope.
  * @param set The dense set and the leftovers.
  */
@@ -818,8 +818,8 @@ void d2FoldLeftovers(D2FoldEpoch& d, const D2DenseSet& set) {
     if (ctx.carry.resume.cpl_census)
         ctx.counters.n_resume_cpl_diag_border =
             static_cast<long long>(leftovers.size());
-    // Leftovers are the keys the dense fold could not take (no matrix row after a
-    // warm resume, or a non-finite screen).  Under the gauge-free fold
+    // Leftovers are the keys the dense fold could not take (a re-admission seed, no matrix row after a
+    // warm resume or a non-finite screen, a failed dense fold).  Under the gauge-free fold
     // they form their own group, and a constellation that contributes one leftover
     // clock is entirely gauge, so nothing is folded for it.  This is conservative by
     // construction: the fallback can under-anchor but cannot re-introduce gauge
@@ -846,7 +846,7 @@ void d2FoldLeftovers(D2FoldEpoch& d, const D2DenseSet& set) {
 void d2BeginEpoch(D2FoldEpoch& d) {
     NetworkRunContext& ctx = d.ctx;
     // Which clones carry row information, read before any prior is folded on a
-    // clone column (filter/NetworkClockClone).  No-op off.
+    // clone column (network/carry/ClockClone).  No-op off.
     networkClockCloneFoldBegin(ctx, d.est);
     // The guarded temporal clock anchor sets the clock rows' fold variance in both
     // branches below.  The per-satellite elapsed time it inflates over is continuous
@@ -855,11 +855,11 @@ void d2BeginEpoch(D2FoldEpoch& d) {
     d.cta_now_s = d.cta_on ? TimeUtils::continuousGpsSeconds(d.t) : 0.0;
     if (d.cta_on) clockAnchorBeginEpoch(ctx);
     // READMIT continuity (E2 seed-first re-admission, network.readmit_seed_horizon_s).
-    // Set up the epoch clock that the stash (which has none of its own) and the guard
-    // read, clear this epoch's seed check list, and apply the frame drop: a clock-datum
-    // change retires a parked entry's frame as it skips the live carry of the changed
-    // constellations, but a parked entry cannot be re-stashed fresh next epoch, so it is
-    // dropped (and counted) rather than skipped.
+    // Set up the epoch clock that the stash (which has none of its own) and the guard read, and apply the frame
+    // drop: a clock-datum change retires a parked entry's frame as it skips the live carry of the changed
+    // constellations, but a parked entry cannot be re-stashed fresh next epoch, so it is dropped (and counted)
+    // rather than skipped, unless the handover's S-transform released its constellation
+    // (network.handover_stransform).  This epoch's seed list (events.solve) is built empty with the epoch.
     d.now_s = (d.readmit_h > 0.0) ? TimeUtils::continuousGpsSeconds(d.t) : 0.0;
     if (d.readmit_h > 0.0) {
         ctx.carry.readmit_now_s = d.now_s;
@@ -868,7 +868,7 @@ void d2BeginEpoch(D2FoldEpoch& d) {
 }
 
 /**
- * @brief The dense carry fold (C1): selects the keys with a row in the stashed block, counts what the handover re-expressed, folds the
+ * @brief The dense carry fold (C1): selects the keys with a row in the stashed block, counts what moved after the rows, folds the
  *        dense set as one information prior, and folds the leftovers diagonally.
  * @param d The epoch's fold scope.
  */
@@ -914,7 +914,7 @@ void d2EndEpoch(D2FoldEpoch& d) {
     // above ran, including none.  No-op off.
     networkClockCloneFoldEnd(ctx, ws, est, within_epoch_armed);
     // The registered shared-history columns' N(0, 1) priors, independent of
-    // the border (filter/NetworkSharedHistory).  No-op off.
+    // the border (network/carry/SharedHistory).  No-op off.
     networkSharedHistoryFold(ctx, ws, est, within_epoch_armed);
 }
 
@@ -1105,8 +1105,8 @@ void cxuFinishS(NetworkRunContext& ctx, CouplingExactEpoch& ep, const SharedCarr
  * @param cp_of_p The carried entry of each row of the block.
  */
 void cxuSeamNoise(NetworkRunContext& ctx, CouplingExactEpoch& ep, const std::vector<const CarryPrior*>& cp_of_p) {
-    // the same between the satellite's clock and phase-bias keys), from the decision's seam
-    // noise (a clock or phase bias of a seam satellite that is not a reinit).
+    // Between a satellite's clock and phase-bias keys, as the dense fold adds it, from the decision's seam
+    // noise (has_seam: a clock or phase bias of a seam satellite that is not a reinit).
     ep.q_off.clear();
     if (!ctx.carry.clm_seam_q.empty()) {
         const Eigen::Index nS = ep.nS();
@@ -1161,7 +1161,7 @@ void cxuPivotFrameNoise(NetworkRunContext& ctx, CouplingExactEpoch& ep, const st
 }
 
 /**
- * @brief Re-resolves the clock pivots in this epoch's layout; a pivot that left the layout keeps no entry, and the rows count the deficit as an orphan.
+ * @brief Re-resolves the clock pivots in this epoch's layout; a pivot that left it keeps no entry, and the rows spread its deficit over present clocks.
  * @param ctx The run context.
  * @param est The estimator.
  * @param ep The epoch's exact coupling inputs (written: pivot).
@@ -1169,8 +1169,8 @@ void cxuPivotFrameNoise(NetworkRunContext& ctx, CouplingExactEpoch& ep, const st
 void cxuResolvePivots(NetworkRunContext& ctx, const NetworkEstimator& est, CouplingExactEpoch& ep) {
     const int np = static_cast<int>(ep.P.rows());
 
-    // The pivots, re-resolved in this epoch's layout.  A pivot that left the layout keeps
-    // no entry, and the rows count the deficit as an orphan.
+    // The pivots, re-resolved in this epoch's layout.  A pivot that left the layout keeps no entry: the rows
+    // spread the deficit over the constellation's present clocks in S, and count an orphan when it has none.
     bool any_clk = false;
     for (int p = 0; p < np; ++p) any_clk = any_clk || ep.clk_p[static_cast<std::size_t>(p)];
     net::forEach(ctx.entities.constellations, &net::ConstellationState::cxu_pivot,
@@ -1223,7 +1223,7 @@ void networkInjectD2CarryPrior(NetworkRunContext& ctx, EpochWorkspace& ws,
     // The per-key rules (the eq34 and anchored-election re-reference sets, the clock
     // oscillator, the registry's process noise, the reinit variance, the B4 floors and the
     // VCE apply factor) are in the decision made before PASS B
-    // (filter/NetworkCarryDisposition), whose carryFoldVarEff is the one
+    // (network/state/CarryDisposition), whose carryFoldVarEff is the one
     // chain both branches below fold through, so the diagonal and the C1 dense fold cannot
     // drift apart: the dense branch's diagonal is var_eff, and the marginal prior on any one
     // state has to be identical either way.
@@ -1271,7 +1271,7 @@ void networkCouplingExactPrepare(NetworkRun& run, const NetworkEpoch& nep) {
     if (!cxuFactor(run, t, ep)) return;
     ++ctx.counters.cxu_epochs_built;
     // The rows' copy of this epoch with each cloned clock on its clone at Q = 0
-    // (filter/NetworkClockClone).  This epoch itself stays as built: the smoothed hold and the fold's
+    // (network/carry/ClockClone).  This epoch itself stays as built: the smoothed hold and the fold's
     // counters read it.  No-op off.
     networkClockClonePrepare(ctx, cp_of_p);
 }

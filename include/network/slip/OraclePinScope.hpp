@@ -24,7 +24,7 @@ namespace GnssProcessor {
  *
  * Grammar (an invalid scope is rejected by name at load, never silently widened
  * or emptied):
- *   - `all`: every carried arc;
+ *   - `all`: every arc with a true integer, whether or not the carry holds it;
  *   - `band:<sig>[+<sig>…]`: phase signal codes, each starting with `L`,
  *     e.g. `band:L1C+L2W`;
  *   - `station:<name>`: one roster station;

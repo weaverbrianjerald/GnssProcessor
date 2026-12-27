@@ -219,7 +219,7 @@ bool RtcmParser::parseFrame(const uint8_t* frame, std::size_t len) {
     if (isMsm7Type(msg_type)) {
         const auto res = RtcmMsm::decodeMsm7(payload, pl, msg_type, anchorGpsSeconds(), observations_);
         if (!res.ok) {
-            rtcmLog()->warn("RTCM {}: MSM7 decode incomplete (truncated payload?)", msg_type);
+            rtcmLog()->warn("RTCM {}: MSM7 not decoded: a NavIC message (no decoder) or a truncated payload", msg_type);
         }
         warnIfUnderConsumed(msg_type, "MSM7", pl, res.bits_consumed, res.ok);
         if (res.ok) updateTimeAnchor(res.epoch_time);
@@ -229,7 +229,7 @@ bool RtcmParser::parseFrame(const uint8_t* frame, std::size_t len) {
     if (isMsm5Type(msg_type)) {
         const auto res = RtcmMsm::decodeMsm5(payload, pl, msg_type, anchorGpsSeconds(), observations_);
         if (!res.ok) {
-            rtcmLog()->warn("RTCM {}: MSM5 decode incomplete (truncated payload?)", msg_type);
+            rtcmLog()->warn("RTCM {}: MSM5 not decoded: a NavIC message (no decoder) or a truncated payload", msg_type);
         }
         warnIfUnderConsumed(msg_type, "MSM5", pl, res.bits_consumed, res.ok);
         if (res.ok) updateTimeAnchor(res.epoch_time);
@@ -239,7 +239,7 @@ bool RtcmParser::parseFrame(const uint8_t* frame, std::size_t len) {
     if (isMsm4Type(msg_type)) {
         const auto res = RtcmMsm::decodeMsm4(payload, pl, msg_type, anchorGpsSeconds(), observations_);
         if (!res.ok) {
-            rtcmLog()->warn("RTCM {}: MSM4 decode incomplete (truncated payload?)", msg_type);
+            rtcmLog()->warn("RTCM {}: MSM4 not decoded: a NavIC message (no decoder) or a truncated payload", msg_type);
         }
         warnIfUnderConsumed(msg_type, "MSM4", pl, res.bits_consumed, res.ok);
         if (res.ok) updateTimeAnchor(res.epoch_time);
@@ -268,7 +268,8 @@ bool RtcmParser::decodeLegacySsr(const uint8_t* payload, std::size_t len, uint16
         ssr_phase_biases_, ssr_uras_, ssr_hrclocks_);
     last_ssr_header_ = result.header;
     if (!result.ok) {
-        rtcmLog()->warn("RTCM {}: legacy SSR decode incomplete (truncated payload?)", msg_type);
+        rtcmLog()->warn("RTCM {}: legacy SSR not decoded in full: message 1264 (no decoder) or a truncated "
+                        "payload", msg_type);
     }
     if (result.ok) {
         updateTimeAnchor(result.header.epoch_time);

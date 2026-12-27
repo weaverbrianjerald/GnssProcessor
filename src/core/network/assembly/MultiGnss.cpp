@@ -1,6 +1,6 @@
 /**
  * @file MultiGnss.cpp
- * @brief Implementation of the Galileo telemetry (see the header for the contract).
+ * @brief Implementation of the second-constellation telemetry (see the header for the contract).
  */
 #include "network/assembly/MultiGnss.hpp"
 

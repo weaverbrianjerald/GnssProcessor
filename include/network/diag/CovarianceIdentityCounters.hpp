@@ -27,7 +27,7 @@ struct CovarianceIdentityCounters {
     long long cvi_epochs_no_memory{0};   ///< ...with no memory of the epoch the border stash belongs to, or no exact update formed (the first epoch, a stash that was not valid or did not factor, the epoch after an exception).
     long long cvi_epochs_no_rows{0};     ///< ...with a memory and no carried row that continues it (the carry's warm-up, the first epoch after a stop).
     long long cvi_epochs_replayed{0};    ///< ...whose stations were rebuilt inside the solve, so their assembled rows are not the solved ones: not compared.
-    long long cvi_epochs_failed{0};      ///< ...whose honest normals did not factor.
+    long long cvi_epochs_failed{0};      ///< ...whose common step or border normals did not factor, or that threw.
     long long cvi_stations{0};           ///< Station-epochs compared (a wet-delay column and a formed honest step).
     long long cvi_below_08{0};           ///< ...with a ratio below 0.8.
     long long cvi_below_05{0};           ///< ...with a ratio below 0.5.

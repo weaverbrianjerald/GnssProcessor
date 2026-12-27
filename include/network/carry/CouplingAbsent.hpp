@@ -38,10 +38,10 @@
  * handed back with that present time, so the return refuses it and the prune erases it at the same
  * epochs as without the key.
  *
- * Families: the station-wide carries that a return keeps, the wet delay (network.carry_zwd) and the
- * receiver code bias in the block (network.carry_rx_code_bias_in_block).  The ambiguities, phase colour
- * and receiver phase bias of a returning station are released by the chain's returning-row rule, and
- * the slant ionosphere and receiver clock carries are not armed in the reference files.
+ * Families: the wet delay (network.carry_zwd), the in-block receiver code bias (network.carry_rx_code_bias_in_block).
+ * Not updated: the phase colour, which reaches the return on an older stash (the scalar route); the position offsets,
+ * which return by their own row (StationPositionPrior.hpp); the ambiguities and receiver phase biases, released by the
+ * chain's returning-row rule; the slant ionosphere and receiver clock, whose carries no reference file arms.
  */
 
 #include "network/carry/Coupling.hpp"            // CouplingRowBuilder, LocalCarry
@@ -64,7 +64,7 @@ enum class CouplingAbsentRoute : int {
     FallbackUnfactored,   ///< On the stash, the epoch's factor not formed: marginal variance plus q gap, coupling cleared.
     FallbackRefused,      ///< On the stash, the exact route refused the row (sigma^2 <= 0, a non-finite value).
     LeftStale,            ///< Harvested before the stash in force: left as it is.
-    LeftNoStash,          ///< No exact epoch, or no stash covariance to take a marginal on: left as it is.
+    LeftNoStash,          ///< No exact epoch, no stash covariance, or no positive finite marginal on it: left as it is.
 };
 
 /**
@@ -103,8 +103,8 @@ bool couplingAbsentPastHorizon(double now_s, double dt_s, double present_s, doub
  *        (network.coupling_absent_update; a step of networkHarvestLocalCarries, after the present
  *        stations' harvest and before the border's end).
  *
- * Closes the absence of every station present this epoch (its record was read by the return's event
- * and the wet delay's re-coupling edge before the harvest), then walks the absent stations in index
+ * Closes the absence of every station present this epoch (the return's event read its record before the harvest, the
+ * wet delay's re-coupling edge earlier in this harvest), then walks the absent stations in index
  * order and updates their wet delay and receiver code bias rows (@ref couplingAbsentRow), recording the
  * absence (@c StationAbsentCarry).  Stands aside, counted, when the clock clones or the shared history
  * are armed: their terms are not carried by this update.

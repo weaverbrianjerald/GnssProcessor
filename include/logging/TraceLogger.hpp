@@ -164,10 +164,10 @@ public:
      * value, sigma, system, last-known elevation (when available from the
      * per-sat iono elevation map; PPP-RTK only), BSSD pivot flag and the
      * constellation's pivot satellite.  PPP runs that estimate sat biases
-     * without iono states write NaN for elevation.  Pivot satellites' bias
-     * states are frozen at value=0, variance=0 by the BSSD S-transform; the
-     * @c is_pivot column distinguishes those frozen rows from a genuine zero
-     * estimate.
+     * without iono states write NaN for elevation.  PivotManager freezes the pivot
+     * satellites' bias states at variance=0 (value 0 after a handover, the seed for a
+     * state born at the pivot); the @c is_pivot column distinguishes those frozen rows
+     * from an estimate.
      *
      * @param time Epoch time for the snapshot.
      * @param state_manager StateManager owning the @c sat_bias_indices_ map.
@@ -185,7 +185,7 @@ public:
      *  | code | label        | meaning                                       |
      *  |------|--------------|-----------------------------------------------|
      *  |  0   | Clean        | Used in update, no flags                      |
-     *  |  1   | Pivot        | BSSD pivot (frozen at value/var = 0)          |
+     *  |  1   | Pivot        | BSSD pivot (states frozen at variance 0)      |
      *  |  2   | Slip         | Cycle slip detected (MW or KF residual reset) |
      *  |  3   | CodeOutlier  | At least one code signal excluded             |
      *  |  4   | BelowMask    | Elevation below the configured mask           |

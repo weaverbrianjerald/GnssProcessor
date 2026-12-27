@@ -24,9 +24,9 @@ void networkCarryVceApplyArm(NetworkRun& run) {
     // ctx.carry.first_vce_s and ctx.carry.last_vce_hour, which networkShHealth writes.
     // Apply step (M2 v2): arms the LASER 5-95 variance-factor iteration over that
     // monitor.  Unlike the monitor's estimator this is not engine state:
-    // α² is cross-epoch state read at three fold sites in three translation units
-    // (the PASS-B ambiguity injector, the D2 shared injector, and the two harvest
-    // mirrors), so it lives in ctx.carry per the decomposition rule and every seam
+    // α² is cross-epoch state read in four translation units: the PASS-B ambiguity fold (LevelingCarry.cpp, and
+    // Coupling.cpp for the local block), the shared fold's variance (CarryDisposition.cpp) and the mirrors of both
+    // folds (LevelingCarry.cpp, StashStatus.cpp), so it lives in ctx.carry and every seam
     // reaches it through ctx.  Unless armed it is inert (unity factor, no state
     // written), so a run with it off is byte-identical.
     if (ctx.knobs.vce_apply_on)

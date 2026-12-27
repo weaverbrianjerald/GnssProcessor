@@ -19,10 +19,10 @@
  *   @c Operator: no retry, no proof).
  * - **return**: never a return at once: the station-user proves the station by the return's own rule
  *   (network/qc/StationReturn.hpp), and its count of failed retries starts again.  With a coordinate (ECEF, m, in the
- *   roster's convention, as @c network.stations gives it) that coordinate becomes the held one and the station-user's
- *   starting value first.  Settled within the floors, the station returns at it; a horizontal move is adopted at the
- *   learned position, and the event says the operator's coordinate was contradicted; an up-only offset returns the
- *   station at the operator's coordinate.
+ *   roster's convention, as @c network.stations gives it) that coordinate becomes the held one first, the one the
+ *   station-user's settled position is compared with (its engine starts from the RINEX header's).  Settled within the
+ *   floors, the station returns at it; a horizontal move is adopted at the learned position, and the event says the
+ *   operator's coordinate was contradicted; an up-only offset returns the station at the operator's coordinate.
  *   With @c network.station_verdict_up_check an up-only offset over @c network.station_verdict_up_bar_m refuses the
  *   coordinate instead: the station stays out (final reason @c OperatorRefused, no retry) until the next command
  *   (network/qc/StationReturnChecks.hpp).
@@ -31,9 +31,9 @@
  *   data, not its height) and returns at it.  A confirmation is for the coordinate that was refused only: with another
  *   one, or for a station with none refused, the command is refused.
  *
- * Refused, counted and said once: a malformed line, a station the run does not hold, an @c out for a station already
- * out by the operator, a @c return for a station that is in, a confirmation of a coordinate that was not refused.  A
- * refused command with a number counts as applied.
+ * Refused, counted and said once: a malformed line or one whose number does not grow, a station the run does not hold,
+ * an @c out for a station already out by the operator, a @c return for a station that is in, a confirmation of a
+ * coordinate that was not refused.  A command refused when due counts as applied, a line refused as read does not.
  *
  * Edges (events of @c network.trace_topology): @c sta_command (applied), @c sta_command_refused and
  * @c sta_operator_confirmed (a refused coordinate taken); the out edge is the verdict's @c sta_out.  Needs @c network.station_verdict_retry.  Empty path (default): nothing is read, every output

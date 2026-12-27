@@ -6,11 +6,11 @@
  *        block census.
  *
  * Measure-only.  Nothing here writes a weight, a state, a coordinate or a
- * decision; this translation unit reads the solved system and emits counters,
- * ladders, a per-station MDB table and events.  Any response (a deweight, an
- * exclusion, a re-coordination) belongs to a separate mechanism, because
- * re-coordinating a station is a datum act with two edges (decoupling and
- * re-coupling) to bound.
+ * decision; this translation unit reads the solved system and emits counters, one
+ * trace row per swept station, a per-station MDB table and events.  The responses, each an event
+ * with two edges (decoupling and re-coupling), are separate mechanisms that read its hits later in
+ * the epoch: the station verdict (StationVerdict.cpp) takes a station out, the earthquake response
+ * (StationOpen.cpp) opens its position.
  *
  * ## Cost
  *
@@ -21,11 +21,11 @@
  * @f$3\times 3@f$ eigensolve.  The cofactor and the @c rowRedundancy call the
  * census already made for the same station are dominated by the same two terms
  * (@f$N_{rr}^{-1}N_{sr}^\top@f$ and an @f$n_{shared}^2@f$ Gram), which keeps
- * the budget ("≤ 2× the redundancy sweep it rides") within reach.  The
- * budget is checked, not assumed: @c tallies.wall_ms is measured here.
+ * the budget ("≤ 2× the redundancy sweep it rides") within reach.  @c tallies.wall_ms times the
+ * sweep here; under network.parallel_redundancy_census the cofactor is computed ahead and is not in it.
  *
- * The post-fit residual is not recomputed here: the census's rider block forms it
- * once and passes it to both this screen and the block census.
+ * The post-fit residual is not recomputed here: the census's rider block forms it and passes it
+ * to this screen, the block census and the variance-factor rider.
  */
 
 #include "network/qc/Congruence.hpp"
@@ -75,7 +75,7 @@ namespace {
 
 /// The rows of one station that carry position information (the congruence screen's rows):
 /// observation rows with a nonzero finite geometry triple, a positive finite weight and a finite
-/// residual.  Counts the code and phase rows kept and the rows dropped for their geometry.
+/// residual.  Counts the code and phase rows kept and the rows dropped for want of any of the three.
 std::vector<Eigen::Index> congruenceRows(const StationAssembly& R, const std::vector<NetRowClass>& cls,
                                          const Eigen::VectorXd& resid, Eigen::Index m,
                                          int& n_code, int& n_phase, long long& dropped_geom) {
@@ -327,8 +327,8 @@ void networkCongruenceEmit(NetworkRun& run, const NetworkEpoch& ep) {
     // The block census writes per-epoch rows per (family x label) ladder; this
     // screen's primary product is the per-station record instead: the run-median
     // of delta_E is per station, and the MDB table is a per-station,
-    // per-direction quantity.  Neither survives aggregation, so the
-    // trace carries each station-epoch, and the ladders are a run-end readout.
+    // per-direction quantity.  Neither survives aggregation, so the trace carries
+    // each station-epoch.  The ladder counts are written nowhere; the run end prints geo(t).
     if (traces.congruence_trace.is_open()) {
         for (const CongruenceHit& h : cg_hits) {
             auto& o = traces.congruence_trace;
@@ -450,10 +450,16 @@ void networkCongruenceRunEnd(const NetworkRunContext& ctx,
     // vertical; that is not tuned away, so it is printed as measured.
     log->info("Network (station congruence) MDB TABLE (SPEC 7.3) — per station: "
               "run-median delta (cm, ENU) +- MAD, and the FORMAL coordinate MDB (m) "
-              "with its unobservable-epoch count.  delta is the HELD COORDINATE'S "
-              "ERROR: +East means the held mark sits that far East of where the data "
-              "puts the antenna, so SUBTRACT it to correct.  'inf' is a CATEGORY (that "
-              "direction is not estimable this run), never a large number to act on.");
+              "with its unobservable-epoch count.  delta is the ERROR OF THE "
+              "POSITION THE NETWORK USES: the held coordinate, plus the offset it already "
+              "carries for the station under network.station_position_prior.  +East means "
+              "that position sits that far East of where the data puts the antenna, so "
+              "SUBTRACT it to correct.  'inf' counts the "
+              "station-epochs behind these medians at which that direction was not "
+              "estimable (the null-geometry ones are counted apart), and an MDB of n/a "
+              "means it never was: neither is a large number to act on.  geo(t) is a "
+              "calibrated ratio, not the geometric mean of t: 1 where sigma0 fits that "
+              "station's sweeps.");
     for (const auto& kv : acc.stations()) {
         const int sta = kv.first;
         for (int li = 0; li < kCongruenceLabels; ++li) {
@@ -477,8 +483,8 @@ void networkCongruenceRunEnd(const NetworkRunContext& ctx,
                       L.geoT(), L.n_reported, acc.reportSigma());
             // The worst-epoch identity line is written only where there is a
             // finding to name.  On a 305-station roster an unconditional second
-            // line would double a 600-line table; the ladder above already carries
-            // the occupancy, and a finding needs a name, not every denominator.
+            // line would double a 600-line table; the line above already carries the
+            // count over the threshold, and a finding needs a name, not every denominator.
             if (L.n_reported > 0)
                 log->info("Network (station congruence) {}/{}: worst station-epoch "
                           "t = {:.4g} (T = {:.4g}, q = {}) with delta = "
@@ -508,8 +514,8 @@ void networkCongruenceRunEnd(const NetworkRunContext& ctx,
     // ---- the separability 2x2 ---------------------------------------------
     // A coordinate fault is coherent across all lines of sight and should not
     // excite the per-LOS block tier; a single-LOS fault should excite that tier and
-    // not this one.  Mass off the diagonal is the evidence that the two tiers
-    // partition the fault classes rather than duplicate each other.
+    // not this one.  Mass in c[0][0] (loud here, no block flagged) and c[1][1] (quiet here, a block
+    // flagged) is the evidence that the two tiers partition the fault classes rather than duplicate each other.
     if (acc.separabilityKnown() == 0) {
         log->info("Network (station congruence): INC-3 separability is UNMEASURED — "
                   "the block-Baarda census was not armed, so no per-LOS verdict existed "
@@ -541,10 +547,11 @@ void networkCongruenceRunEnd(const NetworkRunContext& ctx,
     if (!t.max_id.empty())
         log->info("Network (station congruence): worst station-epoch of the run "
                   "t = {:.4g} at {}.", t.max_t, t.max_id);
-    log->info("Network (station congruence): MEASURE-ONLY — no coordinate was moved, "
-              "deweighted or re-estimated, and no downstream consumer read any number "
-              "above.  Re-coordinating a station is a DATUM act (invariant #7, both "
-              "edges) and belongs to its own change.");
+    log->info("Network (station congruence): MEASURE-ONLY in itself: the screen moved, "
+              "deweighted and re-estimated no coordinate.  Where armed, the station verdict "
+              "(network.station_verdict) takes a suspect station out on its t, and the "
+              "earthquake response (network.station_open_response) opens station positions "
+              "on it.");
 }
 
 // ---- The predict half ----
@@ -589,20 +596,20 @@ StationStep networkCongruenceRowGeometry(StationBuild& build) {
     StationAssembly& R = build.R;
     const StationDataRows& rows = build.rows;
     // Station congruence screen.  The one thing the assembly owes it: retain each
-    // data row's position partial, which networkSplitStation drops because the
-    // network holds every coordinate fixed.  Off: the block below never runs and
-    // StationAssembly::row_pos_enu stays empty (byte-identical, no allocation).
+    // data row's position partial, which networkSplitStation drops unless
+    // network.station_position_prior is on.  With the screen off the block below never
+    // runs and StationAssembly::row_pos_enu stays empty (byte-identical, no allocation).
     const bool congruence_rows         = ctx.knobs.cg_on;
     // ---- End of the bindings ----
 
     // --- Station congruence screen
-    // Retain the per-row position partial that networkSplitStation just
-    // left out, rotated into the station's local ENU frame.  This is the one
-    // place in the run where the row geometry still exists: the entries of the
-    // rows at the three position slots, which the fixed-coordinate network drops
-    // by design (the linearity guard in networkSplitStation throws if one reaches
-    // A_r), so without this block a wrong held coordinate leaves no observable
-    // footprint anywhere downstream.
+    // Retain the per-row position partial, the entries of the rows at the three position
+    // slots, rotated into the station's local ENU frame.  With every coordinate held,
+    // networkSplitStation has just left those slots out (its linearity guard throws if one
+    // reaches A_r), and without this block a wrong held coordinate leaves no observable
+    // footprint anywhere downstream.  Under network.station_position_prior (on in both
+    // reference files) the split keeps them in A_r as east, north and up offsets, and this
+    // block is the screen's own copy.
     //
     // ∂y/∂δp_ENU = ∂y/∂δp_ECEF · R_{ENU→ECEF}, because δp_ECEF =
     // R_{ENU→ECEF} δp_ENU and the columns of enuToEcefMatrix are the E/N/U
@@ -612,9 +619,9 @@ StationStep networkCongruenceRowGeometry(StationBuild& build) {
     // can produce, and a sign convention re-derived per row type would be a
     // second source of truth that could disagree.
     //
-    // Only the data rows exist at this point (every later fold, i.e. the
-    // datum pins, the GLONASS anchors, the SH/GIM iono ties, the SD-EWL rows
-    // and the coupling rows, is appended), so sizing to rows.rows() is
+    // Only the data rows exist at this point: every later step of kStationBuildSteps that writes rows (datum
+    // pins, the anchor level hold, GLONASS anchors, ionosphere and troposphere constraints, SD-EWL rows,
+    // carried priors, birth rows) appends them, so sizing to rows.rows() is
     // exact and the consumer's `row < row_pos_enu.rows()` test is the
     // structural bound on which rows can carry geometry.
     //

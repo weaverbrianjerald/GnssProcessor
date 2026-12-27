@@ -1758,10 +1758,10 @@ namespace GnssProcessor {
                                 && processing_mode_ != ProcessingMode::PPP_RTK_Network;
         if (estimation_phase_colour_state_)
             log->info("User phase-colour state ON (estimation.phase_colour_state): one Gauss-Markov phase term per "
-                      "satellite with sigma and tau from the user's dose keys network.closed_loop.user_colour_* where "
-                      "set, else network.phase_colour_sigma_zen_m / _tau_s / _elev_floor_deg "
-                      "(configured values: a truth-bed instrument){}",
-                      user_phase_colour_armed_ ? "" : "; armed on the closed-loop consumer only");
+                      "satellite, with sigma, tau and elevation floor {}", user_phase_colour_armed_
+                      ? "at their defaults (this run reads neither network.phase_colour_* nor user_colour_* keys)"
+                      : "from network.closed_loop.user_colour_* where set, else network.phase_colour_sigma_zen_m / "
+                        "_tau_s / _elev_floor_deg; armed on the closed-loop consumer only");
         code_bias_reinflate_std_  = jval<double>(json, "estimation.code_bias_reinflate_std",
                                                 "code_bias_reinflate_std", 0.5);
         clock_disc_isb_reinflate_std_ = jval<double>(json,
@@ -1904,9 +1904,10 @@ namespace GnssProcessor {
         cycle_slip_.turbo_edit_bridge_lli =
             jval<bool>(json, "estimation.cycle_slip.turbo_edit_bridge_lli",
                        "cycle_slip_turbo_edit_bridge_lli", false);
-        // Which loss-of-lock bits the Melbourne-Wubbena detector reads as a loss of lock: 3 (default) bits 0
-        // and 1, leaving out bit 2 (anti-spoofing in RINEX 2.11, BOC tracking in RINEX 3: not a loss of lock);
-        // 7 reads any bit.  See CycleSlipConfig.
+        // Which loss-of-lock bits are a loss of lock to the Melbourne-Wubbena detector, the other detectors of
+        // core/slip and the user's engine: 3 (default) bits 0 and 1, leaving out bit 2 (anti-spoofing in RINEX 2.11,
+        // BOC tracking in RINEX 3: not a loss of lock); 7 reads any bit.  The network's slip scan takes bits 0 and 1
+        // of it (network/slip/LossOfLock.hpp).  See CycleSlipConfig.
         cycle_slip_.lli_slip_mask =
             jval<int>(json, "estimation.cycle_slip.lli_slip_mask", "cycle_slip_lli_slip_mask", 3);
         // A loss-of-lock bit counts only on a phase the user takes (the user's detectors only).  See
@@ -3253,6 +3254,7 @@ namespace GnssProcessor {
             model_corrections_.enable_relativistic_correction   = mc.value("enable_relativistic_correction", true);
             model_corrections_.enable_shapiro_delay             = mc.value("enable_shapiro_delay", true);
             model_corrections_.enable_solid_earth_tide          = mc.value("enable_solid_earth_tide", true);
+            model_corrections_.solid_tide_iers_2007_sign        = mc.value("solid_tide_iers_2007_sign", false);
             model_corrections_.enable_ocean_tide_loading        = mc.value("enable_ocean_tide_loading", true);
             model_corrections_.otl_from_sif                     = mc.value("otl_from_sif", false);
             model_corrections_.otl_nodal_corrections            = mc.value("otl_nodal_corrections", false);
@@ -3266,6 +3268,7 @@ namespace GnssProcessor {
             model_corrections_.enable_atmospheric_loading       = mc.value("enable_atmospheric_loading", false);
             model_corrections_.enable_satellite_pco             = mc.value("enable_satellite_pco", true);
             model_corrections_.enable_satellite_pcv             = mc.value("enable_satellite_pcv", true);
+            model_corrections_.satellite_pcv_azimuth_from_y     = mc.value("satellite_pcv_azimuth_from_y", false);
             model_corrections_.enable_receiver_pco              = mc.value("enable_receiver_pco", true);
             model_corrections_.enable_receiver_pcv              = mc.value("enable_receiver_pcv", true);
             model_corrections_.enable_phase_windup              = mc.value("enable_phase_windup", true);
@@ -3304,6 +3307,11 @@ namespace GnssProcessor {
             model_corrections_.enable_phase_windup            ? "on" : "off",
             model_corrections_.enable_code_phase_bias        ? "on" : "off",
             model_corrections_.enable_atx_frequency_fallback  ? "on" : "off");
+        if (model_corrections_.solid_tide_iers_2007_sign)
+            log->info("Solid Earth tide: the second step's east part takes the sign of the IERS correction of 2007{}",
+                model_corrections_.enable_solid_earth_tide ? "" : " (no effect: enable_solid_earth_tide is off)");
+        if (model_corrections_.satellite_pcv_azimuth_from_y)
+            log->info("Satellite PCV tables: azimuth counted from the body Y axis toward X (satellite_pcv_azimuth_from_y)");
         if (model_corrections_.otl_from_sif || model_corrections_.otl_nodal_corrections
             || model_corrections_.otl_remove_diurnal_translation
             || model_corrections_.otl_grid_remove_diurnal_translation

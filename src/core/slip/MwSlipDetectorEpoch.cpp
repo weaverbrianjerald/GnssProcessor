@@ -164,7 +164,7 @@ namespace GnssProcessor {
         }
         if (signals.empty()) return;
         ++lock_loss_passed_over_;
-        passed_over_.push_back(PassedOverLockLoss{ obs.satellite, std::move(signals) });
+        if (list_passed_over_) passed_over_.push_back(PassedOverLockLoss{ obs.satellite, std::move(signals) });
     }
 
     // ===================================================================================

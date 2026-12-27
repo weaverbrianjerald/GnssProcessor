@@ -4,7 +4,7 @@
  *
  * The timing record is the driver's (NetworkRunTiming, network/driver/RunGroups.hpp) and
  * the section timers are the estimator's and the invariant-carry driver's, so the
- * report lives at the application level rather than in the logging unit.
+ * report lives here, with the other run-end reports, rather than in the logging unit.
  *
  * The table that orders the reports is network/runend/RunEnd.cpp.
  */
@@ -61,12 +61,12 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
     // five (QC decision logic, emit, I/O, tracers).  Only the ratios carry meaning;
     // absolute ms depend on the machine and the parallel settings.
     //
-    // The RAIM, attribution and clock-monitor tiers have no timer of their own: they are
+    // The RAIM, attribution and clock-monitor tiers have no D0 section: they are
     // interleaved with, and dominated by, covariance-consumer calls (rowRedundancy /
     // reconstructStation), which are timed under cov-consumers.  Their remaining decision
-    // logic (median polish, standardization, thresholding) is cheap and falls into
-    // `other`.  The covariance-bound QC cost is therefore already isolated in cov-consumers,
-    // and bracketing the scattered QC blocks would count those covariance calls twice.
+    // logic (median polish, standardization, thresholding) is cheap and falls into `other`, where the D0b sub-blocks
+    // `raim` and `clock-upd` show it (the within-epoch tier's stands in `solve-glue`): each is the wall of
+    // its bracket less the section time inside it, so no covariance call is counted twice.
     // The parallel stages, when armed: how often each one ran (invariant #4).
     {
         const NetworkConfig& pnc = v.config.getNetworkConfig();
@@ -135,8 +135,8 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
         log->info("Network (D0)   est.addStation {:>8.0f} ms ({:4.1f}%)  [{} adds; cross-cutting — "
                   "overlaps assembly-wall + any re-solve in other]",
                   stmr.add_station_ms, pct(stmr.add_station_ms), stmr.add_station_calls);
-        // Internal breakdown of foldReducedDdPriors (serial-fold path only, i.e. under
-        // parallel_carry): which sub-part of the DD fold dominates.
+        // Internal breakdown of foldReducedDdPriors (serial-fold path only: under parallel_carry, or with one seam
+        // thread, as with parallel_seam off): which sub-part of the DD fold dominates.
         if (stmr.fold_loop_ms + stmr.fold_minv_ms + stmr.fold_gmg_ms > 0.0)
             log->info("Network (D0)   foldDdPriors: per-station-loop {:>8.0f} ms ({:4.1f}%) | "
                       "M-inverse {:>8.0f} ms ({:4.1f}%) | GMGᵀ {:>7.0f} ms ({:4.1f}%)  [serial-fold path]",
@@ -207,9 +207,9 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
         // === `other` sub-block run totals, ranked ==============================
         // net = wall − Δ(reduce + solve + cov-inverse + cov-consumers) inside each block, so
         // the recon/solve time already in the five sections above is not counted twice.
-        // Σ net against the `other` figure above closes the accounting; "unattributed" is loop
-        // time that no bracket covers (pre-slip pivot pass, the trace/readout tail, small
-        // unbracketed gaps).
+        // Σ net against the `other` figure above closes the accounting; "unattributed" is time that no bracket covers:
+        // the warm resume and the code-bias census before the loop, and in the loop the admission seams, the PASS A
+        // head, the station verdict's steps, the snapshot write, a skipped epoch's open bracket and small gaps.
         std::vector<int> d0b_order(SB_COUNT);
         for (int b = 0; b < SB_COUNT; ++b) d0b_order[b] = b;
         std::sort(d0b_order.begin(), d0b_order.end(), [&](int a, int c) {

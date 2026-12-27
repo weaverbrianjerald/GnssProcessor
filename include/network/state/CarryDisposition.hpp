@@ -4,19 +4,19 @@
  * @brief The decided-once fold disposition of the carried border (see
  *        docs/record/refound/PRM_parameter_registry_2026-09-29.md sections 4.3, 4.4 and 15).
  *
- * The D2 fold (`networkInjectD2CarryPrior`) decides, for every carried border entry, whether
- * it folds, at which process noise, and under which rule: a frame re-reference, the clock
- * oscillator, the READMIT park and seed, the clock monitor's reinit, the Q3 anchor, the B4
- * floors, the VCE factor, the switch-on seam's level noise.  The
- * coupling rows of the exact coupling update are built in PASS B, before the fold runs, and
- * need the same decision, so until now they read a mirror of the fold, clause for
- * clause, beside it.  @ref GnssProcessor::networkCarryDecide "networkCarryDecide" makes the decision once, before PASS B, and
- * records it on each entry (@ref GnssProcessor::CarryPrior::fold "CarryPrior::fold"); the rows and the fold read the record.
+ * Every carried border entry needs one decision per epoch: whether it folds, at which process noise, and
+ * under which rule (a frame re-reference, the clock oscillator, the READMIT park and seed, the reinit of a
+ * flagged entry, the Q3 anchor, the phase-bias rate classes, the pivot-frame clock noise, the B4 floors, the
+ * VCE factor, the switch-on seam's level noise).  The coupling rows of the exact coupling update are built in
+ * PASS B, before the D2 fold (`networkInjectD2CarryPrior`) runs, and need the same decision.
+ * @ref GnssProcessor::networkCarryDecide "networkCarryDecide" makes it once, before PASS B, and
+ * records it on each entry (@ref GnssProcessor::CarryPrior::fold "CarryPrior::fold"); the rows and the
+ * fold read the record.
  *
  * The record holds the route and the process-noise increment, not the folded variance.
- * Between the decision and the fold, a clock-pivot handover re-expresses the changed
- * constellation's carried clocks (the S-transform adds @f$v_i^2\sigma_q^2@f$ to each
- * variance and moves each value) after the rows are built; @ref GnssProcessor::carryFoldVarEff "carryFoldVarEff" forms the
+ * Between the decision and the fold, after the rows are built, a clock-pivot handover re-expresses the changed
+ * constellation's carried clocks (the S-transform adds @f$v_i^2\sigma_q^2@f$ to each variance and moves each
+ * value) and a broadcast ephemeris cut-over moves one; @ref GnssProcessor::carryFoldVarEff "carryFoldVarEff" forms the
  * variance from the carried variance its caller holds, so the rows and the fold apply one
  * decision to the variance each of them sees, and the re-expression is counted, not hidden.
  * The fold keeps the one clause no earlier point can know (the handover's retired datum),
@@ -102,10 +102,10 @@ bool carryColumnPresent(const NetworkEstimator& est, const CarryPrior& cp);
  * The clauses in the fold's order: a VtecSh entry is @c Held (folded by the SH inject,
  * before the gate); a phase bias whose frame was re-referenced this epoch (eq34 or the
  * anchored election) is @c Reref; a clock under the clock oscillator model is
- * @c OnOscillator; a parked entry is @c Parked unless its column
- * is back inside the seed horizon (@c Seeded, at q over the gap since the park); a clock the
- * monitor flagged is @c Reinit; otherwise the entry folds at q of its kind over the driver's
- * step, a clock under the armed anchor at the anchor's increment (@c Anchored or @c Loose,
+ * @c OnOscillator; a parked entry is @c Parked unless its column is back inside the seed horizon (@c Seeded, at q
+ * over the gap since the park); an entry the stash flagged (@c inflate_q: the clock and the biases of a refloated
+ * satellite, a code bias at a clock excursion) is @c Reinit; otherwise the entry folds at q of its kind
+ * over the driver's step, a clock under the armed anchor at the anchor's increment (@c Anchored or @c Loose,
  * through @ref GnssProcessor::clockAnchorFoldDecide "clockAnchorFoldDecide").  The handover's retired-datum skip is not decided
  * here (it is known only after PASS B; the fold applies it and records @c Retired), and the
  * non-positive screen is the consumer's, on the variance it forms.
@@ -116,7 +116,7 @@ bool carryColumnPresent(const NetworkEstimator& est, const CarryPrior& cp);
  * @param cta_now_s     continuous GPS seconds of the epoch (the anchor's clock), or 0 off
  * @param readmit_now_s continuous GPS seconds of the epoch (the READMIT clock), or 0 off
  * @return the decision, with the carried value and variance it was made on.
- * @param events The epoch's events, read: the chain election's re-referenced (sat, signal) set.
+ * @param events The epoch's events, read: the chain's re-referenced (sat, signal) set and the satellite clock steps.
  */
 CarryFoldDecision carryFoldDecide(const NetworkRunContext& ctx, const NetworkEstimator& est,
                                   const CarryPrior& cp, double dt, double cta_now_s,
@@ -155,8 +155,8 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * Called by the driver once per epoch, after the shared columns are registered and the
  * switch-on seam's level noise is set, and before PASS B, whose coupling rows read it.
  * Writes every entry of @c prev_carry, parked ones included, so no reader sees a decision
- * from an earlier epoch.  Writes nothing else: the anchor's state and counters advance at
- * the fold.
+ * from an earlier epoch.  Of the counters it writes its own epoch count and the pivot-frame tallies; the
+ * anchor's state and counters advance at the fold.
  *
  * Epoch form; the explicit form and its forwarding adapter
  * retired (the unit tests call this form through
@@ -165,7 +165,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx).
  *            Read: run.engines.est (est).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se.time (t), ep.clock.dt
- *           (dt).
+ *           (dt), ep.events (events).
  *
  * The former parameters, by binding:
  *   - @p ctx = run.ctx: run context (the carry's decisions are written)
@@ -185,7 +185,7 @@ void networkCarryDecide(NetworkRun& run, const NetworkEpoch& ep);
  * \min(\Delta t_j, \Delta t_k)@f$ (network/carry/PivotFrameQ.hpp).  This pass adds the
  * diagonal half to @c q_applied_m2 and records @f$r_p@f$ on the decision
  * (@c pfq_rate_m2ps); the dense fold and the exact coupling update add the pairwise half.
- * The pivot is the one the stashed posterior was pinned on (@c carry.pfq_pivot).  The
+ * The pivot is the one the stashed posterior was pinned on (@c net::ConstellationState::pfq_pivot).  The
  * stash skips pinned columns, so that pivot is not carried and @f$r_p@f$ is the model's
  * physical per-satellite rate: the anchor's q with the anchor armed, the legacy rate
  * without it (a carried pivot would use its own decided rate).  A reinit and a non-folding entry take no

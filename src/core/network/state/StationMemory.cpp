@@ -313,8 +313,8 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      os << '\n';
                      ++n_records;
                  });
-    // The held coordinates the return adopted (SA): the station's coordinate as the run holds it at the snapshot.
-    // Without them the resumed run would hold an adopted station at its configured coordinate, the one it left.
+    // The held coordinates the return adopted or the operator gave (SA): the station's coordinate as the run holds it
+    // at the snapshot.  Without them the resumed run would hold such a station at its configured coordinate.
     if (config.getNetworkConfig().station_verdict_return)
         net::forEach(entities.stations, &net::StationState::verdict,
                      [&](const StationId& si, const net::StationVerdictRecord& r) {
@@ -379,8 +379,8 @@ void networkStationMemoryColdStartEvent(NetworkRun& run, const NetworkEpoch& ep)
 void networkStationMemoryRestore(NetworkRun& run) {
     const GnssConfig& config = run.config;
     std::vector<NetStation>& stations = run.setup.stations;        // written: the wind-up accumulators, adopted coordinates
-    SlipQcChannel& qc = run.engines.slip_qc;                        // written: the epoch counter and the GF arcs
-    net::NetworkEntities& entities = run.ctx.entities;              // written: the gross line-of-sight screen's states
+    SlipQcChannel& qc = run.engines.slip_qc;                        // written: the epoch counter, the slip histories
+    net::NetworkEntities& entities = run.ctx.entities;              // written: the gross line-of-sight, verdict states
     std::string& staged = run.ctx.carry.resume.station_memory;     // written: consumed here
     auto& counters = run.ctx.counters;                              // written: the restore's counters
     const std::shared_ptr<spdlog::logger>& log = run.log;
@@ -388,7 +388,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     if (staged.empty()) return;
     const std::string text = staged;
     staged.clear();
-    // The header: the format version and the fingerprint of the keys that give the angles their meaning.
+    // The header: the format version and the fingerprint of the keys that give the saved state its meaning.
     const std::string refusal = networkStationMemorySectionRefusal(text, config);
     const std::string live = fingerprintText(networkStationMemoryFingerprint(config));
     if (!refusal.empty()) {

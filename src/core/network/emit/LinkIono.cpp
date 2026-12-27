@@ -1,6 +1,6 @@
 /**
  * @file LinkIono.cpp
- * @brief The network's slant ionosphere on the wire (@c network.emit_link_iono, card NIW): see
+ * @brief The network's slant ionosphere on the wire (@c network.emit_link_iono): see
  *        network/emit/LinkIono.hpp.
  */
 
@@ -58,9 +58,9 @@ void linkIonoOpenEpoch(NetworkLinkIonoWire& wire, double epoch_s) {
 void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- From the run and the epoch ----
     const bool armed = run.ctx.knobs.emit_link_iono;
-    const bool zwd_armed = run.ctx.knobs.emit_zwd;   // the W records (card RGW)
+    const bool zwd_armed = run.ctx.knobs.emit_zwd;   // the W records
     const bool flush_per_epoch = run.config.getNetworkConfig().product_flush_per_epoch;
-    const bool epoch_end = run.config.getNetworkConfig().emit_epoch_end;   // the Z record, K again (card RGW v2)
+    const bool epoch_end = run.config.getNetworkConfig().emit_epoch_end;   // the Z record, K again
     NetworkSetupResult& setup = run.setup;                       // written: link_iono, the product file
     NetworkLinkIonoWire& wire = setup.link_iono;                 // written
     const std::vector<NetStation>& stations = setup.stations;
@@ -73,7 +73,7 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
     linkIonoOpenEpoch(wire, now_s);
     if (!emitted || !setup.product_writer) {
         if (!wire.values.empty() || !wire.ring_integer.empty()) ++wire.counters.withheld;
-        // The trace stage notes wet delays only on an emitted epoch, so the count is of the armed epochs themselves.
+        // The trace stage notes wet delays only with an open product file, so the count is of the armed epochs.
         if (zwd_armed) ++wire.zwd_counters.withheld;
         wire.values.clear();
         wire.ring_integer.clear();
@@ -109,7 +109,7 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
         if (by_ring || by_chain) ++wire.counters.links_integer;
     }
     setup.product_writer->writeLinkIono(sites, links);
-    if (zwd_armed) {   // the W records, after the L records (card RGW)
+    if (zwd_armed) {   // the W records, after the L records
         std::vector<NetworkProductZwd> rows;
         rows.reserve(wire.zwd.size());
         for (const auto& [i, z] : wire.zwd) rows.push_back({ stations[static_cast<std::size_t>(i)].name, z.zwd_m, z.std_m });
@@ -117,7 +117,7 @@ void networkEmitLinkIono(NetworkRun& run, const NetworkEpoch& ep) {
         if (!rows.empty()) ++wire.zwd_counters.epochs;
         wire.zwd_counters.rows += static_cast<long long>(rows.size());
     }
-    if (epoch_end) {   // the epoch's last record (card RGW version 2)
+    if (epoch_end) {   // the epoch's last record
         setup.product_writer->writeEpochEnd(t.week, t.tow);
         ++wire.epoch_ends;
     }
@@ -135,11 +135,11 @@ int networkLinkIonoRunEnd(const NetworkRunEndView& v) {
     const std::shared_ptr<spdlog::logger>& log = v.log;
     const NetworkLinkIonoCounters& c = v.setup.link_iono.counters;
     const NetworkZwdWireCounters& z = v.setup.link_iono.zwd_counters;
-    if (v.config.getNetworkConfig().emit_epoch_end)   // card RGW version 2
+    if (v.config.getNetworkConfig().emit_epoch_end)   // the Z records
         log->info("Network live wire (network.emit_epoch_end, card RGW version 2): {} epochs ended by a Z record, {} "
                   "K blocks repeated after a periodic contract re-broadcast.",
                   v.setup.link_iono.epoch_ends, v.setup.link_iono.k_rebroadcasts);
-    if (v.ctx.knobs.emit_zwd) {   // card RGW
+    if (v.ctx.knobs.emit_zwd) {   // the W records
         if (z.rows == 0)
             log->warn("Network wet delays on the wire (network.emit_zwd, card RGW): ARMED but no W record written ({} "
                       "stations, {} epochs dropped with no product): inert wiring, or no product file.",

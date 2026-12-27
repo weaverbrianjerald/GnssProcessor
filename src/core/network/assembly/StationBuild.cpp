@@ -107,7 +107,7 @@ void networkAssemblyTally(NetworkRun& run, const NetworkEpoch& ep,
                              registered_code_keys, se, log);
     networkCouplingExactTally(ctx, asm_res);
     networkSdEwlTraceDrain(config_, traces, asm_res);
-    // The anchor-level hold (card ALD): its counters, each station's memo and the hold's
+    // The anchor-level hold: its counters, each station's memo and the hold's
     // edges as events, in station order.
     networkAnchorLevelHoldTally(ctx, traces, se, stations, asm_res);
     // The receiver geometry-free datum (network.rx_gf_datum birth_prior or hard): its
@@ -257,8 +257,8 @@ void networkWriteWhitenedRows(const Eigen::MatrixXd& cov, const Eigen::MatrixXd&
 
 const Eigen::VectorXd& StationBuild::postUpdateState() {
     if (!post_state_ready) {
-        // The set was built after the measurement update, from the state vector, and its
-        // slots hold that vector's values bit for bit.
+        // The set is the station's own (no state vector stands behind it) and no step after the
+        // data rows writes a slot, so the slots hold the points the epoch's rows were built at.
         post_state.resize(static_cast<Eigen::Index>(st.params.slots.size()));
         for (std::size_t k = 0; k < st.params.slots.size(); ++k)
             post_state(static_cast<Eigen::Index>(k)) = st.params.slots[k].x_lin;

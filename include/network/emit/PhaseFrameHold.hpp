@@ -25,7 +25,7 @@
  *
  * ## The mechanism
  *
- * After the phase-bias hold (the last writer of the phase biases) and before the broadcast
+ * After the phase-bias hold (the last writer of the phase biases before it) and before the broadcast
  * wire, per constellation: each satellite with an emitted clock and both phase biases of a
  * modelled pair gives its phase-visible correction against the raw a priori,
  * v = C - P_IF + U (U the tracked a priori's offset, 0 without it).  The satellites that
@@ -34,8 +34,8 @@
  * constellation, a retro bump of their own) vote; with at least @c min_voters of them the
  * frame G moves by the median of their innovations, otherwise it stays.  Every phase bias of
  * every satellite of the constellation is emitted as P + G, so the phase-visible clock moves
- * by -G while every between-satellite difference and every combination of one satellite's
- * phase biases across signals is unchanged.  The removed direction is the constellation's
+ * by -G while every between-satellite difference and every difference of one satellite's
+ * phase biases between signals is unchanged.  The removed direction is the constellation's
  * phase-visible common mode, the one a receiver's inter-system offset (and, for the
  * reference constellation, its clock) absorbs: the phase side then moves like the code side.
  *
@@ -161,7 +161,7 @@ struct PhaseFrameConfig {
 struct PhaseFrameStep {
     int    voters{0};          ///< Satellites that voted.
     int    forced{0};          ///< Satellites left out for a pending mark.
-    bool   moved{false};       ///< At least @c min_voters voted.
+    bool   moved{false};       ///< The vote stood: at least @c min_voters voted and, with a quorum, it was reached.
     double step_m{0.0};        ///< The median innovation (m); 0 unless @ref moved, and 0 when @ref floored.
     bool   floored{false};     ///< The median innovation was at most @c step_floor_m in magnitude and was not applied.
     bool   started{false};     ///< This epoch is the frame's first vote.
@@ -234,10 +234,10 @@ std::set<char> networkPhaseFrameHold(NetworkRunContext& ctx, NetworkRunTraces& t
 /**
  * @brief Run-end report: the phase-visible frame hold.
  *
- * Per constellation the epochs voted and paused, the datum-change epochs left out, the voters,
- * the |step| ladder, the summed |step| drained, the largest |G| and the re-anchors; then the
- * resume seams, the phase biases shifted and the satellite-epochs without a complete pair.
- * "0 voted" is inert wiring.  Silent unless the knob is armed.
+ * Per constellation the epochs voted, paused and marked (@c phf_marked), the voters, the |step| ladder, the summed
+ * |step| drained, the largest |G| and the re-anchors; then the resume seams, the phase biases shifted and the
+ * satellite-epochs without a complete pair.  With the vote in the hold's level, a line on the steps its floor held
+ * back; with a quorum, a line on the epochs below it.  "0 voted" is inert wiring.  Silent unless the knob is armed.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -248,8 +248,8 @@ int networkPhaseFrameHoldRunEnd(const NetworkRunEndView& v);
 struct PhaseFrameHoldCounters {
     long long phf_epochs{0};                              ///< Emitted epochs the frame ran on.
     std::map<char, long long> phf_voted;                  ///< Constellation -> epochs its frame moved.
-    std::map<char, long long> phf_paused;                 ///< Constellation -> epochs with fewer voters than the minimum (no datum change pending).
-    std::map<char, long long> phf_marked;                 ///< Constellation -> epochs left out for a pending datum change.
+    std::map<char, long long> phf_paused;                 ///< Constellation -> the other epochs its frame stayed: below min_voters or the quorum.
+    std::map<char, long long> phf_marked;                 ///< Constellation -> epochs with a marked satellite, no voter.
     std::map<char, long long> phf_voters;                 ///< Constellation -> voters summed over the voted epochs.
     std::map<char, std::array<long long, 6>> phf_step_hist;  ///< Constellation -> |step| below 0.5, 1, 2, 5, 10 mm and above.
     std::map<char, double> phf_drained_m;                 ///< Constellation -> summed |step| (m): the common mode removed from the phase side.

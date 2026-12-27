@@ -28,10 +28,16 @@
 #include <spdlog/spdlog.h>
 
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <numeric>
+#include <regex>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -80,6 +86,43 @@ struct ReportBed {
 }  // namespace
 
 // ---- The latch's causes ----
+
+TEST(RunEndCounts, EveryCauseOfTheLatchHasItsRowAndItsBit) {
+    using L = RelevelEpochState;
+    // The bits stand as numbers in traces and in kept runs, so a cause keeps its value.
+    const std::vector<std::tuple<std::uint16_t, int, std::string>> causes = {
+        {L::kCauseMw, 1, "mw"},
+        {L::kCauseLli, 2, "lli"},
+        {L::kCauseIfTd, 4, "if_td"},
+        {L::kCauseT4Attrib, 8, "t4_attrib"},
+        {L::kCauseT4Consens, 16, "t3_consensus"},
+        {L::kCauseWindup, 32, "windup"},
+        {L::kCauseGap, 64, "gap_reentry"},
+        {L::kCauseGfJump, 128, "gf_jump"},
+        {L::kCauseStationOpen, 256, "station_open"}};
+    ASSERT_EQ(static_cast<int>(causes.size()), kLatchCauses - 1);
+    // A bit written as a number would compile and stand in no count: every constant names its row.
+    std::ifstream in(std::filesystem::path(GNSS_PROJECT_ROOT) / "include/network/driver/RunTypes.hpp");
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::regex constant(R"(\bkCause\w+\s*=\s*(latchCauseBit\(\"\w+\"\)|[^;]*);)");
+    std::size_t found = 0;
+    for (std::sregex_iterator it(text.begin(), text.end(), constant), end; it != end; ++it, ++found)
+        EXPECT_EQ((*it)[1].str().rfind("latchCauseBit(", 0), 0u) << (*it)[0].str();
+    EXPECT_EQ(found, causes.size());
+    unsigned seen = 0;
+    for (const auto& [bit, value, name] : causes) {
+        EXPECT_EQ(bit, value) << name;
+        EXPECT_EQ(bit, 1u << latchCausePlace(name)) << name;
+        EXPECT_STREQ(latchCauseName(latchCausePlace(name)), name.c_str());
+        EXPECT_EQ(seen & bit, 0u) << name;
+        seen |= bit;
+    }
+    EXPECT_STREQ(latchCauseName(kLatchCauses - 1), "none");
+    EXPECT_STREQ(latchCauseName(kLatchCauses), "?");
+    EXPECT_STREQ(latchCauseName(-1), "?");
+    // A name without a row: a constant that asks for it does not compile, a call says so.
+    EXPECT_THROW(latchCauseBit("no_such_cause"), std::logic_error);
+}
 
 TEST(RunEndCounts, EveryCauseBitOfTheLatchCountsUnderItsOwnWord) {
     using L = RelevelEpochState;

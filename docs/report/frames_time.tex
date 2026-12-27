@@ -1,794 +1,552 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Coordinate Frames and Time Systems}\label{sec:frames}
+\section{Coordinate frames and time systems}\label{sec:frames}
 % ============================================================
-%  The geodetic-frame and time-scale substrate the engine assumes
+%  Geodetic and local coordinates, reference points of a station,
+%  time scales and leap seconds, Earth orientation, Sun and Moon.
 % ============================================================
+\providecommand{\eccsq}{e^{2}}                   % squared eccentricity of the ellipsoid
+\providecommand{\primevn}{N}                     % radius of curvature in the prime vertical
+\providecommand{\enuR}{\bm{R}_{\mathrm{ENU}}}    % rotation from east, north, and up to the Earth-fixed frame
+\providecommand{\leapgu}{\Delta_{\mathrm{GU}}}   % GPS time minus UTC
+\providecommand{\Umat}{\bm{U}}                   % rotation from the celestial to the Earth-fixed frame
+\providecommand{\rotR}[1]{\bm{R}_{#1}}           % rotation of the axes about axis #1
+\providecommand{\precP}{\bm{P}_{\mathrm{prec}}}  % precession
+\providecommand{\nutN}{\bm{N}_{\mathrm{nut}}}    % nutation
+\providecommand{\polW}{\bm{W}_{\mathrm{pm}}}     % polar motion
+\providecommand{\dpsi}{\Delta\psi}               % nutation in longitude
+\providecommand{\deps}{\Delta\varepsilon}        % nutation in obliquity
+\providecommand{\obleps}{\varepsilon}            % obliquity of the ecliptic
+\providecommand{\gmst}{\mathrm{GMST}}            % mean sidereal time
+\providecommand{\gast}{\mathrm{GAST}}            % apparent sidereal time
 
-% Doc-local symbols (descriptive names to avoid package collisions)
-\newcommand{\semia}{a}                               % WGS84 semi-major axis
-\newcommand{\wgsflat}{f}                              % WGS84 flattening
-\newcommand{\eccsq}{e^{2}}                            % first eccentricity squared
-\newcommand{\primevn}{N}                              % prime-vertical radius of curvature
-\newcommand{\geolat}{\varphi}                         % geodetic latitude
-\newcommand{\geolon}{\lambda}                         % geodetic longitude
-\newcommand{\geoht}{h}                                % ellipsoidal height
-\newcommand{\enuE}{\hat{\bm{e}}_{\mathrm{E}}}         % ENU East basis vector
-\newcommand{\enuN}{\hat{\bm{e}}_{\mathrm{N}}}         % ENU North basis vector
-\newcommand{\enuU}{\hat{\bm{e}}_{\mathrm{U}}}         % ENU Up basis vector
-\newcommand{\enuR}{\bm{R}_{\mathrm{ENU}}}             % ENU->ECEF rotation
-\newcommand{\eccentricityHEN}{\bm{e}_{\mathrm{HEN}}}  % RINEX ANTENNA: DELTA H/E/N eccentricity
-\newcommand{\elev}{\mathrm{el}}                       % elevation angle
-\newcommand{\azim}{\mathrm{az}}                       % azimuth angle
-\newcommand{\leapgu}{\Delta_{\mathrm{GU}}}            % GPS - UTC leap seconds
-\newcommand{\precP}{\bm{P}_{\mathrm{prec}}}           % precession matrix
-\newcommand{\nutN}{\bm{N}_{\mathrm{nut}}}             % nutation matrix
-\newcommand{\polW}{\bm{W}_{\mathrm{pm}}}              % polar-motion matrix
-\newcommand{\Umat}{\bm{U}}                            % full ECI->ECEF matrix
-\newcommand{\rotR}[1]{\bm{R}_{#1}}                    % elementary axis rotation
-\newcommand{\dpsi}{\Delta\psi}                        % nutation in longitude
-\newcommand{\deps}{\Delta\varepsilon}                % nutation in obliquity
-\newcommand{\obleps}{\varepsilon}                     % mean obliquity of the ecliptic
-\newcommand{\gmst}{\mathrm{GMST}}
-\newcommand{\gast}{\mathrm{GAST}}
-\newcommand{\era}{\theta_{\mathrm{ERA}}}             % Earth Rotation Angle
-\newcommand{\cipX}{X}                                 % CIP coordinate X
-\newcommand{\cipY}{Y}                                 % CIP coordinate Y
-\newcommand{\cioloc}{s}                               % CIO locator
+The observation model needs every position in one frame and every time on one scale. The engine uses GPS time and the
+Earth-centered, Earth-fixed (ECEF) frame of its orbit products. This chapter describes how the inputs reach this scale
+and this frame. It covers geodetic and local coordinates, the reference points of a station, the time scales, and the
+rotation that places the Sun and the Moon in the ECEF frame. \dcref{sec:trf}{The chapter on terrestrial frames} covers
+the realizations of the frame and the epochs of station coordinates.
 
-Every model in this reference (the tropospheric and ionospheric
-mappings of \dcref{sec:atmos}{the Atmosphere document}, the
-solid-Earth, ocean, and pole tides of \dcref{sec:sitedisp}{the Site
-Displacement document}, the antenna, attitude, and phase-wind-up terms
-of \dcref{sec:obsphys}{the Observation Physics document}, and the orbit
-evaluation of \dcref{sec:products}{the Product Evaluation document})
-assumes a fixed set of coordinate frames and time scales.  This document
-specifies them in three parts.  The first is the WGS84 ellipsoid and the
-three coordinate representations the engine uses: Cartesian ECEF,
-geodetic, and local ENU.  The second is the GNSS time scales and the
-leap-second handling that ties them to UTC.  The third is the
-Earth-orientation chain that rotates the celestial frame, in which the
-Sun, Moon, and satellite ephemerides are expressed, into the terrestrial
-frame of the receiver.  None of these conversions is an estimator
-state.  The one estimated frame quantity is the inter-system time offset
-(ISB), which absorbs the unmodelled bias between constellation time
-scales and belongs to \dcref{sec:state}{the State Vector document}.
-This document covers only the \emph{deterministic} conversions that the
-ISB is defined relative to.  Code references are to \texttt{src/core/math/Coordinates.cpp},
-\texttt{src/core/math/TimeUtils.cpp}, \texttt{src/core/model/Planetary.cpp},
-\texttt{src/core/products/LiveEphemerisStore.cpp},
-\texttt{src/core/products/ProductParser.cpp}, and
-\texttt{src/core/rinex/RinexParser.cpp}.
+The filter estimates no part of these conversions. After them, the time scales of two constellations still differ
+slightly, and the inter-system offset of the state vector absorbs the difference (\dcref{sec:state}{the state-vector
+chapter}).
 
-% ============================================================
-\subsection{The WGS84 ellipsoid: ECEF, geodetic, and local frames}
-\label{sec:frame-geodetic}
-% ============================================================
+% ------------------------------------------------------------
+\subsection{Geodetic and local coordinates}\label{sec:frame-geodetic}
 
-The terrestrial reference frame is the WGS84 Earth-Centred,
-Earth-Fixed (ECEF) Cartesian system: origin at the geocentre, $z$ along
-the conventional pole, $x$ toward the IERS reference meridian, $y$
-completing a right-handed triad.  The defining ellipsoid has semi-major
-axis $\semia$ and flattening $\wgsflat$, from which the first eccentricity
-squared follows (\texttt{Coordinates::ecefToLlh} and
-\texttt{Coordinates::llhToEcef} each derive it from $\wgsflat$):
-\begin{equation}
-\eccsq \;=\; \wgsflat\,(2-\wgsflat).
-\label{eq:frame-e2}
-\end{equation}
-The radius of curvature in the prime vertical at geodetic latitude
-$\geolat$ is
-\begin{equation}
-\primevn(\geolat) \;=\;
-\frac{\semia}{\sqrt{1 - \eccsq\,\sin^2\!\geolat}} ,
+A position is a vector $(x,y,z)$ from the geocenter. The $z$ axis points to the conventional pole, the $x$ axis to the
+reference meridian at the equator, and the $y$ axis completes a right-handed system. Many models need the geodetic
+latitude $\geolat$, the longitude $\geolon$, and the height $h$ above the WGS84 ellipsoid. This ellipsoid has the
+semi-major axis $a = \SI{6378137}{m}$ and the flattening $f = 1/298.257223563$. Its squared eccentricity and its radius
+of curvature in the prime vertical are
+\begin{align}
+\eccsq &= f\,(2-f),
+\label{eq:frame-e2}\\
+\primevn(\geolat) &= \frac{a}{\sqrt{1-\eccsq\sin^2\geolat}} .
 \label{eq:frame-primevert}
-\end{equation}
-which scales the entire forward map from geodetic coordinates
-$(\geolat,\geolon,\geoht)$ to ECEF
-(\texttt{Coordinates::llhToEcef}):
+\end{align}
+The geodetic coordinates give the position
 \begin{empheq}[box=\fbox]{equation}
 \begin{aligned}
-x &= \big(\primevn + \geoht\big)\cos\geolat\,\cos\geolon, \\
-y &= \big(\primevn + \geoht\big)\cos\geolat\,\sin\geolon, \\
-z &= \big((1-\eccsq)\,\primevn + \geoht\big)\sin\geolat .
+x &= (\primevn+h)\cos\geolat\cos\geolon, \\
+y &= (\primevn+h)\cos\geolat\sin\geolon, \\
+z &= \bigl((1-\eccsq)\,\primevn+h\bigr)\sin\geolat .
 \end{aligned}
 \label{eq:frame-llh2ecef}
 \end{empheq}
-The factor $(1-\eccsq)$ on the $z$ component is what makes the surface
-an ellipsoid.  On a sphere every axis would carry $\primevn$ unchanged.
-The factor is also why the geodetic normal, which is perpendicular to
-the ellipsoid, differs from the geocentric radius vector.
 
-\paragraph{Inverse map (Bowring fixed point).}
-The inverse problem, recovering $(\geolat,\geolon,\geoht)$ from
-$(x,y,z)$, has no closed form for the latitude because $\primevn$ in
-\eqref{eq:frame-llh2ecef} itself depends on $\geolat$.  The longitude is
-immediate, $\geolon = \operatorname{atan2}(y,x)$.  For the latitude the
-engine runs a Bowring fixed-point iteration on the equatorial projection
-$p = \sqrt{x^2+y^2}$ (\texttt{Coordinates::ecefToLlh}).
-The seed neglects height,
-\begin{equation}
-\geolat^{(0)} = \operatorname{atan2}\!\big(z,\; p\,(1-\eccsq)\big),
-\label{eq:frame-bowring-seed}
-\end{equation}
-and each pass recomputes $\primevn$ and the height and re-evaluates the
-latitude with the height feedback folded back into the eccentricity term:
-\begin{equation}
-\geoht^{(k)} = \frac{p}{\cos\geolat^{(k)}} - \primevn^{(k)},
+\paragraph{Inverse conversion.}
+The longitude is $\geolon=\operatorname{atan2}(y,x)$. The latitude needs an iteration, because the radius $\primevn$
+depends on it. Let $p=\sqrt{x^2+y^2}$ be the distance from the $z$ axis. The first value of the latitude neglects the
+height, and each pass $k$ then computes the height and a better latitude:
+\begin{align}
+\geolat^{(0)} &= \operatorname{atan2}\bigl(z,\;p\,(1-\eccsq)\bigr),
+\label{eq:frame-bowring-seed}\\
+h^{(k)} &= \frac{p}{\cos\geolat^{(k)}}-\primevn^{(k)},
 \qquad
-\geolat^{(k+1)} = \operatorname{atan2}\!\left(z,\;
-p\left[1 - \eccsq\,\frac{\primevn^{(k)}}{\primevn^{(k)}+\geoht^{(k)}}\right]\right).
+\geolat^{(k+1)} = \operatorname{atan2}\Bigl(z,\;
+p\,\Bigl[1-\eccsq\,\frac{\primevn^{(k)}}{\primevn^{(k)}+h^{(k)}}\Bigr]\Bigr).
 \label{eq:frame-bowring-iter}
-\end{equation}
-The iteration is capped at ten passes and exits early once
-$|\geolat^{(k+1)}-\geolat^{(k)}| < 10^{-13}$; for terrestrial heights it
-converges to machine precision in two or three steps.
+\end{align}
+The iteration stops when the latitude changes by less than $10^{-13}$~rad, or after ten passes. Points near the ground
+need at most five.
 
-\paragraph{Pole branch.}
-When $p < 10^{-12}\,\mathrm{m}$ the point lies on (or within a
-picometre of) the $z$ axis and both the longitude and the
-$p/\cos\geolat$ height formula degenerate.  The code takes an explicit
-branch (\texttt{Coordinates::ecefToLlh}, the $p<10^{-12}$ guard): the
-longitude retains the $\operatorname{atan2}(y,x)$ value computed before
-the guard, formally undefined on the axis and immaterial there,
-while the branch fixes $\geolat = \pm\pi/2$ by the sign of $z$ and reads
-the height directly off the polar semi-minor axis,
+\paragraph{Points on the axis.}
+On the $z$ axis the first formula of \eqref{eq:frame-bowring-iter} divides zero by zero. For $p<\SI{e-12}{m}$ the engine
+therefore sets $\geolat=\pm\pi/2$, with the sign of $z$, and measures the height from the pole of the ellipsoid:
 \begin{equation}
-\geoht = |z| - \primevn\,(1-\eccsq)
-       = |z| - \semia\sqrt{1-\eccsq} \quad (\text{at the pole, } \sin^2\!\geolat = 1),
+h = |z| - a\sqrt{1-\eccsq} .
 \label{eq:frame-pole}
 \end{equation}
-since $\primevn(1-\eccsq)$ evaluated at the pole is exactly the polar
-radius $\semia\sqrt{1-\eccsq}$.  This guard keeps the inverse map total
-over all of $\mathbb{R}^3$, which matters because the planetary and
-attitude code occasionally evaluates geometry for satellite positions
-that transit near the polar axis.
+This case occurs in real time, where the engine starts a receiver without any coordinate at $(0,0,\SI{6371.23}{km})$.
 
-\paragraph{Local East--North--Up frame.}
-Many of the downstream models (the tropospheric mapping function, the
-elevation mask, the antenna phase-centre projection) are most natural
-in the topocentric ENU frame anchored at the receiver's geodetic
-$(\geolat,\geolon)$.  The columns of the ENU$\to$ECEF rotation are the
-three local unit vectors expressed in ECEF
-(\texttt{Coordinates::enuToEcefMatrix}):
+\paragraph{Local frame.}
+The local frame at a point has the axes east, north, and up. Up is the outward normal of the ellipsoid, the direction in
+which the height grows. East is perpendicular to up and to the $z$ axis, and north completes the right-handed system.
+The three unit vectors are the columns of the rotation from local to ECEF coordinates:
 \begin{empheq}[box=\fbox]{equation}
 \enuR(\geolat,\geolon) =
-\big[\,\enuE \;\; \enuN \;\; \enuU\,\big]
-=
 \begin{bmatrix}
 -\sin\geolon & -\sin\geolat\cos\geolon & \cos\geolat\cos\geolon \\
-\;\;\cos\geolon & -\sin\geolat\sin\geolon & \cos\geolat\sin\geolon \\
-0            & \cos\geolat              & \sin\geolat
+\phantom{-}\cos\geolon & -\sin\geolat\sin\geolon & \cos\geolat\sin\geolon \\
+0 & \cos\geolat & \sin\geolat
 \end{bmatrix}.
 \label{eq:frame-enu}
 \end{empheq}
-The Up column is the outward geodetic normal, identical to the
-direction along which $\geoht$ is measured in \eqref{eq:frame-llh2ecef};
-East is its horizontal cross-product with the pole, and North
-completes the right-handed triad.  Because the columns are orthonormal,
-$\enuR$ is a proper rotation and its inverse is its transpose: an ECEF
-displacement is resolved into local components by
-$\bm{v}_{\mathrm{ENU}} = \enuR^{\Tr}\,\bm{v}_{\mathrm{ECEF}}$
-(\texttt{Coordinates::ecefToEnu}, with \texttt{Coordinates::enuToEcef}
-the forward direction), avoiding any explicit matrix inversion.
+The inverse is the transpose, so an ECEF difference $\bm{v}$ has the local components $\enuR^{\Tr}\bm{v}$.
 
 \paragraph{Elevation and azimuth.}
-With the receiver-to-satellite line-of-sight resolved into the local
-frame, $\bm{e}_{\mathrm{ENU}} = (e_{\mathrm E}, e_{\mathrm N},
-e_{\mathrm U})^{\Tr} = \enuR^{\Tr}\los$, the elevation and azimuth that
-gate the measurement (the elevation mask of
-\dcref{sec:obs-geometry}{the Observation Equations document} and the
-mapping-function argument of \dcref{sec:atmos}{the Atmosphere document})
-follow directly:
+In the local frame of the receiver, the unit vector $\los^\sat_\rx$ from the receiver to the satellite
+(\dcref{eq:los}{the line-of-sight equation}) has the components
+$(e_{\mathrm E},e_{\mathrm N},e_{\mathrm U})^{\Tr}=\enuR^{\Tr}\los^\sat_\rx$. They give the elevation and the azimuth of
+the satellite:
 \begin{equation}
-\elev = \arcsin\!\big(e_{\mathrm U}\big),
+\elev = \arcsin e_{\mathrm U},
 \qquad
-\azim = \operatorname{atan2}\!\big(e_{\mathrm E},\, e_{\mathrm N}\big),
+\azim = \operatorname{atan2}(e_{\mathrm E},\,e_{\mathrm N}) .
 \label{eq:frame-elaz}
 \end{equation}
-with azimuth measured clockwise from North.  Equations
-\eqref{eq:frame-enu}--\eqref{eq:frame-elaz} connect the ECEF state
-vector to every elevation-dependent weighting and antenna model in this
-reference.
+The azimuth counts clockwise from north, from $0^\circ$ to $360^\circ$. For a satellite below the horizon the engine
+sets the elevation to zero. The elevation mask, the mapping functions, and the antenna corrections read these angles
+(\dcref{sec:obs-signals}{the section on signals}, \dcref{sec:atmos}{the atmosphere chapter}, and \dcref{sec:obsphys}{the
+chapter on antennas and range corrections}).
+\codenote{\texttt{Coordinates::llhToEcef}, \texttt{Coordinates::ecefToLlh}, and \texttt{Coordinates::enuToEcefMatrix} in
+\texttt{math/Coordinates.cpp}, \texttt{Geometry::computeTopocentric} in \texttt{model/ModelGeometry.cpp}}
 
-% ============================================================
-\subsection{Station reference points: marker, ARP, and phase centre}
-\label{sec:frame-arp}
-% ============================================================
+% ------------------------------------------------------------
+\subsection{Marker and antenna reference point}\label{sec:frame-arp}
 
-A station coordinate can refer to any of three points.  The \emph{marker}
-(monument) is the surveyed benchmark, and is what an IGS SINEX/SSC
-solution, an NGS Station Information File, and the RINEX
-\texttt{APPROX POSITION XYZ} header record all refer to.  The
-\emph{antenna reference point} (ARP) sits where the antenna meets its
-mount and is the origin against which the ANTEX phase-centre offsets of
-\dcref{sec:obsphys}{the Observation Physics document} are tabulated.
-The \emph{antenna phase centre} is where the measurement is physically
-realised.  The estimator's position state is the ARP, because the
-receiver PCO/PCV it applies are referenced to the ARP.  The antenna
-model covers the step from ARP to phase centre, so only the step from
-marker to ARP belongs to this document.  Treating a marker coordinate as
-an ARP coordinate, or the reverse, puts a constant bias equal to the
-eccentricity into the solution, mostly in height.
-
-The leg itself is the RINEX \texttt{ANTENNA: DELTA H/E/N} eccentricity
-$\eccentricityHEN = (\delta H,\, \delta E,\, \delta N)^{\Tr}$, defined
-as the offset from the marker to the ARP in the topocentric frame
-\emph{at the marker}.  RINEX writes the triple as
-$(H,E,N) = (\text{Up},\text{East},\text{North})$.  The rotation of
-\eqref{eq:frame-enu} expects $(E,N,U)$, so the triple must be reordered
-before it is rotated
-(\texttt{Coordinates::markerToArp}, the single owner of this
-convention):
+A station coordinate can refer to three points:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The \emph{marker} is the surveyed point on the ground. The SINEX files of the IGS, the Station Information File
+      (SIF) of the U.S.\ National Geodetic Survey, and the RINEX record \texttt{APPROX POSITION XYZ} give its
+      coordinates.
+\item The \emph{antenna reference point} (ARP) is the point of the antenna from which an ANTEX file counts the offsets
+      of the phase center. The position state of a receiver is its ARP.
+\item The \emph{phase center} is the point at which the antenna receives a signal. The antenna model leads from the ARP
+      to the phase center (\dcref{sec:obsphys}{the chapter on antennas and range corrections}).
+\end{itemize}
+The offset of the ARP from the marker is the \emph{eccentricity} of the antenna. The RINEX record \texttt{ANTENNA:\
+DELTA H/E/N} gives it in the local frame of the marker, with the components up $\delta H$, east $\delta E$, and north
+$\delta N$. The ARP is
 \begin{empheq}[box=\fbox]{equation}
-\rxpos_{\mathrm{ARP}} \;=\; \rxpos_{\mathrm{mkr}}
-  \;+\; \enuR\big(\geolat_{\mathrm{mkr}},\, \geolon_{\mathrm{mkr}}\big)
-    \begin{bmatrix}\delta E\\[2pt] \delta N\\[2pt] \delta H\end{bmatrix},
+\rxpos_{\mathrm{ARP}} = \rxpos_{\mathrm{mkr}}
+  + \enuR(\geolat_{\mathrm{mkr}},\geolon_{\mathrm{mkr}})
+    \begin{bmatrix}\delta E\\ \delta N\\ \delta H\end{bmatrix},
 \label{eq:frame-marker2arp}
 \end{empheq}
-with $(\geolat_{\mathrm{mkr}},\geolon_{\mathrm{mkr}})$ recovered from
-$\rxpos_{\mathrm{mkr}}$ by the inverse map of
-\eqref{eq:frame-bowring-iter}.  Write $\eccentricityHEN'$ for the
-permuted $(\delta E, \delta N, \delta H)^{\Tr}$ that the rotation acts
-on.
+where $\geolat_{\mathrm{mkr}}$ and $\geolon_{\mathrm{mkr}}$ are the latitude and the longitude of the marker. This step
+is the \emph{reduction} to the ARP. RINEX lists the height first, but the rotation expects it last. A marker coordinate
+taken for the ARP is wrong by the whole eccentricity, mostly in height.
 
-\paragraph{The inverse is not a sign flip.}
-Reducing an ARP estimate to the monument is not the negative of
-\eqref{eq:frame-marker2arp}.  The local frame is defined at the marker,
-and the marker is the unknown.  Evaluating $\enuR$ at the ARP instead
-leaves an error of order $\lVert\eccentricityHEN\rVert^{2}/R_{\oplus}$.
-The engine therefore takes one fixed-point step
-(\texttt{Coordinates::arpToMarker}):
+\paragraph{Reduced coordinates.}
+The engine reduces these marker coordinates to the ARP:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item the position in the header of an observation file, which starts the filter in post-processing, in real time, and
+      for the rover of a baseline,
+\item the SIF coordinate of a receiver in post-processing (\dcref{sec:trf-sif}{the section on the Station Information
+      File}),
+\item the true position of the test station, which the network leaves out of its solution,
+\item the coordinates of the network's stations, with \texttt{network.station\_marker\_to\_arp} (default off, on in the
+      reference configurations).
+\end{itemize}
+The configured position of a single receiver (\texttt{receiver.reference\_position\_ecef}) or of a baseline station must
+already be the ARP, because the engine does not reduce it. The RTCM messages 1005 and 1006 carry the ARP itself.
+\dcref{sec:trf-engine}{The section on station coordinates in the engine} describes where each coordinate comes from.
+
+\paragraph{Network stations.}
+The network reduces the coordinate of a station once, at setup. When the header of the station's file has no
+eccentricity record, the coordinate stays as given, and the log names the station in a warning. The result is the
+\emph{held coordinate}, at which the network evaluates its models. In the reference configurations the network also
+estimates a small offset from this coordinate, and it replaces the coordinate after a station has moved
+(\dcref{sec:net-stations}{the chapter on station tests}).
+
+\paragraph{Inverse reduction.}
+A comparison with a published coordinate needs the way back from the ARP to the marker. The rotation in
+\eqref{eq:frame-marker2arp} belongs to the marker, which is the unknown here. A first value therefore takes the rotation
+at the ARP, and one fixed-point step corrects it:
 \begin{equation}
-\rxpos^{(0)} = \rxpos_{\mathrm{ARP}}
-  - \enuR\big(\mathrm{llh}(\rxpos_{\mathrm{ARP}})\big)\,\eccentricityHEN',
+\rxpos^{(0)} = \rxpos_{\mathrm{ARP}} - \enuR(\rxpos_{\mathrm{ARP}})\,\bm{\delta},
 \qquad
-\rxpos_{\mathrm{mkr}} = \rxpos_{\mathrm{ARP}}
-  - \enuR\big(\mathrm{llh}(\rxpos^{(0)})\big)\,\eccentricityHEN',
+\rxpos_{\mathrm{mkr}} = \rxpos_{\mathrm{ARP}} - \enuR(\rxpos^{(0)})\,\bm{\delta} .
 \label{eq:frame-arp2marker}
 \end{equation}
-which closes the round trip with \eqref{eq:frame-marker2arp} to well
-below the millimetre level this reference grades at.
+Here $\bm{\delta}=(\delta E,\delta N,\delta H)^{\Tr}$, and $\enuR(\rxpos)$ is the rotation at the latitude and longitude
+of $\rxpos$. The error of the first value is of the order of $\lVert\bm{\delta}\rVert^2$ over the Earth's radius, some
+micrometers for a horizontal eccentricity of \SI{6.2}{m}. The engine provides this function, but no processing mode
+calls it.
+\codenote{\texttt{Coordinates::markerToArp} and \texttt{Coordinates::arpToMarker} in \texttt{math/Coordinates.cpp},
+\texttt{RinexParser::getArpPositionXyz} in \texttt{rinex/RinexParser.cpp}, \texttt{reduceSifCoordinateToArp} in
+\texttt{products/StationCoordinates.cpp}, \texttt{reduceMarkerToArp} in \texttt{network/driver/SetupStations.cpp}}
 
-\paragraph{Where the reduction is applied, and where it is not.}
-Every position derived from a RINEX \emph{header} is reduced: the
-post-processing filter seed (\texttt{Application::initializePosition}
-and the \texttt{PppModel} state initialiser), the real-time seed
-(\texttt{RealTimeEngine::initialize}), the baseline rover a~priori, and
-the closed-loop consumer truth all take the marker through
-\eqref{eq:frame-marker2arp}, some calling
-\texttt{Coordinates::markerToArp} directly, others through the accessor
-\texttt{RinexParser::getArpPositionXyz} that pairs the two header
-fields.  A coordinate resolved from a Station Information File is a
-monument coordinate too and is reduced through the same function
-(\dcref{sec:trf-sif}{the SIF section of the Reference Frames document}).
-A coordinate supplied
-\emph{directly in the configuration} is not reduced: it is taken at face
-value, on the stated policy that the user owns its reference point.  So
-the baseline \emph{reference} coordinate is used as given while the
-rover a~priori read from its header is reduced, an asymmetry inside
-one mode.  The network estimator's station coordinates
-(\texttt{StationConfig::position\_ecef}, optionally
-SIF-resolved under \texttt{network.use\_sif\_coordinates}) are monument
-coordinates held \emph{fixed}, their three position columns
-dropped from the normal equations.  With
-\texttt{network.station\_marker\_to\_arp} (default off; on in both
-reference configurations, \texttt{config/golden/golden\_field\_refound.json}
-and \texttt{golden\_sim\_refound.json}) the network setup
-reduces each roster coordinate through \eqref{eq:frame-marker2arp} once,
-with the station's own RINEX eccentricity, before the coordinate reaches
-the state, the model or any geometry; the test station's truth
-coordinate takes the same function.  A station whose header carries no
-eccentricity record is left unchanged and named in a warning.  With the
-setting off, a monument-referenced coordinate is not absorbed by a
-position state; it survives into the residuals and hence into the
-estimated clocks, biases, and ionosphere.  A zero or absent eccentricity
-makes \eqref{eq:frame-marker2arp} an exact, bitwise no-op, which is what
-keeps header-less RTCM/SBF streams and \texttt{0/0/0} stations
-untouched; the ordering, sign, no-op, and round-trip properties are
-pinned by the \texttt{AntennaEccentricityTest} suite.
+% ------------------------------------------------------------
+\subsection{Time scales and calendar dates}\label{sec:frame-timescale}
 
-% ============================================================
-\subsection{GNSS time scales and the GPS reference epoch}
-\label{sec:frame-timescale}
-% ============================================================
-
-Time inside the engine is carried as a \texttt{GnssTime}
-$\{\text{week},\text{tow}\}$ pair, an integer GPS week and a
-floating-point time-of-week in seconds, and is expanded to a single
-continuous count $T = \text{week}\times 604800 + \text{tow}$ wherever a
-monotone scalar is needed (e.g.\ ERP interpolation,
-\Cref{sec:frame-erp}).  A week boundary is $604\,800\;\mathrm{s}$ and a
-day $86\,400\;\mathrm{s}$ (\texttt{src/core/math/TimeUtils.cpp}, header
-constants \texttt{SECONDS\_IN\_WEEK}, \texttt{SECONDS\_IN\_DAY}).  The
-common origin is the GPS epoch, 1980-01-06 00:00:00 UTC, whose Julian
-Date is fixed in the code:
+The engine stores an epoch as a GPS week $w$ and a time of week $\mathrm{tow}$ in seconds. Where it needs a single
+number, it takes the continuous GPS time $T = 604800\,w+\mathrm{tow}$. Both counts start at the \emph{GPS epoch}, which
+is 0~h UTC on January~6, 1980. Its Julian Date (JD) is
 \begin{equation}
-\mathrm{JD}_{\mathrm{GPS}} = 2444244.5
-\qquad(\texttt{src/core/math/TimeUtils.cpp}, \texttt{GPS\_EPOCH\_JD}).
+\mathrm{JD}_0 = 2444244.5 .
 \label{eq:frame-gpsepoch}
 \end{equation}
-GPS time is a continuous atomic scale, since it never inserts a leap second,
-so it sits a fixed integer offset below International Atomic Time and
-a fixed fractional offset below Terrestrial Time
-(\texttt{src/core/math/TimeUtils.cpp}, header constants
-\texttt{TAI\_GPS\_OFFSET}, \texttt{TT\_GPS\_OFFSET}):
+GPS time has no leap seconds, so its offsets from International Atomic Time (TAI) and Terrestrial Time (TT) are
+constant:
 \begin{empheq}[box=\fbox]{equation}
-\mathrm{TAI} - \mathrm{GPS} = 19\;\mathrm{s},
+\mathrm{TAI}-\mathrm{GPS} = \SI{19}{s},
 \qquad
-\mathrm{TT} - \mathrm{GPS} = 51.184\;\mathrm{s} = (32.184 + 19)\;\mathrm{s}.
+\mathrm{TT}-\mathrm{GPS} = \SI{32.184}{s}+\SI{19}{s} = \SI{51.184}{s} .
 \label{eq:frame-tai-tt}
 \end{empheq}
-The $32.184\;\mathrm s$ in the TT relation is the constant TT$-$TAI
-offset; together these let any GPS time be promoted to the TT scale on
-which precession and nutation are evaluated.  Terrestrial Time relative
-to the J2000.0 epoch is measured in Julian centuries,
+TT is the argument of the precession and the nutation (\Cref{sec:frame-eci}). The engine counts it in Julian centuries
+from J2000.0, which is January~1, 2000, at 12~h TT:
 \begin{equation}
-t = \frac{\mathrm{JD}_{\mathrm{TT}} - 2451545.0}{36525.0},
+t = \frac{\mathrm{JD}_{\mathrm{TT}}-2451545.0}{36525} .
 \label{eq:frame-jcent}
 \end{equation}
-the dimensionless argument of the astronomical series of
-\Cref{sec:frame-eci,sec:frame-sunmoon}
-(\texttt{TimeUtils::jdToJ2000Centuries}, constants \texttt{J2000\_JD},
-\texttt{DAYS\_PER\_JULIAN\_CENTURY}).
+A subscript such as TT names the time scale of a Julian Date. Station velocities and the secular pole of the pole tide
+use decimal years, $2000+(\mathrm{MJD}-51544.5)/365.25$, with the Modified Julian Date
+$\mathrm{MJD}=\mathrm{JD}-2400000.5$.
 
-\paragraph{Gregorian$\leftrightarrow$Julian Date.}
-The calendar conversions follow the Meeus algorithm \cite{meeus1991}.
-The forward map, with the month shifted so January and February count as
-months 13 and 14 of the prior year and a Gregorian-reform correction
-$b = 2 - A + \lfloor A/4\rfloor$ for $A = \lfloor y/100\rfloor$, is
-(\texttt{TimeUtils::gregorianToJulianDay}):
+\paragraph{Julian Date of a calendar date.}
+The engine converts a calendar date with the algorithm of Meeus \cite{meeus1991}. The date has the year $y$, the month
+$m$, and the day $d$, and January and February count as months 13 and 14 of the year before. With
+$A=\lfloor y/100\rfloor$, $b=2-A+\lfloor A/4\rfloor$, and the seconds $\tau$ since midnight, the Julian Date is
 \begin{equation}
-\mathrm{JD} = \big\lfloor 365.25\,(y+4716)\big\rfloor
-            + \big\lfloor 30.6001\,(m+1)\big\rfloor
-            + d + b - 1524.5 + \frac{\text{(time of day)}}{86400},
+\mathrm{JD} = \lfloor 365.25\,(y+4716)\rfloor + \lfloor 30.6001\,(m+1)\rfloor + d + b - 1524.5 + \frac{\tau}{86400} .
 \label{eq:frame-greg2jd}
 \end{equation}
-and the inverse (\texttt{TimeUtils::julianDayToGregorian}) reverses
-it through the integer auxiliaries $z = \lfloor\mathrm{JD}+0.5\rfloor$
-and the Gregorian-reform branch at $z \ge 2299161$.  The code keeps two
-kinds of calendar date apart.  A date already on the GPS scale needs no
-leap correction (\texttt{gregorianGpsToGpsTime}).  A date on UTC must
-have the leap seconds at that epoch added to reach GPS time
-(\texttt{TimeUtils::gregorianToGpsTime}).  Confusing the two produces
-whole-second timing errors.
 
-\paragraph{Elapsed time and the start-offset comparison.}
-Epoch times come from a calendar-to-GPS conversion that carries about
-$2\times10^{-5}$\,s of double-precision residue, and a continuous GPS
-second count near $1.4\times10^{9}$ resolves only $2.4\times10^{-7}$\,s.
-Both are far below a millisecond and far below any epoch schedule, so
-elapsed time between two epochs is taken on a whole-millisecond grid
-(\texttt{TimeUtils::elapsedMs}):
+\paragraph{GPS time of a calendar date.}
+Observation, navigation, orbit, and clock files give their epochs as calendar dates. At midnight the Julian Date ends in
+$.5$, so the number $n$ of days from the GPS epoch to 0~h of the date is an exact integer. The exact conversion forms
+the week and the time of week from $n$ and $\tau$:
 \begin{equation}
-\Delta_{\mathrm{ms}} \;=\; \operatorname{round}\!\big(10^{3}\,(T_{\mathrm{later}}-T_{\mathrm{earlier}})\big).
+w = \Bigl\lfloor\frac{n}{7}\Bigr\rfloor,
+\qquad
+\mathrm{tow} = 86400\,(n-7w)+\tau .
+\label{eq:frame-exact-time}
+\end{equation}
+For a date on UTC the engine first adds the leap seconds of \Cref{sec:frame-leap} to $\tau$. A time of week outside
+$[0,604800)$ passes into the neighboring week. \texttt{processing.exact\_epoch\_time} (default off, on in the reference
+configurations) selects this conversion for observations and products alike.
+\deviation{By default the engine forms $\mathrm{JD}-\mathrm{JD}_0$ with the time of day included and multiplies it by
+86400. A double-precision number near $2.46\times10^{6}$ days resolves only $40\,\mu\mathrm{s}$, so each time is wrong
+by up to $20\,\mu\mathrm{s}$. A satellite moves up to \SI{8}{cm} in that time. On a grid of \SI{30}{s} the error drifts
+by about $2\,\mu\mathrm{s}$ from epoch to epoch and jumps back every \SI{675}{s} on average.}
+
+\paragraph{Elapsed time.}
+Some decisions depend on the time since an earlier epoch. The engine counts this time in whole milliseconds:
+\begin{equation}
+\Delta_{\mathrm{ms}} = \operatorname{round}\bigl(10^{3}\,(T_{\mathrm{later}}-T_{\mathrm{earlier}})\bigr) .
 \label{eq:frame-elapsed-ms}
 \end{equation}
-The start-offset seek (\texttt{network.start\_offset\_hours}) and the
-banding of the elapsed hour read it.  An epoch has reached an offset $o$
-when $\Delta_{\mathrm{ms}} \ge \operatorname{round}(10^{3}\,o)$
-(\texttt{TimeUtils::offsetReached}).  An offset that lies on an epoch (a
-bare hour on a 30\,s schedule) is therefore reached by that epoch, where
-a floating-point comparison reached it one epoch late whenever the
-residue was negative.  An offset between two epochs (a half-epoch
-back-off) selects the same epoch under either comparison, because no
-epoch lies within a millisecond of it.
+One millisecond is far above the rounding of $T$ and far below any sampling interval. An epoch has reached an offset of
+$o$ seconds when $\Delta_{\mathrm{ms}}\ge\operatorname{round}(10^{3}\,o)$, so an offset that falls on an epoch selects
+this epoch. The count applies to the start offset of a run (\texttt{network.start\_offset\_hours}, default~0), the
+network's epoch schedule, the age of a user's ambiguity, and the hourly statistics of the test station.
+\codenote{\texttt{TimeUtils::gregorianToJulianDay}, its inverse \texttt{TimeUtils::julianDayToGregorian},
+\texttt{TimeUtils::gregorianGpsToGpsTime}, \texttt{TimeUtils::gregorianToGpsTime}, \texttt{TimeUtils::elapsedMs}, and
+\texttt{TimeUtils::offsetReached} in \texttt{math/TimeUtils.cpp}, \texttt{GnssTime} and the constants in
+\texttt{math/TimeUtils.hpp}}
 
-% ============================================================
-\subsection{Leap seconds and per-system dispatch}
-\label{sec:frame-leap}
-% ============================================================
+% ------------------------------------------------------------
+\subsection{Leap seconds and the time scale of each input}\label{sec:frame-leap}
 
-UTC is tied to GPS by the historical table of leap-second insertions.
-The engine stores the table as $\big(\mathrm{JD}_k,\,\leapgu(k)\big)$
-pairs: the Julian Date of 0\,h \emph{UTC} on the insertion day and the
-GPS$-$UTC offset that holds from then on, the first row being the GPS
-epoch itself with offset zero
-(\texttt{src/core/math/TimeUtils.cpp}, \texttt{LEAP\_TABLE}).  The
-dates are UTC, so a lookup compares on the scale of its argument.  A
-date already on UTC compares directly, and a reverse scan returns the
-offset of the latest boundary not after the epoch:
+UTC receives leap seconds, so its offset from GPS time changes. The engine holds a table of these changes. Row $k$ gives
+the offset $\leapgu(k)$, GPS time minus UTC, and the Julian Date $\mathrm{JD}_k$ of 0~h UTC on the day from which it
+applies. The last row sets \SI{18}{s} from January~1, 2017. The engine compares a date on UTC with the table directly:
 \begin{equation}
 \leapgu(\mathrm{JD}_{\mathrm{UTC}}) = \leapgu(k^{\star}),
 \qquad
-k^{\star} = \max\{\,k : \mathrm{JD}_k \le \mathrm{JD}_{\mathrm{UTC}}\,\},
+k^{\star} = \max\{\,k : \mathrm{JD}_k\le\mathrm{JD}_{\mathrm{UTC}}\,\} .
 \label{eq:frame-leaplookup}
 \end{equation}
-falling back to zero before the epoch
-(\texttt{TimeUtils::leapSecondsAtUtcJd}, used by the calendar UTC-to-GPS
-conversion \texttt{TimeUtils::gregorianToGpsTime}).  An instant on the
-GPS scale is moved onto UTC before the comparison.  A new offset applies
-when UTC reaches 0\,h of the insertion date, and that instant lies
-$\leapgu(k)$ seconds later on the GPS clock, so
+A date on the GPS scale must first move to UTC. When UTC reaches $\mathrm{JD}_k$, GPS time is already $\leapgu(k)$
+seconds past 0~h, so the engine subtracts the offset of each row before the comparison:
 \begin{equation}
-k^{\star} = \max\Big\{\,k : \mathrm{JD}_{\mathrm{GPS}}
-   - \tfrac{\leapgu(k)}{86400} \;\ge\; \mathrm{JD}_k\Big\}
+k^{\star} = \max\Bigl\{\,k : \mathrm{JD}_{\mathrm{GPS}}-\frac{\leapgu(k)}{86400}\ge\mathrm{JD}_k\Bigr\} .
 \label{eq:frame-leaplookup-gps}
 \end{equation}
-(\texttt{TimeUtils::leapSecondsGpsUtc}).  Comparing a GPS-scale date with
-the UTC table directly would apply each offset early by its own value
-(18\,s at the 2017-01-01 insertion).  TAI$-$UTC is then
-$\leapgu + 19\;\mathrm{s}$ from \eqref{eq:frame-tai-tt}
-(\texttt{TimeUtils::leapSecondsTaiUtc}).  The lookup must depend on the
-epoch.  A leap second was inserted between 2005 and 2010, so the same
-UTC calendar instant maps to different GPS times in those two years.
 
-\paragraph{The wall-clock leap constant and its runtime override.}
-The boundary-aware table of \eqref{eq:frame-leaplookup} is the authority
-for every \emph{epoch-referenced} conversion (a dated calendar
-timestamp, GLONASS day arithmetic, UTC formatting) because each of
-those carries the epoch at which the correct offset is known.  The one
-conversion that does not is the promotion of the \emph{system wall clock}
-to GPS time (\texttt{TimeUtils::nowContinuousGpsSeconds},
-\texttt{nowGpsTime}), used only on the real-time decode and
-latency-stamping paths: POSIX \texttt{system\_clock} is UTC and carries no
-epoch of its own, so the offset cannot be looked up and must instead be
-supplied as a fixed count.  That count is the compiled constant
-\texttt{TimeUtils::LEAP\_SECONDS} $= 18\;\mathrm{s}$ (valid from
-2017-01-01), read through an atomic accessor
-(\texttt{currentLeapSeconds}) so that a future insertion can be applied to
-a live binary without a rebuild: \texttt{setLeapSecondsOverride}, driven
-by the config key \texttt{realtime.leap\_seconds}
-(\texttt{src/core/config/GnssConfigLoad.cpp}), replaces it at real-time
-startup.  The override deliberately touches \emph{only} the wall-clock
-path; the epoch-dependent \eqref{eq:frame-leaplookup} and
-\eqref{eq:frame-leaplookup-gps} lookups are left alone, since they are
-correct at every historical epoch, the insertion instants included, and
-an override there would corrupt rather than update them.
+\paragraph{Host clock.}
+The clock of the computer runs on UTC. The engine adds \texttt{realtime.leap\_seconds} (default~18) to bring it to GPS
+time. The real-time engine compares this time with the epochs of its observations. The RTCM decoders stamp each received
+ephemeris and correction with it, and they take the first date of a stream from it (\dcref{sec:rt-time}{the section on
+stream time}). After a future leap second both this setting and the table need the new offset, because every conversion
+of a date reads the table. The loader also accepts \texttt{processing.leap\_seconds\_tai} (TAI minus UTC, default~37),
+but no conversion uses it.
 
-\paragraph{Per-constellation Gregorian dispatch.}
-The four supported time systems differ only in how a RINEX/broadcast
-calendar timestamp is referred to the GPS scale, dispatched by a system
-tag (\texttt{TimeUtils::GnssTimeFromDate}):
-\begin{itemize}
-  \item \textbf{GPS / Galileo}: already on the GPS scale; the
-    timestamp is converted with no leap correction (GST is steered to
-    GPS time and shares the same week/second framing to within the few
-    nanoseconds the ISB state of \dcref{sec:state}{the State Vector
-    document} absorbs).
-  \item \textbf{BeiDou}: the timestamp is on BDT, which runs
-    $14\;\mathrm{s}$ behind GPS (\Cref{sec:frame-bdt}); the code converts
-    on the GPS-scale assumption and then \emph{adds} $14\;\mathrm{s}$,
-    carrying any week roll-over
-    (\texttt{TimeUtils::GnssTimeFromDate}, BeiDou branch).
-  \item \textbf{GLONASS}: the RINEX timestamp is UTC; the full leap
-    correction of \eqref{eq:frame-leaplookup} is applied to bring it onto
-    GPS time (\texttt{TimeUtils::GnssTimeFromDate}, GLONASS branch, through
-    \texttt{TimeUtils::gregorianToGpsTime}).
-\end{itemize}
-GPS and Galileo therefore carry no leap correction, BeiDou a fixed
-$14\;\mathrm{s}$, and GLONASS the full epoch-dependent leap count.  Each
-matches the time reference that defines the constellation.  There is a
-fourth branch: an unrecognised time-system tag
-falls through to the GPS-scale conversion with only a trace-level note,
-and a calendar date that fails validation returns the sentinel
-$\{0,0\}$ rather than a fabricated epoch
-(\texttt{TimeUtils::GnssTimeFromDate}).  The fallback logs nothing at
-default verbosity, so an unexpected tag produces a timing error of the
-full leap count with no warning.
+\paragraph{Scale of each input.}
+\Cref{tab:frame-time-inputs} lists the main inputs and the step that brings each of them to GPS time. A RINEX
+observation file names its time system with a tag in its header. The readers of orbit, clock, and bias files ignore such
+a tag and take every epoch as GPS time. An RTCM observation has no week number, so the decoder takes the week nearest to
+the last epoch of the stream. Galileo time follows GPS time within tens of nanoseconds. The engine treats the two as one
+scale, and the inter-system offset absorbs the difference.
 
-% ============================================================
-\subsection{GLONASS time-of-day to full GPS week}
-\label{sec:frame-glonass}
-% ============================================================
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.44\linewidth}ll@{}}
+\toprule
+Input & Scale & Step to GPS time \\
+\midrule
+% epochs of an observation file
+\multicolumn{3}{@{}l}{RINEX observation epoch, by the tag in \texttt{TIME OF FIRST OBS}} \\
+\quad \texttt{GPS}, \texttt{GAL}, or no tag & GPS time & none \\
+\quad \texttt{BDS} & BeiDou time & add \SI{14}{s} \\
+\quad \texttt{GLO} & UTC & add $\leapgu$ \\
+\quad any other tag & read as GPS time & none \\
+\addlinespace
+% observation epochs of a receiver or a stream
+SBF observation epoch & GPS time & none \\
+RTCM observation epoch & GPS time of week & none \\
+\quad of BeiDou & BeiDou time of week & add \SI{14}{s} \\
+\quad of GLONASS & GLONASS time of day & \eqref{eq:frame-glonass-tod} \\
+\addlinespace
+% broadcast records
+Navigation record & GPS time & none \\
+\quad of Galileo, from RTCM & Galileo week, time of week & add 1024 weeks \\
+\quad of BeiDou & BeiDou time & \eqref{eq:frame-bdt-week} \\
+\quad of GLONASS, from RTCM & GLONASS time of day & \eqref{eq:frame-glonass-tod} \\
+\addlinespace
+% product files
+Epoch of an orbit, clock, or Earth-orientation entry & read as GPS time & none \\
+Validity of a bias or an antenna entry & read as GPS time & none \\
+Epoch of an ionosphere map (IONEX) & UTC & add $\leapgu$ \\
+\addlinespace
+% the clock of the computer
+Host clock & UTC & add \texttt{realtime.leap\_seconds} \\
+\bottomrule
+\end{tabular}
+\caption{Time scales of the main inputs.}
+\label{tab:frame-time-inputs}
+\end{table}
+\deviation{RINEX~3 names BeiDou time \texttt{BDT}, but the reader of observation files knows only the tag \texttt{BDS}.
+It reads the epochs of a file with the tag \texttt{BDT} as GPS time, \SI{14}{s} too early, and logs no warning.}
 
-GLONASS broadcast and SSR records frequently carry only a time-of-day,
-seconds since the start of the GLONASS day, with no week and no
-absolute date.  GLONASS time runs on UTC(SU) advanced by three hours
-(Moscow), so its day boundary is three hours ahead of the UTC midnight.
-Reconstructing a full GPS week from a bare time-of-day therefore needs an
-\emph{anchor}: an approximate GPS-seconds estimate of the true epoch
-(typically the current obs epoch), against which the day and the
-$\pm12\,\mathrm{h}$ wrap are resolved
-(\texttt{TimeUtils::glonassTodToGpsTime}, after RTKLIB's
-\texttt{adjday\_glot}).  The procedure, with day length
-$D = 86\,400\;\mathrm{s}$, half-day $D/2$, and Moscow offset
-$M = 3\times3600\;\mathrm{s}$:
-\begin{enumerate}
-  \item Convert the anchor GPS seconds to UTC by subtracting the leap
-    count at that epoch (the GPS-scale lookup
-    \eqref{eq:frame-leaplookup-gps}), $\,t_{\mathrm{UTC}} = t_{\mathrm{anchor}} -
-    \leapgu$, then shift into the Moscow-day frame
-    $t_{\mathrm M} = t_{\mathrm{UTC}} + M$ and locate that day's midnight
-    $t_0 = \lfloor t_{\mathrm M}/D\rfloor\,D$, giving the anchor's
-    time-of-day $\tau_{\mathrm a} = t_{\mathrm M} - t_0$.
-  \item Place the reported time-of-day $\tau$ in the anchor's day,
-    resolving the midnight wrap toward the nearest match:
-\end{enumerate}
-\begin{empheq}[box=\fbox]{equation}
-\tau \leftarrow
+\paragraph{BeiDou time.}\label{sec:frame-bdt}
+BeiDou time (BDT) runs \SI{14}{s} behind GPS time and counts its weeks from January~1, 2006, the start of GPS week~1356.
+In continuous seconds the relation of the two scales is
+\begin{equation}
+T_{\mathrm{GPS}} = T_{\mathrm{BDT}} + 1356\times604800 + 14 .
+\label{eq:frame-bdt-week}
+\end{equation}
+The engine stores a BeiDou navigation record in BeiDou time. It evaluates the orbit and the clock of the satellite on
+this scale and tests the age of the record in GPS time.
+
+\paragraph{GLONASS time of day.}\label{sec:frame-glonass}
+RTCM gives most GLONASS epochs as a time of day $\tau$, counted from midnight of GLONASS time, which is UTC(SU) plus
+three hours. The engine chooses the day that puts the epoch nearest to an \emph{anchor} $T_{\mathrm a}$, the GPS time of
+the last epoch that the stream gave. It moves the anchor to GLONASS time $T_{\mathrm M}$ and splits it into the midnight
+$T_0$ and the time of day $\tau_{\mathrm a}$, all in seconds:
+\begin{equation}
+T_{\mathrm M} = T_{\mathrm a}-\leapgu+10800,
+\qquad
+T_0 = 86400\,\Bigl\lfloor\frac{T_{\mathrm M}}{86400}\Bigr\rfloor,
+\qquad
+\tau_{\mathrm a} = T_{\mathrm M}-T_0 .
+\label{eq:frame-glonass-anchor}
+\end{equation}
+The repetition $\tau'$ of $\tau$ nearest to $\tau_{\mathrm a}$ then gives the epoch $T$ in GPS time:
+\begin{equation}
+\tau' =
 \begin{cases}
-\tau + D, & \tau < \tau_{\mathrm a} - D/2,\\[2pt]
-\tau - D, & \tau > \tau_{\mathrm a} + D/2,\\[2pt]
-\tau,     & \text{otherwise,}
+\tau+86400, & \tau<\tau_{\mathrm a}-43200,\\
+\tau-86400, & \tau>\tau_{\mathrm a}+43200,\\
+\tau, & \text{otherwise,}
 \end{cases}
 \qquad
-t_{\mathrm{GPS}} = \underbrace{(t_0 + \tau)}_{\text{Moscow}} - M + \leapgu .
+T = T_0+\tau'-10800+\leapgu .
 \label{eq:frame-glonass-tod}
-\end{empheq}
-The last expression removes the Moscow offset to recover UTC and then
-adds the same leap count $\leapgu$ to return to the GPS scale.  The leap
-term enters once with each sign and cancels.  It appears only because
-the Moscow day must be located on the UTC scale.  If
-no usable anchor is supplied (a non-positive value) the routine returns
-the sentinel $\{0,0\}$ rather than fabricate a week, so the caller can
-detect the failure and fall back; the continuous-seconds-to-week split
-that closes the routine carries the standard negative-TOW correction
-(\texttt{gpsSecondsToGnssTime}).
-
-% ============================================================
-\subsection{BeiDou time: the 14\,s offset and independent week base}
-\label{sec:frame-bdt}
-% ============================================================
-
-BeiDou time (BDT) differs from GPS time by a fixed number of seconds and
-by an independent week numbering.  Different modules handle the two
-parts.  The \emph{seconds} relation,
-\begin{equation}
-\mathrm{BDT} = \mathrm{GPS} - 14\;\mathrm{s},
-\label{eq:frame-bdt-sec}
 \end{equation}
-reflects that BDT was synchronised to UTC at its 2006 zero epoch, by
-which time GPS already led UTC by $14\;\mathrm{s}$; it is applied in
-\texttt{TimeUtils} when a BeiDou calendar timestamp is converted to GPS
-time (\texttt{TimeUtils::GnssTimeFromDate}, BeiDou branch; \Cref{sec:frame-leap}).
-The \emph{week} relation is separate.  BDT counts weeks from its own zero
-epoch (2006-01-01), which is GPS week 1356, and this base is applied at
-query time by the ephemeris store, not by \texttt{TimeUtils}
-(the file-local constant \texttt{kBdtToGpsOffsetSec}, consumed by
-\texttt{LiveEphemerisStore::computeSatellitePV}).  When the
-store lifts a BeiDou ephemeris reference time onto the common GPS scale
-for a cross-system age check it adds the combined offset
-\begin{empheq}[box=\fbox]{equation}
-\Delta_{\mathrm{BDT}\to\mathrm{GPS}}
-= 1356 \times 604800\;\mathrm{s} + 14\;\mathrm{s},
-\label{eq:frame-bdt-week}
-\end{empheq}
-the week base plus the $14\;\mathrm{s}$ of \eqref{eq:frame-bdt-sec}
-(\texttt{kBdtToGpsOffsetSec}, applied by the file-local
-\texttt{toeGpsContinuous}).  Without the week base every BeiDou
-ephemeris would appear about 1356 weeks ($\sim$26 years) old, and the
-staleness guard in \texttt{LiveEphemerisStore::computeSatellitePV} would
-reject it without a message.  The offset does not cancel, because the
-query time is on the GPS scale while the stored $t_{\mathrm{oe}}$ uses
-the BDT week.
+Both equations take $\leapgu$ from the table at the anchor. In \eqref{eq:frame-glonass-anchor} it only selects the day.
+In \eqref{eq:frame-glonass-tod} it sets the result, so an error of one second in $\leapgu$ moves the epoch by one
+second.
+\codenote{\texttt{TimeUtils::leapSecondsAtUtcJd}, \texttt{TimeUtils::leapSecondsGpsUtc},
+\texttt{TimeUtils::nowContinuousGpsSeconds}, \texttt{TimeUtils::GnssTimeFromDate}, and
+\texttt{TimeUtils::glonassTodToGpsTime} in \texttt{math/TimeUtils.cpp}, \texttt{LiveEphemerisStore::computeSatellitePV}
+in \texttt{products/LiveEphemerisStore.cpp}}
 
-% ============================================================
-\subsection{Legacy ECI$\to$ECEF: the equinox-based chain}
-\label{sec:frame-eci}
-% ============================================================
+% ------------------------------------------------------------
+\subsection{Earth-orientation parameters}\label{sec:frame-erp}
 
-The Sun, the Moon, and for some product streams the satellite positions
-are given in a quasi-inertial celestial frame.  The tides, attitude, and
-phase wind-up that use them are computed in the terrestrial ECEF frame.
-The Earth-orientation matrix $\Umat$ connects the two:
-$\bm{r}_{\mathrm{ECEF}} = \Umat\,\bm{r}_{\mathrm{ECI}}$.  The default
-(always-available) path is the classical equinox-based chain following
-the IAU-1976 precession and IAU-1980 nutation conventions
-\cite{iers2010}, composed as (\texttt{Planetary::eci2ecef}):
+Three measured parameters describe the irregular rotation of the Earth. The pole coordinates $(x_p,y_p)$ give the place
+of the rotation axis in the terrestrial frame. The difference $\mathrm{UT1}-\mathrm{UTC}$ leads from UTC to UT1, the
+time scale of the Earth's rotation. The engine reads all three from a file of Earth rotation parameters (ERP) in the
+format of the IGS. It uses the first four columns, which hold the MJD and the numbers $c_1$, $c_2$, and $c_3$:
+\begin{equation}
+x_p = 10^{-6}\,c_1\ \text{arcsec},
+\qquad
+y_p = 10^{-6}\,c_2\ \text{arcsec},
+\qquad
+\mathrm{UT1}-\mathrm{UTC} = 10^{-7}\,c_3\ \text{s} .
+\label{eq:frame-erp-scale}
+\end{equation}
+Between two entries $k$ and $k+1$ the engine interpolates each parameter $p$ linearly:
+\begin{equation}
+p(T) = p_k+\frac{T-T_k}{T_{k+1}-T_k}\,(p_{k+1}-p_k) .
+\label{eq:frame-erp-interp}
+\end{equation}
+Outside the table it takes the nearest entry. The pole tide uses the same table (\dcref{sec:sitedisp}{the chapter on
+site displacement}). Without an ERP file all three parameters are zero, the engine leaves out the pole tide, and the
+loader warns.
+\codenote{\texttt{ProductParser::parseErp} in \texttt{products/ProductParser.cpp}, \texttt{Planetary::interpolateErp} in
+\texttt{model/Planetary.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Rotation from the celestial to the terrestrial frame}\label{sec:frame-eci}
+
+Precise products and broadcast records both give the satellite orbits in the ECEF frame. The Sun and the Moon are the
+only bodies that the engine computes in a celestial frame. The rotation $\Umat$ takes a vector from the mean equator and
+equinox of J2000.0 to the ECEF frame, $\bm{r}_{\mathrm{ECEF}}=\Umat\,\bm{r}_{\mathrm{J2000}}$. Its default form goes
+through the equinox and uses the IAU~1976 precession and the IAU~1980 nutation:
 \begin{empheq}[box=\fbox]{equation}
 \Umat = \polW\;\rotR{3}(\gast)\;\nutN\;\precP .
 \label{eq:frame-legacy-chain}
 \end{empheq}
-Here $\rotR{1},\rotR{2},\rotR{3}$ are the elementary right-handed axis
-rotations of \texttt{Planetary::Rxyz} and
-each factor reverses one piece of the celestial-to-terrestrial
-orientation: precession and nutation orient the true equator and equinox
-of date, the sidereal rotation $\rotR{3}(\gast)$ spins the frame about
-the pole by the apparent sidereal time, and polar motion $\polW$ ties the
-celestial pole to the conventional terrestrial pole.
+The factors act from right to left:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The precession $\precP$ leads to the mean equator and equinox of the date.
+\item The nutation $\nutN$ leads to the true equator and equinox of the date.
+\item $\rotR{3}(\gast)$ turns the axes by the apparent sidereal time, the angle of the daily rotation.
+\item The polar motion $\polW$ leads to the conventional pole.
+\end{itemize}
+Here $\rotR{j}(\chi)$ turns the axes about axis $j$ by the angle $\chi$, so $\rotR{3}(\chi)$ has the element $+\sin\chi$
+in row~1 and column~2. The numbers below for the precession, the nutation, and the sidereal time are those of the SOFA
+library \cite{sofa}.
 
-\paragraph{Precession (IAU 1976).}
-With $t$ the TT centuries of \eqref{eq:frame-jcent} and arcsecond
-coefficients converted to radians, the three equatorial precession angles
-$\zeta_A, \theta_A, z_A$ and the mean obliquity $\obleps_0$ are
-(the precession block of \texttt{Planetary::eci2ecef}):
-\begin{align}
-\zeta_A &= 2306.2181\,t + 0.30188\,t^2 + 0.017998\,t^3, \nonumber\\
-\theta_A &= 2004.3109\,t - 0.42665\,t^2 - 0.041833\,t^3, \nonumber\\
-z_A &= 2306.2181\,t + 1.09468\,t^2 + 0.018203\,t^3,
-\label{eq:frame-prec-angles}\\
-\obleps_0 &= 84381.448 - 46.8150\,t - 0.00059\,t^2 + 0.001813\,t^3
-\quad(\text{arcsec}), \nonumber
-\end{align}
-assembled as
-$\precP = \rotR{3}(-z_A)\,\rotR{2}(\theta_A)\,\rotR{3}(-\zeta_A)$.
-
-\paragraph{Nutation (IAU 1980, 106 terms).}
-The nutation in longitude $\dpsi$ and in obliquity $\deps$ are summed
-over the 106-term IAU-1980 series \cite{iers2010} in the five Delaunay
-fundamental arguments $f = (l, l', F, D, \Omega)$
-(\texttt{Planetary::nutIau1980}; arguments from
-\texttt{Planetary::astArgs}):
+\paragraph{Precession.}
+The three angles of the precession and the mean obliquity $\obleps_0$ of the ecliptic are polynomials in the time $t$ of
+\eqref{eq:frame-jcent}, in arcseconds:
 \begin{equation}
-\dpsi = 10^{-4}\!\!\sum_{i=1}^{106}\!\big(A^{\psi}_i + \dot A^{\psi}_i\,t\big)\sin\!\big(\bm{n}_i\!\cdot\! f\big),
+\begin{aligned}
+\zeta_A &= 2306.2181\,t+0.30188\,t^2+0.017998\,t^3, \\
+\theta_A &= 2004.3109\,t-0.42665\,t^2-0.041833\,t^3, \\
+z_A &= 2306.2181\,t+1.09468\,t^2+0.018203\,t^3, \\
+\obleps_0 &= 84381.448-46.8150\,t-0.00059\,t^2+0.001813\,t^3 .
+\end{aligned}
+\label{eq:frame-prec-angles}
+\end{equation}
+The precession matrix is $\precP=\rotR{3}(-z_A)\,\rotR{2}(\theta_A)\,\rotR{3}(-\zeta_A)$.
+
+\paragraph{Nutation.}
+The nutation has a part $\dpsi$ in longitude and a part $\deps$ in obliquity. Both are series of 106 terms, in
+arcseconds:
+\begin{equation}
+\dpsi = 10^{-4}\sum_{i=1}^{106}\bigl(A^{\psi}_i+\dot A^{\psi}_i\,t\bigr)\sin(\bm{n}_i\cdot\bm{f}),
 \quad
-\deps = 10^{-4}\!\!\sum_{i=1}^{106}\!\big(A^{\varepsilon}_i + \dot A^{\varepsilon}_i\,t\big)\cos\!\big(\bm{n}_i\!\cdot\! f\big),
+\deps = 10^{-4}\sum_{i=1}^{106}\bigl(A^{\varepsilon}_i+\dot A^{\varepsilon}_i\,t\bigr)\cos(\bm{n}_i\cdot\bm{f}) .
 \label{eq:frame-nutation}
 \end{equation}
-in arcseconds (the $10^{-4}$ scales the tabulated $0.1\,\mathrm{mas}$
-units), then converted to radians.  The nutation matrix rotates by the
-true obliquity $\obleps_0 + \deps$:
-$\nutN = \rotR{1}(-\obleps_0-\deps)\,\rotR{3}(-\dpsi)\,\rotR{1}(\obleps_0)$
-(the nutation block of \texttt{Planetary::eci2ecef}).
+The amplitudes $A_i$, their rates $\dot A_i$, and the integers $\bm{n}_i$ come from the table of the IAU~1980 model. The
+vector $\bm{f}=(l,l',F,D,\Omega)^{\Tr}$ holds the Delaunay arguments, cubic polynomials in $t$ with the coefficients of
+the IERS Conventions \cite{iers2010}. They are the mean anomalies of the Moon and of the Sun, the Moon's distance from
+its node, its elongation from the Sun, and the longitude of its node. The nutation matrix is
+$\nutN=\rotR{1}(-\obleps_0-\deps)\,\rotR{3}(-\dpsi)\,\rotR{1}(\obleps_0)$.
 
-\paragraph{Apparent sidereal time and the 0h-UT1 reference.}
-Greenwich Apparent Sidereal Time adds the equation of the equinoxes,
-the nutation in longitude projected on the equator, plus the two leading
-complementary terms in the lunar node $\Omega$, to the mean sidereal
-time (the GAST block of \texttt{Planetary::eci2ecef}):
+\paragraph{Sidereal time.}
+Mean sidereal time follows the IAU~1982 model. The model takes the Julian Date of 0~h UT1, the centuries
+$t_{0\mathrm h}$ from J2000.0 to that instant, and the fraction $u$ of the day since then:
+\begin{align}
+\mathrm{JD}_{0\mathrm h} &= \lfloor\mathrm{JD}_{\mathrm{UT1}}-0.5\rfloor+0.5,
+\qquad
+t_{0\mathrm h} = \frac{\mathrm{JD}_{0\mathrm h}-2451545.0}{36525},
+\qquad
+u = \mathrm{JD}_{\mathrm{UT1}}-\mathrm{JD}_{0\mathrm h},
+\label{eq:frame-0h-ut1}\\
+\gmst &= 24110.54841+8640184.812866\,t_{0\mathrm h}+0.093104\,t_{0\mathrm h}^2-6.2\times10^{-6}\,t_{0\mathrm h}^3
+\nonumber\\
+&\quad+1.002737909350795\cdot86400\,u .
+\label{eq:frame-gmst}
+\end{align}
+The shift by half a day in \eqref{eq:frame-0h-ut1} is necessary because a Julian day starts at noon. The result is in
+seconds of time, with \SI{86400}{s} for a full turn. Apparent sidereal time adds the equation of the equinoxes:
 \begin{equation}
-\gast = \gmst + \dpsi\cos\obleps_0
-        + \big(0.00264\sin\Omega + 0.000063\sin 2\Omega\big)\,\text{arcsec}.
+\gast = \gmst+\dpsi\cos\obleps_0+\bigl(0.00264\sin\Omega+0.000063\sin2\Omega\bigr)\,\text{arcsec} .
 \label{eq:frame-gast}
 \end{equation}
-GMST itself is built from the IAU-1982 model evaluated at the
-\emph{start} of the current UT1 day plus the Earth's rotation through the
-elapsed day fraction (\texttt{Planetary::utc2gmst}).  The reference
-instant must be 0h UT1 of the calendar day, and because a Julian Date is
-referenced to \emph{noon}, that midnight is recovered as
-\begin{equation}
-\mathrm{JD}_{0\mathrm h} = \big\lfloor \mathrm{JD}_{\mathrm{UT1}} - 0.5\big\rfloor + 0.5,
-\label{eq:frame-0h-ut1}
-\end{equation}
-not $\lfloor\mathrm{JD}\rfloor$ (same routine).  The bare floor gives
-the \emph{previous} noon for any epoch after midnight.  That half-day
-error is roughly $0.5^{\circ}$ in GMST and, through
-\eqref{eq:frame-legacy-chain}, of order $10^{6}\;\mathrm{km}$ in the
-rotated Sun position.  A comment in \texttt{Planetary::utc2gmst} records
-this failure.
 
 \paragraph{Polar motion.}
-The terrestrial-pole tie is
-$\polW = \rotR{2}(-x_p)\,\rotR{1}(-y_p)$ for the interpolated pole
-coordinates $(x_p, y_p)$ in radians
-(the polar-motion block of \texttt{Planetary::eci2ecef}), the small-angle
-two-axis rotation that aligns the celestial intermediate pole of date
-with the IERS conventional pole.
+The pole coordinates of \Cref{sec:frame-erp} give the matrix $\polW=\rotR{2}(-x_p)\,\rotR{1}(-y_p)$.
 
-% ============================================================
-\subsection{CIO-based ITRS$\leftrightarrow$GCRS (IAU 2000A/2006)}
-\label{sec:frame-cio}
-% ============================================================
-
-An opt-in path (config key \texttt{estimation.enable\_cio\_frame}, getter
-\texttt{GnssConfig::enableCioFrame}; \textbf{default off}, so the
-equinox chain of \eqref{eq:frame-legacy-chain} is the shipped path)
-replaces the equinox chain
-with the modern Celestial Intermediate Origin (CIO) based transform of
-the IAU 2000A/2006 conventions \cite{iers2010}, evaluated through SOFA
-\cite{sofa} and mirroring the M-PAGES \texttt{NgsFormC2T} construction
-(\texttt{Planetary::celestialToTerrestrial}).  The
-celestial-to-terrestrial matrix is composed as
-\begin{empheq}[box=\fbox]{equation}
-\Umat = \mathtt{POM}(x_p, y_p, s')\;\rotR{3}(\era)\;\mathtt{C2I}(\cipX,\cipY,\cioloc),
+\paragraph{Rotation through the Celestial Intermediate Origin.}\label{sec:frame-cio}
+\texttt{estimation.enable\_cio\_frame} (default off) replaces \eqref{eq:frame-legacy-chain} by the rotation of IAU~2000A
+\cite{iers2010}, which the SOFA library computes:
+\begin{equation}
+\Umat = \mathtt{POM}(x_p,y_p,s')\;\rotR{3}(\theta_{\mathrm{ERA}})\;\mathtt{C2I}(X,Y,s) .
 \label{eq:frame-cio-chain}
-\end{empheq}
-i.e.\ the SOFA composition \texttt{iauC2tcio}.  The Celestial
-Intermediate Pole coordinates $(\cipX,\cipY)$ and the CIO locator
-$\cioloc$ come from the full IAU-2000A precession-nutation model via
-\texttt{iauXys00a}, after which the \emph{observed} celestial-pole
-offsets are injected additively,
-\begin{equation}
-\cipX \leftarrow \cipX + \mathrm{d}X, \qquad
-\cipY \leftarrow \cipY + \mathrm{d}Y,
-\label{eq:frame-cip-offset}
 \end{equation}
-and the celestial-to-intermediate matrix is formed by \texttt{iauC2ixys}.
-The diurnal rotation is the Earth Rotation Angle $\era$ (a strictly
-linear function of UT1, \texttt{iauEra00}) rather than the sidereal time
-of \eqref{eq:frame-gast}, and the terrestrial-pole tie
-$\mathtt{POM}$ uses \texttt{iauPom00} with the TIO locator $s'$ from
-\texttt{iauSp00}.  Two-part Julian Dates are passed with the
-$(2400000.5, \mathrm{MJD})$ split for numerical conditioning
-(same routine).  The two paths should agree.  With
-$\mathrm{d}X = \mathrm{d}Y = 0$ the CIO result is the bare IAU-2000A
-model.  It differs from the legacy equinox chain only by the frame bias
-and the model version, which is below a milliarcsecond.  The engine
-checks this at startup by logging the angular separation of the two Sun
-directions (the startup diagnostic in
-\texttt{Planetary::computeSunMoonPosition}).
+The matrix $\mathtt{C2I}$ contains the precession and the nutation. It takes the coordinates $(X,Y)$ of the Celestial
+Intermediate Pole and the locator $s$ of the celestial origin. The Earth rotation angle $\theta_{\mathrm{ERA}}$ is
+linear in UT1. The matrix $\mathtt{POM}$ contains the polar motion and takes the locator $s'$ of the terrestrial origin.
+Observed corrections to $(X,Y)$ are zero, because the ERP reader supplies none.
 
-% ============================================================
-\subsection{Earth-orientation parameters: parse and interpolation}
-\label{sec:frame-erp}
-% ============================================================
+The two rotations differ by about $0.05''$, far less than the errors of the Sun and Moon series. The difference comes
+from the frame bias, a small constant rotation of the J2000.0 axes, and from the corrections of IAU~2000A to the older
+precession and nutation.
+\codenote{\texttt{Planetary::eci2ecef}, \texttt{Planetary::precessionIau1976}, \texttt{Planetary::nutIau1980},
+\texttt{Planetary::astArgs}, \texttt{Planetary::utc2gmst}, and \texttt{Planetary::celestialToTerrestrial} in
+\texttt{model/Planetary.cpp}}
 
-Both transforms above need the time-varying Earth-orientation parameters
-$(x_p, y_p, \mathrm{UT1}-\mathrm{UTC}, \mathrm{d}X, \mathrm{d}Y)$.  These
-arrive in a standard IGS \texttt{.ERP} file, parsed by
-\texttt{ProductParser::parseErp} (\texttt{src/core/products/ProductParser.cpp}).
-The parser reads the MJD time tag and the pole/UT1 columns and applies
-the IGS scale factors: the pole coordinates are tabulated in
-$10^{-6}$ arcseconds and UT1$-$UTC in $10^{-7}$ seconds
-(\texttt{ProductParser::parseErp}):
+% ------------------------------------------------------------
+\subsection{Sun and Moon}\label{sec:frame-sunmoon}
+
+Three models read the positions of the Sun and the Moon:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The solid Earth tide needs both (\dcref{sec:sitedisp}{the chapter on site displacement}).
+\item The satellite attitude needs the Sun. The attitude enters the antenna correction of the satellite and the phase
+      wind-up (\dcref{sec:obsphys-attitude}{the section on satellite attitude}).
+\item The test for satellites in the shadow of the Earth needs the Sun.
+\end{itemize}
+Ocean loading and the pole tide use neither. The observation model of a receiver computes both positions once per epoch
+from short analytic series \cite{meeus1991,montenbruck2000}.
+
+\paragraph{Series.}
+The ecliptic longitude $\lambda_\odot$ of the Sun starts from the mean longitude. The equation of center adds three
+harmonics of the mean anomaly, and Venus, Jupiter, and the Moon add small terms. The ecliptic latitude $\beta_\odot$ is
+almost zero, and a series with three harmonics gives the distance $r$. For the obliquity of the ecliptic the engine
+keeps the first two terms of $\obleps_0$:
 \begin{equation}
-x_p = (\text{col})\times 10^{-6}\,\text{arcsec}, \quad
-y_p = (\text{col})\times 10^{-6}\,\text{arcsec}, \quad
-(\mathrm{UT1}-\mathrm{UTC}) = (\text{col})\times 10^{-7}\,\text{s}.
-\label{eq:frame-erp-scale}
-\end{equation}
-The MJD tag is converted to a GPS week/TOW relative to the GPS-epoch MJD
-(same routine).  The CIP offsets $\mathrm{d}X,
-\mathrm{d}Y$ are \emph{not} carried by the standard \texttt{.ERP} format
-and default to zero; because the IAU-2000A model of
-\eqref{eq:frame-cio-chain} already includes the modelled
-precession-nutation, $\mathrm{d}X = \mathrm{d}Y = 0$ is the correct
-nominal value, not a missing input (same routine).  The parser
-does no interpolation.  \texttt{Planetary::interpolateErp}
-binary-searches
-the chronologically sorted table on continuous GPS seconds and linearly
-interpolates every component between the bracketing entries:
-\begin{equation}
-p(t) = p_{0} + \frac{t - t_{0}}{t_{1}-t_{0}}\,(p_{1}-p_{0}),
-\qquad p \in \{x_p, y_p, \mathrm{UT1}{-}\mathrm{UTC}, \mathrm{d}X, \mathrm{d}Y\},
-\label{eq:frame-erp-interp}
-\end{equation}
-clamping to the nearest endpoint outside the table span (same routine).
-The interpolated $(x_p, y_p)$ feed
-the polar-motion factor of \eqref{eq:frame-legacy-chain} /
-\eqref{eq:frame-cio-chain}, while UT1$-$UTC corrects UTC to UT1 before
-the sidereal/ERA evaluation.  The product-evaluation document
-(\dcref{sec:products}{Product Evaluation}) cross-references this section
-rather than re-deriving the polar-motion application, since the same
-$\polW$ rotates both the luni-solar vectors and any celestial-frame
-satellite product.
-
-% ============================================================
-\subsection{The Sun and Moon series these transforms position}
-\label{sec:frame-sunmoon}
-% ============================================================
-
-The orientation chain exists to place the Sun and Moon in ECEF for the
-geophysical and observation-model corrections.  The
-celestial-frame positions are computed first, from an analytic series in
-the J2000 centuries $t$ and the Delaunay arguments $f$
-(\texttt{Planetary::sunMoonPosEci}), an enhanced
-RTKLIB/Meeus model \cite{meeus1991, montenbruck2000}.  The Sun's
-ecliptic longitude is the mean longitude plus the equation of centre
-(three harmonics of the solar mean anomaly $M_\odot$) and small Venus,
-Jupiter, and lunar perturbation terms (same routine); the obliquity
-rotation
-\begin{equation}
-\obleps = 23.439291 - 0.0130042\,t \quad(\text{deg})
+\obleps = 23.439291^\circ-0.0130042^\circ\,t .
 \label{eq:frame-obliquity}
 \end{equation}
-carries the resulting ecliptic
-$(\lambda_\odot, \beta_\odot)$ into equatorial ECI components:
-\begin{align}
-r_x &= r\,\cos\beta_\odot\cos\lambda_\odot, \nonumber\\
-r_y &= r\,(\cos\obleps\,\cos\beta_\odot\sin\lambda_\odot - \sin\obleps\,\sin\beta_\odot), \label{eq:frame-eci-sun}\\
-r_z &= r\,(\sin\obleps\,\cos\beta_\odot\sin\lambda_\odot + \cos\obleps\,\sin\beta_\odot), \nonumber
-\end{align}
-with the solar distance $r$ from the three-harmonic radius series.  The
-Moon's longitude, latitude, and horizontal-parallax-derived distance
-follow the analogous Brown-series truncation in the same five
-fundamental arguments (same routine).  The resulting ECI vectors are
-then
-rotated to ECEF by exactly the $\Umat$ of \eqref{eq:frame-legacy-chain}
-or \eqref{eq:frame-cio-chain} according to the
-\texttt{estimation.enable\_cio\_frame} toggle (default off,
-\Cref{sec:frame-cio}), in
-\texttt{Planetary::computeSunMoonPosition}; the ECEF Sun and Moon are
-the inputs consumed by the solid-Earth and ocean tides of
-\dcref{sec:sitedisp}{the Site Displacement document} and by the
-satellite-attitude and phase-wind-up models of
-\dcref{sec:obsphys}{the Observation Physics document}.  The two
-luni-solar series are $\sim$100\,km accurate in position.  Their output is
-in the mean-of-date frame, not J2000, and the ECI-to-ECEF rotation of the
-legacy chain applies precession again, so on the default path the Sun and
-Moon directions carry the precession accumulated since J2000 a second time
-(about 50\,arcsec per year, roughly a third of a degree in 2024).
-\texttt{estimation.enable\_sun\_frame\_correction} (default off,
-byte-identical when off) de-precesses the of-date vectors to J2000 before
-the rotation and removes that error (\texttt{Planetary::precessionIau1976}).
-The same setting makes the satellite attitude model form the orbit normal
-from the inertial velocity
-(\dcref{sec:obsphys-attitude}{the attitude section of the Observation
-Physics document}).  A non-finite guard substitutes a nominal 1\,AU / mean-lunar-distance
-fallback rather than propagate a NaN into the correction stack (the
-output-validation tail of \texttt{Planetary::computeSunMoonPosition}).
+With this angle, the equatorial coordinates of the Sun are
+\begin{equation}
+\bm{r}_{\mathrm{date}} = r
+\begin{bmatrix}
+\cos\beta_\odot\cos\lambda_\odot \\
+\cos\obleps\cos\beta_\odot\sin\lambda_\odot-\sin\obleps\sin\beta_\odot \\
+\sin\obleps\cos\beta_\odot\sin\lambda_\odot+\cos\obleps\sin\beta_\odot
+\end{bmatrix}.
+\label{eq:frame-eci-sun}
+\end{equation}
+The same equation holds for the Moon. Its longitude, latitude, and parallax are short series in $l$, $l'$, $F$, and $D$,
+with six, four, and four periodic terms. The parallax $\varpi$ gives the distance $r=a/\sin\varpi$, with the semi-major
+axis $a$ of the ellipsoid.
+
+\paragraph{Frame of the series.}
+The mean longitudes count from the moving equinox, and \eqref{eq:frame-obliquity} is the obliquity of the date. The
+vectors of \eqref{eq:frame-eci-sun} therefore refer to the mean equator and equinox of the \emph{date}. The rotation
+$\Umat$ starts from J2000.0 and contains the precession, so the engine must first return the vectors to J2000.0:
+\begin{equation}
+\bm{r}_{\mathrm{ECEF}} = \Umat\,\precP^{\Tr}\,\bm{r}_{\mathrm{date}} .
+\label{eq:frame-sun-of-date}
+\end{equation}
+\texttt{estimation.enable\_sun\_frame\_correction} (default off, on in the real-data reference configuration) applies
+$\precP^{\Tr}$. The simulated reference configuration leaves it off, because the simulator produced the observations
+without this step.
+\deviation{By default the engine leaves out $\precP^{\Tr}$. The precession then acts twice and turns both directions
+about the ecliptic pole by $50.3''$ for each year since 2000, which is $0.34^\circ$ in May~2024 and $0.37^\circ$ in
+May~2026. This changes the solid Earth tide by up to \SI{4}{mm}.}
+
+\paragraph{Accuracy.}
+Between 2020 and 2030 the corrected direction of the Sun differs from the geometric direction of SOFA's ephemeris by
+about $20''$ on average and by less than $1'$ at worst. The direction of the Moon is good to a few tenths of a degree.
+Its error changes the solid Earth tide by less than \SI{3}{mm}.
+\deviation{The engine evaluates the Sun's series and the mean longitude of the Moon at UT1 in place of TT. The
+difference of \SI{69}{s} moves the Sun by $3''$ and the Moon by $38''$, less than the errors of the series.}
+\codenote{\texttt{Planetary::computeSunMoonPosition} and \texttt{Planetary::sunMoonPosEci} in
+\texttt{model/Planetary.cpp}, \texttt{Geometry::ensureSunMoonCached} in \texttt{model/ModelGeometry.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

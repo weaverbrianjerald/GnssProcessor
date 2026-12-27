@@ -175,6 +175,25 @@ TEST(CoveragePivotPredictor, NoPositionOutsideTheProductOrForAnUnknownSatellite)
 // One station on +X. A ring satellite overhead at kT0 (phase 0) stays within about 60 degrees
 // of the station for the 7200 s horizon (elevation 16.7 deg at the end), so it is counted at
 // all 25 samples; the one at the antipode (phase pi) is below the horizon throughout.
+// The bounds of a believable position are the geometry stage's: a satellite it would refuse is not elected.
+TEST(CoveragePivotPredictor, NoPositionWhereTheGeometryStageRefusesOne) {
+    const auto scaled = [](double radius) {
+        std::vector<NetworkPivotCoverage::OrbitNode> nodes = ringNodes(0.0);
+        for (NetworkPivotCoverage::OrbitNode& n : nodes) n.pos *= radius / kOrbitRadius;
+        return nodes;
+    };
+    const NetworkPivotCoverage cov(params(), oneStationOnX(),
+                                   {{"G01", scaled(1.001 * Constants::SATELLITE_RADIUS_MIN)},
+                                    {"G02", scaled(0.999 * Constants::SATELLITE_RADIUS_MIN)},
+                                    {"G03", scaled(0.999 * Constants::SATELLITE_RADIUS_MAX)},
+                                    {"G04", scaled(1.001 * Constants::SATELLITE_RADIUS_MAX)}},
+                                   sunAlongX());
+    EXPECT_TRUE(cov.positionAt("G01", kT0 + 450.0).has_value());
+    EXPECT_FALSE(cov.positionAt("G02", kT0 + 450.0).has_value());
+    EXPECT_TRUE(cov.positionAt("G03", kT0 + 450.0).has_value());
+    EXPECT_FALSE(cov.positionAt("G04", kT0 + 450.0).has_value());
+}
+
 TEST(CoveragePivotPredictor, CountsTheSamplesAboveTheMask) {
     const NetworkPivotCoverage cov(params(10.0), oneStationOnX(),
                                    {{"G01", ringNodes(0.0)}, {"G02", ringNodes(kPi)}}, sunAlongX());

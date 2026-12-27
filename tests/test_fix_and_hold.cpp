@@ -17,7 +17,8 @@
  * does the same on a dual-frequency state with widelane integers.  That takes the
  * WL-constrained search, the path dual-frequency PPP-AR uses whenever MW integers
  * exist, and pins that both signals of each fixed narrowlane pair are held, for the
- * full set and for a partial subset.  The third group calls the hold on hand-built
+ * full set and for a partial subset, and that a hold the float contradicts reaches the
+ * caller also from an epoch whose search fails.  The third group calls the hold on hand-built
  * resolutions to pin the gates and the row selection.
  *
  * Suite name @c PppFixAndHoldTest is owned solely by this file.
@@ -348,6 +349,29 @@ TEST_F(PppFixAndHoldTest, WlConstrainedPairWithoutWidelaneLockStaysFloat) {
     EXPECT_EQ(rowSetOf(res), dualRows({ "G02", "G03" }));
 
     installAndCheckHold(resolver, res, { "G02", "G03" }, { "G04", "G05" });
+}
+
+// The hold test forgets the holds it finds contradicted before the search runs.  When the search then
+// fails, the list of their satellites still has to reach the caller, which refloats them.
+TEST_F(PppFixAndHoldTest, AContradictedHoldReachesTheCallerWhenTheSearchFails) {
+    buildDual(0.015);
+    AmbiguityResolverConfig cfg = arConfig(1);
+    cfg.hold_release_cyc     = 0.25;
+    cfg.nl_max_per_pair_frac = 0.05;
+    AmbiguityResolver resolver(cfg, log_);
+    ASSERT_TRUE(resolver.resolve(sm_, obs_, wl_, {}, {}).success);
+
+    // The next float: G02 a whole cycle off its hold on one signal, G04 a fifth of a cycle off on both,
+    // which no hold test minds and the search refuses.
+    Eigen::VectorXd x = sm_.getStateVector();
+    x(idx("G02", "L1C")) += utils_.getWavelength(System::GPS, "L1C", "G02");
+    for (const char* signal : { "L1C", "L2W" })
+        x(idx("G04", signal)) += 0.2 * utils_.getWavelength(System::GPS, signal, "G04");
+    sm_.setStateVector(x);
+    const AmbiguityResolution res = resolver.resolve(sm_, obs_, wl_, {}, {});
+    EXPECT_FALSE(res.success);
+    EXPECT_EQ(resolver.holdReleaseCount(), 1);
+    EXPECT_EQ(res.release_satellites, (std::vector<std::string>{ "G02" }));
 }
 
 // ---------------------------------------------------------------------------

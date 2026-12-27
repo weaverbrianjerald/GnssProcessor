@@ -20,7 +20,7 @@ namespace GnssProcessor {
 struct GrossLosSample {
     std::string signal;      ///< The row's observation code, from its contribution tag; empty when the tag names no signal.
     double      r{0.0};      ///< @f$|v|\sqrt{w}@f$: the residual in units of the row's own σ.
-    double      v_m{0.0};    ///< The signed residual, metres (event detail only).
+    double      v_m{0.0};    ///< The signed residual, metres; its size feeds v_abs_max, which the cold bound tests.
 };
 
 /**

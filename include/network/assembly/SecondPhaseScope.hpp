@@ -30,10 +30,10 @@
  * per arc, so a receiver inter-signal phase state would lie in the null space of
  * the normal equations.
  *
- * Nothing here touches global state, the product cache or the configuration; the
- * callers (@c PppModel::selectUncombinedSignals, the loader, the PASS A slip scan
- * in network/slip/PassASlipScan.cpp, and the epoch observer table) supply
- * everything.
+ * None of the four touches global state, the product cache or the configuration; the
+ * callers (@c PppModel::selectUncombinedSignals, the loader and the PASS A slip scan
+ * in network/slip/PassASlipScan.cpp) supply everything.  The epoch tail below, a row of
+ * the epoch observer table, reads the run and the configuration and writes its counters.
  */
 #ifndef GNSS_PROCESSOR_NETWORK_SECOND_PHASE_SCOPE_HPP
 #define GNSS_PROCESSOR_NETWORK_SECOND_PHASE_SCOPE_HPP
@@ -72,8 +72,8 @@ bool secondPhaseAllowEntryValid(const std::string& entry, std::string* why);
  * added rows are deterministic across stations and runs, and it contains no
  * signal twice.
  *
- * An empty @p selected_phase means the band has no latched phase present this
- * epoch; the result is then empty and the caller counts the case as a fallback.
+ * An empty @p selected_phase means the band has no latched phase present this epoch;
+ * the result is then empty.  (The caller skips such a band; the PASS A slip scan counts it.)
  * The latch defines "second": a phase arriving with no canonical phase beside it
  * is not added, because it would become the only phase of the band and would be
  * seeded against a different signal's arc history.
@@ -138,8 +138,8 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * knob or `processing.channel_mode: all`), so an unarmed run pays one flag test.
  * The witness itself is advanced in the PASS A slip scan, not here.
  *
- * @param run The run (network/driver/Run.hpp). Written: run.ctx (the carry, the
- *            counters, the cells).  Read: run.config (the knob), run.setup.stations
+ * @param run The run (network/driver/Run.hpp). Written: run.ctx (the counters only).
+ *            Read: run.ctx (the anchors seated), run.config (the knob), run.setup.stations
  *            (the names and the cell sets).
  * @param ep The epoch (network/driver/Epoch.hpp), read only.
  */
@@ -180,10 +180,10 @@ struct SecondPhaseScopeCounters {
         long long cell_open = 0;      ///< Cell openings (the re-coupling edge): a cell that was not open last epoch.
         long long cell_close = 0;     ///< Cell closings (the decoupling edge): a cell that was open last epoch and is gone.
         long long rows = 0;           ///< Second-phase rows folded into the solve, over the run.
-        /// The fallback case: an allow-listed band-1 phase this station reports for a
-        /// satellite with no latched phase of that band beside it.  Those rows are not
-        /// added (the latch decides what "second" means); the count is a finding about
-        /// the canonical latch, not about the second phase channel.
+        /// The fallback case: an allow-listed band-1 phase (under `processing.channel_mode: all` any phase of
+        /// any band) this station reports for a satellite with no latched phase of that band beside it.  The
+        /// allow-list path does not add those rows (the channel_mode widening does); the count is a finding
+        /// about the canonical latch, not about the second phase channel.
         long long fallback_rows = 0;
         long long arcs_born = 0;      ///< Distinct (station, satellite, signal) cells the run ever opened.
         long long arcs_live_max = 0;  ///< Cells open network-wide, maximum over epochs.

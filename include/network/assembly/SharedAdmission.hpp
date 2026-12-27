@@ -28,9 +28,9 @@
  *  - the legacy single-pivot datum: only the keys of the pivot station are shared;
  *  - the code-census co-gate: a signal whose code pair the census quarantined also gets no
  *    phase bias.
- * Two later, serial gates withhold a parameter the station had admitted (the anchored-union
- * coverage gate and the eq34 hygiene block); they note it through
- * @ref GnssProcessor::noteWithheldPhaseBias "noteWithheldPhaseBias".
+ * Three later, serial gates withhold a parameter the station had admitted. The anchored-union coverage gate and
+ * the eq34 hygiene block note it (@ref GnssProcessor::noteWithheldPhaseBias "noteWithheldPhaseBias"); the
+ * two-station rule for code biases (Application::networkAssemblyRegisterColumns_, network.cb_admission off) does not.
  *
  * Plain free functions over the station's set.
  */

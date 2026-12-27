@@ -694,8 +694,8 @@ namespace GnssProcessor {
          * the variance is the one the reset set.  (e)
          * model_corrections.ambiguity_std_substituted_atx when
          * loosen_amb_q_for_substituted_atx is on and the signal's ATX was
-         * substituted, else GnssConfig::getAmbiguityStd(), 1000 m with no JSON key
-         *.  (f) GLONASS under BSSD; a signal without applied
+         * substituted, else GnssConfig::getAmbiguityStd() (filter.initial_std.ambiguity,
+         * 1000 m by default).  (f) GLONASS under BSSD; a signal without applied
          * phase-bias coverage; an iono-free pair also without receiver ATX.
          * (g) The key from StateInitializer::resolveReceiverBias (DCB, IFB, ISC,
          * or GLONASS per-slot IFB; the GLONASS network keeps per-slot keys only).
@@ -708,7 +708,7 @@ namespace GnssProcessor {
          * (j) A raw code (uncombined) of a satellite of a constellation in
          * estimation.rx_sat_code_bias_systems whose published bias is applied (.BIA or SSR
          * coverage, the test of (h) reversed) and that the BSSD pivot tracks; never pruned.
-         * A (satellite, signal) has a satellite code-bias state or this one, never both.
+         * A pair that loses its coverage gets the state of row 13 beside this one, until the coverage returns.
          * (k) The store's value, with the store's sigma grown by the random walk over the age
          * of the entry (setRxSatCodeBiasStore).
          *
@@ -904,7 +904,7 @@ namespace GnssProcessor {
 
         /**
          * @brief The row loop's per-satellite geometry gate: a finite satellite
-         *        position at least 1.9e7 m from the geocentre, a finite range of
+         *        position beyond Constants::SATELLITE_RADIUS_MIN, a finite range of
          *        at least 1.5e7 m, an elevation at or above the mask, a finite
          *        line of sight of norm at least 0.5, and a finite positive wet
          *        mapping function.

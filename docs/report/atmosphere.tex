@@ -1,166 +1,217 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Atmospheric Delay Modelling: Troposphere and Ionosphere}\label{sec:atmos}
+\section{Troposphere and ionosphere}\label{sec:atmos}
 % ============================================================
-%  The model interiors behind the T and mu_l I terms of the
-%  undifferenced observation equation.
+%  The two propagation delays of the observation equations: which
+%  part a model supplies, which part the estimator solves for, and
+%  the optional constraints on both.  Troposphere, first-order
+%  ionosphere with its constraints, higher orders, broadcast model.
 % ============================================================
+\providecommand{\stec}{\mathrm{STEC}}   % slant total electron content
+\providecommand{\vtec}{\mathrm{VTEC}}   % vertical total electron content
+\providecommand{\ipp}{\mathrm{IPP}}     % index of the pierce point on the shell
 
-The undifferenced code and phase equations,
-\dcref{eq:obs-code}{the code observation} and
-\dcref{eq:obs-phase}{the phase observation} of the Foundations document,
-each contain two propagation terms that are computed from \emph{models}
-rather than estimated directly: the slant tropospheric delay
-$T^\sat_\rx$ and the first-order slant ionospheric delay
-$\mu_\sigl\, I^\sat_\rx$.  The troposphere has an a-priori \emph{zenith
-hydrostatic} part, which is computed and removed before the filter sees
-the measurement.  The small \emph{zenith wet} residual and, when
-\texttt{estimation.estimate\_tropo\_gradients} is set (default off), two
-horizontal gradients are estimated (\dcref{sec:state}{the state
-vector}, \dcref{eq:tropo-mapping}{the ZWD mapping}).  In the uncombined
-parameterisation the ionosphere is one slant state per satellite
-(\dcref{sec:state-indexing}{dynamic indexing}).  The models in this
-chapter supply an optional pseudo-observation that
-ties the relative slants to a Global Ionosphere Map (GIM), and the small
-second- and third-order corrections that the $1/f^2$ scaling does not
-cover.  The a~priori seed of a slant state is the geometry-free
-difference of two code bands, not a model of this chapter
-(\dcref{sec:estinfra-init}{the state-initialisation section}).  The
-reference configurations of the network estimator use neither a GIM nor
-an ionosphere model: the slant states are free
-(\texttt{network.w6\_iono\_constraint} $=$ \texttt{none}).  A
-spherical-harmonic VTEC surface on one thin shell, or optionally two,
-co-estimated by the network is retained in the code, default off and
-refused by the loader beside that setting (\Cref{sec:atmos-shvtec}).  The
-column layout of that surface in the network normal equations is in
-\dcref{sec:net}{the network mode chapter}.  This document derives the
-mapping functions, the pressure reductions, the thin-shell geometry, the
-geomagnetic field, and the sign with which each term enters the modelled
-range.
+\dcref{eq:obs-code}{The code equation} and \dcref{eq:obs-phase}{the phase equation} contain two propagation delays, the
+slant tropospheric delay $T^\sat_\rx$ and the slant ionospheric delay $\mu_\sigl I^\sat_{\rx,1}$. The engine treats them
+differently:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Troposphere.} A model supplies the hydrostatic delay. The estimator solves for the wet delay at the zenith
+      and, as an option, for two horizontal gradients.
+\item \emph{Ionosphere.} Uncombined processing estimates one slant delay per receiver and satellite, without a model.
+      Ionosphere-free pairs of signals cancel the delay to first order.
+\end{itemize}
+Optional constraints tie the estimated delays to a climatology, a global map, an ionosphere field that the network
+estimates, or nearby stations. A constraint enters as a \emph{pseudo-observation}, a row that the estimator treats like a
+measurement of its parameters. The reference configurations use none of these constraints. \Cref{tab:atmos-settings}
+lists the main settings.
 
-% Doc-local symbols.
-\newcommand{\mfh}{m_{\mathrm h}}                 % hydrostatic mapping function
-\newcommand{\mfw}{m_{\mathrm w}}                 % wet mapping function
-\newcommand{\mfg}{m_{\mathrm g}}                 % gradient mapping function
-\newcommand{\elev}{\varepsilon}                  % elevation angle
-\newcommand{\azim}{\alpha}                        % azimuth angle
-\newcommand{\sinel}{\sin\elev}
-\newcommand{\gN}{G_{\mathrm N}}                   % north tropo gradient
-\newcommand{\gE}{G_{\mathrm E}}                   % east  tropo gradient
-\newcommand{\stec}{\mathrm{STEC}}
-\newcommand{\vtec}{\mathrm{VTEC}}
-\newcommand{\Bvec}{\bm{B}}                         % geomagnetic flux density
-\newcommand{\khat}{\hat{\bm{k}}}                  % receiver->satellite unit vector
-\newcommand{\mhat}{\hat{\bm{m}}}                  % dipole axis unit vector
-\newcommand{\rhat}{\hat{\bm{r}}}                  % geocentric radial unit vector
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.255\linewidth}>{\raggedright\arraybackslash}p{0.385\linewidth}>{\raggedright\arraybackslash}p{0.195\linewidth}>{\raggedright\arraybackslash}p{0.085\linewidth}@{}}
+\toprule
+Subject & Key & Default & Reference \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Troposphere}} \\
+hydrostatic delay & \texttt{model\_corrections.enable\_troposphere} & on & on \\
+source of the pressure & \texttt{receiver.troposphere\_apriori\_source} & \texttt{standard\_atmosphere} &
+  \texttt{gpt3} for real data \\
+mapping functions & \texttt{receiver.troposphere\_mapping\_function} & \texttt{nmf} & \texttt{nmf} \\
+% estimated gradients and priors
+gradients of one receiver & \texttt{estimation.estimate\_tropo\_gradients} & off & on \\
+gradients of a station & \texttt{network.estimate\_tropo\_gradients} & off & off \\
+wet-delay prior of a user & \texttt{network.closed\_loop.zwd\_prior} & \texttt{off} & \texttt{off} \\
+wet-delay prior of a station & \texttt{network.zwd\_birth\_prior\_sigma\_m} & 0, off & 0, off \\
+\addlinespace
+% constraints on the slant delays
+\multicolumn{4}{@{}l}{\emph{Ionosphere}} \\
+constraint to a global map & \texttt{estimation.ionosphere\_weighting.enable} & off & off \\
+constraint in the network & \texttt{network.w6\_iono\_constraint} & \texttt{auto} & \texttt{none} \\
+slant delays for a user & \texttt{network.closed\_loop.iono\_file} & off & off \\
+ionosphere field & \texttt{network.estimate\_iono\_sh} & off & off \\
+% further models
+second and third order & \texttt{model\_corrections.enable\_higher\_order\_ionosphere} & off & off \\
+broadcast model & \texttt{model\_corrections.enable\_klobuchar\_ionosphere} & off & off \\
+\bottomrule
+\end{tabular}
+\caption{Main settings of the atmosphere models.}
+\label{tab:atmos-settings}
+\end{table}
 
-% ============================================================
-\subsection{The slant tropospheric delay}
-% ============================================================
+% ------------------------------------------------------------
+\subsection{Slant tropospheric delay}\label{sec:atmos-tropo}
 
-The neutral atmosphere is non-dispersive at GNSS frequencies.  Its delay
-is the same on code and phase, and no ionosphere-free or geometry-free
-combination removes it.  The standard decomposition splits the slant
-delay into a hydrostatic (``dry'') and a wet zenith delay, each carried to
-the line of sight by its own elevation mapping function, plus an
-azimuthal gradient \cite{subirana2013gnss}:
+The neutral atmosphere delays code and phase on every frequency by the same amount. The ionosphere-free combination
+therefore keeps this delay, and the geometry-free combination cancels it. The slant delay has three parts
+\cite{subirana2013gnss}:
 \begin{empheq}[box=\fbox]{equation}
 T^\sat_\rx
-   = \mfh(\elev)\,\zhd
-   + \mfw(\elev)\,\zwd
-   + \mfg(\elev)\bigl(\gN\cos\azim + \gE\sin\azim\bigr).
+   = \mfh(\elev)\,\zhd_\rx
+   + \mfw(\elev)\,\zwd_\rx
+   + \mfg(\elev)\,\bigl(\gN\cos\azim + \gE\sin\azim\bigr) .
 \label{eq:atmos-tropo-total}
 \end{empheq}
-$\zhd$ is supplied a priori and removed from the prefit residual.
-$\zwd$, $\gN$ and $\gE$ are estimated states whose Jacobian columns are
-the mapping coefficients $\mfw(\elev)$ and
-$\mfg(\elev)\{\cos\azim,\sin\azim\}$
-(\texttt{addTroposphere} and \texttt{addGradients} of
-\texttt{src/core/measurement/ObservationEquation.cpp}, the one term list
-that serves the network, the user and the state seeds;
-\dcref{eq:tropo-mapping}{the ZWD mapping}).  The rest of this subsection
-derives each factor.
+The hydrostatic delay $\zhd_\rx$ is the part of the zenith delay that follows from the weight of the air. Water vapor
+causes the rest, the wet delay $\zwd_\rx$. The gradients $\gN$ and $\gE$ describe how the delay changes toward north and
+east. The satellite stands at the elevation $\elev$ and the azimuth $\azim$. The \emph{mapping functions} $\mfh$, $\mfw$,
+and $\mfg$ depend on the elevation and carry each part to the line of sight.
 
-\subsubsection{Saastamoinen zenith hydrostatic delay}
+The modeled value of an observation contains $\mfh\,\zhd_\rx$ (\dcref{sec:obsphys-model}{the section on the modeled
+value}). The wet delay and the gradients are parameters. They enter every code and phase row of the network and of a
+single receiver with the partial derivatives $\mfw$, $\mfg\cos\azim$, and $\mfg\sin\azim$.
 
-The total surface pressure determines the zenith hydrostatic delay to
-better than a millimetre, through the Saastamoinen reduction
-\cite{saastamoinen1972atmospheric} as coded in
-\texttt{src/core/atmosphere/Troposphere.cpp}:
+\paragraph{Contents of the wet delay.}
+The estimated wet delay is what the hydrostatic model leaves over, so it also absorbs an error of the surface pressure.
+The wet delays of two runs are comparable only when both runs use the same source of the pressure and the same mapping
+functions.
+
+\paragraph{Variation in time.}
+In the filter of a single receiver the wet delay is a random walk (\dcref{tab:kf-densities}{the table of process
+noise}). The network can carry the wet delay of a station from epoch to epoch in the same way
+(\dcref{tab:state-network}{the table of network parameters}). In the reference configurations it does so, and the random
+walk of a station then reaches a standard deviation of \SI{13}{mm} within an hour. At the built-in user, the receiver
+that tests the corrections during a network run, it reaches \SI{3.3}{mm}. A slip or a failed residual test at a station
+adds variance to its wet delay (\dcref{eq:carry-zwd-event}{the events of carried values}).
+
+The gradients of the user are random walks too, with \SI{0.13}{mm} after an hour. The gradients of a station start anew
+at every epoch. A prior with mean zero bounds them, and \texttt{network.tropo\_gradient\_prior\_sigma\_m} sets its
+standard deviation (default \SI{1}{mm}).
+\codenote{\texttt{addTroposphere} and \texttt{addGradients} in \texttt{measurement/ObservationEquation.cpp},
+\texttt{PppModel::computeBaseModeledValue} in \texttt{model/PppModel.cpp}, \texttt{networkTropoGradientPriorRows} in
+\texttt{network/assembly/StationAnchors.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Zenith hydrostatic delay}\label{sec:atmos-zhd}
+
+The formula of Saastamoinen turns the surface pressure $p$ at the antenna into the hydrostatic delay
+\cite{saastamoinen1972atmospheric}:
 \begin{empheq}[box=\fbox]{equation}
-\zhd = \frac{0.0022768\; P}{1 - 0.00266\cos 2\phi - 0.00028\, h_{\mathrm{km}}},
+\zhd_\rx = \frac{0.0022768\; p}{1 - 0.00266\cos 2\geolat - 0.00028\, h_{\mathrm{km}}} .
 \label{eq:atmos-zhd}
 \end{empheq}
-with $P$ the total pressure in millibar at the antenna, $\phi$ the
-geodetic latitude, and $h_{\mathrm{km}}=h/1000$ the ellipsoidal height in
-kilometres (\texttt{Troposphere::computeSaastamoinenZHD}, denominator
-\texttt{f\_lat}).  The coefficient $0.0022768~\mathrm{m\,mbar^{-1}}$
-combines the refractivity constant $k_1 = 77.604~\mathrm{K\,mbar^{-1}}$
-with the dry-gas constant and standard gravity.  The denominator
-$f(\phi,h)$ accounts for the variation of gravity with latitude and
-height.
+Here $p$ is in millibar, $\geolat$ is the geodetic latitude, and $h_{\mathrm{km}}$ is the ellipsoidal height $h$ in
+kilometers. The coefficient $0.0022768~\mathrm{m\,mbar^{-1}}$ combines the refractivity constant
+$77.604~\mathrm{K\,mbar^{-1}}$, the gas constant of dry air $R_{\mathrm d} = 287.05~\mathrm{J\,kg^{-1}\,K^{-1}}$, and the
+mean gravity of the air column, $9.784~\mathrm{m\,s^{-2}}$. The denominator corrects this gravity for latitude and
+height. An error of \SI{1}{mbar} in the pressure changes the delay by \SI{2.3}{mm}.
 
-Unless the a priori source is set to GPT3 and the grid (below) loads,
-$P$ is taken from a standard-atmosphere barometric reduction of a
-configured sea-level pressure $P_0$ and temperature $T_0$
-(\texttt{receiver.zhd\_pressure\_mbar} $=1013.25$ and
-\texttt{receiver.zhd\_temp\_kelvin} $=288.15$ by default;
-\texttt{Troposphere.cpp}, \texttt{pressureFromHeightStdAtm}):
+\texttt{receiver.troposphere\_apriori\_source} selects the source of the pressure. The simulated data contain the default
+source, the standard atmosphere, so the simulation keeps it.
+
+\paragraph{Standard atmosphere.}
+The value \texttt{standard\_atmosphere} reduces a pressure $p_0$ at sea level to the height $H_{\mathrm a}$ of the
+antenna above sea level:
 \begin{equation}
-P(h) = P_0\left(1 - \frac{L\,h}{T_0}\right)^{g/(R L)},
+p = p_0\left(1 - \frac{L\,H_{\mathrm a}}{T_0}\right)^{g/(R_{\mathrm d} L)},
 \qquad
 L = 0.0065~\mathrm{K\,m^{-1}},
-\quad \frac{g}{R L} \approx 5.25588,
+\qquad
+\frac{g}{R_{\mathrm d} L} \approx 5.256 .
 \label{eq:atmos-barometric}
 \end{equation}
-with $g = 9.80665~\mathrm{m\,s^{-2}}$ and $R = 287.05~\mathrm{J\,kg^{-1}\,K^{-1}}$
-the specific gas constant of dry air.  The base $(1 - Lh/T_0)$ is clamped
-to $[0.1,2.0]$ and the result to $[100,1100]~\mathrm{mbar}$ as a numerical
-guard.
+Here $L$ is the decrease of the temperature with height, and $g = 9.80665~\mathrm{m\,s^{-2}}$ is standard gravity.
+\texttt{receiver.zhd\_pressure\_mbar} sets $p_0$ (default \SI{1013.25}{mbar}), and \texttt{receiver.zhd\_temp\_kelvin}
+sets the temperature $T_0$ at sea level (default \SI{288.15}{K}).
+\deviation{The code inserts the ellipsoidal height $h$ in place of $H_{\mathrm a}$. A geoid undulation of \SI{100}{m}
+then changes the pressure by \SI{12}{mbar} and the hydrostatic delay by \SI{27}{mm}. The estimated wet delay absorbs this
+error.}
 
-\subsubsection{The Marini mapping form}
+\paragraph{GPT3 grid.}
+The value \texttt{gpt3} takes the pressure from the empirical model GPT3 \cite{landskron2018vmf3}. Its grid has one cell
+for every $5^\circ$ of latitude and longitude. A cell stores its geoid undulation $N_{\mathrm g}$, its height
+$H_{\mathrm s}$ above the geoid, and eight quantities that vary over the year:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item pressure, temperature, lapse rate, and specific humidity of the air,
+\item decrease factor and mean temperature of the water vapor,
+\item the coefficients $a_{\mathrm h}$ and $a_{\mathrm w}$ of the mapping functions.
+\end{itemize}
+Each of these quantities $v$ has five coefficients and follows the day of the year $\mathrm{doy}$:
+\begin{equation}
+v(\mathrm{doy}) = A_0 + A_1\cos\omega + B_1\sin\omega + A_2\cos 2\omega + B_2\sin 2\omega,
+\qquad \omega = \frac{2\pi\,\mathrm{doy}}{365.25} .
+\label{eq:atmos-seasonal-harmonic}
+\end{equation}
 
-Both the hydrostatic and wet mappings use the normalised three-parameter
-continued fraction of Marini, normalised to unity at zenith
-(\texttt{Troposphere::mariniMapping}):
+The four cells around the station give four pressures. The model reduces each one to the height of the station with the
+temperature $T$ and the specific humidity $Q$ of its own cell \cite{lagler2013gpt2}:
+\begin{equation}
+p_{\mathrm{stn}} = p_{\mathrm{cell}}\,\exp\!\Bigl(-\frac{g\,\Delta h}{R_{\mathrm d}\,T_{\mathrm v}}\Bigr),
+\qquad
+T_{\mathrm v} = T\,(1 + 0.6077\,Q),
+\qquad
+\Delta h = h - N_{\mathrm g} - H_{\mathrm s} .
+\label{eq:atmos-gpt3-reduce}
+\end{equation}
+Here $T_{\mathrm v}$ is the virtual temperature, and $Q$ is in kilograms of water vapor per kilogram of air. The scale
+height $R_{\mathrm d} T_{\mathrm v}/g$ is \SI{8.4}{km} at \SI{288}{K} and \SI{6.7}{km} at \SI{230}{K}. Bilinear
+interpolation between the four reduced pressures gives $p$.
+
+\texttt{receiver.gpt3\_grid\_path} names the grid file. Its default is \texttt{static/gpt3/gpt3\_5.grd} under
+\texttt{files.internal\_data\_root}. When the file is missing, incomplete, or in other units, the engine warns and uses
+the standard atmosphere with the mapping functions of Niell.
+\codenote{\texttt{Troposphere::computeSaastamoinenZHD} in \texttt{atmosphere/Troposphere.cpp}, \texttt{Gpt3::load},
+\texttt{Gpt3::query}, and \texttt{Gpt3::shared} in \texttt{atmosphere/Gpt3.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Mapping functions}\label{sec:atmos-mapping}
+
+A mapping function is the ratio of a slant delay to the delay at the zenith. The hydrostatic and the wet mapping function
+have the form of Marini's continued fraction, which is 1 at the zenith:
 \begin{empheq}[box=\fbox]{equation}
 m(\elev;\,a,b,c) =
 \frac{\displaystyle 1 + \cfrac{a}{1 + \cfrac{b}{1+c}}}
-     {\displaystyle \sinel + \cfrac{a}{\sinel + \cfrac{b}{\sinel + c}}}.
+     {\displaystyle \sinel + \cfrac{a}{\sinel + \cfrac{b}{\sinel + c}}} .
 \label{eq:atmos-marini}
 \end{empheq}
-The numerator is the denominator evaluated at $\elev = 90^\circ$
-($\sinel = 1$), so $m(90^\circ) = 1$.  The hydrostatic and wet mappings,
-and the different models, differ only in the triple $(a,b,c)$.  Two
-families are implemented.
+\texttt{receiver.troposphere\_mapping\_function} selects the coefficients $(a,b,c)$ of both.
 
-\paragraph{Niell / GMF coefficients.}
-The default mapping interpolates the Niell tables \cite{niell1996global}
-of $(a,b,c)$ given at five reference latitudes $15^\circ, 30^\circ,
-45^\circ, 60^\circ, 75^\circ$, each as a mean plus an annually varying
-amplitude (the coefficient tables inside
-\texttt{Troposphere::getTroposphereMapping}).  The seasonal value
-is
+\paragraph{Niell.}
+The value \texttt{nmf} (default) interpolates the tables of Niell linearly in the absolute latitude
+\cite{niell1996global}. The tables cover five latitudes from $15^\circ$ to $75^\circ$, and a station outside this range
+takes the nearest entry. The wet coefficients depend on the latitude alone. The hydrostatic coefficients also follow the
+season:
 \begin{equation}
-v(\phi,t) = \bar v(\phi)
-   - \delta v(\phi)\,
-     \cos\!\frac{2\pi\,(\mathrm{doy} - \mathrm{doy}_0)}{365.25},
-\qquad \mathrm{doy}_0 =
-\begin{cases} 28 & \phi \ge 0 \\ 28 + 182.625 & \phi < 0 \end{cases}
+v(\geolat,\mathrm{doy}) = \bar v(\geolat)
+   - \delta v(\geolat)\,\cos\!\frac{2\pi\,(\mathrm{doy} - \mathrm{doy}_0)}{365.25},
+\qquad
+\mathrm{doy}_0 =
+\begin{cases} 28 & \geolat \ge 0 \\ 28 + 182.625 & \geolat < 0 \end{cases} .
 \label{eq:atmos-niell-season}
 \end{equation}
-(\texttt{Troposphere::getTroposphereMapping}, over the day of year returned
-by \texttt{Troposphere::getDayOfYear}).  Two details matter.  The
-amplitude term is \emph{subtracted}.  The Southern Hemisphere is put in
-anti-phase by adding half a year to the phase reference, not by changing
-the sign.  The latitude argument is the absolute latitude, linearly
-interpolated and clamped to $[15^\circ,75^\circ]$.  The wet coefficients
-have mean values only, with no annual term.
+The tables hold the mean $\bar v$ and the amplitude $\delta v$ of each coefficient. In the southern hemisphere the phase
+shifts by half a year. The loader also accepts the value \texttt{gmf} for these tables. The engine does not contain the
+Global Mapping Function.
 
-A height correction lifts the hydrostatic mapping from sea level to the
-station, identical in the Niell and VMF3 paths
-(\texttt{Troposphere::getTroposphereMapping}):
+\paragraph{VMF3.}
+The value \texttt{vmf3} selects the Vienna Mapping Functions 3 \cite{landskron2018vmf3}. The GPT3 grid supplies
+$a_{\mathrm h}$ and $a_{\mathrm w}$, and spherical-harmonic expansions of degree 12 supply $b$ and $c$ at the station.
+All of them follow the day of the year as in \Cref{eq:atmos-seasonal-harmonic}. This choice does not change the source of
+the pressure.
+
+\paragraph{Height of the station.}
+For both sets a correction of Niell lifts the hydrostatic mapping from height zero to the ellipsoidal height of the
+station:
 \begin{equation}
 \mfh(\elev,h) = \mfh(\elev,0)
   + \left[\frac{1}{\sinel} - m(\elev;\,a_{\mathrm{ht}},b_{\mathrm{ht}},c_{\mathrm{ht}})\right] h_{\mathrm{km}},
@@ -168,623 +219,471 @@ station, identical in the Niell and VMF3 paths
 \begin{aligned}
 a_{\mathrm{ht}} &= 2.53\times10^{-5},\\
 b_{\mathrm{ht}} &= 5.49\times10^{-3},\\
-c_{\mathrm{ht}} &= 1.14\times10^{-3},
+c_{\mathrm{ht}} &= 1.14\times10^{-3} .
 \end{aligned}
 \label{eq:atmos-height-corr}
 \end{equation}
-with the same Marini form \eqref{eq:atmos-marini} evaluated at the height
-triple.  Only the hydrostatic mapping receives this correction.
+The wet mapping receives no height correction.
 
-\paragraph{VMF3 coefficients.}
-The configuration chooses the mapping and the pressure source
-independently: \texttt{receiver.troposphere\_mapping\_function} is
-\texttt{gmf} (default; the Niell tables above, whatever the name) or
-\texttt{vmf3}, and \texttt{receiver.troposphere\_apriori\_source} is
-\texttt{standard\_atmosphere} (default) or \texttt{gpt3}.  When configured
-for VMF3 \cite{landskron2018vmf3}, the wet/hydrostatic
-$a$-coefficients come from the GPT3 grid (next paragraph) and the $b,c$
-coefficients are synthesised on the fly by a degree- and order-12
-spherical-harmonic expansion of their seasonal columns
-(\texttt{src/core/atmosphere/Vmf3.cpp}).  A Cartesian-form associated
-Legendre recursion builds the real and imaginary solid harmonics
-$V_{nm},W_{nm}$ at the station co-latitude and longitude, the
-$91 = \sum_{n=0}^{12}(n+1)$ harmonic terms are accumulated against the
-stored \texttt{Vmf3Coeffs} tables, and each of $b_{\mathrm h},c_{\mathrm
-h},b_{\mathrm w},c_{\mathrm w}$ is then evaluated as a five-coefficient
-mean-plus-annual-plus-semiannual harmonic, with all three steps inside
-\texttt{Vmf3::computeMapping}:
-\begin{equation}
-v(\mathrm{doy}) = A_0 + A_1\cos\omega + B_1\sin\omega
-                       + A_2\cos 2\omega + B_2\sin 2\omega,
-\qquad \omega = \frac{2\pi\,\mathrm{doy}}{365.25}.
-\label{eq:atmos-seasonal-harmonic}
-\end{equation}
-The synthesised $(a,b,c)$ enter the same Marini fraction
-\eqref{eq:atmos-marini}, followed by the height correction
-\eqref{eq:atmos-height-corr}.  If the grid query fails the code falls
-back to the Niell path without a message, so one bad sample does not
-stop the run.
-
-\subsubsection{GPT3 empirical pressure, temperature and VMF3 $a$-coefficients}
-
-The GPT3 $5^\circ$ grid \cite{landskron2018vmf3} supplies, per cell, the
-five harmonic coefficients of pressure, temperature, temperature lapse
-rate, geoid undulation, and the VMF3 hydrostatic and wet $a$-coefficients
-(\texttt{Gpt3::load}, in \texttt{atmosphere/Gpt3}).  The file stores the
-$a$-coefficients multiplied by 1000 ($a_{\mathrm h}$ near 1.2 for a physical
-$1.2\times10^{-3}$), and the load converts them to the physical,
-dimensionless values.  A grid whose stored $a_{\mathrm h}$ or $a_{\mathrm w}$
-mean lies outside the range of the shipped file is refused, so a file in
-other units cannot return mapping coefficients off by orders of
-magnitude, and any failed load leaves the instance empty and unloaded
-(\texttt{Gpt3::load}).  The troposphere model then falls back, with a
-warning, to the Niell mapping and the standard-atmosphere pressure.  Each quantity is the
-same annual-plus-semiannual harmonic as \eqref{eq:atmos-seasonal-harmonic}
-evaluated per cell (\texttt{Gpt3::harmonic}):
-\begin{equation}
-V(\mathrm{doy}) = a_0 + A_1\cos\omega + B_1\sin\omega
-                       + A_2\cos 2\omega + B_2\sin 2\omega .
-\label{eq:atmos-gpt3-harmonic}
-\end{equation}
-The grid value sits at the cell's orthometric reference height $H_s$; it is
-carried to the station orthometric height $h_{\mathrm{ortho}} = h - N$
-(undulation $N$) by a barometric pressure reduction and a linear
-temperature lapse (\texttt{Gpt3::query}):
-\begin{equation}
-P_{\mathrm{stn}} = P_{\mathrm{grid}}
-   \bigl(1 - K_{\mathrm P}\,\Delta h\bigr)^{n_{\mathrm P}},
-\quad
-T_{\mathrm{stn}} = T_{\mathrm{grid}} + \frac{\mathrm dT}{\mathrm dz}\,\Delta h,
-\qquad
-\begin{aligned}
-K_{\mathrm P} &= 2.26\times10^{-5}\,\mathrm{m^{-1}},\\
-n_{\mathrm P} &= 5.225,
-\end{aligned}
-\label{eq:atmos-gpt3-reduce}
-\end{equation}
-with $\Delta h = h_{\mathrm{ortho}} - H_s$ and $\mathrm dT/\mathrm dz$ the
-grid lapse in $\mathrm{K\,km^{-1}}$ applied to $\Delta h$ in kilometres.
-The exponent $5.225$ is the same $g/(RL)$ ratio as
-\eqref{eq:atmos-barometric}, rounded for the grid.  Four corners are read
-and combined by bilinear interpolation in latitude and (wrapped) longitude
-(also \texttt{Gpt3::query}); the resulting $P_{\mathrm{stn}}$ drives
-the Saastamoinen $\zhd$ of \eqref{eq:atmos-zhd} when the a priori source is
-GPT3 (the VMF3 mapping alone does not select it), and the interpolated
-$a_{\mathrm h},a_{\mathrm w}$ drive the VMF3 mapping.
-
-\subsubsection{The gradient mapping and a degenerate fallback}
-
-The azimuthal gradient in \eqref{eq:atmos-tropo-total} uses the
-Chen--Herring mapping \cite{chen1997effects}, coded once in
-\texttt{addGradients} of \texttt{measurement/ObservationEquation.cpp} and
-shared by the Jacobian and the predicted observable
-(\texttt{MeasurementModel::buildJacobianRow}):
+\paragraph{Gradients.}
+The gradients use the mapping function of Chen and Herring \cite{chen1997effects}:
 \begin{empheq}[box=\fbox]{equation}
-\mfg(\elev) = \frac{1}{\sinel\tan\elev + 0.0032},
-\qquad
-T^{\mathrm{grad}} = \mfg(\elev)\bigl(\gN\cos\azim + \gE\sin\azim\bigr).
+\mfg(\elev) = \frac{1}{\sinel\tan\elev + 0.0032} .
 \label{eq:atmos-grad}
 \end{empheq}
-The partial derivatives $\partial\Tr/\partial\gN = \mfg\cos\azim$ and
-$\partial\Tr/\partial\gE = \mfg\sin\azim$ are the Jacobian columns of the
-north and east gradient states (\dcref{sec:state}{the state vector}).
+It grows faster toward the horizon than the other two. A gradient of \SI{1}{mm} changes the slant delay by up to
+\SI{14}{mm} at an elevation of $15^\circ$.
+\codenote{\texttt{Troposphere::getTroposphereMapping} in \texttt{atmosphere/Troposphere.cpp},
+\texttt{Vmf3::computeMapping} in \texttt{atmosphere/Vmf3.cpp}}
 
-A cold-start guard applies to the \emph{elevation} (hydrostatic and wet)
-mapping, not to the gradient mapping.  When the receiver position is not
-yet usable (norm below $10^3$~m, or non-finite), the geodetic latitude
-and height needed by the Niell and VMF3 coefficients are unavailable.
-The hydrostatic and wet mappings then use the geometry-only
-Black--Eisner form $1/(\sinel + a/(\tan\elev + b))$ (the fallback branch
-of \texttt{Troposphere::getTroposphereMapping}), which keeps the mapping
-defined during cold start.
+% ------------------------------------------------------------
+\subsection{Priors on the wet delay}\label{sec:atmos-zwd-priors}
 
-% ============================================================
-\subsection{The slant ionospheric delay}
-% ============================================================
+At the start of a run the data determine the wet delay poorly. Two optional priors help, one for a user near the stations
+of a network and one for the stations themselves. The real-time engine has a third one with a fixed value
+(\dcref{sec:rt-epoch}{the section on one epoch of the engine}).
 
-The ionosphere is dispersive.  To first order it advances the phase and
-delays the code by the same amount, $40.3\,\stec/f^2$, where $\stec$ is
-the slant total electron content in $\mathrm{el\,m^{-2}}$.  The
-uncombined model carries one slant state $I^\sat_\rx$ per satellite,
-referenced to GPS~L1, and scales it to each signal by the dispersion
-ratio.
+\paragraph{User near network stations.}
+At first the data hardly separate the wet delay of a user from its height. With
+\texttt{network.closed\_loop.zwd\_prior} = \texttt{seed} the wet delay therefore starts at a value from the network
+stations around the user. The further keys of this prior belong to \texttt{network.closed\_loop} too, and the numbers
+beside them are their defaults.
 
-\subsubsection{The $1/f^2$ scaling and its sign}
+The station values come from the log folder of a network run (\texttt{zwd\_prior\_logs}). With
+\texttt{zwd\_prior\_source} = \texttt{wire} they come from a product file that the network wrote with
+\texttt{network.emit\_zwd} (default off).
 
-For a signal of frequency $f$ on a state referenced to $f_{\mathrm{ref}} =
-f_{\mathrm{L1}}^{\mathrm{GPS}}$, the dispersion coefficient is
+Station $k$ has the wet delay $\zwd_k$ with the standard deviation $\sigma_k$, the horizontal coordinates $(x_k, y_k)$,
+and the ellipsoidal height $h_k$. A fit over at least eight stations gives the relative change $d$ of the wet delay with
+height:
+\begin{equation}
+\ln \zwd_k = a_0 + a_1\,x_k + a_2\,y_k + d\,h_k ,
+\qquad \text{with the weights } \zwd_k^2/\sigma_k^2 .
+\label{eq:atmos-zwd-slope}
+\end{equation}
+The three nearest stations then give the value at the height $h$ of the user:
+\begin{equation}
+\zwd_\rx = \frac{\sum_k w_k\,\zwd_k\,e^{\,d\,(h-h_k)}}{\sum_k w_k},
+\qquad w_k = \frac{1}{D_k^2} .
+\label{eq:atmos-zwd-seed}
+\end{equation}
+Here $D_k$ is the horizontal distance between the station and the user, taken as at least \SI{1}{km}. One
+pseudo-observation with a standard deviation of \SI{9}{mm} (\texttt{zwd\_prior\_sigma\_m}) ties the new state to this
+value. The user repeats it after an event that raises the standard deviation of the state to half its initial size or
+more.
+
+A station counts only when the other stations predict its own wet delay within \SI{20}{mm}
+(\texttt{zwd\_prior\_neighbour\_m}), at this epoch and at the ten network epochs before it. At least two of the three
+stations must count, and the nearest station must lie within \SI{75}{km} of the user (\texttt{zwd\_prior\_max\_km}). The
+engine refuses to start when the network used another source of the pressure or another mapping function. With
+\texttt{zwd\_prior\_sigma\_rule} = \texttt{distance\_height} the standard deviation grows with the distances and the
+height differences of the stations.
+
+\paragraph{First epochs of a station.}
+All stations of a small network see a satellite at nearly the same elevation. The data then hardly separate the satellite
+clocks from a wet delay that all stations share. \texttt{network.zwd\_birth\_prior\_sigma\_m} above zero gives a prior
+to every station that carries no wet delay from the last epoch. Its mean is the climatological wet delay of the GPT3 grid
+\cite{askne1987estimation}:
+\begin{equation}
+\zwd = 10^{-6}\Bigl(k_2' + \frac{k_3}{T_{\mathrm m}}\Bigr)\frac{R_{\mathrm d}}{(\Lambda+1)\,g}\;e ,
+\qquad
+\begin{aligned}
+k_2' &= 16.52~\mathrm{K\,mbar^{-1}},\\
+k_3 &= 3.776\times10^{5}~\mathrm{K^2\,mbar^{-1}} .
+\end{aligned}
+\label{eq:atmos-zwd-climate}
+\end{equation}
+Here $T_{\mathrm m}$ is the mean temperature of the water vapor and $\Lambda$ its decrease factor. The vapor pressure $e$
+at the station, in millibar, follows from the pressure and the specific humidity of the cells. With height it falls like
+the power $\Lambda+1$ of the pressure.
+
+The key sets the standard deviation of the wet delay that all stations share. The standard deviation of each single prior
+is larger by the square root of the number of stations, so a station alone stays almost free. Without a grid every prior
+has the mean \texttt{network.zwd\_birth\_prior\_mean\_m} (default \SI{0.10}{m}).
+
+A related instrument compares the stations with the climatology. When the median of their differences exceeds
+\texttt{network.zwd\_climatology\_alarm\_m} (default 0, off), the network reports it and changes no estimate.
+\codenote{\texttt{NetworkZwdPrior::decide} in \texttt{realtime/NetworkZwdPrior.cpp}, \texttt{Gpt3::queryWet} in
+\texttt{atmosphere/Gpt3.cpp}, \texttt{networkZwdBirthRows} in \texttt{network/carry/ZwdBirthPrior.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Slant ionospheric delay}\label{sec:atmos-iono}
+
+The free electrons of the ionosphere delay the code and advance the phase. The size of the effect follows from the slant
+total electron content $\stec$, the number of electrons per square meter along the line of sight. Its unit is the TECU,
+$10^{16}$ electrons per square meter. To first order the delay on GPS~L1 is
 \begin{empheq}[box=\fbox]{equation}
-\mu_\sigl = \frac{f_{\mathrm{ref}}^2}{f_\sigl^2},
+I^\sat_{\rx,1} = \kappa\,\stec^\sat_\rx,
 \qquad
-\frac{\partial \code_\sigl}{\partial I} = +\mu_\sigl,
-\qquad
-\frac{\partial \phaseo_\sigl}{\partial I} = -\mu_\sigl,
+\kappa = \frac{40.3\times10^{16}}{f_1^2} = 0.1624~\mathrm{m/TECU} .
 \label{eq:atmos-iono-scaling}
 \end{empheq}
-so the slant-iono Jacobian column is $+\mu_\sigl$ on code and
-$-\mu_\sigl$ on phase (\texttt{addIonosphere} of
-\texttt{measurement/ObservationEquation.cpp}).
-This defines the $\mu_\sigl$ of \dcref{eq:iono-scaling}{the notation
-document}.  Every constellation's slant state is referenced to GPS~L1,
-which lets the between-satellite and between-receiver differencing
-operators (\dcref{sec:diff}{the differencing document}) cancel the
-receiver iono datum.  Because $f_{\mathrm{ref}}=f_{\mathrm{L1}}$, the L1
-signal has $\mu = 1$ and the state is the L1 slant delay in metres.
+The slant delays of all constellations refer to GPS~L1, so one $\kappa$ is enough. The factor $\mu_\sigl$ of
+\dcref{eq:iono-scaling}{the notation section} scales the delay to another signal. A code row contains
+$+\mu_\sigl I^\sat_{\rx,1}$ and a phase row $-\mu_\sigl I^\sat_{\rx,1}$.
 
-\subsubsection{IONEX / GIM thin-shell slant delay}
+In uncombined processing the slant delay is a parameter. The network estimates it anew at every epoch. The filter of a
+single receiver treats it as a random walk that is looser at low elevation (\dcref{eq:kf-Q-iono}{the process noise of the
+ionosphere}). \dcref{sec:estinfra-init}{The section on state seeds} gives its first value.
 
-A Global Ionosphere Map gives vertical TEC on a latitude/longitude grid at
-a single thin shell of height $H$ above a base radius $R_E$.  The slant
-delay along a ray at elevation $\elev$ follows from single-layer geometry
-(\texttt{computeIppGeometry} in
-\texttt{src/core/atmosphere/SphericalHarmonicIonosphere.cpp}, the shared helper
-that \texttt{GlobalIonosphereMap::slantIonoDelay} and the co-estimated
-spherical-harmonic VTEC model both call so the two never drift).
-The zenith angle $z'$ at the ionospheric pierce point (IPP) obeys
+\paragraph{Code delay of the receiver.}
+A receiver delays the codes of two bands by different amounts. When this difference has no parameter of its own, it
+enters the estimated slant delays (\dcref{eq:net-estimable}{the contents of the estimates}). It shifts all satellites of
+a constellation alike, so the differences between satellites stay free of it. GLONASS is the exception, because its
+satellites use different frequencies. The constraints of the following sections therefore act on differences between
+satellites.
+\codenote{\texttt{addIonosphere} in \texttt{measurement/ObservationEquation.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Global ionosphere map}\label{sec:atmos-gim}
+
+A \emph{global ionosphere map} (GIM) gives the vertical electron content $\vtec$ on a grid of latitude and longitude. The
+engine reads a series of such maps from one file in the IONEX format.
+
+\paragraph{Thin shell.}
+The map places all electrons on a thin shell at the height $H$ above a sphere of radius $R_E$. The file supplies both
+numbers. The line of sight crosses the shell at the \emph{pierce point}, with the zenith angle $z'$:
 \begin{equation}
 \sin z' = \frac{R_E}{R_E + H}\cos\elev,
 \qquad
-\text{mapping } M(\elev) = \frac{1}{\cos z'},
+M(\elev) = \frac{1}{\cos z'},
+\qquad
+\stec = M(\elev)\,\vtec .
 \label{eq:atmos-gim-obliquity}
 \end{equation}
-so that $\stec = M(\elev)\,\vtec$
-(\texttt{GlobalIonosphereMap::slantIonoDelay}).  The earth-centred angle to the
-IPP is $\psi = \tfrac\pi2 - \elev - z'$, and the IPP latitude and longitude come
-from the spherical-triangle solution along the satellite azimuth $\azim$
-(\texttt{computeIppGeometry}).  The helper treats the receiver's geodetic
-latitude $\phi_\rx$ as geocentric when crossing the thin shell.  The
-approximation is worth well under a millimetre of L1 delay.  The
-higher-order model \eqref{eq:atmos-dipole} later uses the IPP in the same
-frame:
+The mapping function $M(\elev)$ of the shell turns the vertical content into the slant one. Seen from the center of the
+Earth, the angle between the receiver and the pierce point is $\psi = \tfrac\pi2 - \elev - z'$. The pierce point lies in
+the direction of the azimuth $\azim$, at the coordinates
 \begin{align}
-\phi_{\mathrm{IPP}} &= \arcsin\!\bigl(\sin\phi_\rx\cos\psi
-                      + \cos\phi_\rx\sin\psi\cos\azim\bigr),
+\geolat_{\ipp} &= \arcsin\!\bigl(\sin\geolat_\rx\cos\psi + \cos\geolat_\rx\sin\psi\cos\azim\bigr),
 \label{eq:atmos-ipp-lat}\\
-\lambda_{\mathrm{IPP}} &= \lambda_\rx
-   + \arcsin\!\frac{\sin\psi\,\sin\azim}{\cos\phi_{\mathrm{IPP}}}.
+\geolon_{\ipp} &= \geolon_\rx + \arcsin\frac{\sin\psi\,\sin\azim}{\cos\geolat_{\ipp}} .
 \label{eq:atmos-ipp-lon}
 \end{align}
-The VTEC at the IPP is interpolated bilinearly in space and, in time,
-\emph{sun-fixed}: each bracketing map is sampled at the IPP longitude
-rotated by the Earth's rotation between the map epoch and the query epoch,
-$\Delta\lambda = (t - t_{\mathrm{map}})\cdot 360^\circ/86400~\mathrm{s}$,
-before the two are linearly blended
-(\texttt{GlobalIonosphereMap::interpolateVtec}, over
-\texttt{GlobalIonosphereMap::sampleMap}).  The slant delay in metres at
-frequency $f$ then uses
-the dispersion constant
+Here $\geolat_\rx$ and $\geolon_\rx$ are the latitude and the longitude of the receiver. The engine inserts the geodetic
+latitude, as other readers of IONEX files do. The pierce point is then up to $0.19^\circ$ away from that of a purely
+spherical calculation.
+When the line of sight passes beyond a pole, the longitudes of the receiver and the pierce point differ by more than
+$90^\circ$, and the engine takes $\pi$ minus the arcsine, with the sign of the arcsine. At elevations above $10^\circ$ this
+concerns only receivers beyond a latitude of $77^\circ$.
+
+\paragraph{Interpolation.}
+The engine interpolates each map bilinearly in latitude and longitude, and linearly in time between two maps. Because the
+ionosphere follows the Sun, the engine first turns each map with the Sun, at $360^\circ$ per day, from its own epoch to
+that of the observation. Outside the time span of the file it uses the nearest map, without a warning. The slant delay on
+GPS~L1 is
 \begin{empheq}[box=\fbox]{equation}
-I^{\mathrm{GIM}} = \stec \cdot \frac{40.3 \times 10^{16}}{f^2}
-\quad[\mathrm m],
-\qquad \stec = M(\elev)\,\vtec\;[\mathrm{TECU}],
+I^{\mathrm{GIM}}_\sat = \kappa\,M(\elev)\,\vtec(\geolat_{\ipp},\geolon_{\ipp}) .
 \label{eq:atmos-gim-delay}
 \end{empheq}
-the factor $10^{16}$ converting $\vtec$ from TECU to $\mathrm{el\,m^{-2}}$
-and $40.3 = 40.3~\mathrm{m\,Hz^2\,(el\,m^{-2})^{-1}}$ the first-order
-refractivity constant (both the constant and the metre conversion live in
-\texttt{GlobalIonosphereMap::slantIonoDelay}).
 
-\subsubsection{The GIM iono-weighting pseudo-observation}
-
-The GIM is too coarse to constrain the \emph{absolute} slant of one
-satellite, but it constrains the \emph{relative} slants across a
-constellation well.  The constraint is switched by
-\texttt{estimation.ionosphere\_weighting.enable} (default off, off in both
-reference configurations).  When on, it is applied as a Kalman
-pseudo-observation
-(\texttt{Application::applyGimIonoUpdate}), one row per satellite that owns a slant
-state above the elevation cutoff
-(\texttt{estimation.ionosphere\_weighting.elevation\_cutoff\_deg}).  The
-network estimator builds the same rows, with the same covariance
-\eqref{eq:atmos-gim-R}, for its stations when a GIM is the ionosphere
-constraint (\texttt{networkAppendGimIonoRows}, \texttt{network/assembly/IonoConstraintRows.cpp}).  The innovation is the GIM slant minus
-the current state,
+\paragraph{Constraint.}
+A map is too coarse for the absolute delay of one satellite, but it describes the differences between satellites better.
+\texttt{estimation.ionosphere\_weighting.enable} forms one pseudo-observation of the slant delay for each satellite above
+\texttt{elevation\_cutoff\_deg} (default $10^\circ$). Its innovation $z_\sat$ and its standard deviation $\sigma_\sat$
+are
 \begin{equation}
-z_\sat = I^{\mathrm{GIM}}_\sat - I^\sat_\rx,
-\qquad \jacH = \bm{I}\ \text{(selection of the iono columns)},
+z_\sat = I^{\mathrm{GIM}}_\sat - I^\sat_{\rx,1},
+\qquad
+\sigma_\sat = \max\bigl(\sigma_{\min},\; s_{\mathrm{map}}\,\kappa\,M(\elev)\,\sigma_{\vtec}\bigr) .
 \label{eq:atmos-gim-innov}
 \end{equation}
-with the GIM evaluated at GPS~L1 to match the state reference
-(\texttt{Application::applyGimIonoUpdate}).  The measurement-noise matrix
-carries the structure.  Per constellation $g$, with $\bm 1$ the
-all-ones vector over that constellation's rows,
+Here $\sigma_{\vtec}$ is the RMS value in the file, or 3~TECU without one. The keys \texttt{floor\_m} (default
+\SI{0.05}{m}) and \texttt{std\_scale} (default 1) stand beside \texttt{enable} and give $\sigma_{\min}$ and
+$s_{\mathrm{map}}$. The covariance has one block per constellation $g$:
 \begin{empheq}[box=\fbox]{equation}
 \Rmat = \bigoplus_{g\in\sysset}
         \Bigl(\operatorname{diag}(\sigma_\sat^2)
-              + \sigma_c^2\,\bm 1\bm 1^{\Tr}\Bigr),
+              + \sigma_c^2\,\bm 1\bm 1^{\Tr}\Bigr) .
 \label{eq:atmos-gim-R}
 \end{empheq}
-(also \texttt{Application::applyGimIonoUpdate}).  The rank-one
-$\sigma_c^2\,\bm 1\bm 1^{\Tr}$ block gives a very large variance to the
-per-constellation \emph{common mode} of the innovations.  That common
-mode is the receiver iono datum, an arbitrary offset shared by all
-satellites of a constellation, which no model can supply.  The
-pseudo-observation therefore leaves it free and constrains only the
-between-satellite differences, which the GIM does describe.  The update
-uses the same Joseph-form pseudo-update as every other measurement
-(\dcref{sec:kf}{the Kalman filter document}).  The iono process noise is
-documented there (\dcref{eq:kf-Q-iono}{the iono random-walk spectral
-density}).
+The vector $\bm 1$ consists of ones, so the second term is an error that all satellites of a constellation share. Its
+standard deviation $\sigma_c$ is large (\texttt{common\_mode\_sigma\_m}, default \SI{50}{m}). The common level of the
+slant delays therefore stays free, and the map constrains only their differences.
 
-\paragraph{Why frozen pivots are excluded.}
-In the BSSD parameterisation each constellation's pivot satellite holds
-its slant-iono state frozen at value $0$ with variance $0$ as the
-rank-fixing datum.  Such a row is skipped entirely
-(the frozen-pivot guard in \texttt{Application::applyGimIonoUpdate}).  A
-zero-variance state receives zero Kalman gain, so the GIM cannot improve
-it.  It does share the common-mode $\bm 1\bm 1^{\Tr}$ block of
-\eqref{eq:atmos-gim-R} with the other satellites of its constellation.
-If it were included, its innovation
-$I^{\mathrm{GIM}}_{\piv g} - 0 \sim 5$--$30$~m would enter the gain of
-every other satellite through the off-diagonal of $\Smat^{-1}$ and shift
-the relative slants by the pivot's full absolute STEC.  Excluding the
-pivot row is required for a correct result.  The common-mode block
-absorbs the datum offset of the \emph{remaining} rows, so the datum
-satellite must not appear as a measurement.
+A filter in differences between satellites fixes the slant delay of its reference satellite, the \emph{pivot}
+(\dcref{sec:bssd}{the pivot as datum}). It forms no pseudo-observation for the pivot. After a change of the pivot the
+fixed value is zero. The innovation would then be a full slant delay of 5 to \SI{30}{m}, and the shared error would pass
+it on to the other satellites.
 
-\subsubsection{The co-estimated spherical-harmonic VTEC field}\label{sec:atmos-shvtec}
+\paragraph{Use of the constraint.}
+Post-processing of one receiver applies the constraint to its slant states after the measurement update and before the
+integer search. It includes GLONASS, although differences of GLONASS satellites can contain code delays. Without a map it
+warns and continues. The real-time engine has no map and does the same.
 
-The network estimator can estimate the vertical TEC surface itself instead
-of importing a map.  The field is a truncated real spherical-harmonic
-expansion on the same kind of thin shell, solved jointly with the
-satellite code biases.  The coefficients are \emph{shared} columns of the
-network normal equations, registered through
-\texttt{NetworkEstimator::registerVtecCoeff} and reduced onto the shared
-border like any other network-wide family (\dcref{sec:net}{the network
-mode chapter}).  This section gives the model, its pseudo-observation,
-and its datum.  The model is retired from the reference posture, in which
-the slant ionosphere is free per line of sight, and is kept in the code
-for a later user-side product
-(\texttt{docs/refound/AB1\_sh\_consumer\_product\_2026-09-20.md}).
+In a network that estimates satellite code biases, the loader overrides
+\texttt{estimation.ionosphere\_weighting.enable}. There \texttt{network.w6\_iono\_constraint} decides:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{auto} applies the constraint at every station, without GLONASS. The map separates the code biases from the
+      slant delays, so the network stops when it finds no map.
+\item \texttt{none} switches the constraint off. A datum takes its role (\dcref{sec:net-cbdatum}{the section on the
+      code-bias datum}).
+\end{itemize}
+\codenote{\texttt{GlobalIonosphereMap::slantIonoDelay} in \texttt{atmosphere/GlobalIonosphereMap.cpp},
+\texttt{computeIppGeometry} in \texttt{atmosphere/SphericalHarmonicIonosphere.cpp},
+\texttt{Application::applyGimIonoUpdate} in \texttt{app/PppEpochUpdate.cpp}, \texttt{networkAppendGimIonoRows} in
+\texttt{network/assembly/IonoConstraintRows.cpp}}
 
-The switch is \texttt{network.estimate\_iono\_sh}.  It defaults to false
-and is false in both reference configurations, which set
-\texttt{network.w6\_iono\_constraint} $=$ \texttt{none} instead; the loader
-refuses the two together.  Arming it forces
-\texttt{network.estimate\_sat\_code\_bias} on, because the field is what
-makes the satellite code biases observable.  It also suppresses external
-GIM loading, so the two ionosphere sources are never applied to the same
-run (\texttt{src/core/config/GnssConfigLoadNetwork.cpp}; the rows are
-built by \texttt{networkAppendShIonoRows} or
-\texttt{networkAppendGimIonoRows} in
-\texttt{network/assembly/IonoConstraintRows.cpp}).
+% ------------------------------------------------------------
+\subsection{Slant delays from nearby stations}\label{sec:atmos-user-iono}
 
-\paragraph{Basis and normalisation.}
-With $\beta$ the geographic latitude of the pierce point and $s$ its
-sun-fixed longitude, the field is
+Neighboring receivers see nearly the same ionosphere. A user can therefore take the differences of the slant delay
+between satellites from the network stations around it (\texttt{network.closed\_loop.iono\_file}). The further keys of
+this section belong to \texttt{network.closed\_loop} too, and the numbers beside them are their defaults.
+
+The station values come from the log folder of a network run (\texttt{iono\_file\_logs}). With \texttt{iono\_source} =
+\texttt{wire} they come from a product file that the network wrote with \texttt{network.emit\_link\_iono} (default off).
+
+A line of sight of a station counts only when its elevation is at least $30^\circ$ (\texttt{iono\_file\_min\_elev\_deg})
+and its ambiguities are integers in the network. The network has either fixed them (\dcref{sec:net-ringfix}{the chapter
+on integer fixing}) or pinned them on two bands by its phase datum (\dcref{sec:net-phasedatum}{the chain datum}).
+
+\paragraph{Combination of the stations.}
+In each constellation the user picks one common satellite $m$, the one that most stations can supply. At station $k$ the
+difference $\Delta I_k = I^\sat_k - I^m_k$ of another satellite $\sat$ contains no code delay of the station. The user
+fits a plane to these differences:
+\begin{equation}
+\Delta I_k = C^\sat + b_1\,x_k + b_2\,y_k .
+\label{eq:atmos-user-plane}
+\end{equation}
+The coordinates $x_k$ and $y_k$ are the distances of the station east and north of the user, so $C^\sat$ is the value at
+the user. The common satellite itself has $C^m = 0$. The list \texttt{iono\_file\_stations} names the stations, and
+\texttt{iono\_file\_combine} selects how they give $C^\sat$:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{plane} fits the plane to all stations of the list, at least four.
+\item \texttt{nearest} fits it to the six closest sites (\texttt{iono\_file\_nearest\_sites}) and needs the weight form
+      \texttt{epoch} of the next paragraph.
+\item \texttt{pair} (default) uses two stations at the site of the user. It aligns them by the median of their
+      differences over the satellites and takes the mean slant delay.
+\item \texttt{single} takes the slant delay of one station and needs the weight form \texttt{table}.
+\end{itemize}
+The last two forms leave the code delay of a station in $C^\sat$, and it cancels between satellites.
+
+\paragraph{Weight.}
+\texttt{iono\_file\_sigma\_form} selects the source of the standard deviation $\sigma_\sat$ of $C^\sat$. The value
+\texttt{table} (default) reads it from a table over the elevation at the user (\texttt{iono\_file\_sigma\_m}). The value
+\texttt{epoch} computes it from the scatter of the stations about the plane. Stations within \SI{1}{km} of each other
+then count as one site. With $n$ sites the variance of the predicted $C^\sat$ is
+\begin{equation}
+\sigma_\sat^2 = \frac{\nu}{\nu-2}\,\frac{\mathrm{RSS}}{\nu}\,\bigl(1 + q_C\bigr),
+\qquad \nu = n - 3 .
+\label{eq:atmos-user-iono-sigma}
+\end{equation}
+Here $\mathrm{RSS}$ is the sum of the squared residuals of the plane, and $q_C$ is the diagonal element of the inverse
+normal matrix that belongs to $C^\sat$. The first factor is the variance of Student's $t$ with $\nu$ degrees of freedom.
+It is finite from $\nu = 3$ on, so the plane needs at least six sites. These sites must surround the user. For a pair the
+form \texttt{epoch} takes the scatter from the differences between the two stations over the last five minutes.
+
+\paragraph{Pseudo-observations.}
+The filter of the user fixes the slant delay of its pivot, so the pivot takes no part. In each constellation the
+user differences the other satellites against the one with the highest elevation, $j$:
+\begin{equation}
+I^\sat_{\rx,1} - I^{j}_{\rx,1} = C^\sat - C^{j},
+\qquad
+\Rmat = \operatorname{diag}(\sigma_\sat^2) + \sigma_{j}^2\,\bm 1\bm 1^{\Tr} .
+\label{eq:atmos-user-iono-rows}
+\end{equation}
+All rows of the constellation share the error of $C^{j}$, which gives the second term of $\Rmat$.
+
+\paragraph{Test and return.}
+The user compares each $C^\sat$ with its own slant delay. The median over the satellites whose integers it holds removes
+the common level. When a difference exceeds four times its standard deviation (\texttt{iono\_file\_test\_k}), the user
+drops the satellite from the rows and resets the variance of its slant delay to the initial value. The weight form
+\texttt{epoch} takes the bound from Student's $t$ at the level $10^{-3}$. The satellite comes back after four passing
+epochs in a row (\texttt{iono\_file\_return\_ep}).
+
+\paragraph{Extensions.}
+Three further settings are off by default:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{iono\_file\_pivot\_anchor} makes the pivot the reference $j$ of the rows when its own value passes a test.
+\item \texttt{iono\_file\_error\_state} estimates the slow error of the plane as one state per satellite.
+\item \texttt{iono\_file\_local} adds the spatially correlated part of the station residuals to the plane.
+\end{itemize}
+The last two need a plane and the weight form \texttt{epoch}.
+\codenote{\texttt{NetworkIonoConstraint} in \texttt{realtime/NetworkIonoConstraint.cpp},
+\texttt{ionoSameEpochCorrections} in \texttt{realtime/NetworkIonoSameEpoch.cpp},
+\texttt{RealTimeEngine::applyNetworkIonoFile\_} in \texttt{realtime/RealTimeEngineNetworkAtmosphere.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Ionosphere field of the network}\label{sec:atmos-shvtec}
+
+The network can estimate the vertical electron content itself and then needs no map. \texttt{network.estimate\_iono\_sh}
+adds the coefficients of a spherical-harmonic field to the parameters that all stations share. It also switches on the
+satellite code biases, because the field separates them from the slant delays. The loader refuses it together with
+\texttt{network.w6\_iono\_constraint} = \texttt{none}. \Cref{tab:atmos-field} lists the main settings. The built-in user
+can read slant delays from the field (\dcref{sec:user-atmosphere}{the section on the ionosphere and wet delay of the
+network}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Key in \texttt{estimation.global\_vtec\_sh} & Default & Role \\
+\midrule
+% shell and rows
+\texttt{max\_degree} & 4 & largest degree $n_{\max}$ \\
+\texttt{layer\_height\_km} & \SI{450}{km} & height $H$ of the shell above a radius of \SI{6371}{km} \\
+\texttt{sun\_fixed} & on & longitude counted from the Sun \\
+\texttt{representation\_sigma\_tecu} & 5 TECU & $\sigma_{\mathrm{rep}}$ of a tie row \\
+% prior
+\texttt{mean\_vtec\_prior\_tecu} & 15 TECU & prior mean $\bar c_0$ of $a_{00}$ \\
+\texttt{mean\_vtec\_prior\_sigma\_tecu} & 30 TECU & prior standard deviation $\sigma_0$ of $a_{00}$ \\
+\texttt{kaula\_scale\_tecu} & 10 TECU & $\sigma_{\mathrm K}$ in the prior of the other coefficients \\
+\texttt{q\_per\_degree} & \SI{0.01}{TECU^2/s} & density $q$ of the random walk \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the ionosphere field.}
+\label{tab:atmos-field}
+\end{table}
+
+\paragraph{Field.}
+At the latitude $\geolat$ and the longitude $\ell$ of a pierce point the field is
 \begin{empheq}[box=\fbox]{equation}
-\vtec(\beta,s) = \sum_{n=0}^{N}\sum_{m=0}^{n}
-   \bar P_{nm}(\sin\beta)\,
-   \bigl[a_{nm}\cos(m s) + b_{nm}\sin(m s)\bigr]
-\quad [\mathrm{TECU}],
+\begin{aligned}
+\vtec(\geolat,\ell) &= \sum_{n=0}^{n_{\max}}\sum_{m=0}^{n}
+   \bar P_{nm}(\sin\geolat)\,\bigl[a_{nm}\cos m\ell + b_{nm}\sin m\ell\bigr], \\
+\bar P_{nm} &= \sqrt{(2-\delta_{0m})\,(2n+1)\,\frac{(n-m)!}{(n+m)!}}\;P_{nm} .
+\end{aligned}
 \label{eq:atmos-sh-synth}
 \end{empheq}
-truncated triangularly at degree $N$
-(\texttt{estimation.global\_vtec\_sh.max\_degree}), which gives $(N+1)^2$
-real coefficients: one cosine term per $(n, m\ge 0)$ and one sine term per
-$(n, m\ge 1)$, enumerated once in a fixed order that the shared-column
-layout mirrors (\texttt{SphericalHarmonicIonosphere::coeffs}).  The
-normalisation is
-\begin{equation}
-\bar P_{nm} = N_{nm}\,P_{nm},
-\qquad
-N_{nm} = \sqrt{(2-\delta_{0m})\,(2n+1)\,\frac{(n-m)!}{(n+m)!}},
-\label{eq:atmos-sh-norm}
-\end{equation}
-chosen so the real surface harmonics $\{\bar P_{nm}\cos(m s),\ \bar
-P_{nm}\sin(m s)\}$ are orthonormal under $(1/4\pi)\int(\cdot)\,\mathrm
-d\Omega$ \cite{subirana2013gnss}.  Because \eqref{eq:atmos-sh-synth} is
-linear in the coefficients, the basis values are the partial
-derivatives.  \texttt{SphericalHarmonicIonosphere::basis} returns
-$\partial\vtec/\partial a_{nm}$ and $\partial\vtec/\partial b_{nm}$
-directly, and the Jacobian needs no numerical differentiation.  One
-consequence is used repeatedly below: $\bar P_{00}\equiv 1$, so $a_{00}$
-is the global mean VTEC.
+The longitude $\ell$ counts from the meridian below the Sun, because the ionosphere changes slowly in this frame. The
+normalized Legendre functions $\bar P_{nm}$ make the terms orthonormal over the sphere, so $a_{00}$ is the global mean.
+The field has $(n_{\max}+1)^2$ coefficients.
 
-\paragraph{Frame and geometry.}
-The expansion uses a sun-fixed frame, $s = \lambda_{\mathrm{IPP}} -
-\lambda_\odot$, with $\lambda_\odot = \alpha_\odot - \mathrm{GMST}$ the
-sub-solar geographic longitude (\texttt{meanSunLongitude}).  In this
-frame the field changes slowly over a session; in a geographic frame it
-would move westward at the Earth's rotation rate.
-\texttt{estimation.global\_vtec\_sh.sun\_fixed} selects geographic
-longitude instead.  The pierce point and the thin-shell mapping
-$M(\elev)$ that carries $\vtec$ to $\stec$ come from \emph{the same}
-\texttt{computeIppGeometry} helper that
-\texttt{GlobalIonosphereMap::slantIonoDelay} calls, evaluated at
-\texttt{estimation.global\_vtec\_sh.layer\_height\_km} over base radius
-\texttt{earth\_radius\_km}.  Equations \eqref{eq:atmos-gim-obliquity},
-\eqref{eq:atmos-ipp-lat} and \eqref{eq:atmos-ipp-lon} are therefore also
-the geometry of the co-estimated model.  The external map and the
-co-estimated field share one implementation so that they stay
-consistent.
-
-\paragraph{The pin row.}
-No measurement observes the field directly.  One pseudo-observation per
-line of sight ties it to the estimated slant states
-(\texttt{networkAppendShIonoRows}).  For every GPS or Galileo
-LOS above \texttt{ionosphere\_weighting.elevation\_cutoff\_deg} whose slant
-state lives in that station's local block, the row asserts that the slant
-state equals the field's prediction:
+\paragraph{Tie rows.}
+One pseudo-observation per line of sight ties the slant delay of a station to the field:
 \begin{empheq}[box=\fbox]{equation}
-\begin{aligned}
-g^\sat_\rx &\equiv I^\sat_\rx
-   \;-\; \kappa\,M(\elev)\sum_k \bar Y_k(\mathrm{IPP})\,c_k \;=\; 0,
-\qquad
-\kappa = \frac{40.3\times 10^{16}}{f_{\mathrm{L1}}^2},\\[2pt]
-\frac{\partial g^\sat_\rx}{\partial I^\sat_\rx} &= +1,
-\qquad
-\frac{\partial g^\sat_\rx}{\partial c_k}
-   = -\,\kappa\,M(\elev)\,\bar Y_k(\mathrm{IPP}).
-\end{aligned}
+I^\sat_{\rx,1} - \kappa\,M(\elev)\sum_k Y_k\,c_k = 0 .
 \label{eq:atmos-sh-pin}
 \end{empheq}
-Here $c_k$ runs over the field coefficients, $\bar Y_k$ over the
-corresponding basis functions of \eqref{eq:atmos-sh-synth}, and $\kappa$ is
-the TECU-to-L1-metre conversion already introduced in
-\eqref{eq:atmos-gim-delay}.  The $+1$ goes in the station's private block
-and the $-\kappa M \bar Y_k$ terms go in the \emph{shared} border.  The
-second write is what turns an ionosphere prior into a joint estimate.
-The right-hand side is $-I^\sat_\rx$ at the current state, and the
-shared coefficients enter the absolute solve at zero offset.
-
-The measurement noise on these rows is \emph{the same} common-mode-free
-per-constellation block as the GIM pseudo-observation,
-\eqref{eq:atmos-gim-R}, built from the same
-\texttt{ionosphere\_weighting.common\_mode\_sigma\_m} over a per-LOS
-representativeness sigma
+Here $c_k$ are the coefficients of the field, $Y_k$ their basis functions at the pierce point, and $M(\elev)$ the mapping
+function of \Cref{eq:atmos-gim-obliquity}. The rows cover the satellites above the elevation limit of the map constraint,
+except GLONASS, whose code delays would leak into the field. Their covariance is \Cref{eq:atmos-gim-R} with
 \begin{equation}
-\sigma_\sat = \max\bigl(\texttt{floor\_m},\;
-   \sigma_{\mathrm{rep}}\,M(\elev)\,\kappa\bigr),
-\qquad
-\sigma_{\mathrm{rep}} = \texttt{global\_vtec\_sh.representation\_sigma\_tecu},
+\sigma_\sat = \max\bigl(\sigma_{\min},\; \kappa\,M(\elev)\,\sigma_{\mathrm{rep}}\bigr) .
 \label{eq:atmos-sh-sigma}
 \end{equation}
-after which the block is whitened by the Cholesky factor of $\Rmat$ into
-unit-information rows before it joins the normal equations.
-\eqref{eq:atmos-gim-R} is reused here for a modelling reason.  The
-rank-one $\sigma_c^2\,\bm 1\bm 1^{\Tr}$ block leaves the iono datum of
-each (receiver, constellation) pair free.  The receiver DCB is part of
-that common mode, so the field constrains only the
-\emph{between-satellite} slant structure, which is all a global VTEC
-surface can describe.  As a result $a_{00}$ is only weakly observable,
-through the spread of $M(\elev)$ across the network, and the datum below
-has to handle that.  GLONASS is excluded from the field
-(\texttt{networkAppendShIonoRows} skips it).  Its FDMA per-slot
-inter-frequency bias does not cancel in the common-mode block and would
-leak into the global coefficients.
+The standard deviation $\sigma_{\mathrm{rep}}$ describes the part of the ionosphere that the smooth field cannot
+represent.
 
-\paragraph{The Kaula--Tikhonov prior as the estimability datum.}
-The coefficients are shared columns.  A coefficient whose pierce-point
-support has moved over an ocean or polar gap is nearly unobservable in
-the reduced normal equations and would fail the all-or-nothing rank gate
-(\texttt{NetworkSbasis::assertNullSpaceRank}).  A degree-dependent prior
-is therefore applied to \emph{every} coefficient before the gate runs
-(\texttt{networkInjectShVtecPrior}):
+\paragraph{Prior.}
+The pierce points leave parts of the globe uncovered, so a prior on every coefficient keeps the normal equations regular:
 \begin{empheq}[box=\fbox]{equation}
-\begin{aligned}
-\sigma_n &= \frac{\texttt{kaula\_scale\_tecu}}{n}\quad(n\ge 1),
+a_{00} \sim N\bigl(\bar c_0,\, \sigma_0^2\bigr),
 \qquad
-\sigma_0 = \texttt{mean\_vtec\_prior\_sigma\_tecu},\\[2pt]
-\bar c_k &=
-\begin{cases}
-\texttt{mean\_vtec\_prior\_tecu}, & c_k = a_{00},\\
-0, & \text{otherwise,}
-\end{cases}
-\end{aligned}
+a_{nm},\, b_{nm} \sim N\bigl(0,\, \sigma_n^2\bigr),
+\qquad
+\sigma_n = \frac{\sigma_{\mathrm K}}{n} \quad (n \ge 1) .
 \label{eq:atmos-sh-kaula}
 \end{empheq}
-combined in information space with an optional random-walk anchor toward the
-previous epoch's estimate, inflated by a per-degree spectral density $q_n =
-\texttt{q\_per\_degree}/n^2$ for $n \ge 1$.  The prior has two separate
-roles.  The Kaula term provides \emph{estimability}.  It keeps every
-coefficient positive definite, so the declared null-space dimension
-equals the number of constellations whatever the coverage, and it pulls
-unobserved coefficients toward climatology each epoch so that they do
-not random-walk.  The $a_{00}$ term is a deliberately \emph{loose}
-climatology anchor.  $a_{00}$ trades against the absolute satellite-DCB
-level, whose only rigorous datum is the per-(constellation, signal)
-sum-to-zero constraint of \dcref{sec:net}{the network mode chapter}.
-Fixing $a_{00}$ to an external mean VTEC would bring back the GIM
-dependency that co-estimation removes, and would bias every emitted
-satellite code bias by the difference.
+The tie rows leave the level of every station free, so the data determine the mean $a_{00}$ only weakly. Its prior is
+nevertheless wide, because a tight prior with a wrong value would shift the common level of the satellite code biases. A
+random walk ties each coefficient to its value at the last epoch. Its density is $q$ for the mean and $q/n^2$ for the
+other coefficients.
 
-\paragraph{Extensions kept with the model: default off.}
-Two extensions of this model are built, off by default, and retired with
-it (ledger rows PARAM,
-\texttt{docs/CONFIG\_promotion\_ledger.json}).
+\paragraph{Extensions.}
+Five further settings of \texttt{estimation.global\_vtec\_sh} are off by default:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{row\_decimation\_epochs} divides the weight of the tie rows, because a slowly changing field repeats its
+      information at every epoch.
+\item \texttt{layer2\_max\_degree} adds a second shell at \SI{1300}{km} with coefficients of its own and a prior of
+      $3\pm5$~TECU on its mean. Further keys that start with \texttt{layer2} describe it.
+\item \texttt{rep\_error\_tau\_s} gives each line of sight a deviation from the field. The deviation is a Gauss--Markov
+      process with this correlation time, and the network updates it from the solved slant delays.
+\item \texttt{rep\_error\_demean} removes the common part of all deviations, which the data cannot separate from
+      $a_{00}$.
+\item \texttt{rep\_error\_d5\_keep} keeps the deviation after a slip that the innovation test alone reports. Without it
+      every reported slip erases the deviation.
+\end{itemize}
+\codenote{\texttt{SphericalHarmonicIonosphere} in \texttt{atmosphere/SphericalHarmonicIonosphere.cpp},
+\texttt{networkAppendShIonoRows} in \texttt{network/assembly/IonoConstraintRows.cpp}, \texttt{networkInjectShVtecPrior}
+in \texttt{network/state/BorderPrior.cpp}, \texttt{shDevExactUpdate} in \texttt{network/driver/RunTypes.hpp}}
 
-\emph{(i) A second thin shell}
-(\texttt{estimation.global\_vtec\_sh.layer2\_max\_degree}, default $0$ =
-single layer) registers a second coefficient set at its own height, and the
-pin row \eqref{eq:atmos-sh-pin} then sums the shells, each evaluated at
-\emph{its own} pierce geometry, $\sum_l \kappa\,M_l(\elev)\,\bar
-Y_k(\mathrm{IPP}_l)\,c_{k,l}$ (\texttt{ShLayer}, assembled by
-\texttt{shLayers}, which every consumer of the field loops so a shell can
-never be evaluated at another shell's geometry).  The second shell's
-$a_{00}$ anchor is deliberately \emph{tight}, for the opposite reason to
-the first shell's.  Ground-only geometry barely observes how the mean
-VTEC divides between the layers: only the difference of the two mapping
-profiles is sensitive to it.  Prior information must therefore hold the
-split, while the first shell's loose anchor leaves the \emph{total} mean
-to the data.
+% ------------------------------------------------------------
+\subsection{Second- and third-order ionosphere}\label{sec:atmos-higher}
 
-\emph{(ii) A per-(station, satellite) representativeness deviation}
-(\texttt{estimation.global\_vtec\_sh.rep\_error\_tau\_s}, default $0$ = off)
-replaces the pin-to-zero of \eqref{eq:atmos-sh-pin} with a pin to a tracked
-first-order Gauss--Markov deviation $d$, carried in vertical TECU so its
-level and steady state are elevation-stationary.  Writing $d^-, P^-$ for the
-aged prior, $\hat u, \hat V$ for the solved posterior mean and variance of
-the pin functional, and $f^2$ for the pin-row floor variance, the exact
-scalar posterior is
-\begin{equation}
-\hat d = d^- + \frac{P^-}{a}\bigl(\hat u - d^-\bigr),
-\qquad
-P^{+} = P^-\,\frac{U + f^2}{U + a},
-\qquad
-a = P^- + f^2,
-\quad
-U = \frac{\hat V a}{a - \hat V},
-\label{eq:atmos-sh-dev}
-\end{equation}
-with $U$ the data-only information recovered from $\hat V$
-(\texttt{shDevExactUpdate}).  Two treatments against ratcheting are built
-on it, also default OFF.
+Two smaller delays decrease with $1/f^3$ and $1/f^4$. The factor $\mu_\sigl$ does not cover them, and neither
+ionosphere-free pairs nor differences between satellites cancel them.
+\texttt{model\_corrections.enable\_higher\_order\_ionosphere} adds both to the modeled value of each signal. The slant
+parameter then holds the first-order delay alone.
 
-\texttt{rep\_error\_demean} (\texttt{shDevDemean}) removes the
-information-weighted global and per-station means of the carried priors
-once per epoch.  A deviation component that is common in vertical TECU
-has row signature $\kappa\,M(\elev)$, the same as the $a_{00}$ column.
-The pair is therefore exactly quasi-null, and the cycle of harvesting,
-ageing, and re-asserting the prior ratchets it.  The de-mean enforces
-the state's own contract, which is that it carries per-LOS structure
-only.
+The electron content and the pierce point come from a global map (\Cref{sec:atmos-gim}). Only post-processing of one
+receiver and the baseline modes load a map for this purpose. Without a file they warn and add nothing. The network, its
+built-in user, and the real-time engine load no map for it, so the setting has no effect there.
 
-\texttt{rep\_error\_d5\_keep} (\texttt{shDevD5Retap}) makes the slip
-response depend on which detector fired.  A slip confirmed by a raw
-detector still \emph{erases} the deviation, following the rule that a
-stiff time-linked carry must have a wired slip response
-(\dcref{sec:slip}{the cycle-slip chapter}).  A re-tap triggered only by
-the innovation gate keeps the level and resets the variance to the
-Gauss--Markov steady state.
-
-The warm-LOS counts that arm the de-mean are constants in the seam, not
-configuration.  The loader warns that both treatments are inert unless
-\texttt{rep\_error\_tau\_s} is positive, and that arming the erase-policy
-split without the de-mean allows the ratchet again.
-
-\subsubsection{Klobuchar broadcast seed}
-
-The broadcast Klobuchar half-cosine model
-\cite{klobuchar1987ionospheric} is a single-frequency a~priori.  It is
-built only when \texttt{model\_corrections.enable\_klobuchar\_ionosphere}
-is set (default off, off in both reference configurations), and
-\texttt{PppModel::computeIonosphericDelay} returns zero whenever an
-ionosphere-free pair is available, so it is never a dual-frequency
-correction.  It needs the eight \texttt{GPSA} and \texttt{GPSB}
-coefficients of the navigation header; with any other count the delay is
-$0$\,m (\texttt{Ionosphere::computeKlobucharDelay}).  The latitude is the
-geodetic latitude of \texttt{Coordinates::ecefToLlh}, as IS-GPS-200
-specifies.  With
-elevation and azimuth in semicircles, the earth-centred angle, geomagnetic
-IPP latitude, local time and obliquity are
-\begin{align}
-\psi &= \frac{0.0137}{\elev/180 + 0.11} - 0.022, &
-\phi_i &= \operatorname{clip}_{\pm 0.416}\!\bigl(\phi/180 + \psi\cos\azim\bigr),
-\label{eq:atmos-klob-psi}\\
-\phi_m &= \phi_i + 0.064\cos\!\bigl((\lambda_i - 1.617)\pi\bigr), &
-F &= 1 + 16\,(0.53 - \elev/180)^3,
-\label{eq:atmos-klob-geom}
-\end{align}
-with $\lambda_i = \lambda/180 + \psi\sin\azim/\cos(\phi_i\pi)$ and local
-time $t_i = 43200\,\lambda_i + t \pmod{86400}$.  Cubic polynomials in the
-geomagnetic latitude $\phi_m$ give the amplitude and period,
-\begin{equation}
-\mathrm{AMP} = \sum_{k=0}^{3} a_k\,\phi_m^k\ (\ge 0),
-\qquad
-\mathrm{PER} = \sum_{k=0}^{3} b_k\,\phi_m^k\ (\ge 72000~\mathrm s),
-\label{eq:atmos-klob-amp}
-\end{equation}
-and the zenith delay is the truncated half-cosine, mapped to slant by $F$
-and scaled to the requested frequency by the $f_{\mathrm{L1}}^2/f^2$
-dispersion ratio of \eqref{eq:atmos-iono-scaling}
-(the tail of \texttt{Ionosphere::computeKlobucharDelay}):
-\begin{equation}
-I^{\mathrm{Klob}} = c\,F\Bigl(5\!\times\!10^{-9}
-   + \mathrm{AMP}\,\bigl[1 - \tfrac{X^2}{2} + \tfrac{X^4}{24}\bigr]\Bigr)
-   \frac{f_{\mathrm{L1}}^2}{f^2},
-\quad X = \frac{2\pi (t_i - 50400)}{\mathrm{PER}},\ |X|<1.57,
-\label{eq:atmos-klob-delay}
-\end{equation}
-and the constant $5\!\times\!10^{-9}~\mathrm s$ night term alone when
-$|X|\ge 1.57$.  The leading $c$ converts the modelled signal delay from
-seconds to metres.
-
-% ============================================================
-\subsection{Higher-order ionospheric corrections}
-% ============================================================
-
-The $1/f^2$ scaling covers the first-order term.  The second- and
-third-order delays scale as $1/f^3$ and $1/f^4$ and are applied as
-deterministic corrections to the modelled range
-(\texttt{HigherOrderIonosphere::slantHigherOrderComponents}), per signal,
-before an ionosphere-free pair is formed.  The switch is
-\texttt{model\_corrections.enable\_higher\_order\_ionosphere} (default off,
-off in both reference configurations).  The slant TEC and the pierce point
-come from the thin-shell GIM of the previous subsection, so the correction
-is zero when no IONEX map is loaded
-(\texttt{PppModel::computeHigherOrderIonoCorrection}).
-The second order is the magnetic-field--weighted delay
+\paragraph{Second order.}
+The delay depends on the magnetic field $\bm{B}$ at the pierce point:
 \begin{empheq}[box=\fbox]{equation}
-I_2^{\,\code} = 7527\,c\;\stec\,\frac{\Bvec\cdot\khat}{f^3},
+I_2^{\,\code} = 7527\,\sLight\;\stec\,\frac{\bm{B}\cdot\hat{\bm{k}}}{f^3},
 \qquad
-I_2^{\,\phaseo} = -\tfrac12\,I_2^{\,\code},
+I_2^{\,\phaseo} = -\tfrac12\,I_2^{\,\code} .
 \label{eq:atmos-i2}
 \end{empheq}
-where $\stec$ is in $\mathrm{el\,m^{-2}}$, $\Bvec$ is the geomagnetic flux
-density in tesla at the IPP, $\khat$ the unit propagation vector
-(satellite$\to$receiver), and $c$ the speed of light.  The code term is a
-delay when the signal travels along the field and an advance when it
-travels against it: GPS is right-hand circularly polarized about $\khat$
-(IEEE), the electrons gyrate right-handedly about $\Bvec$, so a signal
-along $\Bvec$ is the extraordinary (R) mode with the larger index
-deviation.  The receiver$\to$satellite vector inverts $I_2$; the
-propagation direction replaced it on 2026-10-01
-(\texttt{docs/record/refound/I2S\_second\_order\_iono\_sign\_2026-10-01.md}).  The constant $7527\,c =
-e\,A/(2\pi m_e) \approx 2.2564\times10^{12}$ combines the electron
-charge, the first-order refractivity constant $A$, and the electron
-mass.  The constants and the $-\tfrac12$ phase factor are both in
-\texttt{HigherOrderIonosphere::slantHigherOrderComponents}.  The third
-order depends on the path integral of $N_e^2$, which a shape factor $\eta$
-relates to the F2-peak density and STEC (also
-\texttt{HigherOrderIonosphere::slantHigherOrderComponents}):
+Here $\stec$ is in electrons per square meter and $\bm{B}$ in tesla. The unit vector $\hat{\bm{k}}$ points from the
+satellite to the receiver. The factor $7527\,\sLight$ equals $e A/(2\pi m_e)$ with the charge $e$ and the mass $m_e$ of
+the electron and $A = 80.6~\mathrm{m^3\,s^{-2}}$.
+
+The sign follows from the polarization. GNSS signals are right-hand circularly polarized, and along the field such a wave
+is the extraordinary wave of the plasma. The code therefore arrives late when the signal travels along the field, and
+early when it travels against it.
+
+\paragraph{Third order.}
+The delay depends on the integral of the squared electron density along the path. A shape factor $\eta = 0.66$ and the
+peak density $N_{\mathrm{peak}}$ of the electrons approximate this integral by $\eta\,N_{\mathrm{peak}}\,\stec$
+\cite{hoque2008estimate}:
 \begin{empheq}[box=\fbox]{equation}
-I_3^{\,\code} = 2437\,\eta\,N_{\max}\,\frac{\stec}{f^4},
+I_3^{\,\code} = 2437\,\eta\,N_{\mathrm{peak}}\,\frac{\stec}{f^4},
 \qquad
-N_{\max} = \kappa\,\stec,
+N_{\mathrm{peak}} = 4.416\times10^{-6}~\mathrm{m^{-1}}\;\stec,
 \qquad
-I_3^{\,\phaseo} = -\tfrac13\,I_3^{\,\code},
+I_3^{\,\phaseo} = -\tfrac13\,I_3^{\,\code} .
 \label{eq:atmos-i3}
 \end{empheq}
-with $\eta = 0.66$ the Hoque--Jakowski shape factor
-\cite{hoque2008estimate}, $2437 = 3A^2/8$, and $N_{\max} = \kappa\,\stec$
-the linear Hoque--Jakowski fit ($\kappa = (20-6)\!\times\!10^{12} /
-((4.55-1.38)\!\times\!10^{18})~\mathrm{el\,m^{-3}/(el\,m^{-2})}$) of the
-F2-peak electron density to slant STEC.  The third-order term is
-therefore \emph{linear} in $N_{\max}\,\stec$, not in $\stec^2$.  Both
-corrections are below a millimetre at L1.  They differ by satellite, so
-between-satellite differencing does not remove them, and each is applied
-with its own sign on code and on phase.
+The fit of the peak density is linear in the electron content, so the third-order delay grows with the square of $\stec$.
 
-\subsubsection{The geomagnetic dipole field}
+\paragraph{Size.}
+At 100~TECU and a field of \SI{25}{\micro T} along the path, the second-order delay on L1 is \SI{14}{mm} on the code and
+\SI{-7}{mm} on the phase. The third-order delay is \SI{1.2}{mm} on the code and \SI{-0.4}{mm} on the phase. An
+ionosphere-free pair of L1 and L2 keeps $-0.72$ times the second-order delay of L1.
 
-The field at the IPP is a centred, tilted magnetic dipole evaluated in ECEF
-(\texttt{MagneticField::fieldAtEcef}):
+\paragraph{Magnetic field.}
+A dipole at the center of the Earth, tilted against the rotation axis, gives the field at the position $\bm{r}$:
 \begin{empheq}[box=\fbox]{equation}
-\Bvec(\bm r) = B_0\left(\frac{R_E}{r}\right)^{\!3}
-               \bigl(\mhat - 3(\mhat\cdot\rhat)\,\rhat\bigr),
+\bm{B}(\bm r) = B_0\left(\frac{R_B}{r}\right)^{\!3}
+               \bigl(\hat{\bm{m}} - 3(\hat{\bm{m}}\cdot\hat{\bm{r}})\,\hat{\bm{r}}\bigr),
+\qquad r = \lVert\bm r\rVert,
+\qquad \hat{\bm r} = \bm r/r .
 \label{eq:atmos-dipole}
 \end{empheq}
-with $r = \lVert\bm r\rVert$, $\rhat = \bm r/r$, $B_0 = 30\times10^{-6}$~T
-the equatorial surface field, $R_E = 6371.2$~km the IGRF reference radius,
-and $\mhat$ the unit axis pointing to the geographic location of the
-geomagnetic north pole, IGRF-13 epoch 2020.0 at
-$(80.65^\circ, -72.68^\circ)$ (\texttt{MagneticField::dipoleAxisEcef}).
-The Arctic geomagnetic pole is the dipole's \emph{south} pole.  With
-$\mhat$ pointing at it, \eqref{eq:atmos-dipole} makes $\Bvec$ point
-horizontally toward magnetic north at the magnetic equator, as a compass
-does.  This convention sets the sign of $\Bvec\cdot\khat$ and therefore
-of $I_2$ in \eqref{eq:atmos-i2}.  IONEX is a thin-shell model, so the IPP
-ECEF position is rebuilt from the geocentric IPP latitude and longitude
-at the IONEX base-plus-shell radius
-(\texttt{HigherOrderIonosphere::slantHigherOrderComponents}).
+The field at the magnetic equator is $B_0 = \SI{30}{\micro T}$, and the reference radius is $R_B = \SI{6371.2}{km}$. The
+unit vector $\hat{\bm{m}}$ points to the geomagnetic pole in the Arctic, at latitude $80.65^\circ$ and longitude
+$-72.68^\circ$ (IGRF-13 for 2020). With this sign the field points north at the magnetic equator.
+\codenote{\texttt{HigherOrderIonosphere::slantHigherOrderComponents} in \texttt{atmosphere/HigherOrderIonosphere.cpp},
+\texttt{PppModel::computeHigherOrderIonoCorrection} in \texttt{model/PppModelObservableForming.cpp},
+\texttt{MagneticField::fieldAtEcef} in \texttt{atmosphere/MagneticField.cpp}}
 
-\medskip
-The a-priori $\zhd$, the estimated $\zwd$ and gradient states, the
-uncombined slant-iono state, and these corrections account for every
-atmospheric term of the undifferenced observation equation.
-\dcref{sec:diff}{The differencing document} describes the operators that
-then remove the receiver-common parts.
+% ------------------------------------------------------------
+\subsection{Broadcast ionosphere model}\label{sec:atmos-broadcast}
+
+The GPS navigation message contains an ionosphere model for single-frequency receivers
+\cite{klobuchar1987ionospheric}. The simulator takes its default background ionosphere from it. No observation row of the
+engine uses the model, although \texttt{model\_corrections.enable\_klobuchar\_ionosphere} creates it.
+
+The delay is a half cosine over the day above a constant night value of \SI{5}{ns}:
+\begin{equation}
+I = \sLight\,F\Bigl(5\times10^{-9}~\mathrm s
+   + \mathrm{AMP}\,\bigl[1 - \tfrac{X^2}{2} + \tfrac{X^4}{24}\bigr]\Bigr)\,\frac{f_1^2}{f^2},
+\qquad X = \frac{2\pi\,(t_{\mathrm{loc}} - 50400~\mathrm s)}{\mathrm{PER}} .
+\label{eq:atmos-klob-delay}
+\end{equation}
+Here $t_{\mathrm{loc}}$ is the local time at the pierce point, so the delay peaks at 14:00. The cosine term is zero for
+$|X| \ge 1.57$. The slant factor is $F = 1 + 16\,(0.53 - \elev/180^\circ)^3$.
+
+The amplitude $\mathrm{AMP}$ and the period $\mathrm{PER}$ are cubic polynomials in the geomagnetic latitude of the
+pierce point. The amplitude is at least zero and the period at least \SI{72000}{s}. The lines \texttt{GPSA} and
+\texttt{GPSB} of the navigation header give the eight coefficients of the polynomials. Without them the delay is zero.
+\codenote{\texttt{Ionosphere::computeKlobucharDelay} in \texttt{atmosphere/Ionosphere.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

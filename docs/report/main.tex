@@ -1,32 +1,20 @@
 % ============================================================
-%  GnssProcessor: Mathematical Reference -- COMBINED VOLUME
+%  GnssProcessor: Mathematical Reference, combined volume
 %
-%  This is the master document.  It stitches every component
-%  document into one PDF via the `subfiles' package.  Each
-%  component file (foundations.tex, slip_detection.tex, ...)
-%  ALSO compiles on its own into a standalone per-component
-%  PDF, sharing this file's preamble (gnssreport.sty).
-%
-%  Scope: equations, state vector layout, and design rationale
-%  that Doxygen can't typeset cleanly.  Implementation-level
-%  documentation (call signatures, parameter docs) remains in
-%  the headers under include/ and is rendered via Doxygen.
-%
-%  Build:
-%      latexmk -pdf main.tex            # the combined volume
-%      latexmk -pdf slip_detection.tex  # one component, standalone
-%  or, for every target at once:
-%      ./build.ps1        (Windows)   /   ./build.sh   (Unix)
+%  This file holds the title, the introduction, the order of the
+%  chapters and the bibliography.  Every chapter is a subfile and
+%  also builds as a PDF of its own.  README.md explains the build
+%  and the rules for an edit.
 % ============================================================
 
 \documentclass[11pt,letterpaper]{article}
-\usepackage{gnssreport}     % shared preamble + notation (single source of truth)
-\usepackage{subfiles}       % per-component PDFs + this combined volume from one tree
+\usepackage{gnssreport}     % packages, shared macros, \dcref, \codenote
+\usepackage{subfiles}       % one source for the chapters and for this volume
 \addbibresource{\subfix{references.bib}}
 
 \title{\bfseries GnssProcessor: Mathematical Reference}
 \author{}
-\date{Revision date: \today}
+\date{Code of \reportcodedate, commit \texttt{\reportcommit}}
 
 \begin{document}
 \maketitle
@@ -35,150 +23,179 @@
 
 \section{Introduction}\label{sec:intro}
 
-This document is the mathematical companion to \texttt{GnssProcessor}, a
-C\texttt{++}17 post-processing and real-time GNSS engine implementing
-PPP, PPP-RTK (single-receiver and network), and double-differenced
-baseline modes.  Its scope is the estimation mathematics and design
-rationale: the material that ages slowly, because it is settled theory
-or algebra.  This revision describes the source tree of 30 October 2026
-(commit \texttt{5127429}).
+\texttt{GnssProcessor} is a C\texttt{++}17 engine for precise GNSS positioning, in
+post-processing and in real time. This reference gives the equations the engine solves
+and names the code that solves them. It describes commit \texttt{\reportcommit} of
+\reportcodedate. The Doxygen pages, built from the headers under \texttt{include/}, hold
+the call signatures.
 
-Two configuration files fix what the network runs with, and the text
-calls them the \emph{reference configurations}:
-\texttt{config/golden/golden\_field\_refound.json} (real data, 58
-stations) and \texttt{config/golden/golden\_sim\_refound.json} (a
-simulated network of 60 stations).  Both use GPS L1/L2 and Galileo
-E1/E5a.  A setting described as default off is off in the loader; the
-verdict on every network setting is recorded in
-\texttt{docs/CONFIG\_promotion\_ledger.json}.
+One JSON file describes one run. Its key \texttt{processing.mode} selects what runs
+(\Cref{tab:intro-modes}). With \texttt{app\_mode} set to \texttt{real\_time}, one receiver
+runs on a stream of frames from a file or a network socket (\Cref{sec:rt}).
 
-The reference is organised as a set of \emph{component documents}, each of
-which also compiles to a standalone PDF.  This combined volume gathers
-them in roughly the order the engine applies them:
-\begin{itemize}[leftmargin=*]
-\item \textbf{Foundations} (\Cref{sec:notation,sec:state,sec:obs,sec:diff}):
-      notation; the variable-dimension state vector, its declared state
-      families and the network's station parameter set; the
-      \emph{uncombined} pseudorange / carrier-phase observation model,
-      written once and shared by the user filter, the network estimator
-      and the state seeds; and the between-satellite single-difference
-      (BSSD) and double-difference (DD) transformations.  Every other
-      component builds on this.
-\item \textbf{Reference systems and measurement models}
-      (\Cref{sec:frames,sec:trf,sec:products,sec:atmos,sec:sitedisp,sec:obsphys}):
-      the deterministic substrate and physics behind the observation
-      model the Foundations document writes abstractly: the coordinate
-      frames and time systems every other chapter assumes, together with the terrestrial
-      reference frames, datum transformations, and station-coordinate
-      epoch propagation that relate them to national frames and published
-      coordinates; the baseline
-      satellite orbit/clock product evaluation that SSR refines;
-      tropospheric and ionospheric delay modelling; the geophysical
-      site displacements (solid Earth, ocean, and pole tides) that
-      correct the receiver coordinate; and the antenna, attitude,
-      relativity, and range corrections that map the raw measurement to
-      the modelled observable.
-\item \textbf{Estimation engine} (\Cref{sec:kf,sec:stoch,sec:estinfra}):
-      the variable-dimension Kalman filter (Joseph-form update,
-      prior-anchored iterated relinearisation, robust gating) and the
-      backward RTS smoother; the measurement stochastic model and the
-      a-posteriori quality-control layer (variance factor, Baarda
-      data-snooping, minimal detectable bias, the block test on a line
-      of sight, variance components of the carried priors, and the
-      network's RAIM tiers); and the supporting infrastructure that
-      bootstraps the filter: the weighted least-squares seed, the
-      first-epoch residual-difference state initialisation, and the
-      pivot selection / disturbance logic.
-\item \textbf{Cycle-slip detection and repair} (\Cref{sec:slip}): the
-      linear-combination test statistics (Melbourne--W\"ubbena,
-      geometry-free, GRAPHIC, extra-wide-lane, ionosphere-free time
-      difference), the network's slip layer and its slip funnel, and the
-      TurboEdit $2\times2$ integer repair.
-\item \textbf{Integer ambiguity resolution} (\Cref{sec:ar}): the
-      \textsc{MLAMBDA} integer least-squares search, wide-lane /
-      narrow-lane decomposition, validation, constrained feedback and
-      fix-and-hold, and the network's integer machinery (the observation
-      graph and its bases, the block search, the fixed-cycle fold), all
-      default off.
-\item \textbf{Inertial aiding} (\Cref{sec:imu}): the strapdown
-      mechanisation and 15-state INS error model of the tightly-coupled
-      IMU path.
-\item \textbf{Real-time SSR corrections} (\Cref{sec:ssr}): how State
-      Space Representation orbit, clock, and bias corrections refine the
-      undifferenced observation model, and how the user's filter answers
-      a step in the network's phase biases.
-\item \textbf{Real-time engine} (\Cref{sec:rt}): the streaming
-      architecture: NTRIP and TCP transport, RTCM/MSM decoding,
-      observation/SSR time synchronisation, the per-epoch real-time
-      update path, the pre-update innovation screen, the
-      broadcast-baseline jump response and the filter-state snapshot.
-\item \textbf{Network mode} (\Cref{sec:net}): the multi-station
-      PPP-RTK network estimator that \emph{generates} the SSR-style
-      corrections consumed by the single-receiver modes: the
-      architecture of the per-epoch loop, the network's parameter set
-      and joint observation model, the S-basis datum and its clock,
-      phase and satellite code-bias parts, the rank gate, the
-      per-station Schur reduction with exact sparse station normals,
-      and the constellation scope.
-\item \textbf{Between-epoch carry} (\Cref{sec:net-carry}): how
-      information reaches that arrowhead system from outside the
-      current epoch: the carried families and how each is folded, the
-      three folds an arrowhead admits and where each
-      must be applied, the double-difference cycle basis (the spanning
-      tree's \emph{chords}) that is the only gauge-free quantity worth
-      time-linking, the Woodbury algebra that folds it, and a fully
-      numerical minimum-parameter example.
-\item \textbf{The float ambiguity vehicle} (\Cref{sec:net-vehicle}):
-      the carry the reference configurations use: the carried local
-      column and its joint local block, the floored birth prior and the
-      bounded drop, the held phase-datum basis, and the exact
-      conditional time update of the coupling rows with the temporal
-      clock anchor.
-\item \textbf{Event responses and the emitted product}
-      (\Cref{sec:net-wire}): how the network answers slips (one slip
-      frees a carried arc once), gap re-entry, re-admission, wind-up
-      restarts and gross line-of-sight faults on its carried state, and
-      what it emits: the clock with its step test, the phase-bias
-      generation hold and its phase-clock mode, the product contract,
-      and the user's answer to a held bias's presence edges.
-\item \textbf{Pipeline and architecture diagrams} (\Cref{sec:diagrams}):
-      the per-mode data-flow figures (user PPP, real time, the network's
-      run, epoch, solve stages, emission and harvest) that place every
-      chapter above in its loop.
-\item \textbf{Generated reference tables} (\Cref{sec:gentables},
-      appendix): processing modes, feature toggles, the cycle-slip
-      detector registry, and the state-vector key schema, produced
-      directly from the source tree by
-      \texttt{scripts/gen\_report\_tables.py} rather than maintained by
-      hand.
-\item \textbf{Linear algebra supplement} (\Cref{sec:linalg}, appendix):
-      study material that ties norms, Hermitian matrices, the singular
-      value decomposition and the pseudoinverse to computations in the
-      engine through thirteen numerical examples, every number printed
-      by \texttt{scripts/linalg\_supplement\_examples.py}.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Processing modes.}\label{tab:intro-modes}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}>{\raggedright\arraybackslash}p{0.14\linewidth}@{}}
+\toprule
+\texttt{processing.mode} & What runs & Observations & Start with \\
+\midrule
+\texttt{ppp} & one receiver, precise orbits and clocks & ionosphere-free pairs & \Cref{sec:obs,sec:kf} \\
+\texttt{ppp-rtk} & one receiver, precise products with satellite biases & uncombined, optionally differenced
+  between satellites & \Cref{sec:diff,sec:ar} \\
+\texttt{ppp-rtk-user} & the program of \texttt{ppp-rtk}. It reads no product of a network. \Cref{sec:rt-drivers}
+  lists the runs that do & as \texttt{ppp-rtk} & \Cref{sec:net-user} \\
+\texttt{baseline-single}, \texttt{baseline-multi} & one or more rovers against one reference station & double
+  differences & \Cref{sec:diff} \\
+\texttt{ppp-rtk-network} & a network of stations that emits satellite corrections, with an optional user that
+  tests them & uncombined, undifferenced & \Cref{sec:net} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Settings.}
+The text quotes a setting by its JSON path, for example
+\texttt{network.cold\_clock\_seed}. Its \emph{default} is the value the loader uses when
+the file omits the key. Its \emph{reference value} is the value in the reference
+configurations (\Cref{sec:intro-reference}).
+
+\paragraph{Code.}
+A line that starts with \emph{Code:} names the functions and files behind the text above
+it. Paths are relative to \texttt{src/core/} or \texttt{include/}. A line that starts with
+\emph{Known deviation:} marks a place where the code differs from the equation in the
+text. The code and its log call the network the \emph{producer}, its user the
+\emph{consumer}, and the corrections the \emph{wire}.
+\texttt{docs/onboarding/project\_words.md} explains such words, and
+\texttt{docs/onboarding/names.md} explains short names such as \texttt{IF-TD}.
+
+\paragraph{Notation.}
+\Cref{sec:notation} defines the symbols. They follow \textcite{subirana2013gnss} and
+\textcite{teunissen2017handbook} where those agree with the code.
+
+\subsection{Reference configurations}\label{sec:intro-reference}
+
+Two generated files in \texttt{config/golden/} define how the network runs. The text calls
+them the \emph{reference configurations} (\Cref{tab:intro-reference}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{The two reference configurations.}\label{tab:intro-reference}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.35\linewidth}@{}}
+\toprule
+ & \texttt{golden\_field\_refound.json} & \texttt{golden\_sim\_refound.json} \\
+\midrule
+Observations & real data, day 129 of 2024 & simulated data of the same day \\
+Network & 57 stations & 60 stations \\
+Test station & WTZZ00DEU & SZZ000SIM \\
+Clock datum station & MBAR00UGA & S30000SIM \\
+Only in this file & ocean tide loading, corrected direction of the Sun, GPS noon and shadow turns, GPT3 a~priori
+  troposphere, step test on two phases of one frequency
+  & start at 00:31:00, phase noise of 3~mm in place of 2~mm, comparison of the network's integers with the simulated
+  truth \\
+Phase color of the user & 4.1~mm at the zenith, 171~s & 4.9~mm at the zenith, 300~s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Both files share the method:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item GPS L1/L2 and Galileo E1/E5a over six hours, with an elevation mask of 15~degrees.
+\item No external bias file and no ionosphere map. The network estimates satellite biases and slant delays itself.
+\item The chain datum (\texttt{network.phase\_datum\_eq34}) defines the phase biases so that the ambiguities are
+  integers. The \emph{ring fix} (\texttt{network.ring\_fix.enable}) fixes the integers of a line of sight as soon as
+  they pass its tests.
+\item The network tests whole stations, estimates a small offset of each station position, and responds to an
+  earthquake (\Cref{sec:net-stations}).
+\item One station, the \emph{test station}, stays out of the network. The \emph{built-in user}, a single receiver
+  inside the network run, computes its position with the network's corrections. It fixes integers too, in
+  differences between satellites.
 \end{itemize}
 
-Implementation details (function signatures, class responsibilities,
-config field reference) live in the headers under \texttt{include/}
-and are rendered via Doxygen.  When this document references a
-specific algorithmic component, it cites the responsible \emph{symbol}
-(a function, class, or JSON config key) together with its source
-file (e.g.\ \texttt{KalmanFilter::update} in
-\texttt{src/core/filter/KalmanFilter.cpp}, or
-\texttt{network.cold\_clock\_seed}).  Line numbers are deliberately
-never cited: they rot within weeks, symbol names do not.
+Further generated files change the data, leave out Galileo, or keep an earlier method:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{golden\_field\_n143\_refound.json} to \texttt{golden\_field\_n147\_refound.json}: the same method
+  with 54 stations on days 143 to 147 of 2026.
+\item \texttt{golden\_field\_gps\_refound.json}, \texttt{golden\_sim\_gps\_refound.json}, and
+  \texttt{golden\_field\_gps\_n143\_refound.json} to \texttt{golden\_field\_gps\_n147\_refound.json}: the
+  \emph{GPS-only configurations}. They run without the band-identity response, the station verdict, the estimated
+  station positions, and the earthquake response. Their user estimates no gradients of the troposphere and decides
+  the wide lanes by other rules.
+\item \texttt{golden\_field\_rf0hv18.json} and \texttt{golden\_sim\_rf0hv18.json}: the \emph{frozen float
+  configurations}, without integer fixing.
+\item \texttt{golden\_field\_bds\_refound.json}: the \emph{BeiDou configuration}, the first of the frozen files with
+  BeiDou added.
+\end{itemize}
+\texttt{docs/CONFIG\_promotion\_ledger.md} lists every setting the network reads, with its default, its reference
+value, and the reason.
 
-The notation follows the IGS conventions adopted by
-\textcite{subirana2013gnss} and \textcite{teunissen2017handbook};
-see \Cref{sec:notation} for the symbol table this document depends on.
+\subsection{Chapters}\label{sec:intro-chapters}
+
+Every chapter also builds as a PDF of its own. The first four share \texttt{foundations.pdf}.
+
+{\footnotesize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.80\linewidth}@{}}
+\toprule
+\Cref{sec:notation} & Indices, symbols, and signs \\
+\Cref{sec:state} & State vector, its families and keys, parameters of a network station \\
+\Cref{sec:obs} & Code and phase equations, choice of signals, geometry, the terms of a row and its variance \\
+\Cref{sec:diff} & Differences between satellites, double differences of a baseline, the pivot satellite as datum \\
+\midrule
+\Cref{sec:frames} & Geodetic and local coordinates, marker and antenna reference point, time scales, leap seconds,
+  Earth orientation, Sun and Moon \\
+\Cref{sec:trf} & Terrestrial frames, epochs, and station coordinates \\
+\Cref{sec:products} & Orbits and clocks from precise products and from broadcast records \\
+\Cref{sec:atmos} & Troposphere and ionosphere \\
+\Cref{sec:sitedisp} & Solid Earth tide, ocean tide loading, pole tide, ocean pole tide, atmospheric tide \\
+\Cref{sec:obsphys} & Rotation of the Earth, relativity, satellite attitude, antennas, phase wind-up, satellite biases \\
+\midrule
+\Cref{sec:kf} & Kalman filter, update loop, post-fit screen, iterated update, smoother \\
+\Cref{sec:stoch} & Observation weights and tests on the residuals \\
+\Cref{sec:estinfra} & First values of the states, data gaps, choice and change of the pivot satellite \\
+\Cref{sec:slip} & Cycle slips: test quantities, responses of the network and of a single receiver, repair \\
+\Cref{sec:ar} & Integers of one receiver: search, wide lane and narrow lane, tests, holds \\
+\Cref{sec:imu} & Inertial mechanization, error states, loose and tight coupling \\
+\midrule
+\Cref{sec:ssr} & Orbit, clock, and bias corrections of a stream or of the network, in the model of a user \\
+\Cref{sec:rt} & Drivers of the real-time engine, streams, decoding, time alignment, one epoch, snapshot \\
+\midrule
+\Cref{sec:net} & The network: model of one epoch, datum, elimination of the station parameters, rank gate, map of a
+  run to its code \\
+\Cref{sec:net-example} & The rank defects of two receivers and four satellites, in numbers \\
+\Cref{sec:net-carry} & How information passes from one epoch to the next \\
+\Cref{sec:net-vehicle} & Float ambiguities carried in each station's block, and the satellite clock anchor \\
+\Cref{sec:net-ringfix} & Integer fixing in the network: floats, tests, holds, releases, flags for the user \\
+\Cref{sec:net-qc} & Tests on epochs, satellites, and lines of sight \\
+\Cref{sec:net-stations} & Tests on whole stations, the return of a station, its estimated position, the earthquake
+  response \\
+\Cref{sec:net-wire} & Responses to slips, gaps, and returns, and the emitted product \\
+\Cref{sec:net-user} & How a user applies the network's corrections and responds to gaps and steps in them \\
+\midrule
+\Cref{sec:diagrams} & Data flow of every mode in figures \\
+\Cref{sec:gentables} & Tables generated from the code \\
+\Cref{sec:linalg} & Linear algebra with numerical examples \\
+\bottomrule
+\end{longtable}}
+
+\paragraph{Where to start.}
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \textbf{One receiver:} \Cref{fig:epoch-loop} for the order of one epoch, then
+  \Cref{sec:state,sec:obs,sec:kf}.
+\item \textbf{The network:} \Cref{sec:net-example} by hand, \Cref{fig:net-run} for the run, then \Cref{sec:net}.
+\item \textbf{A user of the network's corrections:} \Cref{sec:net-user} for the user as a whole, \Cref{sec:ssr} for
+  the corrections in the model, and \Cref{sec:ar} for the integers. \Cref{sec:rt} adds live streams.
+\item \textbf{Coursework:} \Cref{sec:linalg}, and the workbook \texttt{docs/onboarding/workbook/workbook.pdf} with
+  questions and answers on the network.
+\end{itemize}
 
 % ------------------------------------------------------------
-%  Component documents.  Each \subfile is also a standalone PDF.
+%  Chapters.  Each \subfile is also a standalone PDF.
 % ------------------------------------------------------------
 \part{Foundations}
 \subfile{foundations}
 
-\part{Reference systems and measurement models}
+\part{Models of the observations}
 \subfile{frames_time}
 \subfile{reference_frames}
 \subfile{product_evaluation}
@@ -186,34 +203,30 @@ see \Cref{sec:notation} for the symbol table this document depends on.
 \subfile{site_displacement}
 \subfile{observation_physics}
 
-\part{Estimation engine}
+\part{One receiver}
 \subfile{kalman_smoother}
 \subfile{stochastic_qc}
 \subfile{estimator_infrastructure}
-
-\part{Cycle-slip detection and repair}
 \subfile{slip_detection}
-
-\part{Integer ambiguity resolution}
 \subfile{ambiguity_resolution}
-
-\part{Inertial aiding}
 \subfile{imu_aiding}
 
-\part{Real-time SSR corrections}
+\part{Corrections and real time}
 \subfile{ssr_corrections}
-
-\part{Real-time engine}
 \subfile{realtime_engine}
 
-\part{Network mode}
+\part{The network}
 \subfile{network}
 \subfile{network_example}
 \subfile{network_carry}
 \subfile{network_vehicle}
+\subfile{network_integers}
+\subfile{network_qc}
+\subfile{network_stations}
 \subfile{network_wire}
+\subfile{network_user}
 
-\part{Reference}
+\part{Figures and appendices}
 \subfile{pipeline_diagrams}
 
 \appendix

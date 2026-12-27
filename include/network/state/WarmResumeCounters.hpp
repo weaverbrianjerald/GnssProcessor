@@ -38,8 +38,8 @@ struct WarmResumeCounters {
     long long n_resume_datum_cb_pair      = 0;  ///< code-bias IF-pin reference pairs restored (CBI); 0 here with CBP > 0 means the IF-pin half re-seeds anyway
     // Resume emit-layer restore (network.resume_emit_restore): the re-coupling edge's
     // identities for the emit re-base.  0 under an armed knob means inert: the snapshot
-    // carried no ER rows (a writer without network.state_snapshot_emit_capture), this run
-    // builds no emit re-base, or no warm resume happened; the resume's own warning says which.
+    // carried no ER rows (a writer without network.state_snapshot_emit_capture, or with its re-base off), or no warm
+    // resume happened.  A count above 0 does not say that this run's re-base is on: the rows are restored either way.
     long long n_resume_emit_rebase_keys = 0; ///< emission-frame keys restored into NetworkEmitRebase (ER)
     // Resume hold restore (network.resume_hold_restore): the re-coupling edge's
     // identities for the emit-side phase-bias hold.  0 keys under an armed knob means
@@ -76,12 +76,12 @@ struct WarmResumeCounters {
     // no warm resume happened.
     //
     // The uncovered tally is scoped to the keys for which the RL rows carry a reference.
-    // The rows pair 1:1 with the RC rows, so that is exactly the set with an rx-CB carry,
-    // i.e. the set whose x_lin the inject gate reads.  A code-bias family with no carry
-    // (GPS_IFB5 beside the carried GPS_DCB on a GPS L1/L2/L5 station) takes the
-    // one-epoch seed and is not a miss, so it is not counted.  A nonzero tally
-    // therefore means a carried key whose restored reference could not be applied (a
-    // non-finite value, or a state index this run does not hold), which is a defect.
+    // An RC row has one beside it unless its station held no such state (or a non-finite one) at the
+    // write, so that is in effect the set whose x_lin the diagonal route's inject gate reads.  A code-bias
+    // family with no carry (GPS_IFB5, unless network.estimate_rx_extra_band_code_delay carries it) takes
+    // the one-epoch seed and is not a miss, so it is not counted.  A nonzero tally therefore means a
+    // carried key whose restored reference could not be applied (a state this run does not hold: the
+    // parser refuses a non-finite value), which is a defect.
     // `_uncovered` itself is never written: the tally is kept per station in
     // NetworkCarryState::rxcb_lin_sta_counts and summed by the run-end readout.
     long long n_resume_rxcb_lin_stations  = 0; ///< stations handed an RL override map

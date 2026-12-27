@@ -90,9 +90,9 @@ void networkPriorResidualEmit(NetworkRunContext& ctx, const GnssConfig& config_,
     auto& q = ctx.counters;
     ++q.prires_emit_passes;
     // Mirrored from the accumulator instead of incremented here: beginEpoch runs
-    // in SB_T1A and this seam in SB_STASH_STATUS, so the two counts can differ
-    // (an epoch withheld between them advanced the census but never drained it).
-    // Keeping both makes that state visible at run end.
+    // in SB_T1A and this seam in SB_STASH_STATUS.  The spine has no exit between them, so the
+    // two counts are equal; both are kept so that an epoch that advanced the census and never
+    // drained it would be visible at run end.
     q.prires_epochs = prires.epochs();
 
     // --- the epoch-status scalars (read before the L1 row is written) --------
@@ -109,10 +109,10 @@ void networkPriorResidualEmit(NetworkRunContext& ctx, const GnssConfig& config_,
     // --- the constraint-aware global variance component (the rider) -----------
     // docs/record/SPEC_prior_residual_census.md §14.  Drained here and nowhere else,
     // because this is the one point at which both sides are complete: the prior
-    // side from the five census feeds and the data side from the post-fit RAIM
+    // side from the census feeds and the data side from the post-fit RAIM
     // row walk in SB_RAIM, which precedes SB_STASH_STATUS.  Measure-only: nothing
-    // reads sigma0_global, and the A4 raim_withhold_sigma0 guard and every gate
-    // and deweight use the robust median σ̂₀ formed in NetworkSolveGlue.
+    // reads sigma0_global.  The A4 raim_withhold_sigma0 guard and RAIM's own bars use the
+    // robust medians σ̂₀ formed in network/qc/RaimWithinEpoch.cpp and network/qc/Raim.cpp.
     if (prires.globalOn()) {
         const NetworkPriorResidual::GlobalResult g = prires.epochGlobal();
         status_ev.ep_s0g_formed      = g.formed;
@@ -311,7 +311,7 @@ void networkPriorResidualEmit(NetworkRunContext& ctx, const GnssConfig& config_,
             }
         }
 
-    // Durability (spec §6): only health_trace flushes mid-run.  Flush the ladder
+    // Durability (spec §6): nothing else flushes this stream during a run.  Flush the ladder
     // when the content hour rolls over, so an aborted long run keeps whole hours
     // of the ladder instead of whatever was in the stream buffer.  At most one
     // flush per hour of content.
@@ -337,9 +337,9 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
     const auto& q = ctx.counters;
     const auto& lad = NetworkPriorResidual::ladder();
     // Read the epoch denominator from the accumulator, not the counter: the
-    // counter is stamped by the emission seam, so a run whose every epoch was
-    // withheld between SB_T1A and SB_STASH_STATUS would report 0 there and look
-    // like dead wiring when the census advanced but was never drained.
+    // counter is stamped by the emission seam, so an epoch that advanced the census and
+    // never reached that seam would be missing from it.  No exit lies between SB_T1A and
+    // SB_STASH_STATUS today, so the two agree and the warning below does not print.
     const long long n_ep = prires.epochs();
     if (n_ep != q.prires_emit_passes)
         log->warn("Network (prior-residual census): {} epoch(s) advanced but only {} were "
@@ -378,8 +378,10 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
             else
                 log->warn("Network (prior-residual census): family '{}' RAN over {} epoch(s) "
                           "and saw ZERO rows.  Either the carry it censuses is off in this "
-                          "config, or its feed hook never qualified a row — check the carry's "
-                          "own arming knob before reading this as a property of the data.",
+                          "config, or it runs on a route that gives this census no rows (the "
+                          "receiver code bias with network.carry_rx_code_bias_in_block), or no "
+                          "row qualified: check the carry's keys before reading this as a "
+                          "property of the data.",
                           fams[f], n_ep);
             continue;
         }
@@ -434,10 +436,11 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
                                           k ? "  " : "", lad[static_cast<std::size_t>(k)],
                                           R.bins[static_cast<std::size_t>(k)],
                                           100.0 * R.frac(k));
-            log->info("Network (prior-residual census) '{}'/{}: n = {} ({} folded, {} raw-formal, "
+            log->info("Network (prior-residual census) '{}'/{}: n = {} ({} read as folded, {} raw-formal, "
                       "{} r-floored, {} withheld from σ̂₀; {} further row(s) were r-NEGATIVE and "
-                      "sit in the RNEG class below, NOT in these bins), geo(t²) = {:.4f}.  "
-                      "LADDER  {}",
+                      "sit in the RNEG class above, NOT in these bins), geo(t²) = {:.4f} (a "
+                      "calibrated ratio, not the geometric mean of t²: 1 where the scale fits "
+                      "these rows).  LADDER  {}",
                       fams[f], priorResidualLabelName(lab), R.n_rows, R.n_folded,
                       R.n_raw_formal, R.n_r_clamped, R.n_no_sigma0,
                       prires.rnegRunLadder(fi, lab).n_rows,
@@ -476,8 +479,8 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
             const double ratio = (fc > 0.0) ? fr / fc
                                             : std::numeric_limits<double>::infinity();
             log->info("Network (prior-residual census) '{}' POSITIVE CONTROL: 4σ̂₀ occupancy "
-                      "RESPONDED {:.3f}% ({} of {}; {} folded / {} on the unfolded + branch) vs "
-                      "CLEAN {:.3f}% ({} of {}; {} folded / {} unfolded) — ratio {:.2f}.  A ratio "
+                      "RESPONDED {:.3f}% ({} of {}; {} read as folded / {} on the unfolded + branch) vs "
+                      "CLEAN {:.3f}% ({} of {}; {} read as folded / {} unfolded) — ratio {:.2f}.  A ratio "
                       "near 1 is a NULL RESULT and a publishable finding, not a failed gate: it "
                       "says this statistic has no power on this family, which is the same class "
                       "of result as D5's 2.1 %.",
@@ -492,11 +495,14 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
             const bool rr_unfolded = Rr.n_folded == 0;
             const bool rc_folded   = Rc.n_folded == Rc.n_rows;
             if (rr_unfolded && rc_folded)
-                log->warn("Network (prior-residual census) '{}': the two populations above sit "
-                          "on DIFFERENT dispersion branches — every RESPONDED row is unfolded "
-                          "(D = fold_var + post_var) and every CLEAN row is folded "
-                          "(D = fold_var - post_var).  That is structurally correct (a responded "
-                          "prior did not enter the solve) but it means the ratio compares two "
+                log->warn("Network (prior-residual census) '{}': the two populations above are "
+                          "read on DIFFERENT dispersion branches: every RESPONDED row as unfolded "
+                          "(D = fold_var + post_var) and every CLEAN row as folded "
+                          "(D = fold_var - post_var).  That is right for a responded prior that "
+                          "stayed out of the solve; on the float vehicle "
+                          "(network.ambiguity_vehicle float_kf) a responded 'pl' prior folded at "
+                          "the variance of its drop, and its D is too large.  Either way the ratio "
+                          "compares two "
                           "different nulls and is NOT a power measurement.  Spec §9.3 is gradable "
                           "only over rows on the SAME branch; report the two ladders side by side "
                           "instead of their ratio.", fams[f]);
@@ -688,8 +694,11 @@ void networkPriorResidualRunEnd(const NetworkRunContext& ctx,
                           "whole numerator) and Σr = {:.6e} ({:.2f}% of the whole redundancy); "
                           "mean w·ê² per row = {:.4e} against a mean r of {:.4e} (the two are "
                           "EQUAL in expectation under the model — their ratio IS this family's "
-                          "variance factor: {:.4f}).  Skipped: {} unfolded (not a constraint this "
-                          "epoch), {} nominal-variance, {} with post_var > fold_var.",
+                          "variance factor: {:.4f}).  Skipped: {} read as unfolded (out of the solve this "
+                          "epoch, or on the float vehicle a responded 'pl' prior, which folded at the "
+                          "variance of its drop), {} folded at a nominal variance (0 by "
+                          "construction: a row with one is read as unfolded), {} with "
+                          "post_var > fold_var.",
                           fams[f], F.n_prior, F.we2,
                           S.we2 > 0.0 ? 100.0 * F.we2 / S.we2 : 0.0,
                           (S.we2 + S.wv2) > 0.0 ? 100.0 * F.we2 / (S.we2 + S.wv2) : 0.0,
@@ -744,21 +753,21 @@ int networkPriorResidualRunEnd(const NetworkRunEndView& v) {
 
 // Setup builder; documented at its declaration in network/qc/PriorResidual.hpp.
 void networkPriorResidualArm(NetworkRun& run) {
-    // ---- From the run (generated by scripts/nom_ep4_cut.py, each line
-    //      checked by scripts/nom_ep4_verify.py). ----
+    // ---- From the run (the bindings, down to the marker that ends them, which
+    //      scripts/nom_epoch_lint.py reads). ----
     NetworkRunContext& ctx = run.ctx;
     const SlipQcChannel& slip_qc = run.engines.slip_qc;
     NetworkPriorResidual& prires_est = run.engines.prires;
     // ---- End of the bindings ----
     // Prior-residual census.  An engine the run owns, like the carry-VCE monitor
     // (run.engines.prires and run.engines.carry_vce, network/driver/Run.hpp; both were
-    // run-TU locals formerly), read by the same four seams: SB_T1A
-    // advances it, SB_LEVELING feeds pl/zwd/rxcb, SB_STASH_STATUS feeds pb/cb and
-    // drains it, and the teardown reads it.  It shares the M2 monitor's per-row
+    // run-TU locals formerly).  SB_T1A advances it, SB_LEVELING feeds pl, zwd and (off the in-block
+    // route) rxcb, SB_RAIM feeds the global sigma0's data rows, SB_STASH_STATUS feeds pb, cb and clk and
+    // drains it, and the run end reads it.  It shares the M2 monitor's per-row
     // arithmetic and does not affect the solve: with the census armed the
     // solution is byte-identical.
-    // Corroboration resolver.  It is injected here rather than plumbed through five
-    // seam signatures, and it captures slip_qc by reference because the evidence
+    // Corroboration resolver.  It is injected here rather than plumbed through the four
+    // feed seams' signatures, and it captures slip_qc by reference because the evidence
     // it reads is refreshed per epoch inside that channel.
     //
     // The resolver gathers domain counts only; the verdict rule is @ref
@@ -772,7 +781,7 @@ void networkPriorResidualArm(NetworkRun& run) {
     // MW/GF observables can witness a discontinuity in it:
     //   * `pl`          -> one pair (station, sat): the arc's own verdict;
     //   * `zwd`, `rxcb` -> receiver level: that station's satellites;
-    //   * `pb`, `cb`    -> satellite level: the stations that measured that sat.
+    //   * `pb`, `cb`, `clk` -> satellite level: the stations that measured that sat.
     //
     // Both multi-member domains are aggregated once per epoch into the maps below
     // rather than re-scanned per row.  Otherwise a shared-family row would walk
@@ -782,7 +791,7 @@ void networkPriorResidualArm(NetworkRun& run) {
     //
     // The cache is keyed on slip_qc.epoch_idx, the monotonic processed-epoch
     // index, so it invalidates itself exactly when the evidence is refreshed.  All
-    // five feed sites run serially after the solve, so the mutable capture is
+    // four feed sites run serially after the solve, so the mutable capture is
     // race-free by construction (the parallel produce phase never reaches it).
     if (ctx.knobs.prires_corrob) {
         struct CorrobCache {

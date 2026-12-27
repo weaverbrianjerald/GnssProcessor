@@ -207,3 +207,13 @@ runs; results, part 5): the key alone on the two-system base of those days, 51 s
 - **The price at the false bits is a little higher than on the five days:** 0.26 m in place of 0.08 (there 0.19 in place of 0.05).
 - **The to-do is not answered.** The files hold no false bit on a held satellite above 20 degrees. The three on a held satellite are one setting
   satellite at 13 degrees (155_ascg G20); its reset moves no position.
+
+## 8. Armed 2026-12-22, evening
+
+`estimation.cycle_slip.lli_one_band_reset` is true in the 14 GPS and Galileo and GPS-only reference files since this date, by the author's standing word on defect fixes of 2026-12-22, about 11:55, relayed by the managing session: "In general, I think a defect fix needs to be activated when we confirm it is helpful, or addresses the case it meant to fix. I'm tired of spending so much time and effort to 'forget' our past fixes!". The proof is in sections 6 and 7. The key acts in the user's slip detector: the built-in user, the receivers, and the receiver that tests a station under proof (one proof on the record, MAJU on day 147, where nothing moves). With two systems no first lasting hold moves; with GPS alone one start comes 2.5 minutes sooner.
+
+- **Known cost, at a bit that is no slip:** the slant ionosphere is off by 0.19 m in place of 0.05 at that epoch, 0.29 in place of 0.09 after 30 s and 0.34 in place of 0.15 after three minutes.
+- **An earlier decision is lifted:** S30 of 2026-12-07 (the managing session of that week: no harm and no gain measured). The author's sentence lifts it, because the key addresses the case it was built for.
+- **Expected in the rerun of the record:** the products of all 18 networks identical; 63 of the 312 two-system starts and 61 of the 312 with GPS alone carry such a bit, 16 of the latter at a held satellite; none on the simulator. The rerun must order the GPS-only receivers by name, because no network's product is new.
+- **Bar missed as written:** reading 3. The step that remains at a true slip is the epoch's own code.
+- **Still to do:** a false bit on a high, held satellite has not occurred in the eight days. It is looked for in every rerun of the record.

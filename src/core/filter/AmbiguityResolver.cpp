@@ -898,12 +898,14 @@ AmbiguityResolution AmbiguityResolver::resolveCore_(
             wl_result.held_left      = result.held_left;
             return wl_result;
         }
-        // The failed search's ending and ratio reach the trace, and its code-bias reset
-        // list reaches the caller: a persisted wide-lane contradiction is an event whether
+        // The failed search's ending and ratio reach the trace, and its two lists reach the
+        // caller: a contradicted hold and a persisted wide-lane contradiction are events whether
         // or not any pair was fixed in the same epoch (a lone contradicted pair fails the
-        // search).  Its release list does not (the result below carries none of it).
+        // search).  The holds of the satellites to release are forgotten by now, so a list that
+        // stayed behind would leave them on their old integers with no test on them.
         result.ending                = wl_result.ending;
         result.search_ratio          = wl_result.search_ratio;
+        result.release_satellites    = wl_result.release_satellites;
         result.bias_reset_satellites = wl_result.bias_reset_satellites;
         // WL-constrained AR failed: stay float.
         //

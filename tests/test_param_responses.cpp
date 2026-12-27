@@ -1,7 +1,7 @@
 /**
  * @file test_param_responses.cpp
  * @brief The declared responses of the carried instances
- *        (filter/NetworkResponses), the registry's per-event policies built from them, the
+ *        (network/assembly/Responses), the registry's per-event policies built from them, the
  *        free-epoch latch's per-cause tally, and the traversal's per-kind tally of the border
  *        moves (the Stransform responses).
  *

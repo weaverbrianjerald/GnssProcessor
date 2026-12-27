@@ -30,7 +30,7 @@ namespace GnssProcessor {
 inline constexpr std::size_t kCrossSectionMin = 8;
 /// Values a cross-section needs to estimate its degrees of freedom (on the 95 % point).
 inline constexpr std::size_t kCrossSectionNuMin = 100;
-/// Values a cross-section needs to estimate its degrees of freedom on the caller's fit point.
+/// Values a cross-section needs to estimate its degrees of freedom on the caller's fit point p (or 2 / p, if more).
 inline constexpr std::size_t kCrossSectionFitMin = 200;
 /// The degrees of freedom of a small cross-section (a gross-error test: critical 36.6 MAD at alpha 1e-4), and the
 /// floor of the estimated ones (the heaviest t with a finite variance).
@@ -38,8 +38,8 @@ inline constexpr double kCrossSectionColdNu = 3.0;
 
 /// Epochs whose standardized values the tail estimate pools (this epoch and the previous ones of the same run): the
 /// smallest number for which the critical value's epoch-to-epoch change stays under log(2) / nu on 95 % of epochs on
-/// the 2026 reference days (the per-epoch tail probability moves by at most a factor 2), for the held tiers and the
-/// float step alike (card PSF, the second round of E1).
+/// the 2026 reference days (the per-epoch tail probability moves by at most a factor 2), for the held-link monitor's
+/// tests (src/core/network/ar/RingFixPostfit.cpp) and the step of the post-fit slip flag alike.
 inline constexpr std::size_t kCrossSectionPoolEpochs = 10;
 
 /// The recent epochs' standardized values of one test, for its tail estimate (run state; plain values).
@@ -72,7 +72,7 @@ std::vector<double> crossSectionStandardize(const std::vector<double>& x, const 
 /**
  * @brief The tail of a standardized cross-section and its critical value at two-sided level @p alpha.
  * @param v      The standardized values (NaN skipped).
- * @param p2_fit The two-sided tail probability of the fit point used from kCrossSectionFitMin values (0.05 or 0.01).
+ * @param p2_fit Two-sided tail probability of the fit point, used from max(kCrossSectionFitMin, 2 / p2_fit) values.
  * @param alpha  The two-sided level of the test.
  * @return The tail (formed false below kCrossSectionMin values).
  */
@@ -85,7 +85,7 @@ CrossSectionTail crossSectionTail(const std::vector<double>& v, double p2_fit, d
  *        needs kCrossSectionMin values in this epoch.
  * @param pool   The test's pool (this epoch's values appended, the oldest dropped).
  * @param v      This epoch's standardized values (NaN skipped).
- * @param p2_fit The fit point used from kCrossSectionFitMin pooled values.
+ * @param p2_fit The fit point, used from max(kCrossSectionFitMin, 2 / p2_fit) pooled values.
  * @param alpha  The two-sided level.
  * @param epochs The pooled epochs (kCrossSectionPoolEpochs).
  * @param replace_last This call is a later pass of the epoch already pooled: its values replace that epoch's.

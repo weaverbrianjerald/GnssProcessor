@@ -103,7 +103,7 @@ std::string networkChainMemoryWrite(const NetworkRun& run) {
     // ---- End of the bindings ----
     std::ostringstream os;
     os << "CHAIN," << kChainMemoryVersion << ',' << fingerprintText(networkChainMemoryFingerprint(config)) << '\n';
-    // The latch and its window: a resumed leg takes these in place of latching over its own window.
+    // The latch, and this run's processing window.  A resumed leg takes the latch in place of its own, not the window.
     os << fmt::format("GW,{},{}\n", setup.window_t0_s, setup.window_t1_s);
     for (const auto& [sat, value_m] : setup.sat_gf_target_m) os << fmt::format("GD,{},{}\n", sat, value_m);
     net::chainMemoryWriteEntities(ctx.entities, os);

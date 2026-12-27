@@ -156,7 +156,8 @@ struct EpochDdBuild {
  *
  *   group        written by
  *   slip         networkSlipFunnelOpen (carry_innov_flat_now); networkPassASlipScan_
- *                (relevel, sid_reentry_outcome, sat_clock_step, sat_centre_col); networkAmbFloatDropEpoch only reads it
+ *                (relevel, sid_reentry_outcome, sat_clock_step, sat_centre_col); networkAmbFloatDropEpoch only reads it;
+ *                networkMeasurementAdmission (relevel, sid_reentry_outcome)
  *   admission    networkMeasurementAdmission
  *   phase_datum  networkPhaseAnchorEpoch
  *   handover     networkHandoverStransformBeforeRows (sts_pre); networkSolveGlue (the rest)
