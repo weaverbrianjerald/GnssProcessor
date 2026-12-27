@@ -72,6 +72,7 @@ Entries from SNX (pre-registered 2026-10-19) on: **[refound/CARDS_part2.md](refo
 | The goldens — the armed set made executable | `config/golden/` + `python scripts/make_golden_config.py --verify` |
 | Every config key's verdict and regime | [CONFIG_promotion_ledger.md](../CONFIG_promotion_ledger.md), the view generated from `CONFIG_promotion_ledger.json` (the ledger itself) |
 | What is owed, everywhere | [status/OPEN_ITEMS.md](../status/OPEN_ITEMS.md) |
+| Entries of the registers that are finished | [status/OPEN_ITEMS_finished_2026-12-27.md](status/OPEN_ITEMS_finished_2026-12-27.md), [status/OPEN_ITEMS_CODE_DEFECTS_finished_2026-12-27.md](status/OPEN_ITEMS_CODE_DEFECTS_finished_2026-12-27.md) |
 | Configuration reference | [CONFIG.md](../CONFIG.md) |
 | The real-data truth-graded harness | [test_suite.md](../test_suite.md) |
 | The older docs/ index (superseded by this page) | [README.md](README.md) |
