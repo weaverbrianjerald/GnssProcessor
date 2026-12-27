@@ -635,7 +635,8 @@ TEST(ClockStepMove, EachAnswerWritesItsEventRow) {
     EXPECT_EQ(rows["G31 skip"], 1);
 }
 
-/// A constellation without a registered clock this epoch keeps the value its pivot stands at, where that can be another than 0.
+/// A constellation without a registered clock this epoch keeps the value its pivot stands at when that is another than 0; a
+/// record at 0 goes, as in a run that does not apply steps.
 TEST(ClockStepMove, TheRecordOfAnAbsentConstellationStays) {
     net::NetworkEntities ent;
     const auto level = [&ent](System sys) {
@@ -650,6 +651,10 @@ TEST(ClockStepMove, TheRecordOfAnAbsentConstellationStays) {
     EXPECT_EQ(level(System::GPS), nullptr) << "written again by the stash";
     ASSERT_NE(level(System::Galileo), nullptr);
     EXPECT_DOUBLE_EQ(level(System::Galileo)->second, 0.5);
+    fill();
+    net::put(ent.constellations, System::Galileo, &net::ConstellationState::cxu_pivot) = {"E02", 0.0};
+    dropStashedClockPivots(ent.constellations, {"G01", "G02"}, /*keep_absent=*/true);
+    EXPECT_EQ(level(System::Galileo), nullptr);
     fill();
     dropStashedClockPivots(ent.constellations, {"G01", "G02"}, /*keep_absent=*/false);
     EXPECT_EQ(level(System::GPS), nullptr);

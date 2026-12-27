@@ -388,6 +388,25 @@ TEST(ClockStepReading, AMissingConstellationHidesNeitherItsOwnStepNorAnothers) {
     EXPECT_NEAR(n.pinned(System::Galileo), 0.40, kTol);
 }
 
+/// As in the engine, the stash after an epoch without Galileo leaves no record of a pivot that stood at 0.  Back without a step
+/// there is still none until the stash writes it; after a step the record is back with the value the step gives it.
+TEST(ClockStepReading, AConstellationThatWasAwayHasNoRecordUntilItsPivotSteps) {
+    for (const double step : {0.0, -0.40}) {
+        Net n("away_record");
+        net::ConstellationTable& cons = n.fx->ctx().entities.constellations;
+        n.epoch({{"E01", step}}, {}, /*lost=*/'E');
+        dropStashedClockPivots(cons, {"G01", "G02"}, /*keep_absent=*/true);
+        ASSERT_EQ(net::get(cons, System::Galileo, &net::ConstellationState::cxu_pivot), nullptr);
+        n.epoch();
+        const auto* back = net::get(cons, System::Galileo, &net::ConstellationState::cxu_pivot);
+        EXPECT_EQ(back != nullptr, step != 0.0);
+        if (back != nullptr) {
+            EXPECT_EQ(back->first, "E01");
+            EXPECT_NEAR(back->second, 0.40, kTol);
+        }
+    }
+}
+
 /// The whole network stops and the pivot's phases come back 0.107 m off, a cycle of wind-up on both bands or a step of the
 /// clock.  While the clocks are held through the stop it is the clock's; after a longer one they have been let go, and
 /// nothing is moved.  The next step is read as ever.

@@ -178,6 +178,14 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     std::vector<std::pair<System, std::string>> pivots;
     net::forEach(entities.constellations, &net::ConstellationState::cxu_pivot,
                  [&](System sys, const std::pair<std::string, double>& pinned) { pivots.emplace_back(sys, pinned.first); });
+    // A constellation that was away in the last epoch has no record of a pivot that stood at 0.  Its step meanwhile is read all
+    // the same, and the record comes back with the value the step gives it; without a step nothing is written.
+    std::set<System> away;
+    net::forEach(entities.constellations, &net::ConstellationState::pivot_level, [&](System sys, const net::PivotLevel& level) {
+        if (level.sat.empty() || net::get(entities.constellations, sys, &net::ConstellationState::cxu_pivot) != nullptr) return;
+        pivots.emplace_back(sys, level.sat);
+        away.insert(sys);
+    });
     const double          level_of_one = clockStepLevel(dt, static_cast<int>(pivots.size()));
     std::set<std::string> is_pivot;
     for (const auto& [sys, pivot] : pivots) {
@@ -223,6 +231,7 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
         if (a.move) {
             tellEmission(pivot, level.sums.back() - level.told_m);
             level.told_m = level.sums.back();
+            if (away.count(sys) > 0) net::put(entities.constellations, sys, &net::ConstellationState::cxu_pivot) = {pivot, 0.0};
             const long long refs = moveClock(ctx.carry, entities, pivot, a.gone_m);
             level.pinned_m += a.gone_m;
             ++level.moves;
@@ -290,6 +299,11 @@ void dropStashedClockPivots(net::ConstellationTable& rows,
     for (const std::string& sat : registered_clock_sats)
         if (!sat.empty())
             net::drop(rows, systemOfSat(sat), &net::ConstellationState::cxu_pivot);
+    std::vector<System> at_zero;
+    net::forEach(rows, &net::ConstellationState::cxu_pivot, [&](System sys, const std::pair<std::string, double>& pinned) {
+        if (pinned.second == 0.0) at_zero.push_back(sys);
+    });
+    for (const System sys : at_zero) net::drop(rows, sys, &net::ConstellationState::cxu_pivot);
 }
 
 }  // namespace GnssProcessor

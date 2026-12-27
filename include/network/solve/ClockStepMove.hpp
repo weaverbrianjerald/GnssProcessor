@@ -70,7 +70,8 @@
  * (@ref GnssProcessor::clockStepMoveOffReason "clockStepMoveOffReason"); a run with held clocks in which it is not
  * names the reason at its end.  Until a satellite takes a large step nothing changes.
  *
- * What it does not cover: another satellite's step that nothing names, a step within its noise or of a satellite
+ * What it does not cover: a late reading over an epoch in which up to half of a constellation's clocks were loose (those have
+ * taken the pivot's step, and the pivot takes it again), another satellite's step that nothing names, a step within its noise or of a satellite
  * read by fewer than five stations, one at a satellite's first reading or while the satellite itself is away,
  * one common to a constellation, and a slow drift of the pivot against its a priori.  The size of a step is not on
  * the wire: at a change of pivot in the same epoch or the next, a user's own test of that change still restarts the
@@ -148,10 +149,10 @@ int pinMovedPivots(const net::NetworkEntities& entities, const NetworkEstimator&
 /**
  * @brief Drop the recorded pinned pivots before the stash writes this epoch's (@c cxu_pivot).
  *
- * With @p keep_absent the record of a constellation without a registered clock this epoch stays: its
- * parked clocks and the stations' terms still stand against that value, and the same pivot takes its
- * role up again when the constellation returns.  Without it every record is dropped, which is the same
- * as long as every pivot stands at 0.
+ * With @p keep_absent the record of a constellation without a registered clock this epoch stays when its pivot stands
+ * elsewhere than at 0: its parked clocks and the stations' terms still stand against that value, and the same pivot takes
+ * its role up again when the constellation returns.  A record at 0 is dropped as without it, so that until a pivot steps
+ * the readers of the record find what they would find in a run that does not apply steps.
  * @param rows The run's constellation rows (written: @c cxu_pivot).
  * @param registered_clock_sats This epoch's registered satellite clocks.
  * @param keep_absent Whether a pivot can stand elsewhere than at 0 (@c NetworkKnobs::cta_step_move).
