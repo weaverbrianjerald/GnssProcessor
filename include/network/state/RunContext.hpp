@@ -141,6 +141,7 @@
 #include "network/diag/StationBlock.hpp"                     // StationBlockCounters
 #include "network/qc/ClockQc.hpp"                            // ClockQcCounters
 #include "network/diag/ShDevVtec.hpp"                        // ShDevVtecCounters
+#include "network/solve/SolveHandOver.hpp"                   // SolveHandOverCounters
 #include "network/qc/PostFitSlip.hpp"         // PostFitSlipState (NetworkCarryState::postfit_slip)
 #include "network/qc/StationOpen.hpp"         // StationOpenState (NetworkCarryState::station_open)
 #include "network/qc/PostFitCode.hpp"         // PostFitCodeState (NetworkCarryState::postfit_code)
@@ -1078,6 +1079,8 @@ namespace GnssProcessor {
         /// network.trace_windup_arcs: network_windup_arcs.csv, the stations' wind-up accumulators
         /// per arc (any datum; empty in fractional wind-up mode).
         bool trace_windup_arcs{};
+        /// network.trace_solve_hand_over: what each solve hands on is taken and put back into its rows (measure-only).
+        bool trace_hand_over{};
         bool phase_datum_prioritized{};   ///< network.phase_datum_prioritized, or implied by @ref GnssProcessor::NetworkKnobs::phase_datum_eq34 "phase_datum_eq34": per-(satellite, signal) anchor stations elected by descending coverage, decoupled from the clock pivot
         // --- eq34 reattach hygiene ---
         // All four are resolved against the datum mode: the loader already disarms them
@@ -2671,6 +2674,7 @@ namespace GnssProcessor {
     ///   ClockQcCounters                    network/qc/ClockQc.hpp
     ///   ShDevVtecCounters                  network/diag/ShDevVtec.hpp
     ///   RhsAttribCounters                  network/qc/RhsAttrib.hpp
+    ///   SolveHandOverCounters              network/solve/SolveHandOver.hpp
     struct NetworkServiceCounters
         : SolveStationsCounters,
           StationEntryCounters,
@@ -2771,7 +2775,8 @@ namespace GnssProcessor {
           StationBlockCounters,
           ClockQcCounters,
           ShDevVtecCounters,
-          RhsAttribCounters {};
+          RhsAttribCounters,
+          SolveHandOverCounters {};
 
     /// @brief The run's state in one object: the knobs, the carry, the entity tables, the counters and the run-scope observers.
     ///

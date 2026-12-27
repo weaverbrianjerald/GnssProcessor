@@ -4973,6 +4973,10 @@ namespace GnssProcessor {
         /// (network/diag/WindupArcs.hpp).  Measure-only; empty unless
         /// @c estimation.accumulate_phase_windup.  Off by default, byte-identical when off.
         bool trace_windup_arcs{ false };
+        /// @c network.trace_solve_hand_over (bool, default false): at every epoch, take what the finished solve hands on
+        /// (network/solve/SolveHandOver.hpp), put its values back into the solve's own rows by name and count.  One
+        /// report at the run end.  Measure-only.
+        bool trace_solve_hand_over{ false };
         /// @c network.zwd_event_inflate_m: the wet delay's event response (a slip latch at the station, a RAIM per-arc
         /// attribution, a RAIM flag on the wet delay's own prior row) keeps the carried wet delay and adds this
         /// standard deviation (m) to it in quadrature, instead of erasing it and re-seeding it from one epoch.  0

@@ -83,6 +83,7 @@
 #include "network/assembly/MeasurementAdmission.hpp"
 #include "network/assembly/MultiGnss.hpp"
 #include "network/slip/OraclePin.hpp"
+#include "network/solve/SolveHandOver.hpp"
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixScreen.hpp"   // networkRingFixScreenRunEnd
 #include "network/assembly/ParamInventory.hpp"
@@ -274,6 +275,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/solve/AnchorLevelHold.cpp", networkAnchorLevelHoldRunEnd},
     {"the ambiguity-state trace",
      "network/diag/AmbStateTrace.cpp", networkAmbStateTraceRunEnd},
+    {"what each solve hands on, put back into its rows",
+     "network/solve/SolveHandOver.cpp", networkSolveHandOverRunEnd},
     {"the emit-layer frame re-base",
      "network/emit/EmitRebase.cpp", networkEmitRebaseRunEnd},
     {"the clock emission re-base and frame hold",
