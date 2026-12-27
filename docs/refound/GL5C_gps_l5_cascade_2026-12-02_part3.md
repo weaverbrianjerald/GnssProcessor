@@ -11,7 +11,7 @@
 - **2026-12-27:** engine `gnss_processor_m1227r51.exe` (sha256[:16] b50ee597a135b7da); runs `D:/GnssProcessorSupport/runs_l5/`; tools, frozen forecasts and readings `D:/GnssProcessorSupport/gates/full_network_1227/signals/`.
 - **source:** [GL5C part 2](GL5C_gps_l5_cascade_2026-12-02_part2.md) (the drift estimate, the E26 row `e26l5`, the cut certification); the managing session's orders of 2026-12-03 21:13 (item B) and 23:40 (the reading of the wrong-looking holds).
 
-**Outcome.** On the simulator the network side of L5 is sound: 221,925 held link-epochs right, 0 wrong. On every field day its integers are equal free of frames to the row before the certification. The certification raises the third band by 0.1 to 7.3 points in every hour of every field day and leaves the pair within 0.6 point. Users' paired medians against `agu3_rpbx`: three-band with the zero-estimate rule -0.025 cm, -0.5 and -1.0 min; dual on the same products -0.03 cm, 0, 0. Wrong-looking holds stand beside the medians: reference 2, three-band 5, dual 4. The 146_wuh2 three-band episode goes to the user side. Whether the posture is armed is the author's decision. **2026-12-27** (last section): L5 beside GPS and Galileo on today's reference files, in short sets. No pair integer changes; L5's phase must be stated about three times weaker, or the sign rule lets right holds go; with that the pair is held as well as without L5 and twelve receivers keep their positions (middle change +0.15 mm). The six-hour check is asked.
+**Outcome.** On the simulator the network side of L5 is sound: 221,925 held link-epochs right, 0 wrong. On every field day its integers are equal free of frames to the row before the certification. The certification raises the third band by 0.1 to 7.3 points in every hour of every field day and leaves the pair within 0.6 point. Users' paired medians against `agu3_rpbx`: three-band with the zero-estimate rule -0.025 cm, -0.5 and -1.0 min; dual on the same products -0.03 cm, 0, 0. Wrong-looking holds stand beside the medians: reference 2, three-band 5, dual 4. The 146_wuh2 three-band episode goes to the user side. Whether the posture is armed is the author's decision. **2026-12-27** (last two sections): L5 beside GPS and Galileo on today's reference files. No pair integer changes in six hours on the simulator (0 wrong) and on day 144; L5's phase must be stated about three times weaker (`network.extra_band_phase_sigma_scale` 3), or the sign rule lets right holds go. The receivers take L5 from the same files and then need a setting of their own, or they hold no satellite with L5. Day 146 in six hours and the record's 68 receiver starts are still to run. Nothing armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -205,5 +205,67 @@ the network's fault detection under both engines). The weaker phase acts on the 
    `network.sat_gf_extra_band_free` at a satellite's return. On day 146 that response was never needed: 11,970
    column-epochs free, 0 carried, 0 held.
 4. A receiver that uses L5 itself on these products; a saved network state with L5 in it.
+
+All readings of this section were made once. Nothing armed.
+
+## 2026-12-27 (afternoon): six hours on two beds, and the receivers inside an L5 network
+
+Engine and settings as in the section before, `network.extra_band_phase_sigma_scale` 3. Runs
+`D:/GnssProcessorSupport/runs_l5/`; readings `nets__rap_L5p3_sim_6.txt`, `nets__rap_L5p3_n144_6.txt`, `read_user.txt`;
+frozen forecasts `FORECAST_long3.md` (85aa2bc8d3652935) and `FORECAST_user.md` (307b0cc0f918bf23).
+
+### 1. Six hours on the simulator and on day 144
+
+Against rerun G's networks of the same start and length:
+
+| | Simulator | Day 144 |
+|---|---|---|
+| Wrong integers held, GPS and Galileo pairs | 0 of 410,905 link-epochs | |
+| Wrong integers held, L5 | 0 of 219,083 | |
+| Pair integers different, free of frames | 0 of 401,141 | 0 of 397,577 |
+| GPS pair held, hours 2 to 6 (points) | +0.9 to +1.4 | +0.1 to +0.6 |
+| Galileo pair held, hours 2 to 6 (points) | -0.1 to +0.2 | 0.0 to +1.0 |
+| Galileo pair held, hour 1 (points) | +0.8 | +0.8 |
+| L5 held, hours 2 to 6 (%) | 95.7 to 97.5 | 93.4 to 96.2 |
+| Processor time | 1.95 times | 1.47 times |
+
+- *A correction to the section before.* It says that Galileo is held 0.8 points less in the first hour at every scale. That
+  was read on day 144 against a two-band run on the reference files before the adoption of 2026-12-27. On the files after
+  it, day 144 is 0.8 points higher. Day 146 is 0.8 lower on those same files. No loss repeats.
+- *One line of the forecast missed:* the simulator's processor time (at most 1.7 times was expected).
+- Day 146 and the record's 68 receiver starts are still to run.
+
+### 2. The receivers take L5 with the network
+
+`processing.frequency_mode` and `processing.signal_priorities` are read by the network, by its built-in receiver, and by
+every receiver of the record, because those are the reference files with replay settings added. With L5 in the files they
+use three bands. By its default rule the integer search decides a satellite pair only when it has exactly two signals
+(`filter/AmbiguityResolver.hpp`, `third_signal_float`), so such a receiver holds no GPS satellite that carries L5. On the
+simulator that is all of GPS.
+
+Twelve starts: SZZ000SIM from the network's first epoch and three hours later, and ten sites on day 144 from 03:00 for
+3 h. Forms: B two bands on rerun G's products; on the products of the network with L5, D two bands, T the network's L5
+settings and nothing else, F the same with `estimation.ambiguity_resolution.third_signal_float`, E the three-carrier form
+of [part 2](GL5C_gps_l5_cascade_2026-12-02_part2.md). T reproduces the built-in receiver of the L5 network at all 720
+epochs.
+
+| Against B | D | T | F | E |
+|---|---|---|---|---|
+| Error after the first hour, day 144, middle change (mm) | 0.00 | +0.60 | +0.15 | -0.08 |
+| Range over the ten sites (mm) | -0.8 to +0.9 | -4.0 to +2.3 | -11.9 to +1.6 | -11.9 to +0.6 |
+| Satellites held, day 144, middle change | 0 | -3.5 | 0 | 0 |
+| First hold, day 144, middle and latest (min) | 0, 0 | +5.8, +28 | 0, +12 | 0, +12 |
+| Simulator from the first epoch, hours 2 and 3 (mm; B 36, 14) | 36, 14 | 59, 26 | 43, 14 | 38, 14 |
+| Simulator from the first epoch, first hold (min; B 83) | 82 | 108 | 84 | 82 |
+
+- A two-band receiver does not feel L5 in the network (D).
+- L5 cannot be armed in the network's settings alone: T loses 2 to 5 held satellites and, from a cold start on the
+  simulator, 23 mm in the second hour.
+- F misses one line of its forecast (the simulator's second hour within 5 mm of B: +7). E meets it. No form has a hold
+  that looks wrong.
+- UTQI from 03:00 gets its first hold 12 minutes later in F and E. WTZZ holds 9 satellites for 12: the test on an offset
+  common to the reference satellite (G25, 0.125 cycle) refuses newcomers from 03:40 to 05:09; its error is smaller
+  meanwhile (4 to 10 mm against 8 to 25).
+- Next: the record's 68 starts in the forms F and E (`FORECAST_files.md`), which decide the form.
 
 All readings of this section were made once. Nothing armed.
