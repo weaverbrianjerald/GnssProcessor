@@ -2,12 +2,21 @@
  * @file test_virtual_station_rules.cpp
  * @brief The publication rule of a virtual station (realtime/VirtualStationRules.hpp, card VRS).
  *
- * Suite name @c VirtualStationRules is owned solely by this file.
+ * Suite names @c VirtualStationRules and @c VirtualStationConfig are owned solely by this file.
  */
 #include <gtest/gtest.h>
 
+#include "app/ClosedLoopUser.hpp"
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "logging/LogManager.hpp"
 #include "realtime/VirtualStationRules.hpp"
+#include "support/TestTempDir.hpp"
 
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
 #include <vector>
@@ -154,6 +163,55 @@ TEST(VirtualStationRules, TwoSatellitesShareNothing) {
     EXPECT_EQ(virtualStationSharedStep({ 1.0, 1.0 }), 0.0);
     EXPECT_EQ(virtualStationSharedStep({ 0.1, 5.0, 0.3 }), 0.3);
     EXPECT_DOUBLE_EQ(virtualStationSharedStep({ 0.1, 5.0, 0.3, 0.2 }), 0.25);
+}
+
+}  // namespace GnssProcessor
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The configuration: a virtual station is a place, without an observation file and without an antenna
+// ---------------------------------------------------------------------------------------------------------------------
+
+namespace GnssProcessor {
+namespace {
+
+/// A network-mode file whose closed loop is a virtual station at one place; @p keys are added to the section.
+ClosedLoopConfig loadPlace(const std::string& tag, const nlohmann::json& keys) {
+    nlohmann::json loop = { { "enable", true },
+                            { "station", { { "name", "PLACE00XXX" }, { "position_ecef", { -2310667.9, -3825981.3, 4534870.8 } } } },
+                            { "replay_products_path", "products.txt" } };
+    loop.update(keys);
+    nlohmann::json file = nlohmann::json::parse(R"({
+      "processing": { "mode": "ppp-rtk-network", "active_systems": ["GPS"], "signal_priorities": { "GPS": "WC" } },
+      "network": { "clock_datum_station": "AAAA",
+                   "stations": [ { "name": "AAAA", "position_ecef": [ -2493304.99, -4655214.79, 3565497.67 ] },
+                                 { "name": "BBBB", "position_ecef": [ -2281621.75, -1453585.08, 5756964.89 ] } ] }
+    })");
+    file["network"]["closed_loop"] = loop;
+    const std::filesystem::path path = gnss_test::tempDir() / ("virtual_station_" + tag + ".json");
+    { std::ofstream out(path); out << file.dump(2); }
+    LogManager log;
+    GnssConfig config;
+    EXPECT_TRUE(config.loadFromJson(path, log));
+    return config.getNetworkConfig().closed_loop;
+}
+
+}  // namespace
+
+TEST(VirtualStationConfig, APlaceNeedsNoObservationFileAndNoAntenna) {
+    const ClosedLoopConfig place = loadPlace("place", { { "virtual_station", { { "output", "virtual.26o" } } } });
+    ASSERT_TRUE(place.virtual_station.has_value());
+    EXPECT_TRUE(place.enable);
+    EXPECT_EQ(closedLoopUserStationProblem(place), "");
+    EXPECT_EQ(place.station.antenna, "ADVNULLANTENNA");
+    EXPECT_EQ(place.station.approx_position_ecef, place.station.position_ecef);
+}
+
+TEST(VirtualStationConfig, WithoutTheSectionAStationWithoutAFileIsRefusedAsBefore) {
+    const ClosedLoopConfig receiver = loadPlace("receiver", nlohmann::json::object());
+    EXPECT_FALSE(receiver.virtual_station.has_value());
+    EXPECT_FALSE(receiver.enable);
+    EXPECT_TRUE(receiver.station.antenna.empty());
+    EXPECT_NE(closedLoopUserStationProblem(receiver), "");
 }
 
 }  // namespace GnssProcessor
