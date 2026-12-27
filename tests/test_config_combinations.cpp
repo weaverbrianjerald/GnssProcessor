@@ -195,10 +195,10 @@ TEST(ConfigCombinationsTest, TheReferenceNetworkMayRunAndItsOwnPairsAreRefused) 
     expectOnly(refusedOfReference("net_hold_and_flags", [](nlohmann::json& j) {
                    j["network"]["emit_pb_hold"] = true;
                }), "network.ring_fix.settled_flags");
-    EXPECT_TRUE(refusedOfReference("net_hold_alone", [](nlohmann::json& j) {
-                    j["network"]["emit_pb_hold"] = true;
-                    j["network"]["ring_fix"]["settled_flags"] = false;
-                }).empty());
+    EXPECT_TRUE(refusedOfReference("net_hold_alone", [](nlohmann::json& j) {   // the frozen file is this case as it is
+                    EXPECT_TRUE(j["network"]["emit_pb_hold"].get<bool>());
+                    EXPECT_FALSE(j["network"].contains("ring_fix"));
+                }, frozen).empty());
 }
 
 TEST(ConfigCombinationsTest, APhaseColorWithoutAStateIsSwitchedOff) {
