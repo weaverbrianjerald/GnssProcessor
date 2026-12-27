@@ -2846,22 +2846,30 @@ AmbiguityResolver::NlSearchProblem AmbiguityResolver::partOfSystems_(const NlSea
 AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
     const WlcEpoch& ep, const NlSearchProblem& all, const NlSearchProblem* by_rule, const std::vector<DdPair>& pairs,
     const Eigen::VectorXd& x, const Eigen::MatrixXd& P, const std::vector<PppObservation>& observations) {
-    std::map<char, int> left;   // the constellations not fixed yet, with their candidates
-    for (const NlCandidate& c : all.candidates) ++left[letterOfSat(pairs[c.dd_idx_1].sat_i)];
-    const std::size_t n_systems = left.size();
     std::map<char, ConstellationEnding> endings;   // of the last set each constellation was judged in
+    for (const NlCandidate& c : all.candidates) {
+        const char sys = letterOfSat(pairs[c.dd_idx_1].sat_i);
+        endings[sys].system = sys;
+        ++endings[sys].n_candidates;
+    }
     const auto judged = [&](const std::set<char>& set, const WlcSearch& s) {
         int n = 0;
         for (const char sys : set) {
-            n += left.at(sys);
-            endings[sys] = { sys, left.at(sys), s.result.ending, s.result.search_ratio,
-                             s.result.success ? s.result.p_succ : 0.0 };
+            ConstellationEnding& e = endings.at(sys);
+            n += e.n_candidates;
+            e.ending = s.result.ending;
+            e.ratio  = s.result.search_ratio;
+            e.p_s    = s.result.success ? s.result.p_succ : 0.0;
         }
-        wlcLog_(ep)->info("WL-constrained AR by constellation {}: {} NL ambs, ratio={:.2f}, ending={}",
-                          std::string(set.begin(), set.end()), n, s.result.search_ratio, s.word());
         return n;
     };
-    const auto close = [&](AmbiguityResolution& r, bool apart) {
+    const auto search = [&](const std::set<char>& set, const NlSearchProblem& problem, const NlSearchProblem* rule) {
+        WlcSearch s = searchWithFallback_(ep, problem, rule, pairs, x, P, observations);
+        wlcLog_(ep)->info("WL-constrained AR by constellation {}: {} NL ambs, ratio={:.2f}, ending={}",
+                          std::string(set.begin(), set.end()), judged(set, s), s.result.search_ratio, s.word());
+        return s;
+    };
+    const auto close = [&](WlcSearch& s, bool apart) {
         for (const auto& [sys, e] : endings) {
             ConstellationSplitCounters& c = split_counters_[sys];
             ++c.searched;
@@ -2871,29 +2879,18 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
                 c.fixed_apart += apart ? 1 : 0;
                 c.candidates_fixed += e.n_candidates;
             }
-            r.split_endings.push_back(e);
+            s.result.split_endings.push_back(e);
         }
     };
 
     // The whole set first: what the constellations' floats tell each other is most of the strength of a young filter.
-    std::set<char> every;
-    for (const auto& [sys, n] : left) every.insert(sys);
-    WlcSearch whole = searchWithFallback_(ep, all, by_rule, pairs, x, P, observations);
-    judged(every, whole);
-    if (whole.result.success || n_systems == 1) {
-        close(whole.result, false);
-        return whole;
-    }
+    std::vector<char> letters;
+    for (const auto& [sys, e] : endings) letters.push_back(sys);
+    WlcSearch whole = search({ letters.begin(), letters.end() }, all, by_rule);
 
-    // Refused: the largest set of constellations that passes, then the same among those that are left.  The rows are
-    // independent pseudo-observations: written one set after the other they give the update of all.
-    WlcSearch parts;
-    AmbiguityResolution& result = parts.result;
-    Eigen::VectorXd x_w = x;
-    Eigen::MatrixXd P_w = P;
-    for (std::size_t size = n_systems - 1; size > 0;) {
-        std::vector<char> letters;
-        for (const auto& [sys, n] : left) letters.push_back(sys);
+    // Refused: the largest set of fewer constellations that passes.  It is the last: those left over were searched on
+    // the same float, so their integers could contradict the position the set has given, and nothing would tell.
+    for (std::size_t size = letters.size() - 1; !whole.result.success && size > 0; --size) {
         std::optional<WlcSearch> best;
         std::set<char> best_set;
         int n_best = 0;
@@ -2904,44 +2901,24 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
             if (set.size() != size) continue;
             const NlSearchProblem part = partOfSystems_(all, pairs, set);
             const NlSearchProblem part_rule = by_rule ? partOfSystems_(*by_rule, pairs, set) : NlSearchProblem{};
-            WlcSearch s = searchWithFallback_(ep, part, &part_rule, pairs, x_w, P_w, observations);
-            const int n = judged(set, s);
-            if (s.result.success && n > n_best) {   // on a tie the first
-                n_best = n;
+            WlcSearch s = search(set, part, &part_rule);
+            const int n = static_cast<int>(part.candidates.size());
+            if (s.result.success && n > n_best) {   // on a tie the first in letter order
+                n_best   = n;
                 best_set = set;
-                best = std::move(s);
+                best     = std::move(s);
             }
         }
-        if (!best) {
-            --size;
-            continue;
-        }
-        const AmbiguityResolution& r = best->result;
-        const bool first = result.num_fixed == 0;
-        x_w = r.fixed_state;
-        P_w = r.fixed_covariance;
-        result.ratio  = first ? r.ratio : std::min(result.ratio, r.ratio);
-        result.p_succ = first ? r.p_succ : result.p_succ * r.p_succ;
-        result.num_fixed += r.num_fixed;
-        result.fixed_dd_rows.insert(result.fixed_dd_rows.end(), r.fixed_dd_rows.begin(), r.fixed_dd_rows.end());
-        result.held_pairs.insert(result.held_pairs.end(), r.held_pairs.begin(), r.held_pairs.end());
-        for (const char sys : best_set) {   // a refused set of the same size may have been judged after it
-            endings[sys] = { sys, left.at(sys), r.ending, r.search_ratio, r.p_succ };
-            left.erase(sys);
-        }
-        size = std::min(size, left.size());
+        if (!best) continue;
+        for (auto& [sys, e] : endings)   // a set that passed and was not taken leaves its constellations float
+            if (best_set.count(sys) == 0 && e.ending == ArEnding::Fixed) e.ending = ArEnding::None;
+        judged(best_set, *best);
+        best->result.ending = ArEnding::FixedSplit;
+        close(*best, true);
+        return std::move(*best);
     }
-    if (result.num_fixed == 0) {   // nothing passes: the call ends as the whole set did
-        close(whole.result, false);
-        return whole;
-    }
-    close(result, true);
-    result.success          = true;
-    result.search_ratio     = result.ratio;
-    result.ending           = left.empty() ? ArEnding::Fixed : ArEnding::FixedSplit;
-    result.fixed_state      = std::move(x_w);
-    result.fixed_covariance = std::move(P_w);
-    return parts;
+    close(whole, false);   // accepted, or nothing passes: the call ends as the whole set did
+    return whole;
 }
 
 AmbiguityResolver::NlSearchProblem AmbiguityResolver::buildSearchProblem_(std::vector<NlCandidate> candidates,

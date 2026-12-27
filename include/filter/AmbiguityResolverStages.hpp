@@ -256,7 +256,8 @@ struct FixQualityCounters {
 struct ConstellationEnding {
     char     system{ '?' };              ///< RINEX letter of the constellation ('G', 'E', 'C', ...).
     int      n_candidates{ 0 };          ///< Narrow-lane candidates of the constellation.
-    ArEnding ending{ ArEnding::None };   ///< SearchFailed, RatioLow, RatioHigh, SuccessRate, PairFrac or Fixed.
+    /// A refusal, Fixed, or None: it passed, in a set that was not the one taken.
+    ArEnding ending{ ArEnding::None };
     double   ratio{ 0.0 };               ///< s2/s1 of that set's search (0 when the search failed).
     double   p_s{ 0.0 };                 ///< Bootstrap success rate of that set when it was accepted, else 0.
 };

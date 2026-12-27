@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\runs_bds\` (`RAPID_RUNS_ROOT`), tags `fbc_*`; tools, tickets and grades in `D:\GnssProcessorSupport\gates\gps_beidou\fbc\`.
 - **source:** card GCB part 2 (on its branch, `docs/cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part2.md`): the sections "the pairs that refuse the user's full-set fix", "design note, fixing by constellation at the user" (`38b3e2d`) and "three additions to the design note" (`5d6e87b`).
 
-**Outcome.** Open. The second form (the whole set first) costs a two-system receiver nothing on twelve starts of 2026-12-27 (last section); the first is refuted for two systems the same day. Its own case, a bad BeiDou pair, waits for BeiDou at the receiver. What follows is the first form's. The search per constellation is built behind its key, with its unit tests (two constellations with one BeiDou pair 0.3 cycle off: the joint set refuses, the split fixes GPS and leaves BeiDou float; one constellation: today's result to the last bit). With the key off the branch is identical to its parent: the unit suites 294 of 294, the real-time seam gate in its four arms and the two reference files at 2 h (results of 2026-11-23). The one-constellation test caught one defect of the first commit (a call refused in every part reported ratio 0), fixed in its own commit. The readings F1 to F8, with the hold check per constellation added on the observed days: on the simulator F1 and F2 pass (GPS held wherever the GPS-alone user holds it, 0 wrong holds), F3 misses through the G + BeiDou float (the split moves the user by under 1 mm), and the list stopped at F5 on a wrong Galileo hold of the second fixture that is there with the key off (results of 2026-11-24). The observed days and F8 wait.
+**Outcome.** Open. The second form (the whole set first) costs a two-system receiver nothing on twelve starts of 2026-12-27; after the second reader's word it stops at the first set that passes (last section); the first is refuted for two systems the same day. Its own case, a bad BeiDou pair, waits for BeiDou at the receiver. What follows is the first form's. The search per constellation is built behind its key, with its unit tests (two constellations with one BeiDou pair 0.3 cycle off: the joint set refuses, the split fixes GPS and leaves BeiDou float; one constellation: today's result to the last bit). With the key off the branch is identical to its parent: the unit suites 294 of 294, the real-time seam gate in its four arms and the two reference files at 2 h (results of 2026-11-23). The one-constellation test caught one defect of the first commit (a call refused in every part reported ratio 0), fixed in its own commit. The readings F1 to F8, with the hold check per constellation added on the observed days: on the simulator F1 and F2 pass (GPS held wherever the GPS-alone user holds it, 0 wrong holds), F3 misses through the G + BeiDou float (the split moves the user by under 1 mm), and the list stopped at F5 on a wrong Galileo hold of the second fixture that is there with the key off (results of 2026-11-24). The observed days and F8 wait.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -410,3 +410,18 @@ Engine `gnss_processor_user53b_eq.exe` (4e11f96a2303f31e, 225 of 225 named unit 
 - **Harm:** no line met.
 
 **Proven so far:** no cost for GPS and Galileo. **Missing:** its case with BeiDou at the receiver (step F), and the full set once before an arming.
+
+## 2026-12-27, 13:35: the second reader's point: stop at the first set that passes
+
+Second reading by regional-loss (`D:/GnssProcessorSupport/gates/full_network_1227/beidou/fbc_review/SECOND_READING_FBC.md`): agree to the merge with the key off; before it is switched on, step 3 of the second form should go or get a test.
+
+- **Correction to "The second form", step 3.** It says that those left are judged "on the state with the accepted ones in it". That was not so: their part was cut from the filter's own float, and only the write-back used the new state. Their integers could
+  contradict the position the first set had just given, and no test compared the two.
+- **In numbers** (the reader's model of one receiver epoch with a bad BeiDou pair): BeiDou passed alone after GPS and Galileo were fixed at 105 of 8,047 such epochs, at 51 of them with a wrong integer. In the twelve starts the step never acted (339 epochs
+  with one system fixed alone, at none the other after it).
+- **Changed as proposed:** the first set that passes is the last. The others stay float until the whole set, or a larger set with them in it, passes. The same set is no longer searched twice.
+- **Of two sets with equally many pairs** the first in letter order is taken: BeiDou and Galileo before Galileo and GPS. Both have met every test.
+- **The counters and log lines of the tests count searches,** several in an epoch whose whole set is refused.
+
+**Forecast, before the build:** the same eighteen starts as in the section above, the same bytes as there in every trace, since the step never acted; the log lines of the repeated search are gone. Two unit cases more in all since the first form: two systems that
+pass only alone give one fix; three systems with a bad BeiDou pair.

@@ -713,15 +713,16 @@ struct AmbiguityResolverConfig {
      * on, a refused set is followed by its largest subset of whole constellations that passes (@ref
      * AmbiguityResolver::searchBySystem_): all but one, then all but two, down to each alone.  Every subset is searched
      * on its block of the float and its covariance and judged by every test the whole set meets, the second search over
-     * the rule's own lanes (@ref wl_rounding_adds) included.  A constellation is fixed whole or stays float.  Those that
-     * are left are judged again among themselves.  A set that passes whole gives today's result.
+     * the rule's own lanes (@ref wl_rounding_adds) included.  A constellation is fixed whole or stays float, and those
+     * outside the first subset that passes stay float: they were searched on the same float, so nothing would tell
+     * whether their integers fit the position that subset has given.  A set that passes whole gives today's result.
      *
      * The whole set comes first because each constellation's floats sharpen the others': GPS and Galileo pass together
      * minutes before either passes alone.
      *
      * The call ends @c fixed when every constellation was fixed, @c fixed_split when some were, and otherwise as the
-     * whole set did; its ratio is the smallest of the accepted sets' and its success rate their product.  Per
-     * constellation: @ref AmbiguityResolution::split_endings (trace column @c ar_gate_by_sys),
+     * whole set did; its ratio and success rate are the accepted set's.  The run counters and log lines of the tests
+     * count searches, several in an epoch whose whole set is refused.  Per constellation: @ref AmbiguityResolution::split_endings (trace column @c ar_gate_by_sys),
      * @ref AmbiguityResolution::split_events and the run-end line "Fix by constellation".  The loader refuses it with
      * @ref search_unheld_only and with @ref enable_partial_ar.
      */
@@ -2667,8 +2668,7 @@ private:
 
     /**
      * @brief The search per constellation (@ref AmbiguityResolverConfig::fix_by_constellation): @ref searchWithFallback_
-     *        on the whole set and, when that is refused, on the largest set of constellations that passes, then among
-     *        those left.
+     *        on the whole set and, when that is refused, on the largest set of constellations that passes.
      * @param ep           The epoch (time and logger).
      * @param all          The problem of every lane let in, not empty.
      * @param by_rule      The problem of the rule's own lanes; nullptr for none.

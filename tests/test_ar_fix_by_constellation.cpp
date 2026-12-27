@@ -13,6 +13,7 @@
  *   - two constellations that pass together: today's result, to the last bit;
  *   - three constellations with one BeiDou pair off: GPS and Galileo get the result they have
  *     together without BeiDou, and BeiDou stays float;
+ *   - two constellations that pass alone and not together: the first is fixed, the other stays float;
  *   - every constellation refused: the call ends as today's;
  *   - some constellations' part of a problem keeps its candidates' runs of the settle condition;
  *   - the held census per constellation: starts and ends at both edges, an end by absence,
@@ -256,6 +257,27 @@ TEST(ArFixByConstellation, OneBeiDouPairOffLeavesGpsAndGalileoTheirCommonResult)
     EXPECT_NE(text.find("by constellation EG: 4 NL ambs"), std::string::npos);
     EXPECT_EQ(text.find("by constellation G: 2 NL ambs"), std::string::npos);   // fixed together, not alone
     EXPECT_EQ(on.resolver->splitCounters().at('E').fixed_apart, 1);
+}
+
+TEST(ArFixByConstellation, TwoThatPassOnlyAloneGiveOneFix) {
+    // Fractions of 0.2 cycle: the ratio is 4.3 for each alone and 2.7 for both together, under the threshold of 3.
+    const ArScene s = merge(ArScene("G12", { { "G15", 3.2, 1.2 }, { "G05", 6.8, 1.8 } }),
+                            ArScene("E11", { { "E12", 6.2, 4.2 }, { "E24", -2.2, -5.2 } }, System::Galileo, "L1C", "L5Q",
+                                    kFE1, kFE5a));
+    ArStageRig off(baseConfig(false)), on(baseConfig(true));
+    const AmbiguityResolution a = Access::run(*off.resolver, s.pairs, s.x, s.P, s.obs);
+    ASSERT_FALSE(a.success);
+    EXPECT_EQ(a.ending, ArEnding::RatioLow);
+    const AmbiguityResolution r = Access::run(*on.resolver, s.pairs, s.x, s.P, s.obs);
+    ASSERT_TRUE(r.success);
+    EXPECT_EQ(r.ending, ArEnding::FixedSplit);
+    EXPECT_EQ(r.num_fixed, 2);
+    ASSERT_EQ(r.split_endings.size(), 2u);   // E, G: as many pairs, the first in letter order is taken
+    EXPECT_EQ(r.split_endings[0].ending, ArEnding::Fixed);
+    EXPECT_EQ(r.split_endings[1].ending, ArEnding::None);
+    EXPECT_EQ(maxAbsDiff(r.fixed_state.head(6), s.x.head(6)), 0.0);   // GPS untouched
+    EXPECT_GT((r.fixed_state.tail(6) - s.x.tail(6)).cwiseAbs().maxCoeff(), 1e-4);
+    EXPECT_EQ(on.resolver->splitCounters().at('G').fixed, 0);
 }
 
 TEST(ArFixByConstellation, APartKeepsItsBlockAndItsRuns) {
