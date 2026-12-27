@@ -37,7 +37,7 @@ std::optional<double> ringFixStopLength(double stop_s, const RingFixStopState& s
     return gap_s;
 }
 
-std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s, double level, std::size_t waiting) {
+std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s, double level, std::size_t waiting, bool stations) {
     if (s.stops == 0)
         return fmt::format("no stop of the whole network longer than {:g} s: nothing answered.", stop_s);
     const double tod = std::fmod(s.last_stop_s, 86400.0);
@@ -62,7 +62,13 @@ std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s, doub
                        s.unproven_links, s.unproven_edges, s.not_solved, waiting, s.edges_named, s.edges_refused,
                        s.edges_unseated, s.edges_in_place, s.edges_gone,
                        s.edges_named - s.edges_refused - s.edges_unseated - s.edges_in_place - s.edges_gone, s.edges_returned,
-                       s.edges_decided_same, s.edges_decided_other, s.edges_tree_again);
+                       s.edges_decided_same, s.edges_decided_other, s.edges_tree_again)
+         + (stations ? fmt::format("  Stations asked whether they moved {}: {} named ({} with an arc of their own named beside it), {} opened, "
+                                   "{} refused by the frame's floor; {} link(s) released with them, {} more unproven with the displacement "
+                                   "unknown; route A of the earthquake response did not ask at {} epoch(s).",
+                                   s.station_readings, s.stations_moved, s.stations_slipped, s.stations_opened, s.stations_refused,
+                                   s.moved_released, s.moved_unproven, s.route_a_silent)
+                     : std::string());
 }
 
 std::vector<RingFixResumeEdge> ringFixStopRelease(NetworkRingFix& rf, const std::vector<RingFixLinkId>& ids,
@@ -207,6 +213,7 @@ void networkRingFixNetworkStop(NetworkRun& run, const NetworkEpoch& ep) {
     S.last_stop_s = now_s;
     S.last_from_s = now_s - *gap_s;
     S.last_tested = false;
+    S.stations_asked.clear();
     S.links += answered;
     S.cascade_links += cascades;
     S.targets += targets;

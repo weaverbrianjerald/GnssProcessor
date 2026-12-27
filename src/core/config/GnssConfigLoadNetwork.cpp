@@ -2281,6 +2281,8 @@ namespace GnssProcessor {
                                          "\"revalidate\".");
             rf.network_stop_test_level = jval<double>(json, "network.ring_fix.network_stop_test_level",
                                                       "network_ring_fix_network_stop_test_level", 0.0);
+            rf.network_stop_test_stations = jval<bool>(json, "network.ring_fix.network_stop_test_stations",
+                                                       "network_ring_fix_network_stop_test_stations", false);
             if (rf.network_stop_test_level != 0.0
                 && !(rf.network_stop_test_level > 0.0 && rf.network_stop_test_level <= 0.1))
                 throw std::runtime_error("network.ring_fix.network_stop_test_level must be 0 (off) or in (0, 0.1].");
@@ -13008,12 +13010,25 @@ namespace GnssProcessor {
                       "without network.phase_datum_eq34 (there is no chain to observe); "
                       "nothing is written.");
         // The joint test of the held integers after a stop of the network: what it cannot do without.
-        if (network_config_->ring_fix.network_stop_test_level > 0.0 && network_config_->station_open
-            && network_config_->station_open->return_position)
+        if (network_config_->ring_fix.network_stop_test_level > 0.0 && !network_config_->ring_fix.network_stop_test_stations
+            && network_config_->station_open && network_config_->station_open->return_position)
             throw std::runtime_error("network.station_open_return_position does not run with "
                                      "network.ring_fix.network_stop_test_level above 0: at the first epoch after a stop that "
                                      "test explains a station's move by slipped arcs and asks no station whether it moved, "
-                                     "and what it leaves does not show the move any more.");
+                                     "and what it leaves does not show the move any more.  With "
+                                     "network.ring_fix.network_stop_test_stations it asks, and route A stands down there.");
+        if (network_config_->ring_fix.network_stop_test_stations) {
+            if (!(network_config_->ring_fix.network_stop_test_level > 0.0))
+                throw std::runtime_error("network.ring_fix.network_stop_test_stations is a question of the test of the held "
+                                         "integers after a stop: it needs network.ring_fix.network_stop_test_level above 0.");
+            if (!network_config_->station_open || !network_config_->station_open->response)
+                throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.station_open_response: that "
+                                         "response opens the station the test names as moved.");
+            if (!(network_config_->station_open->sigma_u_m > 0.0))
+                throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.station_open_sigma_u_m above "
+                                         "0: it reads the displacement in every direction, and a station with its up held could "
+                                         "not take up what is read there.");
+        }
         if (network_config_->ring_fix.network_stop_test_level > 0.0) {
             if (!network_config_->stop_windup_walk || !accumulate_phase_windup_)
                 throw std::runtime_error(
@@ -13098,6 +13113,7 @@ namespace GnssProcessor {
             note(rx.resume_response != "off", "resume_response");
             note(rx.network_stop_s > 0.0, "network_stop_s");
             note(rx.network_stop_test_level > 0.0, "network_stop_test_level");
+            note(rx.network_stop_test_stations, "network_stop_test_stations");
             note(rx.window_monitor, "window_monitor");
             note(rx.lock_alarm, "lock_alarm");
             note(rx.link_iono_screen, "link_iono_screen");

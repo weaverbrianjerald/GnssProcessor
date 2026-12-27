@@ -46,6 +46,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -93,6 +94,17 @@ struct RingFixStopState {
     long long edges_tree_again{0};  ///< ...taken back into the tree by a later election before that.
     long long unproven_links{0};    ///< Accepted links on whose arc one cycle on both bands would have been missed too often.
     long long unproven_edges{0};    ///< Tree edges likewise.
+    // The stations asked whether they moved (network.ring_fix.network_stop_test_stations; network/ar/RingFixStopStation.hpp).
+    std::set<int> stations_asked;   ///< Those asked at the last stop: each is asked once.
+    double    last_asked_s{-1.0};   ///< The last epoch at which a station was asked (continuous GPS seconds; -1: none yet).
+    long long station_readings{0};  ///< Stations asked, over all stops.
+    long long stations_moved{0};    ///< ...named as moved.
+    long long stations_slipped{0};  ///< ...of those, with an arc of their own named beside it.
+    long long stations_opened{0};   ///< ...opened.
+    long long stations_refused{0};  ///< ...refused by the frame's floor, their links released.
+    long long moved_released{0};    ///< Links released with such a station: every one (an arc of it named, or its opening refused).
+    long long moved_unproven{0};    ///< Links released there because their own arc is unproven with the displacement unknown.
+    long long route_a_silent{0};    ///< Epochs at which route A did not ask because this test had.
     long long untested{0};          ///< Links kept untested (the solve without their rows, or its covariance, failed).
     long long not_solved{0};        ///< Epochs skipped because the epoch could not be solved again after the test.
 };
@@ -114,9 +126,11 @@ std::optional<double> ringFixStopLength(double stop_s, const RingFixStopState& s
  * @param s      The stage's state at the run's end.
  * @param level  @c network.ring_fix.network_stop_test_level (0: no test, and no word of it in the line).
  * @param waiting The links still waiting for the test at the run's end.
+ * @param stations @c network.ring_fix.network_stop_test_stations: the counts of the stations asked close the line.
  * @return The line: the number of stops, the longest, the last, and what was answered; with a level, the test's counts.
  */
-std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s, double level = 0.0, std::size_t waiting = 0);
+std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s, double level = 0.0, std::size_t waiting = 0,
+                                  bool stations = false);
 
 /**
  * @brief Release held links as at a tracking break of their own, whatever the resume response is.

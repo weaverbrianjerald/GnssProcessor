@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 0, with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 20 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 15 in hand for over 3 days.
+As of 2026-12-27: **ready 0, with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 21 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 15 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. A proven repair is switched on by the managing session; a new check and a feature are the author's decision. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -52,7 +52,7 @@ None.
 | `estimation.cycle_slip.gf_jump_witness` | repair | fixed size | 2026-12-27 | 0 | userside, approved 2026-12-27, priority 06: two GPS-only replays of 5 h with the key on, ASCG day 146 and UTQI day 145 (GF_L5_SPEC.md, A6). One fails: it joins the removals. Both pass: the author's question, with BAKE day 145 (120 cm without it, 27 with it). | twice | [GJW-GEOMETRY-FREE-JUMP-WITNESS](cards/slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) |
 | `network.ring_fix.lock_alarm` | new check | fixed size | 2026-12-27 | 0 | regional-loss, after round 51: one network of each family with the alarm on, to show equal products. A report only: it names a satellite that all stations see wrong by the same fraction (G04 on day 146, E33 on day 317). Then one line to the author (small ruling 7). | twice | [LAP-LIVE-APRIORI](cards/realtime/LAP-LIVE-APRIORI.md) |
 
-## In hand (20)
+## In hand (21)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -75,6 +75,7 @@ None.
 | `network.cycle_slip.gf_arc_jump_hybrid_m` | new check | statistical | 2026-12-26 | 1 | netstop-next: the clock step passes, planted slips 36 of 36, held share up on all days read. Open: three traces that differ with the key off, days 154 and 155, more contradicted holds on days 147 and 153. Then round 51 (key off) and the author's question: it changes a test. | twice | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
 | `network.station_open_route_c_scale` | new check | statistical | 2026-12-26 | 1 | slipmove-r50b, card SPC3: offered with the two mends of the misfit test, which wait for an answer to an earthquake inside a stop (design note read, four measuring runs in line); then the author's, a new test. | once | [SPC3-MISFIT-TEST-2026-12-22](cards/network-vehicle/SPC3-MISFIT-TEST-2026-12-22.md) |
 | `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 1 | verdict-up: behind the rejoin of a returned station to the frame set (card SVD3, sixteenth part); that design was ordered on 2026-12-26. Then the author's question. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
+| `network.ring_fix.network_stop_test_stations` | new check | statistical | 2026-12-27 | 0 | netstop-next, card ESU2: 26 runs (the simulator's hour and half hour with 0 to 52 cm, Oregon, four observed days, a restarted receiver), forecast frozen first, and the nine arming rows with the key off; then offered with slipmove-r50b's unit and the test as one. | once | [ESU2-NETWORK-STOP-SECOND-FORM](cards/network-vehicle/ESU2-NETWORK-STOP-SECOND-FORM.md) |
 | `network.station_open_return_position` | new check | statistical | 2026-12-27 | 0 | slipmove-r50b, card SPC3: 17 runs and the nine arming rows when drive D has room, forecast frozen; more than 468 wrong link-epochs at 52 cm means the test of the held integers has to carry it; then the author's, a new test. | once | [SPC3-MISFIT-TEST-2026-12-22](cards/network-vehicle/SPC3-MISFIT-TEST-2026-12-22.md) |
 
 ## Found and not mended (9)

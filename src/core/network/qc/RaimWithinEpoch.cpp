@@ -33,6 +33,7 @@
 #include "network/carry/StationPositionPrior.hpp"   // stationPositionOpenEdit (route A's rows)
 #include "network/state/Entities.hpp"    // the station's position record (route A's opening)
 #include "network/ar/RingFix.hpp"        // NetworkRingFix (the post-fit flag reads which links are held)
+#include "network/ar/RingFixStopStation.hpp"   // whether the test after a stop asked the stations (route A then does not)
 #include "network/ar/RingFixStopTest.hpp"   // kRingFixStopPinSigmaM
 #include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the projection's wavelengths)
 #include "network/qc/Relevel.hpp"
@@ -420,7 +421,7 @@ static void weAssess(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& 
 }
 
 /// The earthquake response's route A at one station of a replay: when the station is opened in this re-solve
-/// (ws.we_culprits.pos_open), its position rows as an opening from this epoch makes them (the build's own functions
+/// (ws.we_culprits.pos_open; ws.positions_opened, by the test after a stop), its position rows as an opening from this epoch makes them (the build's own functions
 /// with the opening's record set, stationPositionOpenEdit).
 /// @param run           The run (the knobs, the station table; the response's counters are written).
 /// @param ep            The epoch (its clock).
@@ -440,8 +441,11 @@ static bool weStationOpenEdit(NetworkRun& run, const NetworkEpoch& ep, const Epo
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
     blk_edited = false;
-    const auto oi = ws.we_culprits.pos_open.find(static_cast<int>(i));
-    if (oi == ws.we_culprits.pos_open.end()) return false;
+    auto oi = ws.we_culprits.pos_open.find(static_cast<int>(i));
+    if (oi == ws.we_culprits.pos_open.end()) {
+        oi = ws.positions_opened.find(static_cast<int>(i));
+        if (oi == ws.positions_opened.end()) return false;
+    }
     const net::StationPositionCarry* pc =
         net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::pos);
     if (pc == nullptr) return false;
@@ -582,7 +586,7 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
     PlBlockRaw open_blk;
     bool open_blk_edited = false;
     Eigen::VectorXd open_w;
-    const bool pos_edit = !ws.we_culprits.pos_open.empty()
+    const bool pos_edit = (!ws.we_culprits.pos_open.empty() || !ws.positions_opened.empty())
                           && weStationOpenEdit(run, ep, ws, i, *wr, open_blk, open_blk_edited, open_w);
     // Under the conditional carry, a refloated ambiguity's carry is a coupling
     // row inside A_s/A_r (not a carry_cols diagonal prior), so withholding it
@@ -1732,11 +1736,14 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
             sos.a_prom_ep = static_cast<long long>(ctx.counters.n_loop_epochs);
             sos.a_prom_x = x_s;
             // At the first epoch after a stop the stations are asked for their positions; else RAIM's ratio names them.
-            const bool at_return = networkStationOpenAsksPosition(run, ep);
+            // Where the test of the held integers after a stop asked the stations itself, route A does not ask at all.
+            const bool answered = networkRingFixStopAskedStations(run, ep);
+            if (answered) ++ctx.carry.ring_fix->stop.route_a_silent;
+            const bool at_return = !answered && networkStationOpenAsksPosition(run, ep);
             const StationReturnDecision back =
                 at_return ? networkStationOpenAtReturn(run, ep, est_index_of, x_s, datum.plan.shared_datum)
                           : StationReturnDecision{};
-            const StationOpenDecision d = at_return ? back.open : networkStationOpenRouteA(run, ep, prom, [&](int s) {
+            const StationOpenDecision d = answered ? StationOpenDecision{} : at_return ? back.open : networkStationOpenRouteA(run, ep, prom, [&](int s) {
                 return networkRaimStationMisfit(run, ep, est_index_of, x_s, datum.plan.shared_datum, s);
             });
             const auto landRouteA = [&] {

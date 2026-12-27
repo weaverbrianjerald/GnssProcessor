@@ -1658,6 +1658,8 @@ struct NetworkRingFix {
     /// The level of the joint test of the held integers after such a stop (network.ring_fix.network_stop_test_level; 0: no
     /// test, every held link takes the resume response).
     double      network_stop_test_level{0.0};
+    /// That test asks the stations as well whether they moved (network.ring_fix.network_stop_test_stations).
+    bool        network_stop_test_stations{false};
     /// The held links that wait for that test: suspended at the stop, taken back or released at the epoch they are seen
     /// again (network/ar/RingFixStopTest.hpp).  Empty without the test and outside a stop's aftermath.
     std::set<RingFixLinkId> stop_pending;

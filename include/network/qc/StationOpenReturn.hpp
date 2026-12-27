@@ -35,9 +35,10 @@
  * opened, and an event says so.
  *
  * The first epoch after a stop is the one the wind-up's walk marks (network/slip/StopReturn.hpp), so the key is refused
- * without @c network.stop_windup_walk.  It is refused beside the test of the held integers too
- * (@c network.ring_fix.network_stop_test_level): that test asks whether arcs slipped and not whether a station moved, and
- * it explains a move by slipped arcs before route A reads the solve.
+ * without @c network.stop_windup_walk.  The test of the held integers after a stop
+ * (@c network.ring_fix.network_stop_test_level) runs before route A reads the solve and explains a move by slipped arcs, so
+ * the key is refused beside it alone.  With @c network.ring_fix.network_stop_test_stations that test asks the stations
+ * itself (network/ar/RingFixStopStation.hpp), and this question stands down at an epoch at which it did.
  *
  * Route D reads the slip test's values at the same epoch with a share of the accepted rate of its own, so the chance of a
  * false opening there is up to twice the epoch's part.

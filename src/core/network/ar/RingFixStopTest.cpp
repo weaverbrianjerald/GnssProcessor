@@ -5,9 +5,11 @@
  */
 #include "network/ar/RingFixStopTest.hpp"
 
+#include "filter/InnovationIdentification.hpp"   // chiSquareUpperQuantile
 #include "network/ar/FixedCycles.hpp"          // fcyc::chi2Quantile
 #include "network/ar/RingFix.hpp"              // NetworkRingFix, ringFixStationName
 #include "network/ar/RingFixStop.hpp"          // networkRingFixStopRelease
+#include "network/ar/RingFixStopStation.hpp"   // the stations asked whether they moved, their opening
 #include "network/assembly/Contributions.hpp"  // RowTag, ContributionKind
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
@@ -48,6 +50,11 @@ double ringFixStopLogTail(double T, int dof) {
     if (dof == 2) return -0.5 * T;
     // erfc underflows near 38 standard deviations; its leading asymptotic term stands in well before that.
     constexpr double kAsymptoticAboveT = 1000.0;
+    constexpr double kPi = 3.14159265358979323846;
+    if (dof == 3) {   // the tail of one degree and the density's term beside it
+        if (T > kAsymptoticAboveT) return -0.5 * T + 0.5 * std::log(2.0 * T / kPi) + std::log1p(1.0 / T);
+        return std::log(std::erfc(std::sqrt(0.5 * T)) + std::sqrt(2.0 * T / kPi) * std::exp(-0.5 * T));
+    }
     if (T > kAsymptoticAboveT) return -0.5 * T - 0.5 * std::log(0.5 * 3.14159265358979323846 * T);
     return std::log(std::erfc(std::sqrt(0.5 * T)));
 }
@@ -124,16 +131,111 @@ ArcStatistic arcStatistic(const ArcProjection& p, const ArcProjection& at_start)
     return out;
 }
 
-/// The arc's shift made an unknown: its columns leave the inverse covariance @p P and the weighted misfit @p Pw.
-void projectOut(const std::vector<RingFixStopTerm>& terms, const ArcStatistic& st, Eigen::MatrixXd& P, Eigen::VectorXd& Pw) {
-    Eigen::MatrixXd C = Eigen::MatrixXd::Zero(P.rows(), 2);
-    for (const RingFixStopTerm& t : terms) C(2 * t.link + t.band, t.band) += t.coeff;
-    if (st.dof == 1) C = C.col(st.band).eval();   // one band, or two proportional columns
+/// Some columns made unknowns: they leave the inverse covariance @p P and the weighted misfit @p Pw.
+void projectOutColumns(const Eigen::MatrixXd& C, Eigen::MatrixXd& P, Eigen::VectorXd& Pw) {
     const Eigen::MatrixXd PC = P * C;
     const Eigen::LDLT<Eigen::MatrixXd> S((C.transpose() * PC).eval());
     Pw -= PC * S.solve(C.transpose() * Pw);
     P -= PC * S.solve(PC.transpose());
     P = (0.5 * (P + P.transpose())).eval();
+}
+
+/// The arc's shift made an unknown.
+void projectOut(const std::vector<RingFixStopTerm>& terms, const ArcStatistic& st, Eigen::MatrixXd& P, Eigen::VectorXd& Pw) {
+    Eigen::MatrixXd C = Eigen::MatrixXd::Zero(P.rows(), 2);
+    for (const RingFixStopTerm& t : terms) C(2 * t.link + t.band, t.band) += t.coeff;
+    if (st.dof == 1) C = C.col(st.band).eval();   // one band, or two proportional columns
+    projectOutColumns(C, P, Pw);
+}
+
+/// A station's displacement against the links: per entry its arcs are in, the cycles a metre east, north and up adds.
+struct MoveColumns {
+    int station{-1};
+    std::vector<std::pair<Eigen::Index, Eigen::Vector3d>> at;
+};
+
+/// A station's columns: the sum of its arcs' columns, each times what the move adds to that arc's range over the wavelength.
+/// Empty when an arc of it has no line of sight or no wavelength: the station is not asked.
+MoveColumns moveColumns(const RingFixStopTestInput& in, int station, int links) {
+    MoveColumns out;
+    out.station = station;
+    std::map<Eigen::Index, Eigen::Vector3d> at;
+    for (const RingFixStopTerm& t : in.terms) {
+        if (t.arc < 0 || static_cast<std::size_t>(t.arc) >= in.station.size() || in.station[static_cast<std::size_t>(t.arc)] != station
+            || t.link < 0 || t.link >= links || (t.band != 0 && t.band != 1) || t.coeff == 0) continue;
+        const Eigen::Index entry = 2 * static_cast<Eigen::Index>(t.link) + t.band;
+        if (t.arc >= in.move.rows() || in.move.cols() != 3 || entry >= in.lambda.size() || !(in.lambda(entry) > 0.0)
+            || !in.move.row(t.arc).allFinite()) return out;
+        at.try_emplace(entry, Eigen::Vector3d::Zero()).first->second +=
+            (static_cast<double>(t.coeff) / in.lambda(entry)) * in.move.row(t.arc).transpose();
+    }
+    out.at.assign(at.begin(), at.end());
+    return out;
+}
+
+/// One station's statistic.
+struct StationStatistic {
+    double          T{0.0};
+    int             dof{0};
+    Eigen::Matrix3d direction{Eigen::Matrix3d::Zero()};   ///< The directions asked about, its first @ref dof columns.
+    Eigen::Vector3d offset{Eigen::Vector3d::Zero()};      ///< The displacement along them (m).
+};
+
+/// The station's statistic over the directions in which its displacement is known better than @p known_m.
+StationStatistic stationStatistic(const MoveColumns& c, const Eigen::MatrixXd& P, const Eigen::VectorXd& Pw, double known_m) {
+    StationStatistic out;
+    if (c.at.empty() || !(known_m > 0.0)) return out;
+    Eigen::Vector3d g = Eigen::Vector3d::Zero();
+    Eigen::Matrix3d M = Eigen::Matrix3d::Zero();
+    for (const auto& [i, a] : c.at) {
+        g += a * Pw(i);
+        Eigen::Vector3d row = Eigen::Vector3d::Zero();   // the station's columns times P, at this entry
+        for (const auto& [j, b] : c.at) row += P(i, j) * b;
+        M += a * row.transpose();
+    }
+    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> es((0.5 * (M + M.transpose())).eval());
+    if (es.info() != Eigen::Success) return out;
+    const double least = 1.0 / (known_m * known_m);
+    for (int k = 0; k < 3; ++k) {
+        const double info = es.eigenvalues()(k);
+        if (!(info > least) || !std::isfinite(info)) continue;
+        const Eigen::Vector3d v = es.eigenvectors().col(k);
+        const double along = v.dot(g) / info;
+        out.T += info * along * along;
+        out.offset += along * v;
+        out.direction.col(out.dof++) = v;
+    }
+    return out;
+}
+
+/// The displacement along the directions asked about made an unknown.
+void projectOut(const MoveColumns& c, const StationStatistic& st, Eigen::MatrixXd& P, Eigen::VectorXd& Pw) {
+    Eigen::MatrixXd C = Eigen::MatrixXd::Zero(P.rows(), st.dof);
+    for (const auto& [i, a] : c.at) C.row(i) = a.transpose() * st.direction.leftCols(st.dof);
+    projectOutColumns(C, P, Pw);
+}
+
+/// What the stations named as moved give up: every link where an arc of the station is named as well, else the links whose own
+/// arc is unproven with the displacement unknown.  An arc without a power counts as unproven here: at a station of few arcs the
+/// displacement and the clock explain them all.
+void releaseOfMoved(const RingFixStopTestInput& in, RingFixStopTestResult& r) {
+    if (r.moved.empty()) return;
+    std::map<int, RingFixStopMoved*> moved;
+    for (RingFixStopMoved& s : r.moved) moved[s.station] = &s;
+    for (const RingFixStopNamed& e : r.named)
+        if (const auto s = moved.find(in.station[static_cast<std::size_t>(e.arc)]); s != moved.end()) s->second->slipped = true;
+    std::set<int> with, unproven;
+    for (std::size_t a = 0; a < std::min({in.own_link.size(), in.station.size(), r.power.size()}); ++a) {
+        const int j = in.own_link[a];
+        const auto s = moved.find(in.station[a]);
+        if (s == moved.end() || j < 0 || static_cast<std::size_t>(j) >= r.kept.size() || r.kept[static_cast<std::size_t>(j)] == 0) continue;
+        if (s->second->slipped) with.insert(j);
+        else if (r.power[a] < kRingFixStopProvenPower) unproven.insert(j);
+    }
+    for (const std::set<int>* gone : {&with, &unproven})
+        for (const int j : *gone) r.kept[static_cast<std::size_t>(j)] = 0;
+    r.with_station.assign(with.begin(), with.end());
+    r.moved_unproven.assign(unproven.begin(), unproven.end());
 }
 
 /// The accepted links whose own arc is unproven, at the stations of the named arcs: released with them.  An arc without a power
@@ -202,7 +304,16 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
     std::vector<ArcProjection> at_start(n_arcs);
     for (std::size_t a = 0; a < n_arcs; ++a) at_start[a] = arcProjection(of_arc[a], P, Pw);
     std::vector<char> named(n_arcs, 0);
-    for (std::size_t round = 0; round <= n_arcs; ++round) {
+    std::vector<MoveColumns> stations;   // those asked that are not named yet
+    for (const int s : std::set<int>(in.asked.begin(), in.asked.end()))
+        if (MoveColumns c = moveColumns(in, s, m); !c.at.empty()) stations.push_back(std::move(c));
+    std::array<double, 4> bar{};   // a station's bar, by its degrees of freedom
+    if (in.station_level > 0.0 && in.station_level < 1.0)
+        for (int k = 1; k <= 3; ++k) bar[static_cast<std::size_t>(k)] = chiSquareUpperQuantile(in.station_level, k);
+    else
+        stations.clear();
+    const std::size_t rounds = n_arcs + stations.size();
+    for (std::size_t round = 0; round <= rounds; ++round) {
         constexpr double kTie = 1e-9;   // relative: two arcs in the same loops differ by rounding alone
         int worst = -1;                 // the arc of the smallest tail probability
         ArcStatistic worst_stat;
@@ -224,7 +335,38 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
                 worst_log = lp;
             }
         }
-        if (worst < 0 || !(worst_log < log_level)) break;
+        const bool arc_over = worst >= 0 && worst_log < log_level;
+        // The stations: the one of the smallest tail probability, over its bar.  It is named before an arc when its own
+        // probability is the smaller one; a tie names the arc.
+        out.max_station = 0.0;
+        std::size_t moved = stations.size();
+        StationStatistic moved_stat;
+        double moved_log = 0.0;
+        for (std::size_t s = 0; s < stations.size(); ++s) {
+            const StationStatistic st = stationStatistic(stations[s], P, Pw, in.known_m);
+            if (st.dof == 0) continue;
+            const double over = st.T / bar[static_cast<std::size_t>(st.dof)];
+            out.max_station = std::max(out.max_station, over);
+            const double lp = ringFixStopLogTail(st.T, st.dof);
+            if (over > 1.0 && (moved == stations.size() || lp < moved_log - kTie * std::abs(moved_log))) {
+                moved = s;
+                moved_stat = st;
+                moved_log = lp;
+            }
+        }
+        if (moved < stations.size() && (!arc_over || moved_log < worst_log - kTie * std::abs(worst_log))) {
+            RingFixStopMoved e;
+            e.station = stations[moved].station;
+            e.T = moved_stat.T;
+            e.dof = moved_stat.dof;
+            e.bar = bar[static_cast<std::size_t>(moved_stat.dof)];
+            e.offset_enu = moved_stat.offset;
+            out.moved.push_back(e);
+            projectOut(stations[moved], moved_stat, P, Pw);
+            stations.erase(stations.begin() + static_cast<std::ptrdiff_t>(moved));
+            continue;
+        }
+        if (!arc_over) break;
         const std::size_t a = static_cast<std::size_t>(worst);
         RingFixStopNamed e;
         e.arc = worst;
@@ -236,6 +378,7 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
         out.named.push_back(e);
         projectOut(of_arc[a], worst_stat, P, Pw);
     }
+    releaseOfMoved(in, out);
     releaseDoubted(in, out);
     countLinksThrough(of_arc, out);
     return out;
@@ -341,6 +484,7 @@ bool jointFloats(const NetworkRingFix& rf, const NetworkEstimator& est, const Ne
                  std::string& why) {
     const Eigen::Index n = static_cast<Eigen::Index>(2 * ids.size());
     in.w.resize(n);
+    in.lambda.resize(n);
     std::vector<std::pair<std::size_t, Eigen::Index>> requests;
     requests.reserve(static_cast<std::size_t>(n));
     Eigen::VectorXd inv_lambda(n);
@@ -364,6 +508,7 @@ bool jointFloats(const NetworkRingFix& rf, const NetworkEstimator& est, const Ne
                 if (c == cols.end() || c->second.first >= xr.size() || !(lambda > 0.0)) { why = "no column"; return false; }
                 const Eigen::Index r = static_cast<Eigen::Index>(2 * j) + b;
                 inv_lambda(r) = 1.0 / lambda;
+                in.lambda(r) = lambda;
                 in.w(r) = (c->second.second + xr(c->second.first)) / lambda - static_cast<double>(b == 0 ? L.n1 : L.n2);
                 requests.emplace_back(slot, c->second.first);
             }
@@ -496,6 +641,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     const double now_s = ep.clock.pl_now_s;
     const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
     const ChainEpochObs* chain = ep.events.phase_datum.chain.get();
+    const NetworkKnobs& knobs = run.ctx.knobs;
     // ---- End of the bindings ----
     RingFixStopState& S = rf.stop;
     if (!rf.stop_edges.empty()) followUnseatedEdges(run, ep);
@@ -535,6 +681,8 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     in.n_arcs = static_cast<int>(under.arcs.size());
     in.own_link = under.own_link;
     for (const auto& [station, sat] : under.arcs) in.station.push_back(station);
+    const RingFixStopAsk ask = networkRingFixStopStationsToAsk(run, ep, under.arcs);   // none with the key off
+    networkRingFixStopAskStations(run, ep, ask, under.arcs, in);
     std::string why;
     RingFixStopTestResult res;
     if (networkReplayEpoch(run, ep, datum, ws, est_index_of, dd_build, x_s, why)
@@ -569,10 +717,32 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         for (std::size_t j = 0; j < under.ids.size(); ++j)
             if (res.kept[j] == 0) rejected.push_back(under.ids[j]);
     for (const int j : res.doubted) doubted.push_back(under.ids[static_cast<std::size_t>(j)]);
+    // The stations named as moved: opened in the last solve below, each keeping the integers the test left it.  One the frame's
+    // floor refuses stays where it is held, so its links cannot take the move up: they are released.
+    const StationOpenDecision opening = ringFixStopOpenings(ask, res.moved, knobs.open_frame_floor);
+    std::set<int> refused_stations;
+    for (const auto& [station, why_not] : opening.refused) refused_stations.insert(station);
+    std::map<std::size_t, const char*> of_moved;   // link -> why it goes with its station
+    for (const int j : res.with_station) of_moved[static_cast<std::size_t>(j)] = "moved_slipped";
+    for (const int j : res.moved_unproven) of_moved[static_cast<std::size_t>(j)] = "moved_unproven";
+    if (!refused_stations.empty())
+        for (std::size_t j = 0; j < under.ids.size(); ++j)
+            if (res.kept[j] != 0 && refused_stations.count(under.ids[j].station) != 0) {
+                res.kept[j] = 0;
+                rejected.push_back(under.ids[j]);
+                of_moved[j] = "moved_refused";
+            }
+    std::sort(rejected.begin(), rejected.end());
+    std::vector<RingFixLinkId> gone_with_station;
+    for (const auto& [j, reason] : of_moved) gone_with_station.push_back(under.ids[j]);
+    std::sort(gone_with_station.begin(), gone_with_station.end());
 
     // ---- Taken back: the epoch solved with the accepted links' rows (all of them when nothing was tested), and with the
-    //      leaving edges' pins loosened, so that those links place what the edges had attached ----
+    //      leaving edges' pins loosened, so that those links place what the edges had attached, and with the positions of the
+    //      stations that moved opened, so that those links place the stations ----
     ws.hold_rows_out.clear();
+    for (const int station : opening.open)
+        ws.positions_opened[station] = {knobs.open_sigma_h_m, knobs.open_sigma_u_m};
     leaveOut(ws, broken);
     leaveOut(ws, rejected);
     for (const RingFixStopNamed& e : res.named)
@@ -589,6 +759,10 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
 
     S.first_test_open = false;
     S.last_tested = tested && (first_back || S.last_tested);
+    if (res.valid && !in.asked.empty()) {
+        S.stations_asked.insert(in.asked.begin(), in.asked.end());
+        S.last_asked_s = now_s;
+    }
 
     // ---- The two edges, as events ----
     const std::set<RingFixLinkId> out(rejected.begin(), rejected.end());
@@ -629,6 +803,19 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         if (std::find(res.doubted.begin(), res.doubted.end(), under.own_link[a]) != res.doubted.end())
             releaseEvent(under.ids[static_cast<std::size_t>(under.own_link[a])], res.power[a], kRingFixStopProvenPower, "unproven",
                          fmt::format("arc={}", arcName(under.arcs[a])));
+    for (const auto& [j, reason] : of_moved)
+        releaseEvent(under.ids[j], std::nullopt, std::nullopt, reason, fmt::format("station={}", ringFixStationName(stations, under.ids[j].station)));
+    for (const RingFixStopMoved& s : res.moved) {
+        const long long out_with = std::count_if(gone_with_station.begin(), gone_with_station.end(),
+                                                 [&s](const RingFixLinkId& id) { return id.station == s.station; });
+        const long long left = std::count_if(under.ids.begin(), under.ids.end(), [&](const RingFixLinkId& id) {
+            return id.station == s.station && std::binary_search(rejected.begin(), rejected.end(), id) == false;
+        });
+        traces.emitEvent(t, "RINGFIX", "stop_station_moved", std::string(), ringFixStationName(stations, s.station), s.T, s.bar,
+                         refused_stations.count(s.station) != 0 ? "refused" : "open",
+                         fmt::format("dof={} offset_enu_m={:.3f},{:.3f},{:.3f} arc_named={} links_kept={} links_released={}", s.dof,
+                                     s.offset_enu.x(), s.offset_enu.y(), s.offset_enu.z(), s.slipped ? 1 : 0, left, out_with));
+    }
     long long edges = 0, refused = 0;
     for (const RingFixStopNamed& e : res.named) {
         const double bound = fcyc::chi2Quantile(e.dof, 1.0 - in.level);
@@ -666,10 +853,22 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     for (const auto& [id, arc] : under.broken)
         releaseEvent(id, std::nullopt, std::nullopt, "arc_ended", fmt::format("arc={}", arcName(arc)));
     networkRingFixStopRelease(run, ep, broken, RingFixResumeClass::Unmeasured);
-    std::vector<RingFixLinkId> shifted;
-    std::set_difference(rejected.begin(), rejected.end(), doubted.begin(), doubted.end(), std::back_inserter(shifted));
+    std::vector<RingFixLinkId> named_links, shifted;
+    std::set_difference(rejected.begin(), rejected.end(), doubted.begin(), doubted.end(), std::back_inserter(named_links));
+    std::set_difference(named_links.begin(), named_links.end(), gone_with_station.begin(), gone_with_station.end(), std::back_inserter(shifted));
     networkRingFixStopRelease(run, ep, shifted, RingFixResumeClass::Shifted);
     networkRingFixStopRelease(run, ep, doubted, RingFixResumeClass::Unmeasured);
+    networkRingFixStopRelease(run, ep, gone_with_station, RingFixResumeClass::Unmeasured);
+    // The openings, as route A's: written at the epoch's time, since the solve above holds the step.
+    if (!res.moved.empty()) {
+        std::map<int, double> stat, needed;
+        for (const RingFixStopMoved& s : res.moved) {
+            stat[s.station] = s.T;
+            needed[s.station] = s.bar;
+        }
+        networkStationOpenRouteALanded(run, ep, opening, stat, needed,
+                                       /*window=*/static_cast<int>(opening.open.size()) >= knobs.open_group_min);
+    }
     const long long n = static_cast<long long>(under.ids.size()), n_out = static_cast<long long>(rejected.size());
     S.loops_ended += static_cast<long long>(broken.size());
     if (tested) {
@@ -680,6 +879,13 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         S.edges_refused += refused;
         S.unproven_links += unproven_links;
         S.unproven_edges += unproven_edges;
+        S.station_readings += static_cast<long long>(in.asked.size());
+        S.stations_moved += static_cast<long long>(res.moved.size());
+        S.stations_slipped += std::count_if(res.moved.begin(), res.moved.end(), [](const RingFixStopMoved& s) { return s.slipped; });
+        S.stations_opened += static_cast<long long>(opening.open.size());
+        S.stations_refused += static_cast<long long>(refused_stations.size());
+        S.moved_unproven += static_cast<long long>(res.moved_unproven.size());
+        S.moved_released += static_cast<long long>(gone_with_station.size() - res.moved_unproven.size());
     } else {
         S.untested += n;
     }
@@ -689,7 +895,11 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
                      fmt::format("links={} accepted={} released={} edges_named={} edges_refused={} loops_ended={} "
                                  "unproven_links={} unproven_edges={} doubted={} waiting={}{}", n, accepted, n_out, edges, refused,
                                  broken.size(), unproven_links, unproven_edges, doubted.size(), rf.stop_pending.size(),
-                                 tested ? std::string() : " why=" + why));
+                                 tested ? std::string() : " why=" + why)
+                         + (in.asked.empty() ? std::string()
+                                             : fmt::format(" stations_asked={} moved={} opened={} max_station={:.2f} station_level={:.3g}",
+                                                           in.asked.size(), res.moved.size(), opening.open.size(), res.max_station,
+                                                           in.station_level)));
     if (tested)
         log->warn("Network (ring fix): TOW {:.1f} {} held link(s) tested together after the stop at the level {:g}: {} "
                   "accepted, {} released ({} of them unproven at a station with a named arc), {} more released with a loop through "

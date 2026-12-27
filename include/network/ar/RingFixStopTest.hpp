@@ -47,6 +47,15 @@
  * as well (@ref RingFixStopTestResult::doubted).  A link whose own arc carries no information at all is not: it takes the place
  * of a named tree edge, and at any integer it only places a vertex.
  *
+ * With @c network.ring_fix.network_stop_test_stations a second kind of alternative stands beside the arcs: "this station
+ * has moved".  Without it an earthquake inside the stop is put down to slipped arcs, four to eight a station, and nobody is
+ * opened.  A displacement shifts every arc of its station by the line of sight times the displacement, the same metres on
+ * both bands, so its three columns are sums of the columns the arcs have already.  Round by round the alternative of the
+ * smallest probability is named, arc or station, each under its own level.  A station named as moved is opened as route A of
+ * the earthquake response opens one, in the epoch's last solve, and keeps its integers with two exceptions
+ * (@ref RingFixStopTestResult::with_station, @ref RingFixStopTestResult::moved_unproven).  Which stations are asked, their
+ * level and the opening: network/ar/RingFixStopStation.hpp.
+ *
  * One case needs no test.  A held link's loop may run through a tree edge whose own arc ended inside the stop (its
  * accumulator was not walked through: the satellite set there and rose again).  The edge's integer is then a new one, the
  * loop's old sum is worth nothing, and the link is released before the test.
@@ -62,7 +71,9 @@
  * unproven arc that stays: the power, the power asked for, @c link or @c edge); RINGFIX @c stop_edge_named (one per named tree edge: the statistic, its bound, the pair, @c unseat or
  * @c links_released), @c stop_edge_unseated (the election's answer: @c deseated, @c in_place or @c gone), @c stop_edge_returned
  * (the arc seen again as an ordinary link) and @c stop_edge_decided (held again through the ring fix's gate, at the old integers or
- * others, or taken back into the tree by a later election).  The counters are in RingFixStopState and on the stop's run-end line.
+ * others, or taken back into the tree by a later election).  For stations: RINGFIX @c stop_station_moved (one per station named
+ * as moved: the statistic, its bar, @c open or the refusal) and @c stop_test_released with the actions @c moved_slipped and
+ * @c moved_unproven.  The counters are in RingFixStopState and on the stop's run-end line.
  */
 
 #include "network/driver/RunTypes.hpp"   // EpochAction, EpochWorkspace
@@ -108,6 +119,13 @@ struct RingFixStopTestInput {
     std::vector<int> own_link;            ///< Per arc, the link whose own arc it is; -1 (and past the end): a tree edge.
     std::vector<RingFixStopTerm> terms;   ///< Every loop's terms.
     std::vector<int> station;             ///< Per arc, its station.  Empty: no link is doubted for its station's sake.
+    // The stations asked whether they moved (network.ring_fix.network_stop_test_stations).  Without one the test is that
+    // of the arcs alone.
+    std::vector<int> asked;               ///< The stations asked, by the numbers in @ref station.
+    Eigen::VectorXd  lambda;              ///< Per entry of @ref w, the wavelength (m).
+    Eigen::MatrixXd  move;                ///< Per arc a row: what its station's move east, north and up adds to its range (m per m).
+    double           station_level{0.0};  ///< One station's level.
+    double           known_m{0.0};        ///< A direction is asked about when the displacement is known better along it (sigma, m).
 };
 
 /// One arc the test named.
@@ -117,6 +135,16 @@ struct RingFixStopNamed {
     int    dof{0};           ///< Its degrees of freedom (the bands the arc is in).
     int    link{-1};         ///< The link whose own arc it is, released; -1: a tree edge.
     int    links_through{0}; ///< A tree edge: the accepted links whose loops run through it.
+};
+
+/// One station the test named as moved.
+struct RingFixStopMoved {
+    int             station{-1};   ///< The station, by the numbers in RingFixStopTestInput::station.
+    double          T{0.0};        ///< Its statistic at the round it was named.
+    int             dof{0};        ///< The directions asked about, its degrees of freedom.
+    double          bar{0.0};      ///< The value it had to exceed.
+    Eigen::Vector3d offset_enu{Eigen::Vector3d::Zero()};   ///< The displacement along them, given what was named before it (m).
+    bool            slipped{false};   ///< An arc of its own is named as well.
 };
 
 /// What the joint test decided.
@@ -130,12 +158,21 @@ struct RingFixStopTestResult {
     std::vector<double>             power;
     /// Links released without being named, in the links' order: their own arc is unproven and an arc of their station was named.
     std::vector<int>                doubted;
+    std::vector<RingFixStopMoved>   moved;              ///< The stations named as moved, in order.
+    /// Every other link of a station named as moved with an arc of its own named beside it.  A receiver that restarted in the
+    /// stop looks like a move, three numbers explaining part of its slips; such a station keeps no old integer.
+    std::vector<int>                with_station;
+    /// The links of a station named as moved, none of its arcs named, on whose own arc one cycle on both bands would be found
+    /// with a probability under @ref kRingFixStopProvenPower with the displacement unknown, or on which nothing is left to find
+    /// it with (a station of few arcs: the displacement and the clock explain them all).
+    std::vector<int>                moved_unproven;
+    double                          max_station{0.0};   ///< The largest statistic of a station over its bar when the test ended.
 };
 
 /**
- * @brief The logarithm of the upper tail of a chi-square of one or two degrees of freedom.
+ * @brief The logarithm of the upper tail of a chi-square of one to three degrees of freedom.
  * @param T   The statistic.
- * @param dof 1 or 2.
+ * @param dof 1, 2 or 3.
  * @return log P(chi-square > T); finite for any finite T.
  */
 double ringFixStopLogTail(double T, int dof);
@@ -163,6 +200,11 @@ double ringFixStopPower(double level, int dof, double lambda);
  * other on those links: an arc whose columns the arcs named before it have used up carries no information and is not named.  So the
  * links left can take the places of all of them.  The links doubted for their station's sake go after that (with @c in.station);
  * where one of them was the only one to take an edge's place, the next election answers @c in_place.
+ *
+ * With @c in.asked a displaced station is an alternative as well.  Its columns D are the sum over its arcs of their columns,
+ * each times the arc's row of @c in.move over the wavelength.  D' P D is the information of the displacement; along the
+ * eigen-directions known better than @c in.known_m the statistic is chi-square with their number of degrees.  Naming takes these
+ * directions out as it takes an arc's columns out, so what follows, the powers included, holds with that displacement unknown.
  *
  * @param in The links' misfits, covariance and loops.
  * @return The accepted links, the arcs named and the power left.
