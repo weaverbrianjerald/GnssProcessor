@@ -158,3 +158,15 @@ stations and ten go out by the pull. So the walk is needed at such a stop, for r
 
 - **Route A.** The moved station with the least misfit in the simulated earthquake, S27 with 8.5 cm, had 64.9 against a bar of 27.1. The misfit goes with the square of the move, so by this one case a group whose stations moved by less than about 5.5 cm is no longer route A's. With the files as armed route D reads such moves; with route D off this is a gap.
 - **Rule F.** A fault whose phases stay within about 2.2 times their stated noise is no longer named. The bar at one station is about 55 on an ordinary epoch. From 830 station-epochs of rerun E, a fault must be larger than today's smallest named one by a factor of 1.04 to 1.16 in the middle and 2.25 at the worst. The station is asked again at every epoch.
+
+**2026-12-27, what the missed day costs: the pair waits for route C's guard.** Held link-epochs from the return at 03:00:00 to the end of the run at 05:59:30 (`stop_d/day155b.py`, output `out/day155b.txt`):
+
+| day | today | both mends | mends less today | the same stop without the response |
+|---|---|---|---|---|
+| 146 | 201,706 | 204,135 | +2,429 | 204,135 |
+| 147 | 178,545 | 186,791 | +8,246 | 186,791 |
+| 154 | 187,355 | 192,836 | +5,481 | 192,836 |
+| **155** | **180,008** | **178,757** | **-1,251** | 184,952 |
+
+On day 155 the pair holds less than today's files. The loss is one station: BOGT, opened by route C at the return, goes out at 04:20:00 by the pull (offset over birth sigma 49.1 against 5), comes back at 05:43:00 after 82.5 minutes, and holds 222 link-epochs after the stop against 3,517. All other stations together hold 2,044 more. The managing session had let the pair ride only
+if this day held no fewer links; so it waits. Day 155 with WROC, KIT3 and BOGT is the first test case of route C's guard: it must open none of the three and leave BOGT in.
