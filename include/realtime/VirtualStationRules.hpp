@@ -1,0 +1,129 @@
+#pragma once
+/**
+ * @file VirtualStationRules.hpp
+ * @brief Which satellites a virtual station writes, and what it does when the corrections step (card VRS).
+ *
+ * A virtual station turns the network's corrections into the observations of a base station at a chosen place, for an
+ * RTK rover that cannot read the corrections.  Such a rover keeps its integers from epoch to epoch and knows nothing of
+ * the network's own marks.  So the station has to answer them first:
+ *
+ *  - A satellite is written only while the network holds both phases of its pair as integers, after a wait
+ *    (@ref VirtualStationRule::wait_s): most of a satellite's steps fall in the first minutes after its integer mark.
+ *  - A step of the phase correction by whole cycles is taken into a kept whole number per satellite and band: the
+ *    written phase does not move.
+ *  - Any other step sets the loss-of-lock mark of that satellite once, so the rover restarts it alone.
+ *  - A new solution of the network, or a pause, sets the mark of every satellite once.
+ *
+ * What is read is the whole correction the written phase takes from the network, per band and in cycles: the phase
+ * bias less the clock, less the band's part of the slant ionosphere.  A relabelling of the network's integers moves its
+ * three parts together and leaves whole cycles in the sum.  The part that all satellites of a constellation share
+ * (a change of the clock datum, of the ionosphere's level) is taken out first, as the median of their steps: a rover
+ * differences between satellites and does not see it.
+ *
+ * Plain values, no filter, no files.  The epoch loop that fills the inputs is app/ApplicationVirtualStation.cpp.
+ */
+
+#include <array>
+#include <cstddef>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace GnssProcessor {
+
+/// The numbers of the publication rule (card VRS, section 3).
+struct VirtualStationRule {
+    double wait_s{ 780.0 };        ///< Time both phases must have been marked as integers without a break (s).
+    double max_leverage{ 0.2 };    ///< Largest leverage of the ionosphere surface at the place.
+    double max_gap_s{ 60.0 };      ///< A pause of the network longer than this marks every satellite once (s).
+    double step_cyc{ 0.1 };        ///< A step whose distance to a whole number of cycles is above this is no whole step.
+};
+
+/// One satellite of an epoch, as the network gives it at the place.
+struct VirtualSatInput {
+    std::string sat;                          ///< Satellite identifier; the first letter is its constellation.
+    bool integer{ false };                    ///< Both phases of the pair are marked as integers on the wire.
+    bool has_ionosphere{ false };             ///< The network gives the slant ionosphere at the place.
+    double leverage{ 0.0 };                   ///< Leverage of the ionosphere surface at the place.
+    std::array<double, 2> correction_cyc{};   ///< The network's part of the phase, per band of the pair (cycles).
+};
+
+/// What is written of one satellite.
+struct VirtualSatOutput {
+    std::array<long long, 2> whole{};   ///< Whole cycles to take off the phase, per band.
+    bool lost_lock{ false };            ///< The loss-of-lock mark of this epoch.
+};
+
+/// Why a satellite is not written.
+enum class VirtualSatRefusal {
+    NotInteger,     ///< A phase of the pair is not marked as an integer.
+    NoIonosphere,   ///< The network gives no slant ionosphere at the place.
+    Outside,        ///< The place lies too far out for this satellite (@ref VirtualStationRule::max_leverage).
+    Waiting         ///< The integer mark is younger than @ref VirtualStationRule::wait_s.
+};
+
+/// The run's counts, for the run-end line.
+struct VirtualStationCounters {
+    long long epochs{ 0 };             ///< Epochs with at least one satellite written.
+    long long written{ 0 };            ///< Satellite-epochs written.
+    std::map<VirtualSatRefusal, long long> refused;   ///< Satellite-epochs not written, by reason.
+    long long whole_steps{ 0 };        ///< Steps by whole cycles taken into the kept numbers.
+    long long marked_steps{ 0 };       ///< Loss-of-lock marks set by a step that was not whole.
+    long long restarts{ 0 };           ///< Times every satellite was marked (a new solution, a pause).
+};
+
+/**
+ * @brief The publication rule over the epochs of a run.
+ *
+ * Epochs are given in order.  An epoch the network did not give is not given here either: the next one then shows the
+ * pause.
+ */
+class VirtualStationPublisher {
+public:
+    /**
+     * @brief A publisher at the start of a run.
+     * @param rule The rule's numbers.
+     */
+    explicit VirtualStationPublisher(const VirtualStationRule& rule) : rule_(rule) {}
+
+    /**
+     * @brief One epoch: the satellites to write.
+     * @param now_s      The epoch (continuous GPS seconds).
+     * @param generation The network's solution identifier; a change marks every satellite once.
+     * @param sats       The satellites of the epoch.
+     * @return The satellites to write, with their kept whole numbers and marks.
+     */
+    std::map<std::string, VirtualSatOutput> step(double now_s, long long generation,
+                                                 const std::vector<VirtualSatInput>& sats);
+
+    /**
+     * @brief The run's counts.
+     * @return The counters.
+     */
+    const VirtualStationCounters& counters() const { return counters_; }
+
+private:
+    /// What is kept of a satellite between the epochs.
+    struct Kept {
+        double integer_since_s{ -1.0 };           ///< Start of the unbroken time with both integer marks (-1: none).
+        double last_s{ -1.0 };                    ///< Last epoch with a correction (-1: none).
+        std::array<double, 2> correction_cyc{};   ///< The correction then (cycles).
+        std::array<long long, 2> whole{};         ///< The kept whole numbers.
+        bool written{ false };                    ///< Written at that epoch.
+    };
+
+    VirtualStationRule rule_;
+    VirtualStationCounters counters_;
+    std::map<std::string, Kept> kept_;
+    double last_epoch_s_{ -1.0 };
+    long long generation_{ 0 };
+};
+
+/**
+ * @brief The median of the steps the satellites of a constellation make in one band: what they share.
+ * @param steps The steps (cycles); fewer than three share nothing that could be told from a step of their own.
+ * @return The median, or 0 with fewer than three.
+ */
+double virtualStationSharedStep(std::vector<double> steps);
+
+}  // namespace GnssProcessor

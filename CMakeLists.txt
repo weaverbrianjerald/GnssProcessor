@@ -339,6 +339,7 @@ add_library(gnss_core STATIC
     src/core/realtime/NetworkIonoConstraint.cpp
     src/core/realtime/NetworkIonoFile.cpp
     src/core/realtime/NetworkZwdPrior.cpp
+    src/core/realtime/VirtualStationRules.cpp
     src/core/realtime/NetworkRegionalWire.cpp
     src/core/realtime/NetworkEpochHandover.cpp
     src/core/realtime/PaceClock.cpp
@@ -1035,6 +1036,7 @@ add_executable(gnss_tests
     tests/test_contract_running_check.cpp
     tests/test_brdc_records_wire.cpp
     tests/test_network_zwd_file_block_read.cpp
+    tests/test_virtual_station_rules.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp
     tests/test_network_epoch_handover.cpp
