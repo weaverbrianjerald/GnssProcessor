@@ -862,6 +862,7 @@ add_executable(gnss_tests
     tests/network/test_clock_anchor_slip_clk.cpp
     tests/network/test_clock_step_move.cpp
     tests/network/test_clock_step_reading.cpp
+    tests/network/test_sbasis_targets.cpp
     tests/network/test_clock_anchor_stop.cpp
     tests/network/test_clock_anchor_clock_share.cpp
     tests/network/test_clock_anchor_coupled_resolve.cpp
