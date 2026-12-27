@@ -49,6 +49,7 @@
 #include "sim/AmbiguityDraw.hpp"
 #include "sim/EphemerisProvider.hpp"
 #include "sim/IonoDisturbance.hpp"
+#include "sim/ExtraSignals.hpp"
 #include "sim/PhaseColour.hpp"
 #include "sim/RinexObsWriter.hpp"
 #include "sim/SatClockError.hpp"
@@ -485,27 +486,36 @@ bool forwardPseudorange(const sim::EphemerisProvider& eph, const std::string& sa
 // One pseudorange for the internal SPP check.  @c is_gal carries the GPS->Galileo
 // inter-system-bias unknown: GPS rows reference the receiver clock alone, Galileo
 // rows reference receiver clock + ISB, as the processor adds a per-system
-// time-offset state (MeasurementModel.cpp, getSystemTimeOffsetIndex).
+// time-offset state (MeasurementModel.cpp, getSystemTimeOffsetIndex).  @c is_bds
+// does the same for BeiDou (signals.beidou) with a bias unknown of its own.
 struct SppObs {
     std::string sat;
     double P;
     bool is_gal;
+    bool is_bds{ false };
 };
 
 // Single-point code solution equivalent to the processor's: recovers rx ECEF,
 // c*dt_r and, when any Galileo row is present, the GPS->Galileo ISB from {sat,
 // pseudorange} by Gauss-Newton, with the same emission/Sagnac/clock model as the
 // synthesizer.  With Galileo present the normal system is 5x5 (x,y,z,cdt,isb);
-// GPS-only it is 4x4.
+// GPS-only it is 4x4.  A BeiDou row (signals.beidou) adds one more unknown, the
+// GPS->BeiDou ISB, after the Galileo one (@p isb_bds_est); without a BeiDou row the
+// system and its arithmetic are those of the GPS + Galileo solution.
 bool solveSpp(const sim::EphemerisProvider& eph, const GnssTime& obs_time,
               const std::vector<SppObs>& obs,
-              Eigen::Vector3d& rx_est, double& cdt_est, double& isb_est) {
+              Eigen::Vector3d& rx_est, double& cdt_est, double& isb_est,
+              double* isb_bds_est = nullptr) {
     const double c = Constants::SPEED_OF_LIGHT;
-    bool has_gal = false;
+    bool has_gal = false, has_bds = false;
     for (const auto& o : obs) {
-        if (o.is_gal) { has_gal = true; break; }
+        if (o.is_gal) has_gal = true;
+        if (o.is_bds) has_bds = true;
     }
-    const int n = has_gal ? 5 : 4; // x, y, z, cdt [, isb]
+    double isb_bds_local = 0.0;
+    double& isb_bds = isb_bds_est ? *isb_bds_est : isb_bds_local;
+    const int i_bds = has_gal ? 5 : 4;                    // the BeiDou column, when present
+    const int n = (has_gal ? 5 : 4) + (has_bds ? 1 : 0); // x, y, z, cdt [, isb] [, isb_bds]
     for (int iter = 0; iter < 15; ++iter) {
         Eigen::MatrixXd N = Eigen::MatrixXd::Zero(n, n);
         Eigen::VectorXd b = Eigen::VectorXd::Zero(n);
@@ -520,7 +530,7 @@ bool solveSpp(const sim::EphemerisProvider& eph, const GnssTime& obs_time,
             const Eigen::Vector3d sat_pos = sagnacRotate(s_em, rx_est);
             const double range = (sat_pos - rx_est).norm();
             const Eigen::Vector3d los = (sat_pos - rx_est) / range;
-            const double isb_term = o.is_gal ? isb_est : 0.0;
+            const double isb_term = o.is_gal ? isb_est : (o.is_bds ? isb_bds : 0.0);
             const double pred = range + cdt_est + isb_term - c * sat_clk;
             const double resid = o.P - pred;
             Eigen::VectorXd g(n); // d(pred)/d[rx, cdt, isb] = [-los, +1, is_gal]
@@ -529,6 +539,7 @@ bool solveSpp(const sim::EphemerisProvider& eph, const GnssTime& obs_time,
             g(2) = -los.z();
             g(3) = 1.0;
             if (has_gal) g(4) = o.is_gal ? 1.0 : 0.0;
+            if (has_bds) g(i_bds) = o.is_bds ? 1.0 : 0.0;
             N += g * g.transpose();
             b += g * resid;
             ++used;
@@ -538,6 +549,7 @@ bool solveSpp(const sim::EphemerisProvider& eph, const GnssTime& obs_time,
         rx_est += dx.head<3>();
         cdt_est += dx(3);
         if (has_gal) isb_est += dx(4);
+        if (has_bds) isb_bds += dx(i_bds);
         if (dx.head<3>().norm() < 1e-4) break;
     }
     return true;
@@ -616,6 +628,15 @@ static FixtureDate makeFixtureDate(int year, int doy) {
     std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d", year, month, day);
     fd.iso = buf;
     return fd;
+}
+
+/// The fixture date @p days (-1, 0 or 1) away from @p fd, across a year's end as well.
+static FixtureDate shiftFixtureDate(const FixtureDate& fd, int days) {
+    auto length = [](int y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 ? 366 : 365; };
+    int year = fd.year, doy = fd.doy + days;
+    if (doy < 1) doy = length(--year);
+    if (doy > length(year)) { ++year; doy = 1; }
+    return makeFixtureDate(year, doy);
 }
 
 // ===========================================================================
@@ -1300,6 +1321,9 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     std::error_code ec;
     std::filesystem::create_directories(outdir, ec);
 
+    // Process-wide and read by every file parser, so it is set before the first file is opened.
+    TimeUtils::setExactCalendarTime(scfg.products.exact_epoch_time);
+
     const FixtureDate fd = makeFixtureDate(scfg.date.year, scfg.date.doy);
     const std::filesystem::path root = GNSS_PROJECT_ROOT;
     const std::filesystem::path base = root / "data" / fd.dir;
@@ -1346,7 +1370,20 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     // another's pattern.
     const bool want_rx_antenna = !scfg.corrections.rx_antenna_type.empty();
     const bool want_antenna = scfg.corrections.sat_antenna || want_rx_antenna;
-    std::vector<std::filesystem::path> products = { sp3, clk };
+    // The order is the engine's: of two orbit nodes at one midnight the file read first gives the one that stays.
+    std::vector<std::filesystem::path> products;
+    for (int d = scfg.products.adjacent_days ? -1 : 0; d <= (scfg.products.adjacent_days ? 1 : 0); ++d) {
+        const FixtureDate fday = shiftFixtureDate(fd, d);
+        for (const char* kind : { "05M_ORB.SP3", "30S_CLK.CLK" }) {
+            const std::filesystem::path p =
+                root / "data" / fday.dir / "products" / ("COD0MGXFIN_" + fday.yyyydoy + "0000_01D_" + kind);
+            if (!std::filesystem::exists(p)) {
+                std::cerr << "[" << tag << "] FAIL: products.adjacent_days needs " << p.string() << "\n";
+                return 1;
+            }
+            products.push_back(p);
+        }
+    }
     if (want_antenna) {
         if (!std::filesystem::exists(atx)) {
             std::cerr << "[" << tag << "] FAIL: an antenna correction (corrections.sat_antenna "
@@ -1393,9 +1430,9 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
 
     sim::EphemerisProvider eph(setup_obs, products, outdir / "logs", nav,
                                scfg.corrections.rx_antenna_type,
-                               scfg.corrections.eclipse_attitude,
-                               scfg.corrections.sat_pcv_azimuth_from_y,
-                               scfg.corrections.solid_tide_iers_2007_sign);
+                               { scfg.corrections.eclipse_attitude, scfg.corrections.sat_pcv_azimuth_from_y,
+                                 scfg.corrections.solid_tide_iers_2007_sign,
+                                 scfg.corrections.sun_frame_correction });
     if (!eph.ok()) {
         std::cerr << "[" << tag << "] FAIL: EphemerisProvider setup\n";
         return 1;
@@ -1580,7 +1617,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     }
 
     // ---- Product-day edge guard -------------------------------------------
-    // The bundled precise products are single-day files (e.g. DOY 129 = 2024-05-08 =
+    // Without products.adjacent_days the products are single-day files (e.g. DOY 129 = 2024-05-08 =
     // GPS week 2313, tow [259200, 345600]): a 05M SP3 whose last node is the day end
     // and a 30S CLK whose last record is 30 s before it.  An arc that reaches an edge
     // cannot be centred in the Lagrange orbit window and (at the end) has no trailing
@@ -1600,7 +1637,8 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                       << "        Either set trajectory.start_tow_s inside that span, or point"
                          " date.{year,doy} at the day the arc actually belongs to.\n";
             return 1;
-        } else if (t_first < kDayStart + kMargin || t_last > kDayEnd - kMargin) {
+        } else if (!scfg.products.adjacent_days &&
+                   (t_first < kDayStart + kMargin || t_last > kDayEnd - kMargin)) {
             std::cerr << "[" << tag << "] WARN: arc tow [" << t_first << ", " << t_last
                       << "] sits within " << kMargin << " s of a product-day edge [" << kDayStart
                       << ", " << kDayEnd << "] — the Lagrange orbit window cannot be centred and"
@@ -1643,6 +1681,8 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     double zwd_sum = 0.0, zwd_min_seen = 1e9, zwd_max_seen = -1e9;
     const double zwd_true_m = atm.zwd_m;                   // arc mean when varying; the value when constant
     const double isb_true_m = scfg.biases.isb_gps_gal_m;   // GPS->Galileo inter-system bias (truth state, DESIGN §5.6)
+    const bool want_bds = scfg.signals.beidou;             // BeiDou B1I/B3I plan (off: nothing below reads BeiDou)
+    const double isb_bds_true_m = scfg.biases.isb_gps_bds_m; // GPS->BeiDou inter-system bias (truth state; BeiDou only)
     const double storm_scale = scfg.iono.storm_scale;      // multiplies storm amplitudes (0 = storm off, same RNG)
 
     // Multi-GNSS signal plan: GPS L1/L2 (C1C/L1C, C2W/L2W) + Galileo E1/E5a
@@ -1654,6 +1694,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         std::string code, phase;
         double wavelength;
         double mp_code_amp; ///< Marine multipath zenith amplitude on code (m), band-specific.
+        const sim::ExtraSignal* extra{ nullptr }; ///< Set for a band of signals.extra, else null.
     };
     struct SysPlan {
         char sys;
@@ -1684,6 +1725,29 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     if (scfg.signals.galileo_e5b)
         plans[1].bands.push_back({ "C7Q", "L7Q", Constants::GAL_E5B_WAVELENGTH,
                                    scfg.multipath.code_amp_gal_e5b_m });
+    // BeiDou B1I (C2I/L2I) and B3I (C6I/L6I) on every BeiDou PRN the products carry
+    // (signals.beidou).  The plan is appended after GPS and Galileo and draws from
+    // streams of its own (rng_bds below), so the GPS and Galileo rows of every epoch are
+    // those of the fixture without BeiDou.  B1I and B3I are the pair every BeiDou
+    // generation transmits and whose broadcast group delay (TGD1) the D1/D2 navigation
+    // records carry.
+    if (want_bds) {
+        plans.push_back({ 'C', 63,
+                          { { "C2I", "L2I", Constants::BDS_B1_WAVELENGTH, scfg.multipath.code_amp_bds_b1i_m },
+                            { "C6I", "L6I", Constants::BDS_B3_WAVELENGTH, scfg.multipath.code_amp_bds_b3i_m } },
+                          isb_bds_true_m });
+        std::cout << "[" << tag << "] BEIDOU armed: C2I/L2I + C6I/L6I on PRN C01 to C63 with a product "
+                     "orbit, GPS->BeiDou ISB " << isb_bds_true_m << " m, own noise, multipath, slip and "
+                     "phase-colour streams.\n";
+    }
+    // Extra signals last, after every main band of their system.
+    for (const std::string& name : scfg.signals.extra) {
+        const sim::ExtraSignal* x = sim::findExtraSignal(name);
+        for (auto& plan : plans)
+            if (plan.sys == x->system)
+                plan.bands.push_back({ x->code, x->phase, x->wavelength, scfg.signals.extra_code_mp_amp_m, x });
+        std::cout << "[" << tag << "] EXTRA SIGNAL " << name << " on the satellites whose block sends it, own streams.\n";
+    }
     if (scfg.signals.gps_l5 || scfg.signals.galileo_e5b)
         std::cout << "[" << tag << "] THIRD BAND armed: GPS "
                   << plans[0].bands.size() << " band(s), Galileo " << plans[1].bands.size()
@@ -1940,6 +2004,32 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     std::mt19937_64 aux_rng(saltSeed(scfg.multipath.seed));
     std::normal_distribution<double> ngm(0.0, 1.0);
     std::uniform_real_distribution<double> uni(0.0, 1.0);
+    // BeiDou (signals.beidou): the white noise, the multipath and the slips of its rows
+    // come from streams of their own, seeded from the configured seeds with a fixed
+    // BeiDou salt, each with its own distribution objects (a normal_distribution caches
+    // the second value of a pair).  In a shared stream every BeiDou draw would move every
+    // later GPS and Galileo draw of the arc; here the GPS and Galileo rows are those of
+    // the fixture without BeiDou.  Off, nothing is drawn from them.
+    constexpr std::uint64_t kBdsStreamSalt = 0xBD5B1B3D5EED0001ull;
+    std::mt19937_64 rng_bds(saltSeed(scfg.noise.seed ^ kBdsStreamSalt));
+    std::normal_distribution<double> gauss_bds(0.0, 1.0);
+    std::mt19937_64 aux_rng_bds(saltSeed(scfg.multipath.seed ^ kBdsStreamSalt));
+    std::normal_distribution<double> ngm_bds(0.0, 1.0);
+    std::uniform_real_distribution<double> uni_bds(0.0, 1.0);
+    // Each extra signal (signals.extra): the same five objects of its own, for the same reason.
+    struct ExtraStreams {
+        std::mt19937_64 noise, aux;
+        std::normal_distribution<double> gauss{ 0.0, 1.0 }, ngm{ 0.0, 1.0 };
+        std::uniform_real_distribution<double> uni{ 0.0, 1.0 };
+    };
+    std::map<const sim::ExtraSignal*, ExtraStreams> extra_streams;
+    for (const std::string& name : scfg.signals.extra) {
+        const sim::ExtraSignal* x = sim::findExtraSignal(name);
+        const std::uint64_t salt = 0xE87A516A15EED000ull + static_cast<std::uint64_t>(x->band_idx);
+        ExtraStreams& st = extra_streams[x];
+        st.noise.seed(saltSeed(scfg.noise.seed ^ salt));
+        st.aux.seed(saltSeed(scfg.multipath.seed ^ salt));
+    }
     const double mp_tau_s = scfg.multipath.tau_s;                 // multipath correlation time
     const double mp_phi = std::exp(-tcfg.interval_s / mp_tau_s);  // ~0.905 at 30 s
     const double mp_phase_amp = scfg.multipath.phase_amp_zen_m;   // zenith phase multipath (m)
@@ -1951,6 +2041,11 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     sim::PhaseColourGenerator phase_colour(scfg.phase_colour.sigma_zen_m, scfg.phase_colour.tau_s,
                                            scfg.phaseColourElevFloorDeg(),
                                            saltSeed(scfg.phase_colour.seed));
+    // BeiDou's coloured phase error: the same process on a generator of its own, so the
+    // GPS and Galileo realization does not depend on the BeiDou sky.
+    sim::PhaseColourGenerator phase_colour_bds(scfg.phase_colour.sigma_zen_m, scfg.phase_colour.tau_s,
+                                               scfg.phaseColourElevFloorDeg(),
+                                               saltSeed(scfg.phase_colour.seed ^ kBdsStreamSalt));
     const bool want_phase_colour = phase_colour.active();
     double max_abs_phase_colour_m = 0.0;   // peak |e| over the arc (m)
     double sumsq_phase_colour_m2 = 0.0;    // for the arc rms of e (m^2)
@@ -1974,7 +2069,8 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         const double u = (frac - slip_taper_start) / (1.0 - slip_taper_start); // 0 -> 1
         return 0.5 * (1.0 + std::cos(Constants::PI * u));                       // 1 -> 0
     };
-    auto drawSlip = [&](double el_deg) -> int {
+    auto drawSlip = [&](double el_deg, std::mt19937_64& eng,
+                        std::uniform_real_distribution<double>& u01) -> int {
         // Slip magnitude scales with the local noise floor (~1/sin el): the code/
         // phase noise and multipath grow at low elevation, so a slip there must be large
         // to stay clear of that noise (otherwise it is unrecoverable and biases the
@@ -1982,10 +2078,10 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         // noise is low.  This keeps the slip detectable at every elevation.
         const double s = std::sin(std::max(el_deg, scfg.noise.elev_factor_floor_deg) * deg);
         const double span = scfg.slips.max_cycles_zenith - scfg.slips.min_cycles_zenith;
-        const double base = scfg.slips.min_cycles_zenith + uni(aux_rng) * span; // nominal cycles at zenith
+        const double base = scfg.slips.min_cycles_zenith + u01(eng) * span; // nominal cycles at zenith
         int mag = static_cast<int>(std::lround(base / s));
         if (mag < scfg.slips.min_magnitude) mag = scfg.slips.min_magnitude;
-        return (uni(aux_rng) < 0.5) ? -mag : mag;
+        return (u01(eng) < 0.5) ? -mag : mag;
     };
 
     // Header APPROX POSITION = the (possibly quantized) reference, plus the deliberate
@@ -2136,7 +2232,9 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     double otl_peak_abs_dup = 0.0, otl_peak_abs_inj = 0.0;
 
     std::ofstream vis_csv(outdir / "truth_visibility.csv");
-    vis_csv << "week,tow_s,n_sats,n_gps,n_gal,gdop,pdop,hdop,vdop,sat_list\n" << std::fixed << std::setprecision(3);
+    vis_csv << (want_bds ? "week,tow_s,n_sats,n_gps,n_gal,n_bds,gdop,pdop,hdop,vdop,sat_list\n"
+                         : "week,tow_s,n_sats,n_gps,n_gal,gdop,pdop,hdop,vdop,sat_list\n")
+            << std::fixed << std::setprecision(3);
 
     // Integer carrier ambiguities are arc-constant per (sat, band) and recorded
     // once, the first epoch each (sat, signal) is seen.
@@ -2246,8 +2344,9 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
              << std::fixed << std::setprecision(4);
 
     double worst_clean = 0.0, worst_noisy = 0.0, worst_isb_clean = 0.0, worst_if_resid = 0.0;
+    double worst_isb_bds_clean = 0.0;   // BeiDou only (signals.beidou)
     int total_obs = 0, epochs_written = 0;
-    int min_sats = 1000, min_gps = 1000, min_gal = 1000;
+    int min_sats = 1000, min_gps = 1000, min_gal = 1000, min_bds = 1000;
     double worst_pdop = 0.0;
     // Single-frequency (GPS L1 + Klobuchar) SPP error, storm window vs quiet.
     double sf_quiet_max = 0.0, sf_storm_max = 0.0, sf_quiet_sum = 0.0, sf_storm_sum = 0.0;
@@ -2255,6 +2354,10 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
 
     // Cycle-slip + multipath state, persisted per (sat, band) across epochs.
     std::map<std::string, double> mp_gm;        // unit-variance Gauss-Markov state per "sat/code"
+    // Code noise with a correlation time (noise.code_tau_s; 0 = white, and the map stays empty).
+    struct CodeNoiseState { double u, t_s; };   // unit-variance value and its time
+    std::map<std::string, CodeNoiseState> code_gm;   // per "sat/code"
+    const double code_tau_s = scfg.noise.code_tau_s;
     std::map<std::string, int> slip_accum;      // cumulative integer cycle slip per "sat/code"
     std::map<std::string, int> slip_last_epoch; // last epoch a slip hit a "sat/code"
 
@@ -2286,6 +2389,10 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         slip_csv << "\n";
     };
     int n_slips = 0, n_slips_flagged = 0, epoch_counter = 0;
+    // BeiDou's slips are counted apart: the flag alternation reads the GPS + Galileo count,
+    // which a BeiDou slip must not advance.
+    int n_slips_bds = 0, n_slips_bds_flagged = 0;
+    int n_slips_extra = 0, n_slips_extra_flagged = 0;   // the extra signals' (signals.extra), apart for the same reason
     double max_mp_code = 0.0;
     // Storm headline: peak disturbance-only L1 slant delay + where it occurs.
     double peak_dI_L1 = 0.0, peak_dI_tow = 0.0;
@@ -2358,7 +2465,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         std::vector<sim::SatObs> sat_rows;
         std::vector<Eigen::Vector3d> vis_satpos; // visible-sat ECEF for DOP
         std::string sat_list;
-        int n_gps = 0, n_gal = 0;
+        int n_gps = 0, n_gal = 0, n_bds = 0;
 
         for (const auto& plan : plans) {
             for (int prn = 1; prn <= plan.max_prn; ++prn) {
@@ -2375,6 +2482,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                 if (elev < mask_deg) continue;
 
                 const bool is_gal = (plan.sys == 'E');
+                const bool is_bds = (plan.sys == 'C');
                 // Internal SPP sees bare geometry+clocks (+ISB on Galileo); it
                 // recovers position, the receiver clock, and the ISB.
                 //
@@ -2385,11 +2493,11 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                 // at the injection.  Injecting inside EphemerisProvider::clock() instead,
                 // so both sides move together, would let the gate pass however wrong the
                 // arc became.  Only the emitted RINEX carries the error.
-                clean.push_back({ sat, P + clk_err_m + plan.isb_m, is_gal });
+                clean.push_back({ sat, P + clk_err_m + plan.isb_m, is_gal, is_bds });
                 vis_satpos.push_back(sat_pos);
                 if (!sat_list.empty()) sat_list += " ";
                 sat_list += sat;
-                if (is_gal) ++n_gal; else ++n_gps;
+                if (is_gal) ++n_gal; else if (is_bds) ++n_bds; else ++n_gps;
 
                 // Troposphere via reuse: hydrostatic ZHD·mf_d (the model the processor
                 // subtracts, so it cancels) + truth wet ZWD·mf_w (the state the
@@ -2491,13 +2599,14 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                 if (want_phase_colour) {
                     const double t_arc_s = (t.week - truth.front().time.week) * 604800.0
                                          + (t.tow - truth.front().time.tow);
-                    pc_m = phase_colour.sample(sat, t_arc_s, elev);
+                    sim::PhaseColourGenerator& pcg = is_bds ? phase_colour_bds : phase_colour;
+                    pc_m = pcg.sample(sat, t_arc_s, elev);
                     max_abs_phase_colour_m = std::max(max_abs_phase_colour_m, std::abs(pc_m));
                     sumsq_phase_colour_m2 += pc_m * pc_m;
                     ++n_phase_colour;
                     phase_colour_csv << t.week << "," << std::setprecision(3) << t.tow << ","
                                      << sat << "," << std::setprecision(6) << pc_m << ","
-                                     << phase_colour.lastUnit() << "\n";
+                                     << pcg.lastUnit() << "\n";
                 }
 
                 sim::SatObs row;
@@ -2508,23 +2617,41 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                 // multipath is large, but uncapped it biases the short post-slip
                 // ambiguity segments enough to defeat truth recovery.
                 const double mp_inv_sin = 1.0 / std::sin(std::max(elev, scfg.multipath.elev_factor_cap_deg) * deg);
+                const std::string sat_type = extra_streams.empty() ? std::string() : eph.satelliteAntennaType(sat, t);
                 for (std::size_t bi = 0; bi < plan.bands.size(); ++bi) {
                     const Band& band = plan.bands[bi];
+                    if (band.extra && !sim::satelliteSends(*band.extra, sat_type)) continue;
+                    // The streams this band draws from: an extra signal's own, BeiDou's own (see
+                    // rng_bds above), else the shared GPS + Galileo ones.
+                    ExtraStreams* xs = band.extra ? &extra_streams.at(band.extra) : nullptr;
+                    std::mt19937_64& n_rng = xs ? xs->noise : is_bds ? rng_bds : rng;
+                    std::normal_distribution<double>& n_gauss = xs ? xs->gauss : is_bds ? gauss_bds : gauss;
+                    std::mt19937_64& a_rng = xs ? xs->aux : is_bds ? aux_rng_bds : aux_rng;
+                    std::normal_distribution<double>& a_ngm = xs ? xs->ngm : is_bds ? ngm_bds : ngm;
+                    std::uniform_real_distribution<double>& a_uni = xs ? xs->uni : is_bds ? uni_bds : uni;
                     const double f_b = Constants::SPEED_OF_LIGHT / band.wavelength;
                     const double I_b = sim::IonoDisturbance::slantDelayMetres(samp.stec_total_tecu, f_b);
                     if (bi < 2) I_band[bi] = I_b;
-                    const double nc = sc * gauss(rng);
-                    const double np = sp * gauss(rng);
+                    double u_code = n_gauss(n_rng);   // one draw a sample, white or correlated
+                    if (code_tau_s > 0.0) {
+                        const double t_now = TimeUtils::continuousGpsSeconds(t);
+                        auto [cit, fresh] = code_gm.try_emplace(sat + "/" + band.code, CodeNoiseState{ u_code, t_now });
+                        CodeNoiseState& s = cit->second;
+                        if (!fresh) s = { sim::gaussMarkovUnitStep(s.u, t_now - s.t_s, code_tau_s, u_code), t_now };
+                        u_code = s.u;
+                    }
+                    const double nc = sc * u_code;
+                    const double np = sp * n_gauss(n_rng);
                     const double sig_scint_m = sigphi * band.wavelength / (2.0 * Constants::PI);
-                    const double np_scint = sig_scint_m * gauss(rng); // band-decorrelated scintillation
+                    const double np_scint = sig_scint_m * n_gauss(n_rng); // band-decorrelated scintillation
 
                     // Marine multipath: per-band Gauss-Markov, elevation-amplified.  Band-
                     // specific (does not cancel in IF), so it sets the colored residual floor.
                     const std::string mkey = sat + "/" + band.code;
                     auto mit = mp_gm.find(mkey);
                     const double g = (mit == mp_gm.end())
-                        ? ngm(aux_rng) // stationary initialization on first sight
-                        : mp_phi * mit->second + std::sqrt(1.0 - mp_phi * mp_phi) * ngm(aux_rng);
+                        ? a_ngm(a_rng) // stationary initialization on first sight
+                        : mp_phi * mit->second + std::sqrt(1.0 - mp_phi * mp_phi) * a_ngm(a_rng);
                     mp_gm[mkey] = g;
                     const double mp_code = band.mp_code_amp * mp_inv_sin * g;
                     const double mp_phase = mp_phase_amp * mp_inv_sin * g;
@@ -2536,8 +2663,8 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                     const std::string skey = sat + "/" + band.phase;
                     int slip_lli = 0;
                     if (epoch_counter - slip_last_epoch[skey] >= slip_min_gap &&
-                        uni(aux_rng) < slipProb(elev) * slipTaper(epoch_counter)) {
-                        const int d = drawSlip(elev);
+                        a_uni(a_rng) < slipProb(elev) * slipTaper(epoch_counter)) {
+                        const int d = drawSlip(elev, a_rng, a_uni);
                         slip_accum[skey] += d;
                         slip_last_epoch[skey] = epoch_counter;
                         // Mixed flagging, alternating so a flagged/unflagged mix is
@@ -2545,9 +2672,11 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                         // (cooperative receiver), the rest must be detected.  Magnitudes
                         // are scaled to the elevation noise floor, so even the unflagged
                         // slips stay clear of the noise and are recoverable via MW / GF.
-                        const bool flagged = (n_slips % 2 == 0);
-                        if (flagged) { slip_lli = 1; ++n_slips_flagged; }
-                        ++n_slips;
+                        int& n_sl = band.extra ? n_slips_extra : is_bds ? n_slips_bds : n_slips;
+                        int& n_sl_flagged = band.extra ? n_slips_extra_flagged : is_bds ? n_slips_bds_flagged : n_slips_flagged;
+                        const bool flagged = (n_sl % 2 == 0);
+                        if (flagged) { slip_lli = 1; ++n_sl_flagged; }
+                        ++n_sl;
                         writeSlipRow(t, sat, band.phase, d, flagged, elev, /*scripted=*/false);
                     }
                     // Scripted slips: deterministic, hand-authored events applied after
@@ -2564,7 +2693,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                         scripted_applied.push_back(ScriptedApplied{
                             sat, band.phase, epoch_counter, t.tow, f.delta_cycles, f.lli, elev });
                     }
-                    const int base_N = ambN(sat, prn, static_cast<int>(bi));
+                    const int base_N = ambN(sat, prn, band.extra ? band.extra->band_idx : static_cast<int>(bi));
                     const int N = base_N + slip_accum[skey]; // piecewise-constant across slips
                     if (bi == 0) first_code_noise = nc;
                     // Antenna PCO/PCV (M7 antenna; satellite, plus receiver when
@@ -2674,7 +2803,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                     worst_if_resid = std::max(worst_if_resid, std::abs(cc1 * I_band[0] + cc2 * I_band[1]));
                 }
                 sat_rows.push_back(std::move(row));
-                noisy_bare.push_back({ sat, P + plan.isb_m + first_code_noise, is_gal }); // bare(+ISB)+code noise
+                noisy_bare.push_back({ sat, P + plan.isb_m + first_code_noise, is_gal, is_bds }); // bare(+ISB)+code noise
                 // Single-frequency Part-B observable: GPS L1 code with the student's own
                 // broadcast Klobuchar and the true troposphere removed (as a competent
                 // single-frequency student would), leaving range + code noise + everything
@@ -2684,11 +2813,13 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                 //   sf_iono_residual the injected quiet background minus Klobuchar: zero
                 //                    by construction for the Klobuchar background, and the
                 //                    real model error when the background is a CODE GIM.
-                if (!is_gal)
+                if (plan.sys == 'G')
                     single_freq.push_back({ sat, P + dI_L1 + sf_iono_residual + first_code_noise, false });
             }
         }
-        if (clean.size() < 5) continue; // need >=5 obs for x,y,z,clk,isb
+        // need >=5 obs for x,y,z,clk,isb.  BeiDou rows never decide whether an epoch is
+        // written (the GPS + Galileo count does, as without BeiDou); they ride along.
+        if (clean.size() - static_cast<std::size_t>(n_bds) < 5) continue;
         total_obs += static_cast<int>(clean.size());
 
         // Visibility / DOP pre-flight for this epoch.
@@ -2698,9 +2829,11 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         min_sats = std::min(min_sats, n_sats);
         min_gps = std::min(min_gps, n_gps);
         min_gal = std::min(min_gal, n_gal);
+        if (want_bds) min_bds = std::min(min_bds, n_bds);
         if (dop.ok) worst_pdop = std::max(worst_pdop, dop.pdop);
-        vis_csv << t.week << "," << t.tow << "," << n_sats << "," << n_gps << "," << n_gal << ","
-                << dop.gdop << "," << dop.pdop << "," << dop.hdop << "," << dop.vdop << "," << sat_list << "\n";
+        vis_csv << t.week << "," << t.tow << "," << n_sats << "," << n_gps << "," << n_gal << ",";
+        if (want_bds) vis_csv << n_bds << ",";
+        vis_csv << dop.gdop << "," << dop.pdop << "," << dop.hdop << "," << dop.vdop << "," << sat_list << "\n";
 
         writer.writeEpoch(t, sat_rows);
         truth_csv << t.week << "," << std::setprecision(3) << t.tow << "," << std::setprecision(4)
@@ -2715,10 +2848,12 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         // Per-epoch noise-free inversion: must recover this epoch's true position and
         // the injected ISB (forward-model consistency including the ISB).
         Eigen::Vector3d rx_clean = r_rx + Eigen::Vector3d(1500.0, -1200.0, 900.0); // perturbed start
-        double cdt_clean = 0.0, isb_clean = 0.0;
-        if (solveSpp(eph, t, clean, rx_clean, cdt_clean, isb_clean)) {
+        double cdt_clean = 0.0, isb_clean = 0.0, isb_bds_clean = 0.0;
+        if (solveSpp(eph, t, clean, rx_clean, cdt_clean, isb_clean, &isb_bds_clean)) {
             worst_clean = std::max(worst_clean, (rx_clean - r_rx).norm());
             worst_isb_clean = std::max(worst_isb_clean, std::abs(isb_clean - isb_true_m));
+            if (want_bds && n_bds > 0)
+                worst_isb_bds_clean = std::max(worst_isb_bds_clean, std::abs(isb_bds_clean - isb_bds_true_m));
         }
 
         Eigen::Vector3d rx_noisy = r_rx + Eigen::Vector3d(1500.0, -1200.0, 900.0);
@@ -2779,6 +2914,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         sc << "key,value\n" << std::fixed;
         sc << "kinematic," << (kinematic ? 1 : 0) << "\n";
         sc << "isb_gps_gal_m," << std::setprecision(6) << isb_true_m << "\n";
+        if (want_bds) sc << "isb_gps_bds_m," << std::setprecision(6) << isb_bds_true_m << "\n";
         // zwd_m is the arc mean when the wet delay varies (the per-epoch series is in
         // truth_tropo.csv, which is what the Verifier grades); it equals the injected
         // constant when it does not.  Kept so the single-value student grader still works.
@@ -2829,6 +2965,10 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         sc << "mp_tau_s," << std::setprecision(1) << mp_tau_s << "\n";
         sc << "n_cycle_slips," << n_slips << "\n";
         sc << "n_cycle_slips_flagged," << n_slips_flagged << "\n";
+        if (want_bds) {
+            sc << "n_cycle_slips_bds," << n_slips_bds << "\n";
+            sc << "n_cycle_slips_bds_flagged," << n_slips_bds_flagged << "\n";
+        }
         sc << "week," << truth.front().time.week << "\n";
         sc << "first_tow_s," << std::setprecision(3) << truth.front().time.tow << "\n";
         sc << "interval_s," << tcfg.interval_s << "\n";
@@ -2873,6 +3013,13 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
             js << "  },\n";
         }
         js << "  \"signals\": {\"GPS\": [\"C1C\",\"L1C\",\"C2W\",\"L2W\"], \"Galileo\": [\"C1C\",\"L1C\",\"C5Q\",\"L5Q\"]},\n";
+        // BeiDou (signals.beidou): emitted only when armed, so every other summary is
+        // byte-identical.
+        if (want_bds)
+            js << "  \"beidou\": {\"signals\": [\"C2I\",\"L2I\",\"C6I\",\"L6I\"], \"isb_gps_bds_m\": "
+               << std::setprecision(4) << isb_bds_true_m << ", \"min_visible\": " << min_bds
+               << ", \"worst_isb_noise_free_mm\": " << std::setprecision(4) << worst_isb_bds_clean * 1000.0
+               << ", \"cycle_slips\": " << n_slips_bds << "},\n";
         // The ambiguity regime is a fixture property that changes what an estimator
         // experiment can conclude (a zero-target cold start begins inside its capture
         // region under "field" and ~4 decades outside it under "legacy"), so the fixture
@@ -3047,6 +3194,10 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
               << "] worst noisy per-epoch |rx_est - truth| = " << worst_noisy << " m\n";
     std::cout << "[" << tag << "] visibility: min sats = " << min_sats << " (GPS " << min_gps
               << " + Gal " << min_gal << "), worst PDOP = " << std::setprecision(2) << worst_pdop << "\n";
+    if (want_bds)
+        std::cout << "[" << tag << "] BeiDou: min visible " << min_bds << ", worst noise-free |isb_bds_est - truth| = "
+                  << std::setprecision(6) << worst_isb_bds_clean * 1000.0 << " mm (injected GPS->BDS ISB "
+                  << std::setprecision(3) << isb_bds_true_m << " m), cycle slips " << n_slips_bds << "\n";
     std::cout << "[" << tag << "] injected truth: ZWD = " << std::setprecision(3)
               << (epoch_counter ? zwd_sum / epoch_counter : zwd_true_m) << " m";
     if (zwd_varies)
@@ -3203,6 +3354,17 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     }
     if (min_gal < 1) {
         std::cerr << "[" << tag << "] FAIL: no Galileo sats at some epoch — ISB unobservable\n";
+        ++failures;
+    }
+    // BeiDou armed: the same requirement for its ISB, and the noise-free inversion must
+    // recover it to the millimetre like the Galileo one.
+    if (want_bds && min_bds < 1) {
+        std::cerr << "[" << tag << "] FAIL: no BeiDou sats at some epoch, BeiDou ISB unobservable\n";
+        ++failures;
+    }
+    if (want_bds && worst_isb_bds_clean > 1e-3) {
+        std::cerr << "[" << tag << "] FAIL: noise-free BeiDou ISB recovered to " << worst_isb_bds_clean * 1000.0
+                  << " mm (> 1 mm)\n";
         ++failures;
     }
     if (worst_pdop > 10.0) {

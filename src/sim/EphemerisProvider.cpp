@@ -72,17 +72,17 @@ EphemerisProvider::EphemerisProvider(const std::filesystem::path& setup_obs,
                                      const std::filesystem::path& log_dir,
                                      const std::filesystem::path& nav_path,
                                      const std::string& rx_antenna_type,
-                                     bool attitude_laws,
-                                     bool sat_pcv_azimuth_from_y,
-                                     bool solid_tide_iers_2007_sign)
-    : attitude_laws_(attitude_laws), rx_antenna_type_(rx_antenna_type) {
+                                     const TruthConventions& conventions)
+    : attitude_laws_(conventions.attitude_laws), rx_antenna_type_(rx_antenna_type) {
     config_.setObservationPath(setup_obs);
     // Truth attitude through the turns (card ECA): the satellite PCO of getAntennaCorrection
     // reads these keys, and phaseWindupMetres passes the same law to the wind-up.
     if (attitude_laws_) config_.setAttitudeLaws(true, true);
-    // Both are read when geometry_ is built below, which hands the tide's sign to its corrections.
-    config_.getModelCorrections().satellite_pcv_azimuth_from_y = sat_pcv_azimuth_from_y;
-    config_.getModelCorrections().solid_tide_iers_2007_sign    = solid_tide_iers_2007_sign;
+    // The three are read when geometry_ and antenna_ are built below: the tide's sign goes to the geometry's
+    // corrections, the Sun's frame to the Planetary of each; phaseWindupMetres passes the frame on as well.
+    config_.getModelCorrections().satellite_pcv_azimuth_from_y = conventions.sat_pcv_azimuth_from_y;
+    config_.getModelCorrections().solid_tide_iers_2007_sign    = conventions.solid_tide_iers_2007_sign;
+    config_.setSunFrameCorrection(conventions.sun_frame_correction);
     config_.setProductPaths(product_paths);
     if (!nav_path.empty()) config_.setNavigationPath(nav_path); // getProductPath("RNX") -> Klobuchar source
     log_.initialize(log_dir, LogLevel::Warn);
@@ -279,6 +279,10 @@ double EphemerisProvider::solidEarthTideMetres(const Eigen::Vector3d& rx, const 
     return geometry_->getCorrections().computeSolidEarthTide(rx, sat_pos, sun, moon, t);
 }
 
+std::string EphemerisProvider::satelliteAntennaType(const std::string& sat, const GnssTime& t) const {
+    return antenna_ ? antenna_->satelliteAntennaType(sat, t) : std::string();
+}
+
 double EphemerisProvider::poleTideMetres(const Eigen::Vector3d& rx, const Eigen::Vector3d& sat_pos,
                                          const GnssTime& t) const {
     if (!geometry_) return 0.0;
@@ -424,15 +428,11 @@ double EphemerisProvider::phaseWindupMetres(const std::string& sat, const Eigen:
     // truth PCO uses (Antenna::satelliteTurnLaw); off, the nominal yaw as before.
     std::optional<SatAttitude::NoonTurnLaw> law;
     if (attitude_laws_ && antenna_) law = antenna_->satelliteTurnLaw(system, sat, t);
-    if (!law) {
-        return geometry_->getCorrections().computePhaseWindUp(sat, system, rx, sat_pos,
-                                                              wavelength_m, t, sun, sat_vel,
-                                                              /*accumulate=*/true);
-    }
     return geometry_->getCorrections().computePhaseWindUp(sat, system, rx, sat_pos,
                                                           wavelength_m, t, sun, sat_vel,
                                                           /*accumulate=*/true, 300.0,
-                                                          /*correct_velocity_frame=*/false, &*law);
+                                                          config_.enableSunFrameCorrection(),
+                                                          law ? &*law : nullptr);
 }
 
 } // namespace sim
