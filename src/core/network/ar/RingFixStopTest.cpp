@@ -745,6 +745,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     // The tree edges that go: those named, and the others of a station of whose integers none stays.  Where the frame's floor
     // refused the station its integers are right and its position is not, and a second edge would hold it there all the same.
     std::vector<RingFixStopNamed> edges_out;
+    std::vector<int> edges_staying;
     for (const RingFixStopNamed& e : res.named)
         if (e.link < 0) edges_out.push_back(e);
     std::set<int> with_station(res.edges_with_station.begin(), res.edges_with_station.end());
@@ -757,6 +758,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         e.arc = a;
         e.with_station = true;
         if (leaves(e) && onBothBands(e)) edges_out.push_back(e);
+        else edges_staying.push_back(a);   // no request can unseat it, or a named edge beside it cannot leave
     }
     if (!with_station.empty() || !refused_stations.empty())
         for (RingFixStopNamed& e : edges_out) e.links_through = linksThrough(under.terms, e.arc, res.kept);
@@ -878,6 +880,10 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
                                      pins ? fmt::format("{}/{}", pins->first, pins->second) : std::string("none"),
                                      e.with_station ? " with_station=1" : ""));
     }
+    for (const int a : edges_staying)
+        traces.emitEvent(t, "RINGFIX", "stop_edge_stays", under.arcs[static_cast<std::size_t>(a)].second,
+                         ringFixStationName(stations, under.arcs[static_cast<std::size_t>(a)].first), std::nullopt, std::nullopt, "pinned",
+                         fmt::format("sig1={} sig2={}", under.signals[static_cast<std::size_t>(a)][0], under.signals[static_cast<std::size_t>(a)][1]));
     for (const auto& [id, arc] : under.broken)
         releaseEvent(id, std::nullopt, std::nullopt, "arc_ended", fmt::format("arc={}", arcName(arc)));
     networkRingFixStopRelease(run, ep, broken, RingFixResumeClass::Unmeasured);
@@ -913,6 +919,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         S.stations_opened += static_cast<long long>(opening.open.size());
         S.stations_refused += static_cast<long long>(refused_stations.size());
         S.moved_unproven += static_cast<long long>(res.moved_unproven.size());
+        S.moved_edges_staying += static_cast<long long>(edges_staying.size());
         S.moved_edges += std::count_if(edges_out.begin(), edges_out.end(), [](const RingFixStopNamed& e) { return e.with_station; });
         S.moved_released += static_cast<long long>(gone_with_station.size() - res.moved_unproven.size());
     } else {

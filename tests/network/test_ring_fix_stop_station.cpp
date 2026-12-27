@@ -673,6 +673,7 @@ TEST(RingFixStopStationStage, EveryTreeEdgeOfARestartedReceiverLeaves) {
     EXPECT_EQ(S.edges_named, Bed::kSat);
     EXPECT_GE(S.moved_edges, 1);
     EXPECT_LT(S.moved_edges, Bed::kSat);
+    EXPECT_EQ(S.moved_edges_staying, 0);
     EXPECT_EQ(bed.rf().tree_edge.requests.size(), static_cast<std::size_t>(Bed::kSat));
     EXPECT_EQ(bed.fx->ep().ws.pins_loosened.size(), static_cast<std::size_t>(2 * Bed::kSat));
     for (int s = 1; s < Bed::kSta; ++s) EXPECT_EQ(bed.held(s), Bed::kSat) << s;
@@ -753,6 +754,7 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     s.moved_released = 12;
     s.moved_unproven = 4;
     s.moved_edges = 5;
+    s.moved_edges_staying = 1;
     s.route_a_silent = 1;
     const std::string off = ringFixStopRunEndText(300.0, s, 0.001, 0), on = ringFixStopRunEndText(300.0, s, 0.001, 0, true);
     EXPECT_EQ(off.find("Stations asked"), std::string::npos);
@@ -760,7 +762,7 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     EXPECT_EQ(on.substr(off.size()),
               "  Stations asked whether they moved 54: 3 named (1 with an arc of their own named beside it), 2 opened, 1 refused "
               "by the frame's floor; 12 link(s) released with them, 4 more unproven with the displacement unknown, 5 tree edge(s) given up "
-              "with them; route A of the "
+              "with them and 1 still pinned; route A of the "
               "earthquake response did not ask at 1 epoch(s).");
 }
 

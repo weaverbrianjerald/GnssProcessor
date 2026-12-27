@@ -75,7 +75,8 @@
  * (the arc seen again as an ordinary link) and @c stop_edge_decided (held again through the ring fix's gate, at the old integers or
  * others, or taken back into the tree by a later election).  For stations: RINGFIX @c stop_station_moved (one per station named
  * as moved: the statistic, its bar, @c open or the refusal) and @c stop_test_released with the actions @c moved_slipped and
- * @c moved_unproven; a tree edge that goes with its station is a @c stop_edge_named without a statistic (with_station=1).  The
+ * @c moved_unproven; a tree edge that goes with its station is a @c stop_edge_named without a statistic (with_station=1),
+ * one that no request can unseat a @c stop_edge_stays.  The
  * counters are in RingFixStopState and on the stop's run-end line.
  */
 

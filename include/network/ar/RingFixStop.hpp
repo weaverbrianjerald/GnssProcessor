@@ -105,6 +105,7 @@ struct RingFixStopState {
     long long moved_released{0};    ///< Links released with such a station: every one (an arc of it named, or its opening refused).
     long long moved_unproven{0};    ///< Links released there because their own arc is unproven with the displacement unknown.
     long long moved_edges{0};       ///< Tree edges given up with their station, among @ref edges_named.
+    long long moved_edges_staying{0};   ///< Tree edges of such a station that no request could unseat: still pinned.
     long long route_a_silent{0};    ///< Epochs at which route A did not ask because this test had.
     long long untested{0};          ///< Links kept untested (the solve without their rows, or its covariance, failed).
     long long not_solved{0};        ///< Epochs skipped because the epoch could not be solved again after the test.

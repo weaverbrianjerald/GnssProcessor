@@ -65,9 +65,9 @@ std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s, doub
                        s.edges_decided_same, s.edges_decided_other, s.edges_tree_again)
          + (stations ? fmt::format("  Stations asked whether they moved {}: {} named ({} with an arc of their own named beside it), {} opened, "
                                    "{} refused by the frame's floor; {} link(s) released with them, {} more unproven with the displacement "
-                                   "unknown, {} tree edge(s) given up with them; route A of the earthquake response did not ask at {} epoch(s).",
+                                   "unknown, {} tree edge(s) given up with them and {} still pinned; route A of the earthquake response did not ask at {} epoch(s).",
                                    s.station_readings, s.stations_moved, s.stations_slipped, s.stations_opened, s.stations_refused,
-                                   s.moved_released, s.moved_unproven, s.moved_edges, s.route_a_silent)
+                                   s.moved_released, s.moved_unproven, s.moved_edges, s.moved_edges_staying, s.route_a_silent)
                      : std::string());
 }
 
