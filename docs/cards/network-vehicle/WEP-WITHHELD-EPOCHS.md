@@ -7,12 +7,12 @@
 - **status:** open
 - **summary:** Pre-registered 2026-12-22. An epoch can end after many stages have run: at the rank gate, above the sigma0 ceiling, at a failed solve. The harvest, the stash, the emission and the audit then do not run, and what a stage has noted in the run's state, or found in the epoch, is not found again. A planted event (`network.inject` kind `withhold`) ends an epoch through a chosen exit; each entry of the list is mended without a key, with its planted run against a frozen forecast.
 - **dates:** 2026-12-22
-- **knobs / posture:** no key for the mends; `network.inject` kind `withhold` for the runs; `network.raim_withhold_sigma0`, `network.rank_gate_tol` are the thresholds of the two exits a service meets.
+- **knobs / posture:** no key for the mends but one: `network.clock_anchor_age_from_stash` (W4, default false, in no reference file); `network.inject` kind `withhold` for the runs; `network.raim_withhold_sigma0`, `network.rank_gate_tol` are the thresholds of the two exits a service meets.
 - **code:** branch `net/withheld-epochs-2026-12-22` from `b057bdf`: `src/core/network/solve/SolveGlue.cpp`, `src/core/network/carry/Inject.cpp`, and per entry the files of the list.
 - **run dirs:** `D:/GnssProcessorSupport/runs_wep`; tools, forecasts and outputs `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/withheld/`.
 - **source:** the reading of the network folders against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)): `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/comments_against_code/WITHHELD_EPOCHS.md`; the managing session's order of 2026-12-22 15:53.
 
-**Outcome.** Pre-registered. The planted event is built; no run yet.
+**Outcome.** Five entries are built. The planted runs of 2026-12-22 show W3, W5 and W6 as forecast: integer decisions go on after a withheld epoch, a clock step at such an epoch is answered at the next one, and the variance at a pivot change is no longer added again. W4 lets every anchored clock go and marks it; that is a response a user can feel, so it is behind `network.clock_anchor_age_from_stash` (off), and 78 receivers decide on it. W9 moves the clocks by millimeters after a stretch. No run of the record has a withheld epoch.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -56,3 +56,24 @@ and LLN. Each mend is a commit of its own with a unit case.
 
 **Closing.** A mend is ready when its planted pair shows its case mended, no other link, clock or user is worse than before
 it, and the null pair is identical.
+
+## 2026-12-26: the planted runs, and a key for W4
+
+Four runs of 2026-12-22 (`runs_wep`): 2026 day 143 (3.5 h) and the simulator (6 h), GPS with Galileo, the engine with the planted event alone (`e5d5070`) against the one with the mends (`trial/wep-1223`).
+
+| | before | with the mend | forecast |
+|---|---|---|---|
+| W3, day 143, one epoch withheld at the rank gate | no decision of the ring fix for ten minutes, then 37 links at once | 39 links in 15 minutes (41 without the event) | held |
+| W3, simulator, after three stretches, until the old engine's first decision | 0, 0, 0 | 45, 53, 45 | held |
+| W5, a step of 1.5 m of G20's clock at a withheld epoch | the clock 1.12 m off at the next epoch, 0.22 m after 3.5 minutes; the user's median 10.2 mm in 30 minutes | right within 3 mm at the next epoch; 9.1 mm, as without the event | held |
+| W6, a pivot change in a stretch of four epochs | the variance added at each of them: 6.05e-4, 1.21e-3, 2.42e-3, 4.84e-3 | 6.039e-4 four times | held |
+| W4, simulator, ten epochs above the ceiling, the user's median in 30 minutes | 0.283 m, worst 0.871 m | 0.233 m, worst 0.894 m | bar met |
+
+- **One line of W4's forecast is wrong.** The clocks were to be let go at the first epoch after the stretch. They are let go inside it, twice (268380 and 268500, 53 clocks each), because the anchor's guard
+  runs at a withheld epoch too and takes them back after four of them. The marks reach the wire once, at the first emitted epoch.
+- **W9** (with W4 and W3 in the same engine): on the simulator the emitted satellite clocks differ from the old engine's, their common part taken out, by 1.9 mm in the median and 8.4 mm at worst at the first
+  epoch after the stretch above the ceiling, and by 0.7 mm in the median four minutes later (`w4key/w9.py`). Before the stretch they are equal.
+- The simulator's integers are right in all runs.
+
+**W4 is behind a key now** (`network.clock_anchor_age_from_stash`, default false; the managing session's ruling of 2026-12-26). One receiver is too few for a response that marks every clock. Next: two
+planted stretches on day 143 and on the simulator with 17 and 61 receivers, key off and on (`w4key/FORECAST.md`). A receiver that loses more than 1 cm makes it the author's question.
