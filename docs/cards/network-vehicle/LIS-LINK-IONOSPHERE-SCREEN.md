@@ -305,7 +305,7 @@ the 45 files and count for nothing.
 | B3 | at most 3 right links opened by the screen from 17:20 to 18:20 | met: the screen acts on nothing between 16:28:30 and 23:54:30 |
 | B4 | no wrong integers over 30 minutes that the run without the screen does not have | met with the test: no held integer differs, free of frames, in 22,823 link-epochs (every tenth minute from 17:25). As armed five differ by the wind-up's whole turn, no integer is wrong (below) |
 | B5 | with the test, links held from 17:20 to 18:20 within 1 point | met: +0.45 |
-| B6 | no station taken out or opened with the screen only | met with the test (none in either run). **Missed as armed:** PKDL is taken out with the screen only, LCS2 and BRNT without it only |
+| B6 | no station taken out or opened with the screen only | **missed.** With the test none is taken out, but HALF, KFRC and GTPS are opened at 18:46:30 with the screen only. As armed PKDL is taken out with the screen only, LCS2 and BRNT without it only |
 
 | Links held, 17:20 to 18:20 | without the screen | with it |
 |---|---|---|
@@ -314,6 +314,11 @@ the 45 files and count for nothing.
 
 - **With the test the screen costs nothing after a stop.** The test finds both wrong links on its own, ONAB E06 and the tree edge P739 G16, and gives up four right links at those two stations with them. The screen had
   stopped the same two at 14:12 and 16:28:30, so in its run the test accepts all 512 links it can test and releases none.
+- **The three openings at 18:46:30 are a ratio at its bar, not a misfit.** At that epoch the same three stations stand out in all six runs, the uncut ones too, with nearly the same effect (GTPS 0.10, HALF 0.16, KFRC 0.15 of
+  a stated sigma). The ratio divides by the spread of all stations' effects: 0.0175 to 0.0195 in the four runs without the test, 0.0118 with it, about 0.0105 with it and the screen. So it reads 5 to 10, then 8.2, 13.6 and
+  12.7 (two of three over the bar of 10, no group), then 11.1, 15.2 and 14.2: a group. Their phases fit: 28 to 34 rows, a misfit of 1.5 to 2.6 where one degree of freedom alone needs 11.3 (card SPC3's bound). They settle
+  within 6 mm across and 11 mm in height of where they stood and are back in the frame after 40 to 55 minutes; no held integer changes. Why the spread is smaller in the runs with the test is not read. The
+  first version of this section missed them; the session of the stop test found them.
 - **As armed the stop itself does the harm, in both runs.** All links of the ring fix (509 and 510) are given up at 17:20:30 with the cause `refloat` (their ambiguities start anew); what floated them is not read. The first new ones are decided together at 17:34:30, and at that epoch route A of the
   earthquake response opens 14 stations without the screen and 13 with it, then 4 and 6 more. None had moved: the 36 that settle do so within 12 mm across and 29 mm in height of where they stood. This is the mechanism of card SPC3 (a
   ratio whose spread goes to nothing), 14.5 minutes after the return and not at it. GPS links are held again in number from 17:52 without the screen and from 18:14 with it.
