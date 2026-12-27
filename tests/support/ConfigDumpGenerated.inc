@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 658 public const getters without arguments; 1709 dump statements.
+// 661 public const getters without arguments; 1713 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -34,6 +34,9 @@
 //   user_colour_elev_floor_deg_ (double)
 //   has_reference_velocity_ (bool)
 
+add("refusedCombinations", cfg.refusedCombinations());
+add("unknownSettings", cfg.unknownSettings());
+add("refusesUnknownSettings", cfg.refusesUnknownSettings());
 add("getZhdPressure", cfg.getZhdPressure());
 add("getZhdTemp", cfg.getZhdTemp());
 add("getTroposphereAprioriSource", cfg.getTroposphereAprioriSource());
@@ -1070,6 +1073,7 @@ add("getNetworkConfig.closed_loop.code_bias_gap_revalidate_ep", cfg.getNetworkCo
 add("getNetworkConfig.closed_loop.code_bias_gap_window_ep", cfg.getNetworkConfig().closed_loop.code_bias_gap_window_ep);
 add("getNetworkConfig.closed_loop.code_bias_gap_antenna", cfg.getNetworkConfig().closed_loop.code_bias_gap_antenna);
 add("getNetworkConfig.closed_loop.code_latch_bias_coverage", cfg.getNetworkConfig().closed_loop.code_latch_bias_coverage);
+add("getNetworkConfig.closed_loop.signal_rule", cfg.getNetworkConfig().closed_loop.signal_rule);
 add("getNetworkConfig.closed_loop.user_colour_own_key_only", cfg.getNetworkConfig().closed_loop.user_colour_own_key_only);
 add("getNetworkConfig.closed_loop.user_colour_sigma_zen_m", cfg.getNetworkConfig().closed_loop.user_colour_sigma_zen_m);
 add("getNetworkConfig.closed_loop.user_colour_tau_s", cfg.getNetworkConfig().closed_loop.user_colour_tau_s);

@@ -4844,14 +4844,14 @@ namespace GnssProcessor {
             // cannot add a spurious gauge to the shared system.
             estimate_phase_clock_ = false;
             log->info("Network producer (W6): satellite code-bias estimation ENABLED — forcing "
-                      "estimate_sat_biases + promote_sat_code_bias + estimate_ifb (rx DCB) + "
+                      "estimate_sat_biases + estimate_ifb (rx DCB) + "
                       "ionosphere_weighting = {}, enable_code_phase_bias (.BIA) = OFF; the network "
                       "emits its own satellite code biases (GPS + Galileo + BeiDou) under a "
                       "sum-to-zero per-constellation DCB datum.",
                       w6_iono_none ? "OFF (RF-0b: network.w6_iono_constraint = none)" : "on");
         } else {
             log->info("Network producer (V1): satellite code bias deferred "
-                      "(estimate_sat_biases / promote_sat_code_bias = false)");
+                      "(estimate_sat_biases = false)");
         }
 
         // --- Validation of the no-constraint W6 posture (RF-0b) -----------------
@@ -15361,6 +15361,15 @@ namespace GnssProcessor {
             // consumer engine from this struct).  Same contract: default false, byte-identical,
             // never in the producer's solve.
             clc.code_latch_bias_coverage    = cl.value("code_latch_bias_coverage", false);
+            // How the consumer chooses each band's signal (derived into the consumer engine as
+            // processing.canonical_signal_rule).  Same contract: default "count", byte-identical, never in
+            // the producer's solve or its resume fingerprint.
+            clc.signal_rule = detail::toLower(cl.value("signal_rule", std::string("count")));
+            if (clc.signal_rule != "count" && clc.signal_rule != "priority") {
+                log->warn("Network: network.closed_loop.signal_rule '{}' is neither \"count\" nor "
+                          "\"priority\"; using \"count\".", clc.signal_rule);
+                clc.signal_rule = "count";
+            }
             // At a user, only estimation.phase_colour_state arms a phase-colour column (derived
             // into the consumer engine's config only).  Same contract: default false,
             // byte-identical, never in the producer's solve or its resume fingerprint.
@@ -15690,8 +15699,11 @@ namespace GnssProcessor {
                                                    bool consume_bias, bool undifferenced) {
         // The one place the network-consumer couplings live (RTA-7(a)): an extraction of
         // the closed-loop derivation body that deriveClosedLoopConsumerConfig and
-        // applyNetworkConsumerProfile both call, so the in-process closed-loop harness
-        // and the standalone real-time consumer cannot diverge.  No coupling keys off
+        // applyNetworkConsumerProfile both call, so the settings made here are the same for the
+        // in-process consumer and a standalone real-time consumer.  The two may still differ in
+        // others: the in-process consumer starts from a copy of the network's file, and its
+        // derivation sets what belongs to the network's stations there (the signal rule, the second
+        // channels, the extra-band scales); a standalone consumer has a file of its own.  No coupling keys off
         // consume_bias yet; it is in the signature so a future bias-side coupling lands
         // here (see header).
         (void)consume_bias;
@@ -15804,8 +15816,10 @@ namespace GnssProcessor {
         if (cl.pb_disc_carry)
             c.ssr_phase_bias_disc_carry_ = true;
         // The same derivation for the rule on satellites without a stream record.  Never
-        // cleared here: an explicit processing.ssr_drop_unrecorded on the base config is kept.
-        if (cl.drop_unrecorded)
+        // cleared here: an explicit processing.ssr_drop_unrecorded on the base config is kept.  Only for a consumer
+        // that reads the network's products: without them no satellite has a record, and the rule would leave out
+        // all of them.
+        if (cl.drop_unrecorded && cl.consume_network_products)
             c.ssr_drop_unrecorded_ = true;
         // The user's phase-colour state (estimation.phase_colour_state) lives on the consumer only.
         c.user_phase_colour_armed_ = estimation_phase_colour_state_;
@@ -15824,7 +15838,7 @@ namespace GnssProcessor {
             c.estimate_rx_sat_code_bias_   = true;
             c.user_rx_sat_code_bias_armed_ = true;
         }
-        if (cl.drop_unrecorded_phase_bias)
+        if (cl.drop_unrecorded_phase_bias && cl.consume_network_products)
             c.ssr_drop_unrecorded_phase_bias_ = true;
         // The same derivation for the presence edges of a held phase bias.
         // Never cleared here: an explicit processing.ssr_pb_hold_presence_flip on the
@@ -15933,25 +15947,25 @@ namespace GnssProcessor {
         // Its test's antenna corrections, the same way: an explicit
         // processing.ssr_code_bias_gap_antenna on the base config is kept.
         if (cl.code_bias_gap_antenna) c.ssr_code_bias_gap_antenna_ = true;
-        // The canonical-signal rule is a network-side lever.  The derived
+        // processing.canonical_signal_rule is the rule of the network's stations.  The derived
         // consumer is a full copy of the producer config and runs its own PppModel, so
-        // without this line processing.canonical_signal_rule would silently re-decide
+        // without this line that key would silently re-decide
         // the held-out station's per-band tracking attribute too, and the consumer's
         // latch is a separate, already-graded variable (moving the
         // consumer to the civil family costs it 162 → 80 epochs below a decimetre).  The
-        // consumer is pinned on the historical rule so an arm of this knob changes only
-        // the producer.
-        c.canonical_signal_rule_ = CanonicalSignalRule::Count;
+        // consumer takes its rule from its own key, network.closed_loop.signal_rule (default
+        // "count"), so an arm of the stations' key changes only the producer.
+        c.canonical_signal_rule_ = cl.signal_rule == "priority" ? CanonicalSignalRule::Priority
+                                                                : CanonicalSignalRule::Count;
         // The per-station scope is the same network-side lever: a scope that
         // happened to name the held-out station would put the consumer on 'priority'
         // through another path (the scope decides on its own, so pinning the rule alone
         // is not enough).  The list is cleared too, which makes the rule pin above
         // authoritative.
         c.canonical_signal_priority_stations_.clear();
-        // The code half of the rule is the same network-side lever.  With
-        // the consumer pinned on 'count' it is unread there (the follow clause belongs to
-        // 'priority' alone), so this line is redundant today, but it keeps the pin true if
-        // the rule pin above is ever relaxed, and the census graded this knob by
+        // The code half of the rule is the same network-side lever.  Under "count" the consumer
+        // does not read it (the follow clause belongs to "priority" alone); under "priority" its
+        // code follows the phase whatever the stations' key says, and the census graded that key by
         // replaying consumers, whose own code latch must not move with the producer's.
         c.canonical_signal_code_follows_phase_ = true;
         // The extra-band code deweight is a producer-side lever on the network's own

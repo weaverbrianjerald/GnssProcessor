@@ -69,7 +69,10 @@ this setting.
 
 \paragraph{Choice of signals.}
 At the first epoch of a constellation the user chooses one code signal and one phase signal per band and keeps them for
-the whole run. It takes the signal that most satellites carry. With \texttt{code\_latch\_bias\_coverage} a satellite
+the whole run. It takes the signal that most satellites carry. With \texttt{signal\_rule} set to \texttt{priority} it
+takes instead the first signal in the file's order of preference that enough satellites carry. This setting belongs to
+the built-in user. The rule of the network's stations has its own key, \texttt{processing.canonical\_signal\_rule}.
+With \texttt{code\_latch\_bias\_coverage} a satellite
 counts for a code signal only when the corrections contain its bias for this signal. The user then chooses a code that
 the network corrects. With \texttt{roster\_latch} (default off) it takes the signals from the network's own list, the
 \texttt{N} record of the product file (\dcref{sec:net-wire-contract}{the section on the product file}).
@@ -451,6 +454,7 @@ Key & Default & Reference & Role \\
 \midrule
 % corrections
 \texttt{code\_latch\_bias\_coverage} & off & on & choice of the code signals \\
+\texttt{signal\_rule} & \texttt{count} & \texttt{count} & rule of the choice of signals \\
 \texttt{drop\_unrecorded} & off & on & clock corrections required \\
 \texttt{drop\_unrecorded\_phase\_bias} & off & on & phase biases required \\
 \texttt{estimation.defer\_until\_corrections\_ready.min\_satellites} & 5 & 5 & fewest corrected satellites \\

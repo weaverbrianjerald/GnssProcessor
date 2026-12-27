@@ -16,7 +16,10 @@ hand-written head (procedure, regime vocabulary, bundles, history) and tables re
   (structural input).
 - A change is a JSON edit, `python scripts/ledger_render.py`, then
   `python scripts/make_golden_config.py --verify` and
-  `python scripts/config_posture_check.py --verify-loader`. A new knob gets its row in
+  `python scripts/config_posture_check.py --verify-loader`. `ledger_render.py` also rewrites the
+  table with which the program names unknown keys and idle ones (`scripts/gen_known_keys.py`). A key
+  is called idle only when its row carries `idle_without_parent`: every reader was looked up, and none
+  acts while the `parent` is off. `parent` alone does not say that. A new knob gets its row in
   the commit that adds it.
 - There is no promotion step separate from the ledger: a RECOMMEND row in regime for a
   golden that the golden does not arm fails `make_golden_config.py --verify`.
