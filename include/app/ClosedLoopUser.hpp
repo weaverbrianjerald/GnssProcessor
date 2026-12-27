@@ -305,6 +305,12 @@ std::vector<PredictedSatellite> closedLoopUserPredict(ClosedLoopUser& user, cons
                                                       const std::vector<RinexObservation>& wanted);
 
 /**
+ * @brief The virtual station's run end: the engine's own run-end lines (what the ionosphere and the wet delay gave).
+ * @param user The user.
+ */
+void closedLoopUserPredictEnd(const ClosedLoopUser& user);
+
+/**
  * @brief The run end: the waiting epochs decided on what the file holds, the trace files flushed, the run-end lines
  *        and the hourly bands (consumer_replay_hourly.csv).
  * @param user The user.

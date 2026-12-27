@@ -844,6 +844,8 @@ std::vector<PredictedSatellite> closedLoopUserPredict(ClosedLoopUser& u, const G
     return u.engine->predictObservations(wanted);
 }
 
+void closedLoopUserPredictEnd(const ClosedLoopUser& u) { u.engine->logUserRunEndReport(u.end_tag.c_str()); }
+
 bool closedLoopUserEpoch(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     if (u.window_over) return false;
     const double now_s = TimeUtils::continuousGpsSeconds(se.time);

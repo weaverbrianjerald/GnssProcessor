@@ -196,6 +196,7 @@ int Application::runVirtualStation(const std::vector<NetworkProductRecord>& reco
         writer.writeEpoch(rec.epoch.epoch_time, rows);
     }
     writer.close();
+    closedLoopUserPredictEnd(*user);
 
     const VirtualStationCounters& c = publisher.counters();
     const auto refused = [&c](VirtualSatRefusal why) {

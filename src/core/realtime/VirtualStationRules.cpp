@@ -31,6 +31,64 @@ double VirtualIonosphereLevel::shift(char system, const std::map<std::string, do
     return k.shift_m;
 }
 
+VirtualStationPublisher::SharedSteps VirtualStationPublisher::sharedSteps_(
+    double now_s, const std::vector<VirtualSatInput>& sats) const {
+    std::map<char, std::array<std::vector<double>, 2>> all, drifting;
+    for (const VirtualSatInput& in : sats) {
+        const auto it = kept_.find(in.sat);
+        if (in.sat.empty() || !in.has_ionosphere || it == kept_.end() || it->second.last_s < 0.0) continue;
+        const Kept& k = it->second;
+        const double dt = now_s - k.last_s;
+        if (dt > rule_.max_gap_s) continue;
+        for (std::size_t b = 0; b < 2; ++b) {
+            const double step = in.correction_cyc[b] - k.correction_cyc[b];
+            all[in.sat[0]][b].push_back(step);
+            if (k.drift) drifting[in.sat[0]][b].push_back(step - (*k.drift)[b] * dt);
+        }
+    }
+    SharedSteps shared;
+    for (auto& [system, bands] : all)
+        for (std::size_t b = 0; b < 2; ++b) {
+            std::vector<double>& known = drifting[system][b];
+            shared[system][b] = virtualStationSharedStep(std::move(known.size() >= 3 ? known : bands[b]));
+        }
+    return shared;
+}
+
+bool VirtualStationPublisher::readStep_(Kept& k, const VirtualSatInput& in, const std::array<double, 2>& shared,
+                                        double dt_s) {
+    std::array<double, 2> step{};
+    for (std::size_t b = 0; b < 2; ++b) step[b] = in.correction_cyc[b] - k.correction_cyc[b] - shared[b];
+    // How far the step is from whole cycles beside a drift, at the worse band.
+    const auto misfit = [&](const std::array<double, 2>& drift) {
+        double worst = 0.0;
+        for (std::size_t b = 0; b < 2; ++b) {
+            const double rest = step[b] - drift[b] * dt_s;
+            worst = std::max(worst, std::abs(rest - std::round(rest)));
+        }
+        return worst;
+    };
+    // At the first step of a satellite no drift stands: it is read against zero, and what it shows is the other one.
+    if (!k.drift) k.drift = std::array<double, 2>{};
+    else if (k.other_drift && misfit(*k.other_drift) < misfit(*k.drift)) k.drift = k.other_drift;
+    const bool own_step = misfit(*k.drift) > rule_.step_cyc;
+    std::array<double, 2> seen{};
+    for (std::size_t b = 0; b < 2; ++b) {
+        const double whole = std::round(step[b] - (*k.drift)[b] * dt_s);
+        seen[b] = (step[b] - whole) / dt_s;
+        if (own_step || whole == 0.0) continue;
+        k.whole[b] += static_cast<long long>(whole);
+        if (k.written) ++counters_.whole_steps;
+    }
+    if (own_step) {
+        k.other_drift = seen;   // a step on the old drift, or a new drift: the next epoch tells
+    } else {
+        k.drift = seen;
+        k.other_drift.reset();
+    }
+    return own_step;
+}
+
 std::map<std::string, VirtualSatOutput> VirtualStationPublisher::step(double now_s, long long generation,
                                                                       const std::vector<VirtualSatInput>& sats) {
     const bool first = last_epoch_s_ < 0.0;
@@ -40,44 +98,34 @@ std::map<std::string, VirtualSatOutput> VirtualStationPublisher::step(double now
     last_epoch_s_ = now_s;
     generation_ = generation;
 
-    // What the satellites of a constellation share of this epoch's steps, per band.
-    std::map<char, std::array<std::vector<double>, 2>> steps;
-    for (const VirtualSatInput& in : sats) {
-        const auto it = kept_.find(in.sat);
-        if (in.sat.empty() || !in.has_ionosphere || it == kept_.end() || it->second.last_s < 0.0) continue;
-        if (now_s - it->second.last_s > rule_.max_gap_s) continue;
-        for (std::size_t b = 0; b < 2; ++b)
-            steps[in.sat[0]][b].push_back(in.correction_cyc[b] - it->second.correction_cyc[b]);
-    }
-    std::map<char, std::array<double, 2>> shared;
-    for (auto& [system, bands] : steps)
-        for (std::size_t b = 0; b < 2; ++b) shared[system][b] = virtualStationSharedStep(std::move(bands[b]));
-
+    SharedSteps shared = sharedSteps_(now_s, sats);
     std::map<std::string, VirtualSatOutput> out;
     for (const VirtualSatInput& in : sats) {
         if (in.sat.empty()) continue;
         Kept& k = kept_[in.sat];
-        // The time with both integer marks: a pause of the network, or of the satellite, ends it.
-        const bool tracked = k.last_s >= 0.0 && now_s - k.last_s <= rule_.max_gap_s;
-        if (!in.integer) k.integer_since_s = -1.0;
-        else if (k.integer_since_s < 0.0 || !tracked || restart) k.integer_since_s = now_s;
+        // The time with both integer marks.  A pause of the network, or of the satellite on the stream, ends it.  An
+        // epoch without an ionosphere at the place does not: the marks are the network's.
+        if (!in.integer) {
+            k.integer_since_s = -1.0;
+        } else {
+            if (k.integer_since_s < 0.0 || now_s - k.integer_last_s > rule_.max_gap_s || restart)
+                k.integer_since_s = now_s;
+            k.integer_last_s = now_s;
+        }
 
-        // The step since the last epoch, less what all share: whole cycles are kept, anything else is marked.
+        // The step since the satellite's last epoch: whole cycles are kept, anything else beside its drift is marked.
+        const bool tracked = k.last_s >= 0.0 && now_s - k.last_s <= rule_.max_gap_s;
         bool lost_lock = restart || !tracked || !k.written;
-        if (in.has_ionosphere && tracked) {
-            for (std::size_t b = 0; b < 2; ++b) {
-                const double step = in.correction_cyc[b] - k.correction_cyc[b] - shared[in.sat[0]][b];
-                const double whole = std::round(step);
-                if (std::abs(step - whole) > rule_.step_cyc) {
-                    if (k.written && !lost_lock) ++counters_.marked_steps;
-                    lost_lock = true;
-                } else if (whole != 0.0) {
-                    k.whole[b] += static_cast<long long>(whole);
-                    if (k.written) ++counters_.whole_steps;
-                }
-            }
+        if (!tracked || restart) {
+            k.drift.reset();
+            k.other_drift.reset();
         }
         if (in.has_ionosphere) {
+            const bool own_step = tracked && readStep_(k, in, shared[in.sat[0]], now_s - k.last_s);
+            if (own_step && !lost_lock) {
+                ++counters_.marked_steps;
+                lost_lock = true;
+            }
             k.correction_cyc = in.correction_cyc;
             k.last_s = now_s;
         }
@@ -86,7 +134,7 @@ std::map<std::string, VirtualSatOutput> VirtualStationPublisher::step(double now
         if (!in.integer) refusal = VirtualSatRefusal::NotInteger;
         else if (!in.has_ionosphere) refusal = VirtualSatRefusal::NoIonosphere;
         else if (in.leverage > rule_.max_leverage) refusal = VirtualSatRefusal::Outside;
-        else if (now_s - k.integer_since_s < rule_.wait_s) refusal = VirtualSatRefusal::Waiting;
+        else if (now_s - k.integer_since_s < rule_.wait_s || !k.drift) refusal = VirtualSatRefusal::Waiting;
         k.written = !refusal;
         if (refusal) {
             ++counters_.refused[*refusal];

@@ -56,6 +56,19 @@ bool isCodeOrPhase(const std::string& signal) {
     return !signal.empty() && (signal[0] == 'C' || signal[0] == 'L');
 }
 
+/// Whether the stream marks the bias of every phase of a satellite as an integer (false without a phase).
+bool everyPhaseInteger(const SsrCorrectionStore& store, const PppObservation& obs) {
+    int phases = 0;
+    for (const auto& [signal, modeled] : obs.modeled) {
+        (void)modeled;
+        if (signal.empty() || signal[0] != 'L') continue;
+        const auto bias = store.getPhaseBias(obs.satellite, signal);
+        if (!bias || !bias->signal_integer) return false;
+        ++phases;
+    }
+    return phases > 0;
+}
+
 }  // namespace
 
 std::vector<PredictedSatellite> RealTimeEngine::predictObservations(const std::vector<RinexObservation>& wanted) {
@@ -110,6 +123,8 @@ std::vector<PredictedSatellite> RealTimeEngine::predictObservations(const std::v
         p.elevation_deg = obs.elevation;
         const auto it = ionosphere.find(obs.satellite);
         p.has_ionosphere = it != ionosphere.end() && it->second.valid;
+        const auto clock = store.getOrbitClock(obs.satellite, ctx.current_time);
+        p.integer = clock.has_value() && everyPhaseInteger(store, obs);   // the wire's word, with or without a value
         if (!p.has_ionosphere) {
             out.push_back(std::move(p));
             continue;
@@ -117,8 +132,6 @@ std::vector<PredictedSatellite> RealTimeEngine::predictObservations(const std::v
         p.leverage = it->second.leverage_u;
         p.ionosphere_m = it->second.value_m;
         const PlaceView view{ *zwd_m, p.ionosphere_m };
-        const auto clock = store.getOrbitClock(obs.satellite, ctx.current_time);
-        bool every_phase_integer = true;
         for (const auto& [signal, modeled] : obs.modeled) {
             (void)modeled;
             if (!isCodeOrPhase(signal)) continue;
@@ -128,12 +141,9 @@ std::vector<PredictedSatellite> RealTimeEngine::predictObservations(const std::v
             if (!value) continue;
             p.value_m[signal] = *value;
             if (signal[0] != 'L') continue;
-            const auto bias = store.getPhaseBias(obs.satellite, signal);
-            every_phase_integer = every_phase_integer && bias && bias->signal_integer;
             p.correction_m[signal] = appliedCorrectionM(clock ? clock->c0 : 0.0, terms[ObsEffect::SsrBias])
                                    + terms[ObsEffect::Ionosphere];
         }
-        p.integer = every_phase_integer && !p.correction_m.empty() && clock.has_value();
         out.push_back(std::move(p));
     }
     return out;

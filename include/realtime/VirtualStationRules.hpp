@@ -16,9 +16,11 @@
  *
  * What is read is the whole correction the written phase takes from the network, per band and in cycles: the phase
  * bias less the clock, less the band's part of the slant ionosphere.  A relabelling of the network's integers moves its
- * three parts together and leaves whole cycles in the sum.  The part that all satellites of a constellation share
- * (a change of the clock datum, of the ionosphere's level) is taken out first, as the median of their steps: a rover
- * differences between satellites and does not see it.
+ * three parts together and leaves whole cycles in the sum.  The correction also drifts, because the ionosphere does: by
+ * more than a tenth of a cycle an epoch at a low satellite in a disturbed hour.  So a step is what is left after the
+ * satellite's own drift of the epoch before.  The part that all satellites of a constellation share (a change of the
+ * clock datum, of the ionosphere's level) is taken out as the median of what is left: a rover differences between
+ * satellites and does not see it.  A satellite whose drift is not known yet is not written.
  *
  * Plain values, no filter, no files.  The epoch loop that fills the inputs is app/ApplicationVirtualStation.cpp.
  */
@@ -26,6 +28,7 @@
 #include <array>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,6 +40,7 @@ struct VirtualStationRule {
     double max_leverage{ 0.2 };    ///< Largest leverage of the ionosphere surface at the place.
     double max_gap_s{ 60.0 };      ///< A pause of the network longer than this marks every satellite once (s).
     double step_cyc{ 0.1 };        ///< A step whose distance to a whole number of cycles is above this is no whole step.
+                                   ///< Read against the satellite's own drift.
 };
 
 /// One satellite of an epoch, as the network gives it at the place.
@@ -59,7 +63,7 @@ enum class VirtualSatRefusal {
     NotInteger,     ///< A phase of the pair is not marked as an integer.
     NoIonosphere,   ///< The network gives no slant ionosphere at the place.
     Outside,        ///< The place lies too far out for this satellite (@ref VirtualStationRule::max_leverage).
-    Waiting         ///< The integer mark is younger than @ref VirtualStationRule::wait_s.
+    Waiting         ///< The integer mark is younger than @ref VirtualStationRule::wait_s, or the drift is not known.
 };
 
 /// The run's counts, for the run-end line.
@@ -103,14 +107,29 @@ public:
     const VirtualStationCounters& counters() const { return counters_; }
 
 private:
+    /// What all satellites of a constellation share of an epoch's steps, per band.
+    using SharedSteps = std::map<char, std::array<double, 2>>;
     /// What is kept of a satellite between the epochs.
     struct Kept {
         double integer_since_s{ -1.0 };           ///< Start of the unbroken time with both integer marks (-1: none).
+        double integer_last_s{ -1.0 };            ///< Last epoch with both integer marks.
         double last_s{ -1.0 };                    ///< Last epoch with a correction (-1: none).
         std::array<double, 2> correction_cyc{};   ///< The correction then (cycles).
+        /// The correction's drift, less what all share (cycles per second); empty before two epochs in a row.
+        std::optional<std::array<double, 2>> drift;
+        /// After a mark: the drift the marked step would mean, if it was no step but a new drift.
+        std::optional<std::array<double, 2>> other_drift;
         std::array<long long, 2> whole{};         ///< The kept whole numbers.
         bool written{ false };                    ///< Written at that epoch.
     };
+
+    /// The shared part of the epoch's steps: the median over the satellites whose drift is known, or over all of them
+    /// where fewer than three have one.
+    SharedSteps sharedSteps_(double now_s, const std::vector<VirtualSatInput>& sats) const;
+    /// Reads one satellite's step: whole cycles go to the kept numbers, the rest renews the drift.  A drift of half a
+    /// cycle an epoch or more cannot be told from whole steps (at 30 s: 7 cm of slant ionosphere on L1).
+    /// @return True where the rest is a step of its own (the mark).
+    bool readStep_(Kept& k, const VirtualSatInput& in, const std::array<double, 2>& shared, double dt_s);
 
     VirtualStationRule rule_;
     VirtualStationCounters counters_;

@@ -150,6 +150,60 @@ TEST(VirtualStationRules, ASatelliteIsLeftOutForTheReasonThatHolds) {
     EXPECT_TRUE(back.at("G03").lost_lock);
 }
 
+TEST(VirtualStationRules, TimeWithoutAnIonosphereDoesNotStartTheWaitAgain) {
+    Settled s;
+    for (int k = 0; k < 10; ++k) {   // five minutes without a value at the place, the integer marks stand
+        auto sats = sky(s.next);
+        sats[1].has_ionosphere = false;
+        EXPECT_EQ(s.give(sats).count("G02"), 0u);
+    }
+    EXPECT_EQ(s.p.counters().refused.at(VirtualSatRefusal::NoIonosphere), 10);
+    EXPECT_EQ(s.give(sky(s.next)).count("G02"), 0u) << "its drift is not known yet";
+    const auto back = s.give(sky(s.next));
+    ASSERT_EQ(back.count("G02"), 1u) << "the integers are old enough";
+    EXPECT_TRUE(back.at("G02").lost_lock) << "but the rover has not seen the satellite for five minutes";
+    // A satellite that leaves the stream for as long waits again.
+    for (int k = 0; k < 10; ++k) {
+        auto sats = sky(s.next);
+        sats.erase(sats.begin() + 1);
+        s.give(sats);
+    }
+    EXPECT_EQ(s.give(sky(s.next)).count("G02"), 0u);
+}
+
+TEST(VirtualStationRules, ASatellitesOwnDriftIsNoStep) {
+    // A low satellite in a disturbed hour: its correction moves by 0.3 cycle an epoch and faster from epoch to epoch.
+    VirtualStationPublisher p{ VirtualStationRule{} };
+    double moved = 0.0, rate = 0.3;
+    const auto at = [&](int k, double extra = 0.0) {
+        auto sats = sky(k);
+        moved += rate;
+        rate += 0.002;
+        sats[3].correction_cyc[0] += moved + extra;
+        return sats;
+    };
+    int k = 0;
+    for (; k <= 40; ++k) {
+        const auto out = p.step(kStart + kStep * k, 1, at(k));
+        if (k > 26) EXPECT_FALSE(out.at("G04").lost_lock) << k;
+    }
+    EXPECT_EQ(p.counters().marked_steps, 0);
+    // A step on top of the drift is still seen, once; whole cycles on top of it are kept.
+    EXPECT_TRUE(p.step(kStart + kStep * k, 1, at(k, 0.4)).at("G04").lost_lock);
+    ++k;
+    EXPECT_FALSE(p.step(kStart + kStep * k, 1, at(k, 0.4)).at("G04").lost_lock);
+    ++k;
+    const auto out = p.step(kStart + kStep * k, 1, at(k, 5.4));
+    EXPECT_FALSE(out.at("G04").lost_lock);
+    EXPECT_EQ(out.at("G04").whole, (std::array<long long, 2>{ 5, 0 }));
+    // The drift itself changes at once: one mark, then the new drift stands.
+    ++k;
+    rate -= 0.25;
+    EXPECT_TRUE(p.step(kStart + kStep * k, 1, at(k, 5.4)).at("G04").lost_lock);
+    for (int j = 1; j <= 3; ++j) EXPECT_FALSE(p.step(kStart + kStep * (k + j), 1, at(k + j, 5.4)).at("G04").lost_lock);
+    EXPECT_EQ(p.counters().marked_steps, 2);
+}
+
 TEST(VirtualStationRules, TheIonospheresLevelIsHeldStill) {
     VirtualIonosphereLevel level;
     EXPECT_EQ(level.shift('G', { { "G01", 3.0 }, { "G02", 4.0 }, { "G03", 5.0 } }), 0.0);
