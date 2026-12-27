@@ -456,11 +456,11 @@ systems, engine `gnss_processor_user53d_eq.exe` (the form of fb90214); runs `run
 
 | | ASCG | CIBG | WTZZ | WUH2 | KOKB | DAV1 |
 |---|---|---|---|---|---|---|
-| epochs of 270 with a smaller set fixed, key on | 172 | 6 | 24 | 72 | 36 | 67 |
+| epochs of 270 with a smaller set fixed, key on | 171 | 6 | 24 | 70 | 36 | 66 |
 | first lasting hold, min: two systems (rerun F), three with the key off, on | 16.5, 11.5, 11.5 | 10.5, 10.0, 10.0 | 14.5, 8.5, 8.5 | 13.5, 8.5, 8.5 | 15.5, 11.5, 11.5 | 10.5, 8.5, 8.5 |
 | middle error of the last hour, mm: the same three | 15.8, 25.8, **14.9** | 9.3, 9.2, 9.2 | 11.3, 13.0, 13.0 | 33.2, 31.0, 31.0 | 34.1, 31.4, 31.4 | 9.6, 8.0, 8.1 |
 
-- **The key acts at all six** (forecast three or more): on real data the three systems are refused together at 11 to 174 epochs of 270, mostly by the pair test and its conditions.
+- **The key acts at all six** (forecast three or more): on real data the three systems are refused together and fewer are fixed at 6 to 171 epochs of 270; the refusal comes mostly from the pair test and its conditions.
 - **It costs nothing:** the same first lasting hold and the same share of epochs with a hold at all six; the last hour within 0.1 mm at five.
 - **At ASCG it gives back what BeiDou took:** without the key the third system makes that receiver 10 mm worse than two systems do; with it, 1 mm better. There GPS and Galileo are fixed without BeiDou at 160 epochs.
 - **GPS and Galileo integers:** 0 different between key on and off (35,900 satellite-epoch-signals), 0 against rerun F's two-system starts (17,900), DAV1 near SYOG among them.
