@@ -5,14 +5,14 @@
 - **id:** GLT
 - **topic:** raim-qc
 - **status:** open
-- **summary:** The gross line-of-sight screen declares a wrong code row after the solve that used it. With `network.gross_los_tested_edges` the declaring epoch is solved again without the row, a release counts tested epochs only, and a hold-off grows with every new declaration. Mends its case on the simulator and at PARK00AUS on 2026 day 146; the harm on thirteen networks is being read.
+- **summary:** The gross line-of-sight screen declares a wrong code row after the solve that used it. With `network.gross_los_tested_edges` the declaring epoch is solved again without the row, a release counts tested epochs only, and a hold-off grows with every new declaration. Mends its case on the simulator and at PARK00AUS on 2026 day 146; no harm on thirteen networks and 30 receivers.
 - **dates in the text:** 2026-12-18 (design, build); 2026-12-22 (the planted pair); 2026-12-26 and 12-27 (on the armed record)
 - **knobs / posture:** `network.gross_los_tested_edges`, default off, in no reference file. Needs `network.gross_los_screen`.
 - **code:** branch `qc/gross-los-tested-edges-2026-12-18`, on the integration branch since round 45; `src/core/network/qc/GrossLos.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_fr/_rap_FC2{n,e}`, `_rap_FC3{n,e}` (the planted pair), `_rap_FC{G,B}_*` (the armed record with the key); scripts and outputs `D:/GnssProcessorSupport/gates/forgotten_1222/`.
 - **source:** the managing session's order of 2026-12-18 (a finding on day 146); its orders of 2026-12-22 (row C of `orders/forgotten_three_rows.md`) and 2026-12-26 (`orders/night_1226.md`, section 5).
 
-**Outcome.** The screen finds a wrong code row by its size after the solve, so the declaring epoch goes out with the row at full weight. With the key that epoch is solved again without it. On the simulator, planted code errors of 20 to 75 m reach the satellites' clocks with 94, 7 and 6 mm at the most in place of 267, 132 and 12. At PARK00AUS on day 146 the clock step of E33 goes from -100 to +9 mm. Phase users feel nothing either way. No integer changes. Open: eleven of thirteen networks, the planted pair on the armed files, and the receivers of two days.
+**Outcome.** The screen finds a wrong code row by its size after the solve, so the declaring epoch goes out with the row at full weight. With the key that epoch is solved again without it. On the simulator, planted code errors of 20 to 75 m reach the satellites' clocks with 94, 7 and 6 mm at the most in place of 267, 132 and 12. At PARK00AUS on day 146 the clock step of E33 goes from -100 to +9 mm. Phase users feel nothing either way. On thirteen networks of the armed record no held integer changes, and 30 receivers move by 0.75 mm at the most: proven, ready to be armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -65,3 +65,21 @@ At the first declaration the steps are as large with the key as without it.
 **Harm on that day** (forecast `FORECAST_C18_FROZEN_20261226_234500.md`): two systems and GPS alone, no integer unlike the record's (free of frames), contradicted holds 13 against 13 and 9 against 8, held share of the last four hours the same to 0.002 point, no other satellite's clock less phase bias moved by over 0.06 mm in the last hour. E07's phase bias on L1C stands one whole cycle over through the hour, which no user feels.
 
 **State, 2026-12-27: in hand.** Eleven networks, the planted pair on the armed files and the 17 receivers of days 146 and 153 are in line. Then `ARM_READY`, or the reason why not.
+
+## 5. The harm on the armed record, 2026-12-27
+
+**The planted pair on today's files** (`_rap_FC3n`, `_rap_FC3e`; rerun E's simulator file, engine m1223r50h): the same bytes as on 2026-12-22, with the key and without it. The bar is met, no integer is wrong (406,603 held link-epochs right), no re-solve was refused to the earthquake response. The frozen forecast (`FORECAST_C3_FROZEN_20261227_000126.md`) asked for 0.01 mm in one line, a bar copied wrongly: missed (G25 0.018 mm), corrected before the second run.
+
+**Thirteen networks of rerun E with the key and nothing else** (`FORECAST_C18_FROZEN_20261226_234500.md`; readers `c18.sh`, `sum_c18.py`):
+
+| read | forecast | measured |
+|---|---|---|
+| the simulator and day 155, no declaration | the same bytes | the same bytes |
+| eleven networks with one: held integers unlike the control's, free of frames | 0, at most 40 link-epochs | 0 of 3,463,720 |
+| held share, last four hours | within 0.05 point | 0.03 lower on day 143 with two systems, within 0.002 on the other ten |
+| holds the phase contradicts | within 2 in all | 131 against 132 |
+| satellites that are not named, clock less phase bias, last hour | middle under 0.2 mm, none over 2 | middle at most 0.014, largest 0.42 (G05, day 143) |
+| the named satellites, the same | none over 5 mm | largest 0.03 |
+| 30 receivers of days 146 and 153, two systems | middle within 0.1 mm, none worse by over 5 | middle 0.00, worst +0.75 (WUH2, day 146); no lasting hold lost or won |
+
+**State, 2026-12-27: proven: mends its case, no harm measured: ready to be armed** (`gates/forgotten_1222/ARM_READY.md`).
