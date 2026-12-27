@@ -233,3 +233,16 @@ Judged by the session vrs-rover with a reader frozen on 12-22, before it opened 
 - **Engine of all these runs:** the one of 2026-12-22 (sha256[:16] 77b00f2140f2c063), before the loss-of-lock mend (card LLN). With the key off it gives the kept days 317 and 318 back to the byte; the other five days are read against the kept runs without such a check.
 
 **P3 of the bed, read afterwards:** met. With the key MTCL and PSPT hold E33 from 07:18 and 07:25 to 14:26 and 14:08 on the lane of the other 29 stations. Without it they held it for 34 and 38 minutes, with two stations in all, too few for the reader to judge.
+
+## 13. 2026-12-27: a third case of the defect, larger than the two of section 11
+
+Found while the forecast for the record's rerun was made (`gates/regional_loss_1221/rerun/`, `rowmove.py`, `side145.py`, `out/e36_pb.txt`). Section 11 counted the clock steps after hour 1 only. The largest one lies in hour 1.
+
+| Case | Station, signal | Old level, folded at | The satellite's clock without the key, less with it |
+|---|---|---|---|
+| E36, 2026 day 145, 00:36:00 | KIT300UZB, L1C (no flag) and L5Q (30 s later, flagged) | 3.5 m off, 0.13 m and 0.65 m | 117 mm at once, 211 mm at 00:40, 152 mm at 01:08, 86 mm at 02:08, 37 mm at 05:28 |
+
+- **A receiver that uses the phase does not see it:** the clock less the ionosphere-free phase bias differs by 1.0 mm at most.
+- **A receiver that uses the code alone sees 209 mm of it.** The 42 mm of section 11 hold for the settled network only, after hour 1.
+- **The other Galileo satellites move too:** after hour 1 by 4 mm in the median and up to 73 mm (E10). In every hour the clocks of the run with the key lie nearer to their level of the last two hours, by 5 to 6 mm (median) in hours 1 to 3.
+- **The built-in user with GPS alone moves once more than section 11 says:** on day 146 it fixes one more integer from 05:40 on, and the median of hour 6 is 14.9 mm smaller with the key.
