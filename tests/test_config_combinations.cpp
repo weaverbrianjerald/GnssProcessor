@@ -151,6 +151,14 @@ TEST(ConfigCombinationsTest, TheReferenceNetworkMayRunAndItsOwnPairsAreRefused) 
                    j["estimation"]["accumulate_phase_windup"] = false;
                    j["network"]["closed_loop"]["consumer_undifferenced"] = false;
                }), "network.closed_loop.consumer_undifferenced");
+    // The phase biases held back, beside the flags that say which of them are settled.
+    expectOnly(refusedOfReference("net_hold_and_flags", [](nlohmann::json& j) {
+                   j["network"]["emit_pb_hold"] = true;
+               }), "network.ring_fix.settled_flags");
+    EXPECT_TRUE(refusedOfReference("net_hold_alone", [](nlohmann::json& j) {
+                    j["network"]["emit_pb_hold"] = true;
+                    j["network"]["ring_fix"]["settled_flags"] = false;
+                }).empty());
 }
 
 TEST(ConfigCombinationsTest, APhaseColorWithoutAStateIsSwitchedOff) {
