@@ -54,6 +54,7 @@
 #include "network/qc/ClockQc.hpp"
 #include "network/qc/Congruence.hpp"
 #include "network/qc/StationVerdict.hpp"
+#include "network/qc/StationAsk.hpp"
 #include "network/qc/StationOpen.hpp"
 #include "network/qc/StationReturn.hpp"
 #include "network/qc/StationWayBack.hpp"
@@ -178,6 +179,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/qc/Congruence.cpp", networkCongruenceRunEnd},
     {"the station verdict: namings read and guarded, suspect, cleared and out edges, the withhold, the datum roles, rule K",
      "network/qc/StationVerdict.cpp", networkStationVerdictRunEnd},
+    {"the station verdict's question: the count, the questions opened, their answers",
+     "network/qc/StationAsk.cpp", networkStationAskRunEnd},
     {"the station verdict's return: station-users, settled, adopted, returned, unsettled, unstable, cold entries",
      "network/qc/StationReturn.cpp", networkStationReturnRunEnd},
     {"the return's two additions: up differences reported, operator's coordinates refused, proofs extended",

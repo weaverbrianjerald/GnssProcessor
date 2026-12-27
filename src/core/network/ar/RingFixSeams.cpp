@@ -865,6 +865,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (c == RingFixRefuse::Settle && !rf.settle_test) continue;
         if (c == RingFixRefuse::Neighbours && !rf.link_iono_screen) continue;
         if (c == RingFixRefuse::WlWindow && rf.wl_window.mode != RingFixWlWindowMode::Refuse) continue;
+        if (c == RingFixRefuse::Asked && C.refused[k] == 0) continue;   // named only when a question refused a link
         refused += fmt::format("{}{} {}", k ? ", " : "", ringFixRefuseName(c), C.refused[k]);
     }
     long long rel_total = 0;

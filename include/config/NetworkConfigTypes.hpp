@@ -4657,6 +4657,18 @@ namespace GnssProcessor {
          * them); the loader fails without them.  Default off: the verdict to the byte.
          */
         bool station_verdict_variance{ false };
+        /**
+         * @brief The question to a station that stays in (@c network.station_verdict_ask): "off", "links" or "by_system".
+         *
+         * On, rule K takes no station out.  A station whose refused links are improbable at the other stations' rate in
+         * the same ten minutes is asked: it stays in, gets no new integer and holds no datum role, while its own receiver
+         * runs beside the network with a new position at every epoch.  The station goes out when that position
+         * contradicts its held coordinate, or without an answer in three hours.  "links" counts all links together;
+         * "by_system" weighs each by its constellation's rate, for a network with fixed BeiDou links.  Requires
+         * @c network.station_verdict, @c network.station_verdict_return and @c network.station_verdict_fraction.
+         * Default "off": rule K's own out edge, to the byte (network/qc/StationAsk.hpp).
+         */
+        std::string station_verdict_ask{ "off" };
         /// The earthquake response (@c network.station_open_*; the fields and their defaults are in
         /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
         /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.

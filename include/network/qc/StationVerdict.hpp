@@ -120,6 +120,8 @@
 #include <string>
 #include <vector>
 
+#include "network/qc/StationAskState.hpp"   // StationAskTally, StationAskCounters
+
 namespace GnssProcessor {
 
 struct NetworkRun;
@@ -237,6 +239,11 @@ struct StationVarianceReading {
  *        same epoch) and the last epoch the verdict read (sv_last_s: a gap since it starts the verdict again).
  */
 struct StationVerdictCounters {
+    // The question to a station that stays in (network.station_verdict_ask; network/qc/StationAsk.hpp).
+    StationAskTally    ask_tally;          ///< The links the ring fix read, for its count (written by the ring fix's trace).
+    StationAskCounters ask;                ///< What the questions did.
+    bool               ask_restart = false;   ///< A network-wide gap at this epoch: every question ends.
+    long long          sv_k_not_acting = 0;   ///< Namings by rule K's own bar that took nobody out, since the question stands for it.
     long long sv_namings = 0;              ///< Station-epochs RAIM named over the suspect bar and the verdict read.
     long long sv_guarded = 0;              ///< Station-epochs named over the bar, or swept over the out bar, that the guard did not read.
     long long sv_suspect_episodes = 0;     ///< in -> suspect edges.
@@ -558,5 +565,18 @@ const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEp
 /// @param v The run-end view.
 /// @return 0.
 int networkStationVerdictRunEnd(const NetworkRunEndView& v);
+
+/**
+ * @brief Takes a station out by the answer to a question (network.station_verdict_ask), by the out edge of the window
+ *        rules: withheld from the next epoch, under the return's proof; named after a return at its held coordinate, final.
+ * @param run     The run (written: the station's verdict, the counters, the traces).
+ * @param time    The epoch.
+ * @param station The station's roster index.
+ * @param how     The answer in words, for the report and the event.
+ * @param value   The event's value.
+ * @param bar     Its threshold.
+ */
+void stationVerdictOutByAnswer(NetworkRun& run, const GnssTime& time, int station, const std::string& how, double value,
+                               double bar);
 
 }  // namespace GnssProcessor

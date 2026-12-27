@@ -13,6 +13,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "network/qc/PrefitCensus.hpp"   // parseDataClassMask (the prefit census class masks)
+#include "network/qc/StationAsk.hpp"      // stationAskFormOf
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
@@ -221,6 +222,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.station_verdict_fraction_windows = config_.getNetworkConfig().station_verdict_fraction_windows;
     k.station_verdict_pull = config_.getNetworkConfig().station_verdict_pull;
     k.station_verdict_variance = config_.getNetworkConfig().station_verdict_variance;
+    k.station_ask = stationAskFormOf(config_.getNetworkConfig().station_verdict_ask).value_or(StationAskForm::Off);
     if (const auto& wb = config_.getNetworkConfig().station_way_back; wb && wb->armed()) {
         k.station_way_back = true;
         k.way_back_retry_s = wb->retry_s;

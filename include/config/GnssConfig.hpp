@@ -182,7 +182,7 @@ namespace GnssProcessor {
          * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
          * @return A PPP-RTK consumer @c GnssConfig with position process noise 0.
          */
-        GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path) const;
+        GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path, bool still = true) const;
 
         /**
          * @brief Shared network-consumer coupling logic (RTA-7(a)).

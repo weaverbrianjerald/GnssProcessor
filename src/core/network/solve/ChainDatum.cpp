@@ -245,14 +245,15 @@ struct ChainElection {
           pin_round(config.networkPhaseDatumEq34PinRound() && !ctx_.knobs.carry_invariant) {
         for (size_t i = 0; i < stations.size(); ++i)
             chain_index_of[stations[i].name] = static_cast<int>(i);
-        // The station verdict's bar (network/qc/StationVerdict.hpp): a suspect or out station is neither a
-        // component's datum receiver nor a satellite's host while another station can be.
+        // The station verdict's bar (network/qc/StationVerdict.hpp): a suspect or out station, or one with a question
+        // standing (network/qc/StationAsk.hpp), is neither a component's datum receiver nor a satellite's host while
+        // another station can be.
         if (ctx_.knobs.station_verdict) {
             verdict_barred.assign(stations.size(), 0);
             for (size_t i = 0; i < stations.size(); ++i) {
                 const net::StationVerdictRecord* v =
                     net::get(entities_.stations, StationId{static_cast<int>(i)}, &net::StationState::verdict);
-                if (v != nullptr && v->state != net::StationVerdictState::In) {
+                if (v != nullptr && (v->state != net::StationVerdictState::In || v->ask.open())) {
                     verdict_barred[i] = 1;
                     any_barred = true;
                 } else if (ctx_.knobs.station_verdict_return && v != nullptr && v->returned_s >= 0.0

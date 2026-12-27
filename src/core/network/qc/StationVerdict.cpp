@@ -15,6 +15,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/Congruence.hpp"  // CongruenceHit
+#include "network/qc/StationAsk.hpp"  // stationAskWindow (the count behind a question)
 #include "network/qc/StationOpen.hpp"  // stationOpenShields, stationOpenCloseByVerdict (the earthquake response)
 #include "network/qc/StationReturn.hpp"  // StationUserRule (the return's limit on out edges)
 #include "network/runend/RunEnd.hpp"
@@ -180,7 +181,7 @@ void windowRuleOut(StationVerdictCounters& c, NetworkRunTraces& traces, const Gn
 /// @param enu_now  The carried offsets at those pulls (east, north, up; m).
 /// @param shielded The stations the earthquake response shields this epoch (empty: none): read as any other, a naming
 ///                 does not take them out (withheld and counted).
-void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, bool k_on, int k_windows, bool p_on,
+void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, bool k_on, bool k_acts, int k_windows, bool p_on,
                       const std::vector<double>& pull_now, const std::vector<std::array<double, 3>>& enu_now,
                       const std::vector<bool>& shielded, net::StationTable& sta_rows,
                       const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time,
@@ -284,7 +285,10 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
                 rec.p_window_max = -1.0;
             }
             const bool shield = i < shielded.size() && shielded[i];
-            if (k_named) {
+            if (k_named && !k_acts) {
+                rec.k_over = 0;
+                ++c.sv_k_not_acting;   // the question stands for rule K's out edge (network.station_verdict_ask)
+            } else if (k_named) {
                 rec.k_over = 0;
                 if (rec.state == S::Out || rec.final_out != F::None) {
                     ++c.sv_k_named_not_in;   // out by rule F at this epoch: its edge is written already
@@ -739,6 +743,7 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         const StationVerdictWindows& ended = ctx.carry.verdict_windows;
         if (ctx.knobs.station_verdict_fraction && ended.t0_s >= 0.0 && ended.k_first_read < 0) ++c.sv_k_starts_unread;
         ctx.carry.verdict_windows = StationVerdictWindows{};   // rule K's and the pull's windows start at this epoch
+        c.ask_restart = true;   // the questions end (network/qc/StationAsk.hpp)
         ++c.sv_restarts;
         c.sv_restart_max_gap_s = std::max(c.sv_restart_max_gap_s, gap);
         c.sv_restart_cleared += cleared;
@@ -861,8 +866,9 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     }
     if (ctx.knobs.station_verdict_fraction || p_on)
         windowRulesEpoch(c, ctx.carry.verdict_windows, ctx.knobs.station_verdict_fraction,
-                         ctx.knobs.station_verdict_fraction_windows, p_on, pull_now, enu_now, shielded,
+                         ctx.knobs.station_ask == StationAskForm::Off, ctx.knobs.station_verdict_fraction_windows, p_on, pull_now, enu_now, shielded,
                          sta_rows, stations, traces, se.time, topo);
+    stationAskWindow(run, ep, shielded);   // the count behind a question, on the window just closed; inert when off
     if (ctx.knobs.station_verdict_variance) varianceRuleEpoch(c, shielded, sta_rows, stations, traces, se.time, topo);
     // The earthquake response: an out edge of this epoch, by any rule or a plant, closes the station's opening that
     // stands (network/qc/StationOpen.hpp).  The shield withholds every out edge but a plant's for an hour from the
@@ -903,6 +909,17 @@ const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEp
         it->second.clear();
     }
     return scratch;
+}
+
+void stationVerdictOutByAnswer(NetworkRun& run, const GnssTime& time, int station, const std::string& how, double value,
+                               double bar) {
+    // ---- From the run ----
+    net::StationTable& sta_rows = run.ctx.entities.stations;   // written: stations
+    // ---- End of the bindings ----
+    net::StationVerdictRecord& rec = net::put(sta_rows, StationId{station}, &net::StationState::verdict);
+    windowRuleOut(run.ctx.counters, run.traces, time, run.config.getNetworkConfig().trace_topology, rec,
+                  run.setup.stations[static_cast<std::size_t>(station)].name, /*by_pull=*/false, "its own position", how,
+                  value, bar);
 }
 
 int networkStationVerdictRunEnd(const NetworkRunEndView& v) {

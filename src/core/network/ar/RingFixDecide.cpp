@@ -16,6 +16,7 @@
 #include "network/assembly/Contributions.hpp" // ContributionKind (the phase rows of a residual)
 #include "network/assembly/RowClassify.hpp"   // rowTagAt, rowClassOfKind, rowObservationCode (the guard's code rows)
 #include "network/qc/CrossSectionTest.hpp"       // crossSectionStandardize, crossSectionTailPooled (the cascade settle test)
+#include "network/qc/StationAsk.hpp"             // stationAskTallyLink (the count behind a question to a station)
 #include "network/qc/StationVerdict.hpp"         // stationVerdictTallyLink (rule K of the station verdict)
 #include "network/diag/LiveRecord.hpp"        // LiveHolds (the live record's held links)
 #include "network/diag/RunTraces.hpp"
@@ -620,6 +621,12 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
         }
         ringFixChordFloatsRecord(rf.chord_floats, ii, static_cast<std::size_t>(est_index_of[i]), rows, station_ok,
                                  filled);
+        // A question that stands at the station bars its new integers (network.station_verdict_ask).
+        const net::StationVerdictRecord* verdict =
+            run.ctx.knobs.station_ask != StationAskForm::Off
+                ? net::get(run.ctx.entities.stations, StationId{ii}, &net::StationState::verdict)
+                : nullptr;
+        const bool asked = verdict != nullptr && verdict->ask.open();
         Eigen::VectorXd resid;
         bool resid_formed = false;
         // Near-null code rows (network.ring_fix.nn_guard, monitor, re-validation): (satellite, band) -> O - C (m).
@@ -641,6 +648,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
             }
             RingFixDecideObs o;
             o.id = {ii, r.sat, r.sig1, r.sig2};
+            o.asked = asked;
             o.lambda1 = k.lambda1;
             o.lambda2 = k.lambda2;
             o.have_float = station_ok && filled[r_i] != 0;
@@ -1421,6 +1429,7 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
     NetworkLinkIonoWire& link_iono = run.setup.link_iono;   // written: the links held or decided
     StationVerdictCounters& verdict_tally = run.ctx.counters;   // written: rule K's tally of the epoch
     const bool fraction_on = run.ctx.knobs.station_verdict_fraction;
+    const bool ask_on = run.ctx.knobs.station_ask != StationAskForm::Off;
     // ---- End of the bindings ----
     std::map<RingFixLinkId, const RingFixEvent*> event_of;
     for (const RingFixEvent& ev : decisions) event_of[ev.id] = &ev;
@@ -1447,10 +1456,13 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
                                   && ev->refuse == RingFixRefuse::Fraction;
             stationVerdictTallyLink(verdict_tally, o.id.station, fraction,
                                     ringFixStateInteger(ringFixLinkState(held_before.at(o.id), ev)));
+            if (ask_on) stationAskTallyLink(verdict_tally, o.id.station, o.id.sat, fraction);
         }
-        for (const RingFixCascadeTraceRow& tr : cascade_trace)
-            stationVerdictTallyLink(verdict_tally, tr.id.station, tr.state == "refused" && tr.cause == "fraction",
-                                    ringFixStateInteger(tr.state));
+        for (const RingFixCascadeTraceRow& tr : cascade_trace) {
+            const bool fraction = tr.state == "refused" && tr.cause == "fraction";
+            stationVerdictTallyLink(verdict_tally, tr.id.station, fraction, ringFixStateInteger(tr.state));
+            if (ask_on) stationAskTallyLink(verdict_tally, tr.id.station, tr.id.sat, fraction);
+        }
     }
     if (!traces.ring_fix_trace.is_open()) return;
     // The trace's row buffer: kept across rows and epochs so a row allocates nothing once it has grown, and

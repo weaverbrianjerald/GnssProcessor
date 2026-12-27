@@ -209,9 +209,10 @@ enum class RingFixRefuse : std::uint8_t {
     Settle,        ///< Passed every test (persistence included), the float still moving over its run (network.ring_fix.settle_test).
     Neighbours,    ///< Would be decided, its link ionosphere a whole step off its neighbours' (network.ring_fix.link_iono_screen).
     WlWindow,      ///< Passed the epoch's tests before it; its wide lane did not pass the window test (network.ring_fix.wl_window_test).
+    Asked,         ///< Passed the fraction and lattice tests; a question stands at its station (network.station_verdict_ask).
 };
 /// Number of refusal causes.
-inline constexpr std::size_t kRingFixRefuseCount = 15;
+inline constexpr std::size_t kRingFixRefuseCount = 16;
 
 /**
  * @brief The name of a decision rule ("gated", "plain", "log").
@@ -230,7 +231,7 @@ const char* ringFixReleaseName(RingFixRelease c);
 /**
  * @brief The name of a refusal cause ("not_candidate", "no_float", "window", "sigma",
  *        "fraction", "lattice", "persist", "odds", "cap", "wl_fraction", "code_event", "barred", "settle", "neighbours",
- *        "wl_window").
+ *        "wl_window", "asked").
  * @param c The cause.
  * @return Its name as a static string; "?" for a value outside the enum.
  */
@@ -793,6 +794,7 @@ struct RingFixDecideObs {
     double    q22{0.0};                ///< Band-2 variance (cycles^2).
     int       ring{-1};                ///< Its ring this epoch.
     bool      candidate{false};        ///< Its ring's turn has come.
+    bool      asked{false};            ///< A question stands at its station (network.station_verdict_ask): no new integer.
     std::string root;                  ///< Its component's root receiver this epoch.
     bool      have_lat1{false};        ///< The lattice implies band 1's integer.
     bool      have_lat2{false};        ///< The lattice implies band 2's integer.

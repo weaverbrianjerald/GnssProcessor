@@ -1,0 +1,84 @@
+#pragma once
+/**
+ * @file StationAskState.hpp
+ * @brief The plain state of a question to a station that stays in (network/qc/StationAsk.hpp), held apart so that the
+ *        entity table and the verdict's counters can carry it without the module.
+ */
+
+#include <deque>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace GnssProcessor {
+
+/// How the count behind a question is formed (@c network.station_verdict_ask).
+enum class StationAskForm {
+    Off,       ///< "off": rule K takes a station out by its own bar.
+    Links,     ///< "links": every link of the station against the other stations' rate.
+    BySystem,  ///< "by_system": every link against its own constellation's rate at the other stations.
+};
+
+namespace net {
+
+/// A station's question: open while its own receiver answers and the station stays in.  Not in the snapshot: after a
+/// warm resume no question stands, and the count asks again.
+struct StationAskState {
+    double open_s{-1.0};      ///< When the question was opened (continuous GPS seconds; -1: none stands).
+    double again_s{-1.0};     ///< No new question before this epoch (continuous GPS seconds).
+    double p_ask{1.0};        ///< The count's probability that opened it.
+    int    asked{0};          ///< Questions opened in the run.
+    int    moved_run{0};      ///< The receiver's epochs in a row that contradict the held coordinate.
+    int    clear_run{0};      ///< Its epochs in a row that do not.
+    int    held_run{0};       ///< Its epochs in a row with integers held.
+    long long epochs{0};      ///< Its epochs with a solution.
+    std::deque<std::pair<double, long long>> misfit;   ///< Its phase rows' sum of (residual / sigma)^2 and their number, by epoch (the answer's window).
+
+    /// @return Whether a question stands.
+    bool open() const { return open_s >= 0.0; }
+};
+
+}  // namespace net
+
+/// The links the ring fix read, by station and satellite, for the count behind a question.
+struct StationAskTally {
+    /// One link's rows in the open window.
+    struct Link {
+        int rows = 0;      ///< Rows.
+        int refused = 0;   ///< Of them, refused for their fraction.
+    };
+    /// One row of this epoch.
+    struct Row {
+        int         station = -1;      ///< Roster index.
+        std::string sat;               ///< Satellite.
+        bool        refused = false;   ///< Refused for its fraction.
+    };
+    std::vector<Row> epoch;                              ///< This epoch's rows (written by the ring fix's trace, emptied by the verdict).
+    std::map<int, std::map<std::string, Link>> window;   ///< The open window's links.
+    long long open = -1;                                 ///< The open window's index in the verdict's windows (-1: none yet).
+    int       epochs = 0;                                ///< Epochs with rows in it.
+};
+
+/// What the questions did in the run.
+struct StationAskCounters {
+    long long windows = 0;             ///< Windows closed.
+    long long read = 0;                ///< Station-windows read.
+    long long under = 0;               ///< Of them, at or under the level.
+    long long opened = 0;              ///< Questions opened.
+    long long repeated = 0;            ///< Station-windows under the level while a question stood or within the wait after one.
+    long long not_asked_shield = 0;    ///< Station-windows under the level at a station whose earthquake opening stands.
+    long long receivers_failed = 0;    ///< Receivers that did not start.
+    long long receiver_epochs = 0;     ///< Their epochs with a solution.
+    long long moved = 0;               ///< Answers "moved": out.
+    long long not_moved = 0;           ///< Answers "not moved": the question closed, the station in.
+    long long no_answer = 0;           ///< No answer within the limit: out.
+    long long overtaken = 0;           ///< Ended by another rule's or an operator's out edge.
+    long long ended_opening = 0;       ///< Ended by an earthquake opening of the station.
+    long long ended_gap = 0;           ///< Ended by a network-wide gap.
+    long long root_barred = 0;         ///< Station-epochs passed over as a reference while a question stood.
+    double    smallest_p = 1.0;        ///< The smallest probability read.
+    std::string smallest_at;           ///< Its station and window.
+};
+
+}  // namespace GnssProcessor

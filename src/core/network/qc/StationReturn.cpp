@@ -182,14 +182,16 @@ std::filesystem::path rinexPathOf(const NetworkConfig& nc, const std::string& na
 /// Makes the station-user of @p sta: the built-in user's engine on the derived configuration of a still user at the
 /// station, reading the network's own store as the built-in user does.  A user whose engine fails to initialize keeps
 /// a null engine (counted; the station then ends unsettled at the settle limit).
-std::unique_ptr<StationUser> makeStationUser(NetworkRun& run, const NetStation& sta, double now_s) {
+}  // namespace
+
+std::unique_ptr<StationUser> makeStationUser(NetworkRun& run, const NetStation& sta, double now_s, bool still) {
     const GnssConfig& config = run.config;
     const NetworkConfig& nc = config.getNetworkConfig();
     NetworkSetupResult& setup = run.setup;
     auto u = std::make_unique<StationUser>();
     u->start_s = now_s;
     u->held_arp = heldArp(config, *setup.sync, sta);
-    u->config = std::make_unique<GnssConfig>(config.deriveStationUserConfig(rinexPathOf(nc, sta.name)));
+    u->config = std::make_unique<GnssConfig>(config.deriveStationUserConfig(rinexPathOf(nc, sta.name), still));
     if (setup.station_users.log_manager == nullptr) return u;
     u->engine = std::make_unique<RealTimeEngine>(*u->config, *setup.station_users.log_manager);
     if (!u->engine->initialize()) {
@@ -216,7 +218,26 @@ std::unique_ptr<StationUser> makeStationUser(NetworkRun& run, const NetStation& 
     return u;
 }
 
-}  // namespace
+std::optional<StationUserEpoch> stationUserEpoch(StationUser& u, const std::vector<RinexObservation>& obs,
+                                                 const NetworkSolutionEpoch& sol) {
+    if (!u.engine) return std::nullopt;
+    // The chain components of this epoch's phase biases, as the built-in user receives them.
+    if (u.engine->arObserveArmed()) {
+        WireChainContext chain = u.engine->wireChainContext();
+        absorbWireChain(chain, sol);
+        u.engine->setWireChainContext(chain);
+    }
+    if (!u.engine->processEpoch(obs)) return std::nullopt;
+    const Eigen::Vector3d pos = u.engine->getPosition();
+    if (!pos.allFinite() || pos.norm() < 1.0) return std::nullopt;
+    const Coordinates::Llh llh = Coordinates::ecefToLlh(u.held_arp);
+    StationUserEpoch e;
+    e.offset_enu = Coordinates::ecefToEnu(pos - u.held_arp, llh);
+    e.sigma_enu = enuSigmaFromEcefCovariance(u.engine->getPositionCovariance(), llh);
+    e.held = u.engine->lastArRan() && u.engine->lastArResult().n_held_pairs > 0;
+    stationUserVarianceOfRows(u.engine->consumerSatRows(), e);
+    return e;
+}
 
 std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu) {
     const StationMovedFloors floors =
@@ -367,23 +388,11 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              slot->held_arp.x(), slot->held_arp.y(), slot->held_arp.z()));
         }
         StationUser& u = *slot;
-        if (!u.engine) continue;
-        // The chain components of this epoch's phase biases, as the built-in user receives them.
-        if (u.engine->arObserveArmed()) {
-            WireChainContext chain = u.engine->wireChainContext();
-            absorbWireChain(chain, sol);
-            u.engine->setWireChainContext(chain);
-        }
-        if (!u.engine->processEpoch(w->second)) continue;
+        const std::optional<StationUserEpoch> solved = stationUserEpoch(u, w->second, sol);
+        if (!solved) continue;
+        const StationUserEpoch& e = *solved;
         const Eigen::Vector3d pos = u.engine->getPosition();
-        if (!pos.allFinite() || pos.norm() < 1.0) continue;
         ++c.sv_user_epochs;
-        const Coordinates::Llh llh = Coordinates::ecefToLlh(u.held_arp);
-        StationUserEpoch e;
-        e.offset_enu = Coordinates::ecefToEnu(pos - u.held_arp, llh);
-        e.sigma_enu = enuSigmaFromEcefCovariance(u.engine->getPositionCovariance(), llh);
-        e.held = u.engine->lastArRan() && u.engine->lastArResult().n_held_pairs > 0;
-        stationUserVarianceOfRows(u.engine->consumerSatRows(), e);
         c.sv_var_code_rows += e.code_n;
         c.sv_var_phase_rows += e.phase_n;
         const bool settled = stationUserProofStep(u.proof, e);
