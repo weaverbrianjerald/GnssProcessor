@@ -162,6 +162,33 @@ protected:
         return *c;
     }
 
+    /// Pins an arc of station 1 as an edge of the phase datum's tree, admitted by the ledger since @p since_s.
+    void pin(int s, int b, double since_s) {
+        fx.setup().stations[1].pinned_amb_targets[net::ambKey(SatSignalId{sat(s), sig(b)})] = 5.0;
+        ArcRecord r;
+        r.adm_state = GnssProcessor::ArcState::Tracking;
+        r.t_adm_run_start_s = since_s;
+        fx.ctx().entities.arcs[ArcId{StationId{1}, sat(s), sig(b)}].ledger = r;
+    }
+
+    /// The slip tests of the epoch at @p at_s free the arcs of station 1 in @p arcs; the epoch gets no further than that.
+    void freedAt(double at_s, const std::vector<std::pair<int, int>>& arcs) {
+        const double now_s = ep->clock.pl_now_s;
+        ep->clock.pl_now_s = at_s;
+        ep->events.slip.relevel.free_ambs.clear();
+        for (const auto& [s, b] : arcs) ep->events.slip.relevel.free_ambs.insert({1, net::ambKey(SatSignalId{sat(s), sig(b)})});
+        networkSolveHandOverNote(fx.run(), *ep);
+        ep->events.slip.relevel.free_ambs.clear();
+        ep->clock.pl_now_s = now_s;
+    }
+
+    static HandOverArc arcOf(const SolveHandOver& H, int s, int b) {
+        for (const HandOverArc& a : H.sights[1].at(sat(s)).arcs)
+            if (a.signal == sig(b)) return a;
+        ADD_FAILURE() << "no arc";
+        return HandOverArc{};
+    }
+
     SolveHandOver taken() {
         SolveHandOver H;
         handOverValues(fx.run(), *ep, H);
@@ -306,6 +333,58 @@ TEST_F(SolveHandOverTest, StartsReleasesSignalsAndWholeNumbersComeFromTheirOwner
     EXPECT_EQ(H.links[0].n1, 7);
     EXPECT_EQ(H.links[0].n2, -3);
     EXPECT_EQ(H.links[0].decided_s, t_s - 300.0);
+}
+
+// ---- An arc pinned as an edge of the phase datum's tree: never harvested, and the best known of all ----
+
+TEST_F(SolveHandOverTest, APinnedArcWithoutACarriedEntryIsHeld) {
+    pin(0, 0, t_s - 900.0);
+    const SolveHandOver H = taken();
+    EXPECT_FALSE(arcOf(H, 0, 0).released);
+    EXPECT_EQ(arcOf(H, 0, 0).start_s, t_s - 900.0);   // the arc ledger's admitted run
+    EXPECT_TRUE(arcOf(H, 0, 1).released);             // its other band is not pinned and nothing carries it on
+}
+
+TEST_F(SolveHandOverTest, APinnedArcsOldCarriedEntryIsNotRead) {
+    pin(0, 0, t_s - 900.0);
+    carry(0, 0).relevel_s = t_s - 60.0;   // left from its time as a chord
+    EXPECT_EQ(arcOf(taken(), 0, 0).start_s, t_s - 900.0);
+}
+
+TEST_F(SolveHandOverTest, APinnedArcAScreenDoubtsIsReleased) {
+    pin(0, 0, t_s - 900.0);
+    markPendingReseed(fx.setup().stations[1].params, SatSignalId{sat(0), sig(0)});
+    EXPECT_TRUE(arcOf(taken(), 0, 0).released);
+}
+
+TEST_F(SolveHandOverTest, ASlipWithoutAGapStartsAPinnedArcAnew) {
+    pin(0, 0, t_s - 900.0);
+    pin(0, 1, t_s - 900.0);
+    freedAt(t_s, {{0, 0}});
+    const SolveHandOver H = taken();
+    EXPECT_EQ(arcOf(H, 0, 0).start_s, t_s);   // the ledger saw no gap; the slip test did free it
+    EXPECT_FALSE(arcOf(H, 0, 0).released);
+    EXPECT_EQ(arcOf(H, 0, 1).start_s, t_s - 900.0);
+}
+
+TEST_F(SolveHandOverTest, ASlipAtAnEpochWithoutASolveIsNotLost) {
+    pin(0, 0, t_s - 900.0);
+    carry(1, 0).relevel_s = t_s - 600.0;
+    freedAt(t_s - 30.0, {{0, 0}, {1, 0}});   // that epoch's solve is withheld: nothing after the slip tests runs
+    freedAt(t_s, {});
+    const SolveHandOver H = taken();
+    EXPECT_EQ(arcOf(H, 0, 0).start_s, t_s - 30.0);
+    EXPECT_EQ(arcOf(H, 1, 0).start_s, t_s - 30.0);
+}
+
+TEST_F(SolveHandOverTest, AfterAWarmStartTheFirstEpochOfTheLedgerIsNoStart) {
+    fx.ctx().carry.resume.adm = true;   // this run was resumed: its ledger began empty at its first epoch
+    freedAt(t_s - 60.0, {});            // the first epoch the note sees
+    pin(0, 0, t_s - 60.0);
+    pin(0, 1, t_s - 30.0);              // back after a gap, later
+    const SolveHandOver H = taken();
+    EXPECT_EQ(arcOf(H, 0, 0).start_s, -1.0);
+    EXPECT_EQ(arcOf(H, 0, 1).start_s, t_s - 30.0);
 }
 
 TEST_F(SolveHandOverTest, TheSecondStepTakesOnlyItsOwnEpoch) {
