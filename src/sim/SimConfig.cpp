@@ -21,6 +21,7 @@
 #include <nlohmann/json.hpp>
 
 #include "config/GnssConfigJsonHelpers.hpp" // detail::jval, detail::resolvePath
+#include "sim/ExtraSignals.hpp"
 
 namespace GnssProcessor {
 namespace sim {
@@ -250,6 +251,24 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
     // BeiDou B1I/B3I opt-in.  Default false => no BeiDou plan and no
     // draw from its streams: every existing fixture regenerates byte-identically.
     cfg.signals.beidou      = jval(s, "signals.beidou",      "", cfg.signals.beidou);
+    cfg.signals.extra_code_mp_amp_m =
+        jval(s, "signals.extra_code_mp_amp_m", "", cfg.signals.extra_code_mp_amp_m);
+    if (const nlohmann::json* ex = resolvePath(s, "signals.extra")) {
+        if (!ex->is_array()) return fail("sim config 'signals.extra' must be a list of names such as \"C:C5P\"");
+        for (const auto& e : *ex) {
+            const std::string    name = e.is_string() ? e.get<std::string>() : std::string();
+            const ExtraSignal*   sig  = findExtraSignal(name);
+            if (!sig) return fail("sim config 'signals.extra' names no known signal: '" + e.dump() + "'");
+            if (sig->system == 'C' && !cfg.signals.beidou)
+                return fail("sim config 'signals.extra' " + name + " needs 'signals.beidou'");
+            if (std::find(cfg.signals.extra.begin(), cfg.signals.extra.end(), name) != cfg.signals.extra.end())
+                return fail("sim config 'signals.extra' names " + name + " twice");
+            cfg.signals.extra.push_back(name);
+        }
+        if (!cfg.signals.extra.empty() && !cfg.corrections.sat_antenna)
+            return fail("sim config 'signals.extra' needs 'corrections.sat_antenna' (the blocks that send a "
+                        "signal are read from the antenna file)");
+    }
     if (const nlohmann::json* so = resolvePath(s, "signals.synth_osb_amp_m")) {
         if (!so->is_object())
             return fail("sim config 'signals.synth_osb_amp_m' must be an object mapping "

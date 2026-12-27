@@ -263,6 +263,12 @@ struct SimConfig {
         /// truth files.  B1I/B3I is the pair every BeiDou generation transmits and whose
         /// broadcast group delay the D1/D2 records carry.
         bool beidou{ false };
+        /// Signals beside the main bands, by the names of @ref kExtraSignals ("C:C5P", "E:C6C", "C:C1P", "G:C2L"),
+        /// each on the satellites whose block sends it.  They draw from streams of their own, so every record of the
+        /// main bands is that of the fixture without them.  Needs @c corrections.sat_antenna (the blocks are read
+        /// from the antenna file), and @c beidou for the BeiDou ones.  Empty (default) = none.
+        std::vector<std::string> extra;
+        double extra_code_mp_amp_m{ 0.015 };  ///< Zenith code multipath amplitude of each extra signal (m).
         /// Amplitude (m) of a synthetic satellite OSB, per RINEX code, added on top of
         /// whatever the product `.BIA` supplies.  The shipped COD0MGXFIN OSB product
         /// has no GPS band-5 rows (its GPS inventory is L1C/L1W/L1L/L1X,

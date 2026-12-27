@@ -419,6 +419,14 @@ public:
     bool hasAntenna() const { return has_antenna_; }
 
     /**
+     * @brief The satellite's antenna type at an epoch, which names its block.
+     * @param sat Satellite id, e.g. "C19".
+     * @param t   Epoch.
+     * @return Type of the antenna file, e.g. "C19_BEIDOU-3M-CAST_C201"; empty without an antenna model or entry.
+     */
+    std::string satelliteAntennaType(const std::string& sat, const GnssTime& t) const;
+
+    /**
      * @brief IGS ANTEX antenna PCO/PCV correction (m) for one signal: the satellite
      *        half always, plus the receiver half when a receiver antenna type was given.
      *

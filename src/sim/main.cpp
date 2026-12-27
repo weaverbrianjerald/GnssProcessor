@@ -49,6 +49,7 @@
 #include "sim/AmbiguityDraw.hpp"
 #include "sim/EphemerisProvider.hpp"
 #include "sim/IonoDisturbance.hpp"
+#include "sim/ExtraSignals.hpp"
 #include "sim/PhaseColour.hpp"
 #include "sim/RinexObsWriter.hpp"
 #include "sim/SatClockError.hpp"
@@ -1693,6 +1694,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         std::string code, phase;
         double wavelength;
         double mp_code_amp; ///< Marine multipath zenith amplitude on code (m), band-specific.
+        const sim::ExtraSignal* extra{ nullptr }; ///< Set for a band of signals.extra, else null.
     };
     struct SysPlan {
         char sys;
@@ -1737,6 +1739,14 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
         std::cout << "[" << tag << "] BEIDOU armed: C2I/L2I + C6I/L6I on PRN C01 to C63 with a product "
                      "orbit, GPS->BeiDou ISB " << isb_bds_true_m << " m, own noise, multipath, slip and "
                      "phase-colour streams.\n";
+    }
+    // Extra signals last, after every main band of their system.
+    for (const std::string& name : scfg.signals.extra) {
+        const sim::ExtraSignal* x = sim::findExtraSignal(name);
+        for (auto& plan : plans)
+            if (plan.sys == x->system)
+                plan.bands.push_back({ x->code, x->phase, x->wavelength, scfg.signals.extra_code_mp_amp_m, x });
+        std::cout << "[" << tag << "] EXTRA SIGNAL " << name << " on the satellites whose block sends it, own streams.\n";
     }
     if (scfg.signals.gps_l5 || scfg.signals.galileo_e5b)
         std::cout << "[" << tag << "] THIRD BAND armed: GPS "
@@ -2006,6 +2016,20 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     std::mt19937_64 aux_rng_bds(saltSeed(scfg.multipath.seed ^ kBdsStreamSalt));
     std::normal_distribution<double> ngm_bds(0.0, 1.0);
     std::uniform_real_distribution<double> uni_bds(0.0, 1.0);
+    // Each extra signal (signals.extra): the same five objects of its own, for the same reason.
+    struct ExtraStreams {
+        std::mt19937_64 noise, aux;
+        std::normal_distribution<double> gauss{ 0.0, 1.0 }, ngm{ 0.0, 1.0 };
+        std::uniform_real_distribution<double> uni{ 0.0, 1.0 };
+    };
+    std::map<const sim::ExtraSignal*, ExtraStreams> extra_streams;
+    for (const std::string& name : scfg.signals.extra) {
+        const sim::ExtraSignal* x = sim::findExtraSignal(name);
+        const std::uint64_t salt = 0xE87A516A15EED000ull + static_cast<std::uint64_t>(x->band_idx);
+        ExtraStreams& st = extra_streams[x];
+        st.noise.seed(saltSeed(scfg.noise.seed ^ salt));
+        st.aux.seed(saltSeed(scfg.multipath.seed ^ salt));
+    }
     const double mp_tau_s = scfg.multipath.tau_s;                 // multipath correlation time
     const double mp_phi = std::exp(-tcfg.interval_s / mp_tau_s);  // ~0.905 at 30 s
     const double mp_phase_amp = scfg.multipath.phase_amp_zen_m;   // zenith phase multipath (m)
@@ -2368,6 +2392,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     // BeiDou's slips are counted apart: the flag alternation reads the GPS + Galileo count,
     // which a BeiDou slip must not advance.
     int n_slips_bds = 0, n_slips_bds_flagged = 0;
+    int n_slips_extra = 0, n_slips_extra_flagged = 0;   // the extra signals' (signals.extra), apart for the same reason
     double max_mp_code = 0.0;
     // Storm headline: peak disturbance-only L1 slant delay + where it occurs.
     double peak_dI_L1 = 0.0, peak_dI_tow = 0.0;
@@ -2592,15 +2617,18 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                 // multipath is large, but uncapped it biases the short post-slip
                 // ambiguity segments enough to defeat truth recovery.
                 const double mp_inv_sin = 1.0 / std::sin(std::max(elev, scfg.multipath.elev_factor_cap_deg) * deg);
-                // The streams this row draws from: BeiDou's own, else the shared GPS +
-                // Galileo ones (see rng_bds above).
-                std::mt19937_64& n_rng = is_bds ? rng_bds : rng;
-                std::normal_distribution<double>& n_gauss = is_bds ? gauss_bds : gauss;
-                std::mt19937_64& a_rng = is_bds ? aux_rng_bds : aux_rng;
-                std::normal_distribution<double>& a_ngm = is_bds ? ngm_bds : ngm;
-                std::uniform_real_distribution<double>& a_uni = is_bds ? uni_bds : uni;
+                const std::string sat_type = extra_streams.empty() ? std::string() : eph.satelliteAntennaType(sat, t);
                 for (std::size_t bi = 0; bi < plan.bands.size(); ++bi) {
                     const Band& band = plan.bands[bi];
+                    if (band.extra && !sim::satelliteSends(*band.extra, sat_type)) continue;
+                    // The streams this band draws from: an extra signal's own, BeiDou's own (see
+                    // rng_bds above), else the shared GPS + Galileo ones.
+                    ExtraStreams* xs = band.extra ? &extra_streams.at(band.extra) : nullptr;
+                    std::mt19937_64& n_rng = xs ? xs->noise : is_bds ? rng_bds : rng;
+                    std::normal_distribution<double>& n_gauss = xs ? xs->gauss : is_bds ? gauss_bds : gauss;
+                    std::mt19937_64& a_rng = xs ? xs->aux : is_bds ? aux_rng_bds : aux_rng;
+                    std::normal_distribution<double>& a_ngm = xs ? xs->ngm : is_bds ? ngm_bds : ngm;
+                    std::uniform_real_distribution<double>& a_uni = xs ? xs->uni : is_bds ? uni_bds : uni;
                     const double f_b = Constants::SPEED_OF_LIGHT / band.wavelength;
                     const double I_b = sim::IonoDisturbance::slantDelayMetres(samp.stec_total_tecu, f_b);
                     if (bi < 2) I_band[bi] = I_b;
@@ -2644,8 +2672,8 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                         // (cooperative receiver), the rest must be detected.  Magnitudes
                         // are scaled to the elevation noise floor, so even the unflagged
                         // slips stay clear of the noise and are recoverable via MW / GF.
-                        int& n_sl = is_bds ? n_slips_bds : n_slips;
-                        int& n_sl_flagged = is_bds ? n_slips_bds_flagged : n_slips_flagged;
+                        int& n_sl = band.extra ? n_slips_extra : is_bds ? n_slips_bds : n_slips;
+                        int& n_sl_flagged = band.extra ? n_slips_extra_flagged : is_bds ? n_slips_bds_flagged : n_slips_flagged;
                         const bool flagged = (n_sl % 2 == 0);
                         if (flagged) { slip_lli = 1; ++n_sl_flagged; }
                         ++n_sl;
@@ -2665,7 +2693,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                         scripted_applied.push_back(ScriptedApplied{
                             sat, band.phase, epoch_counter, t.tow, f.delta_cycles, f.lli, elev });
                     }
-                    const int base_N = ambN(sat, prn, static_cast<int>(bi));
+                    const int base_N = ambN(sat, prn, band.extra ? band.extra->band_idx : static_cast<int>(bi));
                     const int N = base_N + slip_accum[skey]; // piecewise-constant across slips
                     if (bi == 0) first_code_noise = nc;
                     // Antenna PCO/PCV (M7 antenna; satellite, plus receiver when

@@ -1427,6 +1427,7 @@ add_executable(gnss_simulator_selftest
     tests/sim/test_sim_ambiguity_regime.cpp
     tests/sim/test_sim_phase_colour.cpp
     tests/sim/test_sim_beidou.cpp
+    tests/sim/test_sim_extra_signals.cpp
     src/sim/RinexObsWriter.cpp
     src/sim/IonoDisturbance.cpp
     src/sim/SimConfig.cpp

@@ -279,6 +279,10 @@ double EphemerisProvider::solidEarthTideMetres(const Eigen::Vector3d& rx, const 
     return geometry_->getCorrections().computeSolidEarthTide(rx, sat_pos, sun, moon, t);
 }
 
+std::string EphemerisProvider::satelliteAntennaType(const std::string& sat, const GnssTime& t) const {
+    return antenna_ ? antenna_->satelliteAntennaType(sat, t) : std::string();
+}
+
 double EphemerisProvider::poleTideMetres(const Eigen::Vector3d& rx, const Eigen::Vector3d& sat_pos,
                                          const GnssTime& t) const {
     if (!geometry_) return 0.0;
