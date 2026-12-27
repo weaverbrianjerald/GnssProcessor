@@ -21,6 +21,7 @@
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/KnownConfigKeys.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/RetiredConfigKeys.hpp"
 #include "logging/LogManager.hpp"
 
 #include <fmt/format.h>
@@ -28,6 +29,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -122,9 +124,14 @@ void GnssConfig::reportSettings_(const nlohmann::json& json, LogManager& log_man
         log->warn("processing.config_key_check \"{}\" is neither \"warn\" nor \"refuse\"; using \"warn\".", check);
 
     unknown_settings_ = unknownConfigKeys(json);
-    if (!unknown_settings_.empty())
+    std::vector<std::string> unnamed = unknown_settings_;
+    if (isNetworkMode())   // the network's loader has named the retired ones, each with its reason
+        for (const RetiredKeyHit& hit : findRetiredConfigKeys(json))
+            for (const std::string& s : hit.spellings)
+                unnamed.erase(std::remove(unnamed.begin(), unnamed.end(), s), unnamed.end());
+    if (!unnamed.empty())
         log->warn("{} setting(s) of the file are not known to this program and change nothing (a typing error, or a "
-                  "setting of another version): {}.", unknown_settings_.size(), fmt::join(unknown_settings_, ", "));
+                  "setting of another version): {}.", unnamed.size(), fmt::join(unnamed, ", "));
 
     std::vector<std::string> idle;
     for (const auto& [setting, main_switch] : settingsWithoutTheirSwitch(json))

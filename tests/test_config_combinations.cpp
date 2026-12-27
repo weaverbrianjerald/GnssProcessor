@@ -226,6 +226,7 @@ TEST(ConfigCombinationsTest, TheShippedFilesMayStart) {
         if (!c->refusedCombinations().empty()) stopped.insert(name);
     }
     EXPECT_GE(n, 20);
-    EXPECT_EQ(unread, std::set<std::string>{});
+    // A form to fill in: it names no station, and the loader refuses that.
+    EXPECT_EQ(unread, std::set<std::string>{ "baseline_multi.json" });
     EXPECT_EQ(stopped, std::set<std::string>{});
 }
