@@ -119,9 +119,8 @@ This is the time update of a Kalman filter in information form. The diagonal mat
 the interval. The prior keeps all covariances of the stored values. Those between the clock and the biases of a
 satellite matter most.
 
-\deviation{After a skipped epoch the network adds the process noise of one interval only, although the stored values
-are older. For each missed epoch of \SI{30}{s} the variance of a loose clock is then too small by $(\SI{0.17}{m})^2$. An
-anchored clock counts its own time (\dcref{eq:veh-anchor}{the clock-anchor equation}).}
+The interval runs from the epoch that stored the values, also when epochs in between ended without a solution. An
+anchored clock counts its own time (\dcref{eq:veh-anchor}{the clock-anchor equation}).
 
 \texttt{network.shared\_carry\_full\_cov} (default off, on in the reference configurations) selects this form. With the
 setting off, each stored value folds as an independent prior of the same variance.

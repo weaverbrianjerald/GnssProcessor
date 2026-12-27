@@ -29,6 +29,9 @@ constexpr double kLam1  = kC / kF1;
 constexpr double kLam2  = kC / kF2;
 const double     kNaN   = std::numeric_limits<double>::quiet_NaN();
 
+/// The slip steps of GPS L1 and L2, the pair of every line of sight of this file.
+const GfSlipSteps& gps() { return gfSlipSteps(kF1, kF2); }
+
 /// A portable generator: 64-bit LCG and Box-Muller (the same draws on every standard library).
 struct Draws {
     std::uint64_t s;
@@ -56,9 +59,9 @@ TEST(GfArcJumpExact, AboveTheGateTheUnionBoundIsReturned) {
     const double nu[3] = {8.0, 8.0, kNaN};
     const double y[3]  = {0.004, 0.05, kNaN};
     double tu = kNaN, te = kNaN;
-    const double pu = gfArcJumpHybridPValue(y, s, nu, &tu);
+    const double pu = gfArcJumpHybridPValue(gps(), y, s, nu, &tu);
     ASSERT_GE(pu, kGfArcJumpExactGate);
-    EXPECT_EQ(gfArcJumpExactPValue(y, s, nu, &te), pu);
+    EXPECT_EQ(gfArcJumpExactPValue(gps(), y, s, nu, &te), pu);
     EXPECT_EQ(te, tu);
 }
 
@@ -66,16 +69,16 @@ TEST(GfArcJumpExact, WithTheIfTermTheUnionBoundIsReturned) {
     const double s[3]  = {0.01, 0.15, 0.006};
     const double nu[3] = {8.0, 8.0, 8.0};
     const double y[3]  = {kLam1 - kLam2 + 0.003, 0.02, 0.01};
-    const double pu = gfArcJumpHybridPValue(y, s, nu);
+    const double pu = gfArcJumpHybridPValue(gps(), y, s, nu);
     ASSERT_LT(pu, kGfArcJumpExactGate);
-    EXPECT_EQ(gfArcJumpExactPValue(y, s, nu), pu);
+    EXPECT_EQ(gfArcJumpExactPValue(gps(), y, s, nu), pu);
 }
 
 TEST(GfArcJumpExact, NoTermGivesNaN) {
     const double s[3]  = {kNaN, kNaN, kNaN};
     const double nu[3] = {8.0, 8.0, 8.0};
     const double y[3]  = {0.0, 0.0, 0.0};
-    EXPECT_TRUE(std::isnan(gfArcJumpExactPValue(y, s, nu)));
+    EXPECT_TRUE(std::isnan(gfArcJumpExactPValue(gps(), y, s, nu)));
 }
 
 namespace {
@@ -85,7 +88,7 @@ namespace {
 double firstGatedScale(const double s[3], const double nu[3], double d0, double d1) {
     for (double c = 1.0; c < 12.0; c += 0.05) {
         const double y[3] = {c * d0 * s[0], std::isfinite(s[1]) ? c * d1 * s[1] : kNaN, kNaN};
-        if (gfArcJumpHybridPValue(y, s, nu) < 0.04) return c;
+        if (gfArcJumpHybridPValue(gps(), y, s, nu) < 0.04) return c;
     }
     return kNaN;
 }
@@ -99,7 +102,7 @@ double monteCarloTail(const double s[3], double T, std::uint64_t seed, int nmc) 
         const double z0 = s[0] * d.student(8);
         const double z1 = std::isfinite(s[1]) ? s[1] * d.student(8) : kNaN;
         const double z[3] = {z0, z1, kNaN};
-        if (gfArcJumpJointStat(z, s) >= T) ++hits;
+        if (gfArcJumpJointStat(gps(), z, s) >= T) ++hits;
     }
     return static_cast<double>(hits) / nmc;
 }
@@ -110,8 +113,8 @@ void expectAgreement(const double s[3], const double nu[3], double d0, double d1
     for (double c : {c0, c0 + 0.4}) {
         const double y[3] = {c * d0 * s[0], std::isfinite(s[1]) ? c * d1 * s[1] : kNaN, kNaN};
         double T = kNaN;
-        const double pe = gfArcJumpExactPValue(y, s, nu, &T);
-        const double pu = gfArcJumpHybridPValue(y, s, nu);
+        const double pe = gfArcJumpExactPValue(gps(), y, s, nu, &T);
+        const double pu = gfArcJumpHybridPValue(gps(), y, s, nu);
         ASSERT_TRUE(std::isfinite(T)) << c;   // T may be at or below 0 near the gate: its tail is still the law
         const int    nmc = 60000;
         const double pm  = monteCarloTail(s, T, seed, nmc);
@@ -148,8 +151,8 @@ TEST(GfArcJumpExact, NeverAboveTheUnionBoundAndFallsAsTheStepGrows) {
     for (int i = 0; i <= 12; ++i) {
         const double c = c0 + 0.25 * i;
         const double y[3] = {c * s[0], 0.5 * c * s[1], kNaN};
-        const double pe = gfArcJumpExactPValue(y, s, nu);
-        EXPECT_LE(pe, gfArcJumpHybridPValue(y, s, nu) * (1.0 + 1e-9)) << c;
+        const double pe = gfArcJumpExactPValue(gps(), y, s, nu);
+        EXPECT_LE(pe, gfArcJumpHybridPValue(gps(), y, s, nu) * (1.0 + 1e-9)) << c;
         EXPECT_LE(pe, last * (1.0 + 1e-9)) << c;
         EXPECT_GE(pe, 0.0);
         last = pe;

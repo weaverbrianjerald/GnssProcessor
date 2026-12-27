@@ -76,11 +76,16 @@
  *   - wide lane: MW minus the median of the arc's previous
  *     @ref GnssProcessor::kGfArcJumpJointMwWindow "kGfArcJumpJointMwWindow" MW values, in their
  *     interquartile range over 1.349;
- *   - ionosphere-free: the IF-TD detector's own centred sample (dd - med) in its own
- *     scale (s_eff times the elevation map), absent on the IF-TD reference satellite.
+ *   - ionosphere-free: the link's own step in the IF-TD detector's pool
+ *     (@ref GnssProcessor::satelliteStepLinkOwn "satelliteStepLinkOwn"), in the detector's scale (s_eff
+ *     times the elevation map).  The detector's value holds more than the link's step: a step of a
+ *     satellite's clock reaches every station alike, a slip of the station's reference satellite all
+ *     its others, and neither moves the other two residuals; left in, they would read as slips of
+ *     links that did not slip.  The reference satellite has a step of its own.
  * A slip (n1, n2) moves them by n1 lambda1 - n2 lambda2, lambda_WL (n1 - n2) and its
- * ionosphere-free step; the ionosphere moves the geometry-free phase alone.  The
- * statistic is the log-likelihood ratio
+ * ionosphere-free step, each at the line of sight's own two carriers
+ * (@ref GnssProcessor::gfSlipSteps "gfSlipSteps"); the ionosphere moves the geometry-free
+ * phase alone.  The statistic is the log-likelihood ratio
  *   T = sum_k y_k^2 / s_k^2 - min over (n1, n2) != (0, 0) of sum_k (y_k - Delta_k)^2 / s_k^2
  * over |n1|, |n2| <= @ref GnssProcessor::kGfArcJumpJointMaxCycles "kGfArcJumpJointMaxCycles"; a term
  * with no scale is left out, and with no term left the line of sight is not tested
@@ -94,7 +99,7 @@
  * The same three residuals and the same statistic T, with every scale and its law stated, so the flag is
  * a p-value at alpha = @ref GnssProcessor::kGfArcJumpHybridAlpha "kGfArcJumpHybridAlpha" and no bar is fitted
  * to a day.  The geometry-free term is r, the wide-lane term the one-epoch MW step, the ionosphere-free term
- * the IF-TD sample (dd - med).  Each term is scaled in one of two ways:
+ * the joint form's.  Each term is scaled in one of two ways:
  *   - warm (the line of sight holds m unflagged values of the term): its own variance, the mean square of
  *     those m values (r over the slant factor M, the MW step, the IF-TD sample over the elevation map, then
  *     times today's M or map), so the standardized term is Student t with m degrees of freedom; flagged
@@ -121,6 +126,7 @@
  * clean r values (network/state/StationMemory.hpp); the other fields of an arc start empty either way.
  */
 
+#include <array>
 #include <deque>
 #include <limits>
 #include <map>
@@ -342,28 +348,53 @@ double gfArcJumpQuantile(std::vector<double> v, double q);
  */
 double gfArcJumpMadScale(const std::vector<double>& v);
 
+/// What every whole-cycle slip of one pair of carriers does to the three residuals.
+struct GfSlipSteps {
+    double f1_hz{0.0};   ///< The first carrier (Hz).
+    double f2_hz{0.0};   ///< The second carrier (Hz).
+    /// One row a slip (n1, n2) != (0, 0), |n1| and |n2| up to @ref kGfArcJumpJointMaxCycles: its geometry-free,
+    /// wide-lane and ionosphere-free step (m), then n1 and n2.
+    std::vector<std::array<double, 5>> rows;
+};
+
+/**
+ * @brief The slip steps of a pair of carriers: L1/L2 and E1/E5a differ in all three (one cycle on both carriers is
+ *        -54 mm of geometry-free phase on the first and -65 mm on the second).
+ *
+ * Built at a pair's first use and kept; the reference holds for the program's life.  Safe to call from any thread.
+ *
+ * @param f1_hz The first carrier (Hz), above 0.
+ * @param f2_hz The second carrier (Hz), above 0 and not @p f1_hz.
+ * @return The steps; no rows for carriers outside those bounds, on which no statistic is formed (NaN).
+ */
+const GfSlipSteps& gfSlipSteps(double f1_hz, double f2_hz);
+
 /**
  * @brief The joint form's statistic (file banner, "The joint form").
+ * @param steps   The slip steps of the residuals' own pair of carriers (@ref gfSlipSteps).
  * @param y       The residuals (m): geometry-free, wide lane, ionosphere-free.
  * @param s       Their scales (m); a non-finite or non-positive scale, or a non-finite residual,
  *                leaves the term out.
  * @param best_n1 If not null, receives n1 of the best-fitting pair.
  * @param best_n2 If not null, receives n2 of the best-fitting pair.
  * @return T = sum y^2/s^2 - min over the integer set (n1, n2) != (0, 0) of sum (y - Delta)^2/s^2;
- *         NaN when no term enters.
+ *         NaN when no term enters, or @p steps has no rows.
  */
-double gfArcJumpJointStat(const double y[3], const double s[3], int* best_n1 = nullptr,
+double gfArcJumpJointStat(const GfSlipSteps& steps, const double y[3], const double s[3], int* best_n1 = nullptr,
                           int* best_n2 = nullptr);
 
 /**
  * @brief The hybrid form's p-value of the joint statistic (file banner, "The hybrid form").
+ * @param steps The slip steps of the residuals' own pair of carriers (@ref gfSlipSteps).
  * @param y  The three residuals (geometry-free, wide lane, ionosphere-free; m); a non-finite value drops its term.
  * @param s  Their scales (m); a non-finite or non-positive scale drops the term.
  * @param nu Their Student-t degrees of freedom (at least 1).
  * @param t_out If not null, receives T (NaN with no term).
- * @return The union-bound p-value over the kGfArcJumpHybridNear nearest integer pairs, in [0, 1]; NaN with no term.
+ * @return The union-bound p-value over the kGfArcJumpHybridNear nearest integer pairs, in [0, 1]; NaN with no term or
+ *         no rows in @p steps.
  */
-double gfArcJumpHybridPValue(const double y[3], const double s[3], const double nu[3], double* t_out = nullptr);
+double gfArcJumpHybridPValue(const GfSlipSteps& steps, const double y[3], const double s[3], const double nu[3],
+                             double* t_out = nullptr);
 
 /// The exact law is computed where the union bound is below this (it is an upper bound of the exact p).
 inline constexpr double kGfArcJumpExactGate = 0.05;
@@ -384,13 +415,15 @@ inline constexpr int kGfArcJumpExactNodes = 4096;
  * (@ref kGfArcJumpExactNodes nodes).  Deterministic.  Where the union bound (@ref gfArcJumpHybridPValue, an upper
  * bound) is at or above @ref kGfArcJumpExactGate, or the ionosphere-free term enters, the union bound is returned.
  *
+ * @param steps The slip steps of the residuals' own pair of carriers (@ref gfSlipSteps).
  * @param y  The three residuals (geometry-free, wide lane, ionosphere-free; m); a non-finite value drops its term.
  * @param s  Their scales (m); a non-finite or non-positive scale drops the term.
  * @param nu Their Student-t degrees of freedom (at least 1).
  * @param t_out If not null, receives T (NaN with no term).
- * @return The p-value in [0, 1]; NaN with no term.
+ * @return The p-value in [0, 1]; NaN with no term or no rows in @p steps.
  */
-double gfArcJumpExactPValue(const double y[3], const double s[3], const double nu[3], double* t_out = nullptr);
+double gfArcJumpExactPValue(const GfSlipSteps& steps, const double y[3], const double s[3], const double nu[3],
+                            double* t_out = nullptr);
 
 /**
  * @brief Leave-one-out centre and scale of one value against the others of a cross-section.
@@ -471,7 +504,7 @@ struct GfArcJumpCounters {
     long long joint_no_term{0};      ///< Tested lines of sight with no scale for any term (no test, no flag).
     long long joint_tests_if{0};     ///< ...of @ref joint_tests, with the ionosphere-free term.
     long long joint_flags_if{0};     ///< Joint flags with the ionosphere-free term (in @ref flags).
-    long long joint_flags_no_if{0};  ///< Joint flags without it (the IF-TD reference satellite or no sample; in @ref flags).
+    long long joint_flags_no_if{0};  ///< Joint flags without it (no sample; in @ref flags).
     long long joint_present_flag{0}; ///< Joint tests the present bar would have flagged.
     long long joint_both{0};         ///< ...of those, flagged by the joint form too.
     long long joint_only{0};         ///< Joint flags the present bar would not have raised.

@@ -256,3 +256,7 @@ Report: `D:\GnssProcessorSupport\gates\station_code_event\REPORT_2.md`; reads `g
 - **The smaller gain on this base:** the control without the CODE bias file already has 191 marks in hour 4 (790 on main's
   reference) and its built-in user's hours 4 and 5 at 14 and 11 mm (33 and 38 mm on main's); arm B takes the marks to 33
   and the user's hours 4 to 6 down by 2.3 to 3.6 mm.
+
+## 11. 2026-12-27: the level folded back at the admission's heal has its answer
+
+The first open item of section 10, the level folded back at the admission's heal, is door 5 of card [RSW](../../refound/RSW_reopened_as_wide_as_the_step_2026-12-22.md): with `network.amb_float_drop_jump_by_signal` a band that the screen lets back gives its old level up. On the eight mornings one such return carried a level, and it was 10.2 m off (VOIM00MDG G13, day 143). The key is off until its second reader has read it. A band the screen had refused also stays out now while its station has too few satellites for a median (665d7dd, no key, round 50h).

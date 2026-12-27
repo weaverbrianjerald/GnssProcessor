@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_alr`; counts `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/comments_against_code/` (`lli_digits.py`, `slip_cases.py`).
 - **source:** the reading of the network folders' comments against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)); the managing session's order of 2026-12-22.
 
-**Outcome.** The planted outage shows the case (section "the planted outage"): three links keep their integers, which they lost for 870 s before the mend. The natural case, an Oregon day, is owed. By counts on kept runs no product of the record moves: in its eighteen networks no return was freed by such a digit alone; nine rows of `network_events.csv` lose the word `lli` from their cause. In kept networks of Oregon stations 25 ambiguities were freed by it alone, on 2026 days 311, 315 and 316, all on GPS L2; on 2024 day 129 one was (HKSL00HKG E04, a level step of 0.038 m against a bar of 0.117 m).
+**Outcome.** The planted outage shows the case (section "the planted outage"): three links keep their integers, which they lost for 870 s before the mend. The natural case shows it too: on Oregon day 315 fourteen bands were freed at one epoch before the mend and none after it (section of 2026-12-26). The mend is in the integration branch since round 50h. By counts on kept runs no product of the record moves: in its eighteen networks no return was freed by such a digit alone; nine rows of `network_events.csv` lose the word `lli` from their cause. In kept networks of Oregon stations 25 ambiguities were freed by it alone, on 2026 days 311, 315 and 316, all on GPS L2; on 2024 day 129 one was (HKSL00HKG E04, a level step of 0.038 m against a bar of 0.117 m).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -108,3 +108,18 @@ satellite is tracked.
 
 HKSL00HKG E23 was forecast as a fourth case and is none: it was the station's tree edge, and an edge held at its pin has no carried value at its return. Still owed: the same network without the outage
 (which arm is nearer to it), and the natural case of the Oregon network on day 315.
+
+## 2026-12-26: the natural case, the control of the planted outage, and one arm that moves
+
+Runs of 2026-12-22 and 2026-12-23, `runs_alr` and `runs_userEF_tip1223`; forecasts `arc_life/FORECAST.md` and `offer_1223/FORECAST_29_ARMS.md`, written before them.
+
+- **Oregon network, 2026 day 315.** At second 317520 the old engine freed 14 bands for a digit 4 alone, the new one none. The other 1,159 rows of the gap census are equal, and so is every product up to
+  317490. Held link-epochs after the return: 45,077 against 44,947; RSBG00USA's own 479 against 356.
+- **Two small misses of that forecast.** One arc's run start differs in `network_chain_edges.csv` before the return (HALF00USA E03, 77 for 79, 208 of 39,970 rows): card ALR's mend in a natural case, no
+  product moves by it. G03 is no held link in the new run: it returns as a tree edge with its integers kept.
+- **The planted outage against the network without it.** Held link-epochs missing: 60 with the mend, 150 before it. No other integer differs.
+- **One of 58 set-up arms moves, and the forecast had not named it.** `_rap_net_witness` (2026 day 146, 30 minutes) is the only arm with `network.cycle_slip.gf_arc_jump_witness_k`. Of its 685 answered
+  geometry-free jumps 36 are kept out now, all at REYK00ISL, all with digit 4 on the first band and 0 on the second: the digit was their only second witness. The key is in no reference file. A run with
+  this key is not compared across the mend.
+
+Proven: mends its case, no harm measured. In the integration branch without a key.

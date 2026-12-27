@@ -67,7 +67,6 @@
 
 // The run-end reports at the end of this file:
 #include "network/runend/RunEnd.hpp"
-#include <limits>
 #include <memory>
 #include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun

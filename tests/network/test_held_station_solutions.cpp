@@ -5,15 +5,15 @@
  *        stands, and which member functions drop it.
  *
  * The system: three shared columns, three stations with three local columns each and one station with
- * none, a sum-to-zero gauge over the three stations' third columns and a rank-2 DD prior block on their
- * first two columns (both folds at once, which the kernel allows).  Every comparison is bit for bit
+ * none, and a rank-2 DD prior block on the three stations'
+ * first two columns.  Every comparison is bit for bit
  * against a twin: a copy of the system taken before the hold, which has never held and therefore takes
  * the arithmetic of @c reconstructStation on every call.
  *
  * The cases:
  *  - (a) with a hold, every slot's vector (and @c reconstructStationParts' @c x_r) equals the twin's;
  *  - (b) each member function that writes an input of the arithmetic drops the hold (a table: reset,
- *    addStation, addStationObservations, commitStation, addStationPrior, a reduce that recomputes, each
+ *    addStation, addStationObservations, commitStation, addStationPrior, a reduce that recomputes, the
  *    fold when it folds), and the next call equals the twin after the same call; the calls that return
  *    at once or write no input keep the hold (a second table);
  *  - (c) a shared estimate with one bit changed gets the twin's result for that estimate, and the hold
@@ -107,12 +107,6 @@ void addStations(NetworkNormalEquations& neq) {
                    s0.A_s.transpose() * s0.y, Eigen::VectorXd(0));
 }
 
-NetworkNormalEquations::SumZeroGauge gauge() {
-    NetworkNormalEquations::SumZeroGauge g;
-    for (std::size_t r = 0; r < static_cast<std::size_t>(kStationsWithLocals); ++r) g.terms.emplace_back(r, 2);
-    return g;
-}
-
 NetworkNormalEquations::DdPriorBlock ddBlock() {
     using Term = NetworkNormalEquations::DdPriorBlock::Term;
     NetworkNormalEquations::DdPriorBlock b;
@@ -125,12 +119,11 @@ NetworkNormalEquations::DdPriorBlock ddBlock() {
     return b;
 }
 
-/// The system as the solve leaves it: reduced, both folds applied; @p x_s its shared solution.
+/// The system as the solve leaves it: reduced, the fold applied; @p x_s its shared solution.
 NetworkNormalEquations foldedSystem(Eigen::VectorXd& x_s) {
     NetworkNormalEquations neq(kShared);
     addStations(neq);
     neq.reduce();
-    neq.foldReducedSumZeroGauges({gauge()});
     neq.foldReducedDdPriors({ddBlock()});
     x_s = neq.solveShared();
     return neq;
@@ -216,8 +209,6 @@ std::vector<WriterCase> droppingCalls() {
                                (Eigen::VectorXd(1) << 0.5).finished());
          }},
         {"reduce that recomputes", unreducedSystem, [](NetworkNormalEquations& n) { n.reduce(); }},
-        {"foldReducedSumZeroGauges that folds", reducedUnfoldedSystem,
-         [](NetworkNormalEquations& n) { n.foldReducedSumZeroGauges({gauge()}); }},
         {"foldReducedDdPriors that folds", reducedUnfoldedSystem,
          [](NetworkNormalEquations& n) { n.foldReducedDdPriors({ddBlock()}); }},
     };
@@ -228,8 +219,6 @@ std::vector<WriterCase> keepingCalls() {
     return {
         {"reduce on a reduced system", foldedSystem, [](NetworkNormalEquations& n) { n.reduce(); }},
         {"solveShared", foldedSystem, [](NetworkNormalEquations& n) { (void)n.solveShared(); }},
-        {"foldReducedSumZeroGauges already folded", foldedSystem,
-         [](NetworkNormalEquations& n) { n.foldReducedSumZeroGauges({gauge()}); }},
         {"foldReducedDdPriors already folded", foldedSystem,
          [](NetworkNormalEquations& n) { n.foldReducedDdPriors({ddBlock()}); }},
         {"addStationPrior with no column", foldedSystem,
@@ -248,7 +237,6 @@ TEST(HeldStationSolutions, HeldEqualsTheArithmeticOnEverySlot) {
     Eigen::VectorXd x_s;
     NetworkNormalEquations neq = foldedSystem(x_s);
     const NetworkNormalEquations twin = neq;
-    ASSERT_EQ(neq.numSumZeroGauges(), 1u);
     ASSERT_EQ(neq.numDdPriorBlocks(), 1u);
     EXPECT_FALSE(neq.stationSolutionsHeld());
     neq.holdStationSolutions(x_s);

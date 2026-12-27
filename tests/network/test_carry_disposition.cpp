@@ -315,6 +315,36 @@ TEST(CarryDisposition, AnchorDecideAndCommitFollowTheRule) {
 // The pass decides every entry, parked ones included, and writes nothing else: a record left
 // over from an earlier epoch (a parked copy keeps the record of the fold that last saw it)
 // is overwritten, and the anchor's state does not advance.
+// After an epoch that ended without a stored solution the carried values are two intervals old, and so is their
+// process noise: the pass reads the time since the last stash, not the step from the epoch before.
+TEST(CarryDisposition, TheProcessNoiseRunsOverTheTimeSinceTheLastStash) {
+    Loaded L("age");
+    ASSERT_TRUE(L.ok);
+    NetworkTestRun fx(L.cfg);
+    NetworkRunContext& ctx = fx.ctx();
+    layout(fx.est());
+    ctx.carry.prev_carry = {entry(SharedParamKind::PhaseBias, "G01", "L1C", 0.1, 1e-4),
+                            entry(SharedParamKind::CodeBias, "G01", "C1C", 0.1, 1e-4),
+                            entry(SharedParamKind::Clock, "G02", "", 0.5, 1e-4)};   // no anchor: loose
+    NetworkEpoch& e = fx.newEpoch(GnssTime{2313, 259230.0});
+    const auto applied = [&](double dt, double carry_dt) {
+        e.clock.dt = dt;
+        e.clock.carry_dt = carry_dt;
+        networkCarryDecide(fx.run(), e);
+        std::vector<double> q;
+        for (const CarryPrior& cp : ctx.carry.prev_carry) q.push_back(cp.fold.q_applied_m2);
+        return q;
+    };
+    const std::vector<double> one = applied(30.0, 30.0), two = applied(30.0, 60.0);
+    ASSERT_EQ(one.size(), 3u);
+    for (std::size_t k = 0; k < one.size(); ++k) {
+        EXPECT_GT(one[k], 0.0) << k;
+        EXPECT_DOUBLE_EQ(two[k], 2.0 * one[k]) << k;
+    }
+    // A clock built as elsewhere in the tests, without the age, takes the step.
+    EXPECT_EQ((EpochClock{30.0, 0.0, true}.carry_dt), 30.0);
+}
+
 TEST(CarryDisposition, ThePassOverwritesEveryEntryAndNothingElse) {
     Loaded L("pass");
     ASSERT_TRUE(L.ok);
@@ -336,6 +366,7 @@ TEST(CarryDisposition, ThePassOverwritesEveryEntryAndNothingElse) {
     const ClockAnchorSat before = ctx.carry.clk_anchor.sat["G01"];
     NetworkEpoch& e = fx.newEpoch(t);
     e.clock.dt = 30.0;
+    e.clock.carry_dt = 30.0;
     networkCarryDecide(fx.run(), e);
     EXPECT_EQ(ctx.carry.prev_carry[0].fold.disposition, CarryDisposition::Anchored);
     EXPECT_EQ(ctx.carry.prev_carry[1].fold.disposition, CarryDisposition::Parked);

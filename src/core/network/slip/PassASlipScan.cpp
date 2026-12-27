@@ -146,6 +146,7 @@ void passAScanStations(const PassAView& v) {
             // Best-effort: a failure costs only this station's flags for this epoch.
             if (st.if_slip) {
                 try {
+                    st.if_slip->setEpochStamp(v.pl_now_s);
                     sta_if_resets[i] = st.if_slip->detect(modeled[i], 0.0, st.ecef);
                 } catch (...) { /* best-effort: no IF-phase flags this epoch */ }
             }

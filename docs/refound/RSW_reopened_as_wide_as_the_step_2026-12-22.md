@@ -5,10 +5,10 @@
 - **id:** RSW
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Opened 2026-12-22 on the managing session's order: after a slip the network must reopen the carried ambiguity as wide as the phase of that signal moved. In 24 networks it did not at 342 arcs, and in the Oregon network such an arc pulls its satellite at every other station: 35 pulls of 1 m and more in eight days, 16 wrong integers after them. One key, `network.amb_float_drop_jump_by_signal`, default off, with the doors as its cases: doors 1 and 2 here, doors 4 to 8 by the session regional-loss. All are written. Not proven yet.
+- **summary:** Opened 2026-12-22 on the managing session's order: after a slip the network must reopen the carried ambiguity as wide as the phase of that signal moved. In 24 networks it did not at 342 arcs, and in the Oregon network such an arc pulls its satellite at every other station: 35 pulls of 1 m and more in eight days, 16 wrong integers after them. One key, `network.amb_float_drop_jump_by_signal`, default off, with the doors as its cases: doors 1 and 2 here, doors 4 to 8 by the session regional-loss. All are written and in `int` since round 50h, key off. Proven on eight mornings, a network stop and planted returns (section 11); a second reader reads it before it is armed.
 - **source:** `D:/GnssProcessorSupport/gates/band_step_1222/` (count, forecasts, arms); reports slipmove-r50b 15 and 16, regional-loss 06, 08 and 09 and cards-census 01, 08 and 10 in `D:/GnssProcessorSupport/gates/week_1221/reports/`; card [BER](BER_bad_epoch_response_2026-11-15.md) (the drop that covers its step, section 6)
 
-**Outcome.** Open. The drop of card BER covers the step of a slipped band, but only a step that somebody recorded and handed to it. Where the record is missing, the arc is reopened to 0.3 to 1 m about its old level, tens or hundreds of metres away, and the network keeps the wrong value too firmly. The ways in which the record gets lost are the doors below. Doors 1 and 2 are written, with their unit cases; door 1's engine is built and its cases pass; no proof run has ended. Doors 4 to 8 are written too (section 7), door 8 with a limit for a stop of the whole network (section 10). The proof runs stand in the gate's line.
+**Outcome.** Open. The drop of card BER covers the step of a slipped band, but only a step that somebody recorded and handed to it. Where the record is missing, the arc is reopened to 0.3 to 1 m about its old level, tens or hundreds of metres away, and the network keeps the wrong value too firmly. The ways in which the record gets lost are the doors below. Doors 1 and 2 are written, with their unit cases. Doors 4 to 8 are written too (section 7), door 8 with a limit for a stop of the whole network (section 10). On the eight mornings every wrong old level is given up and no integer changes; the satellite clocks' steps lie in the runs without the key (section 11). The key waits for its second reader and for the Oregon bed's judge.
 
 ## 1. The fault
 
@@ -169,3 +169,82 @@ Six of the 1,022 levels (three links) had already been missing for three to four
 **Open: a phase that comes back without its code.** The slip tracker reads phase and code together and does not see such a signal (card [SDM](../record/refound/SDM_slip_detector_map_2026-11-18.md), exception E1). None on the eight mornings; 18 on three Oregon days, 15 of them L2W at MDMT00USA. Two of the five that could be judged were 4 and 6 m off (the census's count).
 
 **Open, small: a measured step of 3 to 4 m.** On day 317 three arcs of MDMT00USA were reopened to 0.6 to 1.3 m after such a step, and their old level still pulled them. The step is split over the two bands with the code's help, and the share of the band that moved came out too small. It is no loss of the record and not part of this change.
+
+## 11. 2026-12-22 to 12-27: what the proof runs show
+
+All forecasts were frozen before the runs (`gates/regional_loss_1221/build/FORECAST_doors.md`, thirteen addenda). Files: the `proof/` folder beside it, summed on `SECOND_READING.md`.
+
+| Question | Result |
+|---|---|
+| Key off, day 143 | products and traces equal but for computing times |
+| Wrong old levels, eight mornings with two systems | 23 of 23 given up; 23 of 23 floats within three own sigmas, median error 0.45 m |
+| Integers, held share, built-in user | none differs; within 0.05 point; within 0.2 mm in hours 2 to 6 |
+| GPS alone, days 143, 145, 155 | no integer differs; user within 0.1 mm but for hour 1 (18 mm better on day 143) and hour 2 (3.6 mm better on day 143, 2.3 mm worse on day 145) |
+| The simulator's stop of one hour | products and traces equal but for the traced width of absent arcs |
+| Planted returns on the simulator, 36 arcs | no harm and no gain: the engine recovers from the planted steps without the key too. Not forecast |
+| Clean returns | none reopened |
+| Refused band at a station with too few satellites, planted (no key) | without the mend G20's clock is 16 m off, with it 15 mm |
+
+**The price.** At a return with another pair of signals the level is always given up: 61 of 62 arcs, 41 without the key. Of the 8 that can be judged, 3 old levels were right. A link reopened this way can be held again later than without the key (KIT300UZB E11, day 145).
+
+**The clock steps.** The runs with and without the key differ in some satellite clocks by steps of over 5 mm, against the forecast: after hour 1 nine such steps in eleven pairs of runs, up to 42 mm in all (G22, day 155).
+
+- *They are steps of the runs without the key.* The network's clock is written as a correction to CODE's 30 s clock. In the nine epochs it moves by 5 to 14 mm without the key and by at most 1.7 mm with it (`gates/regional_loss_1221/steps/steps.py`).
+- *The mechanism.* A station returns after a break nobody measured, and its old level is folded back firmly. KIT300UZB, G22, day 155, 01:54:00: L1C alone after seven missed epochs, 3.8 m off, folded at 0.29 m. ULAB00MNG, G13, day 145, 05:24:00: the engine's own test contradicts the old level at 16 sigmas.
+- *This is a defect of the files as armed today, whatever becomes of the key:*
+
+  | Case | Station, signal | Break | Old level, folded at | The satellite's clock |
+  |---|---|---|---|---|
+  | G22, 2026 day 155, 01:54:00 | KIT300UZB, L1C alone | seven missed epochs, no flag, no pair | 3.8 m off, 0.29 m | 43 mm in about four minutes |
+  | G13, 2026 day 145, 05:24:00 | ULAB00MNG, L1C and L2W | one missed epoch after the loss of L2W, no flag | contradicted at 16 sigmas in the same epoch | 5.5 mm |
+
+- *They reach no receiver that uses the phase.* The satellite's phase bias moves with its clock. For G22 the clock less the ionosphere-free phase bias changes by at most 0.6 mm while the clock changes by 42 mm (`clkpb.py`). A receiver that uses the code alone would see the 42 mm. The session slipmove-r50b finds the same on the GPS-only mornings with doors 1 and 2: clocks up to 3.5 mm apart in the hourly median, clock less phase bias within 0.04 mm on days 146, 147 and 155 and 0.10 mm on day 144 (`gates/band_step_1222/clock_pb.py`, `out/clock_pb.txt`). Its forecast of 0.3 mm read the clock alone and stays missed.
+
+**The older key** (`network.amb_float_drop_declared_var_m2`, section 9) **is not the same thing and is the one to go.** On day 144 it holds 0.21 point fewer GPS links than this key, over the frozen bound of 0.15 (days 143 and 146: within 0.08). On Oregon day 317 it holds 85.79 % of the Galileo and 85.18 % of the GPS links, against 85.89 and 85.25 with door 1; no link is held on another integer (slipmove-r50b). It leaves unflagged returns and the bands the screen lets back as they are. Its removal is the author's decision; it stands in the one question on removals (cards-census). Nothing is taken out before his word.
+
+**Not judged yet:** the Oregon bed of seven days (vrs-rover judges it first). **Not settled:** why the planted returns come right without the key while the observed ones do not.
+
+## 12. 2026-12-27: the Oregon bed, and the second reading
+
+Judged by the session vrs-rover with a reader frozen on 12-22, before it opened any other reading (`gates/regional_loss_1221/build/SECOND_READER_VERDICT.md`; bed and forecast `PROOF_BED_slip_mend.md`). Seven days, two systems, 45 stations. **Second reader: agree, all eight doors.**
+
+| Line | Forecast | Result |
+|---|---|---|
+| P1, the fourteen wrong tree edges | 13, at least 12 | 14 right |
+| P2, E33 on day 317, 09:00 to 14:00 | held at half its stations or more | 29 or 30 of 31; without the key none |
+| P5, hours on a wrong lane | down 15 to 25 % | 117.9 to 72.2 h, down 39 %, down on every day |
+| P6, new wrong edges | 0 or 1 | 1 (ONAB00USA E06, day 317, 22 minutes; the same link stands wrong without the key too) |
+| P7, held share, links at 25 degrees and more | -0.1 to +0.6; no day over 0.3 down | seven days together +0.79. **Missed on day 318: -1.43** |
+| P8, wrong decisions | within 3 a day | 23 to 20 in all, never more on a day |
+| D20 to D22, arcs reopened too narrowly on day 317 | the ten named arcs clean; 3 to 6 left | all ten clean; 2 left (13 without the key), none at the eight stations of card ORG2 |
+
+**The miss on day 318** is one satellite. G12 has integers at 44 stations without the key from 01:41 to 06:07 and at none with it. The runs part at P02300USA G12, 00:45:30: the key gives up an old level that was 35 m off, which is right. Without the key that wrong level moved the satellite by 3 mm, by chance under the bound of the fraction (0.183 cycle against 0.208, bound 0.20). It is not counted as harm of the key. The offset of 0.2 cycle itself is in both runs. It starts at 00:48:00, in the epoch in which G12's clock is let go by the clock anchor (`cta_decouple`), and is a finding of its own.
+
+**The eight stations whose receivers start their L1 phase again** gain 0.7 to 1.5 % of held link-hours each and lose none. P3 and P4 of the bed's forecast are not in the verdict.
+
+**The number computed again:** G22's clock on day 155 moves by 43.0 mm without the key and at most 2.7 mm with it when the median of the levels is taken out; by the median of the changes it is 36.8 and 7.0 mm.
+
+**Added by the second reader, 2026-12-27: day 318 in five lines.**
+
+- G12 is held from 01:21 without the key, by all its stations from 01:41 to 06:07; with the key it stays out for the whole pass.
+- At 00:45:30 P02300USA G12 returns after five missed epochs. Its old level is 35 m off (L1C) and 11 m (L2W). The key gives it up; the first float of L1C is then 0.3 m from where it settles, against 5.1 m without the key.
+- That wrong level had pulled the satellite by 0.03 cycle (3 mm), by chance the helpful way: at 01:21:30 the first station, P06300USA, reads a fraction of 0.183 without the key and 0.208 with it, against the bound of 0.20.
+- So the day's -1.43 points are the loss of a lucky pull. The seven days together gain 0.79, and no hour on a wrong lane is added on any day.
+- **Engine of all these runs:** the one of 2026-12-22 (sha256[:16] 77b00f2140f2c063), before the loss-of-lock mend (card LLN). With the key off it gives the kept days 317 and 318 back to the byte; the other five days are read against the kept runs without such a check.
+
+**P3 of the bed, read afterwards:** met. With the key MTCL and PSPT hold E33 from 07:18 and 07:25 to 14:26 and 14:08 on the lane of the other 29 stations. Without it they held it for 34 and 38 minutes, with two stations in all, too few for the reader to judge.
+
+**P4 of the bed, read by regional-loss on 2026-12-27:** met. The satellites stay still at the moments at which they were pushed. With the key the step is under 0.2 wide lane at 14 of the 15 moments, and 0.24 at the last (SEAS E34, summed over three minutes). Without the key the steps are 1.3 to 6.2 wide lanes (`gates/regional_loss_1221/edge/p4/P4.txt`).
+
+## 13. 2026-12-27: a third case of the defect, larger than the two of section 11
+
+Found while the forecast for the record's rerun was made (`gates/regional_loss_1221/rerun/`, `rowmove.py`, `side145.py`, `out/e36_pb.txt`). Section 11 counted the clock steps after hour 1 only. The largest one lies in hour 1.
+
+| Case | Station, signal | Old level, folded at | The satellite's clock without the key, less with it |
+|---|---|---|---|
+| E36, 2026 day 145, 00:36:00 | KIT300UZB, L1C (no flag) and L5Q (30 s later, flagged) | 3.5 m off, 0.13 m and 0.65 m | 117 mm at once, 211 mm at 00:40, 152 mm at 01:08, 86 mm at 02:08, 37 mm at 05:28 |
+
+- **A receiver that uses the phase does not see it:** the clock less the ionosphere-free phase bias differs by 1.0 mm at most.
+- **A receiver that uses the code alone sees 209 mm of it.** The 42 mm of section 11 hold for the settled network only, after hour 1.
+- **The other Galileo satellites move too:** after hour 1 by 4 mm in the median and up to 73 mm (E10). In every hour the clocks of the run with the key lie nearer to their level of the last two hours, by 5 to 6 mm (median) in hours 1 to 3.
+- **The built-in user with GPS alone moves once more than section 11 says:** on day 146 it fixes one more integer from 05:40 on, and the median of hour 6 is 14.9 mm smaller with the key.

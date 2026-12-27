@@ -121,6 +121,10 @@ struct RawSlipObs {
     /// converts to TECU with this per-pair value (@ref IonoCsState::lam1_m), since an assumed-L1 constant
     /// mis-scales the (L2, L5) fallback pair by 65 %.  Not traced.
     double lam1_m{0.0};
+    /// The carriers of sig1 and sig2 (Hz), the satellite's own (FDMA channels included), from the same lookup as the
+    /// wavelengths; f2_hz is 0 when !dual.  Not traced.
+    double f1_hz{0.0};
+    double f2_hz{0.0};
     double l1_c1_m{0.0};          ///< sig1 phase-minus-code (m); always meaningful.
     double lambda_wl_m{0.0};      ///< Wide-lane wavelength |1/(1/λ1 − 1/λ2)| (m); 0 when !dual.
     int    lli1{0};               ///< RINEX loss-of-lock digit of sig1, as written.
@@ -436,10 +440,10 @@ struct RawSlipEpoch {
     /// the satellite's pairs).  Filled by the IF-TD driver only while the GF trigger's witness rule is
     /// armed (network.cycle_slip.gf_arc_jump_witness_k); read by @c networkSlipDrainGfArcJump.
     std::map<std::pair<int, std::string>, double> if_td_ratio;
-    /// (station index, satellite, "sig1_sig2") -> this epoch's IF-TD centred sample (dd - med, m) and its
-    /// scale (s_eff times the elevation map, m), non-reference samples only.  Filled by the IF-TD driver
-    /// only while the GF trigger's joint or hybrid form is armed (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m); read by
-    /// @c networkSlipDrainGfArcJump.
+    /// (station index, satellite, "sig1_sig2") -> the link's own between-epoch step of the ionosphere-free phase (m,
+    /// @c satelliteStepLinkOwn) and the IF-TD detector's scale (s_eff times the elevation map, m).  Filled by the IF-TD
+    /// driver only while the GF trigger's joint or hybrid form is armed (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m);
+    /// read by @c networkSlipDrainGfArcJump.
     std::map<std::tuple<int, std::string, std::string>, std::pair<double, double>> if_td_sample;
     /// True once @ref networkComputeRawObservables has run this epoch (the
     /// consumers' "is there evidence at all" guard).
@@ -1062,7 +1066,6 @@ struct SlipQcCounters {
     long long wu_restart_stale{0};         ///< ...ledger entry from an earlier epoch (the station was absent at its restart): refused, since a response must not act on history.
     long long wu_restart_arcs{0};          ///< individual ambiguities refloated across all responses.
     long long wu_restart_carry_arcs{0};    ///< ...of those, arcs reached through the leveling carry (a re-entering arc with no live column).
-    long long relevel_free_skips{0};       ///< Not raised: StationBuildCounters::n_relevel_free_skips counts the skips.
     /// Leveling-carry entries erased by the datum-slip re-reference inside the MW
     /// refloat drain: the frame moved under the arc, so the carried value is stale
     /// in the old gauge (SPEC_withhold_era_release §8, family D).  Counted here
@@ -1072,8 +1075,6 @@ struct SlipQcCounters {
     long long datum_slip_carry_erases{0};
     long long bridge_pairs_applied{0};     ///< Delta-bridged (station, sat, pair) applications.
     long long bridge_joint{0};             ///< Pends created with the same epoch's MW integer (the full 2×2).
-    long long bridge_if_clean{0};          ///< Not raised by any code (was: IF-TD flag and a clean MW arc, ΔN_WL = 0).
-    long long bridge_mw_only{0};           ///< Not raised by any code (was: MW integer and an unflagged IF-TD delta).
     long long bridge_fallback_no_carry{0}; ///< Fallbacks: a band had no live carry entry (cold / pinned arc).
     long long bridge_fallback_reject{0};   ///< Fallbacks: kernel reject (magnitude / sigma / degenerate).
     long long bridge_fallback_refsat{0};   ///< Fallbacks: station's IF-TD refsat rebased this epoch (frame invalid).

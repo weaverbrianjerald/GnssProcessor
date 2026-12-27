@@ -5,6 +5,7 @@
 
 #include "products/NetworkProductIO.hpp"
 #include "products/SsrCorrectionStore.hpp"
+#include "products/FileExtension.hpp"
 #include "common/GnssIdentity.hpp"           // systemOfSat (the A records)
 #include "config/GnssConfig.hpp"             // windUpModeOf
 #include "math/TimeUtils.hpp"                // IGS long-name spans on the GPS time scale
@@ -1840,7 +1841,7 @@ std::string aprioriIdentityForWindow(const std::vector<std::filesystem::path>& p
         std::vector<std::string> all, in_force;
         bool parsed_all = true;
         for (const auto& p : product_paths) {
-            if (p.extension().string() != ext) continue;
+            if (!hasFileExtension(p, ext)) continue;
             const std::string name = p.filename().string();
             all.push_back(name);
             double s = 0.0, e = 0.0;

@@ -20,6 +20,17 @@ hand-written head (procedure, regime vocabulary, bundles, history) and tables re
   the commit that adds it.
 - There is no promotion step separate from the ledger: a RECOMMEND row in regime for a
   golden that the golden does not arm fails `make_golden_config.py --verify`.
+- **A key that no reference file switches on also carries its state** (since 2026-12-26): `state`, `since` (the day it
+  came into that state) and `next` (one line of at most 300 characters). States: `ready`, `author`, `one_run_missing`,
+  `in_hand`, `to_mend` wait for something; `leave_off`, `remove`, `not_a_mend` wait for nothing. `ready` also names its
+  `kind` (a repair is switched on by the managing session, a new check or a feature by the author), its `test`
+  (none, statistical, fixed size), where the claim was `counted` on the record's own products for two systems and for
+  GPS alone, and the day the gate folders were `searched` for a later run. `read` says whether one or two readers judged
+  the row. The commit that adds a key, switches one on or off, or lands a deciding result changes the row the same day.
+- [`LEFT_OFF.md`](../LEFT_OFF.md) is rendered from these fields, from `docs/branches_left.json` (branches never merged that
+  hold a mend) and from `docs/faults_left.json` (faults of the reference files that nobody has mended). Its first line
+  counts what waits and what has waited too long. `python scripts/ledger_render.py --show` prints it with today's ages,
+  `--list <state>` the entries of one state; `--check` fails on a missing state and on a stale page.
 - A verdict is only as good as its regime and its evidence: each row names the card that
   holds the measurement.
 

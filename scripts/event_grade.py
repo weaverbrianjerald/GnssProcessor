@@ -45,7 +45,8 @@ from collections import defaultdict
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-from simnet_amb_integer import load_truth, n_at   # noqa: E402
+from simnet_amb_integer import load_truth   # noqa: E402
+from simnet_windup_turns import arc_turns, n_arc  # noqa: E402
 
 EPOCH_S = 30.0
 
@@ -90,6 +91,7 @@ def arc_level_error(legdir, fixture, sta, sat, sig, t0, lo, hi, inj_delta):
     if not os.path.isfile(path):
         return {}, "no network_dd_fractional.csv (arm network.trace_dd_fractional)"
     n_int, slips = load_truth(fixture, set())
+    turns = arc_turns(fixture, legdir)
     loaded = set()
 
     def ensure(s):
@@ -103,7 +105,7 @@ def arc_level_error(legdir, fixture, sta, sat, sig, t0, lo, hi, inj_delta):
 
     def n_true(s, v, g, tow):
         ensure(s)
-        n = n_at(n_int, slips, s, v, g, tow)
+        n = n_arc(n_int, slips, turns, s, v, g, tow)
         if n is None:
             return None
         # the injected slip is part of this arc's truth from t0 on

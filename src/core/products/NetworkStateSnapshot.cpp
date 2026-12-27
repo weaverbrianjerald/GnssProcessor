@@ -555,7 +555,7 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
                                         "(expected {}, saw {})",
                                         s.coupling_dict.size(), id));
             if (kd < 0 || kd > 3) return fail("QS kind out of range");
-            // p_prev == 0 is valid (a datum-pinned or ensemble-gauge column, known
+            // p_prev == 0 is valid (a datum-pinned column, known
             // exactly); only a negative or non-finite value is corrupt.  fmt
             // writes "nan"/"inf" and parseD consumes them fully, so without this screen a
             // corrupt value round-trips and then hits buildCplRow's non-finite RHS guard

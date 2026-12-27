@@ -207,89 +207,6 @@ TEST(NetworkEstimatorTest, MultiPinDatumWithIndependentGauge) {
     }
 }
 
-// Anchor-free ensemble phase-bias datum (Fix A).  Instead of pinning one anchor
-// receiver's ambiguity per satellite (M_{0,s}=0), the phase-bias/ambiguity gauge
-// is fixed by a sum-to-zero over the receivers (Σ_r M_{r,s}=0), folded through the
-// kernel's Schur-projected rank-1 correction (foldReducedSumZeroGauges).  The
-// estimable satellite phase bias then references the receiver ensemble mean
-// (b_s + mean_r M_{r,s}), the ambiguities are M_{r,s} − mean_r (summing to zero),
-// and the between-receiver differences equal the truth: a pure S-transform of
-// the anchor datum (same estimable quantities, different gauge).  No station
-// block carries a pivot or pin rows.
-TEST(NetworkEstimatorTest, SumZeroPhaseDatumRecoversEnsembleSTransform) {
-    const Truth t = makeTruth(/*seed=*/2024, /*R=*/4, /*S=*/5);
-    const std::string signal = "L1";
-
-    NetworkEstimator est;
-    std::vector<Eigen::Index> clkCol(t.S), pbCol(t.S);
-    for (int s = 0; s < t.S; ++s) {
-        clkCol[s] = est.registerClock(t.sats[s]);
-        pbCol[s] = est.registerPhaseBias(t.sats[s], signal);
-    }
-
-    est.beginEpoch();
-    std::vector<std::size_t> ids;
-    for (int r = 0; r < t.R; ++r) {
-        // Every station is symmetric, with no pivot pin rows (the ensemble datum needs none).
-        const int S = t.S;
-        const Eigen::Index n_local = 1 + S;      // [a_r, M_{r,0..S-1}]
-        const Eigen::Index m = 2 * S;
-        Eigen::MatrixXd A_s = Eigen::MatrixXd::Zero(m, est.numShared());
-        Eigen::MatrixXd A_r = Eigen::MatrixXd::Zero(m, n_local);
-        Eigen::VectorXd w = Eigen::VectorXd::Ones(m);
-        Eigen::VectorXd y = Eigen::VectorXd::Zero(m);
-        Eigen::Index row = 0;
-        for (int s = 0; s < S; ++s) {
-            A_s(row, clkCol[s]) = -1.0; A_r(row, 0) = 1.0;
-            y(row) = t.a[r] - t.c[s]; ++row;
-            A_s(row, clkCol[s]) = -1.0; A_s(row, pbCol[s]) = 1.0;
-            A_r(row, 0) = 1.0; A_r(row, 1 + s) = 1.0;
-            y(row) = t.a[r] - t.c[s] + t.b[s] + t.M[r][s]; ++row;
-        }
-        ids.push_back(est.addStation(A_s, A_r, w, y));
-    }
-
-    // Ensemble phase-bias datum: one Σ_r M_{r,s}=0 gauge per satellite, over every
-    // receiver's ambiguity to that satellite (local column 1+s in each station).
-    std::vector<NetworkNormalEquations::SumZeroGauge> gauges(t.S);
-    for (int s = 0; s < t.S; ++s)
-        for (int r = 0; r < t.R; ++r)
-            gauges[s].terms.emplace_back(ids[r], static_cast<Eigen::Index>(1 + s));
-    est.setPhaseSumZeroGauges(gauges);
-
-    // Clock datum unchanged: a shared pin on the reference satellite clock.
-    const NetworkEstimator::Datum datum = {{est.clockColumn(t.sats[0]), 0.0}};
-    const Eigen::VectorXd x_s = est.solve(datum);
-
-    const double c0 = t.c[0];
-    for (int s = 0; s < t.S; ++s) {
-        double meanM = 0.0;
-        for (int r = 0; r < t.R; ++r) meanM += t.M[r][s];
-        meanM /= t.R;
-        EXPECT_NEAR(x_s(clkCol[s]), t.c[s] - c0, 1e-6) << "sat clock " << s;
-        EXPECT_NEAR(x_s(pbCol[s]), t.b[s] + meanM, 1e-6)   // ensemble-mean reference
-            << "sat phase bias " << s;
-    }
-
-    std::vector<Eigen::VectorXd> xr(t.R);
-    for (int r = 0; r < t.R; ++r) xr[r] = est.reconstructStation(ids[r], x_s);
-    for (int s = 0; s < t.S; ++s) {
-        double meanM = 0.0, sum = 0.0;
-        for (int r = 0; r < t.R; ++r) meanM += t.M[r][s];
-        meanM /= t.R;
-        for (int r = 0; r < t.R; ++r) {
-            EXPECT_NEAR(xr[r](1 + s), t.M[r][s] - meanM, 1e-6)
-                << "ambiguity r=" << r << " s=" << s;
-            sum += xr[r](1 + s);
-        }
-        EXPECT_NEAR(sum, 0.0, 1e-6) << "sum-to-zero gauge, sat " << s;
-        // Pure S-transform: between-receiver differences match the truth exactly.
-        for (int r = 1; r < t.R; ++r)
-            EXPECT_NEAR(xr[r](1 + s) - xr[0](1 + s), t.M[r][s] - t.M[0][s], 1e-6)
-                << "DD-invariant r=" << r << " s=" << s;
-    }
-}
-
 // Gate 4 (DatumFreedom) through the production NetworkEstimator API: a folded rank-K
 // DD prior yields a DD ambiguity estimate invariant to the shared datum choice.  The
 // same network, receiver-0 ambiguity pins and DD prior are solved under two clock
@@ -327,10 +244,7 @@ TEST(NetworkEstimatorTest, DdPriorDatumFreedomThroughEstimator) {
     }
     // Phase datum: receiver 0's ambiguities are pinned to 0 (the anchor/tree pins)
     // through addStationPrior, a pre-reduce local prior that composes exactly with
-    // the post-reduce DD fold (the fold reads the already-pinned N_rr).  The
-    // sum-to-zero ensemble gauge is not usable here: it is itself a post-reduce fold
-    // and is mutually exclusive with the DD priors (NetworkEstimator::solve throws if
-    // both are set).
+    // the post-reduce DD fold (the fold reads the already-pinned N_rr).
     {
         std::vector<Eigen::Index> pin_cols(t.S);
         for (int s = 0; s < t.S; ++s) pin_cols[s] = 1 + s;
@@ -368,47 +282,6 @@ TEST(NetworkEstimatorTest, DdPriorDatumFreedomThroughEstimator) {
     EXPECT_EQ(est.numDdPriorBlocks(), 1u);
 }
 
-// The DD priors and the sum-to-zero ensemble gauge are mutually exclusive (both are
-// post-reduce Woodbury folds on the same local block; composing them drops the cross
-// term and silently biases the solve).  Setting both must fail fast at solve().
-TEST(NetworkEstimatorTest, DdPriorAndSumZeroGaugeAreMutuallyExclusive) {
-    Truth t = makeTruth(/*seed=*/7, /*R=*/3, /*S=*/3);
-    const std::string signal = "L1";
-    NetworkEstimator est;
-    std::vector<Eigen::Index> clkCol(t.S);
-    for (int s = 0; s < t.S; ++s) {
-        clkCol[s] = est.registerClock(t.sats[s]);
-        est.registerPhaseBias(t.sats[s], signal);
-    }
-    est.beginEpoch();
-    std::vector<std::size_t> ids;
-    for (int r = 0; r < t.R; ++r) {
-        const int S = t.S;
-        const Eigen::Index n_local = 1 + S, m = 2 * S;
-        Eigen::MatrixXd A_s = Eigen::MatrixXd::Zero(m, est.numShared());
-        Eigen::MatrixXd A_r = Eigen::MatrixXd::Zero(m, n_local);
-        Eigen::VectorXd w = Eigen::VectorXd::Ones(m), y = Eigen::VectorXd::Zero(m);
-        Eigen::Index row = 0;
-        for (int s = 0; s < S; ++s) {
-            A_s(row, clkCol[s]) = -1.0; A_r(row, 0) = 1.0; ++row;
-            A_s(row, clkCol[s]) = -1.0; A_r(row, 0) = 1.0; A_r(row, 1 + s) = 1.0; ++row;
-        }
-        ids.push_back(est.addStation(A_s, A_r, w, y));
-    }
-    std::vector<NetworkNormalEquations::SumZeroGauge> gauges(1);
-    for (int r = 0; r < t.R; ++r)
-        gauges[0].terms.emplace_back(ids[r], static_cast<Eigen::Index>(1));
-    est.setPhaseSumZeroGauges(gauges);
-    using Term = NetworkNormalEquations::DdPriorBlock::Term;
-    NetworkNormalEquations::DdPriorBlock blk;
-    blk.rows = {{Term{ids[0], 1, +1.0}, Term{ids[1], 1, -1.0}}};
-    blk.Pz = (Eigen::MatrixXd(1, 1) << 0.05).finished();
-    blk.zhat = Eigen::VectorXd::Zero(1);
-    est.setDdPriors({blk});
-    const NetworkEstimator::Datum datum = {{est.clockColumn(t.sats[0]), 0.0}};
-    EXPECT_THROW(est.solve(datum), std::logic_error);
-}
-
 // ---------------------------------------------------------------------------
 // Eq-34 integer-recovery gate (S-system theory reference §6, docs/
 // SPEC_sbasis_realization_contract.md §E).  A network phase-bias datum yields an
@@ -444,29 +317,7 @@ TEST(NetworkEstimatorTest, Eq34UserIntegerRecovery_CCRIntegerEnsembleFractional)
     auto fracDist = [](double v) { return std::abs(v - std::round(v)); };
 
     // ---- CC-R solve: pivot receiver 0 pins M_{0,s}=0 (buildStation pivot rows) ----
-    std::vector<double> ref_ccr(t.S);
-    {
-        NetworkEstimator est;
-        std::vector<Eigen::Index> clkCol(t.S), pbCol(t.S);
-        for (int s = 0; s < t.S; ++s) {
-            clkCol[s] = est.registerClock(t.sats[s]);
-            pbCol[s]  = est.registerPhaseBias(t.sats[s], signal);
-        }
-        est.beginEpoch();
-        for (int r = 0; r < t.R; ++r) {
-            Eigen::MatrixXd A_s, A_r;
-            Eigen::VectorXd w, y;
-            buildStation(t, r, est, clkCol, pbCol, A_s, A_r, w, y);
-            est.addStation(A_s, A_r, w, y);
-        }
-        const NetworkEstimator::Datum datum = {{est.clockColumn(t.sats[0]), 0.0}};
-        const Eigen::VectorXd x_s = est.solve(datum);
-        for (int s = 0; s < t.S; ++s)
-            ref_ccr[s] = x_s(pbCol[s]) - t.b[s];   // ref_s = δ̃_s − b_s
-    }
-
-    // ---- Ensemble solve: Σ_r M_{r,s}=0, no pivot pins ----
-    std::vector<double> ref_ens(t.S);
+    std::vector<double> ref_ccr(t.S), ref_ens(t.S);
     {
         NetworkEstimator est;
         std::vector<Eigen::Index> clkCol(t.S), pbCol(t.S);
@@ -477,32 +328,23 @@ TEST(NetworkEstimatorTest, Eq34UserIntegerRecovery_CCRIntegerEnsembleFractional)
         est.beginEpoch();
         std::vector<std::size_t> ids;
         for (int r = 0; r < t.R; ++r) {
-            const int S = t.S;
-            const Eigen::Index n_local = 1 + S;
-            const Eigen::Index m = 2 * S;
-            Eigen::MatrixXd A_s = Eigen::MatrixXd::Zero(m, est.numShared());
-            Eigen::MatrixXd A_r = Eigen::MatrixXd::Zero(m, n_local);
-            Eigen::VectorXd w = Eigen::VectorXd::Ones(m);
-            Eigen::VectorXd y = Eigen::VectorXd::Zero(m);
-            Eigen::Index row = 0;
-            for (int s = 0; s < S; ++s) {
-                A_s(row, clkCol[s]) = -1.0; A_r(row, 0) = 1.0;
-                y(row) = t.a[r] - t.c[s]; ++row;
-                A_s(row, clkCol[s]) = -1.0; A_s(row, pbCol[s]) = 1.0;
-                A_r(row, 0) = 1.0; A_r(row, 1 + s) = 1.0;
-                y(row) = t.a[r] - t.c[s] + t.b[s] + t.M[r][s]; ++row;
-            }
+            Eigen::MatrixXd A_s, A_r;
+            Eigen::VectorXd w, y;
+            buildStation(t, r, est, clkCol, pbCol, A_s, A_r, w, y);
             ids.push_back(est.addStation(A_s, A_r, w, y));
         }
-        std::vector<NetworkNormalEquations::SumZeroGauge> gauges(t.S);
-        for (int s = 0; s < t.S; ++s)
-            for (int r = 0; r < t.R; ++r)
-                gauges[s].terms.emplace_back(ids[r], static_cast<Eigen::Index>(1 + s));
-        est.setPhaseSumZeroGauges(gauges);
         const NetworkEstimator::Datum datum = {{est.clockColumn(t.sats[0]), 0.0}};
         const Eigen::VectorXd x_s = est.solve(datum);
         for (int s = 0; s < t.S; ++s)
-            ref_ens[s] = x_s(pbCol[s]) - t.b[s];
+            ref_ccr[s] = x_s(pbCol[s]) - t.b[s];   // ref_s = δ̃_s − b_s
+
+        // ---- The ensemble datum, Σ_r M_{r,s}=0, as the S-transform of that solution: the mean
+        //      ambiguity of a satellite moves into its phase bias ----
+        ref_ens = ref_ccr;
+        for (const std::size_t id : ids) {
+            const Eigen::VectorXd x_r = est.reconstructStation(id, x_s);
+            for (int s = 0; s < t.S; ++s) ref_ens[s] += x_r(1 + s) / t.R;
+        }
     }
 
     // ---- The gate: D_sp = ref_s − ref_p must be integer for the user to fix ----

@@ -14,8 +14,7 @@
  *    every consumer that passes the solve's datum reads it.  The oracle is the
  *    frame built by hand from @ref NetworkEstimator::sharedCovariance and fed to
  *    the kernel through @ref NetworkEstimator::normals, again bit for bit, and the
- *    stored frame must not be read after @ref NetworkEstimator::setPhaseSumZeroGauges
- *    or for a datum with other pinned columns.
+ *    stored frame must not be read for a datum with other pinned columns.
  */
 #include <gtest/gtest.h>
 #include <Eigen/Dense>
@@ -215,13 +214,10 @@ struct SmallNetwork {
 };
 
 /// The datum frame built by hand: the oracle for the stored frame.
-Eigen::MatrixXd handFrame(const NetworkEstimator& est, const NetworkEstimator::Datum& datum,
-                          const std::vector<Eigen::Index>& gauge_cols = {}) {
+Eigen::MatrixXd handFrame(const NetworkEstimator& est, const NetworkEstimator::Datum& datum) {
     Eigen::MatrixXd f = est.sharedCovariance();
     for (const auto& p : datum)
         if (p.column >= 0 && p.column < f.rows()) { f.row(p.column).setZero(); f.col(p.column).setZero(); }
-    for (Eigen::Index c : gauge_cols)
-        if (c >= 0 && c < f.rows()) { f.row(c).setZero(); f.col(c).setZero(); }
     return f;
 }
 
@@ -241,8 +237,6 @@ TEST(ConditionalVarianceFrameTest, StoredFrameMatchesAPerCallBuildForEveryConsum
     for (std::size_t si : net.st) {
         EXPECT_TRUE(sameBits(est.conditionalLocalVarianceDiag(si, cols, net.datum),
                              neq.reconstructStationCovarianceDiag(si, cols, frame, false)));
-        EXPECT_TRUE(sameBits(est.conditionalLocalCovariance(si, net.datum),
-                             neq.reconstructStationCovariance(si, frame, false)));
         EXPECT_TRUE(sameBits(est.pureConditionalLocalVarianceDiag(si, cols),
                              neq.reconstructStationCovarianceDiag(
                                  si, cols, Eigen::MatrixXd::Zero(frame.rows(), frame.cols()), false)));
@@ -279,32 +273,6 @@ TEST(ConditionalVarianceFrameTest, ADatumWithOtherPinnedColumnsBuildsItsOwnFrame
         EXPECT_TRUE(sameBits(est.conditionalLocalVarianceDiag(si, cols, other),
                              neq.reconstructStationCovarianceDiag(si, cols, handFrame(est, other),
                                                                   false)));
-}
-
-TEST(ConditionalVarianceFrameTest, GaugesSetAfterTheSolveAreZeroedInTheFrame) {
-    NetworkEstimator est;
-    SmallNetwork net;
-    net.registerColumns(est);
-    est.beginEpoch();
-    net.addEpoch(est, 303u);
-    (void)est.solve(net.datum);
-
-    NetworkNormalEquations::SumZeroGauge gz;
-    gz.shared_col = net.pb[1];
-    est.setPhaseSumZeroGauges({gz});
-    const Eigen::MatrixXd frame = handFrame(est, net.datum, {net.pb[1]});
-    EXPECT_TRUE(sameBits(est.datumFrameSharedCov(net.datum), frame));
-    const std::vector<Eigen::Index> cols = allColumns(SmallNetwork::kSats + 1);
-    const Eigen::MatrixXd no_gauge = handFrame(est, net.datum);
-    bool discriminates = false;   // the frame without the gauge gives other variances
-    for (std::size_t si : net.st) {
-        const Eigen::VectorXd want =
-            est.normals().reconstructStationCovarianceDiag(si, cols, frame, false);
-        EXPECT_TRUE(sameBits(est.conditionalLocalVarianceDiag(si, cols, net.datum), want));
-        discriminates = discriminates ||
-            !sameBits(want, est.normals().reconstructStationCovarianceDiag(si, cols, no_gauge, false));
-    }
-    EXPECT_TRUE(discriminates);
 }
 
 TEST(ConditionalVarianceFrameTest, EachEpochReadsItsOwnSolve) {

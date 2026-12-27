@@ -379,6 +379,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/ClockQc.cpp
     src/core/network/solve/ClockAnchor.cpp
     src/core/network/solve/ClockAnchorQClass.cpp
+    src/core/network/solve/ClockStepMove.cpp
     src/core/network/state/CarryDisposition.cpp
     src/core/network/state/CarrySites.cpp
     src/core/network/assembly/Responses.cpp
@@ -859,6 +860,8 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_week_roll.cpp
     tests/network/test_network_station_position_pull.cpp
     tests/network/test_clock_anchor_slip_clk.cpp
+    tests/network/test_clock_step_move.cpp
+    tests/network/test_clock_step_reading.cpp
     tests/network/test_clock_anchor_stop.cpp
     tests/network/test_clock_anchor_clock_share.cpp
     tests/network/test_clock_anchor_coupled_resolve.cpp
@@ -1057,6 +1060,7 @@ add_executable(gnss_tests
     tests/test_geometry_orbit_table_shared.cpp
     tests/test_stochastic_model.cpp
     tests/test_dd_innovation_state.cpp
+    tests/test_dd_wet_delay_state.cpp
     tests/test_turbo_edit_resolver.cpp
     tests/test_soft_lli_bridge.cpp
     tests/test_cycle_slip_counters.cpp
@@ -1093,6 +1097,7 @@ add_executable(gnss_tests
     tests/test_log_manager_init.cpp
     tests/test_gps_scale_stamp.cpp
     tests/test_product_cache_load_failure.cpp
+    tests/test_product_file_letter_case.cpp
     tests/test_product_disk_cache.cpp
     tests/test_product_disk_cache_bulk_read.cpp
     tests/test_product_disk_cache_loads.cpp
@@ -1273,6 +1278,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_stop_test.cpp
     tests/network/test_ring_fix_tree_edge.cpp
     tests/network/test_ring_fix_time_keys.cpp
+    tests/network/test_ring_fix_withheld_epoch.cpp
     tests/network/test_held_first_by_life.cpp
     tests/network/test_phase_family_codes.cpp
     tests/network/test_phase_family_v2.cpp
@@ -1299,6 +1305,8 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_joint.cpp
     tests/network/test_network_gf_arc_jump_hybrid.cpp
     tests/network/test_network_gf_arc_jump_exact.cpp
+    tests/network/test_network_gf_slip_steps.cpp
+    tests/network/test_network_gf_jump_satellite_step.cpp
     tests/network/test_gf_exact_norm_identity.cpp
     tests/network/test_network_three_carrier.cpp
     tests/network/test_network_postfit_slip.cpp
@@ -1360,6 +1368,7 @@ add_executable(gnss_tests
     tests/network/test_carry_recursion_oracle.cpp
     tests/network/test_network_clock_clone.cpp
     tests/network/test_network_shared_history.cpp
+    tests/network/test_shared_history_refusal.cpp
     tests/network/test_network_column_family.cpp
     tests/network/test_ctu_level_guard.cpp
     tests/test_owd_wire_contract.cpp

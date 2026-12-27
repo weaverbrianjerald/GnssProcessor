@@ -552,6 +552,8 @@ def grade(args, out=None):
     n_int, slips = {}, {}
     wl_truth = {} if want_lam else None
     truth_loaded = set()
+    from simnet_windup_turns import arc_turns, n_arc   # here: that module takes n_at from this one
+    turns = arc_turns(args.fixture_dir, args.run)
     iono_truth_rows = 0
 
     def ensure_truth(sta):
@@ -705,10 +707,10 @@ def grade(args, out=None):
                 ensure_truth(sa)
             if sb not in truth_loaded:
                 ensure_truth(sb)
-            legs = [n_at(n_int, slips, sa, sat, sig, tow),
-                    n_at(n_int, slips, sa, ref, sig, tow),
-                    n_at(n_int, slips, sb, sat, sig, tow),
-                    n_at(n_int, slips, sb, ref, sig, tow)]
+            legs = [n_arc(n_int, slips, turns, sa, sat, sig, tow),
+                    n_arc(n_int, slips, turns, sa, ref, sig, tow),
+                    n_arc(n_int, slips, turns, sb, sat, sig, tow),
+                    n_arc(n_int, slips, turns, sb, ref, sig, tow)]
             if any(v is None for v in legs):
                 n_unmatched += 1
                 continue
