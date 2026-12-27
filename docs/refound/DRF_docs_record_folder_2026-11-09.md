@@ -128,3 +128,17 @@ Decision 2 (generated card lists) was ruled by the managing session on 2026-12-2
 - **Found by it:** the close of eight cards had run the entries of HLA3 and HLA4 together, because the stored list holds a stray carriage return there. Both entries stand again, and the tool splits at newlines only.
 
 Tests: `scripts/test_card_list.py`, ten cases; `scripts/test_docs_record.py`, now twelve.
+
+## 2026-12-27: the finished entries of the registers moved to the record
+
+Decisions 3 and 4 (register pruning, the size of `OPEN_ITEMS_CODE_DEFECTS.md`) and decision 6 (configurations that name old paths: left, `resolve` finds them) were ruled by the managing session on 2026-12-27.
+
+| register | before | after |
+| --- | --- | --- |
+| `OPEN_ITEMS_CODE_DEFECTS.md` | 61.2 KB | 5.3 KB |
+| `OPEN_ITEMS.md` | 59.4 KB | 40.7 KB |
+| `OPEN_ITEMS_CONSUMER_REALTIME.md` | 29.5 KB | 9.9 KB |
+
+The entries stand word for word in `docs/record/status/`, in two pages dated 2026-12-27; compared line by line, none is lost and none stands twice. An entry moved when its own text says it is fixed, done or replaced, or when its card is closed. Eight points that were still open inside a finished entry have their own line now, at the end of the code defects. `OPEN_ITEMS_BUILT_OFF.md` stays as it is: it is no longer fed, since `docs/LEFT_OFF.md` is generated.
+
+Open of this card: the switch to the generated card list (the author's sentence), and decision 5 (the conventions of the old topic pages).
