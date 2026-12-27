@@ -486,7 +486,7 @@ TEST(ArWlFallback, ARunEndsWhenEveryCandidateLeaves) {
     ArStageRig rig(ruleConfig(settleConfig()));
     const auto lanes = [](double sigma) {
         std::vector<Lane> v;
-        for (const char* sat : { "G05", "G09", "G12", "G17", "G20" }) v.push_back({ sat, kOnRule, sigma, 0.02 * sigma });
+        for (const char* sat : { "G05", "G09", "G12", "G17", "G20" }) v.push_back({ sat, kOnRule, 0.02 * sigma, sigma });
         return v;
     };
     double tow = 1000.0;

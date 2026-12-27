@@ -2078,7 +2078,7 @@ bool AmbiguityResolver::candidateHeld_(const NlCandidate& candidate, const std::
 void AmbiguityResolver::countPairCall_() {
     if (!config_.nl_pair_sigma_test || !config_.nl_pair_settle_test) return;
     ++pair_runs_.calls;
-    ++pair_runs_by_rule_.calls;
+    if (config_.wl_admit_rounding_test && config_.wl_rounding_adds) ++pair_runs_by_rule_.calls;
 }
 
 void AmbiguityResolver::stepPairRuns_(PairRuns& history, NlSearchProblem& problem,
