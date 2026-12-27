@@ -325,6 +325,21 @@ the 45 files and count for nothing.
 - **The stations taken out come back with right integers.** From 19:15 to 20:25 BRNT (G04, E04) and LCS2 (E04) in one run and PKDL (G04, E04) in the other stand one cycle off on both bands against the uncut day. Those
   five links are the only ones whose wind-up count also stands one whole turn apart (616 and 667 links read at 19:30 and 20:10, `network_windup_arcs.csv`): the returned station's links start a new count, and the
   integer takes the turn up. A first version of this section called them wrong; the session of the station verdict found the cause. A comparison of integers across a restart of an arc has to add the wind-up count.
-- **Whether B6 speaks against the screen is not settled.** The screen acted on nothing after the stop. Two runs with route A's misfit test (card SPC3's branch) read whether the difference goes with the wrong openings
-  (`FORECAST_stop_misfit.md`).
+- **The difference of B6 as armed is not the screen's.** The same stop on route A's misfit test (card SPC3's branch, not merged; `runs_lis/_rap_LN3_w{0,1}_n317_24`, engine 964257d5c35fbc2c) and on int's engine as the control
+  (`_rap_LN4_w{0,1}_n317_24`, c599b7f0c1d6f51a, products equal to the byte to the two runs as armed above). Forecast `FORECAST_stop_misfit.md`, frozen before; readings `out/stop3_grade.txt`, `stop3_same.txt`, `stop3_ints.txt`; read once.
+  All seven lines are met:
+
+  | | Without the misfit test | With it |
+  |---|---|---|
+  | Stations opened, without the screen / with it | 18 / 19 | 0 / 0 |
+  | Stations taken out | LCS2, BRNT / PKDL | none / none |
+  | Links held, 17:20 to 18:20 | 40.3 % / 27.6 % | 48.8 % / 49.7 % |
+  | GPS alone | 31.6 % / 5.7 % | 36.4 % / 38.3 % |
+
+  At 17:34:30 the ratio names 14 and 13 stations and none stands: the largest misfit, at GTPS, is 0.16 of its bound. At 17:40:30 it names 5 and 4 more, none stands. Up to the first new decisions the products equal the control's
+  to the byte. So the screen costs no GPS link after a stop; the 13 GPS points of the first pair were the scatter of the wrong openings.
+- **One link differs between the two runs with the misfit test, for the screen.** P739 G26 stands one lane off, (4, 5), from 17:35 to 18:30 in the run without the screen; with it the link agrees with the uncut day. The code
+  agrees: 0.94 wide lanes off, stated sigma 0.02. The screen itself did nothing in that hour, and the cause is not read.
+- **What these runs do not show.** They hold no moved station. The misfit test in this form loses an earthquake that falls inside a stop (card SPC3, section 3), so it is not ready, and as armed the harm of a stop stays. The loss of
+  all links at 17:20:30 is the same in all of them: the misfit test does not touch it, the test after a stop does.
 - SEAS E34 stands on another lane for 50 minutes in all four runs, and WDBN E34 in the uncut ones: a first link of a satellite that two or three stations see, out of the screen's reach.
