@@ -305,4 +305,4 @@ A reading of the code (finding other-3, `D:/GnssProcessorSupport/gates/latex_doc
 - The size speaks for it as well (`gates/week_1221/reports/cards-census_19.md`): the one fault traced moved the offset by 0.01 mm, and erasing it would lose the 2.5 mm that the station had learned.
 - No run read parks a whole station. The parks on record are Galileo's alone.
 
-Only the comment above the park in `BandIdentity.cpp` was wrong ("nothing crosses the park"). It is corrected on the branch `fix/refused-datum-receiver-2026-12-22`.
+Only the comment above the park in `BandIdentity.cpp` was wrong ("nothing crosses the park"). It is corrected in addd539, with the same sentence in `BandIdentity.hpp`.
