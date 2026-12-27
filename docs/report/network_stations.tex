@@ -142,13 +142,14 @@ and multipath remain in $z$. They set a lower limit for a useful bound.
 A band of a satellite fails when $|z|$ of one of its codes exceeds \texttt{network.adm\_bound\_m} (default
 \SI{1000}{m}, reference value \SI{300}{m}). The network then leaves out the code and the phase of this band at the
 station. The test goes on reading the band and admits it at the fifth epoch in a row within the bound.
-\deviation{The band should return with a new ambiguity. The test asks for one, but the station build deletes this request
-before it adds the carried priors. A band that returns within \SI{900}{s} therefore takes up the value and the variance
-from before the exclusion.}
+With \texttt{network.amb\_float\_drop\_jump\_by\_signal} (default off, on in the reference configurations) the band returns
+with a new ambiguity (\dcref{eq:veh-cover}{the cover of a measured break}). Without it a band that returns within
+\SI{900}{s} takes up the value and the variance from before the exclusion.
 
-The test needs four satellites, because the median of fewer can be the outlier itself. With fewer satellites every band
-enters the epoch untested, even one that the test has refused. When more than half of the satellites fail, the median
-itself is in doubt. The network then leaves out every tested band of the station for this epoch.
+The test needs four satellites, because the median of fewer can be the outlier itself. With fewer satellites a band
+that the test has refused stays out, and every other band enters the epoch untested. When more than half of the
+satellites fail, the median itself is in doubt. The network then leaves out every tested band of the station for this
+epoch.
 \codenote{\texttt{networkMeasurementAdmission} in \texttt{network/assembly/MeasurementAdmission.cpp}}
 
 \subsection{Normal block of a station}\label{sec:sta-block}
