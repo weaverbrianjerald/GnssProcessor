@@ -27,8 +27,9 @@
   -Unity configures a separate tree, build\<Config>-unity, with GNSS_UNITY=ON
   (gnss_core compiled as batches of 16: 42 to 44 % shorter full and
   configuration-header Release builds, outputs byte-identical).  A unity tree
-  is configured again on every call (about 13 s): the configuration scans the
-  sources and leaves those whose internal names collide out of the batches.  -Plain
+  is configured again on every call (some seconds): the configuration scans the
+  sources and leaves those whose internal names collide out of the batches.  A
+  unity Debug tree compiles the test files in batches too (GNSS_UNITY_TESTS).  -Plain
   configures build\<Config>-plain with both off: the build that proves every
   source carries its own includes.  -TestFiles "tests/a.cpp;tests/b.cpp" sets
   GNSS_TEST_FILES on the chosen tree and builds gnss_tests_named (those test
