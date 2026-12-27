@@ -91,6 +91,10 @@ were incomplete:
 
 W9 made the first case reach further: a loose clock's bar grows with the true age of its value (1.02 m at 30 s, 2.28 m at 150 s), so a step between the two counted as in band.
 
+A third reader (userside) found one thing more in W5: the handed-on event entered the epoch's map before the slip test, which keeps the arcs of a reference satellite that is in the map. A real slip of that
+satellite, in the one epoch after the withheld one and at a station that has it as reference, would have passed as a step of the clock. The events are handed over after the slip stages now (case
+`AnEventOfAnEarlierEpochInTheMapHidesASlipOfTheReference`).
+
 Unit cases: `ARecouplingOfAnEpochWithoutAStoredSolutionIsTakenBack`, `AnEventOfAnEpochThatEndedBeforeTheGuardIsOwedToTheNext`, `TwoConstellationsOfOneWithheldEpochAreTakenBack`. A planted pair for the first
 case is forecast in `w4key/FORECAST_2.md`, part A.
 

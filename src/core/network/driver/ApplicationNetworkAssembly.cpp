@@ -342,7 +342,6 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     // The satellite clock event sink (the epoch's event map and the slip-QC counters):
     // nullptr when the knob is off, so the driver's classification is never reached
     // (byte-identical).
-    clockAnchorTakeOwedSteps(ctx, slip_ev.sat_clock_step);   // of an epoch that ended before the anchor's guard
     IfTdSatClockSink sat_clock_sink{slip_ev.sat_clock_step, qc.counters};
     IfTdSatClockSink* sat_clock_ptr =
         config_.getNetworkConfig().slip_qc.if_phase_td_sat_clock_event ? &sat_clock_sink : nullptr;
@@ -365,6 +364,9 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     passAStationOpenRestartStage(v, relevel_ptr, relevel_pend);   // the earthquake response's restarts (routes B and C)
     passASlipMaskApplyStage(v, relevel_ptr, relevel_pend, slip_mask);
     net::assignRelevelPend(entities, relevel_pend);
+    // The clock events of an epoch that ended before the anchor's guard, for the fold and the guard.  After the slip
+    // stages: the IF-TD driver keeps the arcs of a reference satellite that is in this map, a real slip included.
+    clockAnchorTakeOwedSteps(ctx, slip_ev.sat_clock_step);
 }
 
 void Application::networkAssemblyPrefilter_(NetworkRun& run, const NetworkEpoch& ep,

@@ -445,8 +445,9 @@ void clockAnchorOweSteps(NetworkRunContext& ctx, const std::map<std::string, dou
 
 /// @brief Hands the clock events an epoch without a stored solution left owing to this epoch.
 ///
-/// Called in PASS A before the epoch's own events are read; an event of the same satellite read now adds nothing to
-/// the response (the fold and the guard ask whether there is one), and the owed step stays as its size.
+/// Called at the end of PASS A's slip scan.  Not before its slip stages: they read the same map as the events of this
+/// epoch, and keep the arcs of a reference satellite that is in it, so a real slip of it would pass as a clock step.
+/// An event of the same satellite read in this epoch stands, with its own size.
 /// @param ctx            run context (@c owed_steps is emptied)
 /// @param sat_clock_step [in,out] the epoch's clock events
 void clockAnchorTakeOwedSteps(NetworkRunContext& ctx, std::map<std::string, double>& sat_clock_step);
