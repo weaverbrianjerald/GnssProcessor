@@ -294,6 +294,17 @@ void closedLoopUserAppend(ClosedLoopUser& user, std::vector<NetworkProductRecord
 bool closedLoopUserEpoch(ClosedLoopUser& user, ClosedLoopUserEpoch epoch);
 
 /**
+ * @brief The virtual station's epoch: the network's records up to it are handed over and the engine predicts; no filter
+ *        runs (card VRS).
+ * @param user   The user.
+ * @param time   The epoch, in time order.
+ * @param wanted The satellites and signals asked for (@c RealTimeEngine::predictObservations).
+ * @return What the engine predicts at the user's place.
+ */
+std::vector<PredictedSatellite> closedLoopUserPredict(ClosedLoopUser& user, const GnssTime& time,
+                                                      const std::vector<RinexObservation>& wanted);
+
+/**
  * @brief The run end: the waiting epochs decided on what the file holds, the trace files flushed, the run-end lines
  *        and the hourly bands (consumer_replay_hourly.csv).
  * @param user The user.

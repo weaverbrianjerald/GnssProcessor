@@ -26,6 +26,7 @@
 // NOT PRINTED (type the dump cannot print):
 //   deriveClosedLoopConsumerConfig (GnssConfig)
 //   getStationInfo (std::shared_ptr<const StationInfoFile>)
+//   getNetworkConfig.closed_loop.virtual_station (std::optional<VirtualStationConfig>)
 //
 // NOT PRINTED (private members of GnssConfig that no getter above reads):
 //   enable_ssr_bias_max_age_explicit_ (bool)

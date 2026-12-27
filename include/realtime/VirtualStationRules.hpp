@@ -120,6 +120,33 @@ private:
 };
 
 /**
+ * @brief Holds the level of the slant ionosphere still, per constellation.
+ *
+ * The network's ionosphere has no level of its own: each constellation's values are given against one satellite, and a
+ * change of that satellite moves them all.  A rover differences the shift away, but a slip test on the base's own phases
+ * sees every satellite jump.  The shift returned here takes the shared step out again.
+ */
+class VirtualIonosphereLevel {
+public:
+    /**
+     * @brief The epoch's shift of a constellation.
+     * @param system  The constellation letter.
+     * @param value_m Satellite -> slant ionosphere as given (m).
+     * @return What to add to every value of the constellation (m): the running sum that keeps the median step of the
+     *         satellites of both epochs at zero.  Fewer than three such satellites leave the shift as it was.
+     */
+    double shift(char system, const std::map<std::string, double>& value_m);
+
+private:
+    /// What is kept of a constellation: the last epoch's values and the shift so far.
+    struct Kept {
+        std::map<std::string, double> value_m;
+        double shift_m{ 0.0 };
+    };
+    std::map<char, Kept> kept_;
+};
+
+/**
  * @brief The median of the steps the satellites of a constellation make in one band: what they share.
  * @param steps The steps (cycles); fewer than three share nothing that could be told from a step of their own.
  * @return The median, or 0 with fewer than three.

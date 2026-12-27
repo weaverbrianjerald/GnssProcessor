@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <memory>
 #include <set>
 #include <string>
@@ -27,6 +28,13 @@ namespace GnssProcessor {
     struct NetworkStationOpenConfig;   // config/StationOpenConfig.hpp (network.station_open_*)
     struct NetworkStationWayBackConfig;   // config/StationWayBackConfig.hpp (network.station_verdict_retry*)
     struct NetworkStationReturnConfig;   // config/StationReturnConfig.hpp (network.station_verdict_up_check, network.station_verdict_extend_s)
+
+    /// The virtual reference station (@c network.closed_loop.virtual_station, card VRS).
+    struct VirtualStationConfig {
+        std::string output;           ///< The RINEX file written.
+        double wait_s{ 780.0 };       ///< Time both phases of a satellite must have been integers before it is written (s).
+        double max_leverage{ 0.2 };   ///< Largest leverage of the network's ionosphere surface at the place.
+    };
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -455,6 +463,15 @@ namespace GnssProcessor {
          * since it never reaches the producer).
          */
         std::string   replay_products_path;
+        /**
+         * @brief The replay writes the observations of a base station at the user's place instead of running the user
+         *        (@c network.closed_loop.virtual_station, card VRS); empty: the user runs.
+         *
+         * An RTK rover that cannot read the network's corrections takes such a file as its base
+         * (app/ApplicationVirtualStation.cpp).  Needs @ref replay_products_path, @c iono_file and @c zwd_prior; the
+         * station entry gives the place and no observation file.
+         */
+        std::optional<VirtualStationConfig> virtual_station;
         /**
          * @brief The longest wait for a network epoch, on the receiver's own clock
          *        (@c network.closed_loop.epoch_wait_s, default 0, card RGW version 2).

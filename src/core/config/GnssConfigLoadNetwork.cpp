@@ -15347,6 +15347,22 @@ namespace GnssProcessor {
             // still gates the station validation below), so a config that sets it is
             // a consumer-only run.
             clc.replay_products_path     = cl.value("replay_products_path", std::string{});
+            // The virtual reference station (card VRS): the replay writes a base station's observations.
+            if (cl.contains("virtual_station")) {
+                const nlohmann::json& vj = cl.at("virtual_station");
+                VirtualStationConfig vs;
+                vs.output       = vj.value("output", std::string{});
+                vs.wait_s       = vj.value("wait_s", vs.wait_s);
+                vs.max_leverage = vj.value("max_leverage", vs.max_leverage);
+                if (vs.output.empty() || clc.replay_products_path.empty())
+                    throw std::runtime_error("network.closed_loop.virtual_station needs 'output' (the RINEX file to "
+                                             "write) and network.closed_loop.replay_products_path");
+                if (!(vs.wait_s >= 0.0) || !(vs.max_leverage > 0.0) || !std::isfinite(vs.wait_s)
+                    || !std::isfinite(vs.max_leverage))
+                    throw std::runtime_error("network.closed_loop.virtual_station: wait_s must not be negative and "
+                                             "max_leverage must be above 0");
+                clc.virtual_station = vs;
+            }
             // The handover of the user's epochs (card RGW version 2): the wait on the receiver's clock and the
             // replay's test delay.  Consumer side only, default 0, byte-identical.
             clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);

@@ -97,7 +97,7 @@ std::size_t closedLoopSkippedFlags(ClosedLoopLliCarry& carry, const std::vector<
 
 std::string closedLoopUserStationProblem(const ClosedLoopConfig& cl, bool live) {
     // A receiver without an observation file (the live user of a stream): the header from the station's keys.
-    const bool header_from_keys = live && cl.station.rinex_path.empty() && cl.station.has_header;
+    const bool header_from_keys = (live || cl.virtual_station) && cl.station.rinex_path.empty() && cl.station.has_header;
     // Without truth there is nothing to grade against, so this is fatal rather than a "disable the harness" degrade.
     if (cl.station.name.empty() || (cl.station.rinex_path.empty() && !header_from_keys) || !cl.station.has_position)
         return "network.closed_loop.station is incomplete — it needs name + rinex_path + position_ecef (the truth "
@@ -464,13 +464,14 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
         }
     }
     // A receiver without an observation file (the live user of a stream): its header from the station's keys.
-    const bool header_from_keys = live && cl.station.rinex_path.empty();
+    const bool header_from_keys = (live || cl.virtual_station) && cl.station.rinex_path.empty();
     if (header_from_keys) consumer.setStationHeader(cl.station);
     if (!consumer.initialize()) {
         log->error("{}: consumer engine initialize() failed.", who);
         return nullptr;
     }
-    if (header_from_keys && !consumer.receiverAntennaMatched()) {
+    // A virtual station has the null antenna: no entry, no correction.
+    if (header_from_keys && !cl.virtual_station && !consumer.receiverAntennaMatched()) {
         log->error("{}: the station's antenna '{}' (network.closed_loop.station.antenna and radome) is not in the "
                    "ANTEX file, with its radome or with radome NONE: a wrong antenna name stops the start.", who,
                    consumer.receiverAntennaType());
@@ -697,12 +698,8 @@ void writeEpochTraces(ClosedLoopUser& u, const ClosedLoopUserEpoch& se, double e
 }
 
 /// One observation epoch through the filter, after the handover of the network records at or before it.
-void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
-    RealTimeEngine& consumer = *u.engine;
-    const double now_s = TimeUtils::continuousGpsSeconds(se.time);
-    LogManager::setCurrentEpochTime(se.time);
-
-    // Hand over the network records of this epoch.
+/// Hands over the network records of an epoch and feeds the broadcast records known by then.
+void handOverUpTo(ClosedLoopUser& u, double now_s) {
     const std::size_t replayed_here = u.handover->handOver(
         now_s, [&u](const NetworkProductRecord& rec) { handOverRecord(u, rec); },
         [&u](const NetworkProducerStatus& st) { handOverStatus(u, st); });
@@ -712,6 +709,15 @@ void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     if (u.nbp_feed) u.nbp_feed->feedStore(LiveEphemerisStore::getInstance(), now_s);
     // The broadcast records whose toc this epoch has reached, as the network fed its store.
     if (u.brdc_feed) u.brdc_feed->feed(LiveEphemerisStore::getInstance(), now_s);
+}
+
+void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
+    RealTimeEngine& consumer = *u.engine;
+    const double now_s = TimeUtils::continuousGpsSeconds(se.time);
+    LogManager::setCurrentEpochTime(se.time);
+
+    // Hand over the network records of this epoch.
+    handOverUpTo(u, now_s);
     // The engine buffers observations that arrived ahead of their corrections; a fresh product epoch must wake that
     // buffer exactly as the live tail path does.
     consumer.notifyProductsAdvanced();
@@ -829,6 +835,13 @@ void closedLoopUserAppend(ClosedLoopUser& u, std::vector<NetworkProductRecord> r
     for (const NetworkProducerStatus& s : statuses) u.handover->appendStatus(s);
     // New records can complete the epochs waiting for them.
     if (u.handover->waits() && !u.window_over && !u.pending.empty()) drain(u, u.newest_obs_s);
+}
+
+std::vector<PredictedSatellite> closedLoopUserPredict(ClosedLoopUser& u, const GnssTime& time,
+                                                      const std::vector<RinexObservation>& wanted) {
+    LogManager::setCurrentEpochTime(time);
+    handOverUpTo(u, TimeUtils::continuousGpsSeconds(time));
+    return u.engine->predictObservations(wanted);
 }
 
 bool closedLoopUserEpoch(ClosedLoopUser& u, ClosedLoopUserEpoch se) {

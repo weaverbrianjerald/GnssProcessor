@@ -21,6 +21,16 @@ double virtualStationSharedStep(std::vector<double> steps) {
     return 0.5 * (upper + *std::max_element(steps.begin(), mid));
 }
 
+double VirtualIonosphereLevel::shift(char system, const std::map<std::string, double>& value_m) {
+    Kept& k = kept_[system];
+    std::vector<double> steps;
+    for (const auto& [sat, v] : value_m)
+        if (const auto it = k.value_m.find(sat); it != k.value_m.end()) steps.push_back(v - it->second);
+    k.shift_m -= virtualStationSharedStep(std::move(steps));
+    k.value_m = value_m;
+    return k.shift_m;
+}
+
 std::map<std::string, VirtualSatOutput> VirtualStationPublisher::step(double now_s, long long generation,
                                                                       const std::vector<VirtualSatInput>& sats) {
     const bool first = last_epoch_s_ < 0.0;

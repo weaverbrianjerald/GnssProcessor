@@ -141,6 +141,15 @@ TEST(VirtualStationRules, ASatelliteIsLeftOutForTheReasonThatHolds) {
     EXPECT_TRUE(back.at("G03").lost_lock);
 }
 
+TEST(VirtualStationRules, TheIonospheresLevelIsHeldStill) {
+    VirtualIonosphereLevel level;
+    EXPECT_EQ(level.shift('G', { { "G01", 3.0 }, { "G02", 4.0 }, { "G03", 5.0 } }), 0.0);
+    // The network gives its values against another satellite: all 2.5 m lower, one of them moves by itself as well.
+    EXPECT_DOUBLE_EQ(level.shift('G', { { "G01", 0.5 }, { "G02", 1.5 }, { "G03", 2.6 } }), 2.5);
+    EXPECT_DOUBLE_EQ(level.shift('G', { { "G01", 0.5 }, { "G02", 1.5 }, { "G03", 2.6 }, { "G04", 9.0 } }), 2.5);
+    EXPECT_EQ(level.shift('E', { { "E01", 7.0 } }), 0.0) << "each constellation has its own";
+}
+
 TEST(VirtualStationRules, TwoSatellitesShareNothing) {
     EXPECT_EQ(virtualStationSharedStep({ 1.0, 1.0 }), 0.0);
     EXPECT_EQ(virtualStationSharedStep({ 0.1, 5.0, 0.3 }), 0.3);

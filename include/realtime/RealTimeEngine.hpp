@@ -450,8 +450,8 @@ public:
      * Uses the correction store as it stands, the network's slant ionosphere (@c network.closed_loop.iono_file) and its
      * wet delay (@c network.closed_loop.zwd_prior); both must be on.  The filter does not run and is not changed.
      *
-     * @param wanted One observation record per satellite asked for, with the signals asked for; their values are not
-     *        read.  All of one epoch.
+     * @param wanted One observation record per satellite asked for, with the signals asked for.  Their values are read
+     *        for the first guess of the emission time only: codes of a plausible size (2.3e7 m).  All of one epoch.
      * @return One entry per satellite with a usable orbit and clock, above the elevation mask; empty when the network
      *         gave no ionosphere or no wet delay for the epoch.
      */

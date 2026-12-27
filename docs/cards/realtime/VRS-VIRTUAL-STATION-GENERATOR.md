@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** Pre-registered 2026-12-27. An ordinary RTK rover cannot read the network's corrections; it reads the observations of a base station near it. This card builds those observations for a chosen place from the network's own output: the satellite clocks and biases on the wire, the stations' slant ionosphere and their wet delays. Step 1 is an offline run that writes a RINEX file. No RTCM, no server, no network connection. The desk check of 2026-12-21 says that it works inside a dense network under two conditions, a publication rule and a finer ionosphere than the plane.
 - **dates:** 2026-12-21 (design and desk check), 2026-12-27 (pre-registration of step 1)
-- **knobs / posture:** `network.virtual_station.*`, off by default, in no reference file
+- **knobs / posture:** `network.closed_loop.virtual_station` (`output`, `wait_s`, `max_leverage`), absent by default, in no reference file
 - **code:** branch `app/virtual-station-2026-12-27`, from int/2026-12-01 at b306dd8
 - **source:** the managing session's orders of 2026-12-21 and 2026-12-26; design `D:/GnssProcessorSupport/gates/vrs_rover_1221/VRS_DESIGN.md`
 

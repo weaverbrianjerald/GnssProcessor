@@ -36,6 +36,9 @@ namespace {
 constexpr ObsEffects kNoiseFreeEffects = effectsOf({ ObsEffect::Modeled, ObsEffect::Troposphere, ObsEffect::Ionosphere,
                                                      ObsEffect::SsrBias });
 
+/// Passes of the model for the time of emission (see the loop).
+constexpr int kEmissionPasses = 4;
+
 /// The two parameters the prediction knows: the wet delay and one satellite's slant ionosphere.
 struct PlaceView {
     double zwd_m{ 0.0 };
@@ -71,7 +74,24 @@ std::vector<PredictedSatellite> RealTimeEngine::predictObservations(const std::v
 
     state_manager_->updatePppStateFromVector(state_manager_->getStateVector(), ppp_state_, *state_manager_);
     refreshDeclaredRoster_();
-    if (!ppp_model_->computeModels(wanted, ppp_state_, ctx.modeled_obs, &ctx.drop_reasons)) return out;
+    // The model takes the time of emission from the observed code, and a receiver without errors has none to give: the
+    // first pass starts from a rough code, each further one from the modeled code of the pass before.  A code wrong by
+    // 100 m moves the satellite by a millimetre, and a pass leaves far less than that after the second.
+    std::vector<RinexObservation> trial = wanted;
+    for (int pass = 0; pass < kEmissionPasses; ++pass) {
+        ctx.modeled_obs.clear();
+        ctx.drop_reasons.clear();
+        if (!ppp_model_->computeModels(trial, ppp_state_, ctx.modeled_obs, &ctx.drop_reasons)) return out;
+        if (pass + 1 == kEmissionPasses) break;
+        std::map<std::string, const PppObservation*> by_sat;
+        for (const PppObservation& obs : ctx.modeled_obs) by_sat[obs.satellite] = &obs;
+        for (RinexObservation& obs : trial) {
+            const auto it = by_sat.find(obs.satellite);
+            if (it == by_sat.end()) continue;
+            for (const auto& [signal, modeled] : it->second->modeled)
+                if (signal[0] == 'C' && obs.measurements.count(signal) != 0) obs.measurements[signal] = modeled;
+        }
+    }
     dropUnheldStamped(ctx);
     dropBroadcastGrade(ctx);
     dropUnrecorded(ctx);

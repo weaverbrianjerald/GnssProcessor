@@ -184,6 +184,8 @@ add_library(gnss_core STATIC
     src/core/network/driver/SetupProductSink.cpp
     src/core/network/driver/SetupUser.cpp
     src/core/app/ApplicationConsumerReplay.cpp
+    src/core/app/ApplicationVirtualStation.cpp
+    src/sim/RinexObsWriter.cpp
     src/core/app/ClosedLoopUser.cpp
     src/core/network/driver/ApplicationNetworkAssembly.cpp
     src/core/network/driver/Knobs.cpp
@@ -714,7 +716,6 @@ add_executable(gnss_simulator
     src/sim/SimConfig.cpp
     src/sim/SatClockError.cpp
     src/sim/ScriptedSlips.cpp
-    src/sim/RinexObsWriter.cpp
     src/sim/EphemerisProvider.cpp
     src/sim/TrajectoryGenerator.cpp
     src/sim/IonoDisturbance.cpp
@@ -1399,7 +1400,6 @@ add_executable(gnss_simulator_selftest
     tests/sim/test_sim_network_fixture.cpp
     tests/sim/test_sim_ambiguity_regime.cpp
     tests/sim/test_sim_phase_colour.cpp
-    src/sim/RinexObsWriter.cpp
     src/sim/IonoDisturbance.cpp
     src/sim/SimConfig.cpp
     src/sim/SatClockError.cpp

@@ -270,6 +270,17 @@ int Application::runConsumerReplay() {
                       LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()));
     }
 
+    // A virtual station has no observations of its own: the user engine predicts them (card VRS).
+    if (cl.virtual_station) {
+        ClosedLoopUserWire station_wire;
+        station_wire.contract = file_contract;
+        station_wire.records  = &records;
+        station_wire.statuses = &statuses;
+        station_wire.nbp_feed = std::move(nbp_feed);
+        station_wire.brdc_feed = std::move(brdc_feed);
+        return runVirtualStation(records, station_wire);
+    }
+
     // --- Phase 3: the consumer's observations --------------------------------
     // MultiRinexSync with a one-station roster: the consumer is the reference, so
     // synchronize() walks its own epoch schedule and by_station carries its
