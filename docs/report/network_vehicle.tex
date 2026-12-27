@@ -317,6 +317,13 @@ same length on both bands cancels there. \dcref{sec:net-wire-gap}{The section on
 for a shift. With the value \texttt{step} of \texttt{network.amb\_float\_drop\_gap\_cover} a return takes the first case
 in place of the second.
 
+With \texttt{network.amb\_float\_drop\_jump\_by\_signal} (default off, on in the reference configurations) a break of
+unknown size is covered too. A return that no pair of signals spans counts as a break that nobody measured. The drop then
+takes the larger of \SI{e4}{\metre\squared} and the squared step of the signal itself, whatever the receiver reported.
+A band that \dcref{eq:sta-admission}{the test of the input} lets back is covered in the same way. A signal whose partner
+changed, or that stands alone, has a step $s_c$ of its own. A band that a slip test would keep is freed as well when its
+own step is \SI{5}{\metre} or more. The absence of an arc does not include a stop of the whole network.
+
 \paragraph{Causes of a drop.}
 Before the solve the network drops an arc after each of these events:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
@@ -535,6 +542,7 @@ Setting & Default & Reference & Effect \\
 \texttt{amb\_float\_drop\_decouple\_always} & off & on & a drop clears the coefficients at any variance \\
 \texttt{amb\_float\_drop\_jump\_k} & 0 & 1 & factor $k$ in \Cref{eq:veh-cover} \\
 \texttt{amb\_float\_drop\_gap\_cover} & \texttt{off} & \texttt{free} & second case of \Cref{eq:veh-cover} \\
+\texttt{amb\_float\_drop\_jump\_by\_signal} & off & on & breaks that nobody measured, steps of a signal alone \\
 \texttt{trace\_amb\_state} & off & on & trace file of the carried ambiguities \\
 \addlinespace
 \multicolumn{4}{@{}l}{\emph{Clock anchor}} \\

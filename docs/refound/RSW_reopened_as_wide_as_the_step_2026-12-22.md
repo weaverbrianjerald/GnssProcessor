@@ -248,3 +248,7 @@ Found while the forecast for the record's rerun was made (`gates/regional_loss_1
 - **A receiver that uses the code alone sees 209 mm of it.** The 42 mm of section 11 hold for the settled network only, after hour 1.
 - **The other Galileo satellites move too:** after hour 1 by 4 mm in the median and up to 73 mm (E10). In every hour the clocks of the run with the key lie nearer to their level of the last two hours, by 5 to 6 mm (median) in hours 1 to 3.
 - **The built-in user with GPS alone moves once more than section 11 says:** on day 146 it fixes one more integer from 05:40 on, and the median of hour 6 is 14.9 mm smaller with the key.
+
+## 2026-12-27: armed
+
+`network.amb_float_drop_jump_by_signal` is true in the 14 reference files, by the author's standing word on defect fixes of 2026-12-22, about 11:55, relayed by the managing session: 'a defect fix needs to be activated when we confirm it is helpful, or addresses the case it meant to fix'. Second reader: vrs-rover (`gates/regional_loss_1221/build/SECOND_READER_VERDICT.md`). The frozen and BeiDou lineages stay as they are.
