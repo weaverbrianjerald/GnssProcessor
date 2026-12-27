@@ -227,7 +227,5 @@ TEST(ConfigCombinationsTest, TheShippedFilesMayStart) {
     }
     EXPECT_GE(n, 20);
     EXPECT_EQ(unread, std::set<std::string>{});
-    const std::set<std::string> fractional{ "baseline_multi.json", "baseline_single.json",
-                                            "ppp_rtk_kinematic_multi.json", "ppp_rtk_prod.json" };
-    EXPECT_EQ(stopped, fractional);
+    EXPECT_EQ(stopped, std::set<std::string>{});
 }

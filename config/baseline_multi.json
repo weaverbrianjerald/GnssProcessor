@@ -55,6 +55,7 @@
   },
 
   "estimation": {
+    "accumulate_phase_windup": true,  // fractional wind-up wraps at +-0.5 cycle: a one-cycle step on a reference satellite reaches every DD row
     "between_satellite_sd": {
       "enabled": true,
       "pivot_min_elevation": 25.0
