@@ -412,10 +412,14 @@ The session regional-loss found the same case with runs of its own (`runs_rl/_ra
 | what differs between the networks | no integer | G12, held only with the pair |
 | satellites held by the receivers | equal at five, 0.01 to 0.02 more at two, 1.9 more at OAKR | **one more at all seven** |
 | difference of the 3D error, median of the receivers, by hour | -0.2, 0.0, -0.4, -0.4 mm | -0.1, +0.2, +0.2, +0.5 mm |
-| best receiver | OAKR, 224 to 13 mm in hour 2 | MCSO, 12.4 to 8.4 mm in the last half hour |
+| best receiver after the first hour | UKIA, -0.9 mm (OAKR left out, below) | MCSO, 12.4 to 8.4 mm in the last half hour |
 | worst receiver after the first hour | MCSO, +1.0 mm | **COND, 23.8 to 29.2 mm in the last half hour** |
 
 The bar frozen before the runs counts a receiver that is worse by more than 5 mm after its first hour against the pair. **COND crosses it by 0.4 mm in one half hour** (05:00 to 05:30); the bar for the median (2 mm) is far from met. Read closer: east and north stay within 1.5 mm at all seven. In that half hour the additional satellite moves the heights by -6.1 to +2.8 mm, nearer to the known height at some receivers and farther at others (TDLS +4.7 mm in 3D, CABL -2.7). From 03:00 on the mean over receivers and hours is -0.7 mm in height. I read this as what one more satellite does to a height, not as an error of the pair, but it is my reading: seven receivers on one day.
+
+**regional-loss, 2026-12-27, 05:20: agree stands.** "The bar is missed by 0.4 mm and stays on record; the shift is 0.4 of what one more satellite may do in that half hour, so it shows no harm and no gain." By its own reading one more satellite may move COND's height by 10.0 mm (one sigma, from the two stated accuracies) in that half hour; over all 33 half hours the shifts are 0.45 of that sigma in the rms, 1.60 at most. The bar of 5 mm did not allow for the half hour being weak for every receiver. G12's wide lane agrees with the raw observations at 44 of 44 stations. The gain of day 318 is in the network, not at these receivers.
+
+**OAKR on day 317 is no gain of the pair,** although its second hour goes from 224 to 13 mm: the two networks hold the same integers there. Without the pair OAKR takes two satellites early and its height runs off; with it, it takes none until later. One early decision tipped, and it could tip the other way.
 
 ## 2026-12-27: a clock step in an epoch without a stored solution (round 51)
 
