@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\runs_bds\` (`RAPID_RUNS_ROOT`), tags `fbc_*`; tools, tickets and grades in `D:\GnssProcessorSupport\gates\gps_beidou\fbc\`.
 - **source:** card GCB part 2 (on its branch, `docs/cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part2.md`): the sections "the pairs that refuse the user's full-set fix", "design note, fixing by constellation at the user" (`38b3e2d`) and "three additions to the design note" (`5d6e87b`).
 
-**Outcome.** Open. The second form (the whole set first) costs a two-system receiver nothing on twelve starts of 2026-12-27; after the second reader's word it stops at the first set that passes; the first is refuted for two systems the same day. In its own case, a bad BeiDou satellite planted at three simulated receivers, they hold 8 and 10 minutes sooner than today, and one that never held today holds (last section). What follows is the first form's. The search per constellation is built behind its key, with its unit tests (two constellations with one BeiDou pair 0.3 cycle off: the joint set refuses, the split fixes GPS and leaves BeiDou float; one constellation: today's result to the last bit). With the key off the branch is identical to its parent: the unit suites 294 of 294, the real-time seam gate in its four arms and the two reference files at 2 h (results of 2026-11-23). The one-constellation test caught one defect of the first commit (a call refused in every part reported ratio 0), fixed in its own commit. The readings F1 to F8, with the hold check per constellation added on the observed days: on the simulator F1 and F2 pass (GPS held wherever the GPS-alone user holds it, 0 wrong holds), F3 misses through the G + BeiDou float (the split moves the user by under 1 mm), and the list stopped at F5 on a wrong Galileo hold of the second fixture that is there with the key off (results of 2026-11-24). The observed days and F8 wait.
+**Outcome.** Open. The second form (the whole set first) costs a two-system receiver nothing on twelve starts of 2026-12-27; after the second reader's word it stops at the first set that passes; the first is refuted for two systems the same day. In its own case, a bad BeiDou satellite planted at three simulated receivers, they hold 8 and 10 minutes sooner than today, and one that never held today holds. On day 146 with real BeiDou phases it costs nothing at six receivers and takes ASCG from 25.8 to 14.9 mm (last section). What follows is the first form's. The search per constellation is built behind its key, with its unit tests (two constellations with one BeiDou pair 0.3 cycle off: the joint set refuses, the split fixes GPS and leaves BeiDou float; one constellation: today's result to the last bit). With the key off the branch is identical to its parent: the unit suites 294 of 294, the real-time seam gate in its four arms and the two reference files at 2 h (results of 2026-11-23). The one-constellation test caught one defect of the first commit (a call refused in every part reported ratio 0), fixed in its own commit. The readings F1 to F8, with the hold check per constellation added on the observed days: on the simulator F1 and F2 pass (GPS held wherever the GPS-alone user holds it, 0 wrong holds), F3 misses through the G + BeiDou float (the split moves the user by under 1 mm), and the list stopped at F5 on a wrong Galileo hold of the second fixture that is there with the key off (results of 2026-11-24). The observed days and F8 wait.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -448,3 +448,25 @@ receiver gets 0.3 cycle more on L2I and on L6I: the wide lane stays whole, the n
 - **So it protects the other systems from a bad one; it does not find the bad one.** That stays with the pair tests, and with the network's settled flags where the phase biases come from.
 
 **Proven: mends its case. Missing before an arming:** the full set of 434 two-system starts once, and day 146 with real BeiDou phases (regional-loss's network).
+
+## 2026-12-27, 14:35: day 146 with real BeiDou phases, six receivers
+
+Network with BeiDou's integers, 00:00 to 03:15 (regional-loss, `D:/GnssProcessorSupport/warm/gec_beidou1227b/evseed_D1_n146`; it missed its own bar at SYOG00ATA, 69 S, where GPS and Galileo links are a cycle off for an hour). Receivers from 01:00 for 2 h 15 min with three
+systems, engine `gnss_processor_user53d_eq.exe` (the form of fb90214); runs `runs_uszs/_rap_B60_146_*` (key off) and `_rap_B61_146_*` (on); forecast at the end of `fbc/FORECAST_beidou.md`, reader `fbc/read_146.py`. BAKE, BADG, UTQI and SCRZ do not track both BeiDou signals.
+
+| | ASCG | CIBG | WTZZ | WUH2 | KOKB | DAV1 |
+|---|---|---|---|---|---|---|
+| epochs of 270 with a smaller set fixed, key on | 172 | 6 | 24 | 72 | 36 | 67 |
+| first lasting hold, min: two systems (rerun F), three with the key off, on | 16.5, 11.5, 11.5 | 10.5, 10.0, 10.0 | 14.5, 8.5, 8.5 | 13.5, 8.5, 8.5 | 15.5, 11.5, 11.5 | 10.5, 8.5, 8.5 |
+| middle error of the last hour, mm: the same three | 15.8, 25.8, **14.9** | 9.3, 9.2, 9.2 | 11.3, 13.0, 13.0 | 33.2, 31.0, 31.0 | 34.1, 31.4, 31.4 | 9.6, 8.0, 8.1 |
+
+- **The key acts at all six** (forecast three or more): on real data the three systems are refused together at 11 to 174 epochs of 270, mostly by the pair test and its conditions.
+- **It costs nothing:** the same first lasting hold and the same share of epochs with a hold at all six; the last hour within 0.1 mm at five.
+- **At ASCG it gives back what BeiDou took:** without the key the third system makes that receiver 10 mm worse than two systems do; with it, 1 mm better. There GPS and Galileo are fixed without BeiDou at 160 epochs.
+- **GPS and Galileo integers:** 0 different between key on and off (35,900 satellite-epoch-signals), 0 against rerun F's two-system starts (17,900), DAV1 near SYOG among them.
+- **Stated error:** the same minutes over three stated sigmas with and without the key.
+- **Missed:** "a first lasting hold sooner by over 2 minutes at two or more": none is sooner. The planted case shows that gain, this day does not. **Harm:** no line met.
+
+Beside the key: with BeiDou the first lasting hold comes 0.5 to 6 minutes sooner than with two systems at all six (the networks differ too).
+
+**Missing before an arming:** the 434 two-system starts of the record once.
