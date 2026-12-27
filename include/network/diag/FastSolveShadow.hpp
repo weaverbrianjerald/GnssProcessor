@@ -17,17 +17,25 @@
  */
 
 #include "common/GnssIdentity.hpp"   // SatId
+#include "math/TimeUtils.hpp"                // GnssTime
 #include "network/solve/FastRows.hpp"        // FastRowsOut
+
+#include <spdlog/fwd.h>
 
 #include <array>
 #include <cstddef>
 #include <deque>
+#include <iosfwd>
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace GnssProcessor {
 
+class NetworkEstimator;
+struct FastClockIndex;
+struct FastEpoch;
 struct NetworkEpoch;
 struct NetworkRun;
 struct NetworkRunEndView;
@@ -70,6 +78,45 @@ struct FastSolveShadowCounters {
  * @return Per satellite in both, a constellation of three or more: the difference (m).
  */
 std::map<SatId, double> fastClockDifferences(const std::map<SatId, double>& a, const std::map<SatId, double>& b);
+
+/**
+ * @brief The satellite clocks of a hand-over.
+ * @param hand_over The hand-over.
+ * @param index     Its clocks (@c fastClockIndex).
+ * @return Per satellite: the clock (m).
+ */
+std::map<SatId, double> fastClocksOf(const SolveHandOver& hand_over, const FastClockIndex& index);
+
+/**
+ * @brief The place in a hand-over of each shared column of the epoch.
+ * @param est       The estimator, the epoch's shared columns registered.
+ * @param hand_over The hand-over.
+ * @return Per shared column: its place, or -1 when the hand-over has none.
+ */
+std::vector<int> fastPlacesOfColumns(const NetworkEstimator& est, const SolveHandOver& hand_over);
+
+/**
+ * @brief Adds one epoch of the fast solve to a score, and its clocks to the trace.
+ * @param fast      The fast solve.
+ * @param hand_over The hand-over it held its values at.
+ * @param index     That hand-over's clocks.
+ * @param network   The network's clocks of the same epoch (m); empty: none to compare with.
+ * @param time      The epoch.
+ * @param age_s     The age of the held values (s).
+ * @param score     The score.  // written
+ * @param trace     @c network_fast_solve.csv; closed: no row.  // written
+ */
+void scoreFastClocks(const FastEpoch& fast, const SolveHandOver& hand_over, const FastClockIndex& index,
+                     const std::map<SatId, double>& network, const GnssTime& time, double age_s, FastSolveShadowAge& score,
+                     std::ofstream& trace);
+
+/**
+ * @brief Writes a score to the log.
+ * @param log   The log.
+ * @param title What was solved, and on which values.
+ * @param s     The score.
+ */
+void logFastScore(spdlog::logger& log, const std::string& title, const FastSolveShadowAge& s);
 
 /**
  * @brief Epoch observer (@c network.trace_fast_solve, measure-only): the epoch's clocks by the fast solve against the

@@ -4250,6 +4250,17 @@ namespace GnssProcessor {
             jval<bool>(json, "network.trace_solve_hand_over", "trace_solve_hand_over", false);
         network_config_->solve_hand_over_dir =
             jval<std::string>(json, "network.solve_hand_over_dir", "solve_hand_over_dir", std::string{});
+        {
+            NetworkConfig::FastEngine& fast = network_config_->fast_engine;
+            fast.hand_over_dir = jval<std::string>(json, "network.fast_engine.hand_over_dir", "fast_engine_hand_over_dir", std::string{});
+            fast.age_s = jval<double>(json, "network.fast_engine.age_s", "fast_engine_age_s", 30.0);
+            if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.age_s) && fast.age_s > 0.0))
+                throw std::runtime_error("network.fast_engine.age_s must be above 0: an epoch's own solve is not there yet when "
+                                         "the epoch is solved");
+            if (!fast.hand_over_dir.empty() && !network_config_->solve_hand_over_dir.empty())
+                throw std::runtime_error("network.fast_engine.hand_over_dir and network.solve_hand_over_dir are both set: the "
+                                         "fast process solves no network and has no hand-over to write");
+        }
         if (network_config_->trace_chain_datum)
             log->info("Network: eq34 chain-frame observatory ENABLED — network_chain_edges.csv "
                       "(every tree edge with its chain-event row and legacy step), "

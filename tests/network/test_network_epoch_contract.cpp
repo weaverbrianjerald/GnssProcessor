@@ -101,6 +101,7 @@
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
 #include "network/diag/FastSolveShadow.hpp"
+#include "network/solve/FastEngine.hpp"
 #include "network/solve/SolveHandOver.hpp"
 #include "network/carry/ZwdBirthPrior.hpp"
 #include "network/carry/StationPositionPrior.hpp"
@@ -381,6 +382,15 @@ static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&network
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&net::networkEntitiesReachSample)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkWindupArcsTrace)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkFastSolveShadow)), NetworkEpochObserver>);
+using SigFastEngineSeam = void (*)(NetworkRun&, const NetworkEpoch&);   // the fast process, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSeam>(&networkFastEngineNote)), SigFastEngineSeam>);
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSeam>(&networkFastEngineTake)), SigFastEngineSeam>);
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSeam>(&networkFastEngineSolve)), SigFastEngineSeam>);
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSeam>(&networkFastEngineClose)), SigFastEngineSeam>);
+using SigFastEngineLayout = void (*)(NetworkRun&, const NetworkEpoch&, EpochPassA&);   // the fast process, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineLayout>(&networkFastEngineLayout)), SigFastEngineLayout>);
+using SigFastEngineRows = void (*)(NetworkRun&, const NetworkEpoch&, EpochAssembly&);   // the fast process, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineRows>(&networkFastEngineRows)), SigFastEngineRows>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkSolveHandOverCheck)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkSolveHandOverNote)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkZwdClimatologyAlarm)), NetworkEpochObserver>);

@@ -22,6 +22,13 @@
  * signal the solve did not have, an ambiguity born or born again since, one the engine let go after the solve, one the
  * reader itself saw break later than the solve's arc began.  So a slip costs the rows of its signal until the next
  * hand-over, and nothing else.
+ *
+ * ### Two readers
+ *
+ * A reader inside the engine that solved shares its parameters, and knows an ambiguity by its linearization point
+ * (@ref FastReader, the default).  A reader in another process has its own history (@c FastReader::apart): it knows an
+ * arc by its start, moves its own whole turns of wind-up into the held ambiguity, and takes a row only when the solve
+ * used the same signal on that line of sight.
  */
 
 #include "common/GnssIdentity.hpp"            // SatId, SatSignalId
@@ -58,6 +65,8 @@ struct FastRowsOut {
     long long born_again{0};    ///< An ambiguity or bias with another linearization point than at the solve.
     long long released{0};      ///< An ambiguity the engine let go after the solve.
     long long opened{0};        ///< An ambiguity the reader saw break after the solve's arc began.
+    long long other_signal{0};  ///< A signal the solve did not use on this line of sight (a reader apart).
+    long long no_windup{0};     ///< A satellite whose wind-up count the reader cannot compare (a reader apart).
     long long no_variance{0};   ///< A value whose variance the hand-over could not form.
 
     /// @brief Adds another count.
@@ -65,7 +74,19 @@ struct FastRowsOut {
     void add(const FastRowsOut& o);
     /// @brief All of them.
     /// @return The sum.
-    long long total() const { return no_shared + no_local + born_again + released + opened + no_variance; }
+    long long total() const {
+        return no_shared + no_local + born_again + released + opened + other_signal + no_windup + no_variance;
+    }
+};
+
+/// @brief How a reader stands to the engine that made the hand-over (the file banner).
+struct FastReader {
+    bool apart{false};   ///< Another process: the members below are read.
+    /// Per station index: the arcs that broke while the reader tracked them, and when (continuous GPS seconds).
+    const std::vector<std::map<SatSignalId, double>>* broken{nullptr};
+    /// Per station index: the whole turns of wind-up that the reader counts more than the solve did, at the solve's epoch.
+    /// A satellite absent here cannot be compared.
+    const std::vector<std::map<SatId, int>>* turns{nullptr};
 };
 
 /// @brief One station's input to the fast solve, with what it came from.
@@ -86,12 +107,12 @@ struct FastStation {
  * @param clocks       Its satellite clocks (@ref fastClockIndex).
  * @param station      The station's index.
  * @param now_s        The epoch (continuous GPS seconds).
- * @param opened       Arcs the reader saw break, with the time (continuous GPS seconds); null for none.
+ * @param reader       How the reader stands to the engine that made the hand-over.
  * @return The input; without a line of sight when the solve did not have the station.
  */
 FastStation fastStation(const NetworkKnobs& knobs, const NetStation& st, const StationAssembly& R,
                         const std::vector<int>& place_of_col, const SolveHandOver& hand_over, const FastClockIndex& clocks,
-                        int station, double now_s, const std::map<SatSignalId, double>* opened = nullptr);
+                        int station, double now_s, const FastReader& reader = {});
 
 /// @brief The fast solve of one epoch.
 struct FastEpoch {
@@ -117,11 +138,12 @@ struct FastEpoch {
  * @param now_s        The epoch (continuous GPS seconds).
  * @param with_states  Also the stations' own values and residuals.
  * @param n_threads    Threads.
+ * @param reader       How the reader stands to the engine that made the hand-over.
  * @return The solve.
  */
 FastEpoch fastSolveEpoch(const NetworkKnobs& knobs, const std::vector<NetStation>& stations,
                          const std::vector<StationAssembly>& asm_res, const std::vector<int>& place_of_col,
                          const SolveHandOver& hand_over, const FastClockIndex& clocks, double now_s, bool with_states,
-                         int n_threads);
+                         int n_threads, const FastReader& reader = {});
 
 }  // namespace GnssProcessor

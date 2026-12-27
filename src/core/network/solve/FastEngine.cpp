@@ -1,0 +1,238 @@
+/**
+ * @file FastEngine.cpp
+ * @brief The seams of the fast process (include/network/solve/FastEngine.hpp).
+ */
+#include "network/solve/FastEngine.hpp"
+
+#include "atmosphere/GlobalIonosphereMap.hpp"   // the station build's member
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "model/PppModel.hpp"                   // the station's wind-up counts
+#include "network/assembly/StationBuild.hpp"
+#include "network/assembly/StationSplit.hpp"    // networkStationDataRows
+#include "network/diag/RunTraces.hpp"
+#include "network/driver/Epoch.hpp"
+#include "network/driver/Run.hpp"
+#include "network/driver/RunTypes.hpp"
+#include "network/driver/SetupResult.hpp"
+#include "network/runend/RunEnd.hpp"
+#include "network/solve/Estimator.hpp"
+#include "network/solve/FastRows.hpp"
+#include "network/solve/SolveHandOverFile.hpp"
+#include "network/state/Entities.hpp"           // net::arcKey
+#include "network/state/RunContext.hpp"
+#include "network/state/StationParams.hpp"
+#include "rinex/MultiRinexSync.hpp"             // SyncedEpoch
+
+#include <fmt/format.h>
+#include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <exception>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <set>
+
+namespace GnssProcessor {
+
+namespace {
+
+constexpr double kOneEpochS = 0.5;   // two epochs of 1 s data are still told apart
+
+/// Reads the hand-over of @p t_s and matches the wind-up with this process's own counts of that epoch.
+void takeHandOver(const NetworkConfig::FastEngine& config, const NetworkFastEngineState& state, double t_s, FastHandOver& out,
+                  FastEngineCounters& c) {
+    out = FastHandOver{};
+    const std::filesystem::path file = std::filesystem::path(config.hand_over_dir) / solveHandOverFileName(t_s);
+    std::error_code ec;
+    if (!std::filesystem::exists(file, ec)) return;
+    const SolveHandOverRead read = readSolveHandOver(file, state.names, out.values);
+    if (!read.ok) {
+        if (++c.fe_refused == 1) c.fe_refused_why = file.filename().string() + ": " + read.why;
+        return;
+    }
+    out.ok = true;
+    out.turns.resize(state.names.size());
+    const auto counts = std::find_if(state.windup.begin(), state.windup.end(),
+                                     [&](const FastWindUpCounts& w) { return std::abs(w.t_s - t_s) < kOneEpochS; });
+    if (counts == state.windup.end()) return;   // before this process began: nothing can be compared
+    for (std::size_t i = 0; i < out.turns.size() && i < out.values.sights.size(); ++i)
+        for (const auto& [sat, sight] : out.values.sights[i]) {
+            const auto here = counts->cycles[i].find(sat);
+            if (here == counts->cycles[i].end() || std::abs(sight.windup_s - t_s) > kOneEpochS) continue;
+            double part = 0.0;
+            const int n = fastWholeTurns(here->second, sight.windup_cyc, part);
+            out.turns[i][sat] = n;
+            if (n != 0) ++c.fe_turned;
+            c.fe_max_part_turn = std::max(c.fe_max_part_turn, part);
+        }
+}
+
+}  // namespace
+
+bool networkFastEngineOn(const NetworkRun& run) { return run.ctx.carry.fast_engine != nullptr; }
+
+void networkFastEngineArm(NetworkRun& run) {
+    const NetworkConfig::FastEngine& config = run.config.getNetworkConfig().fast_engine;
+    if (config.hand_over_dir.empty()) return;
+    run.ctx.carry.fast_engine = std::make_unique<NetworkFastEngineState>();
+    NetworkFastEngineState& state = *run.ctx.carry.fast_engine;   // written
+    for (const NetStation& st : run.setup.stations) state.names.push_back(st.name);
+    state.broken.resize(state.names.size());
+    run.log->warn("Network (fast process): this run solves no network.  At every epoch it solves the satellite clocks with everything "
+                  "else held at the hand-over in {} that is {:.0f} s old.",
+                  config.hand_over_dir, config.age_s);
+}
+
+int fastWholeTurns(double here, double there, double& part) {
+    const double turns = std::round(here - there);
+    part = std::abs(here - there - turns);
+    return static_cast<int>(turns);
+}
+
+void networkFastEngineNote(NetworkRun& run, const NetworkEpoch& ep) {
+    // ---- From the run and the epoch ----
+    NetworkFastEngineState& state = *run.ctx.carry.fast_engine;   // written
+    FastEngineCounters& c = run.ctx.counters;                     // written
+    const double keep_s = run.config.getNetworkConfig().fast_engine.age_s + 2.0 * kOneEpochS;
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const std::set<std::pair<int, std::string>>& freed = ep.events.slip.relevel.free_ambs;
+    const std::vector<bool>& present = ep.pass_a.present;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    for (const auto& [station, amb_key] : freed) {
+        const std::optional<ArcId> arc = net::arcKey(station, amb_key);
+        if (!arc || station < 0 || static_cast<std::size_t>(station) >= state.broken.size()) continue;
+        state.broken[static_cast<std::size_t>(station)][SatSignalId{arc->sat, arc->signal}] = now_s;
+        ++c.fe_breaks;
+    }
+    FastWindUpCounts counts;
+    counts.t_s = now_s;
+    counts.cycles.resize(stations.size());
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        if (!present[i] || !stations[i].model) continue;
+        for (const auto& [name, arc] : stations[i].model->antenna().windUpArcs()) {
+            if (std::abs(arc.epoch_s - now_s) > kOneEpochS) continue;   // not seen at this epoch
+            if (const std::optional<SatId> sat = SatId::parse(name)) counts.cycles[i][*sat] = arc.cycles;
+        }
+    }
+    state.windup.push_front(std::move(counts));
+    while (state.windup.back().t_s < now_s - keep_s) state.windup.pop_back();
+}
+
+void networkFastEngineTake(NetworkRun& run, const NetworkEpoch& ep) {
+    // ---- From the run and the epoch ----
+    NetworkFastEngineState& state = *run.ctx.carry.fast_engine;   // written
+    FastEngineCounters& c = run.ctx.counters;                     // written
+    std::vector<NetStation>& stations = run.setup.stations;       // written: receiver phase biases
+    const NetworkConfig::FastEngine& config = run.config.getNetworkConfig().fast_engine;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    ++c.fe_epochs;
+    takeHandOver(config, state, now_s - config.age_s, state.held, c);
+    takeHandOver(config, state, now_s, state.same, c);
+    if (!state.held.ok) ++c.fe_no_file;
+    for (const FastHandOver* h : {&state.held, &state.same}) {
+        if (!h->ok) continue;
+        for (std::size_t i = 0; i < stations.size() && i < h->values.local.size(); ++i)
+            for (const auto& [ref, value] : h->values.local[i]) {
+                if (ref.kind != NetworkParamKind::RxPhaseBias || findParam(stations[i].params, ref) >= 0) continue;
+                LocalSlot slot;
+                slot.ref = ref;
+                if (addParam(stations[i].params, slot)) ++c.fe_phase_biases;
+            }
+    }
+}
+
+void networkFastEngineLayout(NetworkRun& run, const NetworkEpoch& ep, EpochPassA& pass_a) {
+    // ---- From the run and the epoch ----
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const std::vector<bool>& present = ep.pass_a.present;
+    std::set<std::string>& shared_phase_keys = pass_a.shared_phase_keys;   // written
+    // ---- End of the bindings ----
+    shared_phase_keys.clear();
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        if (!present[i]) continue;
+        for (const auto& kv : stations[i].params.shared.sat_phase_bias) shared_phase_keys.insert(satPhaseBiasText(kv.first));
+    }
+}
+
+void networkFastEngineRows(NetworkRun& run, const NetworkEpoch& ep, EpochAssembly& assembly) {
+    // ---- From the run and the epoch ----
+    NetworkSetupResult& setup = run.setup;                     // written: the stations' births
+    const NetworkEstimator& est = run.engines.est;
+    const std::vector<bool>& present = ep.pass_a.present;
+    std::vector<StationAssembly>& asm_res = assembly.asm_res;  // written
+    // ---- End of the bindings ----
+    std::vector<NetStation>& stations = setup.stations;
+    asm_res = std::vector<StationAssembly>(stations.size());
+    const int n = static_cast<int>(stations.size());
+    static const std::unique_ptr<GlobalIonosphereMap> kNoMap;   // the data rows read no ionosphere map
+    #pragma omp parallel for schedule(dynamic) num_threads(setup.n_threads) if(setup.parallel_on)
+    for (int i = 0; i < n; ++i) {
+        const std::size_t si = static_cast<std::size_t>(i);
+        if (!present[si]) continue;
+        StationAssembly& R = asm_res[si];
+        StationBuild build{run.ctx, run.config, est, setup, ep.se, ep.clock, ep.pass_a, ep.events, kNoMap, i, stations[si], R};
+        try {
+            R.ok = networkStationDataRows(build) == StationStep::Next;
+        } catch (const std::exception& ex) {
+            R.ok = false;
+            R.threw = true;
+            R.err = ex.what();
+        }
+    }
+}
+
+void networkFastEngineSolve(NetworkRun& run, const NetworkEpoch& ep) {
+    // ---- From the run and the epoch ----
+    const NetworkKnobs& knobs = run.ctx.knobs;
+    const NetworkFastEngineState& state = *run.ctx.carry.fast_engine;
+    FastEngineCounters& c = run.ctx.counters;            // written
+    std::ofstream& trace = run.traces.fast_solve_trace;  // written
+    const NetworkEstimator& est = run.engines.est;
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const int n_threads = run.setup.parallel_on ? run.setup.n_threads : 1;
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    const GnssTime& time = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
+    const double age_s = run.config.getNetworkConfig().fast_engine.age_s;
+    // ---- End of the bindings ----
+    const FastClockIndex network_index = fastClockIndex(state.same.values);
+    const std::map<SatId, double> network = state.same.ok ? fastClocksOf(state.same.values, network_index) : std::map<SatId, double>{};
+    const auto solve = [&](const FastHandOver& h, double age, FastSolveShadowAge& score) {
+        if (!h.ok) return false;
+        const auto t0 = std::chrono::steady_clock::now();
+        const FastClockIndex index = fastClockIndex(h.values);
+        const FastReader reader{true, &state.broken, &h.turns};
+        const FastEpoch fast = fastSolveEpoch(knobs, stations, asm_res, fastPlacesOfColumns(est, h.values), h.values, index, now_s, true, n_threads, reader);
+        score.wall_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        scoreFastClocks(fast, h.values, index, network, time, age, score, trace);
+        return fast.clocks.ok;
+    };
+    if (solve(state.held, age_s, c.fe_age)) ++c.fe_solved;
+    solve(state.same, 0.0, c.fe_same);
+}
+
+void networkFastEngineClose(NetworkRun& run, const NetworkEpoch& ep) {
+    run.ctx.counters.prev_week = ep.se.time.week;
+    run.ctx.counters.prev_tow = ep.se.time.tow;
+}
+
+int networkFastEngineRunEnd(const NetworkRunEndView& v) {
+    if (v.ctx.carry.fast_engine == nullptr) return 0;
+    const FastEngineCounters& c = v.ctx.counters;
+    v.log->info("Network (fast process): {} epoch(s), {} with clocks, {} without the hand-over of the set age; {} file(s) refused{}; {} arc(s) "
+                "broke while tracked; {} line(s) of sight had their wind-up matched by whole turns, the largest part of a turn left {:.4f}; "
+                "{} receiver phase bias(es) created from a hand-over.",
+                c.fe_epochs, c.fe_solved, c.fe_no_file, c.fe_refused, c.fe_refused > 0 ? " (" + c.fe_refused_why + ")" : "", c.fe_breaks,
+                c.fe_turned, c.fe_max_part_turn, c.fe_phase_biases);
+    logFastScore(*v.log, "fast process, the network's values of the same epoch", c.fe_same);
+    logFastScore(*v.log, fmt::format("fast process, held values {:.0f} s old", v.config.getNetworkConfig().fast_engine.age_s), c.fe_age);
+    return 0;
+}
+
+}  // namespace GnssProcessor

@@ -4,6 +4,7 @@
  */
 #include "network/solve/FastRows.hpp"
 
+#include "common/Constants.hpp"              // SPEED_OF_LIGHT
 #include "network/driver/RunTypes.hpp"       // NetStation, StationAssembly
 #include "network/solve/SolveHandOver.hpp"    // SolveHandOver
 #include "network/state/RunContext.hpp"      // NetworkKnobs
@@ -62,6 +63,16 @@ const HandOverArc* arcOf(const HandOverSight& s, const SignalId& signal) {
     return nullptr;
 }
 
+/// Whether the solve had the signal of data row @p r on its line of sight.
+bool usedBySolve(const std::map<SatId, HandOverSight>& sights, const std::vector<RowTag>& tags, Eigen::Index r) {
+    if (static_cast<std::size_t>(r) >= tags.size()) return false;
+    const RowTag& tag = tags[static_cast<std::size_t>(r)];
+    const auto s = sights.find(tag.sat);
+    if (s == sights.end()) return false;
+    const std::vector<SignalId>& used = tag.kind == ContributionKind::DataPhase ? s->second.phase : s->second.code;
+    return std::find(used.begin(), used.end(), tag.signal) != used.end();
+}
+
 }  // namespace
 
 void FastRowsOut::add(const FastRowsOut& o) {
@@ -70,6 +81,8 @@ void FastRowsOut::add(const FastRowsOut& o) {
     born_again += o.born_again;
     released += o.released;
     opened += o.opened;
+    other_signal += o.other_signal;
+    no_windup += o.no_windup;
     no_variance += o.no_variance;
 }
 
@@ -90,7 +103,7 @@ FastClockIndex fastClockIndex(const SolveHandOver& hand_over) {
 
 FastStation fastStation(const NetworkKnobs& knobs, const NetStation& st, const StationAssembly& R,
                         const std::vector<int>& place_of_col, const SolveHandOver& hand_over, const FastClockIndex& clocks,
-                        int station, double now_s, const std::map<SatSignalId, double>* opened) {
+                        int station, double now_s, const FastReader& reader) {
     FastStation out;
     const std::size_t si = static_cast<std::size_t>(station);
     if (!hand_over.complete || si >= hand_over.local.size() || si >= hand_over.sights.size() || hand_over.local[si].empty()
@@ -98,6 +111,10 @@ FastStation fastStation(const NetworkKnobs& knobs, const NetStation& st, const S
         return out;
     const auto& held = hand_over.local[si];
     const auto& sights = hand_over.sights[si];
+    static const std::map<SatSignalId, double> kNoBreak;
+    static const std::map<SatId, int> kNoTurns;
+    const auto& broken = reader.broken != nullptr && si < reader.broken->size() ? (*reader.broken)[si] : kNoBreak;
+    const auto& turns = reader.turns != nullptr && si < reader.turns->size() ? (*reader.turns)[si] : kNoTurns;
 
     // ---- What each local column is ----
     std::map<SatId, Sight> sight_of;
@@ -144,7 +161,7 @@ FastStation fastStation(const NetworkKnobs& knobs, const NetStation& st, const S
             continue;
         }
         if (value == held.end()) { c = leaveOut(&FastRowsOut::no_local); continue; }
-        if (value->second.x_lin != slot.x_lin) { c = leaveOut(&FastRowsOut::born_again); continue; }
+        if (!reader.apart && value->second.x_lin != slot.x_lin) { c = leaveOut(&FastRowsOut::born_again); continue; }
         c.held = value->second.value - slot.x_lin;
         if (slot.ref.kind != NetworkParamKind::Ambiguity) {
             if (!(value->second.sigma >= 0.0)) { c = leaveOut(&FastRowsOut::no_variance); continue; }
@@ -157,9 +174,13 @@ FastStation fastStation(const NetworkKnobs& knobs, const NetStation& st, const S
         const HandOverArc* arc = sight != sights.end() ? arcOf(sight->second, slot.ref.signal) : nullptr;
         if (arc == nullptr) { c = leaveOut(&FastRowsOut::no_local); continue; }
         if (arc->released) { c = leaveOut(&FastRowsOut::released); continue; }
-        if (opened != nullptr) {
-            const auto o = opened->find(SatSignalId{slot.ref.sat, slot.ref.signal});
-            if (o != opened->end() && arc->start_s < o->second) { c = leaveOut(&FastRowsOut::opened); continue; }
+        if (reader.apart) {
+            const auto b = broken.find(SatSignalId{slot.ref.sat, slot.ref.signal});
+            if (b != broken.end() && arc->start_s < b->second) { c = leaveOut(&FastRowsOut::opened); continue; }
+            const auto t = turns.find(slot.ref.sat);
+            if (t == turns.end()) { c = leaveOut(&FastRowsOut::no_windup); continue; }
+            // The wind-up is added to the modelled phase: a turn the reader counts more has left the ambiguity.
+            c.held -= t->second * Constants::SPEED_OF_LIGHT / slot.ref.signal.frequencyHz(0);
         }
         Sight& s = sightOf(slot);
         const auto at = s.index.find(slot.ref);
@@ -201,6 +222,7 @@ FastStation fastStation(const NetworkKnobs& knobs, const NetStation& st, const S
             row.y -= a * c.held;
         }
         if (why == nullptr && clock < 0) why = &FastRowsOut::no_shared;
+        if (why == nullptr && reader.apart && !usedBySolve(sights, R.row_tags, r)) why = &FastRowsOut::other_signal;
         if (why != nullptr) { ++(out.out.*why); continue; }
         const SatId sat = clocks.sat[static_cast<std::size_t>(clock)];
         const auto [g, fresh] = group.emplace(sat, out.station.los.size());
@@ -219,7 +241,7 @@ FastStation fastStation(const NetworkKnobs& knobs, const NetStation& st, const S
 FastEpoch fastSolveEpoch(const NetworkKnobs& knobs, const std::vector<NetStation>& stations,
                          const std::vector<StationAssembly>& asm_res, const std::vector<int>& place_of_col,
                          const SolveHandOver& hand_over, const FastClockIndex& clocks, double now_s, bool with_states,
-                         int n_threads) {
+                         int n_threads, const FastReader& reader) {
     FastEpoch out;
     const int n = static_cast<int>(std::min(stations.size(), asm_res.size()));
     out.stations.resize(static_cast<std::size_t>(n));
@@ -228,7 +250,7 @@ FastEpoch fastSolveEpoch(const NetworkKnobs& knobs, const std::vector<NetStation
     for (int i = 0; i < n; ++i) {
         const std::size_t si = static_cast<std::size_t>(i);
         if (!asm_res[si].ok) continue;
-        out.stations[si] = fastStation(knobs, stations[si], asm_res[si], place_of_col, hand_over, clocks, i, now_s);
+        out.stations[si] = fastStation(knobs, stations[si], asm_res[si], place_of_col, hand_over, clocks, i, now_s, reader);
         normals[si] = FastSolve::reduceStation(out.stations[si].station);
     }
     out.clocks = FastSolve::solveClocks(normals, static_cast<int>(clocks.sat.size()));

@@ -4985,6 +4985,16 @@ namespace GnssProcessor {
         /// to, one file a solve (network/solve/SolveHandOverFile.hpp), for the engine that solves the satellite clocks beside
         /// this one.  Relative to the run's working folder.  Measure-only here.
         std::string solve_hand_over_dir;
+        /// The fast process (@c network.fast_engine.*, network/solve/FastEngine.hpp): this run solves no network, only every
+        /// epoch's satellite clocks, on the hand-overs another run writes with @c network.solve_hand_over_dir.
+        struct FastEngine {
+            /// @c network.fast_engine.hand_over_dir (string, default empty: off, byte-identical): the folder of the hand-overs.
+            std::string hand_over_dir;
+            /// @c network.fast_engine.age_s (seconds, default 30, above 0): the age of the hand-over an epoch uses.  It is
+            /// named by its epoch, never taken as the newest, so that a run can be repeated.
+            double age_s{ 30.0 };
+        };
+        FastEngine fast_engine;   ///< The fast process; off without a folder.
         /// @c network.zwd_event_inflate_m: the wet delay's event response (a slip latch at the station, a RAIM per-arc
         /// attribution, a RAIM flag on the wet delay's own prior row) keeps the carried wet delay and adds this
         /// standard deviation (m) to it in quadrature, instead of erasing it and re-seeding it from one epoch.  0

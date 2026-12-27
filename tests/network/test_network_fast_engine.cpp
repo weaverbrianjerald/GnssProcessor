@@ -1,0 +1,194 @@
+/**
+ * @file test_network_fast_engine.cpp
+ * @brief Unit tests of the fast process's own part (network/solve/FastEngine.hpp): its keys, what it notes of its epochs,
+ *        and how it matches a hand-over file with them.  The solve on the matched values is in test_network_fast_rows.cpp.
+ */
+#include <gtest/gtest.h>
+
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "logging/LogManager.hpp"
+#include "math/TimeUtils.hpp"
+#include "network/driver/Epoch.hpp"
+#include "network/driver/RunTypes.hpp"
+#include "network/solve/FastEngine.hpp"
+#include "network/solve/SolveHandOverFile.hpp"
+#include "network/state/Entities.hpp"
+#include "network/state/RunContext.hpp"
+#include "network/state/StationParams.hpp"
+#include "../support/NetworkTestRun.hpp"
+#include "../support/ReferenceConfigCache.hpp"
+#include "../support/TestTempDir.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+using namespace GnssProcessor;
+namespace fs = std::filesystem;
+
+namespace {
+
+/// The simulator's reference configuration with @p keys written over its network section.
+bool load(const nlohmann::json& keys, GnssConfig& out) {
+    nlohmann::json j = gnss_test::referenceConfigWithRosterStationInfo("golden/golden_sim_refound.json");
+    j["network"].merge_patch(keys);
+    const fs::path p = gnss_test::tempDir() / "fast_engine_config.json";
+    { std::ofstream f(p); f << j.dump(); }
+    LogManager log;
+    return out.loadFromJson(p, log);
+}
+
+fs::path folder() { return gnss_test::tempDir() / "fast_engine_hand_over"; }
+
+const GnssConfig& fastConfig() {
+    static const GnssConfig cfg = [] {
+        GnssConfig c;
+        EXPECT_TRUE(load({{"fast_engine", {{"hand_over_dir", folder().generic_string()}, {"age_s", 30.0}}}}, c));
+        return c;
+    }();
+    return cfg;
+}
+
+const SatId kG05 = *SatId::parse("G05"), kG12 = *SatId::parse("G12");
+const SignalId kL1C = *SignalId::fromObsCode(System::GPS, "L1C"), kL2W = *SignalId::fromObsCode(System::GPS, "L2W");
+
+/// Two stations; the slow engine's hand-overs are written as files, the fast process's epochs by hand.
+class FastEngineTest : public ::testing::Test {
+protected:
+    NetworkTestRun fx{fastConfig()};
+
+    void SetUp() override {
+        fs::remove_all(folder());
+        fs::create_directories(folder());
+        fx.setup().stations.resize(2);
+        fx.setup().stations[0].name = "ALGO00CAN";
+        fx.setup().stations[1].name = "WTZZ00DEU";
+        networkFastEngineArm(fx.run());
+        ASSERT_TRUE(networkFastEngineOn(fx.run()));
+    }
+
+    NetworkFastEngineState& state() { return *fx.ctx().carry.fast_engine; }
+
+    NetworkEpoch& epoch(double tow) {
+        NetworkEpoch& ep = fx.newEpoch(GnssTime{2419, tow});
+        ep.clock = EpochClock{30.0, TimeUtils::continuousGpsSeconds(ep.se.time), true, 30.0};
+        ep.pass_a.present = {true, true};
+        return ep;
+    }
+
+    /// A hand-over of the epoch at @p tow: station 1 sees G05, its wind-up counted as @p windup_cyc.
+    void slowSolve(double tow, double windup_cyc) {
+        SolveHandOver h;
+        h.valid = h.complete = true;
+        h.t_s = TimeUtils::continuousGpsSeconds(GnssTime{2419, tow});
+        h.shared_label = {"CLK:G05"};
+        h.shared_value = {1.5};
+        h.shared_place = {{"CLK:G05", 0}};
+        h.local.resize(2);
+        h.sights.resize(2);
+        h.local[1][rxPhaseBiasRef(System::GPS, kL1C)] = HandOverValue{0.03, 0.0, 0.001};
+        HandOverSight s;
+        s.arcs = {HandOverArc{kL1C, h.t_s - 600.0, false}};
+        s.phase = {kL1C};
+        s.windup_cyc = windup_cyc;
+        s.windup_s = h.t_s;
+        h.sights[1][kG05] = s;
+        std::string why;
+        ASSERT_TRUE(writeSolveHandOver(folder() / solveHandOverFileName(h.t_s), h, {"ALGO00CAN", "WTZZ00DEU"}, why)) << why;
+    }
+
+    /// This process's own count of station 1 at the epoch at @p tow.
+    void counted(double tow, const std::map<SatId, double>& cycles) {
+        FastWindUpCounts w;
+        w.t_s = TimeUtils::continuousGpsSeconds(GnssTime{2419, tow});
+        w.cycles = {{}, cycles};
+        state().windup.push_front(w);
+    }
+};
+
+}  // namespace
+
+TEST(FastEngineKeys, OffByDefaultAndRefusedWhenTheyMakeNoSense) {
+    GnssConfig off, zero, both;
+    ASSERT_TRUE(load(nlohmann::json::object(), off));
+    EXPECT_TRUE(off.getNetworkConfig().fast_engine.hand_over_dir.empty());
+    EXPECT_FALSE(load({{"fast_engine", {{"hand_over_dir", "x"}, {"age_s", 0.0}}}}, zero));
+    EXPECT_FALSE(load({{"fast_engine", {{"hand_over_dir", "x"}}}, {"solve_hand_over_dir", "y"}}, both));
+    NetworkTestRun slow(off);
+    networkFastEngineArm(slow.run());
+    EXPECT_FALSE(networkFastEngineOn(slow.run()));
+}
+
+TEST(FastEngine, WholeTurnsAndWhatIsLeft) {
+    double part = -1.0;
+    EXPECT_EQ(fastWholeTurns(3.25, 1.25, part), 2);
+    EXPECT_NEAR(part, 0.0, 1e-12);
+    EXPECT_EQ(fastWholeTurns(-0.75, 0.24, part), -1);
+    EXPECT_NEAR(part, 0.01, 1e-12);
+}
+
+TEST_F(FastEngineTest, ABreakIsKeptWithItsEpochAndTheCountsOnlyAsLongAsTheyAreNeeded) {
+    NetworkEpoch& ep = epoch(86400.0);
+    ep.events.slip.relevel.free_ambs.insert({1, net::ambKey(SatSignalId{kG05, kL1C})});
+    networkFastEngineNote(fx.run(), ep);
+    const double t0 = ep.clock.pl_now_s;
+    ASSERT_EQ(state().broken[1].size(), 1u);
+    EXPECT_EQ(state().broken[1].at(SatSignalId{kG05, kL1C}), t0);
+    EXPECT_TRUE(state().broken[0].empty());
+    for (int k = 1; k <= 90; ++k) networkFastEngineNote(fx.run(), epoch(86400.0 + k));
+    EXPECT_EQ(state().broken[1].at(SatSignalId{kG05, kL1C}), t0);
+    EXPECT_EQ(state().windup.size(), 32u);   // 30 s of 1 s epochs, this one, and one to spare
+    EXPECT_EQ(fx.ctx().counters.fe_breaks, 1);
+}
+
+TEST_F(FastEngineTest, TakesTheHandOverOfItsAgeAndMatchesTheTurns) {
+    slowSolve(86400.0, 4.30);
+    slowSolve(86430.0, 4.40);
+    counted(86400.0, {{kG05, 2.30}, {kG12, 0.10}});
+    counted(86430.0, {{kG05, 2.40}, {kG12, 0.20}});
+    networkFastEngineTake(fx.run(), epoch(86430.0));
+    ASSERT_TRUE(state().held.ok);
+    ASSERT_TRUE(state().same.ok);
+    EXPECT_EQ(state().held.values.t_s, TimeUtils::continuousGpsSeconds(GnssTime{2419, 86400.0}));
+    EXPECT_EQ(state().held.turns[1], (std::map<SatId, int>{{kG05, -2}}));   // G12 is not in the solve
+    EXPECT_NEAR(fx.ctx().counters.fe_max_part_turn, 0.0, 1e-9);
+    // The receiver phase bias of the solve is there now, once.
+    const StationParams& set = fx.setup().stations[1].params;
+    EXPECT_GE(findParam(set, rxPhaseBiasRef(System::GPS, kL1C)), 0);
+    EXPECT_LT(findParam(fx.setup().stations[0].params, rxPhaseBiasRef(System::GPS, kL1C)), 0);
+    networkFastEngineTake(fx.run(), epoch(86430.0));
+    EXPECT_EQ(fx.ctx().counters.fe_phase_biases, 1);
+}
+
+TEST_F(FastEngineTest, WithoutItsOwnCountOrWithoutTheFileNothingIsMatched) {
+    slowSolve(86400.0, 4.30);
+    networkFastEngineTake(fx.run(), epoch(86430.0));   // no count was kept of the epoch at 86400
+    ASSERT_TRUE(state().held.ok);
+    EXPECT_TRUE(state().held.turns[1].empty());
+    EXPECT_FALSE(state().same.ok);
+    EXPECT_EQ(fx.ctx().counters.fe_no_file, 0);
+    networkFastEngineTake(fx.run(), epoch(86460.0));   // the slow engine wrote nothing at 86430
+    EXPECT_FALSE(state().held.ok);
+    EXPECT_EQ(fx.ctx().counters.fe_no_file, 1);
+    { std::ofstream f(folder() / solveHandOverFileName(TimeUtils::continuousGpsSeconds(GnssTime{2419, 86460.0}))); f << "not a hand-over"; }
+    networkFastEngineTake(fx.run(), epoch(86490.0));
+    EXPECT_FALSE(state().held.ok);
+    EXPECT_EQ(fx.ctx().counters.fe_refused, 1);
+    EXPECT_FALSE(fx.ctx().counters.fe_refused_why.empty());
+}
+
+TEST_F(FastEngineTest, EveryPhaseBiasOfAPresentStationIsShared) {
+    NetworkEpoch& ep = epoch(86400.0);
+    fx.setup().stations[0].params.shared.sat_phase_bias[SatSignalId{kG05, kL1C}] = 0;
+    fx.setup().stations[1].params.shared.sat_phase_bias[SatSignalId{kG12, kL2W}] = 0;
+    ep.pass_a.shared_phase_keys = {"left from before"};
+    networkFastEngineLayout(fx.run(), ep, ep.pass_a);
+    EXPECT_EQ(ep.pass_a.shared_phase_keys, (std::set<std::string>{satPhaseBiasText(SatSignalId{kG05, kL1C}), satPhaseBiasText(SatSignalId{kG12, kL2W})}));
+    ep.pass_a.present = {true, false};
+    networkFastEngineLayout(fx.run(), ep, ep.pass_a);
+    EXPECT_EQ(ep.pass_a.shared_phase_keys, (std::set<std::string>{satPhaseBiasText(SatSignalId{kG05, kL1C})}));
+}

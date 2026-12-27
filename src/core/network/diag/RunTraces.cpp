@@ -1190,7 +1190,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         else
             log->warn("Network: failed to open wind-up arc trace {}", windup_arcs_trace_path.string());
     }
-    if (nc.trace_fast_solve) {
+    if (nc.trace_fast_solve || !nc.fast_engine.hand_over_dir.empty()) {
         fast_solve_trace.open(fast_solve_trace_path);
         if (fast_solve_trace)
             fast_solve_trace << "week,tow,age_s,sat,diff_mm,sigma_mm,held_mm,change_mm,stations\n";

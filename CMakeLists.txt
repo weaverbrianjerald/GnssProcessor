@@ -519,6 +519,7 @@ add_library(gnss_core STATIC
     src/core/network/diag/WindupArcs.cpp
     src/core/network/diag/FastSolveShadow.cpp
     src/core/network/solve/FastSolve.cpp
+    src/core/network/solve/FastEngine.cpp
     src/core/network/solve/FastRows.cpp
     src/core/network/ar/AmbFloat.cpp
     src/core/network/assembly/BiasAdmission.cpp
@@ -1214,6 +1215,7 @@ add_executable(gnss_tests
     tests/network/test_network_entities_records.cpp
     tests/network/test_network_epoch_observers.cpp
     tests/network/test_network_fast_solve.cpp
+    tests/network/test_network_fast_engine.cpp
     tests/network/test_network_fast_rows.cpp
     tests/network/test_network_solve_hand_over.cpp
     tests/network/test_network_solve_hand_over_file.cpp

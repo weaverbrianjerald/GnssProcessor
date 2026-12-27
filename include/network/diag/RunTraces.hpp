@@ -753,7 +753,7 @@ namespace GnssProcessor {
         std::ofstream windup_arcs_trace;
         const std::filesystem::path windup_arcs_trace_path;  ///< path of network_windup_arcs.csv
         /// The fast solve's satellite clocks against the network's, per age of the held values
-        /// (network.trace_fast_solve; network/diag/FastSolveShadow.hpp).
+        /// (network.trace_fast_solve, network.fast_engine.hand_over_dir; network/diag/FastSolveShadow.hpp).
         std::ofstream fast_solve_trace;
         const std::filesystem::path fast_solve_trace_path;  ///< path of network_fast_solve.csv
         /// Per-station residual field (L13; network.trace_station_residuals): every post-fit

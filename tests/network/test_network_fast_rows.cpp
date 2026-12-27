@@ -11,6 +11,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/solve/FastRows.hpp"
 #include "network/solve/SolveHandOver.hpp"
+#include "network/state/Entities.hpp"        // net::signalKey
 #include "network/state/RunContext.hpp"
 #include "../support/NetworkTestRun.hpp"
 #include "../support/ReferenceConfigCache.hpp"
@@ -59,6 +60,8 @@ struct Sat {
 };
 const std::vector<Sat> kSatellites = {{"G05", {"L1C", "L2W"}, 1.647}, {"G12", {"L1C", "L2W"}, 1.647}, {"G25", {"L1C", "L2W"}, 1.647},
                                       {"E11", {"L1C", "L5Q"}, 1.793}, {"E24", {"L1C", "L5Q"}, 1.793}, {"E31", {"L1C", "L5Q"}, 1.793}};
+
+const std::map<std::string, std::string> kCodeOfPhase = {{"L1C", "C1C"}, {"L2W", "C2W"}, {"L5Q", "C5Q"}};
 
 /// Stations whose data have no noise: the truth of every value is given, and the rows are exact at it.
 struct Scene {
@@ -137,7 +140,9 @@ struct Scene {
                         y += R.A_r(r, col) * x;
                     }
                     R.y(r) = y;
-                    R.row_tags.push_back(makeRowTag(phase ? ContributionKind::DataPhase : ContributionKind::DataCode, s.id));
+                    const std::string& signal = s.phases[static_cast<std::size_t>(band)];
+                    R.row_tags.push_back(makeRowTag(phase ? ContributionKind::DataPhase : ContributionKind::DataCode, s.id,
+                                                    phase ? signal : kCodeOfPhase.at(signal)));
                     ++r;
                 }
         }
@@ -169,7 +174,11 @@ struct Scene {
                 if (!s.ref.sat.valid()) continue;
                 HandOverSight& g = h.sights[i][s.ref.sat];
                 g.ref.push_back(s.ref);
-                if (s.ref.kind == NetworkParamKind::Ambiguity) g.arcs.push_back(HandOverArc{s.ref.signal, kT0 - 3600.0, false});
+                if (s.ref.kind == NetworkParamKind::Ambiguity) {
+                    g.arcs.push_back(HandOverArc{s.ref.signal, kT0 - 3600.0, false});
+                    g.phase.push_back(s.ref.signal);
+                    g.code.push_back(gnss_test::signalOf(s.ref.sat.sys, kCodeOfPhase.at(net::signalKey(s.ref.signal))));
+                }
                 g.cov = 9e-6 * Eigen::MatrixXd::Identity(static_cast<Eigen::Index>(g.ref.size()), static_cast<Eigen::Index>(g.ref.size()));
             }
         return h;
@@ -183,6 +192,14 @@ struct Scene {
         return fastSolveEpoch(knobs(), stations, e, places(), h, fastClockIndex(h), kT0 + age_s, true, 1);
     }
 };
+
+/// Every satellite's wind-up counted as the solve did.
+std::vector<std::map<SatId, int>> noTurns(const Scene& s) {
+    std::vector<std::map<SatId, int>> out(s.stations.size());
+    for (auto& m : out)
+        for (const Sat& sat : kSatellites) m[gnss_test::satOf(sat.id)] = 0;
+    return out;
+}
 
 double clockOf(const FastEpoch& e, const SolveHandOver& h, const std::string& sat) {
     const FastClockIndex index = fastClockIndex(h);
@@ -248,18 +265,83 @@ TEST(NetworkFastRows, ABreakTheReaderSawNeedsAnArcThatBeganAfterIt) {
     const Scene s;
     SolveHandOver h = s.handOver();
     const SatId sat = gnss_test::satOf("G05");
-    const std::map<SatSignalId, double> opened{{SatSignalId{sat, gnss_test::signalOf(sat.sys, "L1C")}, kT0 - 12.0}};
+    std::vector<std::map<SatSignalId, double>> broken(s.stations.size());
+    broken[0][SatSignalId{sat, gnss_test::signalOf(sat.sys, "L1C")}] = kT0 - 12.0;
+    const std::vector<std::map<SatId, int>> turns = noTurns(s);
+    const FastReader reader{true, &broken, &turns};
     const std::vector<StationAssembly> e = s.epoch();
     const FastClockIndex index = fastClockIndex(h);
     // The solve is newer than the break, but its arc is older: the engine did not see it.
-    FastStation f = fastStation(knobs(), s.stations[0], e[0], s.places(), h, index, 0, kT0 + 30.0, &opened);
+    FastStation f = fastStation(knobs(), s.stations[0], e[0], s.places(), h, index, 0, kT0 + 30.0, reader);
     EXPECT_EQ(f.out.opened, 1);
     EXPECT_EQ(f.rows, 23);
     // Cut by the engine too: its value is the new arc's.
     for (HandOverArc& a : h.sights[0].at(sat).arcs) a.start_s = kT0 - 12.0;
-    f = fastStation(knobs(), s.stations[0], e[0], s.places(), h, index, 0, kT0 + 30.0, &opened);
+    f = fastStation(knobs(), s.stations[0], e[0], s.places(), h, index, 0, kT0 + 30.0, reader);
     EXPECT_EQ(f.out.total(), 0);
     EXPECT_EQ(f.rows, 24);
+}
+
+TEST(NetworkFastRows, AReaderApartDoesNotLookAtTheLinearizationPoint) {
+    Scene s;
+    const SolveHandOver h = s.handOver();
+    for (NetStation& st : s.stations)       // another process: every parameter of its own was born elsewhere
+        for (LocalSlot& slot : st.params.slots)
+            if (slot.ref.kind != NetworkParamKind::PhaseColour) slot.x_lin += 0.37;
+    const std::vector<StationAssembly> e = s.epoch({{"G12", 0.010}});
+    const FastClockIndex index = fastClockIndex(h);
+    const std::vector<std::map<SatId, int>> turns = noTurns(s);
+    const FastEpoch inside = fastSolveEpoch(knobs(), s.stations, e, s.places(), h, index, kT0 + 30.0, false, 1);
+    EXPECT_EQ(inside.rows, 0);
+    const FastEpoch apart = fastSolveEpoch(knobs(), s.stations, e, s.places(), h, index, kT0 + 30.0, false, 1, FastReader{true, nullptr, &turns});
+    EXPECT_EQ(apart.out.total(), 0);
+    EXPECT_NEAR(clockOf(apart, h, "G12") - clockOf(apart, h, "G25"), 0.010, 1e-7);
+}
+
+TEST(NetworkFastRows, WholeTurnsOfWindUpAreMovedIntoTheAmbiguity) {
+    // The reader counts two turns more on one satellite and one fewer on another, at every station: the modelled phases of
+    // those satellites are longer and shorter by whole wavelengths, their innovations the other way.
+    const Scene s;
+    const SolveHandOver h = s.handOver();
+    std::vector<StationAssembly> e = s.epoch();
+    std::vector<std::map<SatId, int>> turns = noTurns(s);
+    const std::map<std::string, int> more{{"G05", 2}, {"E11", -1}};
+    for (std::size_t i = 0; i < e.size(); ++i)
+        for (const auto& [sat, n] : more) {
+            turns[i][gnss_test::satOf(sat)] = n;
+            for (std::size_t r = 0; r < e[i].row_tags.size(); ++r) {
+                const RowTag& tag = e[i].row_tags[r];
+                if (tag.kind != ContributionKind::DataPhase || tag.sat != gnss_test::satOf(sat)) continue;
+                e[i].y(static_cast<Eigen::Index>(r)) -= n * 299792458.0 / tag.signal.frequencyHz(0);
+            }
+        }
+    const FastClockIndex index = fastClockIndex(h);
+    const FastEpoch matched = fastSolveEpoch(knobs(), s.stations, e, s.places(), h, index, kT0 + 30.0, true, 1, FastReader{true, nullptr, &turns});
+    for (const char* sat : {"G05", "G12", "E11", "E24", "E31"}) EXPECT_NEAR(clockOf(matched, h, sat) - clockOf(matched, h, "G25"), 0.0, 1e-7) << sat;
+    for (const FastSolve::StationStates& st : matched.states)
+        for (const double c : st.chi2) EXPECT_LT(c, 1e-6);
+    // Not matched, the clocks go astray.
+    const std::vector<std::map<SatId, int>> none = noTurns(s);
+    const FastEpoch astray = fastSolveEpoch(knobs(), s.stations, e, s.places(), h, index, kT0 + 30.0, false, 1, FastReader{true, nullptr, &none});
+    EXPECT_GT(std::abs(clockOf(astray, h, "G05") - clockOf(astray, h, "G25")), 0.1);
+    // A satellite whose count cannot be compared keeps its codes only.
+    for (auto& m : turns) m.erase(gnss_test::satOf("G05"));
+    const FastEpoch unknown = fastSolveEpoch(knobs(), s.stations, e, s.places(), h, index, kT0 + 30.0, false, 1, FastReader{true, nullptr, &turns});
+    EXPECT_EQ(unknown.out.no_windup, 2 * 4);
+    EXPECT_EQ(unknown.out.total(), 2 * 4);
+}
+
+TEST(NetworkFastRows, ASignalTheSolveDidNotUseIsLeftOutByAReaderApart) {
+    const Scene s;
+    SolveHandOver h = s.handOver();
+    h.sights[1].at(gnss_test::satOf("G12")).code = {gnss_test::signalOf(System::GPS, "C1W"), gnss_test::signalOf(System::GPS, "C2W")};
+    h.sights[2].erase(gnss_test::satOf("E24"));                                     // a line of sight the solve had out
+    for (auto it = h.local[2].begin(); it != h.local[2].end();) it = it->first.sat == gnss_test::satOf("E24") ? h.local[2].erase(it) : std::next(it);
+    const std::vector<std::map<SatId, int>> turns = noTurns(s);
+    const FastEpoch e = fastSolveEpoch(knobs(), s.stations, s.epoch(), s.places(), h, fastClockIndex(h), kT0 + 30.0, false, 1,
+                                       FastReader{true, nullptr, &turns});
+    EXPECT_EQ(e.out.other_signal, 1 + 2);   // one code of G12; the two codes of E24
+    EXPECT_EQ(e.out.no_local, 2);           // and its two phases
 }
 
 TEST(NetworkFastRows, ASatelliteTheSolveDidNotHaveWaitsForTheNext) {

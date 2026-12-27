@@ -142,6 +142,7 @@
 #include "network/diag/FastSolveShadow.hpp"                  // FastSolveShadowCounters
 #include "network/qc/ClockQc.hpp"                            // ClockQcCounters
 #include "network/diag/ShDevVtec.hpp"                        // ShDevVtecCounters
+#include "network/solve/FastEngine.hpp"                      // FastEngineCounters, NetworkFastEngineState
 #include "network/solve/SolveHandOver.hpp"                   // SolveHandOverCounters
 #include "network/qc/PostFitSlip.hpp"         // PostFitSlipState (NetworkCarryState::postfit_slip)
 #include "network/qc/StationOpen.hpp"         // StationOpenState (NetworkCarryState::station_open)
@@ -1909,6 +1910,9 @@ namespace GnssProcessor {
         /// the off path is structurally byte-identical (standing invariant 6).  A resumed leg starts with nothing
         /// held, unless the chain memory section puts its links and maps back (network.resume_chain_restore).
         std::unique_ptr<NetworkRingFix> ring_fix;
+        /// The fast process (network.fast_engine.*, include/network/solve/FastEngine.hpp): the arcs that broke, the last
+        /// epochs' wind-up counts and the hand-over in use.  Null in every run that solves the network.
+        std::unique_ptr<NetworkFastEngineState> fast_engine;
         /// The wind-up walk through a stop of the whole network (network.stop_windup_walk, network/slip/StopReturn.hpp):
         /// the last stop, the arcs walked through it and the counters.  Unused with the key off.  Not snapshotted: the
         /// accumulators, which are, tell a resumed leg how long the stop was.
@@ -2675,6 +2679,7 @@ namespace GnssProcessor {
     ///   DdPriorBuildCounters               network/carry/DdPriorBuild.hpp
     ///   StationBlockCounters               network/diag/StationBlock.hpp
     ///   FastSolveShadowCounters            network/diag/FastSolveShadow.hpp
+    ///   FastEngineCounters                 network/solve/FastEngine.hpp
     ///   ClockQcCounters                    network/qc/ClockQc.hpp
     ///   ShDevVtecCounters                  network/diag/ShDevVtec.hpp
     ///   RhsAttribCounters                  network/qc/RhsAttrib.hpp
@@ -2778,6 +2783,7 @@ namespace GnssProcessor {
           DdPriorBuildCounters,
           StationBlockCounters,
           FastSolveShadowCounters,
+          FastEngineCounters,
           ClockQcCounters,
           ShDevVtecCounters,
           RhsAttribCounters,
