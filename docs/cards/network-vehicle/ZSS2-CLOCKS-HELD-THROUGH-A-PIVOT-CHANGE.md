@@ -17,7 +17,7 @@
 - **source:** the managing session's orders of 2026-12-21 and 2026-12-22 ("the one thing missing is what you name, an observed run in which it acts"); card ZSS, section "2026-12-22: the candidate".
 
 **Outcome.** Open; a candidate for arming together with the answer to a clock jump, which is built. On the simulator the pair ends the wrong decisions of the two young networks that an early change of pivot spoils (28 and 17 become 0). On observed data (day 316, 45 Oregon stations: 24 hours with sixteen changes, and ten young networks) no held integer needed it and none differs; the
-stated accuracy after a change becomes right (worst station 0.32 to 0.96 of its honest variance, then 0.71 to 1.00) and 1 to 2 points more links are fixed in the next hour. A clock jump of the pivot, which did more harm with the keys than without, is answered now (last section). 244 receiver starts and a satellite that is away during a change speak for the pair. Oregon day 317 speaks against it: one satellite's pass is lost and held wrongly at eleven stations, 1,267 link-epochs. **Not ready**; eight Oregon days with and without it are the next step.
+stated accuracy after a change becomes right (worst station 0.32 to 0.96 of its honest variance, then 0.71 to 1.00) and 1 to 2 points more links are fixed in the next hour. A clock jump of the pivot, which did more harm with the keys than without, is answered now (last section). 244 receiver starts and a satellite that is away during a change speak for the pair. On two more Oregon days it loses one satellite's pass, with a wrong link (day 317), and saves one (day 318). **Not ready**; eight Oregon days with and without it are the next step.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -341,7 +341,7 @@ from epoch to epoch. Twelve GPS satellites have ordinary steps of 1.8 to 3.6 cm 
 
 | key | state | next step |
 |---|---|---|
-| `network.handover_stransform_dense`, `network.clock_anchor_datum_keep` | **not ready: day 317, below.** What speaks for them: The simulator's 244 receiver starts (forecast `remedy/FORECAST_starts122.md`): from the second hour on every start within 0.5 mm, the first lasting fix at the same epoch in 242, one 26 minutes sooner, one half a minute later; Oregon's day 316 with GPS alone on the keys of 2026-12-22: integers equal, no fewer links fixed in the first four hours, 0.09 points fewer over the day | armed together after the answer is merged (`gates/userside_1221/ARM_READY_pair.md`) |
+| `network.handover_stransform_dense`, `network.clock_anchor_datum_keep` | **not ready: days 317 and 318, below.** What speaks for them: The simulator's 244 receiver starts (forecast `remedy/FORECAST_starts122.md`): from the second hour on every start within 0.5 mm, the first lasting fix at the same epoch in 242, one 26 minutes sooner, one half a minute later; Oregon's day 316 with GPS alone on the keys of 2026-12-22: integers equal, no fewer links fixed in the first four hours, 0.09 points fewer over the day | armed together after the answer is merged (`gates/userside_1221/ARM_READY_pair.md`) |
 | `network.clock_anchor_step_release` | leave off: at the third of three midnights 25 of 52 stations are opened wrongly with it as without (card PCE, section 15) | the third midnight's screen, then a bar for both |
 
 **A sign nothing reads today: the size of a wet delay.** Desk only, ordered on 2026-12-22. A wrong start puts a station's wet delay metres away with a stated sigma of centimetres (1.98 m at the station of the section on round 50d's engine), and no check looks at the value itself. A bound of 0.60 m would be crossed by 7 of the record's 604,723 station-epochs, all within 13 minutes of a start, but it is a fixed size. A test without one compares the station's wet delay in the same epoch with what the other stations say at its place: a robust plane of the wet delays
@@ -360,13 +360,22 @@ since the start let go) is a mend of its own. Not built.
 
 Among those left out today is Galileo's pivot E02 at the midnight 145 to 146 (+40 to +55 mm by the two readings, seven stations).
 
-## 2026-12-27: the pair on Oregon day 317: one satellite's pass lost
+## 2026-12-27: the pair on Oregon days 317 and 318: one satellite's pass lost, one saved
 
 **Oregon day 317, two systems, 24 hours, read on 2026-12-27** (`runs_rl/_rap_K_n317_24` with the two keys against `_rap_LCK_n317_24`, engine m1222r50d, before the answer to a clock jump; nothing else differs; sixteen changes of the reference). Tools and outputs `gates/userside_1221/g12/`.
 
-- **One satellite's pass goes wrong.** G08 rises at 09:50. With the control it is held at 44 stations from 10:50 on. With the pair it is held at almost none from 10:35 to 13:10, and from 11:44 to 13:17 eleven stations hold it by (4, 5) cycles wrongly, 1,267 link-epochs, accepted at fractions of 0.15 to 0.20 with a stated sigma of 0.04. All its other integers equal the control's, in both systems. Held share of the GPS links over hours 2 to 24: 1.34 points lower.
+- **One satellite's pass goes wrong.** G08 rises at 09:50. With the control it is held at 44 stations from 10:50 on. With the pair it is held at almost none from 10:35 to 13:10. From 11:44 on up to nine links at a time, eleven stations in all, are held at fractions of 0.15 to 0.20 with a stated sigma of 0.04, and they contradict the satellite's tree link at P446 by (4, 5) cycles, 5 cm in the ionosphere-free range. The control's links all agree. Free of frames the least that explains it is one wrong link, P446's, at 175 epochs; counted against the control link by link it is the eleven, 1,267 link-epochs. Every other integer equals the control's, in both systems. Held share of the GPS links over hours 2 to 24: 1.34 points lower.
 - **No change of the reference is near.** The last one was at 09:22:30. Until 10:15 the two runs agree on G08's common fraction to 0.001 cycle (+0.35, beyond the bound of 0.20). Then the control accepts a few links just under the bound, which pull the satellite in; the run with the pair misses them. The satellite hangs on the network by one link, at P446, and its stated sigma does not hold what is common to all its links. Day 318 shows the same without the pair (G12, `g12/PAGE_G12.md`).
 - **Receivers:** seven, started at 10:00 on either network. 3D error in the second hour +0.1 mm in the median, from 12:00 to 13:30 +1.4; the worst is UKIA, 11.8 to 18.0 mm. They hold one satellite fewer.
-- **What it says about the pair:** a wrong decision that the control has not is harm, and "no harm measured" is withdrawn. Whether the pair makes such a miss more likely, or moved a decision that could fall either way, one satellite cannot tell. Day 316 with GPS alone shows none.
+- **What it says about the pair:** a wrong decision that the control has not is harm, and "no harm measured" is withdrawn. Whether the pair makes such a miss more likely, or moved a decision that could fall either way, one satellite cannot tell.
+
+**Oregon day 318, two systems, 00:00 to 06:30, the pair added to the kept run** (`runs_uszs/_rap_G12_USpair` against `runs_bs/_rap_US_n318_24`, the kept run's own engine; forecast frozen, `g12/FORECAST_pair.md`). Here the pair saves a pass.
+
+- G12 has risen 24 minutes before the reference changes at 00:48:00. As armed, all nine GPS clocks are let go, G12's floats step in common by 0.20 cycle, and G12 stands 0.27 to 0.33 cycle off at all 44 stations to the end of its pass at 06:07, held at none.
+- With the pair no clock is let go. G12 is held at 30 stations at 01:00 and at 43 at 01:10, and to the end of its pass.
+- Every other integer equals the control's. G12's equal those of `_rap_U0_n318_24`, the other kept run, in which G12 recovers by itself at 01:32.
+- Up to the change the products are the same bytes.
+
+**The two days together:** one pass lost far from a change of the reference, one pass saved at a change, by the way the pair is meant to work. Day 316 with GPS alone: neither. Three days do not decide it.
 
 **State:** not ready. Next: the eight Oregon days with observations, with and without the pair, on the first engine that holds the answer to a clock jump.
