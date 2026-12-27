@@ -479,6 +479,27 @@ TEST(ArWlFallback, ALaneOfTheRoundingTestThatThePhaseLaterContradictsIsCounted) 
     }
 }
 
+/// All lanes leave for three epochs and come back with new arcs, their variances higher.  The first call back has no run to
+/// compare with, the second one measures all of them; compared with the arcs of before they would be refused until their
+/// variances were under the old ones.
+TEST(ArWlFallback, ARunEndsWhenEveryCandidateLeaves) {
+    ArStageRig rig(ruleConfig(settleConfig()));
+    const auto lanes = [](double sigma) {
+        std::vector<Lane> v;
+        for (const char* sat : { "G05", "G09", "G12", "G17", "G20" }) v.push_back({ sat, kOnRule, sigma, 0.02 * sigma });
+        return v;
+    };
+    double tow = 1000.0;
+    for (int k = 0; k < 4; ++k, tow += 30.0) step(rig, tow, lanes(0.05 * std::pow(0.9, k)));
+    const long long before = Access::historyCalls(*rig.resolver);
+    for (int k = 0; k < 3; ++k, tow += 30.0) step(rig, tow, {});
+    EXPECT_EQ(Access::historyCalls(*rig.resolver), before + 3) << "calls without a candidate count";
+    const Said first  = step(rig, tow, lanes(0.12));
+    const Said second = step(rig, tow + 30.0, lanes(0.11));
+    EXPECT_TRUE(contains(first.text, "settle_measured=0 settle_no_run=5 ")) << first.text;
+    EXPECT_TRUE(contains(second.text, "settle_measured=5 settle_no_run=0 ")) << second.text;
+}
+
 // ---------------------------------------------------------------------------
 // The keys off
 // ---------------------------------------------------------------------------

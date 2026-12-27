@@ -2082,7 +2082,7 @@ private:
     };
     /// The settle condition's history of one set of candidates (nl_pair_settle_test only).
     struct PairRuns {
-        long long calls{ 0 };   ///< The epochs at which the set had a candidate.
+        long long calls{ 0 };   ///< The resolver's calls (@ref resolve), those without a candidate of the set included.
         /// Per candidate "sat_i-sat_ref/sig_hi/sig_lo": its current run of consecutive calls as a new
         /// arc with one wide-lane integer, at most kPairSettleWindowCalls + 1 samples.
         std::map<std::string, std::deque<PairRunSample>> runs;
@@ -2541,8 +2541,8 @@ private:
      * kPairNewArcSigmaCyc) with one wide-lane integer; a missed call, a held call or a new
      * wide-lane integer starts a new run.  At most kPairSettleWindowCalls calls back.
      *
-     * A set is stepped once an epoch: a second call counts as another epoch, which ends the run of every candidate that
-     * is not in it.  So each set has a history of its own.
+     * A set is stepped once a call of @ref resolve, which counts the calls: one in which the set had no candidate ends every
+     * run, so an arc that restarted meanwhile is not compared with the one before.  Each set has a history of its own.
      *
      * @param[in,out] history The set's history.
      * @param[in,out] problem The set's problem; its y0, q0 and has_run are written.
