@@ -5,14 +5,14 @@
 - **id:** SFB
 - **topic:** sim-bed
 - **status:** open
-- **summary:** Registered 2026-12-27. The reference set of the simulator (`simnet60_quiet_col_24h`, made 2026-10-01) carries conventions the field files have left, dates its orbit file up to 18 microseconds off and cannot be used before 00:31. A new set, `simnet60_field_24h`, dates the files exactly, reads the days before and after, and takes the corrected Sun, the satellites' turns, the antennas' azimuth and the tide's sign of the field files. It adds BeiDou and four signals. A start at midnight on it is clean. It stands beside the reference set until the managing session switches.
+- **summary:** Registered 2026-12-27. The reference set of the simulator (`simnet60_quiet_col_24h`, made 2026-10-01) carries conventions the field files have left, dates its orbit file up to 18 microseconds off and cannot be used before 00:31. A new set, `simnet60_field_24h`, dates the files exactly, reads the days before and after, and takes the corrected Sun, the satellites' turns, the antennas' azimuth and the tide's sign of the field files. It adds BeiDou and four signals. A start at midnight on it is clean, and the two rows of record at six hours hold no wrong integer on it. It stands beside the reference set until the managing session switches.
 - **dates in the text:** 2026-12-27
 - **knobs / posture:** recipe keys, all off by default: `products.exact_epoch_time`, `products.adjacent_days`, `corrections.sun_frame_correction`, `noise.code_tau_s`, `signals.beidou`, `signals.extra`. No key of the engine is new. A run on the set turns on `estimation.enable_sun_frame_correction`, `processing.enable_noon_turn_attitude`, `processing.enable_eclipse_attitude`, `model_corrections.satellite_pcv_azimuth_from_y` and `model_corrections.solid_tide_iers_2007_sign`.
 - **code:** `src/sim/main.cpp`, `src/sim/SimConfig.cpp`, `src/sim/EphemerisProvider.cpp` (`TruthConventions`), `include/sim/ExtraSignals.hpp`; tests `tests/sim/test_sim_selfconsistency.cpp`, `test_sim_beidou.cpp`, `test_sim_extra_signals.cpp`; recipes `config/sim/simnet60_field_24h.json`, `simnet60_field_1s.json`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_newbed`; sets under `D:/GnssProcessorSupport/sim_sets/`.
 - **source:** card [CTU2](../../record/refound/CTU2_level_recursion_followup_2026-09-29.md) section 13, card [SPA](../network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md) section 8, page `gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`; order `gates/week_1221/orders/adopt_1227.md`.
 
-**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. On two hours of the new data a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The whole set and the two rows of record on it are being made (section 4). The reference set stays in force until the switch (section 6).
+**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). The bar set for the switch is met. The reference set stays in force until the switch (section 6).
 
 ## 1. What differs from the reference set
 
@@ -63,3 +63,37 @@ The 1 s set is not the 30 s set with epochs between: its noise is drawn anew, an
 ## 6. The switch
 
 It is the managing session's, once. It changes three reference files (paths, five keys on, no late start), their manifest exceptions, the rows of record, and what names the reference set: `gates/orbit_design_1221/bed/WHO_NAMES_THE_OLD_SET.md`. Saved states of the reference set do not carry over.
+
+## 7. Results of 2026-12-27: the whole set, the clean start and the rows of record
+
+Engine m1227r51 with the simulator files of rerun G (five keys more than in section 3) and the five conventions on. The forecast was frozen before the simulator was built; its margins were kept when the rows changed from rerun F to rerun G (`ADDENDUM.md`, third addendum).
+
+**The bar for the switch: met.** No wrong integer and no wrong decision in any of the four networks. A count of its own, free of frames, finds none in the six-hour rows either (`bed/audit_GE.txt`, `audit_BA.txt`).
+
+| | Forecast | Read |
+|---|---|---|
+| share of the dating error in the raw phase | 0 +- 2 % (reference set 98.9) | -1.5 +- 0.8 % |
+| from 00:00:30, two hours: held right, two systems and GPS alone | none wrong | 99,863 and 51,412, none wrong |
+| code residual of the first epoch over its sigma | under 0.75 | 0.62 and 0.61 |
+| phase of GPS, minutes 5 to 10 | under 6 mm | 4.1 and 4.1 mm |
+| from 00:31, six hours: held right, two systems | +1.0 to +2.8 % | 406,850 to 415,941, +2.2 % |
+| held right, GPS alone | +3.0 to +4.8 % | 216,267 to 226,190, +4.6 % |
+| ionosphere-free phase, whole run | 4 to 9 % smaller | GPS 5.8 %, Galileo 4.8 %; GPS alone 5.6 % |
+| pattern left on E11, E12, E19 | within 5 % | -3.7 +- 2.2 % (reference set -4.0) |
+| built-in user, hours 2 to 6, each hour | within 8 mm | **missed in three of ten hours, each time better:** 14 and 11 mm in hour 2, 93 mm in hour 3 with GPS alone |
+| the same, mean of the five hours | not worse by over 2 mm | better by 3 and by 20 mm |
+
+Built-in user, median of each hour in mm:
+
+| | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| two systems, reference set | 647 | 36.4 | 13.7 | 36.5 | 21.1 | 12.4 |
+| two systems, new set | 682 | 22.5 | 13.2 | 35.4 | 20.6 | 12.8 |
+| GPS alone, reference set | 990 | 163.7 | 141.0 | 20.0 | 21.0 | 22.4 |
+| GPS alone, new set | 935 | 153.1 | 48.2 | 20.8 | 24.4 | 21.5 |
+
+**Where the gained links come from** (`bed/shadow.txt`). Of 8,743 more GPS links with two systems, 5,581 (64 %) belong to satellites in the Earth's shadow or in the 45 minutes after it; with GPS alone 5,011 of 9,923 (50 %). On the reference set these satellites are left out while the turn laws are off. The rest is spread over satellites without a shadow and its cause was not looked for.
+
+**Six hours from midnight were not run.** The order for short runs of 2026-12-27 cut the clean start to two hours.
+
+**The options off, on slips.** A second reader ran the simulator before and after on three sets with cycle slips (4, 3 and 7 slips; one with third bands and coloured phase): all 34 files are equal to the byte (`gates/merge_r52/sim_slips/result.txt`).
