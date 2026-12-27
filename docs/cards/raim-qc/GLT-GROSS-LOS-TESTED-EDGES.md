@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** The gross line-of-sight screen declares a wrong code row after the solve that used it. With `network.gross_los_tested_edges` the declaring epoch is solved again without the row, a release counts tested epochs only, and a hold-off grows with every new declaration. Mends its case on the simulator and at PARK00AUS on 2026 day 146; no harm on thirteen networks and 30 receivers.
 - **dates in the text:** 2026-12-18 (design, build); 2026-12-22 (the planted pair); 2026-12-26 and 12-27 (on the armed record)
-- **knobs / posture:** `network.gross_los_tested_edges`, default off, in no reference file. Needs `network.gross_los_screen`.
+- **knobs / posture:** `network.gross_los_tested_edges`, default off, ARMED since 2026-12-27 in the 14 GPS and Galileo and GPS-only reference files. Needs `network.gross_los_screen`.
 - **code:** branch `qc/gross-los-tested-edges-2026-12-18`, on the integration branch since round 45; `src/core/network/qc/GrossLos.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_fr/_rap_FC2{n,e}`, `_rap_FC3{n,e}` (the planted pair), `_rap_FC{G,B}_*` (the armed record with the key); scripts and outputs `D:/GnssProcessorSupport/gates/forgotten_1222/`.
 - **source:** the managing session's order of 2026-12-18 (a finding on day 146); its orders of 2026-12-22 (row C of `orders/forgotten_three_rows.md`) and 2026-12-26 (`orders/night_1226.md`, section 5).
@@ -83,3 +83,12 @@ At the first declaration the steps are as large with the key as without it.
 | 30 receivers of days 146 and 153, two systems | middle within 0.1 mm, none worse by over 5 | middle 0.00, worst +0.75 (WUH2, day 146); no lasting hold lost or won |
 
 **State, 2026-12-27: proven: mends its case, no harm measured: ready to be armed** (`gates/forgotten_1222/ARM_READY.md`).
+
+## 6. Armed 2026-12-27
+
+`network.gross_los_tested_edges` is true in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound and in the GPS-only files golden_field_gps_refound, golden_sim_gps_refound and golden_field_gps_n143..n147_refound (14 files), by the managing session, on the author's word of 2026-12-22 that a mend is activated once it is confirmed to mend its case.
+
+- **Verified by:** a planted pair on the simulator (largest error of a satellite's clock less its code bias 94, 7 and 6 mm in place of 267, 132 and 12; no wrong integer), PARK00AUS on 2026 day 146 (the step of E33's clock +9 mm in place of -100, of the station's wet delay -18 mm in place of +208), thirteen networks of rerun E (two without a declaration the same to the byte; eleven with one: 0 of 3,463,720 held link-epochs at another integer, 131 contradicted holds against 132) and 30 receivers of days 146 and 153 (worst +0.75 mm); gates/forgotten_1222/ARM_READY.md; together with network.amb_float_drop_jump_by_signal on day 145 with two systems 0 of 385,027 held integers differ from the run with that key alone; second reader regional-loss.
+- **Known cost:** at a line of sight's first declaration the step is as large as without the key, but towards the later value (PARK00AUS, 00:08:30)
+- **Known cost:** a third to a half of a planted error stays where rows under the screen's bar are not declared (E26, G25)
+- **Still to do:** the rerun of the record: this key moves the rows of days 143, 145, 146 and 153 with two systems, perhaps 147, and none of the simulator; receivers were read on two of the eleven networks with a declaration.
