@@ -7,6 +7,7 @@
  */
 
 #include "network/solve/ClockAnchor.hpp"
+#include "network/solve/ClockStepMove.hpp"   // clockStepMoveOffReason (the run-end line)
 #include "network/solve/ClockAnchorQClass.hpp"   // networkClockAnchorQ (the satellite's own rate)
 
 #include "network/state/RunContext.hpp"
@@ -501,10 +502,12 @@ bool coupledRowsOnOwnClockColumn(const NetworkRunContext& ctx, const std::string
 
 /// The decoupling edge: state transition, event and wire mark, in one path.
 /// Returns true when an edge fired (the satellite was ANCHORED).
+/// @p known_step: the clock's value was moved by the step it is let go for (network/solve/ClockStepMove.hpp), so the
+/// emitter reads across it and no mark is written; a mark would step the satellite's phases on the wire too.
 bool decouple(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& t,
               const std::string& sat, const char* reason,
               std::optional<double> statistic, std::optional<double> threshold,
-              const std::string& detail) {
+              const std::string& detail, bool known_step = false) {
     net::NetworkEntities& entities = ctx.entities;   // written: sats
     ClockAnchorSat& st = ctx.carry.clk_anchor.sat[sat];
     const bool was_anchored = st.anchored;
@@ -531,7 +534,7 @@ bool decouple(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& 
     }
     traces.emitEvent(t, "CLK_ANCHOR", "cta_decouple", sat, "", statistic, threshold,
                      "refloat", fmt::format("reason={};{}{}", reason, detail, seed_tag));
-    if (ctx.knobs.cta_mark) {
+    if (ctx.knobs.cta_mark && !known_step) {
         net::markSat(entities, sat, net::Disc::ClockAnchor);
         ++ctx.counters.cta_marks;
     }
@@ -647,10 +650,12 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
         if (it == anchor.sat.end() || !it->second.slip_clk_pending) continue;
         ++ctx.counters.cta_trip_slip_clk;
         const auto stp = sat_clock_step.find(sat);
+        const bool known_step = net::getSat(ctx.entities.sats, sat, &net::SatelliteState::clock_stepped_m) != nullptr;
         decouple(ctx, traces, se_time, sat, "slip_clk",
                  stp != sat_clock_step.end() ? std::optional<double>(std::abs(stp->second))
                                              : std::optional<double>{},
-                 std::nullopt, "IF-TD satellite clock event; folded LOOSE");
+                 std::nullopt,
+                 std::string("IF-TD satellite clock event; folded LOOSE") + (known_step ? ";moved=1" : ""), known_step);
         anchor.stepped[sat] = ClockStepCause::ClockEvent;
     }
     if (datum_changed) {
@@ -1245,6 +1250,23 @@ int networkClockAnchorRunEnd(const NetworkRunEndView& v) {
     if (c.cta_recouples_undone > 0)
         log->info("Network (guarded temporal clock anchor): {} re-coupling(s) taken back, their epoch having ended "
                   "without a stored solution.", c.cta_recouples_undone);
+    // Measured clock steps applied to the clocks themselves, or why this run does not apply them.
+    if (!ctx.knobs.cta_step_move)
+        log->info("Network (steps of held clocks): not applied to the clocks in this run: {}.",
+                  clockStepMoveOffReason(v.config));
+    else
+        log->info("Network (steps of held clocks): the clock pivots read {} time(s), not read {} (fewer than five "
+                  "stations); {} late reading(s), {} of them within their noise, {} left to clocks that were loose "
+                  "meanwhile; read on with a gap {} time(s); {} following(s) from a step beyond its own noise on, {} of them "
+                  "settled, the pinned value moved {} time(s); {} named step(s) on the carried value of another "
+                  "satellite; largest {:.3f} m.  Left: {} "
+                  "named step(s) of a pivot within their own noise, {} of a satellite whose clock was not "
+                  "kept yet, {} that its stations do not bear out (a shared move of stations).",
+                  c.cta_step_move_read, c.cta_step_move_unread, c.cta_step_move_late, c.cta_step_move_late_quiet,
+                  c.cta_step_move_loose, c.cta_step_move_lost,
+                  c.cta_step_move_followed, c.cta_step_move_settled, c.cta_step_move_pivot,
+                  c.cta_step_move_carried, c.cta_step_move_max_m, c.cta_step_move_ordinary, c.cta_step_move_none,
+                  c.cta_step_move_split);
     if (c.cta_stop_released > 0)
         log->info("Network (guarded temporal clock anchor): {} of the gap trip(s) by a stop of the whole network alone, its "
                   "held integers tested; {} of these clocks held again after their first in-band epoch in place of {}.",

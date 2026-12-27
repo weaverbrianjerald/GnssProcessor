@@ -26,6 +26,8 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.prev_carry_cov", "prev_carry_cov", Persist::Record, "QK+QP", "", nullptr, nullptr, nullptr},
     {"carry.cxu_stash_s", "cxu_stash_s", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},
     {"carry.cxu_stash_valid", "cxu_stash_valid", Persist::ResumeSeeded, "", "", nullptr, nullptr, nullptr},
+    {"carry.clock_steps_s", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.clock_steps_dt_s", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.clm_prev_pclk", "clm_prev_pclk", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.clm_prev_s", "clm_prev_s", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.readmit_now_s", "readmit_now_s", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},

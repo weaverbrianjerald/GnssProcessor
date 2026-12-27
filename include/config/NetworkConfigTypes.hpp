@@ -3033,11 +3033,16 @@ namespace GnssProcessor {
         /// station x satellite fit about its constellation's median (network/slip/SatelliteStep.hpp); beyond the
         /// larger of @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times the satellite's
         /// own ordinary step the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it
-        /// answers a pooled clock event: it folds loose in that epoch and the edge writes the clock mark.  The usual
+        /// answers a pooled clock event: the clock folds loose in that epoch, its value moved by the step first
+        /// (network/solve/ClockStepMove.hpp), and the emitter reads across it.  In four cases the edge writes the clock
+        /// mark instead: a step within its own noise there (few stations, or few earlier readings of the satellite), which
+        /// moves no value, one that fewer than three quarters of the stations bear out, one that was read late after an
+        /// outage, and a run that does not apply steps to its clocks (clockStepMoveOffReason).  The usual
         /// cause is a change of the a priori clock product at midnight.  Needs network.clock_temporal_anchor and
         /// network.cycle_slip.if_phase_td (refused without them).  Not seen: a step under the bar, a satellite with
         /// fewer than 5 readings, a step common to a constellation.  Changes the solve on a release only; not
-        /// fingerprinted.  Default off: nothing is read, byte-identical.
+        /// fingerprinted.  Default off: the steps are still read, and applied to
+        /// the clock pivots and to a satellite that the pooled clock event rule names.
         bool   clock_anchor_step_release{false};
         /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.
         double clock_anchor_step_release_floor_m{0.02};

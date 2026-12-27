@@ -896,6 +896,9 @@ namespace GnssProcessor {
         /// (applyClockStransformDense), the diagonal kernel the fallback.  The loader forces it
         /// false without handover_stransform or shared_carry_full_cov.
         bool handover_stransform_dense{};
+        /// A measured satellite clock step moves the value the clock is kept at, a pivot's pinned value
+        /// included (network/solve/ClockStepMove.hpp): wherever clockStepMoveOffReason names nothing against it.
+        bool cta_step_move{};
         /// network.clock_anchor_datum_keep: the Q3 guard keeps an anchored
         /// clock engaged at a handover the dense kernel re-expressed exactly.  Resolved with
         /// the anchor (cta_on); the loader forces it false without handover_stransform_dense.
@@ -1445,6 +1448,13 @@ namespace GnssProcessor {
         // stash and the rows take the plain time-update route for that one epoch (counted).  Empty and unread when off.
         double cxu_stash_s{0.0};                            ///< continuous-GPS s of the stash prev_carry_cov belongs to
         bool   cxu_stash_valid{false};                      ///< a dense block is stashed, by this run or by the restore
+        /// The last epoch whose measured satellite clock steps were applied to the clocks (continuous-GPS s;
+        /// network/solve/ClockStepMove.hpp): the next ones are read from there.  Empty before the first, and in a run
+        /// that does not apply them.  ColdStart.
+        std::optional<double> clock_steps_s;
+        /// The interval that epoch covered (s): the shorter of it and the present one is what the satellites' earlier
+        /// readings were taken at.  0 before the first.  ColdStart.
+        double clock_steps_dt_s{0.0};
         // cxu_pivot, pfq_pivot: moved to net::ConstellationState (network/state/Entities.hpp).
         CouplingExactEpoch cxu_epoch;                       ///< this epoch's inputs; ok = false when off or unbuilt
         ClockCloneEpoch    ccl;                             ///< This epoch's clock clones and the rows' copy of cxu_epoch (network/carry/ClockClone); rebuilt every armed epoch, empty off

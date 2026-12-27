@@ -235,6 +235,23 @@ struct ChannelState {
     std::optional<std::string> last_cb_family_partner;
 };
 
+/// Where a clock pivot's own clock stands by its measured steps (network/solve/ClockStepMove.hpp).
+struct PivotLevel {
+    std::string         sat;               ///< The pivot.
+    /// The last epoch into which the constellation's other clocks went without being held (continuous-GPS s; 0: none), of
+    /// an earlier pivot's turn as well: they took what the pivot did then.
+    double              loose_s{0.0};
+    /// Its steps added up since it took the role (m, in the sense of the range): the sums after the last ten epochs that
+    /// read one, oldest first.
+    std::vector<double> sums{0.0};
+    double              pinned_m{0.0};     ///< The sum its pinned value stands for, while it is followed.
+    double              told_m{0.0};       ///< The sum up to which the emission knows its steps, while it is followed.
+    double              bar_m2{0.0};       ///< The bars of the readings since its value moved last, squared and added up (m2), while it is followed.
+    int                 settled_ep{0};     ///< Epochs read since its last large step, while it is followed.
+    int                 moves{0};          ///< Moves of its pinned value since the following began.
+    bool                followed{false};   ///< Its pinned value follows its clock.
+};
+
 /// One constellation's carried state (step N4b).  The constellation's own fields are keyed
 /// by @c System in letter order (O5); a member keyed below the constellation keeps the string
 /// its old key carried after the constellation, in @ref ConstellationState::channels (O4).
@@ -259,6 +276,10 @@ struct ConstellationState {
     /// pinned value at the stash.  Not snapshotted; seeded from the V rows by the warm
     /// resume.  Was @c NetworkCarryState::cxu_pivot.  ResumeSeeded.
     std::optional<std::pair<std::string, double>> cxu_pivot;
+    /// The clock pivot's level by its measured steps, which its pinned value follows for a while after a large one
+    /// (network/solve/ClockStepMove.hpp).  Empty where measured steps are not applied to the clocks, a run with a
+    /// snapshot among them.  ColdStart.
+    std::optional<PivotLevel> pivot_level;
     /// The clock pivot the stashed posterior was pinned on (the frame the carried
     /// clocks are in).  Recorded at every stash and restored from the snapshot's pivots, both only with
     /// network.clock_pivot_frame_q on (absent otherwise).  Was @c NetworkCarryState::pfq_pivot.
@@ -400,9 +421,18 @@ struct SatelliteState {
     std::optional<int> apriori_track_paused;
     /// Sizes of the satellite's last between-epoch steps in the pooled phase (m), oldest first, at most 60:
     /// its ordinary step, for the clock anchor's release on a step (network.clock_anchor_step_release,
-    /// network/slip/SatelliteStep.hpp).  Empty unless armed.  ColdStart: a resumed run reads the bar's floor
-    /// until it has 10 again.
+    /// network/slip/SatelliteStep.hpp) and for a step applied to the clock itself
+    /// (network/solve/ClockStepMove.hpp).  Empty where neither reads it.  ColdStart: a resumed run reads the bar's
+    /// floor until it has 10 again.
     std::optional<std::vector<double>> clock_step_sizes;
+    /// The measured steps of this satellite's clock that its value has moved by since its last emission (m, in the
+    /// clock's own sign; network/solve/ClockStepMove.hpp): the emitter's continuity tests read across them
+    /// (NetworkSatSolution::record_step_m).  Empty without such a step.  ColdStart.
+    std::optional<double> clock_stepped_m;
+    /// The last epoch in which the step of this satellite's clock was read for the clocks themselves (continuous-GPS s;
+    /// network/solve/ClockStepMove.hpp): the next one is read from there.  Empty where steps are not applied to the
+    /// clocks.  ColdStart.
+    std::optional<double> clock_read_s;
     /// The phase-visible frame hold: the satellite's phase-visible correction at the previous emitted epoch (against
     /// the raw a priori, or in the hold's level when the frame votes in it), only that epoch's satellites.  ColdStart.
     std::optional<PhaseFrameSample> phase_frame_prev;

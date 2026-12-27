@@ -82,6 +82,7 @@
 #include "network/qc/Congruence.hpp"    // CongruenceHit
 #include "network/qc/GrossLosTypes.hpp"   // GrossLosLeftOut
 #include "network/assembly/RowClassify.hpp"   // kNetDataClasses
+#include "network/slip/SatelliteStep.hpp"   // ClockStepNoise
 #include "common/PppObservation.hpp"
 #include <Eigen/Core>
 #include <map>
@@ -196,6 +197,17 @@ struct EpochEvents {
         /// release on a satellite's own step (network.clock_anchor_step_release); empty with both off.
         /// Read by the carry fold (an anchored one folds loose) and by the clock anchor guard, which decouples it.
         std::map<std::string, double> sat_clock_step;
+        /// One satellite's own between-epoch step as the phase reads it (network/slip/SatelliteStep.hpp).
+        struct SatelliteStepSeen {
+            double step_m{0.0};    ///< The step, in the sense of the measured range (m).
+            bool   large{false};   ///< More than its own noise allows (isClockStep), and borne out by its stations.
+            bool   split{false};   ///< Beyond that bar, but read so by fewer than kSatelliteStepShare of its stations: stations that moved together, not its clock.
+            double since_s{0.0};   ///< The epoch it is read from (continuous-GPS s).
+            ClockStepNoise noise{};   ///< Its own noise.
+        };
+        /// Every satellite whose step was read this epoch, its ordinary steps included, for the clocks themselves
+        /// (network/solve/ClockStepMove.hpp); empty where measured steps are not applied to them.
+        std::map<std::string, SatelliteStepSeen> sat_step_seen;
         /// The IF-TD two-way centring's column of each satellite this epoch (m), from the pool
         /// with the most non-reference samples (network.cycle_slip.if_phase_td_sat_centre);
         /// filled only under network.apriori_clock_track, whose seam reads it.

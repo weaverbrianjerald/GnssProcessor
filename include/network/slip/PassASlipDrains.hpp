@@ -111,18 +111,38 @@ StationMoveEpoch passAStationMoveReadStage(const PassAView& v);
 void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves);
 
 /**
- * @brief Reads each satellite's own between-epoch step from the IF-TD pools, once per epoch: the common-band
- *        preview, the IF-TD driver, the jump test and the clock anchor's release take the same numbers.
+ * @brief Reads each satellite's own between-epoch step from the IF-TD pools as the slip test sees it, once per epoch: the
+ *        common-band preview, the IF-TD driver and the jump test take the same numbers.
  *
- * Gate: @c network.cycle_slip.if_phase_td is on, and @c network.cycle_slip.if_phase_td_sat_centre is @c "satellite",
- * @c network.clock_anchor_step_release is armed or the jump test's joint or hybrid form is.  Sited before the
- * common-band verdict, whose preview reads it.
+ * Gate: @c network.cycle_slip.if_phase_td is on, and one of three: @c network.cycle_slip.if_phase_td_sat_centre is
+ * @c "satellite"; the jump test's joint or hybrid form is armed; @c network.clock_anchor_step_release is armed in a run that
+ * does not apply measured steps to its clocks, whose release takes this reading (@ref passAClockStepReadStage).  Sited
+ * before the common-band verdict, whose preview reads it (under the first of the three only).
  *
  * @param v        The PASS A view of the epoch (the detectors' published jumps are read).
  * @param left_out Stations not read: the ones that moved (@ref passAStationMoveReadStage).
  * @return The fits by signal pair; empty when nothing reads them.
  */
 SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out);
+
+/**
+ * @brief Reads the satellites' steps for the clocks themselves and for the release of the clock anchor.
+ *
+ * Where the run applies measured steps to its clocks (@c NetworkKnobs::cta_step_move) each step is read over the span the
+ * clock's value stands for (network/slip/SatelliteStep.hpp): since the last epoch whose steps were applied
+ * (@c NetworkCarryState::clock_steps_s) or, for a satellite that was not read in that one, since its own last reading
+ * (@c net::SatelliteState::clock_read_s), when enough chains run from there.  Over more than the anchor's longest gap
+ * (network.clock_anchor_max_gap_s) nothing is read: no clock is held that long without news, and the phase differences
+ * then hold more than the clocks.  Elsewhere the release takes the slip test's reading.  Sited beside that one, before the
+ * IF-TD driver restarts gradients.
+ *
+ * @param v        The PASS A view of the epoch (the detectors' published jumps and the run's state are read).
+ * @param steps    The slip test's reading (@ref passASatelliteStepStage).
+ * @param left_out Stations not read: the ones that moved (@ref passAStationMoveReadStage).
+ * @return Satellite to its step; empty when neither reads them.
+ */
+std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView& v, const SatelliteStepEpoch& steps,
+                                                                 const std::set<int>& left_out);
 
 /**
  * @brief The release of the satellite clock anchor on a step of the satellite's clock
@@ -134,10 +154,16 @@ SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<in
  * satellite it finds in that map, and this release must not change what the driver decides.  Writes the
  * satellites' step histories, a @c clock_step_release event row each and the run-end counters.
  *
+ * Where the run applies measured clock steps to its clocks (@c NetworkKnobs::cta_step_move) every step read also
+ * goes into the epoch's @c sat_step_seen, with its own noise, whether it is more than that allows (@ref isClockStep at the
+ * level of the network's pivots), and whether its stations bear it out (@ref kSatelliteStepShare).  That test is not the
+ * release's own;
+ * without the release nothing else is written then but the histories.
+ *
  * @param v     The PASS A view of the epoch.
- * @param steps The epoch's fits (@ref passASatelliteStepStage).
+ * @param steps The satellites' steps (@ref passAClockStepReadStage).
  */
-void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& steps);
+void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, SatelliteStepRead>& steps);
 
 /**
  * @brief Arc-scoped GF jump trigger, then the AR search's suspect-corner stamps for every
