@@ -150,3 +150,23 @@ carried entry, though they are the best known of all. The fast solve therefore l
 the edge its clock hangs on them alone. The unit cases of the hand-over have no pinned arc.
 
 **Not shown:** what the number is with those rows in. That needs the mend and the same runs again.
+
+## 2026-12-27, 13:39: piece 1 repeated after the mend, forecast (frozen before the mend was built)
+
+The managing session's word: the hand-over rule is mended (an arc pinned as an edge of the chain's tree is held, not let go), the same four runs are repeated, the bar stays 5 mm between satellites at 30 s and at 60 s on both beds. **If it is still missed, the form is stopped.**
+
+The runs: 30 minutes from the same saved states, simulator and day 146, the key `network.trace_fast_solve` off and on. With it on, `network.trace_solve_hand_over` too, whose count of arcs let go is the check of the mend.
+
+| | simulator | day 146 |
+|---|---|---|
+| rms at 0 s | 1.4 mm (0.8 to 2.5) | 1.6 mm (0.8 to 4) |
+| **rms at 30 s (bar 5)** | 1.9 mm (1.2 to 3) | 2.2 mm (1.2 to 5) |
+| **rms at 60 s (bar 5)** | 2.3 mm (1.5 to 3.5) | 2.4 mm (1.5 to 5) |
+| rms at 300 s | 4.5 mm (3 to 7) | 3.5 mm (2.5 to 7) |
+| bar met, my odds | 97 % | 80 % |
+| data rows left out at 30 s | under 1 % | under 1 % |
+| E18: rms at 30 s, share of the sum of squares | | 10 mm (3 to 25), 30 % |
+
+- **Why less sure of day 146:** two or three stations see E18. The network ties its clock to the epoch before, the light solve does not, and so few phases leave several millimeters of their own noise. The mend cannot change that.
+- **Beside the bar, never in its place:** the rms without the clocks that fewer than three stations see in phase (new in the trace and the run-end line).
+- **Age 0 is a floor and no more:** the hand-over's covariance then already holds this epoch's rows, so they count twice. From 30 s on nothing is counted twice.

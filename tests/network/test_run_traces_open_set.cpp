@@ -340,7 +340,7 @@ std::map<std::string, std::string> recordedContent(bool we) {
         "week,tow,sat,signal,est_pb_m,est_pb_sigma_m,est_clk_m,"
         "phase_visible_m,emit_pb_m,gen,role,comp,r1,attach_sta,depth\n";
     t["network_windup_arcs.csv"] = "week,tow,station,sat,kind,cycles,start_tow\n";
-    t["network_fast_solve.csv"] = "week,tow,age_s,sat,diff_mm,sigma_mm,held_mm,change_mm\n";
+    t["network_fast_solve.csv"] = "week,tow,age_s,sat,diff_mm,sigma_mm,held_mm,change_mm,stations\n";
     t["network_station_residuals.csv"] = "week,tow,station,sat,s_raw,s_norm,sigma0\n";
     t["network_raim_redundancy.csv"] =
         "week,tow,station,sat,signal,row,w,r_i,resid_m,"

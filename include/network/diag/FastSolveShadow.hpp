@@ -36,6 +36,9 @@ struct SolveHandOver;
 /// @brief The ages of the held values (s): this epoch's own, one and two epochs of 30 s, and a block of 300 s.
 inline constexpr std::array<double, 4> kFastSolveShadowAgesS{0.0, 30.0, 60.0, 300.0};
 
+/// A clock with a phase row at fewer stations than this is counted apart: one or two stations check nothing.
+inline constexpr int kFastSolveShadowFewStations = 3;
+
 /// @brief What the shadow gathers over the run, for one age.
 struct FastSolveShadowAge {
     long long   epochs{0};          ///< Epochs solved.
@@ -43,6 +46,8 @@ struct FastSolveShadowAge {
     long long   clocks{0};          ///< Clocks compared.
     long long   over_5mm{0};        ///< Of them, more than 5 mm from the network's.
     double      sum_sq_m2{0.0};     ///< Sum of the squared differences.
+    long long   few{0};             ///< Of them, with a phase row at fewer than @ref kFastSolveShadowFewStations stations.
+    double      few_sum_sq_m2{0.0}; ///< Their part of the sum.
     double      max_m{0.0};         ///< The largest difference.
     std::string max_at;             ///< Its satellite and time.
     long long   rows{0};            ///< Data rows used.
@@ -72,7 +77,7 @@ std::map<SatId, double> fastClockDifferences(const std::map<SatId, double>& a, c
  *
  * Columns of @c network_fast_solve.csv: week, tow, age_s, sat, diff_mm (fast less network, between satellites), sigma_mm (the
  * fast clock's), held_mm (the held clock less the network's, between satellites: what holding the clock too would give),
- * change_mm (the fast clock less the held one).
+ * change_mm (the fast clock less the held one), stations (those that give it a phase row).
  * @param run The network run (written: the counters, the trace).
  * @param ep  The epoch.
  */

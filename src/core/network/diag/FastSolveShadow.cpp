@@ -116,6 +116,12 @@ void networkFastSolveShadow(NetworkRun& run, const NetworkEpoch& ep) {
             }
         s.freedom -= fast.n_stations + static_cast<long long>(std::count(fast.clocks.solved.begin(), fast.clocks.solved.end(), char{1})) - 1;
 
+        std::vector<int> n_stations(index.sat.size(), 0);
+        for (const FastStation& st : fast.stations)
+            for (const FastSolve::LineOfSight& l : st.station.los)
+                if (std::any_of(l.rows.begin(), l.rows.end(), [](const FastSolve::Row& r) { return !r.own.empty(); }))
+                    ++n_stations[static_cast<std::size_t>(l.clock)];
+
         const std::map<SatId, double> held_clocks = clocksOf(h, index);
         std::map<SatId, double> solved;
         for (std::size_t k = 0; k < index.sat.size(); ++k)
@@ -128,6 +134,10 @@ void networkFastSolveShadow(NetworkRun& run, const NetworkEpoch& ep) {
             if (d == diff.end()) continue;
             ++s.clocks;
             s.sum_sq_m2 += d->second * d->second;
+            if (n_stations[k] < kFastSolveShadowFewStations) {
+                ++s.few;
+                s.few_sum_sq_m2 += d->second * d->second;
+            }
             if (std::abs(d->second) > kFarM) ++s.over_5mm;
             if (std::abs(d->second) > s.max_m) {
                 s.max_m = std::abs(d->second);
@@ -135,10 +145,10 @@ void networkFastSolveShadow(NetworkRun& run, const NetworkEpoch& ep) {
             }
             if (!trace.is_open()) continue;
             const auto hd = held_diff.find(sat);
-            trace << fmt::format("{},{:.3f},{:.0f},{},{:.3f},{:.3f},{:.3f},{:.3f}\n", se.time.week, se.time.tow, kFastSolveShadowAgesS[a],
+            trace << fmt::format("{},{:.3f},{:.0f},{},{:.3f},{:.3f},{:.3f},{:.3f},{}\n", se.time.week, se.time.tow, kFastSolveShadowAgesS[a],
                                  net::satKey(sat), 1e3 * d->second, 1e3 * fast.clocks.sigma(static_cast<Eigen::Index>(k)),
                                  hd != held_diff.end() ? 1e3 * hd->second : std::nan(""),
-                                 1e3 * fast.clocks.change(static_cast<Eigen::Index>(k)));
+                                 1e3 * fast.clocks.change(static_cast<Eigen::Index>(k)), n_stations[k]);
         }
     }
 }
@@ -148,13 +158,16 @@ int networkFastSolveShadowRunEnd(const NetworkRunEndView& v) {
     const FastSolveShadowCounters& c = v.ctx.counters;
     for (std::size_t a = 0; a < kFastSolveShadowAgesS.size(); ++a) {
         const FastSolveShadowAge& s = c.fss_age[a];
+        const double many = static_cast<double>(std::max<long long>(s.clocks - s.few, 1));
         const double n = static_cast<double>(std::max<long long>(s.clocks, 1)), e = static_cast<double>(std::max<long long>(s.epochs, 1));
         v.log->info("Network (fast solve, held values {:.0f} s old): {} epoch(s), {} not solved; {} clock(s) against the network's, "
-                    "between satellites: rms {:.2f} mm, {} beyond 5 mm ({:.2f} %), largest {:.1f} mm ({}); data rows {} used, {} left out "
+                    "between satellites: rms {:.2f} mm, {} beyond 5 mm ({:.2f} %), largest {:.1f} mm ({}); without the {} clock(s) seen "
+                    "in phase by fewer than {} stations: rms {:.2f} mm; data rows {} used, {} left out "
                     "(no shared value {}, no station value {}, born again {}, let go {}, opened {}, no variance {}); residuals {:.2f} in "
                     "units of their sigma; {:.1f} ms an epoch.",
                     kFastSolveShadowAgesS[a], s.epochs, s.failed, s.clocks, 1e3 * std::sqrt(s.sum_sq_m2 / n), s.over_5mm,
-                    100.0 * static_cast<double>(s.over_5mm) / n, 1e3 * s.max_m, s.max_at.empty() ? "none" : s.max_at, s.rows,
+                    100.0 * static_cast<double>(s.over_5mm) / n, 1e3 * s.max_m, s.max_at.empty() ? "none" : s.max_at, s.few,
+                    kFastSolveShadowFewStations, 1e3 * std::sqrt(std::max(s.sum_sq_m2 - s.few_sum_sq_m2, 0.0) / many), s.rows,
                     s.out.total(), s.out.no_shared, s.out.no_local, s.out.born_again, s.out.released, s.out.opened, s.out.no_variance,
                     std::sqrt(s.chi2 / static_cast<double>(std::max<long long>(s.freedom, 1))), s.wall_ms / e);
     }
