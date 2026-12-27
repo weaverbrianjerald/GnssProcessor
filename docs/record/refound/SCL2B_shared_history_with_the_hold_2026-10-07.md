@@ -296,6 +296,7 @@ Forecast frozen before the runs (`gates/regional_loss_1221/share/FORECAST_share.
 **Corrections to section 14, "The two clock-keeping keys alone".**
 
 - **Days 154 and 146 are no evidence.** Neither network changes its reference satellite in its six hours, so the keys never acted.
-- **The loss of 6 to 15 points on day 317 is satellite G08 alone, and what it loses is wrong.** In the control its integers stand -4 on N1 and +1 wide lane off the raw observations at five of five stations. With the two keys it stays without an integer (`share/k317.py`, `share/g08_317.py`).
+- **The loss of 6 to 15 points on day 317 is satellite G08 alone, and a slip stands behind it.** The slip at RSBG00USA at 10:01:30 pushes G08's level off by 0.4 cycle in both runs. In the control the links are then fixed, -4 on N1 and +1 wide lane off the raw differences with the satellite's reference station P446 at five of five stations over the whole pass. The 44 links agree among themselves, so the least explanation is one wrong link, P446's; a receiver can use the satellite. With the two keys it stays without an integer at most stations. With the slip mend of card RSW alone (`runs_um/_rap_US_n317_24`) G08 is not pushed and is held right from 10:18:30 (`share/k317.py`, `second_pair/g08_pairs.py`).
+- **Not run yet:** the slip mend and the two keys together on day 317.
 
 The two keys have their own card, ZSS2. Form A stays as judged in section 14. No frozen level seen so far needs form B.
