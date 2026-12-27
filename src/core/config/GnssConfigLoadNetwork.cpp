@@ -4844,14 +4844,14 @@ namespace GnssProcessor {
             // cannot add a spurious gauge to the shared system.
             estimate_phase_clock_ = false;
             log->info("Network producer (W6): satellite code-bias estimation ENABLED — forcing "
-                      "estimate_sat_biases + promote_sat_code_bias + estimate_ifb (rx DCB) + "
+                      "estimate_sat_biases + estimate_ifb (rx DCB) + "
                       "ionosphere_weighting = {}, enable_code_phase_bias (.BIA) = OFF; the network "
                       "emits its own satellite code biases (GPS + Galileo + BeiDou) under a "
                       "sum-to-zero per-constellation DCB datum.",
                       w6_iono_none ? "OFF (RF-0b: network.w6_iono_constraint = none)" : "on");
         } else {
             log->info("Network producer (V1): satellite code bias deferred "
-                      "(estimate_sat_biases / promote_sat_code_bias = false)");
+                      "(estimate_sat_biases = false)");
         }
 
         // --- Validation of the no-constraint W6 posture (RF-0b) -----------------
