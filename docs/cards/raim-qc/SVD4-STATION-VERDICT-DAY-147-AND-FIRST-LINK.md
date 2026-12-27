@@ -9,7 +9,8 @@
   links are refused for their fraction. Part one: MAJU on 2026 day 147. Its phases were disturbed at the station from about
   03:20 to 05:00, in both systems and in every direction, so the removal at 04:20 was right for the data although the station
   had not moved. Part two: a station with one wrong first link looks alike to rule K; the form that tells the two apart is
-  on paper and not built.
+  on paper and not built. Part three (section 5): LCK400IND on day 155, a good station with a standing error of its own; a proof
+  before the removal is proposed, not built.
 - **dates in the text:** 2026-12-27
 - **knobs / posture:** none new. Rule K is `network.station_verdict_fraction`, armed.
 - **code:** none changed.
@@ -21,7 +22,8 @@
 **Outcome.** MAJU's removal on day 147 was right for the data as they were. Processed alone, with published orbits and clocks, the
 station shows the same trouble: phase residuals of 14 to 19 mm on satellites over 30 degrees where 5 to 8 mm are usual, shared by
 GPS and Galileo satellites that stand in the same direction. No rule is changed. The form for a wrong first link is not built: the
-record holds no such case, and the armed ionosphere screen removes it in the dense network.
+record holds no such case, and the armed ionosphere screen removes it in the dense network. LCK4's removal on day 155 (section 5)
+took out a station whose data were quiet: its low links lean to one side on every day read.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -125,3 +127,33 @@ Read once. Nothing is missing for the key any more. It stays off: whether the st
 ## 4. 2026-12-27: armed in the seven two-system reference files
 
 `network.station_verdict_variance`, by the managing session on the author's word of the morning, "adopt everything that is helpful". It answers the question at the end of section 3. Second reader: netstop-next, agree. The GPS-only files carry no station test, and the loader refuses the key there. Known cost, limits and the forecast for the record's rerun: `gates/vnoise_1222/ARM_READY.md`.
+
+## 5. 2026-12-27: LCK4 on day 155, and what rule K's count cannot tell
+
+With the jump threshold by satellite pass (`network.cycle_slip.gf_arc_jump_hybrid_m`, card [GFI2](../slip/GFI2-GF-CROSS-SECTION-TEST.md)) armed, rule K takes LCK400IND
+out on 2026 day 155 from 02:10:00 to 03:11:00 (rerun G, `runs_rG/_rap_GE16_n155_6`; the same epoch in `runs_fr/_rap_FA_n155_6`). Without the key
+its share is 0.30, 0.33 and 0.28 in three windows, one of them over the bar of 0.3. The station came back at its held coordinate, 5.6 mm off sideways.
+
+**Its data were quiet.** Processed alone with published orbits, clocks and biases (`runs_ruleK/_rap_LCK4_M0` to `_M2`, engine m1227r51), its phase
+residuals from 01:50 to 02:10 are 14.2 mm, and 13.5 mm from 00:50 to 01:20. MAJU's (section 1) had doubled.
+
+**Its low links lean to one side.** The six links refused for their fraction stand at 19 to 30 degrees and are all 0.22 to 0.44 cycle too long; the held
+ones stand at 31 to 79. Over the eight days of rerun G 33 of LCK4's 36 low links (under 31 degrees, counted by hour from 01:00) lean that way; over all
+stations the split is even (771 links, 50 %). LMMF00MTQ (29 of 36), VOIM00MDG (13 of 14) and URUM00CHN (5 of 29) also lean. The hours of one pass are not
+independent, so the counts look firmer than they are.
+
+**Its height does not fit.** Alone it is 4 cm below the IGS coordinate, in the proof 8.8 cm, with the wet delay of the network 3.5 cm above its own. The
+likely cause is an error that depends on elevation, such as reflections near its small antenna without a choke ring, the only one of its kind in the
+network; its calibration is complete. The cause is not shown.
+
+| line of the forecast (`gates/ruleK_1227/FORECAST_LCK4.md`, frozen before the runs) | result |
+|---|---|
+| the wet delay alone 15 to 35 mm above the network's from 01:50 to 02:10, residuals under 1.5 times | **missed in sign:** 35 mm below (22 with a gradient); residuals 1.05 times |
+
+**What follows.** A high share of refused links has four causes: disturbed air (MAJU), one wrong first link (section 2), a standing error of the station
+(LCK4), and a fault (planted cases only). The links' pattern alone does not separate a move from chance within 20 minutes: for the planted 5 cm move at
+S48 chance fits a displacement as well in 6 % of draws, for LCK4 in 4 %; two of the four planted cases had three such links, too few to fit. The
+station's own position separates them, and the return's proof computes it, but only after the removal. **Proposed, not built:** at rule K's naming the
+proof runs while the station stays in, without new fixed links and not as a reference, and the station goes out if the proof finds it off sideways or does
+not settle. Open before a build: whether the proof is as good while the station still takes part in the corrections it is tested against, and how many
+wrong links a station moved by 2, 5 or 10 cm holds in the meantime. Page: `gates/ruleK_1227/PAGE.md`. Read once.
