@@ -835,6 +835,40 @@ TEST(SimConfigLoader, TheConventionsOfTheAntennaAzimuthAndTheTidesSign) {
     EXPECT_NE(err.find("sat_antenna"), std::string::npos) << err;
 }
 
+// The code noise is white unless a correlation time is named; a negative one is refused.
+TEST(SimConfigLoader, TheCorrelationTimeOfTheCodeNoise) {
+    std::string    err;
+    sim::SimConfig white, coloured, refused;
+    ASSERT_TRUE(tryLoadScript("{\"noise\":{\"code_sigma_zen_m\":0.3}}", &err, &white)) << err;
+    EXPECT_DOUBLE_EQ(white.noise.code_tau_s, 0.0);
+    ASSERT_TRUE(tryLoadScript("{\"noise\":{\"code_tau_s\":10.0}}", &err, &coloured)) << err;
+    EXPECT_DOUBLE_EQ(coloured.noise.code_tau_s, 10.0);
+    EXPECT_FALSE(tryLoadScript("{\"noise\":{\"code_tau_s\":-1.0}}", &err, &refused));
+    EXPECT_NE(err.find("code_tau_s"), std::string::npos) << err;
+}
+
+// How the files are dated and read, and the Sun of the truth: off unless named, and the Sun's key refused when no term
+// of the recipe reads the Sun.
+TEST(SimConfigLoader, TheDatesOfTheFilesTheAdjacentDaysAndTheSun) {
+    std::string    err;
+    sim::SimConfig on;
+    ASSERT_TRUE(tryLoadScript("{\"products\":{\"exact_epoch_time\":true,\"adjacent_days\":true},"
+                              "\"corrections\":{\"phase_windup\":true,\"sun_frame_correction\":true}}", &err, &on)) << err;
+    EXPECT_TRUE(on.products.exact_epoch_time);
+    EXPECT_TRUE(on.products.adjacent_days);
+    EXPECT_TRUE(on.corrections.sun_frame_correction);
+
+    sim::SimConfig off;
+    ASSERT_TRUE(tryLoadScript("{\"corrections\":{\"phase_windup\":true}}", &err, &off)) << err;
+    EXPECT_FALSE(off.products.exact_epoch_time);
+    EXPECT_FALSE(off.products.adjacent_days);
+    EXPECT_FALSE(off.corrections.sun_frame_correction);
+
+    sim::SimConfig refused;
+    EXPECT_FALSE(tryLoadScript("{\"corrections\":{\"sun_frame_correction\":true}}", &err, &refused));
+    EXPECT_NE(err.find("reads the Sun"), std::string::npos) << err;
+}
+
 // Phase wind-up is an opt-in knob, off by default (byte-identity contract: an absent
 // key reproduces the pre-M10 dataset exactly, because the injected value is then the
 // literal 0.0 added to every phase row).  (M10)

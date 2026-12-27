@@ -2,8 +2,8 @@
  * @file test_sim_beidou.cpp
  * @brief The simulator's BeiDou switch (signals.beidou), product-free on temporary JSON.
  *
- * The synthesis itself (src/sim/main.cpp) is graded on the fixture it writes (
- * BeiDou off byte-identical, the GPS and Galileo records unchanged with it on, BeiDou visible at every epoch).
+ * The synthesis itself (src/sim/main.cpp) is graded on the fixture it writes (BeiDou off byte-identical, the GPS
+ * and Galileo records unchanged with it on, BeiDou visible at every epoch).
  * These tests pin the loader's side: the switch and its truth keys default to the fixture without BeiDou, they are
  * read when given, and the scripted events accept a BeiDou satellite and its B1I / B3I phases only while the switch
  * is on (an event on a signal the fixture does not emit would never fire, and could not be told apart from one a

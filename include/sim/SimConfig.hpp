@@ -161,6 +161,11 @@ struct SimConfig {
         double code_sigma_zen_m{ 0.30 };       ///< Code pseudorange sigma at zenith (m).
         double phase_sigma_zen_m{ 0.003 };     ///< Carrier phase sigma at zenith (m).
         double elev_factor_floor_deg{ 5.0 };   ///< Floor on elevation in the 1/sin(el) noise/slip amplification.
+        /// Correlation time (s) of the code noise, a first-order Gauss-Markov process per satellite and code with
+        /// the sigma above.  0 (default) is white: a new value at every epoch, whatever the interval, so at 1 s the
+        /// code averages down 30 times faster in variance than at 30 s.  A few seconds leave a 30 s fixture white
+        /// in effect and give a 1 s fixture about the same information per minute.
+        double code_tau_s{ 0.0 };
         std::uint64_t seed{ 20240315ULL };     ///< RNG seed for the white noise stream (must be >= 0).
     } noise;   ///< White measurement-noise block.
 
@@ -496,7 +501,26 @@ struct SimConfig {
         /// value.  Needs @c sat_antenna.  Default false, the reading of the fixtures made before
         /// the key.
         bool sat_pcv_azimuth_from_y{ false };
+        /// The truth's Sun and Moon without the precession counted twice: true de-precesses them to J2000 before
+        /// they are turned to the Earth-fixed frame.  It moves the solid tide, the satellite attitude (antenna
+        /// offset, wind-up, turn laws) and the shadow.  A run graded on such a fixture sets
+        /// @c estimation.enable_sun_frame_correction to the same value.  Needs one of @c solid_earth_tide,
+        /// @c sat_antenna and @c phase_windup.  Default false, the Sun of the fixtures made before the key.
+        bool sun_frame_correction{ false };
     } corrections;   ///< Switches and parameters of the injected IERS/IGS correction stack.
+
+    /// How the orbit and clock files are read.
+    struct Products {
+        /// Epochs of the files are dated from the whole days and the seconds of the day, not through a Julian date
+        /// whose rounding puts an orbit node up to 18 microseconds off.  A run graded on such a fixture sets
+        /// @c processing.exact_epoch_time to the same value.  Default false, the dating of the fixtures made
+        /// before the key.
+        bool exact_epoch_time{ false };
+        /// The orbit and clock files of the day before and the day after are read as well, in the engine's order
+        /// (@c PathResolver: before, of the day, after), so satellites are interpolated across midnight as a run
+        /// interpolates them.  A missing file is an error.  Default false: the file of the day alone.
+        bool adjacent_days{ false };
+    } products;   ///< Orbit and clock file block.
 
     /// Visibility screen.
     struct Geometry {

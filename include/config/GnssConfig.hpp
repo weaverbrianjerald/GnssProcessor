@@ -9405,6 +9405,15 @@ namespace GnssProcessor {
         bool enableSunFrameCorrection() const { return enable_sun_frame_correction_; }
 
         /**
+         * @brief Sets @ref enableSunFrameCorrection for a config built in code.
+         *
+         * The simulator's truth model takes its Sun from here (recipe key
+         * @c corrections.sun_frame_correction); a run sets the key in its file.
+         * @param on Whether the Sun and Moon are de-precessed.
+         */
+        void setSunFrameCorrection(bool on) { enable_sun_frame_correction_ = on; }
+
+        /**
          * @brief Get the BSSD pivot minimum elevation (degrees).
          *
          * The current pivot satellite is retained as long as its elevation

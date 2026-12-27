@@ -629,6 +629,15 @@ static FixtureDate makeFixtureDate(int year, int doy) {
     return fd;
 }
 
+/// The fixture date @p days (-1, 0 or 1) away from @p fd, across a year's end as well.
+static FixtureDate shiftFixtureDate(const FixtureDate& fd, int days) {
+    auto length = [](int y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 ? 366 : 365; };
+    int year = fd.year, doy = fd.doy + days;
+    if (doy < 1) doy = length(--year);
+    if (doy > length(year)) { ++year; doy = 1; }
+    return makeFixtureDate(year, doy);
+}
+
 // ===========================================================================
 //  spp-reference: author-side reference runs for exam Part B (SPEC/ANSWER_KEY).
 //
@@ -1311,6 +1320,9 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     std::error_code ec;
     std::filesystem::create_directories(outdir, ec);
 
+    // Process-wide and read by every file parser, so it is set before the first file is opened.
+    TimeUtils::setExactCalendarTime(scfg.products.exact_epoch_time);
+
     const FixtureDate fd = makeFixtureDate(scfg.date.year, scfg.date.doy);
     const std::filesystem::path root = GNSS_PROJECT_ROOT;
     const std::filesystem::path base = root / "data" / fd.dir;
@@ -1357,7 +1369,20 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     // another's pattern.
     const bool want_rx_antenna = !scfg.corrections.rx_antenna_type.empty();
     const bool want_antenna = scfg.corrections.sat_antenna || want_rx_antenna;
-    std::vector<std::filesystem::path> products = { sp3, clk };
+    // The order is the engine's: of two orbit nodes at one midnight the file read first gives the one that stays.
+    std::vector<std::filesystem::path> products;
+    for (int d = scfg.products.adjacent_days ? -1 : 0; d <= (scfg.products.adjacent_days ? 1 : 0); ++d) {
+        const FixtureDate fday = shiftFixtureDate(fd, d);
+        for (const char* kind : { "05M_ORB.SP3", "30S_CLK.CLK" }) {
+            const std::filesystem::path p =
+                root / "data" / fday.dir / "products" / ("COD0MGXFIN_" + fday.yyyydoy + "0000_01D_" + kind);
+            if (!std::filesystem::exists(p)) {
+                std::cerr << "[" << tag << "] FAIL: products.adjacent_days needs " << p.string() << "\n";
+                return 1;
+            }
+            products.push_back(p);
+        }
+    }
     if (want_antenna) {
         if (!std::filesystem::exists(atx)) {
             std::cerr << "[" << tag << "] FAIL: an antenna correction (corrections.sat_antenna "
@@ -1404,9 +1429,9 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
 
     sim::EphemerisProvider eph(setup_obs, products, outdir / "logs", nav,
                                scfg.corrections.rx_antenna_type,
-                               scfg.corrections.eclipse_attitude,
-                               scfg.corrections.sat_pcv_azimuth_from_y,
-                               scfg.corrections.solid_tide_iers_2007_sign);
+                               { scfg.corrections.eclipse_attitude, scfg.corrections.sat_pcv_azimuth_from_y,
+                                 scfg.corrections.solid_tide_iers_2007_sign,
+                                 scfg.corrections.sun_frame_correction });
     if (!eph.ok()) {
         std::cerr << "[" << tag << "] FAIL: EphemerisProvider setup\n";
         return 1;
@@ -1591,7 +1616,7 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     }
 
     // ---- Product-day edge guard -------------------------------------------
-    // The bundled precise products are single-day files (e.g. DOY 129 = 2024-05-08 =
+    // Without products.adjacent_days the products are single-day files (e.g. DOY 129 = 2024-05-08 =
     // GPS week 2313, tow [259200, 345600]): a 05M SP3 whose last node is the day end
     // and a 30S CLK whose last record is 30 s before it.  An arc that reaches an edge
     // cannot be centred in the Lagrange orbit window and (at the end) has no trailing
@@ -1611,7 +1636,8 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                       << "        Either set trajectory.start_tow_s inside that span, or point"
                          " date.{year,doy} at the day the arc actually belongs to.\n";
             return 1;
-        } else if (t_first < kDayStart + kMargin || t_last > kDayEnd - kMargin) {
+        } else if (!scfg.products.adjacent_days &&
+                   (t_first < kDayStart + kMargin || t_last > kDayEnd - kMargin)) {
             std::cerr << "[" << tag << "] WARN: arc tow [" << t_first << ", " << t_last
                       << "] sits within " << kMargin << " s of a product-day edge [" << kDayStart
                       << ", " << kDayEnd << "] — the Lagrange orbit window cannot be centred and"
@@ -2304,6 +2330,10 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
 
     // Cycle-slip + multipath state, persisted per (sat, band) across epochs.
     std::map<std::string, double> mp_gm;        // unit-variance Gauss-Markov state per "sat/code"
+    // Code noise with a correlation time (noise.code_tau_s; 0 = white, and the map stays empty).
+    struct CodeNoiseState { double u, t_s; };   // unit-variance value and its time
+    std::map<std::string, CodeNoiseState> code_gm;   // per "sat/code"
+    const double code_tau_s = scfg.noise.code_tau_s;
     std::map<std::string, int> slip_accum;      // cumulative integer cycle slip per "sat/code"
     std::map<std::string, int> slip_last_epoch; // last epoch a slip hit a "sat/code"
 
@@ -2574,7 +2604,15 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
                     const double f_b = Constants::SPEED_OF_LIGHT / band.wavelength;
                     const double I_b = sim::IonoDisturbance::slantDelayMetres(samp.stec_total_tecu, f_b);
                     if (bi < 2) I_band[bi] = I_b;
-                    const double nc = sc * n_gauss(n_rng);
+                    double u_code = n_gauss(n_rng);   // one draw a sample, white or correlated
+                    if (code_tau_s > 0.0) {
+                        const double t_now = TimeUtils::continuousGpsSeconds(t);
+                        auto [cit, fresh] = code_gm.try_emplace(sat + "/" + band.code, CodeNoiseState{ u_code, t_now });
+                        CodeNoiseState& s = cit->second;
+                        if (!fresh) s = { sim::gaussMarkovUnitStep(s.u, t_now - s.t_s, code_tau_s, u_code), t_now };
+                        u_code = s.u;
+                    }
+                    const double nc = sc * u_code;
                     const double np = sp * n_gauss(n_rng);
                     const double sig_scint_m = sigphi * band.wavelength / (2.0 * Constants::PI);
                     const double np_scint = sig_scint_m * n_gauss(n_rng); // band-decorrelated scintillation

@@ -78,6 +78,8 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
     cfg.noise.code_sigma_zen_m     = jval(s, "noise.code_sigma_zen_m",     "", cfg.noise.code_sigma_zen_m);
     cfg.noise.phase_sigma_zen_m    = jval(s, "noise.phase_sigma_zen_m",    "", cfg.noise.phase_sigma_zen_m);
     cfg.noise.elev_factor_floor_deg= jval(s, "noise.elev_factor_floor_deg","", cfg.noise.elev_factor_floor_deg);
+    cfg.noise.code_tau_s           = jval(s, "noise.code_tau_s",           "", cfg.noise.code_tau_s);
+    if (!(cfg.noise.code_tau_s >= 0.0)) return fail("sim config 'noise.code_tau_s' must be >= 0 (0 = white)");
     cfg.noise.seed                 = jseed("noise.seed", cfg.noise.seed);
 
     cfg.multipath.code_amp_gps_l1_m  = jval(s, "multipath.code_amp_gps_l1_m",  "", cfg.multipath.code_amp_gps_l1_m);
@@ -222,6 +224,14 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
         jval(s, "corrections.sat_pcv_azimuth_from_y", "", cfg.corrections.sat_pcv_azimuth_from_y);
     if (cfg.corrections.sat_pcv_azimuth_from_y && !cfg.corrections.sat_antenna)
         return fail("sim config 'corrections.sat_pcv_azimuth_from_y' needs 'corrections.sat_antenna'");
+    cfg.corrections.sun_frame_correction =
+        jval(s, "corrections.sun_frame_correction", "", cfg.corrections.sun_frame_correction);
+    if (cfg.corrections.sun_frame_correction && !cfg.corrections.solid_earth_tide && !cfg.corrections.sat_antenna &&
+        !cfg.corrections.phase_windup)
+        return fail("sim config 'corrections.sun_frame_correction' needs a term that reads the Sun: "
+                    "'corrections.solid_earth_tide', 'corrections.sat_antenna' or 'corrections.phase_windup'");
+    cfg.products.exact_epoch_time = jval(s, "products.exact_epoch_time", "", cfg.products.exact_epoch_time);
+    cfg.products.adjacent_days    = jval(s, "products.adjacent_days",    "", cfg.products.adjacent_days);
     cfg.corrections.ocean_tide       = jval(s, "corrections.ocean_tide",       "", cfg.corrections.ocean_tide);
     if (const nlohmann::json* nc = resolvePath(s, "corrections.eot20_nc_path")) {
         if (!nc->is_string())
