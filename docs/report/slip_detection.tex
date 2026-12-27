@@ -302,7 +302,10 @@ Two settings refine the rule for a single receiver:
 \item \texttt{lli\_one\_band\_reset} (default off, on in the reference configurations) also acts at an epoch without a
   wide-lane pair. A counted bit on an observed phase then resets the ambiguities of all observed phases of the satellite.
 \end{itemize}
-In the network the detector only leaves out the samples. The network responds to a reported loss with a rule of its own
+In the network the detector only leaves out the samples. With
+\texttt{network.cycle\_slip.lli\_modelled\_signals\_only} (default off, on in the reference configurations) a bit counts
+there only on a phase that the model of the station has taken on this satellite, the present epoch included. The same
+phases then serve as evidence for the bands of a slip. The network responds to a reported loss with a rule of its own
 (\Cref{sec:slip-network-qc}).
 
 \codenote{\texttt{phaseLockLossCounts\_} in \texttt{slip/MwSlipDetectorPairs.cpp}, \texttt{preserveArcsOnLli\_} and

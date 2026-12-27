@@ -111,3 +111,7 @@ by 7 m at 261360 and by nothing after it, so the late freeing is a repeat of a s
 
 What the proof does not show: a gain at a receiver or fewer repeated freeings in sum (one goes, one comes). The reason to arm it is that the test runs at epochs where it was skipped for a signal the network does not use. The strong
 case, a station that flags such a signal most of the time (MAC100AUS on 2024 day 129), has not been met on a 2026 day.
+
+## 2026-12-27: armed in the 14 reference files
+
+By the managing session on the author's word of the morning, "adopt everything that is helpful". Second reader: cards-census, agree. Its limits stand in the section above. Forecast for the record's rerun, by network: `gates/refactor_monoliths_2026-12-21/arc_life/ARM_READY_lli_modelled.md`.
