@@ -420,6 +420,18 @@ namespace GnssProcessor {
          */
         double        user_colour_elev_floor_deg{ -1.0 };
         /**
+         * @brief The user's elevation mask, deg (key @c network.closed_loop.elevation_mask_deg; unset =
+         *        @c processing.elevation_mask_deg).
+         *
+         * One setting, @c processing.elevation_mask_deg, masks the network's stations and its user.  This key,
+         * when set, replaces it at the users only (the built-in user of a network run, the replay user and the live
+         * user, through @c GnssConfig::deriveClosedLoopConsumerConfig); unset (the stored value is negative, the
+         * default) the user has the file's mask, byte-identical.  Never read by the producer's solve or its resume
+         * fingerprint, nor by the still user that proves a station's return (@c GnssConfig::deriveStationUserConfig).
+         * Set: in [0, 90).
+         */
+        double        elevation_mask_deg{ -1.0 };
+        /**
          * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
          *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
          *
@@ -476,6 +488,8 @@ namespace GnssProcessor {
          * record at or before it; when the producer withheld it, or when the newest observation is more than this
          * many seconds past t_n without it, the update of t_n is skipped and counted.  The network rows therefore
          * always enter at age 0.  0 (default): every epoch is handed over at once, as before (byte-identical).
+         * Read by a user that takes the network from a product file; the built-in user, which takes each epoch in the
+         * run itself, leaves it alone, so a reference file may state it.
          */
         double        epoch_wait_s{ 0.0 };
         /**

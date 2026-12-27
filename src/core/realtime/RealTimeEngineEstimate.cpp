@@ -312,6 +312,7 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
     // not on the resolver, which ar_mode 0 never builds.
     observeIntegerSearch_(ctx);
 
+    fixing_step_reached_ = true;
     last_ar_ran_ = false;
     last_ar_result_ = AmbiguityResolution{};
     // A refused product contract: no search; the holds were released at the first epoch under the bar.
