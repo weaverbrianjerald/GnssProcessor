@@ -492,6 +492,8 @@ Further settings are off by default:
 \item \texttt{network.adm\_revet} tests a band that returns after a gap against a tighter bound.
 \item \texttt{network.station\_entry\_cold} erases the carried states of a station that the rank test has refused.
 \item \texttt{network.station\_position\_sigma\_by\_station} gives single stations a prior of their own.
+\item \texttt{network.station\_open\_route\_c\_scale} multiplies the bound of route C by the scale of $t_\rx$ over the stations
+      that do not stand out. The scale is large in the first test after a stop of the network.
 \item \texttt{network.station\_verdict\_extend\_s} prolongs a proof that lacks only the precision of the height.
 \item \texttt{network.station\_verdict\_commands} names a file with the commands of an operator. A command takes a
       station out or starts its proof, also at a new coordinate. The setting needs

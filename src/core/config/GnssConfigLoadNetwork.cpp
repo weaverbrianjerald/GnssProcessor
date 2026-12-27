@@ -697,6 +697,8 @@ namespace GnssProcessor {
         const std::string c_form =
             jval<std::string>(json, "network.station_open_route_c_form", "station_open_route_c_form", "restart");
         p->route_c_since_event = c_form == "since_event";
+        p->route_c_scale =
+            jval<bool>(json, "network.station_open_route_c_scale", "station_open_route_c_scale", false);
         p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
         p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
                                              "station_open_move_false_per_day", 0.0288);
@@ -714,6 +716,8 @@ namespace GnssProcessor {
         need(c_form == "restart" || c_form == "since_event",
              "route_c_form must be \"restart\" or \"since_event\" (got \"" + c_form + "\")");
         need(!p->move || p->response, "move requires network.station_open_response: it opens the station");
+        need(!p->route_c_scale || p->response,
+             "route_c_scale requires network.station_open_response: it reads that response's route C");
         need(std::isfinite(p->move_false_per_day) && p->move_false_per_day > 0.0,
              "move_false_per_day must be above 0 (false openings a day over the network)");
         return p;
@@ -9476,6 +9480,11 @@ namespace GnssProcessor {
                           so.screen_bar, so.group_min, so.screen_bar,
                           so.route_c_since_event ? "the station's arcs born since the event" : "every arc of the station",
                           so.frame_floor);
+                if (so.route_c_scale)
+                    log->info("Network: network.station_open_route_c_scale ON: a group of route C stands only when {} or "
+                              "more of its members are at {:g} times the sweep's own scale, the median statistic of the "
+                              "stations that do not stand out over the one chi-square gives.",
+                              so.group_min, so.screen_bar);
                 if (so.move) {
                     if (!networkCycleSlipIfPhaseTd())
                         throw std::runtime_error("network.station_open_move requires network.cycle_slip.if_phase_td: it "

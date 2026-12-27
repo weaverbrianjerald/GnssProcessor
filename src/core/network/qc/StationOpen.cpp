@@ -199,6 +199,32 @@ std::map<int, double> stationOpenScreenStats(const std::vector<CongruenceHit>& c
     return out;
 }
 
+double stationOpenSweepScale(const std::vector<double>& t, double bar) {
+    if (t.empty()) return 1.0;
+    // The quantile of a sorted sample, linear between its members.
+    const auto quantile = [](const std::vector<double>& sorted, double q) {
+        const double at = q * static_cast<double>(sorted.size() - 1);
+        const std::size_t i = static_cast<std::size_t>(at);
+        const double hi = sorted[std::min(i + 1, sorted.size() - 1)];
+        return sorted[i] + (at - static_cast<double>(i)) * (hi - sorted[i]);
+    };
+    const double fifth = chiSquareUpperQuantile(0.8, 3) / 3.0, median = chiSquareUpperQuantile(0.5, 3) / 3.0;
+    std::vector<double> s = t;
+    std::sort(s.begin(), s.end());
+    double k = std::max(1.0, quantile(s, 0.2) / fifth);
+    // The stations left out are the largest ones, so their number says which they are.
+    std::vector<std::size_t> seen;
+    for (int round = 0; round < 20; ++round) {
+        const std::size_t kept = static_cast<std::size_t>(
+            std::lower_bound(s.begin(), s.end(), bar, [k](double v, double b) { return v / k < b; }) - s.begin());
+        if (std::find(seen.begin(), seen.end(), kept) != seen.end()) break;   // the same stations as in a round before
+        seen.push_back(kept);
+        if (kept >= 5)
+            k = std::max(1.0, quantile(std::vector<double>(s.begin(), s.begin() + static_cast<std::ptrdiff_t>(kept)), 0.5) / median);
+    }
+    return k;
+}
+
 const char* stationOpenRefusalName(StationOpenRefusal r) {
     switch (r) {
         case StationOpenRefusal::Guard:       return "guard";
@@ -491,9 +517,31 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         int frame_n = 0;
         const std::vector<StationOpenCandidate> cands = stationOpenCandidates(
             ctx, stations, stat, ctx.knobs.open_screen_bar, now_s, frame_n, b ? nullptr : &past);
-        const StationOpenDecision d = stationOpenDecide(cands, ctx.knobs.open_screen_bar,
-                                                        b ? 0 : ctx.knobs.open_group_min, frame_n,
-                                                        ctx.knobs.open_frame_floor);
+        StationOpenDecision d = stationOpenDecide(cands, ctx.knobs.open_screen_bar,
+                                                  b ? 0 : ctx.knobs.open_group_min, frame_n,
+                                                  ctx.knobs.open_frame_floor);
+        // Route C's group against the sweep's own scale: it stands when enough of its members do at the bar times it.
+        if (!b && d.group && ctx.knobs.open_c_scale) {
+            std::vector<double> swept;
+            for (const CongruenceHit& h : cg_hits)
+                if (h.station >= 0 && !h.null_geom && std::isfinite(h.t)) swept.push_back(h.t);
+            const double k = stationOpenSweepScale(swept, ctx.knobs.open_screen_bar);
+            const int members = stationOpenDecide(cands, ctx.knobs.open_screen_bar * k, ctx.knobs.open_group_min, frame_n,
+                                                  ctx.knobs.open_frame_floor).held_at_bar;
+            const bool stands = members >= ctx.knobs.open_group_min;
+            ++c.c_scaled;
+            c.c_scale_max = std::max(c.c_scale_max, k);
+            run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_scale", "", "", k,
+                                 static_cast<double>(ctx.knobs.open_group_min), stands ? "group" : "none",
+                                 fmt::format("route=C;swept={};at_bar={};at_bar_times_scale={}", swept.size(), d.held_at_bar,
+                                             members));
+            if (!stands) {
+                ++c.c_scaled_out;
+                d.group = false;
+                d.open.clear();
+                d.refused.clear();
+            }
+        }
         if (b) {
             c.b_named += d.held_at_bar;
         } else {
@@ -645,6 +693,10 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                 best >= 0.0 ? fmt::format("{:.4f} m horizontal at {}", best, best_sta) : std::string("none"),
                 c.since_openings, c.since_arcs, c.since_holds,
                 c.prom_checks, c.prom_mismatch, c.prom_max_diff);
+    if (ctx.knobs.open_c_scale)
+        v.log->info("Network (earthquake response, route C's scale): {} group(s) at the bar read against the sweep's own "
+                    "scale (the largest {:.2f}), {} of them did not stand and opened nobody.",
+                    c.c_scaled, c.c_scale_max, c.c_scaled_out);
     if (ctx.knobs.open_move) {
         const auto byCause = [](const std::map<std::string, long long>& m) {
             std::string out;

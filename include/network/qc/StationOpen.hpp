@@ -130,6 +130,22 @@ struct StationOpenDecision {
     std::vector<std::pair<int, StationOpenRefusal>> refused;   ///< The stations at the bar not opened, and why.
 };
 
+/**
+ * @brief The scale of one regular sweep of the congruence screen: how much larger the stations' statistics are than their
+ *        stated errors say, read from the stations that do not stand out.
+ *
+ * With nothing moved and the errors as stated, the statistic is chi-square with three degrees of freedom over 3.  At the
+ * first sweep after a stop of the network the stated errors are short and every station's statistic is too large.  The
+ * scale starts at the 20 % quantile of the statistics over the distribution's own.  Then the stations at @p bar times it
+ * and more are left out and it is the median of the others over the distribution's median, until the stations left out stay
+ * the same.  So stations that moved do not raise it, up to four in five of them.  With fewer than five stations left it
+ * stays as it is.
+ * @param t   The statistics of the swept stations (finite; a station without geometry left out).
+ * @param bar The screen's bar.
+ * @return The scale, at least 1; 1 without a station.
+ */
+double stationOpenSweepScale(const std::vector<double>& t, double bar);
+
 /// The number of the frame's stations an opening may take out of it: @p frame_stations less the share
 /// @p frame_floor of them, rounded up (at least that share stays).
 /// @param frame_stations The stations in the frame set.
@@ -197,6 +213,9 @@ struct StationOpenCounters {
     long long c_under_floors{0};    ///< Stations route C's sweeps saw at the bar, held and past their guard, under the horizontal floor (not counted; opened without the restart when a group stood).
     long long c_groups{0};          ///< Route C groups.
     int       c_group_max{0};       ///< The largest route C group.
+    long long c_scaled{0};          ///< Route C groups at the bar read against the sweep's own scale (station_open_route_c_scale).
+    long long c_scaled_out{0};      ///< Of them, those that did not stand at it: nobody opened.
+    double    c_scale_max{0.0};     ///< The largest scale of those sweeps.
     long long opened_a{0};          ///< Stations opened by route A.
     long long opened_b{0};          ///< ... by route B.
     long long opened_c{0};          ///< ... by route C, members of its group (restarted).

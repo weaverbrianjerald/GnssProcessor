@@ -13,7 +13,7 @@
   from the accepted rate of false openings. No key: no run of the record is asked.
 - **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, the wind-up's part), 2026-12-22 and 12-23
   (the proof runs, section 3)
-- **knobs / posture:** no key of its own. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
+- **knobs / posture:** sections 1 to 3: no key of their own. Section 4, new, default off: `network.station_open_route_c_scale`. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
   which every run now reads, with the earthquake response on or off. `network.stop_windup_walk`, on in the
   reference files, widens the test's margin after a stop.
 - **code:** branch `net/misfit-test-2026-12-22` from `int/2026-12-01` at 515f052: ac23351 (the test and the loader's
@@ -27,7 +27,7 @@
 nobody and rule F names nobody, where the reference files opened 13 to 18 stations at the four stops of an hour and 13
 beside a half stop. The simulated earthquake keeps its group and two simulated stations at fault go out at the same
 epochs, all to the byte. One bar is missed: after the hour's stop of day 155 route C opens three stations (16 before),
-and one of them goes out for 82 minutes. Route C's own form follows. On nine quiet runs 23 of 292,310 station-epochs are
+and one of them goes out for 82 minutes. Route C's own form is built behind a key, off (section 4). On nine quiet runs 23 of 292,310 station-epochs are
 over the bar where the level states 222.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
@@ -153,3 +153,22 @@ pull at 04:20, for 82 minutes; with today's files nobody goes out there. The swe
 stations and ten go out by the pull. So the walk is needed at such a stop, for route C first; for the misfit test it widens the margin and no more is shown.
 
 **On the record.** In the nine rows of two systems of rerun E (`runs_rE`, GE14) route A has no group and rule F names nobody, as in the rows before.
+
+## 4. 2026-12-26: route C reads its group against the sweep's own scale (default off)
+
+`network.station_open_route_c_scale`. The congruence screen's statistic is a variance ratio: with nothing moved and the errors as stated it is chi-square with three degrees of freedom over 3. At the first sweep after a stop of the whole network the stated errors are short, and every station's statistic is too large.
+
+**The form,** frozen on 2026-12-22 by netstop-next on 126 recorded runs before any run in which most stations move (`D:/GnssProcessorSupport/gates/netstop_next_1221/FORM_route_C_scale.md`). The scale k starts at the lowest fifth of the sweep's statistics over the distribution's own, at least 1. The stations at the bar times k are left out, k becomes the median of the others over the distribution's median, and this is repeated until the
+stations left out stay the same. A group stands when three of its members are at the bar times k. It then opens the stations at the bar, as without the key: the scale says whether there is an event, not who takes part. Route B is not scaled, since route A or D has established its event.
+
+| groups on the 126 runs | simulated earthquake, first sweep | return after a stop | Oregon, days 316 and 318 |
+|---|---|---|---|
+| without the key | 38 of 38 | 3 | 2 |
+| with it | 38 of 38, the third member at 11.5 or more | 0, at 4.7 at the most | 2 |
+
+The code takes the two quantiles from the distribution, where the frozen program has them rounded to four digits. On two sweeps of real runs the scales agree within 0.001: 2.079 at the return of day 155, 1.648 at a 2.5 cm earthquake.
+
+**Unit cases** (`test_station_open_route_c_scale.cpp`): off by default and refused without the response; 1 where the errors are as stated, 4 where they are half as large as they should be; the two sweeps; 30 of 45 stations moved leave it at 1, 45 of 54 do not; day 155's return opens nobody with the key and three stations without it; the earthquake opens the same six stations either way; nothing is
+scaled without a group.
+
+**Not shown yet.** Runs with the key on: the stops, the simulated earthquakes, and an Oregon network in which 30 of 45 stations move, with a control in which none does. If route C goes quiet there, the form is refuted and is not adjusted on that run.

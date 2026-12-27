@@ -57,6 +57,10 @@ namespace GnssProcessor {
         /// first epoch.  "since_event": only the arcs born since the event's epoch do, as at every other opening
         /// by routes B and C (network/qc/StationOpen.hpp).  Any other value refused.
         bool route_c_since_event{ false };
+        /// @c network.station_open_route_c_scale (default false): route C's group is read against the sweep's own scale
+        /// (network/qc/StationOpen.hpp, stationOpenSweepScale).  A group stands when enough of its members are at the
+        /// screen's bar times that scale; it then opens the stations at the bar, as without the key.
+        bool route_c_scale{ false };
         /// @c network.station_open_move (default false): route D.  A station whose displacement since the epoch before
         /// is read from the IF-TD slip test's values (network/slip/StationMove.hpp) is opened at that epoch, and its
         /// arcs are tested on what the move left: they keep their integers unless they slipped as well.  Needs
