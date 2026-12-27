@@ -205,8 +205,10 @@ net::BandIdentityMemo* memoOf(net::StationTable& rows, int station, System sys, 
 /// What leaves the network with a constellation, in words: the time reference takes the whole station with it.
 std::string leaves(System sys) { return isTimeReference(sys) ? std::string("the whole station") : std::string(systemName(sys)); }
 
-/// The parking edge: erases what the station carries for the constellation, so that nothing crosses the park, and
-/// records the edge with the trigger that made it.
+/// The parking edge: erases what the station carries for the constellation and records the edge with the trigger that
+/// made it.  One thing crosses the park of a whole station, the offset its position has learned: the position belongs
+/// to the station, not to the measurements that left, so it comes back held plus learned, at no more than its birth
+/// sigma.
 void parkEdge(NetworkRun& run, net::NetworkEntities& entities, const GnssTime& t, double now_s, int station, System sys,
               const EpochJudgement& j, const NetworkBandIdentityConfig& cfg, net::BandIdentityMemo& memo,
               BandIdentityTally& y) {
