@@ -247,8 +247,8 @@ def write(path, text):
         r = subprocess.run(['git', 'config', '--get', 'core.autocrlf'], cwd=ROOT,
                            capture_output=True, text=True)
         _AUTOCRLF = r.stdout.strip().lower() == 'true'
-    if _AUTOCRLF and '\r\n' not in text and not path.startswith('.githooks/'):
-        text = text.replace('\n', '\r\n')
+    if _AUTOCRLF and not path.startswith('.githooks/'):      # one ending, also where lines were added to a CRLF text
+        text = text.replace('\r\n', '\n').replace('\n', '\r\n')
     full = os.path.join(ROOT, path)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, 'wb') as fh:

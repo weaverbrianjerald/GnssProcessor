@@ -203,7 +203,7 @@ The 38 are runs of a few simulated events. The six groups of the first hour are 
 The design page said that such a user keeps its integers. It does not, and it loses them at the START of the stop. The card census named the case; read by this session on the kept runs (`gates/netstop_next_1221/user_keeps.py`, `marks_at_return.py`):
 
 - **At the first epoch without a stream:** 16 replay users with unbroken data and both systems on the simulator held 168 integers before the stop and none at its first epoch. `network.closed_loop.drop_unrecorded` (card
-  [USC](../user-ar/USC-USER-SATELLITE-WITHOUT-RECORD.md), armed 2026-11-23) leaves a satellite out 30 s after its last record and prunes its ambiguity and slant delay; at the return both are seeded afresh.
+  [USC](../../record/cards/user-ar/USC-USER-SATELLITE-WITHOUT-RECORD.md), armed 2026-11-23) leaves a satellite out 30 s after its last record and prunes its ambiguity and slant delay; at the return both are seeded afresh.
 - **At the return the product would take them a second time:** on days 146 and 154, after an hour, 120 to 124 of 124 phase counters step, with the walk alone and with both keys, while the phases moved 1.8 to 3.5 mm in the median.
   The mark names the clock only (a carried clock older than 120 s is let go); the scope in force, `network.disc_mark_scope` `sat`, steps every channel of the satellite.
 - **What it takes to change:** a rule of the user that suspends its ambiguities in place of pruning them, and marks that step the channel they name. Either alone gives nothing. It belongs to one design on the user's side.

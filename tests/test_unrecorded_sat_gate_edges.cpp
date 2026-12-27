@@ -2,7 +2,7 @@
  * @file test_unrecorded_sat_gate_edges.cpp
  * @brief Unit gates for the edge facts and the solvable floor of the consumer's rule for
  *        satellites without their stream records (card USC,
- *        docs/cards/user-ar/USC-USER-SATELLITE-WITHOUT-RECORD.md): the cause of a Drop, the age of
+ *        docs/record/cards/user-ar/USC-USER-SATELLITE-WITHOUT-RECORD.md): the cause of a Drop, the age of
  *        the last record, the reference satellite lost, the gap of a Readmit, the counters by bin,
  *        the epochs without a corrected solution with their two edges, and the memory a warm resume
  *        restores.  The first edges of the rule are gated in tests/test_unrecorded_sat_gate.cpp.

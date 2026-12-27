@@ -7,9 +7,8 @@ other cards live in `docs/cards/<topic>/`. Closed and superseded cards are in th
 The current posture, the reference configurations and the baseline are in `CLAUDE.md` (section
 "Network runs: start from a golden").
 
-The entries are in reading order for a newcomer, in six groups: the network's integer program and
-its posture (NRF to PIV); events and admissions at the network (GLM to NBF); the user side (ARNS to
-IBW); the stream, quality control and events (SCA to SMX); configuration, tools and infrastructure
+The entries are in reading order for a newcomer, in five groups: the network's integer program and
+its posture (NRF to PIV); the user side (ARNS to IBW); the stream, quality control and events (SCA to SMX); configuration, tools and infrastructure
 (CFA to SSR-BIAS-SIGN); L5 and the parked add-backs (L5B to SCU); then the reference card JNM. A new
 card is pre-registered by appending its entry at the end (rule 3 of [the index](../INDEX.md)); when
 it closes, `python scripts/docs_record.py close <card>` moves the card into the record and its entry
@@ -23,20 +22,12 @@ branches not yet merged into `main` appear here when their branches land.
 - [IRDD](IRDD_integer_recovering_datum_rows_2026-11-03.md): open, 2026-11-03: IRD continued: the cold pin behind the epoch-88 divergence; the returning, rehost and root rows.
 - [IRDE](IRDE_integer_recovering_datum_slip_2026-11-06.md): open, 2026-11-06: IRD continued: the slip and merge_split rows; the receiver floor behind metre-level wet delays; D0 and D-N are the author's.
 - [CAS](CAS_chain_audit_set_2026-12-01.md): open, 2026-12-01: the chain and ring-fix audit set (CHA, BRV, NSF, P3L, CGL, XRS): refactor S1 to S12 in main; four designs not built; the author's decisions listed.
-- [BER](BER_bad_epoch_response_2026-11-15.md): open, 2026-11-15: the network's response to a bad epoch (a slipped band's drop covers its step, the free gap cover, the wet-delay inflation); armed since 2026-11-19.
-- [CPW](CPW_single_station_code_pin_2026-11-19.md): open, 2026-11-19: the single-station code pin; armed since 2026-11-20; owed: the simulator trigger and the degraded declaration.
 - [XBD](XBD_extra_band_datum_2026-11-19.md): open, 2026-11-19: the datum of a third band, proven by exact rank; `network.rx_gf_datum` built default off; L5 sequenced.
 - [GL5](GL5_gps_l5_third_band_2026-12-02.md): open, 2026-12-02: GPS L5 as a third band of the GPS-only lineage; the receiver band-5 delay without a bias file (shared stand-in key); the event-window stamp fixed, so the float band holds more L1/L2 links than the control on the simulator; the cascade planned.
 - [GL5C](GL5C_gps_l5_cascade_2026-12-02.md): open, 2026-12-02: GPS L5 integers through the cascade from the held L1C/L2W pair, both groups (L5Q, L5X); the wire's counter and the to-tree release fixed first; its tests as statistic, null and level on its own keys.
 - [PIV](PIV_pivot_election_coverage_2026-10-17.md): open, 2026-10-18: the clock pivot elected by predicted coverage; built default off, not armed (a clause fails at ARHT00ATA on two of five days).
-- [GLM](GLM_gross_los_emit_marks_2026-11-22.md): open, 2026-11-22: the gross line-of-sight screen marks a declaration's edges only; armed since 2026-11-23; G4's value bound and STPM's held share stand.
-- [SCE](../cards/raim-qc/SCE-STATION-CODE-EVENT.md): open, 2026-11-23: one receiver's free-running code loop (BSHM00ISR G22); the 300 m admission bound armed since 2026-11-23; three items open (section 10).
-- [SEN](../cards/network-vehicle/SEN-STATION-ENTRY.md): open, 2026-11-22: a station's entry: switch A (park a rowless local column) armed since 2026-11-23; switch B (cold entry) off.
-- [NBF](../cards/network-vehicle/NBF-NO-BIAS-FILE-REFERENCE.md): open, 2026-11-23: the reference without the CODE bias file, in force since 2026-11-23; two wrong network integers on day 130 open.
 - [ARNS](../cards/user-ar/ARNS-USERS-ON-THE-NETWORK-INTEGER-STREAM.md): open, 2026-12-01: users on the network's integer stream (ARNF to ARNJ): the adopted package, armed; twenty open or carried items.
 - [UFA](UFA_user_fixing_audit_2026-11-18.md): open, 2026-11-18: the audit of user integer fixing: the self-confirming hold, the code-only Galileo wide lane, the lost release lists (two files).
-- [CBG](../cards/user-ar/CBG-USER-CODE-BIAS-GAP.md): open, 2026-11-21: the user fixing on a code without its bias; `network.closed_loop.code_bias_gap_response` full armed since 2026-11-22. Its test after a gap takes the antenna corrections of each band (`network.closed_loop.code_bias_gap_antenna`), armed 2026-12-16 in the same 14 reference files, by the author's word, after 40 user runs met all five bars.
-- [USC](../cards/user-ar/USC-USER-SATELLITE-WITHOUT-RECORD.md): open, 2026-11-22: the user leaves out a satellite without its stream record; armed since 2026-11-23.
 - [IOF](../cards/user-ar/IOF-USER-IONOSPHERE-FROM-NETWORK.md): open, 2026-11-21: the network's slant ionosphere at the user; the ionosphere alone missed its bar; with the search opened, sooner on every day.
 - [RSCB](../cards/user-ar/RSCB-USER-RECEIVER-SATELLITE-CODE-BIAS.md): open, 2026-11-13: a receiver-satellite code-bias state at the user, built default off, checked on data, not graded against a bar.
 - [URS](../cards/user-ar/URS-USER-RESOLVER-STAGES.md): open, 2026-11-19: the user resolver split into named stages; steps 1 and 2 in main; steps 3 to 6 drafted, not built.
@@ -63,8 +54,7 @@ branches not yet merged into `main` appear here when their branches land.
 - [GOR2](GOR2_gps_only_reference_continued_2026-12-01.md): open, 2026-12-01: GOR continued: no decision cap in the GPS-only lineage; the 2026 days 143 to 147 as generated files; day 146's slip-flag burst.
 - [HLA](../cards/network-vehicle/HLA-HELD-LINK-AUDIT.md): open, 2026-11-23: do the held integers fit the phase? A float's stated sigma is not its uncertainty where post-fit rows are time-correlated; the specification of the sign release.
 - [HLA2](../cards/network-vehicle/HLA2-SIGN-RELEASE-GPS-ONLY.md): open, 2026-11-30: the sign release of held ring-fix links measured on the GPS-only base (identity, plants, clean simulator, 2026 days 143 to 147).
-- [HLA3](../cards/network-vehicle/HLA3-SIGN-RELEASE-LIMIT.md): open, 2026-12-01: the release's decision-fraction limit; armed with no limit in the GPS-only lineage (the author's "Yes, arm it"); the measure-only sign trace built.
-- [HLA4](../cards/network-vehicle/HLA4-FIVE-STATIONS-NEIGHBOUR-MISFIT.md): open, 2026-12-18: the five stations with most of the contradicted holds of `runs_rr17`; LCK4's repeating elevation misfit at its neighbour URUM; the higher-order ionosphere tried and refuted; LCK4 taken out and the afternoon window, registered before the runs.
+- [HLA3](../cards/network-vehicle/HLA3-SIGN-RELEASE-LIMIT.md): open, 2026-12-01: the release's decision-fraction limit; armed with no limit in the GPS-only lineage (the author's "Yes, arm it"); the measure-only sign trace built.- [HLA4](../cards/network-vehicle/HLA4-FIVE-STATIONS-NEIGHBOUR-MISFIT.md): open, 2026-12-18: the five stations with most of the contradicted holds of `runs_rr17`; LCK4's repeating elevation misfit at its neighbour URUM; the higher-order ionosphere tried and refuted; LCK4 taken out and the afternoon window, registered before the runs.
 - [LIS](../cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md): open, 2026-12-21: the link ionosphere screen: a held pair one wide lane off (Galileo 3 and 4 cycles) shows in its ionosphere against the neighbours' at one epoch; merged default off, proven on five Oregon days, three of them unseen (12-22), armed on 2026-12-22 in the 14 reference files.
 - [TET](../cards/network-vehicle/TET-TREE-EDGE-TEST.md): open, 2026-11-23: a tree edge of the chain tested against the chords that cross it, after one hold made a tree edge split the network into two frames.
 - [RFT](../cards/network-vehicle/RFT-RING-FIX-TIME-KEYS.md): open, 2026-12-01: the ring fix's event window and persistence as keys with today's values, measured against the simulator's truth and the five days.
