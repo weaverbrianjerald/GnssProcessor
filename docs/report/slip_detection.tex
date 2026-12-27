@@ -748,6 +748,10 @@ $r_{\min}$ (\texttt{gf\_arc\_jump\_m}, default \SI{0.04}{m}) lies below the step
 multiplier $k_{\mathrm{jump}}$ is \texttt{gf\_arc\_jump\_k} (default 0, reference value 6). At the reference value a
 spread above \SI{9}{mm} puts the gate above \SI{5.4}{cm}, and the test then misses that slip on GPS.
 
+The reference configurations decide with the joint statistic instead (\texttt{gf\_arc\_jump\_hybrid\_m}, default 0,
+reference value 4; \dcref{sec:slip-net-settings}{the section on optional tests}). The network then reads neither
+$r_{\min}$ nor $k_{\mathrm{jump}}$.
+
 \paragraph{Reference step.}
 A flagged step never becomes the reference $d(t_c)$. A slip that repeats at the next epoch therefore still differs from
 the reference, and an isolated slip flags only once. After two flags in a row the next step becomes the reference, so a
@@ -801,7 +805,8 @@ The optional carry of double differences (\texttt{network.carry\_invariant}, def
 \Cref{tab:slip-settings} lists the switches of the network's slip handling. The switches of the tests themselves are in
 \Cref{tab:slip-tests}.
 
-Further mechanisms are off by default, among them:
+Further mechanisms are off by default, among them the following. The joint statistic is on in the reference
+configurations.
 \begin{itemize}[leftmargin=*, itemsep=0pt]
 \item \emph{Three carriers} (\texttt{three\_carrier\_m}). The difference between the ionosphere-free phases of GPS L1/L2
   and L1/L5 contains neither geometry nor first-order ionosphere. One cycle moves it by \SI{54}{mm} on L1,
