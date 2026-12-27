@@ -693,12 +693,11 @@ spares the satellites that they keep.
 
 \paragraph{Update and pseudo-observations.}
 The measurement update repeats its passes as in post-processing (\dcref{sec:kf-loop}{the section on the update loop}). An
-earlier step can hold rows back, for example a code without its bias. These rows stay out of every pass. The
+earlier step can hold rows back, for example a code without its bias. These rows stay out of every pass, also
+when a pass asks for another pivot, and a satellite with such a row becomes the pivot only when no other one is left. The
 pseudo-observations follow the update, so the integer search reads the covariance that they have tightened.
 \dcref{sec:user-atmosphere}{The section on the ionosphere and wet delay of the network} describes the priors that come from
 a network.
-\deviation{A requested change of the pivot readmits all rows of its constellation, including those that an earlier step held
-back.}
 
 \paragraph{Fixed prior on the wet delay.}
 With between-satellite differences the height and the wet delay are nearly collinear. After a poor start their errors can
