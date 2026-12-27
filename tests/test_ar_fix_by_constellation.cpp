@@ -260,11 +260,13 @@ TEST(ArFixByConstellation, OneBeiDouPairOffLeavesGpsAndGalileoTheirCommonResult)
 }
 
 TEST(ArFixByConstellation, TwoThatPassOnlyAloneGiveOneFix) {
-    // Fractions of 0.2 cycle: the ratio is 4.3 for each alone and 2.7 for both together, under the threshold of 3.
-    const ArScene s = merge(ArScene("G12", { { "G15", 3.2, 1.2 }, { "G05", 6.8, 1.8 } }),
-                            ArScene("E11", { { "E12", 6.2, 4.2 }, { "E24", -2.2, -5.2 } }, System::Galileo, "L1C", "L5Q",
+    // Fractions of 0.14 cycle, inside the per-pair cap: the ratio is 10.9 for each alone and 5.9 for both together.
+    const ArScene s = merge(ArScene("G12", { { "G15", 3.14, 1.14 }, { "G05", 6.86, 1.86 } }),
+                            ArScene("E11", { { "E12", 6.14, 4.14 }, { "E24", -2.14, -5.14 } }, System::Galileo, "L1C", "L5Q",
                                     kFE1, kFE5a));
-    ArStageRig off(baseConfig(false)), on(baseConfig(true));
+    AmbiguityResolverConfig together = baseConfig(false), apart = baseConfig(true);
+    together.ratio_threshold = apart.ratio_threshold = 8.0;
+    ArStageRig off(together), on(apart);
     const AmbiguityResolution a = Access::run(*off.resolver, s.pairs, s.x, s.P, s.obs);
     ASSERT_FALSE(a.success);
     EXPECT_EQ(a.ending, ArEnding::RatioLow);
