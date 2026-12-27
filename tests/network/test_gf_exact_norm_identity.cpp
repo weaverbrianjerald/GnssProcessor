@@ -31,6 +31,9 @@ namespace {
 
 const double kNaN = std::numeric_limits<double>::quiet_NaN();
 
+/// The slip steps of GPS L1 and L2, the pair of every line of sight of this file.
+const GfSlipSteps& gps() { return gfSlipSteps(1575.42e6, 1227.60e6); }
+
 /// The bit pattern of a double (equality of the patterns is equality of the doubles, NaN included).
 std::uint64_t bitsOf(double v) {
     std::uint64_t b = 0;
@@ -119,7 +122,7 @@ double refHybridPValue(const double y[3], const double s[3], const double nu[3],
     }
     if (t_out) *t_out = kNaN_;
     if (n_terms == 0) return kNaN_;
-    const double T = gfArcJumpJointStat(y, s);
+    const double T = gfArcJumpJointStat(gps(), y, s);
     if (t_out) *t_out = T;
     const auto& grid = refJointGrid();
     std::vector<std::pair<double, std::size_t>> d2(grid.size());
@@ -176,7 +179,7 @@ double refExactPValue(const double y[3], const double s[3], const double nu[3], 
     for (int k = 0; k < 3; ++k)
         use[k] = std::isfinite(s[k]) && s[k] > 0.0 && std::isfinite(y[k]) && std::isfinite(nu[k]);
     if (use[2]) return union_p;
-    const double T = gfArcJumpJointStat(y, s);
+    const double T = gfArcJumpJointStat(gps(), y, s);
     const auto& grid = refJointGrid();
     std::vector<std::array<double, 3>> pairs(grid.size());
     for (std::size_t g = 0; g < grid.size(); ++g) {
@@ -265,6 +268,15 @@ TEST(GfExactNormIdentity, QuantilesAreTheSameDoubles) {
     }
 }
 
+TEST(GfExactNormIdentity, TheL1L2StepsAreTheFormerTableToTheBit) {
+    // The one table of before 2026-12-22 (refJointGrid), which the receiver's armed jump test reads as well.
+    const auto& ref = refJointGrid();
+    const auto& now = gps().rows;
+    ASSERT_EQ(now.size(), ref.size());
+    for (std::size_t g = 0; g < ref.size(); ++g)
+        for (std::size_t k = 0; k < 5; ++k) ASSERT_EQ(bitsOf(now[g][k]), bitsOf(ref[g][k])) << g << ", " << k;
+}
+
 TEST(GfExactNormIdentity, HybridPValuesAreTheSameDoubles) {
     const double scales[][3] = {{0.009, 0.12, kNaN}, {0.009, kNaN, kNaN}, {kNaN, 0.12, kNaN},
                                 {0.01, 0.15, 0.006}, {0.004, 0.30, 0.02}};
@@ -281,7 +293,7 @@ TEST(GfExactNormIdentity, HybridPValuesAreTheSameDoubles) {
                                          0.3 * r * (std::isfinite(s[2]) ? s[2] : 1.0)};
                     double t_ref = kNaN, t_new = kNaN;
                     const double ref = refHybridPValue(y, s, nu, &t_ref);
-                    EXPECT_EQ(bitsOf(gfArcJumpHybridPValue(y, s, nu, &t_new)), bitsOf(ref));
+                    EXPECT_EQ(bitsOf(gfArcJumpHybridPValue(gps(), y, s, nu, &t_new)), bitsOf(ref));
                     EXPECT_EQ(bitsOf(t_new), bitsOf(t_ref));
                     ++compared;
                 }
@@ -303,7 +315,7 @@ TEST(GfExactNormIdentity, ExactPValuesAreTheSameDoubles) {
                                          std::isfinite(s[1]) ? c * std::sin(ang) * s[1] : kNaN, kNaN};
                     double t_ref = kNaN, t_new = kNaN;
                     const double ref = refExactPValue(y, s, nu, &t_ref);
-                    const double got = gfArcJumpExactPValue(y, s, nu, &t_new);
+                    const double got = gfArcJumpExactPValue(gps(), y, s, nu, &t_new);
                     EXPECT_EQ(bitsOf(got), bitsOf(ref)) << "c " << c << " a " << a << " p " << ref;
                     EXPECT_EQ(bitsOf(t_new), bitsOf(t_ref));
                     ++compared;

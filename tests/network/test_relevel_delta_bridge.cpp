@@ -204,11 +204,9 @@ TEST(RelevelDeltaBridge, EpochStateClearDropsEverything) {
     RelevelEpochState st;
     st.free_ambs.insert({1, "G01_L1C"});
     st.mw_cands.push_back(MwBridgeCand{1, "G01", "L1C", "L2W", 2, 0.1, kLamWl});
-    st.bridged.insert({1, "G01", "L1C"});
     st.clear();
     EXPECT_TRUE(st.free_ambs.empty());
     EXPECT_TRUE(st.mw_cands.empty());
-    EXPECT_TRUE(st.bridged.empty());
 }
 
 }  // namespace

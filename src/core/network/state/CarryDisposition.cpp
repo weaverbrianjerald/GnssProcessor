@@ -171,7 +171,7 @@ void networkCarryDecide(NetworkRun& run, const NetworkEpoch& ep) {
     NetworkRunContext& ctx = run.ctx;
     const NetworkEstimator& est = run.engines.est;
     const GnssTime& t = ep.se.time;
-    double dt = ep.clock.dt;
+    double dt = ep.clock.carry_dt;
     const EpochEvents& events = ep.events;
     // ---- End of the bindings ----
     if (ctx.carry.prev_carry.empty()) return;

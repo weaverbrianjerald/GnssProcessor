@@ -30,7 +30,6 @@
 #include <string>
 #include <system_error>
 #include "network/driver/Run.hpp"
-#include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
 
 namespace GnssProcessor {

@@ -104,7 +104,7 @@ void networkShDevVtec(NetworkRun& run, const NetworkEpoch& ep) {
         }
         if (cols_ok) {
             // Datum-as-known shared covariance, built once per epoch: the
-            // pinned and ensemble-gauge columns are exactly zero there, so the
+            // pinned columns are exactly zero there, so the
             // regression row's gauge-direction terms cancel.  Pinned
             // coefficients therefore stay in the row and are not removed.
             const Eigen::MatrixXd Sfree =

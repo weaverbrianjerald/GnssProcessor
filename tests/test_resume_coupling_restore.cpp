@@ -317,7 +317,7 @@ TEST(ResumeCouplingSnapshotTest, SerializeIsIdempotent) {
     EXPECT_EQ(serializeToString(r), once);
 }
 
-// 3. p_prev == 0 is the meaningful "datum-pinned / ensemble-gauge column,
+// 3. p_prev == 0 is the meaningful "datum-pinned column,
 //    exactly known" value, not a missing one.  A reader that dropped or defaulted
 //    it would activate the κ shrink (guarded on p_prev > 0 in
 //    CouplingRowBuilder::buildCplRow, Coupling.cpp) on a column the datum

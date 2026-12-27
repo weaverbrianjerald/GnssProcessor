@@ -88,6 +88,13 @@ Eigen::VectorXd networkSbcContinuityTargets(const NetworkRunContext& ctx, const 
                 }
             } catch (...) { /* departed key: no target */ }
         }
+        // A clock pivot is pinned and not carried: its target is the value it is pinned at, which a step of
+        // its clock can have moved from 0.
+        if (ctx.knobs.cta_step_move)
+            net::forEach(ctx.entities.constellations, &net::ConstellationState::cxu_pivot,
+                         [&](System, const std::pair<std::string, double>& pinned) {
+                try { sbc_x_prev(est.clockColumn(pinned.first)) = pinned.second; } catch (...) {}
+            });
         net::forEach(ctx.entities.sat_signals, &net::SatSignalState::pb_level_prev,
                      [&](const SatSignalId& id, double v) {
             if (id.sat == SatId{} || id.signal == SignalId{} || !std::isfinite(v)) return;

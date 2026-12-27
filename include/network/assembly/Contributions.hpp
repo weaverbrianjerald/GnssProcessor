@@ -108,12 +108,11 @@ namespace GnssProcessor {
         SharedPrior,         ///< Diagonal (or gauge-free) priors on the shared border.
         SharedDensePrior,    ///< Dense information blocks and walk factors on the shared border.
         Pins,                ///< Exact pins applied inside the solve.
-        Gauges,              ///< Post-reduce gauges folded onto the reduced system (no declared kind uses it).
         DdBlocks,            ///< Post-reduce DD prior blocks.
     };
 
     /// Number of @ref ContributionChannel values.
-    inline constexpr std::size_t kContributionChannels = 9;
+    inline constexpr std::size_t kContributionChannels = 8;
 
     /**
      * @brief When a contribution reaches the reduced system, relative to the rank gate
@@ -151,7 +150,6 @@ namespace GnssProcessor {
         Keys,      ///< Border keys handed to a shared prior fold (a key absent from this epoch's layout is skipped by the fold, not by the count).
         Walks,     ///< Clone walk factors handed to a fold (one per border key and its clone).
         Pins,      ///< Clock pivot pins of the last primary solve.
-        Gauges,    ///< Sum-to-zero phase-bias gauges set for the solve (no declared kind counts in it).
         Blocks,    ///< DD prior blocks set for the solve.
     };
 

@@ -156,6 +156,87 @@ TEST(NetworkPhaseDatumTest, HealsOrphanPhaseBiasColumn) {
     }
 }
 
+/// Phase biases tied to each other in groups, and nothing else: each group's common level is one
+/// undetermined direction, on which a bias of a group of n has the part 1/sqrt(n).
+struct TiedGroups {
+    NetworkEstimator est;
+    std::set<std::string> keys;
+    Eigen::Index clock{-1};
+
+    /// @p clock_group: that group is tied to the satellite clock too, so the clock's pin holds its level.
+    explicit TiedGroups(const std::vector<int>& sizes, int clock_group = -1) {
+        clock = est.registerClock("G01");
+        std::vector<std::vector<Eigen::Index>> cols;
+        int sat = 1;
+        for (const int n : sizes) {
+            cols.emplace_back();
+            for (int k = 0; k < n; ++k, ++sat) {
+                const std::string id = (sat < 10 ? "G0" : "G") + std::to_string(sat);
+                cols.back().push_back(est.registerPhaseBias(id, "L1C"));
+                keys.insert(StateKeys::makeSatPhaseBiasKey(id, "L1C"));
+            }
+        }
+        est.beginEpoch();
+        // One station with one code row: a_r - c.
+        Eigen::MatrixXd A_s = Eigen::MatrixXd::Zero(1, est.numShared());
+        A_s(0, clock) = -1.0;
+        const Eigen::MatrixXd A_r = Eigen::MatrixXd::Ones(1, 1);
+        const Eigen::VectorXd w = Eigen::VectorXd::Ones(1), y = Eigen::VectorXd::Zero(1);
+        est.addStation(A_s, A_r, w, y);
+        const auto tie = [&](Eigen::Index a, Eigen::Index b) {
+            Eigen::MatrixXd H = Eigen::MatrixXd::Zero(1, est.numShared());
+            H(0, a) = 1.0;
+            H(0, b) = -1.0;
+            est.addSharedConstraintRows(H, Eigen::VectorXd::Zero(1), 1.0e4);
+        };
+        for (std::size_t g = 0; g < cols.size(); ++g) {
+            for (std::size_t k = 1; k < cols[g].size(); ++k) tie(cols[g][0], cols[g][k]);
+            if (static_cast<int>(g) == clock_group) tie(clock, cols[g][0]);
+        }
+    }
+
+    int nullCount() {
+        int observed = -1;
+        try {
+            NetworkSbasis{}.assertNullSpaceRank(est.reducedSharedNormals(), 0, est.rankGateTol(), &observed);
+        } catch (const std::runtime_error&) {
+        }
+        return observed;
+    }
+};
+
+// A direction shared by many biases has a small part of each: 0.18 for thirty.  It is found all
+// the same, one bias settles it, and the anchor lifts it over the cutoff.  Two such directions
+// have the same eigenvalue, so the decomposition may mix them: one bias of each group is taken.
+TEST(NetworkPhaseDatumTest, ADirectionSharedByManyBiasesTakesOneAnchor) {
+    TiedGroups f({30, 12});
+    const NetworkEstimator::Datum datum = {{f.clock, 0.0}};
+    ASSERT_EQ(f.nullCount(), 3) << "the clock's level and the two groups'";
+    std::vector<NetworkEstimator::SharedPrior> cap;
+    EXPECT_EQ(healNearNullPhaseBias(f.est, f.keys, true, true, cap, nullptr, nullptr, datum), 2);
+    ASSERT_EQ(cap.size(), 2u);
+    const auto number = [](const NetworkEstimator::SharedPrior& p) { return std::stoi(p.sat.substr(1)); };
+    EXPECT_LE(number(cap[0]), 30);
+    EXPECT_GT(number(cap[1]), 30);
+    EXPECT_NEAR(cap[0].info, 0.09 * 30, 1e-6);   // the direction gets 0.09, as from a bias with the part 0.3
+    EXPECT_NEAR(cap[1].info, 0.09 * 12, 1e-6);
+    EXPECT_EQ(f.nullCount(), 1) << "the clock's level is left to the datum";
+}
+
+// A level the datum's pin holds is no undetermined direction, though it reaches into the phase
+// biases: only the other group is anchored, and the count comes out as declared.
+TEST(NetworkPhaseDatumTest, ALevelTheDatumHoldsIsLeftAlone) {
+    TiedGroups f({5, 4}, /*clock_group=*/0);
+    const NetworkEstimator::Datum datum = {{f.clock, 0.0}};
+    ASSERT_EQ(f.nullCount(), 2);
+    std::vector<NetworkEstimator::SharedPrior> cap;
+    EXPECT_EQ(healNearNullPhaseBias(f.est, f.keys, true, true, cap, nullptr, nullptr, datum), 1);
+    ASSERT_EQ(cap.size(), 1u);
+    EXPECT_GE(std::stoi(cap[0].sat.substr(1)), 6) << "a bias of the group no pin holds";
+    EXPECT_EQ(cap[0].info, 1.0);
+    EXPECT_EQ(f.nullCount(), 1);
+}
+
 // A fully pinned/informed system (both PB columns anchored by their pivot pins,
 // clock gauge folded) has no near-null direction: no column is soft-anchored
 // and no prior is folded or captured.

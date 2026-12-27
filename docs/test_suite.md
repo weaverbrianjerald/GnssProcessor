@@ -140,10 +140,11 @@ the static cell); a CDDIS-auth path for the operational weekly SINEX; more dates
   SIF value lands exactly on Caltech, h = 215 m). `baseline_single.json` holds CIT100USA
   *fixed* as the DD reference, so baseline runs on that preset inherited the error.
   **FIXED**: replaced with the SIF/ITRF2020 value propagated to the obs epoch,
-  `{-2491490.7288, -4660802.8538, 3559129.1818}` (ITRF2020 @ 2024.35). Verified —
-  `baseline_single.json` on bundled CIT1+JPLM data now puts the rover at
-  `(-2493305.029, -4655214.853, 3565497.712)`, **8.5 cm** from JPLM truth (E −0.5, N −1.8,
-  U +8.3 cm) vs ~1.7 km before. NARY (osu_campus, h=47 m, Corvallis) and the JPLM rover
+  `{-2491490.7288, -4660802.8538, 3559129.1818}` (ITRF2020 @ 2024.35). Verified in 2026-12
+  after the mend of card DZW: `baseline_single.json` on bundled CIT1+JPLM data, 24 h of 2024 day 129, puts the
+  rover at `(-2493305.021, -4655214.848, 3565497.711)`, **2.5 cm** from the antenna reference point of JPLM00USA in the
+  week's IGS solution (its marker plus 61.0 mm). The figure of 8.5 cm that stood here was measured to the marker, so 6 cm of it
+  were the antenna's height, and it was made with the fault of that card. NARY (osu_campus, h=47 m, Corvallis) and the JPLM rover
   (h=424 m, JPL) were checked and are fine.
 - **P38900USA**'s only SIF occupation is flagged `DO_NOT_USE` ⇒ no SIF truth; use SINEX for
   P389 or exclude it.

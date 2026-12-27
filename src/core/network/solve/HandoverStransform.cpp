@@ -26,6 +26,7 @@
 #include <memory>
 #include <spdlog/spdlog.h>
 #include <string>
+#include <tuple>
 #include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
 #include "rinex/MultiRinexSync.hpp"
@@ -108,7 +109,7 @@ ClockStransformResult applyClockStransform(
 
 ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, net::NetworkEntities& entities, char c,
                                                      const std::string& q,
-                                                     const std::string& p_out) {
+                                                     const std::string& p_out, double p_level) {
     ClockStransformDenseResult out;
     SharedCarryCov& pcc = carry.prev_carry_cov;
     const Eigen::Index k = pcc.P.rows();
@@ -214,7 +215,7 @@ ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, n
     out.var_saved = var_saved;
 
     // The outgoing pivot: exact in the outgoing frame, so its row in the incoming frame is
-    // -r_j + P_qq u_j and its value -c0.
+    // -r_j + P_qq u_j and its value the one it was pinned at less c0.
     Eigen::Index ip = -1;
     if (!p_out.empty() && systemOfSat(p_out) == sys
         && !pcc.row.count(sharedCarryKey(SharedParamKind::Clock, p_out, ""))
@@ -232,7 +233,7 @@ ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, n
         CarryPrior cp;
         cp.kind  = SharedParamKind::Clock;
         cp.sat   = p_out;
-        cp.value = -c0;
+        cp.value = p_level == 0.0 ? -c0 : p_level - c0;
         cp.var   = pqq;
         carry.prev_carry.push_back(std::move(cp));
         out.p_added = true;
@@ -409,6 +410,49 @@ void networkHandoverStransformBeforeRows(NetworkRun& run, const NetworkEpoch& ep
     }
 }
 
+namespace {
+
+/// The carried clocks of constellation @p c, and with @p dense their joint block, as they stand now.
+void recordBeforeTransform(const NetworkCarryState& carry, char c, bool dense, EpochEvents::Handover& ev) {
+    EpochEvents::Handover::StsBeforeTransform& rec = ev.sts_before[c];
+    rec = {};
+    for (const CarryPrior& cp : carry.prev_carry)
+        if (cp.kind == SharedParamKind::Clock && !cp.sat.empty() && systemOfSat(cp.sat) == systemFromLetter(c))
+            rec.clocks[cp.sat] = {cp.value, cp.var};
+    if (dense) rec.block = std::make_shared<const SharedCarryCov>(carry.prev_carry_cov);
+}
+
+}  // namespace
+
+void networkHandoverStransformWithheld(NetworkRun& run, const NetworkEpoch& ep) {
+    // ---- From the run and the epoch ----
+    NetworkRunContext& ctx = run.ctx;
+    NetworkRunTraces& traces = run.traces;
+    const GnssTime& t = ep.se.time;
+    const auto& records = ep.events.handover.sts_before;
+    // ---- End of the bindings ----
+    // Backwards: the transforms ran in the map's order, and a dense record holds the whole joint block before its own.
+    for (auto it = records.rbegin(); it != records.rend(); ++it) {
+        const char c = it->first;
+        const EpochEvents::Handover::StsBeforeTransform& rec = it->second;
+        std::vector<CarryPrior>& carry = ctx.carry.prev_carry;
+        const System sys = systemFromLetter(c);
+        // The dense kernel may have appended the outgoing pivot: an entry without a record leaves again.
+        carry.erase(std::remove_if(carry.begin(), carry.end(), [&, &clocks = rec.clocks](const CarryPrior& cp) {
+            return cp.kind == SharedParamKind::Clock && !cp.sat.empty() && systemOfSat(cp.sat) == sys
+                && clocks.count(cp.sat) == 0;
+        }), carry.end());
+        for (CarryPrior& cp : carry) {
+            if (cp.kind != SharedParamKind::Clock || cp.sat.empty() || systemOfSat(cp.sat) != sys) continue;
+            std::tie(cp.value, cp.var) = rec.clocks.at(cp.sat);
+        }
+        if (rec.block) ctx.carry.prev_carry_cov = *rec.block;
+        ++ctx.counters.sts_withheld_undone;
+        traces.emitEvent(t, "STRANSFORM", "sts_undone", "", "", static_cast<double>(rec.clocks.size()), std::nullopt,
+                         "undo", fmt::format("const={};reason=epoch_without_a_stored_solution", c));
+    }
+}
+
 void networkHandoverStransform(NetworkRunContext& ctx,
                                const GnssConfig& config_,
                                const std::shared_ptr<spdlog::logger>& log,
@@ -484,6 +528,7 @@ void networkHandoverStransform(NetworkRunContext& ctx,
                           key, q);
             }
         }
+        if (!before_rows) recordBeforeTransform(ctx.carry, c, ctx.knobs.handover_stransform_dense, handover_ev);
         // The exact S P S^T over the values and the dense block together; an edge
         // the dense kernel cannot apply takes the diagonal kernel below (counted).
         std::string dense_detail;
@@ -492,10 +537,13 @@ void networkHandoverStransform(NetworkRunContext& ctx,
             // The outgoing pivot is the frame the stashed block is in: the stash's pinned clock
             // (the exact update's record), else the last pivot the wire declared.
             std::string p_out;
+            double p_level = 0.0;   // the value it was pinned at: not 0 after a step of its clock
             if (const std::optional<System> csys = net::constellationOfLetter(ctx.entities, c)) {
                 const net::ConstellationTable& cons_rows = ctx.entities.constellations;
-                if (const auto* cx = net::get(cons_rows, *csys, &net::ConstellationState::cxu_pivot))
+                if (const auto* cx = net::get(cons_rows, *csys, &net::ConstellationState::cxu_pivot)) {
                     p_out = cx->first;
+                    if (ctx.knobs.cta_step_move) p_level = cx->second;
+                }
                 else if (const std::string* lp =
                              net::get(cons_rows, *csys, &net::ConstellationState::last_pivot))
                     p_out = *lp;
@@ -509,7 +557,8 @@ void networkHandoverStransform(NetworkRunContext& ctx,
                     && cp.fold.disposition != CarryDisposition::Undecided
                     && cp.value == cp.fold.value_decided_m && cp.var == cp.fold.var_decided_m2)
                     clean.insert(cp.sat);
-            const ClockStransformDenseResult d = applyClockStransformDense(ctx.carry, entities, c, q, p_out);
+            const ClockStransformDenseResult d =
+                applyClockStransformDense(ctx.carry, entities, c, q, p_out, p_level);
             if (d.applied) {
                 ++ctx.counters.prm_ref_calls[static_cast<int>(CarryMechanism::Handover)];
                 carryTallyMoved(ctx.counters.prm_ref_moved, CarryMechanism::Handover, d.counts);
@@ -572,6 +621,7 @@ void networkHandoverStransform(NetworkRunContext& ctx,
             carryTallyMoved(ctx.counters.prm_ref_moved, CarryMechanism::Handover, prm_cc);
         }
         if (!r.applied) {
+            handover_ev.sts_before.erase(c);   // nothing moved
             ++ctx.counters.sts_noop_no_carry;
             traces.emitEvent(t, "STRANSFORM", "sts_noop", q, "", std::nullopt, std::nullopt,
                              "skip",
@@ -749,6 +799,9 @@ static int networkPivotHandoverRunEnd(const NetworkRunEndView& v) {
                       ? "  ⚠ DEAD WIRING: edges were transformed but NOTHING folded "
                         "— the INC-1 skip release is not reaching the fold sites."
                       : "");
+        if (sc.sts_withheld_undone > 0)
+            log->info("Network (handover S-transform): {} transform(s) taken back at an epoch without a stored "
+                      "solution.", sc.sts_withheld_undone);
         if (ctx.knobs.handover_stransform_before_rows) {
             log->info("Network (handover S-transform): the handover S-transform ran BEFORE THE "
                       "ROWS: {} edge(s) re-expressed before the fold decision and PASS B "
