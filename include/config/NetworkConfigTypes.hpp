@@ -2392,6 +2392,12 @@ namespace GnssProcessor {
         /// divided among the links it tests, so the rate is the same at every epoch interval and network size.  Default
         /// 1.6: 1e-6 a link and epoch on 45 stations at 30 s.  Above 0.  Read only with link_iono_screen.
         double link_iono_screen_false_per_day{ 1.6 };
+        /// @c network.ring_fix.link_iono_screen_refuse_at_zero: a pair about to be decided is refused as soon as zero is
+        /// refused and a whole step of the pair fits, also where the epoch's scatter cannot tell half a step (there the
+        /// screen leaves the link untested, and it is decided).  What else a named link has to pass stays: the same with
+        /// any one other link of its station or satellite let go, and most of their links standing.  Held links and tree
+        /// edges are named as without it.  Read only with link_iono_screen.  False (default): off, byte-identical.
+        bool link_iono_screen_refuse_at_zero{ false };
         /// @c network.ring_fix.sign_release: the sign release of held links (card HLA).  The window monitor forms, on
         /// every held link, the narrow-lane projection of its two post-fit phase residuals, its trailing 30-minute
         /// mean within the hold and z against the robust scale of the other held links' means of its elevation band
