@@ -20,7 +20,9 @@
  * more than a tenth of a cycle an epoch at a low satellite in a disturbed hour.  So a step is what is left after the
  * satellite's own drift of the epoch before.  The part that all satellites of a constellation share (a change of the
  * clock datum, of the ionosphere's level) is taken out as the median of what is left: a rover differences between
- * satellites and does not see it.  A satellite whose drift is not known yet is not written.
+ * satellites and does not see it.  Steps and drifts are read between epochs with both integer marks only: before that
+ * the stream moves a phase freely, and a drift learned there would turn into whole steps that nobody made.  A satellite
+ * whose drift is not known yet is not written.
  *
  * Plain values, no filter, no files.  The epoch loop that fills the inputs is app/ApplicationVirtualStation.cpp.
  */
@@ -113,7 +115,7 @@ private:
     struct Kept {
         double integer_since_s{ -1.0 };           ///< Start of the unbroken time with both integer marks (-1: none).
         double integer_last_s{ -1.0 };            ///< Last epoch with both integer marks.
-        double last_s{ -1.0 };                    ///< Last epoch with a correction (-1: none).
+        double last_s{ -1.0 };                    ///< Last epoch with a correction and both integer marks (-1: none).
         std::array<double, 2> correction_cyc{};   ///< The correction then (cycles).
         /// The correction's drift, less what all share (cycles per second); empty before two epochs in a row.
         std::optional<std::array<double, 2>> drift;

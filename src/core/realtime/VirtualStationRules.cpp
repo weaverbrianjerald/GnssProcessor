@@ -36,7 +36,8 @@ VirtualStationPublisher::SharedSteps VirtualStationPublisher::sharedSteps_(
     std::map<char, std::array<std::vector<double>, 2>> all, drifting;
     for (const VirtualSatInput& in : sats) {
         const auto it = kept_.find(in.sat);
-        if (in.sat.empty() || !in.has_ionosphere || it == kept_.end() || it->second.last_s < 0.0) continue;
+        if (in.sat.empty() || !in.integer || !in.has_ionosphere || it == kept_.end() || it->second.last_s < 0.0)
+            continue;
         const Kept& k = it->second;
         const double dt = now_s - k.last_s;
         if (dt > rule_.max_gap_s) continue;
@@ -107,6 +108,7 @@ std::map<std::string, VirtualSatOutput> VirtualStationPublisher::step(double now
         // epoch without an ionosphere at the place does not: the marks are the network's.
         if (!in.integer) {
             k.integer_since_s = -1.0;
+            k.last_s = -1.0;   // the stream moves an unsettled phase as it likes: no step and no drift is read from it
         } else {
             if (k.integer_since_s < 0.0 || now_s - k.integer_last_s > rule_.max_gap_s || restart)
                 k.integer_since_s = now_s;
@@ -114,13 +116,13 @@ std::map<std::string, VirtualSatOutput> VirtualStationPublisher::step(double now
         }
 
         // The step since the satellite's last epoch: whole cycles are kept, anything else beside its drift is marked.
-        const bool tracked = k.last_s >= 0.0 && now_s - k.last_s <= rule_.max_gap_s;
-        bool lost_lock = restart || !tracked || !k.written;
-        if (!tracked || restart) {
+        const bool tracked = !restart && k.last_s >= 0.0 && now_s - k.last_s <= rule_.max_gap_s;
+        bool lost_lock = !tracked || !k.written;
+        if (!tracked) {
             k.drift.reset();
             k.other_drift.reset();
         }
-        if (in.has_ionosphere) {
+        if (in.integer && in.has_ionosphere) {
             const bool own_step = tracked && readStep_(k, in, shared[in.sat[0]], now_s - k.last_s);
             if (own_step && !lost_lock) {
                 ++counters_.marked_steps;

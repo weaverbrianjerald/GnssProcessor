@@ -396,7 +396,9 @@ void RealTimeEngine::initNetworkIonoFile_() {
     settings.min_elev_deg   = cl.iono_file_min_elev_deg;
     settings.pivot_anchor   = cl.iono_file_pivot_anchor;
     settings.state_birth_std_m = config_.getInitialStd().ionosphere;
-    settings.error_state    = cl.iono_file_error_state;
+    // The error state belongs to a filter.  It holds the plane's reference satellite until few stations see it, and by
+    // then the place lies outside those stations: a virtual station would lose a whole constellation for minutes.
+    settings.error_state    = cl.iono_file_error_state && !cl.virtual_station;
     settings.local          = cl.iono_file_local;
     parseIonoLocalShape(cl.iono_file_local_shape, settings.local_budget.shape);   // the loader refused any other
     settings.local_budget.nugget_share = cl.iono_file_local_nugget_share;

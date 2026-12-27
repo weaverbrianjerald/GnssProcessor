@@ -17,6 +17,8 @@
 
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
+#include <array>
 #include <map>
 #include <string>
 #include <vector>
@@ -202,6 +204,26 @@ TEST(VirtualStationRules, ASatellitesOwnDriftIsNoStep) {
     EXPECT_TRUE(p.step(kStart + kStep * k, 1, at(k, 5.4)).at("G04").lost_lock);
     for (int j = 1; j <= 3; ++j) EXPECT_FALSE(p.step(kStart + kStep * (k + j), 1, at(k + j, 5.4)).at("G04").lost_lock);
     EXPECT_EQ(p.counters().marked_steps, 2);
+}
+
+TEST(VirtualStationRules, AnUnsettledSatelliteTeachesNoDrift) {
+    // Before its integers settle, the stream moves a satellite's phases by 0.9 cycle an epoch.  Then it stands.
+    VirtualStationPublisher p{ VirtualStationRule{} };
+    int seen = 0;
+    for (int k = 0; k <= 80; ++k) {
+        auto sats = sky(k);
+        const int moving = std::min(k, 30);
+        sats[2].integer = k > 30;
+        for (double& c : sats[2].correction_cyc) c -= 0.45 * std::min(moving, 2) + 0.9 * std::max(moving - 2, 0);
+        const auto out = p.step(kStart + kStep * k, 1, sats);
+        const auto it = out.find("G03");
+        if (it == out.end()) continue;
+        EXPECT_EQ(it->second.whole, (std::array<long long, 2>{ 0, 0 })) << k;
+        EXPECT_EQ(it->second.lost_lock, seen++ == 0) << k;
+    }
+    EXPECT_GT(seen, 20);
+    EXPECT_EQ(p.counters().whole_steps, 0);
+    EXPECT_EQ(p.counters().marked_steps, 0);
 }
 
 TEST(VirtualStationRules, TheIonospheresLevelIsHeldStill) {
