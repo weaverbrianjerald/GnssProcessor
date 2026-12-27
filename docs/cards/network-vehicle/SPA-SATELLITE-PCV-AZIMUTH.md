@@ -62,3 +62,11 @@ The engine's reading is in the computed range. If another reading is the true on
 - A network, its users and a fixture must share the reading. A network's products say satpcvaz=y and a user on the other reading is warned; stored products made before need false at the user.
 - A saved state is not resumed across the key: the fingerprint of the field reference files changes with it.
 - **Still to do:** its owner's second reading; the record's rerun on the armed files; the simulator's fixture made anew.
+
+## 6. The record's rerun on the armed files (2026-12-26, session `verdict-up`)
+
+Rerun E (`D:/GnssProcessorSupport/runs_rE`, GE14 and BA14, reference files a3a25e4, engine m1223r50h) against reruns D and C; forecast and readings `gates/rerun_E_1223/`, the author's page `RERUN_FOR_THE_AUTHOR.md` there. The solid tide's sign (card STS) is armed in the same files and is too small to see.
+
+- **No harm.** Eight networks with two systems: no held integer different, the same station out, held link-epochs 3,115,225 to 3,116,368. On E11, E12 and E19 the held share rises from 77.7 to 79.9 %. 296 receiver starts: median change -0.10 mm, from -9.5 to +7.5; nine moved by over 5 mm, six better and three worse; no fix lost.
+- **The change is this key's alone.** Over 256 starts it equals the change of the runs made with the azimuth alone (`runs_pcv` against `runs_rA`) to 0.05 mm rms.
+- **One line of the forecast missed, no loss:** day 155 counts 0.14 % fewer held link-epochs (0.1 % allowed), because two links became tree links at 02:56, which keep their integer and are not counted as held.
