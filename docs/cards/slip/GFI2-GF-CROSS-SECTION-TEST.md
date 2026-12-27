@@ -6,9 +6,9 @@
 - **topic:** slip
 - **status:** open
 - **summary:** Continuation of card [GFI](GFI-GF-IONO-RESIDUAL.md) at the 60 KB bar. Stage 3, by replay (no engine code, no ticket, no new run): the joint test of card GFI with every location, scale and tail parameter taken from the epoch's cross-section (the author's ruling of 2026-12-01: new stations and real time, nothing learned from past days; a statistical, robust method). Form F2 (the station's other links, Student t fitted on the network's pool at the epoch) holds alpha 1e-3 on every quiet day and in the day-146 burst but flags 7 of the 9 ladder slips and detects (1,1) at 0.12 in the burst: not built. The variance the cross-section lacks is each link's own current variance; the hybrid H_m (the link's own last m squares, F2 before) restores detection and robustness, with high-latitude false trips 2 to 5 times alpha. 2026-12-02: the hybrid built behind `network.cycle_slip.gf_arc_jump_hybrid_m` (default off), m = 4 derived (the smallest m flagging the nine ladder slips and detecting (1,1) at power 0.8), a flag only where a slip explains the step better than no slip (T > 0); the network's slant-ionosphere change as an activity term does not reach the stated rate. Short checks S1 to S4 met on engine gfi1202j: identity, the ladder 9 of 9 with the audit equal to the control, the day-146 burst 1.44 per 1,000 [0.80, 2.58] against the present trigger's 444 flags at the five stations, MBAR00UGA's step flagged with the ionosphere-free term. The reference satellite without an IF-TD sample stays weak ((1,1) 0.07 to 0.41).
-- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks); 2026-12-22 (two faults mended, the third reading in its final form)
+- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks); 2026-12-22 (two faults mended, the third reading in its final form); 2026-12-23 and 12-26 (its runs)
 - **knobs / posture:** none armed. New key `network.cycle_slip.gf_arc_jump_hybrid_m` (default 0, ledger UNVALIDATED); `network.cycle_slip.gf_arc_jump_joint_bar` (card GFI) untouched.
-- **code:** 2026-12-22: 34847ee and d2508cf on branch `net/gf-steps-by-pair-2026-12-22`. 2026-12-02: `69c32d5`, `9d25e55`, `ea1cdfb` on branch `qc/gf-iono-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/gf_iono`), engine `gnss_processor_gfi1202j.exe` (sha256[:16] 22dd0f621ae25fab).
+- **code:** 2026-12-22: 34847ee, 627fc0c and 18246f7 on branch `net/gf-steps-by-pair-2026-12-22`. 2026-12-02: `69c32d5`, `9d25e55`, `ea1cdfb` on branch `qc/gf-iono-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/gf_iono`), engine `gnss_processor_gfi1202j.exe` (sha256[:16] 22dd0f621ae25fab).
 - **run dirs:** no new run. Read: `D:/GnssProcessorSupport/runs_gps/_rap_usd_n14{3..7}_6`, `_rap_usd_s_6`, `_rap_usd_lad_s_6`; `D:/GnssProcessorSupport/runs_nom/_rap_net305_n145_6`. Scripts and outputs: `D:/GnssProcessorSupport/gates/gf_iono/` (`s16_*`, `s17_*`, `s18_*` to `s21_*`, `grade_hyb.*`). 2026-12-02: `D:/GnssProcessorSupport/runs_gps/_rap_gfi5_*` (short checks; `_rap_gfi3_*` and `_rap_gfi4_*` are the void and superseded engines' runs).
 - **source:** the managing session's order of 2026-12-01 (`local_b007c645`), from the author's words of 18:10: "The jump trigger needs to be suitable for new stations and for real-time, so we don't get to learn from previous historical days, or decades. For the network, why not peek at the other station's ionosphere to decide if the current slant iono link is disturbed? For the user why not look at the behavior of other satellites?"
 
@@ -318,7 +318,7 @@ and 437 such steps; day 146 42 and 115; day 147 21 and 155. Cold terms are 1.4 t
    satellite. A step of +0.5 m of G22's clock on the simulator would have been called a slip at 13 of the 15 stations that see it, and on 18 links of other satellites at the two stations that have G22 as reference (replay).
    A reference satellite had no such reading at all: one cycle on both bands there was this card's weak case (section on the short checks: 0.07 to 0.41).
 
-**The mend** (branch `net/gf-steps-by-pair-2026-12-22`, 34847ee and d2508cf; both keys off, so no reference run changes).
+**The mend** (branch `net/gf-steps-by-pair-2026-12-22`, 34847ee, 627fc0c and 18246f7; both keys off, so no reference run changes).
 
 - `gfSlipSteps(f1, f2)`: a table for each pair of carriers, GPS L1/L2 as before to the bit. The receiver's armed jump test reads that table through the same functions.
 - `satelliteStepLinkOwn` (`network/slip/SatelliteStep.hpp`): the link's own step. The satellites' steps are taken out by the two-way reading that the clock anchor's release uses; then the middle of the station's OTHER satellites of the
@@ -345,3 +345,27 @@ and 437 such steps; day 146 42 and 115; day 147 21 and 155. Cold terms are 1.4 t
 - **What the replay cannot show:** the chains that the reference gate has moved (the unit cases do), and everything that follows a flag.
 
 **State, 2026-12-22: in hand.** Next: the engine's build with its unit cases; the runs on two systems and on GPS alone, the clock step and the planted slips, with a forecast frozen from this table. It changes a test, so the author arms it or not.
+
+## 2026-12-23 and 12-26: the runs of the final form
+
+Engine `gnss_processor_ns1222b.exe` (dff46fb4260b8013, 18246f7 on int 515f052), m = 4. Forecasts `gates/forgotten_1222/FORECAST_A2_FROZEN_20261222_154357.md` and `FORECAST_A3_FROZEN_20261223_003800.md`; controls: the record of round 50f (GE11, BA11). Read by one reader.
+
+| read | result | forecast |
+|---|---|---|
+| +0.5 m on G22's clock, simulator | the engine before the mend names G22 at 13 stations, the mended one at none, and no other satellite | met |
+| twelve slips of one cycle on both bands on reference satellites, CHUR, CAS1, SCTB | day 146: 12 of 12 at their epoch, the armed jump test 1; day 153: 12 of 12, the armed test 3. Every link afterwards at its integer plus (1, 1) | met |
+| 24 slips on the simulator, two systems | 24 of 24, none held wrongly; the armed tests the same | met |
+| clean simulator | 0 wrong; flags 11 against 30 (two systems), 6 against 14 (GPS alone) | met |
+| flags a day, days 143 to 147 and 153 to 155 | two systems 144, 109, 96, 129, 131, 150, 100, 184 against 758 to 2,090; GPS alone 80, 84, 73, 105, 65, 62, 56, 133 against 363 to 1,148 | three of sixteen outside the tenth |
+| held share, last four hours | higher in all sixteen: two systems by 0.4 to 1.6 points, at high latitude by 2.4 to 9.0; GPS alone by 0.5 to 1.8 and 2.4 to 10.2 | met |
+| held integers unlike the record's, free of frames | two systems 0 on eight days; GPS alone 12 link-epochs on one link (day 147) | met |
+| holds the phase contradicts, eight days | two systems 137 against 131, GPS alone 52 against 51 | met |
+| 120 receivers on each set | middle of the changes -0.03 mm (two systems) and +0.05 mm (GPS alone); worse by over 5 mm: none, and one: KOKB on day 146, +26 mm, it loses its holds from 04:00 on; no lasting hold lost or won | met |
+| a stop of the whole network, 02:00 to 03:00, days 146, 147, 154, 155 | 0 to 5 flags in the first five minutes back against 78 to 181; no station taken out; link-epochs unlike the uncut day 305, 8, 0, 0 against 323, 82, 0, 0 without the key | met but for the first hour's share on day 155 (43.0 against 45.4 %) |
+
+- **The planted slips did no harm without the key either.** The reference gate of the IF test had let all twenty-four links go at their epoch, and none was held at a wrong integer. The key names the slip; its gain on real data is the flags it does not raise.
+- **Contradicted holds by day are not even** (day 147 19 against 14, day 153 11 against 8, day 154 19 against 15). Of the 15 new names on these three days the record holds 13 at the same integers for 91 to 100 % of the time: the audit sees them now and did not before. Two are holds the record does not have (SGOC E27, CHUR E11).
+- **Key off:** products the same to the byte on the simulator and on a stop of day 146. Three traces differ, in columns of computing time only (`ms`, `loop_ms`, `ms_per_epoch`, `ms_per_epoch_window`; `three_traces.py`).
+- **Second reading, slipmove-r50b, 2026-12-26: agree** (`gates/forgotten_1222/SECOND_READING_key_A_slipmove.md`; the counts of planted slips, of the clock step and of the flags on three days and the simulator repeated with a script apart). **A limit it names:** slips of the same size on most satellites of a station at one epoch are left to the other slip tests, since the middle of the station's other satellites is then a slip itself. On days 146 and 153, 57 station-epochs have half a constellation named by some test; the one that other tests confirm (URUM00CHN, day 153, 04:28:00, 8 of 9) is flagged at all eight links with the key.
+
+**State, 2026-12-26: with the author.** The test does what it was made for on both file sets; it is a change of a test, so he arms it or not. Merged onto int b306dd8 for round 51, key off.
