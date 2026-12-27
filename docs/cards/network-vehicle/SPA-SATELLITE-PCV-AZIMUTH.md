@@ -62,3 +62,25 @@ The engine's reading is in the computed range. If another reading is the true on
 - A network, its users and a fixture must share the reading. A network's products say satpcvaz=y and a user on the other reading is warned; stored products made before need false at the user.
 - A saved state is not resumed across the key: the fingerprint of the field reference files changes with it.
 - **Still to do:** its owner's second reading; the record's rerun on the armed files; the simulator's fixture made anew.
+
+## 6. The proof runs, read by the owner (2026-12-22 to 12-27)
+
+**On the mirrored antenna file, engine of the record** (`runs_pcv`, forecast `gates/orbit_design_1221/FORECAST_satellite_azimuth.md`), eight mornings, without and with the mend:
+
+| Reading | Without | With | Forecast |
+|---|---|---|---|
+| Contradicted holds on E11, E12, E19, one bar | 20 | 3 | 7 (4 to 13) |
+| The pattern left in their phase | +16.1 % | +2.7 +- 0.6 % | -3 to +3 |
+| Held share of the three | 83.6 % | 85.9 % | 84.5 to 89.5 |
+| Fraction at their decisions, rms | 0.109 cycle | 0.078 | 0.080 to 0.105 |
+| Releases by the sign test on the three | 27 | 10 | 5 to 17 |
+| Held share, GPS and the other Galileo | 87.23, 89.30 % | 87.10, 89.26 | within 0.15, 0.4 |
+| Integers that differ, free of frames | | 0 of 3,034,421 | at most 0.3 % on GPS |
+
+Two counts left their forecast: contradicted holds at the common bar also fell on GPS (66 to 45) and on the other Galileo satellites (45 to 33), and the sign test released 123 GPS holds where at most 120 were expected.
+
+**On int's files, with the key** (`runs_pk`, forecast `FORECAST_azimuth_int.md`): seven of eight networks give the mirrored file's data lines, day 147 differs by at most 5e-6 m, as int's own row did. The two counts are explained: with the sign test off GPS stands at 112 and 111 contradicted holds, the other Galileo satellites at 65 and 65, the three at 26 and 6. With the mend the scale of all links falls, and the network's own sign test opens holds before they reach the older bar.
+
+**Not understood, and small:** the other Galileo satellites' own azimuth pattern (0.34 mm) stands at +3.6 +- 2.7 % without the mend and -12.2 +- 2.7 % with it. On them the data lean to the mirrored reading, at 0.04 mm.
+
+The eight mornings are one sample of days.
