@@ -606,6 +606,29 @@ std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& p
     return out;
 }
 
+int passALendResumedArcs(NetworkRunContext& ctx, std::vector<NetStation>& stations) {
+    if (!std::exchange(ctx.carry.resume.slip_arcs, false)) return 0;
+    // The last epoch that stored a solution: its harvest stamped the entries it stashed with its time.
+    const double last_s = static_cast<double>(ctx.counters.prev_week) * 604800.0 + ctx.counters.prev_tow;
+    constexpr double kSameEpochS = 0.5;
+    int lent = 0;
+    for (const auto& [arc, row] : ctx.entities.arcs) {
+        const std::size_t i = static_cast<std::size_t>(arc.station.index);
+        if (arc.station.index < 0 || i >= stations.size()) continue;
+        const bool carried = row.amb && std::abs(row.amb->last_seen_s - last_s) < kSameEpochS;
+        if (!carried && !row.eq34_prev_target) continue;
+        if (stations[i].params.amb.emplace(SatSignalId{arc.sat, arc.signal}, kLentAmbiguity).second) ++lent;
+    }
+    ctx.counters.n_resume_slip_arcs += lent;
+    return lent;
+}
+
+void passATakeBackResumedArcs(std::vector<NetStation>& stations) {
+    for (NetStation& st : stations)
+        for (auto it = st.params.amb.begin(); it != st.params.amb.end();)
+            it = it->second == kLentAmbiguity ? st.params.amb.erase(it) : std::next(it);
+}
+
 int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bool carry_warm,
                           std::set<std::pair<int, std::string>>& carry_slipped_ambs, RelevelEpochState* relevel,
                           std::map<net::ArcTuple, RelevelPend>* relevel_pend, const std::vector<std::string>* only) {

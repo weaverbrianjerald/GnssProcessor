@@ -173,3 +173,29 @@ The same command with `--name wr4_n146 --exe gnss_processor_wr4.exe` (seed `runs
 ## 2026-11-22: the four memory keys armed by default in the two tools (the author's adoption)
 
 The author adopted the warm start on 2026-11-22 ("Nice work! Adopt all improvements.", relayed by the managing session). `scripts/event_leg.py` and through it `scripts/warm_start.py` arm the four memory keys by default, as they have since commit 985125a: on a seed, `network.state_snapshot_station_memory_capture` where `estimation.accumulate_phase_windup` is on and `network.state_snapshot_park_capture` where `network.readmit_seed_horizon_s` is above zero; on a leg, `network.resume_station_memory_restore` and `network.resume_park_restore` where the seed wrote the matching section, with `--no-station-memory-restore` and `--no-park-restore` for the null legs. The four keys stay off in the loader and in the reference files; their ledger rows are unchanged. The warm-start page says the same (`docs/onboarding/warm_start.md`, "What crosses the seam").
+
+## 2026-12-27, 13:45: no slip test could answer in the first epoch after a resume; mended
+
+**Found** by the library of saved states (`D:/GnssProcessorSupport/warm/47879cf`), whose check C3 refused day 143: at 03:00:00 the geometry-free phase of CAS100ATA G20 jumps by 0.54 m, 4 and 5 cycles on L1 and L2. The uninterrupted run releases the
+held integers in that epoch. The start from 02:59:30 reports the same jump with the action `no_arc` and holds 94 and 73 cycles to its end (21 of 21 epochs). The two slips nearly cancel in the ionosphere-free phase, so the satellite's clock moves by
+under 1 mm and nothing contradicts the hold later. Runs kept: `D:/GnssProcessorSupport/warm/findings/slip_at_the_first_epoch_GE_n143`.
+
+**Cause.** The answers of the four slip tests (wide lane, ionosphere-free step, geometry-free jump, three carriers) walk the station's live ambiguity columns. The snapshot does not hold them and the epoch builds them only after the slip scan, so the walk
+finds nothing. The wind-up restart and the gap re-entry look at the carried arcs when a column is missing and are not affected. A live restart has the same defect.
+
+**Mended** (`passALendResumedArcs`, `network/slip/PassASlipDrains`). For the length of the four tests, the first scan after a resume borrows the arcs of the last epoch: those the leveling carry stashed then, and the pinned edges of the phase tree. They
+are taken back before anything else reads the maps. No key: a run that was not resumed is not touched. Not covered: a restart of arcs that the earthquake response decided at the last epoch before the snapshot (routes B and C).
+
+**The proof, and its forecast (before any run):**
+
+| start of 30 minutes, engine before against after | forecast |
+|---|---|
+| day 143, two systems, from 02:59:30 | G20 at CAS1 released at 03:00:00 with cause slip, as in the uninterrupted run; E28 at CAS1 freed too, which the uninterrupted run does not do; links held at 03:00:00: 620, all among the twin's 621 |
+| day 146, two systems | **one good arc freed:** SCTB00ATA E27, held. The start flags it and the uninterrupted run does not (below). Its hold comes back within 30 minutes; every integer common to both is the same |
+| simulator, two systems | the same bytes (no slip flagged at 03:00:00) |
+| day 146 with a stop of 10 minutes (start at 03:10) | the same bytes but for arcs a test flags at 03:10: at most 3 |
+| simulator, not resumed, 20 minutes | the same bytes |
+
+**What the mend does not cure: the jump test knows less in the first epoch.** Its ionosphere-free part needs the detector's values of the epoch before, which the snapshot does not hold, so it judges by the geometry-free phase alone (`if=0` in the event)
+and flags a little too often: SCTB00ATA E27 on day 146. With the mend such an arc is freed. That is the safe side: a freed hold is decided again after its window, a wrong hold stays. Seen in three starts: three flags, of which the uninterrupted runs
+confirm one (CAS100ATA G20) and not the other two (SCTB00ATA E27, CAS100ATA E28). The cure is the ionosphere-free step's memory in the snapshot's station section, a change of its format.

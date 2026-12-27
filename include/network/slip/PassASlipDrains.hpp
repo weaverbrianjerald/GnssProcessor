@@ -315,6 +315,32 @@ std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& p
                                                    double event_s);
 
 /**
+ * @brief Lends the slip tests of the first epoch after a warm resume the arcs of the last epoch before it.
+ *
+ * A slip test answers for the live ambiguity columns of its station.  After a warm resume there are none until the epoch
+ * builds them, which it does after the scan, so without this a slip at that epoch is reported with the action "no_arc" and
+ * the carried level and the held integers of the arc stay, wrong by the slip.  The columns an uninterrupted run would have
+ * are the last epoch's: the arcs whose leveling carry was last stashed then, and the pinned edges of the phase datum's
+ * tree, which are never carried.  They enter the stations' ambiguity maps without a slot (index @ref kLentAmbiguity) and
+ * must be taken back before anything but the tests reads the maps (@ref passATakeBackResumedArcs).
+ *
+ * Consumes @c ctx.carry.resume.slip_arcs, so it does nothing on any other epoch and in a run that was not resumed.  The
+ * wind-up restart and the gap re-entry find a missing column's arc by its carry themselves and run without the loan.
+ * @param ctx      The run context (written: the resume's hand-off, the counter).
+ * @param stations The stations (written: their ambiguity maps).
+ * @return The arcs lent.
+ */
+int passALendResumedArcs(NetworkRunContext& ctx, std::vector<NetStation>& stations);
+
+/// The slot index of an arc @ref passALendResumedArcs lent: no slot.
+inline constexpr int kLentAmbiguity = -1;
+
+/// @brief Takes the lent arcs out of the stations' ambiguity maps again.  A reseed mark a test set on one stays, and the
+///        birth of its column at this epoch consumes it, as in any epoch.
+/// @param stations The stations (written: their ambiguity maps).
+void passATakeBackResumedArcs(std::vector<NetStation>& stations);
+
+/**
  * @brief Latches the phase arcs of one station (every one, or the listed ones) as a detected slip on each of them is
  *        latched, under the cause @c RelevelEpochState::kCauseStationOpen (the earthquake response).
  *

@@ -226,6 +226,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.resume.chain_memory", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     {"carry.resume.station_memory", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     {"carry.resume.chain_pin_lives", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
+    {"carry.resume.slip_arcs", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     // Instrument state moved to NetworkServiceCounters (decision D6): run-end counters, warn
     // latches, window sums and event clocks of measure-only instruments.
     {"counters.clm_win_ep", "clm_win_ep", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
