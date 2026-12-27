@@ -403,7 +403,19 @@ The session regional-loss found the same case with runs of its own (`runs_rl/_ra
 
 **Two conditions for an arming:** on top of the answer to a clock jump (62 wrong decisions without it), and together with the slip mend's key (without it the use of G08 is lost on day 317). An arming moves two tokens of the saved state's fingerprint, `stsdense:1` and `ctakeep:1`, and with them the pins `SnapshotFingerprintPins.FieldGolden` and `SimGolden`. Second reader: regional-loss, agree.
 
-**Not read:** receivers on observed data with the pair and the slip mend's key together; the jump at an ordinary epoch with the pair on the offered form of the answer (0 wrong on an older build, `_rap_SF_st100`).
+**The pivot jumps by 1 m at an ordinary epoch,** with the pair, on engine m1227r51 (`_rap_PR_step`): 0 wrong decisions, 0 wrong of 406,661 held link-epochs, no station opened, wet delays within 1.6 mm.
+
+**Receivers on observed days.** Seven Oregon receivers a day, three and a half hours each, on the network with the slip mend's key alone and on the one with the pair added (engine m1227r51, `runs_uszs/_rap_PRu_{none,pair}_*`, forecast `g08/FORECAST_last.md` frozen before):
+
+| | day 317, from 10:00 | day 318, from 02:00 |
+|---|---|---|
+| what differs between the networks | no integer | G12, held only with the pair |
+| satellites held by the receivers | equal at five, 0.01 to 0.02 more at two, 1.9 more at OAKR | **one more at all seven** |
+| difference of the 3D error, median of the receivers, by hour | -0.2, 0.0, -0.4, -0.4 mm | -0.1, +0.2, +0.2, +0.5 mm |
+| best receiver | OAKR, 224 to 13 mm in hour 2 | MCSO, 12.4 to 8.4 mm in the last half hour |
+| worst receiver after the first hour | MCSO, +1.0 mm | **COND, 23.8 to 29.2 mm in the last half hour** |
+
+The bar frozen before the runs counts a receiver that is worse by more than 5 mm after its first hour against the pair. **COND crosses it by 0.4 mm in one half hour** (05:00 to 05:30); the bar for the median (2 mm) is far from met. Read closer: east and north stay within 1.5 mm at all seven. In that half hour the additional satellite moves the heights by -6.1 to +2.8 mm, nearer to the known height at some receivers and farther at others (TDLS +4.7 mm in 3D, CABL -2.7). From 03:00 on the mean over receivers and hours is -0.7 mm in height. I read this as what one more satellite does to a height, not as an error of the pair, but it is my reading: seven receivers on one day.
 
 ## 2026-12-27: a clock step in an epoch without a stored solution (round 51)
 
