@@ -95,6 +95,15 @@ constexpr std::string_view kFreeTables[] = {   // the names below these are the 
     "filter.satellite_block.phase.freq_band_scale",
     "filter.satellite_block.phase.tracking_attr_scale",
     "network.closed_loop.iono_file_sigma_m_by_system",
+    "ar_nl_sigma_scale_by_receiver_class",
+    "ar_wl_sigma_scale_by_receiver_class",
+    "ar_primary_bands",
+    "satellite_block.freq_band_scale",
+    "satellite_block.tracking_attr_scale",
+    "satellite_block.code.freq_band_scale",
+    "satellite_block.code.tracking_attr_scale",
+    "satellite_block.phase.freq_band_scale",
+    "satellite_block.phase.tracking_attr_scale",
 };
 
 constexpr ReadName kReadNames[] = {   // the function's index above, and a name it spells

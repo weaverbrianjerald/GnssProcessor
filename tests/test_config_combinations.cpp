@@ -149,6 +149,8 @@ TEST(ConfigCombinationsTest, ALiveRunIsRefusedWhatItsStreamCannotCorrect) {
     const std::string product = R"("network_products_path": "p.txt")";
     EXPECT_TRUE(refusedOf("late_network_clock", with(held, "", product)).empty())
         << "a network's clocks belong to the orbit the receiver holds";
+    expectOnly(refusedOf("late_stream_clock", with(held + R"(, "network_consumer": {"enable": true, "clock": false})", "", product)),
+               "processing.ssr_clock_stale_hold_factor");   // the product's clocks are left out, the stream's are used
     const std::string rtk = R"("mode": "PPP-RTK")";
     expectOnly(refusedOf("precise_orbits", with(rtk, "", R"("use_precise_orbits": true)")), "realtime.use_precise_orbits");
 

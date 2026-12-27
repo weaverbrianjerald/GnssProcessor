@@ -117,8 +117,10 @@ std::vector<std::string> GnssConfig::refusedCombinations() const {
             "realtime.use_precise_orbits and realtime.corrections.enabled are both on: the stream's orbit corrections "
             "belong to the broadcast orbit and would be added to the precise one, and a stream without them has its "
             "clocks left out.  Switch one of the two off.");
-    // A network's product has clocks for the orbit the receiver already holds, so its clocks may be kept.
-    if (live && stream.enabled && !on_product && stream.accept != "orbit_only" && ssr_clock_stale_hold_factor_ > 1.0)
+    // A network's product has clocks for the orbit the receiver already holds, so its clocks may be kept.  The profile can
+    // leave them out; then the stream's are used.
+    const bool product_clocks = on_product && (!network_consumer_config_.enable || network_consumer_config_.clock);
+    if (live && stream.enabled && !product_clocks && stream.accept != "orbit_only" && ssr_clock_stale_hold_factor_ > 1.0)
         refused.push_back(fmt::format(
             "processing.ssr_clock_stale_hold_factor is {:g} on a stream of orbit and clock corrections: a late clock "
             "would be kept after its orbit correction has ended, and it is wrong without it.  Remove the setting.",

@@ -62,7 +62,8 @@ TEST(KnownConfigKeysTest, SettingsAreKnownInEveryWayTheLoaderReadsThem) {
                              "estimation.ambiguity_resolution.primary_bands.Galileo",
                              "filter.satellite_block.code.tracking_attr_scale.GPS.C",
                              "filter.satellite_block.phase.freq_band_scale.5",
-                             "network.closed_loop.iono_file_sigma_m_by_system.E" })
+                             "network.closed_loop.iono_file_sigma_m_by_system.E", "ar_primary_bands.Galileo",
+                             "satellite_block.code.freq_band_scale.5" })
         EXPECT_TRUE(isKnownConfigKey(key)) << key;
     EXPECT_TRUE(isKnownConfigKey("baseline_fixture"));                        // at the top of the file
 }
