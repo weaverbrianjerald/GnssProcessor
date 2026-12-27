@@ -633,9 +633,12 @@ The release was run in two forms: with its floor of 2 cm and four ordinary steps
 | jump, median, three nights | 23.3, 21.1, 26.9 mm | 13.4, 10.6 mm, not run | 15.2, 11.1, 17.2 mm |
 | satellites let go, three nights | 2, 3, 1 | 3, 5, not run | 2, 3, 1 |
 
-- **Missed on both forms.** On the first night the test of the noise leaves E11, E16 and E23 (25 to 35 mm, seven to nine stations, within their noise), and that is enough for three stations past 2 cm. What the third night's screen reads is not looked at yet.
+- **Missed on both forms.** On the first night the test of the noise leaves E11, E16 and E23 (25 to 35 mm, seven to nine stations, within their noise), and that is enough for three stations past 2 cm.
+- **The third night, read on 2026-12-27** (`night/tn_*.txt`): the steps are larger, 20 of 61 satellites over 20 mm, Galileo's pivot E02 by +55 mm. Without the release the screen has 46 stations at its bar and 35 of them past 2 cm across; with the floor 27 and **3** (PALM00ATA, MAJU00MHL, REYK00ISL, 20 to 24 mm); with the noise 29 and 7. Three make a group, and a group opens every station at the bar. So the release removes nearly all of what the clocks do, and what is left lies in the
+  response's own rule: a fixed 2 cm and a group of three, while half of the network reads the same event. That is the case of route C's own scale (`gates/netstop_next_1221/FORM_route_C_scale.md`).
+- The test of the noise left steps that do harm where few stations see the satellite: E32 +65 mm and E02 +55 mm, seven stations each. The answer to a pivot's step uses that test, so E02 was not answered there; it stands as without the answer.
 - With GPS alone (144 to 145) the release changes little: jump 24.0 against 25.6 mm, 3 satellites let go in both; the earthquake response is not armed there.
 - A planted earthquake of 20 stations (2 to 52 cm): 19 opened with and without the release; it names no satellite, because the stations that moved are left out of the reading.
 - **The test of the noise was taken back** (branch `net/clock-step-move-2026-12-22`): the release names what it named before, and where steps are applied its clocks move by the step first.
 
-**State, 2026-12-26:** `network.clock_anchor_step_release`: leave off. Next step: read the third midnight's screen, then a bar that serves the receivers and the earthquake response. Until then the rule stands: no run of the reference files across a midnight with a daily clock file. Runs `runs_uszs/_rap_E12_*`, readings `D:/GnssProcessorSupport/gates/userside_1221/pivot_event/night/`.
+**State, 2026-12-26:** `network.clock_anchor_step_release`: leave off. Next step: route C's own scale at these three midnights, without the release and with its floor. Until then the rule stands: no run of the reference files across a midnight with a daily clock file. Runs `runs_uszs/_rap_E12_*`, readings `D:/GnssProcessorSupport/gates/userside_1221/pivot_event/night/`.
