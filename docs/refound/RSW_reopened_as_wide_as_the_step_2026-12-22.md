@@ -191,9 +191,16 @@ All forecasts were frozen before the runs (`gates/regional_loss_1221/build/FOREC
 
 - *They are steps of the runs without the key.* The network's clock is written as a correction to CODE's 30 s clock. In the nine epochs it moves by 5 to 14 mm without the key and by at most 1.7 mm with it (`gates/regional_loss_1221/steps/steps.py`).
 - *The mechanism.* A station returns after a break nobody measured, and its old level is folded back firmly. KIT300UZB, G22, day 155, 01:54:00: L1C alone after seven missed epochs, 3.8 m off, folded at 0.29 m. ULAB00MNG, G13, day 145, 05:24:00: the engine's own test contradicts the old level at 16 sigmas.
+- *This is a defect of the files as armed today, whatever becomes of the key:*
+
+  | Case | Station, signal | Break | Old level, folded at | The satellite's clock |
+  |---|---|---|---|---|
+  | G22, 2026 day 155, 01:54:00 | KIT300UZB, L1C alone | seven missed epochs, no flag, no pair | 3.8 m off, 0.29 m | 43 mm in about four minutes |
+  | G13, 2026 day 145, 05:24:00 | ULAB00MNG, L1C and L2W | one missed epoch after the loss of L2W, no flag | contradicted at 16 sigmas in the same epoch | 5.5 mm |
+
 - *They reach no receiver that uses the phase.* The satellite's phase bias moves with its clock. For G22 the clock less the ionosphere-free phase bias changes by at most 0.6 mm while the clock changes by 42 mm (`clkpb.py`). A receiver that uses the code alone would see the 42 mm. The session slipmove-r50b finds the same on the GPS-only mornings with doors 1 and 2: clocks up to 3.5 mm apart in the hourly median, clock less phase bias within 0.04 mm on days 146, 147 and 155 and 0.10 mm on day 144 (`gates/band_step_1222/clock_pb.py`, `out/clock_pb.txt`). Its forecast of 0.3 mm read the clock alone and stays missed.
 
-**The older key** (`network.amb_float_drop_declared_var_m2`, section 9) **is not the same thing and is the one to go.** On day 144 it holds 0.21 point fewer GPS links than this key, over the frozen bound of 0.15 (days 143 and 146: within 0.08). On Oregon day 317 it holds 85.79 % of the Galileo and 85.18 % of the GPS links, against 85.89 and 85.25 with door 1; no link is held on another integer (slipmove-r50b). It leaves unflagged returns and the bands the screen lets back as they are. Its removal is proposed for round 52.
+**The older key** (`network.amb_float_drop_declared_var_m2`, section 9) **is not the same thing and is the one to go.** On day 144 it holds 0.21 point fewer GPS links than this key, over the frozen bound of 0.15 (days 143 and 146: within 0.08). On Oregon day 317 it holds 85.79 % of the Galileo and 85.18 % of the GPS links, against 85.89 and 85.25 with door 1; no link is held on another integer (slipmove-r50b). It leaves unflagged returns and the bands the screen lets back as they are. Its removal is the author's decision; it stands in the one question on removals (cards-census). Nothing is taken out before his word.
 
 **Not judged yet:** the Oregon bed of seven days (vrs-rover judges it first). **Not settled:** why the planted returns come right without the key while the observed ones do not.
 
