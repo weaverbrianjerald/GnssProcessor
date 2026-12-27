@@ -17,7 +17,7 @@
 - **source:** the managing session's orders of 2026-12-21 and 2026-12-22 ("the one thing missing is what you name, an observed run in which it acts"); card ZSS, section "2026-12-22: the candidate".
 
 **Outcome.** Open; a candidate for arming together with the answer to a clock jump, which is built. On the simulator the pair ends the wrong decisions of the two young networks that an early change of pivot spoils (28 and 17 become 0). On observed data (day 316, 45 Oregon stations: 24 hours with sixteen changes, and ten young networks) no held integer needed it and none differs; the
-stated accuracy after a change becomes right (worst station 0.32 to 0.96 of its honest variance, then 0.71 to 1.00) and 1 to 2 points more links are fixed in the next hour. A clock jump of the pivot, which did more harm with the keys than without, is answered now (last section). 244 receiver starts and a satellite that is away during a change speak for the pair. On two more Oregon days it loses one satellite's pass, with a wrong link (day 317), and saves one (day 318). **Not ready**; eight Oregon days with and without it are the next step.
+stated accuracy after a change becomes right (worst station 0.32 to 0.96 of its honest variance, then 0.71 to 1.00) and 1 to 2 points more links are fixed in the next hour. A clock jump of the pivot, which did more harm with the keys than without, is answered now (last section). 244 receiver starts and a satellite that is away during a change speak for the pair. On two more Oregon days it saves one satellite's pass (day 318) and loses the use of one that the control holds wrongly (day 317). **Not ready yet**; the slip mend's key with the pair on day 317 is the next step.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -360,14 +360,16 @@ since the start let go) is a mend of its own. Not built.
 
 Among those left out today is Galileo's pivot E02 at the midnight 145 to 146 (+40 to +55 mm by the two readings, seven stations).
 
-## 2026-12-27: the pair on Oregon days 317 and 318: one satellite's pass lost, one saved
+## 2026-12-27: the pair on Oregon days 317 and 318: one satellite's pass saved, the use of one lost
 
 **Oregon day 317, two systems, 24 hours, read on 2026-12-27** (`runs_rl/_rap_K_n317_24` with the two keys against `_rap_LCK_n317_24`, engine m1222r50d, before the answer to a clock jump; nothing else differs; sixteen changes of the reference). Tools and outputs `gates/userside_1221/g12/`.
 
-- **One satellite's pass goes wrong.** G08 rises at 09:50. With the control it is held at 44 stations from 10:50 on. With the pair it is held at almost none from 10:35 to 13:10. From 11:44 on up to nine links at a time, eleven stations in all, are held at fractions of 0.15 to 0.20 with a stated sigma of 0.04, and they contradict the satellite's tree link at P446 by (4, 5) cycles, 5 cm in the ionosphere-free range. The control's links all agree. Free of frames the least that explains it is one wrong link, P446's, at 175 epochs; counted against the control link by link it is the eleven, 1,267 link-epochs. Every other integer equals the control's, in both systems. Held share of the GPS links over hours 2 to 24: 1.34 points lower.
+- **One satellite's pass differs, and the raw observations speak against the control** (`gates/userside_1221/g08/PAGE_G08.md`, one method of the sessions userside and regional-loss). G08 rises at 09:50. In the control it is held at 44 stations from 10:50 on, one wide-lane cycle off its tree link at P446 at every station that could be read (16 of 16). With the pair it is held at almost none from 10:35 to 13:10. From 11:44 on up to nine links at a time, eleven stations in all, are held at fractions of 0.15 to 0.20 with a stated sigma of 0.04, and they differ from the control's by (4, 5) cycles, 5 cm in the ionosphere-free range. Against the raw observations these are the right ones (10 of 10 stations read), and the control's, which differ by (4, 5), are wrong: free of frames one wrong link at the least, P446's. One link of the pair's run is wrong, P154 from 10:33 to 11:07, with the control's integer. Every other integer equals the control's, in both systems. Held share of the GPS links over hours 2 to 24: 1.34 points lower.
 - **No change of the reference is near.** The last one was at 09:22:30. Until 10:15 the two runs agree on G08's common fraction to 0.001 cycle (+0.35, beyond the bound of 0.20). Then the control accepts a few links just under the bound, which pull the satellite in; the run with the pair misses them. The satellite hangs on the network by one link, at P446, and its stated sigma does not hold what is common to all its links. Day 318 shows the same without the pair (G12, `g12/PAGE_G12.md`).
 - **Receivers:** seven, started at 10:00 on either network. 3D error in the second hour +0.1 mm in the median, from 12:00 to 13:30 +1.4; the worst is UKIA, 11.8 to 18.0 mm. They hold one satellite fewer.
-- **What it says about the pair:** a wrong decision that the control has not is harm, and "no harm measured" is withdrawn. Whether the pair makes such a miss more likely, or moved a decision that could fall either way, one satellite cannot tell.
+- **The cause is a slip, not the clocks** (regional-loss): G08 slips at RSBG at 10:01:30 and an old level stays, in both runs. With the slip mend's key (`network.amb_float_drop_jump_by_signal`) and without the pair, `runs_um/_rap_US_n317_24`, half of the stations hold G08 from 10:18:30 on, rightly.
+- **What it says about the pair:** no wrong decision of its own. It loses the use of one satellite for two and a half hours. The run that decides this day is the slip mend's key with the pair against the key alone.
+- **Withdrawn:** an earlier text of this section (commit dfcf9b0) said that the control holds G08 rightly and the pair wrongly. It took the control's links' agreement with each other for evidence.
 
 **Oregon day 318, two systems, 00:00 to 06:30, the pair added to the kept run** (`runs_uszs/_rap_G12_USpair` against `runs_bs/_rap_US_n318_24`, the kept run's own engine; forecast frozen, `g12/FORECAST_pair.md`). Here the pair saves a pass.
 
@@ -376,6 +378,8 @@ Among those left out today is Galileo's pivot E02 at the midnight 145 to 146 (+4
 - Every other integer equals the control's. G12's equal those of `_rap_U0_n318_24`, the other kept run, in which G12 recovers by itself at 01:32.
 - Up to the change the products are the same bytes.
 
-**The two days together:** one pass lost far from a change of the reference, one pass saved at a change, by the way the pair is meant to work. Day 316 with GPS alone: neither. Three days do not decide it.
+The session regional-loss found the same case with runs of its own (`runs_rl/_rap_HC_n318_8`, `_rap_HK_n318_8`, eight hours, positions held, the slip mend's key on): 0 of 386,761 held integers differ free of frames, GPS links with an integer rise from 71.6 to 78.5 % to 86.7 to 90.6 % in hours 2 to 6 (the tree not counted), 23 clocks kept and none refused.
 
-**State:** not ready. Next: the eight Oregon days with observations, with and without the pair, on the first engine that holds the answer to a clock jump.
+**The two days together:** day 318 is an observed case in which held integers need the pair. On day 317 it holds no satellite wrongly for longer than the control does, and loses the use of one.
+
+**State:** not ready. Next: day 317 with the slip mend's key, with and without the pair; then the eight Oregon days with observations on the first engine that holds the answer to a clock jump, if the managing session wants them.
