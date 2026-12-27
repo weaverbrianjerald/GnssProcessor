@@ -709,7 +709,7 @@ TEST(NetworkRunTracesOpenSet, EveryGateOnTheReferencePostureOpensItsSetWithTheRe
 
     std::set<std::string> expected = commonArmedFiles();
     for (const auto& f : referencePostureExtraFiles()) expected.insert(f);
-    EXPECT_EQ(expected.size(), 65u);
+    EXPECT_EQ(expected.size(), 66u);
     EXPECT_EQ(got, expected) << setDifference(expected, got);
     expectRecordedContent(dir, got, recordedContent(/*we=*/true));
 }
@@ -781,7 +781,7 @@ TEST(NetworkRunTracesOpenSet, TheThreeArmedSetsCoverTheWholeRecord) {
     std::set<std::string> recorded;
     for (const auto& kv : recordedContent(true)) recorded.insert(kv.first);
     EXPECT_EQ(all, recorded) << setDifference(recorded, all);
-    EXPECT_EQ(all.size(), 71u);   // 66 network files and 5 closed-loop files
+    EXPECT_EQ(all.size(), 72u);   // 67 network files and 5 closed-loop files
 }
 
 // ---------------------------------------------------------------------------------------------

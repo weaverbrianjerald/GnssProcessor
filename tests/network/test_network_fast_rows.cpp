@@ -317,7 +317,10 @@ TEST(NetworkFastRows, ThePhaseColourIsCarriedOnFromTheSolve) {
     const double young = sigma(1.0), half_minute = sigma(30.0), old = sigma(3600.0);
     EXPECT_LT(young, half_minute);
     EXPECT_LT(half_minute, old);
-    EXPECT_LT(young, 0.7 * old);
+    // Right after the solve a phase has its white noise only, 6 mm over sin e free of the ionosphere; an hour later the ambiguity's
+    // 5 mm and the colour's 5 mm over sin e stand beside it.  Elevations of 20 to 75 degrees: a ratio of 0.65 to 0.76.
+    EXPECT_GT(young, 0.65 * old);
+    EXPECT_LT(young, 0.76 * old);
     // Its value at the solve decays with it: a colour of 8 mm on every phase of one satellite is taken off the rows.
     SolveHandOver with_colour = s.handOver();
     for (std::size_t i = 0; i < s.stations.size(); ++i) with_colour.local[i].at(phaseColourRef(gnss_test::satOf("G05"))).value = 0.008;
