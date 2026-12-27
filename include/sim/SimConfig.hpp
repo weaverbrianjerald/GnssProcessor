@@ -365,6 +365,11 @@ struct SimConfig {
         bool relativity{ false };        ///< Relativistic periodic clock term (-c*dtr).
         bool shapiro{ false };           ///< Shapiro gravitational path delay (+m).
         bool solid_earth_tide{ false };  ///< IERS 2010 solid-earth tide (LOS +m).
+        /// The sign of one term in the second step of the solid tide (diurnal band, east component): true
+        /// follows the IERS routine since its correction of 2007, false the text before it (at most 0.16 mm of
+        /// east).  A run graded on such a fixture sets @c model_corrections.solid_tide_iers_2007_sign to the same
+        /// value.  Needs @c solid_earth_tide.  Default false, the sign of the fixtures made before the key.
+        bool solid_tide_iers_2007_sign{ false };
         bool pole_tide{ false };         ///< Pole tide (needs an ERP product loaded).
         bool sat_antenna{ false };       ///< Satellite antenna PCO/PCV (needs ATX); wind-up is @c phase_windup.
         /// Ocean tidal loading (IERS 2010 Ch. 7.1.2, 11 BLQ constituents) injected by

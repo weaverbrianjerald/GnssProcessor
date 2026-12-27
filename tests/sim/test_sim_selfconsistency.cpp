@@ -813,6 +813,28 @@ TEST(SimConfigLoader, ParsesM7CorrectionsFlags) {
     EXPECT_FALSE(cfg2.corrections.signal_bias);   // unset -> default false (byte-identity)
 }
 
+// The two conventions a fixture shares with the runs graded on it: off unless named, so a recipe made before them gives
+// the fixture it gave, and refused without the correction they belong to.
+TEST(SimConfigLoader, TheConventionsOfTheAntennaAzimuthAndTheTidesSign) {
+    std::string    err;
+    sim::SimConfig on;
+    ASSERT_TRUE(tryLoadScript("{\"corrections\":{\"solid_earth_tide\":true,\"solid_tide_iers_2007_sign\":true,"
+                              "\"sat_antenna\":true,\"sat_pcv_azimuth_from_y\":true}}", &err, &on)) << err;
+    EXPECT_TRUE(on.corrections.solid_tide_iers_2007_sign);
+    EXPECT_TRUE(on.corrections.sat_pcv_azimuth_from_y);
+
+    sim::SimConfig off;
+    ASSERT_TRUE(tryLoadScript("{\"corrections\":{\"solid_earth_tide\":true,\"sat_antenna\":true}}", &err, &off)) << err;
+    EXPECT_FALSE(off.corrections.solid_tide_iers_2007_sign);
+    EXPECT_FALSE(off.corrections.sat_pcv_azimuth_from_y);
+
+    sim::SimConfig refused;
+    EXPECT_FALSE(tryLoadScript("{\"corrections\":{\"solid_tide_iers_2007_sign\":true}}", &err, &refused));
+    EXPECT_NE(err.find("solid_earth_tide"), std::string::npos) << err;
+    EXPECT_FALSE(tryLoadScript("{\"corrections\":{\"sat_pcv_azimuth_from_y\":true}}", &err, &refused));
+    EXPECT_NE(err.find("sat_antenna"), std::string::npos) << err;
+}
+
 // Phase wind-up is an opt-in knob, off by default (byte-identity contract: an absent
 // key reproduces the pre-M10 dataset exactly, because the injected value is then the
 // literal 0.0 added to every phase row).  (M10)
