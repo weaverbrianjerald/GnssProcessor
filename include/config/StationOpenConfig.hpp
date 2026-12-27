@@ -59,12 +59,10 @@ namespace GnssProcessor {
         bool route_c_since_event{ false };
         /// @c network.station_open_route_c_scale (default false): route C's group is read against the sweep's own scale
         /// (network/qc/StationOpen.hpp, stationOpenSweepScale).  A group stands when enough of its members are at the
-        /// screen's bar times that scale; it then opens the stations at the bar, as without the key.
+        /// screen's bar times that scale; it then opens the stations at the bar, as without the key.  Refused without
+        /// @c network.station_open_move: where most stations of a small network move the scale rises with the earthquake
+        /// and route C stays quiet, and route D is what opens the stations there.
         bool route_c_scale{ false };
-        /// @c network.station_open_route_c_wait_after_stop (default false): route C opens nobody at the first epoch after a
-        /// stop of the network (estimation.phase_windup_max_gap_s or more without an epoch), where the stations' stated
-        /// errors are short; the next regular sweep is read as ever.  Refused with @c route_c_scale: one guard at a time.
-        bool route_c_wait_after_stop{ false };
         /// @c network.station_open_move (default false): route D.  A station whose displacement since the epoch before
         /// is read from the IF-TD slip test's values (network/slip/StationMove.hpp) is opened at that epoch, and its
         /// arcs are tested on what the move left: they keep their integers unless they slipped as well.  Needs

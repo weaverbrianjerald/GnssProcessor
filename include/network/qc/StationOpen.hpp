@@ -216,7 +216,6 @@ struct StationOpenCounters {
     long long c_scaled{0};          ///< Route C groups at the bar read against the sweep's own scale (station_open_route_c_scale).
     long long c_scaled_out{0};      ///< Of them, those that did not stand at it: nobody opened.
     double    c_scale_max{0.0};     ///< The largest scale of those sweeps.
-    long long c_waited{0};          ///< Route C groups at the first epoch after a stop of the network that opened nobody (station_open_route_c_wait_after_stop).
     long long opened_a{0};          ///< Stations opened by route A.
     long long opened_b{0};          ///< ... by route B.
     long long opened_c{0};          ///< ... by route C, members of its group (restarted).
