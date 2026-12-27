@@ -279,3 +279,23 @@ The last row takes the clock's step out and with it what every station counts fo
 **The two clock-keeping keys alone** (`runs_rl/_rap_K_*`). Day 154: no harm, every figure read as in the record. Day 146: as the record. Day 317: E33 is not healed (+0.34 cycle at 10:00), and GPS loses 6 to 15 points of held share in hours 11 to 13; not forecast, not looked at.
 
 **Reading.** The freeze is real in the engine and the shared number cures it. This form of it is not to be armed: it keeps the clone's harm on day 154, and it does not know the station positions (section 13). What remains is the form that keeps today's rows and adds the shared number (form B of `FROZEN_LEVEL.md`), which is not built.
+
+## 15. 2026-12-27: G12 on Oregon day 318, and two statements of section 14 corrected
+
+Forecast frozen before the runs (`gates/regional_loss_1221/share/FORECAST_share.md`, section 7). Oregon, 2026 day 318, two systems, eight hours, 44 stations, the slip mend of card RSW on, engine 77b00f2140f2c063.
+
+| Run (`runs_rl/_rap_H*_n318_8`) | step of G12's level at 00:48:00 | G12 at 01:30 | links over 4 sigmas off every integer, hours 2 to 6 |
+|---|---|---|---|
+| HC, as it is | 0.20 cycle | +0.28 cycle off, held at 0 of 44 stations, never held later | 24,759 |
+| HK, dense transform and clocks kept through a change alone | 0.01 | held at 43 of 44 | 90 |
+| HA, the four keys | -0.05 | held at 42 of 42 | 120 |
+
+- **The cause is the release of the clocks.** At 00:48:00 GPS changes its reference satellite and nine clocks are let go. The wrong level then stays, as section 14 describes. The shared number adds nothing for G12 on this day.
+- **HK against HC:** GPS held share in hours 2 to 6 is 71.6 to 78.5 % without the two keys and 86.7 to 90.6 % with them (the tree's links not counted). 0 of 386,761 held link-epochs differ, free of frames.
+
+**Corrections to section 14, "The two clock-keeping keys alone".**
+
+- **Days 154 and 146 are no evidence.** Neither network changes its reference satellite in its six hours, so the keys never acted.
+- **The loss of 6 to 15 points on day 317 is satellite G08 alone, and what it loses is wrong.** In the control its integers stand -4 on N1 and +1 wide lane off the raw observations at five of five stations. With the two keys it stays without an integer (`share/k317.py`, `share/g08_317.py`).
+
+The two keys have their own card, ZSS2. Form A stays as judged in section 14. No frozen level seen so far needs form B.
