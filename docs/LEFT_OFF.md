@@ -10,7 +10,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 
 | what | kind | its test | since | days | the proof: card and section | counted on the record's products | gate folders searched | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `network.cycle_slip.lli_modelled_signals_only` | repair | none | 2026-12-27 | 0 | Card LLP, section "the pair of day 147": the case is mended (E36 at WARK00NZL), no integer different, the receiver equal. The arming waits for the managing session. | 2026 day 147: two systems 222 satellite-epochs, GPS alone 22; day 143 two systems 133 | 2026-12-27 | once | [LLP-LOCK-LOSS-ON-MODELLED-PHASES](cards/slip/LLP-LOCK-LOSS-ON-MODELLED-PHASES.md) |
+| `network.cycle_slip.lli_modelled_signals_only` | repair | none | 2026-12-27 | 0 | Proof: card LLP, "the pair of day 147", read twice: no integer different, products within 1 mm. The case (a slip freed twice) goes at one link and comes at another; what is gained is the wide-lane test at 222 satellite-epochs in 6 h that were skipped. The arming waits for the managing session. | 2026 day 147: two systems 222 satellite-epochs, GPS alone 22; day 143 two systems 133 | 2026-12-27 | twice | [LLP-LOCK-LOSS-ON-MODELLED-PHASES](cards/slip/LLP-LOCK-LOSS-ON-MODELLED-PHASES.md) |
 
 ## With the author (23)
 

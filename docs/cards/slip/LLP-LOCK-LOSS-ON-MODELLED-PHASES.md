@@ -103,3 +103,11 @@ The pair with the key on, two systems and GPS alone, is queued (`runs_alr/_rap_l
 A repeated freeing of an answered slip goes at one station and comes at another. What the key mends is the test itself: it runs at 222 satellite-epochs of 6 h where it was skipped.
 
 **Proven: mends its case, no harm measured: ready to be armed.** Two days (143, 147) with two systems and one with GPS alone.
+
+**Second reader (cards-census, 2026-12-27), with a reader of its own on the raw files: agrees with "ready".** The two runs differ in this key alone, on one engine. Every event of the two-system
+pair was compared: beside the common-band rows and small residual rows they differ at the three links named above only. Of 405,935 link-epochs held in both runs none is at another integer;
+held 405,938 with the key and 405,942 without. Products differ by 0.84 mm at most (a phase bias), 0.30 mm in a code bias and 0.29 mm in a clock; the built-in receiver is equal in every hour (no other receiver was run). At DARW00AUS the raw wide lane of E07 steps
+by 7 m at 261360 and by nothing after it, so the late freeing is a repeat of a slip already answered, as at WARK00NZL.
+
+What the proof does not show: a gain at a receiver or fewer repeated freeings in sum (one goes, one comes). The reason to arm it is that the test runs at epochs where it was skipped for a signal the network does not use. The strong
+case, a station that flags such a signal most of the time (MAC100AUS on 2024 day 129), has not been met on a 2026 day.
