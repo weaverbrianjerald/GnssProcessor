@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_wep`; tools, forecasts and outputs `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/withheld/`.
 - **source:** the reading of the network folders against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)): `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/comments_against_code/WITHHELD_EPOCHS.md`; the managing session's order of 2026-12-22 15:53.
 
-**Outcome.** Five entries are built. The planted runs of 2026-12-22 show W3, W5 and W6 as forecast: integer decisions go on after a withheld epoch, a clock step at such an epoch is answered at the next one, and the variance at a pivot change is no longer added again. W4 lets every anchored clock go and marks it; that is a response a user can feel, so it is behind `network.clock_anchor_age_from_stash` (off). It is not armed: of 17 field receivers one loses 36 cm after a stretch, and no run shows a gain. W9 changes almost nothing in the planted runs and rests on its unit case. All five are in int since round 51 (2026-12-27). No run of the record has a withheld epoch.
+**Outcome.** Five entries are built. The planted runs of 2026-12-22 show W3, W5 and W6 as forecast: integer decisions go on after a withheld epoch, a clock step at such an epoch is answered at the next one, and the variance at a pivot change is no longer added again. W4 lets every anchored clock go and marks it; that is a response a user can feel, so it is behind `network.clock_anchor_age_from_stash` (off). It is not armed: of 17 field receivers one loses 36 cm after a stretch and none gains; of 61 simulated receivers some gain and some lose, and the middle one does not move. W9 changes almost nothing in the planted runs and rests on its unit case. All five are in int since round 51 (2026-12-27). No run of the record has a withheld epoch.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -164,3 +164,18 @@ apart.
 
 **Still open:** W7, W8 and W10 to W16 of the list; a test that holds the place of the hand-over inside the slip scan (both second readers remark that none does); W5 with the moved clock in a stretch above the
 ceiling.
+
+## 2026-12-27: W4 at the 61 receivers of the simulator
+
+GPS with Galileo, 5 h, the same two planted stretches above the ceiling, the key off and on (`runs_w4key`, table `w4key/out.txt`; the engine is `gnss_processor_mnr1227.exe`). All 61 pairs ended well.
+
+| Median 3D error in the 30 minutes after the stretch, key on less key off | middle receiver | worst | best | worse by more than 1 cm | better by more than 1 cm |
+|---|---|---|---|---|---|
+| after 300 s | -0.02 cm | +2.76 cm | -2.13 cm | 4 | 7 |
+| after 180 s | -0.02 cm | +11.01 cm | -8.69 cm | 9 | 14 |
+
+- **The key makes no difference to the middle receiver.** Single receivers move both ways. 21 moves are better and 13 worse; a sign test gives 0.23, so chance explains the difference.
+- **Corrected:** the section above says that W4 has no gain in any run. Single receivers of the simulator do gain, up to 8.7 cm, as others lose up to 11.0 cm. What holds is that no bed shows a gain in the middle.
+- The stretch itself costs far more than the key moves: the middle receiver's error is 12 to 13 cm after it, against 1.7 to 1.8 cm in the network without a stretch.
+
+The ruling stands: the key stays off. This closes W4's runs.
