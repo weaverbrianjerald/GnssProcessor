@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_wep`; tools, forecasts and outputs `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/withheld/`.
 - **source:** the reading of the network folders against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)): `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/comments_against_code/WITHHELD_EPOCHS.md`; the managing session's order of 2026-12-22 15:53.
 
-**Outcome.** Five entries are built. The planted runs of 2026-12-22 show W3, W5 and W6 as forecast: integer decisions go on after a withheld epoch, a clock step at such an epoch is answered at the next one, and the variance at a pivot change is no longer added again. W4 lets every anchored clock go and marks it; that is a response a user can feel, so it is behind `network.clock_anchor_age_from_stash` (off), and 78 receivers decide on it. W9 moves the clocks by millimeters after a stretch. No run of the record has a withheld epoch.
+**Outcome.** Five entries are built. The planted runs of 2026-12-22 show W3, W5 and W6 as forecast: integer decisions go on after a withheld epoch, a clock step at such an epoch is answered at the next one, and the variance at a pivot change is no longer added again. W4 lets every anchored clock go and marks it; that is a response a user can feel, so it is behind `network.clock_anchor_age_from_stash` (off); of 17 field receivers one loses 36 cm after a stretch, and the arming is the author's question. W9 moves the clocks by millimeters after a stretch. No run of the record has a withheld epoch.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -93,3 +93,24 @@ W9 made the first case reach further: a loose clock's bar grows with the true ag
 
 Unit cases: `ARecouplingOfAnEpochWithoutAStoredSolutionIsTakenBack`, `AnEventOfAnEpochThatEndedBeforeTheGuardIsOwedToTheNext`, `TwoConstellationsOfOneWithheldEpochAreTakenBack`. A planted pair for the first
 case is forecast in `w4key/FORECAST_2.md`, part A.
+
+## 2026-12-27: W4 with receivers of the field: one loses 36 cm, so it is the author's question
+
+2026 day 143, GPS with Galileo, 54 stations, 5 h, two planted stretches above the ceiling (300 s from 527400, 180 s from 532800), the key off and on, 17 receivers (`runs_w4key`, table `w4key/out.txt`,
+forecast `w4key/FORECAST.md`). The products are equal up to the first stretch. With the key 60 clocks are let go in each stretch, without it none.
+
+| Median 3D error in the 30 minutes after the stretch, key on less key off | middle receiver | worst | best |
+|---|---|---|---|
+| after 300 s | +0.01 cm | +0.37 cm | -0.22 cm |
+| after 180 s | +0.01 cm | **+36.11 cm (WUH2)** | -0.09 cm |
+
+**WUH2** starts again at the stretch in both runs. With the key off its integers are fixed again after 11.0 minutes, at a ratio of 4.17; with the key on the ratio stays below that and they are fixed after 46.5
+minutes, so its median is 38.17 cm against 2.06 cm. At both stretches the other sixteen fix again at the same minute or 30 seconds apart (UTQI not at all after the second, in either run). One decision near its
+bar falls the other way; the runs do not say whether the marks make that more frequent.
+
+**The gain is not visible on the field:** no receiver is better by more than 0.22 cm. The rule of 2026-12-26 (more than 1 cm on any receiver) makes the arming the author's question. The 61 receivers of the
+simulator are not finished.
+
+**W5's second part, planted** (`w4key/o1.py`): G20's clock steps by 1.5 m at the first of six withheld epochs. Before the mend the clock is held again inside the stretch, comes out 1.14 m off at the first emitted
+epoch and is still 0.24 m off seven minutes after it. With the mend it is right within 3 mm from the first emitted epoch on, and it is held again after four stored epochs. The forecast named the event
+`cta_recouple_undone` for this run; it does not occur, because no count from before the stretch was near its end. The unit case covers it.
