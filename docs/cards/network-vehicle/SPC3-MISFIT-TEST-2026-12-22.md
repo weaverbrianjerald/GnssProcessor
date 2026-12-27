@@ -13,7 +13,7 @@
   from the accepted rate of false openings. No key: no run of the record is asked.
 - **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, the wind-up's part), 2026-12-22 and 12-23
   (the proof runs, section 3)
-- **knobs / posture:** sections 1 to 3: no key of their own. Sections 4 and 5, new, default off, two guards for one case, one of which will be removed: `network.station_open_route_c_scale`, `network.station_open_route_c_wait_after_stop`. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
+- **knobs / posture:** sections 1 to 3: no key of their own. Section 4, default off, refused without route D: `network.station_open_route_c_scale`. Section 5: a guard that was taken out. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
   which every run now reads, with the earthquake response on or off. `network.stop_windup_walk`, on in the
   reference files, widens the test's margin after a stop.
 - **code:** branch `net/misfit-test-2026-12-22` from `int/2026-12-01` at 515f052: ac23351 (the test and the loader's
@@ -171,6 +171,21 @@ stations and ten go out by the pull. So the walk is needed at such a stop, for r
 On day 155 the pair holds less than today's files. The loss is one station: BOGT, opened by route C at the return, goes out at 04:20:00 by the pull (offset over birth sigma 49.1 against 5), comes back at 05:43:00 after 82.5 minutes, and holds 222 link-epochs after the stop against 3,517. All other stations together hold 2,044 more. The managing session had let the pair ride only
 if this day held no fewer links; so it waits. Day 155 with WROC, KIT3 and BOGT is the first test case of route C's guard: it must open none of the three and leave BOGT in.
 
+**2026-12-27, a cost the proof had not measured: the two mends lose an earthquake inside a stop. They are not ready.** The proof had stops without an earthquake and an earthquake without a stop, never both. Simulator, 20 of 60 stations moved in the middle of an hour's stop, counted after the return (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/read_stop.txt`; engines c599b7f0c1d6f51a and 964257d5c35fbc2c):
+
+| | moved / at rest opened | wrong held link-epochs | held |
+|---|---|---|---|
+| up to 50 cm, without the mends | 11 of 20 / 10 | 468 on 9 links | 201,925 |
+| up to 50 cm, both mends | **0 / 0** | **11,111 on 106 links** | 212,242 |
+| both mends and the test of the held integers (`network.ring_fix.network_stop_test_level` 0.001) | 0 / 0 | 7,438 on 139 links | 223,052 |
+| up to 12.5 cm, without the mends | 6 of 20 / 11 | 0 | 239,610 |
+| up to 12.5 cm, both mends | **0 / 0** | 184 on 2 links | 230,038 |
+
+At the first epoch back RAIM's ratio names 14 stations in each case, 5 and 3 of them moved. One epoch's phases hardly show the move: S430, moved by 12.3 cm, has a misfit of 12.3 where 17.6 is needed. So the test lets moved stations off with the healthy ones, and rule K takes nine of them out only three hours later.
+
+**What shows the move there: the integers held from before the stop.** The test of the held integers names 27 arcs in the 50 cm case, at S480, S400, S560, S350 and S530, 4 to 8 of each station's 8 to 12; all five moved, by 14 to 50 cm. In the hour-long stops of 2026 days 146, 147, 154 and 155 without an earthquake, one, none, two and no station have four or more (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/named_stop.txt`). The seven stations
+that moved by 4.9 to 12.3 cm are not named. An idea for route A at a return, not a design: no bound for the number of arcs has been derived.
+
 ## 4. 2026-12-26: route C reads its group against the sweep's own scale (default off)
 
 `network.station_open_route_c_scale`. The congruence screen's statistic is a variance ratio: with nothing moved and the errors as stated it is chi-square with three degrees of freedom over 3. At the first sweep after a stop of the whole network the stated errors are short, and every station's statistic is too large.
@@ -189,6 +204,17 @@ The code takes the two quantiles from the distribution, where the frozen program
 scaled without a group.
 
 **Not shown yet.** Runs with the key on: the stops, the simulated earthquakes, and an Oregon network in which 30 of 45 stations move, with a control in which none does. If route C goes quiet there, the form is refuted and is not adjusted on that run.
+
+**2026-12-27, the runs (engine 964257d5c35fbc2c, forecast `D:/GnssProcessorSupport/gates/earthquake_r46/route_c/FORECAST_scale.md`).**
+
+- **The frozen test: refuted.** The claim was that route C with the scale still sees an earthquake in which most stations move. Oregon, 30 of 45 stations moved by 5 cm to 1 m, route D off: the scale rose to 434 (forecast 80 to 320), route C was quiet for 75 minutes and then opened three stations. Without the scale it opens 22 at once, 10 of them at rest. The form was not adjusted.
+- **The claim since, by the managing session's ruling: with route D armed the response loses nothing by the scale.** Frozen before the runs were read. With the scale against without it, equal to the byte in all four cases (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/read_ten.txt`): Oregon as armed, 27 moved and 15 at rest opened; the simulator with up to 50 cm, 19 and 0; with up to 12.5 cm, 6 and 0, a group of route C at 11.5 times the scale; with up to 50 cm inside a stop, 0 and 0. The last case is empty: nobody is opened with any setting.
+- **So the key is refused without `network.station_open_move`.** A unit case holds Oregon's sweep as the known limit.
+- **Day 155's stop, with both mends:** nobody opened, 184,952 held link-epochs after the stop, equal to the byte to the stop without the response.
+- **Midnights at which the daily clock file changes** (found by the session userside, card PCE, section 15): today route C opens 26 of 52 stations on each of the nights 143 to 144 and 144 to 145, none of which moved; with the scale none. In 18 kept runs over three nights in which route C has a group today, the scale leaves none (third member 1.6 to 3.6 times the scale). Links held from midnight on: 1 fewer on the first night, 721 fewer on the second (0.5 %), 493 of them LMMF, out by rule K at 01:30 with a share of 0.3093 against 0.3.
+- **Beside `network.clock_anchor_step_release`:** the release leaves 25 openings on the third night, the scale none. The receivers' jump at midnight, about 23 mm, is taken down to about 13 mm by the release only.
+
+**State:** off. The scale does what it is for. It is offered together with the two mends, and they wait for an answer to the earthquake inside a stop (section 3).
 
 ## 5. 2026-12-27: a second guard for the same case, route C waits for the sweep after the return (default off)
 
@@ -210,3 +236,5 @@ that only route C sees is answered five minutes later.
 **A guard tried on the desk and dropped:** route A's misfit test for route C's members. At a simulated 2.5 cm earthquake five of six members have misfits of 5.5 to 17.1 and would pass it; the wrongly opened stations of day 155 have 0.4 to 4.0.
 
 **Next.** Day 155's stop with each guard, an earthquake during a stop with each, and the Oregon run of section 4. The guard that loses is removed.
+
+**2026-12-27, the guard loses and is taken out of the code** (fb94c45). It does nothing at a midnight, where no epoch is missing. And it would lose what it waits for: in three kept runs with an earthquake and nobody opened, the group had 8, 12 and 7 members at the first sweep and 1, 3 and none at the next (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/persist.txt`), because the network takes the wrong position into its ambiguities within minutes. The runs with an earthquake inside a stop did not decide: route C has no group there with any setting.
