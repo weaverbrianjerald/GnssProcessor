@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 0, with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 18 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 15 in hand for over 3 days.
+As of 2026-12-27: **ready 0, with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 18 (oldest 5 days), found and not mended 8 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 15 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. A proven repair is switched on by the managing session; a new check and a feature are the author's decision. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -75,14 +75,13 @@ None.
 | `network.cycle_slip.gf_arc_jump_hybrid_m` | new check | statistical | 2026-12-26 | 1 | netstop-next: the clock step passes, planted slips 36 of 36, held share up on all days read. Open: three traces that differ with the key off, days 154 and 155, more contradicted holds on days 147 and 153. Then round 51 (key off) and the author's question: it changes a test. | twice | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
 | `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 1 | verdict-up: behind the rejoin of a returned station to the frame set (card SVD3, sixteenth part); that design was ordered on 2026-12-26. Then the author's question. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 
-## Found and not mended (9)
+## Found and not mended (8)
 
 | what | kind | its test | since | days | the mend, and what it costs until then | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | wire_rt-13, second half: a satellite clock that returns is tested by the 2 m bound alone: `card CRO, line 152` | new check | fixed size | 2026-11-07 | 50 | A test at the epoch of return that needs no phase bias. The pair network.clock_anchor_datum_keep and network.handover_stransform_dense mends the first half only. On two observed days a clock over 1 m off came back and passed. | twice |  |
 | L-models_est-2: a band missing at a constellation's first epoch is never used: `PppModel.hpp:932` | repair | none | 2026-12-22 | 5 | Give a band without a signal its pick at its first epoch with data, as an event; picks already made stay. Seen: S01000SIM held to E1 for a whole run, VOIM00MDG to L1 in starts at 06:00. Proof: L5Q of S01000SIM missing for 24 epochs; the record identical. | twice |  |
 | L-models_est-49b: a covariance that lost its positive definiteness raises no alarm: `KalmanFilter.cpp` | new check | none | 2026-12-22 | 5 | First make one bad start of card SYM again on today's engine with processing.enable_exact_symmetrize off and processing.cov_audit on, and read s_min_eig: does it turn negative before the first zero sigma? If yes, a warning and a counter; if not, another place for the test. | twice |  |
-| net_core-6: at a change of the GPS reference the Galileo targets of the completion are dropped too: `SbasisCompletion.cpp` | repair | none | 2026-12-22 | 5 | After userside's clock-jump answer is in int (offered to round 51): keep the targets of biases and of an unchanged constellation, and set the changed one's clocks less the new reference's. One unit case. The completion acts at no epoch of the record; with BeiDou it did. | twice |  |
 | slip_ar-7: the settle test's run goes on across an outage: `AmbiguityResolver.cpp` | repair | statistical | 2026-12-22 | 5 | End a run when an arc starts anew or a gap passes, as the wide-lane test does; decide it with estimation.ambiguity_resolution.nl_pair_held_through_reference, whose case ends in the same refusal (card DFG2, line 601). Low: not seen in a run with this trigger. | twice |  |
 | wire_rt-3: a forced change of the reference brings back code rows held out for a missing bias: `EpochUpdateSupport.cpp:130` | repair | none | 2026-12-22 | 5 | Put the held rows back except for the new reference, bar held satellites from the election, and leave the old reference's code out when its bias is missing. Proof: BAKE day 145 at 04:36:00 with one bias taken out. No key: the record never meets both at once. | twice |  |
 | a held link that enters the tree is tested for a slip on one band only: `card NRF, clean-ups of the ring fix` | repair | none | 2026-12-27 | 0 | refactor-mnr, after round 51 (small ruling 12): test both bands, no key. It rides only with a planted slip on the other band that passes today and is caught after, and with the record equal to the byte or every moved run named. | twice |  |
