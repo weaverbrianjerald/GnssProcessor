@@ -196,3 +196,23 @@ All forecasts were frozen before the runs (`gates/regional_loss_1221/build/FOREC
 **The older key** (`network.amb_float_drop_declared_var_m2`, section 9) **is not the same thing and is the one to go.** On day 144 it holds 0.21 point fewer GPS links than this key, over the frozen bound of 0.15 (days 143 and 146: within 0.08). On Oregon day 317 it holds 85.79 % of the Galileo and 85.18 % of the GPS links, against 85.89 and 85.25 with door 1; no link is held on another integer (slipmove-r50b). It leaves unflagged returns and the bands the screen lets back as they are. Its removal is proposed for round 52.
 
 **Not judged yet:** the Oregon bed of seven days (vrs-rover judges it first). **Not settled:** why the planted returns come right without the key while the observed ones do not.
+
+## 12. 2026-12-27: the Oregon bed, and the second reading
+
+Judged by the session vrs-rover with a reader frozen on 12-22, before it opened any other reading (`gates/regional_loss_1221/build/SECOND_READER_VERDICT.md`; bed and forecast `PROOF_BED_slip_mend.md`). Seven days, two systems, 45 stations. **Second reader: agree, all eight doors.**
+
+| Line | Forecast | Result |
+|---|---|---|
+| P1, the fourteen wrong tree edges | 13, at least 12 | 14 right |
+| P2, E33 on day 317, 09:00 to 14:00 | held at half its stations or more | 29 or 30 of 31; without the key none |
+| P5, hours on a wrong lane | down 15 to 25 % | 117.9 to 72.2 h, down 39 %, down on every day |
+| P6, new wrong edges | 0 or 1 | 1 (ONAB00USA E06, day 317, 22 minutes; the same link stands wrong without the key too) |
+| P7, held share, links at 25 degrees and more | -0.1 to +0.6; no day over 0.3 down | seven days together +0.79. **Missed on day 318: -1.43** |
+| P8, wrong decisions | within 3 a day | 23 to 20 in all, never more on a day |
+| D20 to D22, arcs reopened too narrowly on day 317 | the ten named arcs clean; 3 to 6 left | all ten clean; 2 left (13 without the key), none at the eight stations of card ORG2 |
+
+**The miss on day 318** is one satellite. G12 has integers at 44 stations without the key from 01:41 to 06:07 and at none with it. The runs part at P02300USA G12, 00:45:30: the key gives up an old level that was 35 m off, which is right. Without the key that wrong level moved the satellite by 3 mm, by chance under the bound of the fraction (0.183 cycle against 0.208, bound 0.20). It is not counted as harm of the key. The offset of 0.2 cycle itself is in both runs. It starts at 00:48:00, in the epoch in which G12's clock is let go by the clock anchor (`cta_decouple`), and is a finding of its own.
+
+**The eight stations whose receivers start their L1 phase again** gain 0.7 to 1.5 % of held link-hours each and lose none. P3 and P4 of the bed's forecast are not in the verdict.
+
+**The number computed again:** G22's clock on day 155 moves by 43.0 mm without the key and at most 2.7 mm with it when the median of the levels is taken out; by the median of the changes it is 36.8 and 7.0 mm.
