@@ -223,3 +223,13 @@ Judged by the session vrs-rover with a reader frozen on 12-22, before it opened 
 **The eight stations whose receivers start their L1 phase again** gain 0.7 to 1.5 % of held link-hours each and lose none. P3 and P4 of the bed's forecast are not in the verdict.
 
 **The number computed again:** G22's clock on day 155 moves by 43.0 mm without the key and at most 2.7 mm with it when the median of the levels is taken out; by the median of the changes it is 36.8 and 7.0 mm.
+
+**Added by the second reader, 2026-12-27: day 318 in five lines.**
+
+- G12 is held from 01:21 without the key, by all its stations from 01:41 to 06:07; with the key it stays out for the whole pass.
+- At 00:45:30 P02300USA G12 returns after five missed epochs. Its old level is 35 m off (L1C) and 11 m (L2W). The key gives it up; the first float of L1C is then 0.3 m from where it settles, against 5.1 m without the key.
+- That wrong level had pulled the satellite by 0.03 cycle (3 mm), by chance the helpful way: at 01:21:30 the first station, P06300USA, reads a fraction of 0.183 without the key and 0.208 with it, against the bound of 0.20.
+- So the day's -1.43 points are the loss of a lucky pull. The seven days together gain 0.79, and no hour on a wrong lane is added on any day.
+- **Engine of all these runs:** the one of 2026-12-22 (sha256[:16] 77b00f2140f2c063), before the loss-of-lock mend (card LLN). With the key off it gives the kept days 317 and 318 back to the byte; the other five days are read against the kept runs without such a check.
+
+**P3 of the bed, read afterwards:** met. With the key MTCL and PSPT hold E33 from 07:18 and 07:25 to 14:26 and 14:08 on the lane of the other 29 stations. Without it they held it for 34 and 38 minutes, with two stations in all, too few for the reader to judge.
