@@ -63,7 +63,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | estimation-16, UB5: softened phase rows stop just above the gate, and their raised variances are never cleared: `KalmanPostFitQc.cpp:991` | repair | fixed size | 2026-12-22 | 5 | verdict-up: built behind estimation.phase_huber_rule (card SPR), off. The shipped baseline misses its bar with it (two of five pairs 10 and 13 mm worse). In the gate: the record's 868 starts; they decide for the network's receivers. Then the author's table on the quarter-cycle rule. | twice |  |
 | `network.ring_fix.link_iono_screen_refuse_at_zero` | new check | statistical | 2026-12-22 | 5 | vrs-rover: the pairs with and without it on the armed files, Oregon days 311, 313, 314 and 315; then the author's, a new test | once | [LIS-LINK-IONOSPHERE-SCREEN](cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md) |
 | `network.ring_fix.network_stop_s` | new check | fixed size | 2026-12-23 | 4 | Alone it leaves more wrong integers (card ESU, line 473). It goes on only with network.ring_fix.network_stop_test_level, as the length of a stop. | twice | [ESU-EPOCH-SCHEDULE-UNION](cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md) |
-| `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 1 | verdict-up: behind the rejoin of a returned station to the frame set (card SVD3, sixteenth part); that design was ordered on 2026-12-26. Then the author's question. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
+| `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 1 | verdict-up: no longer behind the rejoin, which its simulator case shows is not needed (card SRJ, section 6). Open: is an observed run of over a day needed first? The managing session decides; then the author's question. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 | `network.ring_fix.network_stop_test_level` | new check | statistical | 2026-12-27 | 0 | slipmove-r50b and netstop-next: first the earthquake response's own position question at the first epoch back (waits for the managing session's word), then the station that moved as a second alternative in this test, armed with network.station_open_route_c_scale (card ESU2, last heading). | twice | [ESU-EPOCH-SCHEDULE-UNION](cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md) |
 
 ## Found and not mended (10)
@@ -85,7 +85,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 
 | state | entries | |
 | --- | --- | --- |
-| leave_off | 144 | right to be off, for the reason named |
+| leave_off | 145 | right to be off, for the reason named |
 | remove | 65 | to be deleted, since the card named replaces it |
 | not_a_mend | 93 | a value, an instrument or a retired setup |
 
