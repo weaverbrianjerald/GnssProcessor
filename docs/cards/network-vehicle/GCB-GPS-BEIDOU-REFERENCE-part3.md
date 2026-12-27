@@ -425,3 +425,24 @@ On the author's word of this morning for one network of GPS, Galileo and BeiDou 
 Mode `chord` is the plant that section "open, the monitor's own window (R4.6)" of part 2 asks for: it moves the carried ambiguity with the integers. Mode `to_tree` plants the class of the day-130 anomaly above: a wrong wide-lane integer kept as a tree edge.
 
 **On the 2026 days BeiDou-2 plays no part.** Of its satellites C09 and C10 alone still send B1I and B3I, and CODE's orbits do not carry them (step 0).
+
+## Results, 2026-12-27: BeiDou-3 floating beside GPS and Galileo, simulator (step A)
+
+`runs_gec/_rap_B1_sim_6` against `runs_rF/_rap_GE15_sim_6`: today's two-system simulator file with BeiDou added as a floating system (`processing.active_systems`, its signal list, `network.second_band_admission`; BeiDou-2 left out by name on this 2024 bed), engine m1227r51, six hours. The first run of all three systems with GPS and Galileo fixed. Forecast frozen before it (`gates/full_network_1227/beidou/FORECAST_first.md`).
+
+| | with BeiDou | without | forecast |
+|---|---|---|---|
+| held link-epochs right, wrong (truth audit) | 408,824, 0 | 406,710, 0 | met |
+| GPS and Galileo integers that differ, free of frames | 0 of 396,782 compared | | met |
+| held share, hours 3 to 6 | within 0.12 point | | met |
+| held share, hour 1 | +2.4 (Galileo), +2.2 points (GPS) | | - |
+| built-in receiver, median of hours 2 to 6 | 20.2 mm | 20.7 mm | met |
+| built-in receiver, hour 1 | 705 mm | 647 mm | missed (10 mm) |
+| satellite clocks against truth, hours 3 to 6 | BeiDou 26 to 31 mm | GPS and Galileo 15 to 21 mm | met |
+| processor time | 2,252 s | 804 s: **2.8 times** | missed (at most 2.5 times) |
+
+- Hour 1 is the receiver's own convergence; by ten minutes the two runs take turns. One start cannot tell a cost from chance.
+- The chain carries a BeiDou family (L2I with L6I, 62,640 edges a band); no rank failure, no station out.
+- The bed's orbits are dated through a rounded Julian date (card CTU2, section 13). Both runs share it.
+
+**A trap for the next steps.** The list of integer pairs is part of a saved state's identity, so a state written while BeiDou floats cannot start a run that fixes BeiDou. And the truth audit counts right links as wrong on a run that starts from a saved state.
