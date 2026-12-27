@@ -489,3 +489,7 @@ The stages before the exit have run and written what they write; the harvest, th
 Edges and counters: an `INJECT` row `withhold` at the first epoch, a `released` row `withhold_end` at a positive duration's end, the disposition in `network_epoch_status.csv` at every epoch, a run-end line with the count. An event that never comes to its exit fails the run end like every other.
 
 Unit cases: `tests/network/test_network_inject_scenarios.cpp`.
+
+## Dated note, 2026-12-27: counts of wrong integers made with the simulator's graders
+
+`simnet_amb_integer.py`, `simnet_dd_reref.py`, `simnet_drift_age.py`, `simnet_t4_census.py`, `event_grade.py`, `event_frame_grade.py` and `event_dose_grade.py` left out the whole turns of wind-up at an arc's start until this day. On simulator runs that accumulate the wind-up (the golden files since 2026-10-01, card WUP) they called right integers wrong: on the record's row of 2026-12-23, 27.9 % of the double differences between fixed links on Galileo and 13.6 % on GPS, where none is wrong. Absolute shares of wrong or off integers from such runs before this date are too high. Comparisons of two runs with the same arcs carry the same error on both sides. The engine's own truth audit was not affected. Mended in `scripts/simnet_windup_turns.py`.

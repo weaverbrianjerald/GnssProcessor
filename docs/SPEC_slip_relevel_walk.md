@@ -480,3 +480,7 @@ still stands on the regenerated frame-consistent fixtures.
 ## Appended 2026-10-30: the retired keys (card RKD)
 
 Card [RKD](record/refound/RKD_retired_key_deletion_2026-10-14.md) deleted these keys of this document with their code on 2026-10-14: `network.cycle_slip.relevel_bridge_ewl` and `network.cycle_slip.relevel_bridge_ewl_sigma_floor_cyc` (the lane slip responses (bridge v3 EWL slot, statistical retap, its corroboration, lane snap), commit `f48868c`). The text above records them as they stood. A configuration that still sets one runs without it, and the loader names each such key in one warning (card [RKT](record/refound/RKT_retired_key_tombstone_2026-10-30.md)).
+
+## Dated note, 2026-12-27: counts of wrong integers made with the simulator's graders
+
+`simnet_amb_integer.py`, `simnet_dd_reref.py`, `simnet_drift_age.py`, `simnet_t4_census.py`, `event_grade.py`, `event_frame_grade.py` and `event_dose_grade.py` left out the whole turns of wind-up at an arc's start until this day. On simulator runs that accumulate the wind-up (the golden files since 2026-10-01, card WUP) they called right integers wrong: on the record's row of 2026-12-23, 27.9 % of the double differences between fixed links on Galileo and 13.6 % on GPS, where none is wrong. Absolute shares of wrong or off integers from such runs before this date are too high. Comparisons of two runs with the same arcs carry the same error on both sides. The engine's own truth audit was not affected. Mended in `scripts/simnet_windup_turns.py`.
