@@ -1,0 +1,67 @@
+# GLT: a gross line of sight leaves the solve at the epoch that declares it
+
+**STATUS**
+
+- **id:** GLT
+- **topic:** raim-qc
+- **status:** open
+- **summary:** The gross line-of-sight screen declares a wrong code row after the solve that used it. With `network.gross_los_tested_edges` the declaring epoch is solved again without the row, a release counts tested epochs only, and a hold-off grows with every new declaration. Mends its case on the simulator and at PARK00AUS on 2026 day 146; the harm on thirteen networks is being read.
+- **dates in the text:** 2026-12-18 (design, build); 2026-12-22 (the planted pair); 2026-12-26 and 12-27 (on the armed record)
+- **knobs / posture:** `network.gross_los_tested_edges`, default off, in no reference file. Needs `network.gross_los_screen`.
+- **code:** branch `qc/gross-los-tested-edges-2026-12-18`, on the integration branch since round 45; `src/core/network/qc/GrossLos.cpp`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_fr/_rap_FC2{n,e}`, `_rap_FC3{n,e}` (the planted pair), `_rap_FC{G,B}_*` (the armed record with the key); scripts and outputs `D:/GnssProcessorSupport/gates/forgotten_1222/`.
+- **source:** the managing session's order of 2026-12-18 (a finding on day 146); its orders of 2026-12-22 (row C of `orders/forgotten_three_rows.md`) and 2026-12-26 (`orders/night_1226.md`, section 5).
+
+**Outcome.** The screen finds a wrong code row by its size after the solve, so the declaring epoch goes out with the row at full weight. With the key that epoch is solved again without it. On the simulator, planted code errors of 20 to 75 m reach the satellites' clocks with 94, 7 and 6 mm at the most in place of 267, 132 and 12. At PARK00AUS on day 146 the clock step of E33 goes from -100 to +9 mm. Phase users feel nothing either way. No integer changes. Open: eleven of thirteen networks, the planted pair on the armed files, and the receivers of two days.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. The defect, 2026-12-18
+
+Desk page `D:/GnssProcessorSupport/gates/gross_row_2026-12-18/GROSS_ROW_EDGES.md`, on sixteen six-hour networks of eight 2026 days.
+
+- **The declaring edge.** All 18 declarations kept the row at full weight in their declaring epoch: the solve comes first, the screen reads its residuals.
+- **The releasing edge.** Two releases rested on an epoch with one code row, whose residual is 0 by construction under a free ionosphere. PARK00AUS to E33 on day 146 was declared four times in ten minutes.
+
+## 2. What the key does
+
+- **At a declaration** the within-epoch tier solves the epoch again with the code rows of the line of sight at 1,000 times their sigma, the phase kept. The products and the carried states read that solve.
+- **A release** counts an epoch only when the code of two bands was there and a residual is over 1 mm. An untested epoch neither counts nor starts the count again.
+- **The hold-off** doubles with every new declaration within 1,800 s of a release, up to 16 times.
+
+## 3. The planted pair, 2026-12-22
+
+Simulator, two systems, six hours: 28 code errors on E26 from 00:32 (up to 75 m), one on G31 at 00:37 (20 m), two on G25 at 05:16 (40 m). Forecast `gates/forgotten_1222/FORECAST_BC_FROZEN_20261222_163417.md`. Bar of the managing session: hour 6, no satellite's clock less phase bias further from the run without a plant with the key than without it by over 5 mm, and no wrong integer. **Passed:** the largest difference is 0.00 mm, no wrong integer.
+
+What the plants do, against the run without them (`c_case.py`, the constellation's middle out):
+
+| satellite | what a receiver's code feels: clock less code bias, largest | the same in hour 6 | what its phase feels: clock less phase bias, largest | the same in hour 6 |
+|---|---|---|---|---|
+| E26, without the key | -266.8 mm | -14.1 | -22.2 | +0.005 |
+| E26, with it | -93.8 | -3.0 | -22.2 | 0.000 |
+| G31, without | -131.5 | -2.5 | +2.0 | +0.001 |
+| G31, with it | +6.9 | -0.2 | -1.2 | +0.001 |
+| G25, without | -12.0 | -9.1 | +0.6 | +0.013 |
+| G25, with it | -6.2 | -4.6 | +0.6 | +0.018 |
+
+- **The bar could not see the case:** the clock and the phase bias move together, so the phase is right without the key too. The case is in the code.
+- **What stays with the key:** a third to a half of the error at E26 and G25. A row under the screen's bar is not declared, and at a sigma bar the first epoch over it is not yet a declaration.
+
+## 4. PARK00AUS to E33 on 2026 day 146, 2026-12-27
+
+The armed record (rerun E, engine m1223r50h) and the same with the key (`park_case2.py`).
+
+| | without the key | with it |
+|---|---|---|
+| declarations | 00:08:30, 00:12:00, 00:14:30, 00:17:30 | 00:08:30, 00:12:00 |
+| step of E33's clock less code bias at those epochs | -20, -100, -29, -29 mm | +22, +9, -1, -3 |
+| step of the station's wet delay | +52, +208, +25, +24 mm | -70, -18, -7, -3 |
+| marks of E33 to 00:45 | 16 | 12 |
+
+At the first declaration the steps are as large with the key as without it.
+
+**Harm on that day** (forecast `FORECAST_C18_FROZEN_20261226_234500.md`): two systems and GPS alone, no integer unlike the record's (free of frames), contradicted holds 13 against 13 and 9 against 8, held share of the last four hours the same to 0.002 point, no other satellite's clock less phase bias moved by over 0.06 mm in the last hour. E07's phase bias on L1C stands one whole cycle over through the hour, which no user feels.
+
+**State, 2026-12-27: in hand.** Eleven networks, the planted pair on the armed files and the 17 receivers of days 146 and 153 are in line. Then `ARM_READY`, or the reason why not.
