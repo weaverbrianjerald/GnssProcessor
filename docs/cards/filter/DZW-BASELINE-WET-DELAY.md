@@ -107,3 +107,17 @@ The first two stand at 2.0 hours.
 - **Over hours 2 to 24 the mend is better in four of five pairs** (rms 37, 14, 9, 19 mm for 46, 15, 18, 80). CEBR-MADR is worse up to hour 12: 3D rms 96, 45 and 32 mm over hours 2 to 6, 6 to 12 and 12 to 24, for 46, 26 and 30 before and 89, 25 and 29 without the state. Its stations differ by 54 m in height, so the wet delay to be found is 4 mm, and the state starts at a sigma of 100 mm
   (`baseline.differential_tropo_init_std_m`). That setting is the next thing to look at. It is not part of the mend.
 - The stated sigmas of the position at 2 hours are 1 to 7 mm where the errors are up to 132: the float baseline states far too much, with the state or without it.
+
+## 6. 2026-12-27: the start sigma is not the cause of CEBR-MADR's error
+
+Section 5 named `baseline.differential_tropo_init_std_m` as the next thing to look at. **It is not.** The five pairs again with the state started at 20 mm for 100 mm, nothing else changed (runs `runs_dzw/_rap_<PAIR>_S_q20`, forecast `FORECAST_sigma20.md`, reader `q20_read.py`):
+
+| CEBR-MADR | east, north, up at 2 h (mm) | 3D rms, hours 2 to 6, 6 to 12, 12 to 24 (mm) |
+|---|---|---|
+| started at 100 mm | -83, +18, -101 | 96, 45, 32 |
+| started at 20 mm | -83, +18, -102 | 96, 45, 32 |
+| without the state | +23, +13, -112 | 89, 25, 29 |
+
+The forecast had the east error within 40 mm of the run without the state. The other four pairs do not move either (STR1-TID1 by up to 4 mm at 2 hours). By then the phases alone decide the state, whatever it starts from.
+
+**So the cause of the east error is open.** Two known faults act in that first hour, on the engines before and after this mend: a phase row weakened once stays weak to the end of the run (register row UB5), and a slip of any satellite makes every constellation choose its reference again (UB13). Both are mended on branches for a later round. This pair is run again on them.
