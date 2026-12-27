@@ -9,8 +9,8 @@
   loader default off. The walk (`network.stop_windup_walk`) carries the phase wind-up through the stop from the orbits: every proof asked for
   is read and passed, and it is armed since 2026-12-22 in the 14 reference files (heading "the walk armed"). The joint test (`network.ring_fix.network_stop_test_level`) keeps the held
   integers and tests them at the first epoch back: it had a gap where several arcs of one station slipped, and the remedy (round 50e)
-  closes it on the day that showed it, at four links released beyond need or not to be told on four days. It is not to be armed beside the earthquake response before that response's route C has an answer to the sweep of the return (last heading).
-- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs, the arming of the walk, the counts read again, a stop on the files as armed, the joint test beside the earthquake response)
+  closes it on the day that showed it, at four links released beyond need or not to be told on four days. It is not to be armed alone: with an earthquake inside the stop it keeps up to 16 times today's wrong links and opens no station (2026-12-27). The second question in the same test, whether a station has moved (`network.ring_fix.network_stop_test_stations`), is built, default off, its runs are asked for (2026-12-27, last heading).
+- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs, the arming of the walk, the counts read again, a stop on the files as armed, the joint test beside the earthquake response); 2026-12-23 (the last networks); 2026-12-27 (Oregon; four stops and an earthquake inside a stop on round 51; the question to the stations built)
 - **knobs / posture:** `network.stop_windup_walk` true in the 14 reference files since 2026-12-22 (loader default false);
   `network.ring_fix.network_stop_test_level` 0, UNVALIDATED, armed in no reference file. The clock rule and the remedy have no key: both act only with the test's level above 0.
 - **code:** the two keys in `int/2026-12-01` since round 50c (2ff0ff3), the clock rule since round 50d (64326ac), the remedy
@@ -219,3 +219,50 @@ Forecast `gates/netstop_next_1221/FORECAST_last_FROZEN_20261222_073850.md`, engi
 - **Receivers' clocks at the return are wider** (day 154, middle of the stations): 61 mm on the uncut day, 480 with the walk alone, 600 with the joint test at 03:00:00; 60, 80 and 110 at 03:30.
 
 **State, 2026-12-26: with the author.** All runs of the frozen forecast are read. Its page comes with the known limits: a wrong integer the test accepts stands for at least 33.5 minutes (the sign rule needs 48 rows and 20 epochs), a tree edge is seen by neither, and after a restart from a saved state older than 900 s neither key acts.
+
+## 2026-12-27: beside the earthquake response on round 51, and an earthquake inside the stop: not to be armed alone
+
+Fourteen runs on engine `gnss_processor_m1227r51.exe` (b50ee597a135b7da) and the reference files as armed on 2026-12-27 (int 5479a8b: `network.gross_los_tested_edges`, `network.amb_float_drop_jump_by_signal` and `estimation.ambiguity_resolution.nl_pair_held_through_reference` on), `runs_fr/_rap_FJ_<day>_{c,t}` and `_rap_FQ_{q00,q13,q52}_{c,t}`: `c` as armed, `t` with `network_stop_s` 300 and `network_stop_test_level` 0.001. Forecasts `gates/forgotten_1222/FORECAST_J51_FROZEN_20261227_061452.md` and `FORECAST_Q51_FROZEN_20261227_061946.md`; reader `read_51.py` (its counts equal slipmove-r50b's on a kept run); outputs `out/r51/`. Read once.
+
+**Four days, every station cut from 02:00 to 03:00, nothing moved** (`c`, then `t`):
+
+| day | held, first hour back, per cent | opened at rest, by route | taken out | link-epochs unlike the uncut day (the tree's links counted) | built-in user, first hour, 3D median, mm |
+|---|---|---|---|---|---|
+| 146 | 58.5, 80.0 | 16 (A 15, B 1), 0 | 0, 0 | 323 (REYK00ISL E08), 1 | 39, 31 |
+| 147 | 48.5, 78.2 | 15 (A 13, B 2), 0 | 3, 1 (MAJU00MHL, out on the uncut day too) | 25, 0 | 121, 53 |
+| 154 | 56.4, 75.7 | 14 (A 13, B 1), 3 (C) | 1, 1 (HKSL00HKG) | 0, 2 | 97, 34 |
+| 155 | 51.6, 69.2 | 18 (A), 6 (C) | 0, **4** | 0, 0 | 82, 14 |
+
+- **Met:** no opening by route A with the test on any day; no late opening; integers within 10 link-epochs of the uncut day; no link that the block Baarda test names for an hour.
+- **Missed, day 155:** route C opens six stations (0 to 4 written) and four of them are taken out between 04:10 and 04:40 (none written); the share is 69.2 (75 to 82 written). Also missed: HKSL00HKG on day 154, taken out with the test and without it; the control's share on day 147 (48.5 for 50 to 62). By the forecast's own rule the test is offered only with route C's scale.
+
+**The simulator, 60 stations, the same stop, 20 stations moved at 02:30** (every line of the forecast met):
+
+| largest move | | `c` | `t` |
+|---|---|---|---|
+| none | wrong link-epochs; held; share, first hour | 0; 248,204; 62.2 % | 0; 265,287; 82.3 % |
+| 13 cm | opened, moved and at rest; wrong | 6 and 11; 0 | 0; **375 on 4 links, all at S48000SIM** |
+| 52 cm | opened, moved and at rest; wrong | 11 and 10; 468 on 9 links | 0; **7,438 on 139 links** |
+
+The 375 and the 7,438 are slipmove-r50b's counts with its two mends of the response armed as well (its card SPC3, on its own branch): the mends make no difference here. The test puts the move down to four to eight wrong arcs a station, and the stations' ratio stays under route A's bar.
+
+**Oregon, day 317, 45 stations silent for 20 minutes** (vrs-rover's runs `runs_lis/_rap_LN2_*`, counted again by this session): links held 17:20 to 18:20 40.3 per cent as armed and 27.6 with the ionosphere screen, 88.9 and 89.4 with the test; opened at rest 18 and 19 against 0 and 3; the three (HALF, KFRC, GTPS, 18:46:30) come from route A, whose bar is a ratio over the spread of all stations, and the spread is smaller with the test.
+
+**What it needs, settled on paper with slipmove-r50b, nothing built** (`gates/earthquake_r46/stop_quake/DESIGN_quake_inside_stop.md`; this session's reading `gates/forgotten_1222/form_d/REPLY_form_d.md`):
+
+- **A second kind of alternative in the same test, a station that moved.** Its columns are sums of the columns its own arcs have already, each times the line of sight over the wavelength; the station's opening fits the stage's last solve. Directions known to worse than the opened sigma (0.20 m) are not asked and not set free.
+- **Two rules for a receiver that restarted inside the stop:** a station named as moved keeps its old integers only if none of its arcs is named beside it; and it gives up every link whose own arc is unproven with its displacement unknown, an arc without any information left counting as unproven.
+- **Known limits:** moves under about 8 cm across an hour's stop; more than half of a regional network moving as one block, where the stations at rest are named; with GPS alone, stations with four arcs or fewer (0.12 of 3.9 wrong arcs kept on the desk).
+- **Before it:** the position question in route A at the first epoch back, without this test (slipmove-r50b's order). Its measuring runs were counted twice (`form_d/recount_step0.py`, the same numbers).
+
+**State, 2026-12-27: in hand, not to be armed alone.** Page for the author: `gates/netstop_next_1221/STOP_KEY2_FOR_THE_AUTHOR.md`. Next: route A's position question, built and proven; then the second alternative in this test, with route C's scale.
+
+## 2026-12-27: the test asks the stations as well, built, default off
+
+Commit cdf1f16 on `net/stop-test-station-moved-2026-12-27`, cut from slipmove-r50b's unit (21aaf36, int 5479a8b under it). Key `network.ring_fix.network_stop_test_stations`, on the managing session's word of the same morning.
+
+- **The alternative.** A displaced station has three columns: the sums over its arcs of coefficient times line of sight over wavelength. Chi-square over the directions in which the integers know the displacement better than the opened sigma (0.20 m), at the stop's part of `network.station_open_move_false_per_day` shared by the held stations (2.0e-5 each after an hour with 60 stations; bar 24.4 with three directions). Round by round the smallest probability is named; a tie names the arc.
+- **What a station named gets.** Its position is opened in the epoch's last solve, in route A's way, with the frame's floor. It keeps its integers, unless an arc of its own is named beside it. It gives up those on which one cycle would be missed more than one time in five with the displacement unknown. A station that the frame's floor refuses gives up all.
+- **Who is asked.** Each held station past its first 600 s, once a stop, when its arcs are first under test: a station whose data come back later is asked then. Route A and `network.station_open_return_position` do not ask at such an epoch. The loader refuses the latter beside the test only without this key.
+- **Proof so far.** 20 new unit cases, whose expected values come from the same test written apart in Python (`gates/stop_form_d_1227/proto.py`): a move alone, a move with a slip there, three moves, slips on four arcs, nothing, a restarted receiver, four arcs with one system, a tree edge whose stand-in goes with its station, and the known limit of a block of two thirds. 186 of 186 cases of twelve test files. Nothing is run on data yet.
+- **Runs.** 13 of the 26 that were agreed, by the order for short runs; what is left out and why stands in the frozen forecast (`gates/forgotten_1222/FORECAST_formd_FROZEN_20261227_105705.md`). Engine `gnss_processor_formd1227a.exe` (2cab30a248f14880).
