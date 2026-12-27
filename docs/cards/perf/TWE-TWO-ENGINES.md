@@ -170,6 +170,7 @@ The runs: 30 minutes from the same saved states, simulator and day 146, the key 
 - **Why less sure of day 146:** two or three stations see E18. The network ties its clock to the epoch before, the light solve does not, and so few phases leave several millimeters of their own noise. The mend cannot change that.
 - **Beside the bar, never in its place:** the rms without the clocks that fewer than three stations see in phase (new in the trace and the run-end line).
 - **Age 0 is a floor and no more:** the hand-over's covariance then already holds this epoch's rows, so they count twice. From 30 s on nothing is counted twice.
+- **Added 13:50, before the runs:** after a warm start no slip test can answer in the first epoch (found by `buildtime`, report 24). The bar is still read over the whole run, as registered; the rms without that epoch stands beside it.
 ## 2026-12-27, 13:41: piece 2, its check, and the rule for pinned arcs mended
 
 **The check of section 3,** 30 minutes from the saved states of int 47879cf, engine of 351c3a1 (`gates/solve_handover_1227/runs`, against `runs_fast/evleg_p1_off_*`):
