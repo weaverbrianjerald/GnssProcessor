@@ -13,7 +13,7 @@
   from the accepted rate of false openings. No key: no run of the record is asked.
 - **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, the wind-up's part), 2026-12-22 and 12-23
   (the proof runs, section 3)
-- **knobs / posture:** sections 1 to 3: no key of their own. Section 4, default off, refused without route D: `network.station_open_route_c_scale`. Section 5: a guard that was taken out. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
+- **knobs / posture:** sections 1 to 3: no key of their own. Section 4, default off, refused without route D: `network.station_open_route_c_scale`. Section 12, default off: `network.station_open_return_position`. Section 5: a guard that was taken out. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
   which every run now reads, with the earthquake response on or off. `network.stop_windup_walk`, on in the
   reference files, widens the test's margin after a stop.
 - **code:** branch `net/misfit-test-2026-12-22` from `int/2026-12-01` at 515f052: ac23351 (the test and the loader's
@@ -383,3 +383,25 @@ The session netstop-next has counted the four runs of section 10 with a program 
 With one station moved the offset is right; with twenty it is not, since the neighbours pull. S400 also reads 116 cm up where it moved 6 down. It stands over the bar for a disturbance that is only partly its own move. So whether the opened stations settle at the right place shows only in a run with the base form, and the bar on wrong links is the one that decides.
 
 **State:** as in section 10. The build order of the position test in route A is written and waits for the managing session (`ORDER_base_form.md` there): one key, default off, directions known worse than 0.20 m left out, and no more than the 468 wrong link-epochs of the files as armed at 52 cm as its first bar.
+
+## 12. 2026-12-27: the position test at a return is built, default off, not run
+
+`network.station_open_return_position` (the name is open), on the managing session's word. Commits 9aea545 and fa422dd on int 5479a8b, `network/qc/StationOpenReturn.hpp`. The build order with its reasons: `D:/GnssProcessorSupport/gates/earthquake_r46/stop_quake/ORDER_base_form.md`.
+
+**What it does.** At the first epoch after a stop route A asks every held station for its position, in place of RAIM's ratio and the misfit. The statistic is the congruence screen's offset on the epoch's solve, in the stated noise, over the directions in which the position is known within the opened sigma (0.20 m). Half of the epoch's share of the accepted rate goes to a group of three, half to a station alone. After an hour, for 60 stations and three
+directions, the bars are 14.2 and 25.9.
+
+**Why 0.20 m.** On 13 kept returns with nothing moved (`weak_dirs.txt` there) the smallest p over all directions is 3.2e-5 at HKSL00HKG on day 154, against 2.3e-5 for a station alone, in a direction known to 0.6 m. A limit of one metre leaves it at 3.5e-5. At 0.20 m that station is not asked and the smallest is 1.2e-2. No moved station of the four measuring runs is lost by it.
+
+**The second reading** (netstop-next, `SECOND_READING_base_form_netstop-next.md` there) agrees with the statistic, its degrees of freedom, both bars, the guards and the opening. Its points and what became of them:
+
+| point | answer |
+|---|---|
+| it stood down for the test of the held integers, which asks no station: with both keys on nobody asks | the loader refuses the two together until that test asks about stations |
+| a group is lost when the epoch's re-solves are spent, and no later epoch can open it | the opening has a re-solve beyond the budget; a failed one is the event `group_left` |
+| route D asks at the same epoch with a share of its own | named: a false opening there is up to twice as likely as the epoch's part says |
+| a station that is not back at the first epoch is never asked | named and counted; no answer yet |
+
+**Checked:** 162 of 162 unit cases (engine misfit54, fa925d720ea5cdc8), 13 of them new; two of them found a mistake in the first version, which took a network without shared states for a failed solve.
+
+**State:** built, off, no run. **Next:** 17 runs, three of them read from netstop-next, and the record's nine arming rows, when the drive has room. The forecast is frozen (`FORECAST_base_form.md` there): the first bar, no more than the 468 wrong link-epochs of the files as armed at 52 cm, is expected to be missed with two chances in three, and form d inside the test of the held integers is then the way.
