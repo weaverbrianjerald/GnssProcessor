@@ -5,8 +5,8 @@
 - **id:** LIS
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one. The record's 18 rows are byte-identical with it on. It should not be armed beside the wide-lane window test. Armed 2026-12-22 in the 14 reference files (section 12). On eight Oregon days on the armed files: 129.7 hours on wrong integers without it, 3.8 with it (section 13).
-- **dates in the text:** 2026-12-21 to 2026-12-26
+- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one. The record's 18 rows are byte-identical with it on. It should not be armed beside the wide-lane window test. Armed 2026-12-22 in the 14 reference files (section 12). On eight Oregon days on the armed files: 129.7 hours on wrong integers without it, 3.8 with it (section 13). After a stop of the whole network it costs nothing beside the test of the held integers; without that test the two runs lose different stations (section 14).
+- **dates in the text:** 2026-12-21 to 2026-12-27
 - **knobs / posture:** `network.ring_fix.link_iono_screen` (default false), `network.ring_fix.link_iono_screen_false_per_day` (default 1.6). The first is ARMED since 2026-12-22 (the 14 GPS and Galileo and GPS-only reference files), the second PARAM and in no reference file. Form B's key (`link_iono_screen_refuse_at_zero`) is on a branch only (section 11).
 - **code:** branch `net/link-iono-screen-2026-12-21` from `int/2026-12-01` at d6ee868. `network/qc/LinkIonoScreen` (the test), `network/ar/RingFixScreen` (what it reads and does).
 - **run dirs:** `D:/GnssProcessorSupport/runs_lis/_rap_LS{0,1}_*` (the proof, and the unseen days with the screen on), `D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{315,317,319}_24` (the unseen days, screen off), `runs_lis/_rap_LB_*` (with the window test), `runs_pair/_rap_LIS_*` (the record's rows). Desk readings: `D:/GnssProcessorSupport/gates/vrs_rover_1221/` (the cases) and `D:/GnssProcessorSupport/gates/link_iono_screen_1221/` (the test on paper, the forecast).
@@ -288,5 +288,37 @@ there on 2026-11-15 and not built. The reason fails for a receiver that takes th
 **Form B** (`network.ring_fix.link_iono_screen_refuse_at_zero`) ran on days 311, 313, 314 and 315 on 2026-12-22 (`_rap_LZ_*`, forecast `FORECAST_form_b_engine.md`): 10 of 11 wrong decisions refused, the eleventh right at once,
 6 right ones put off for 5 to 15 minutes, none back wrong. Its own gain over the armed screen is being run (`FORECAST_form_b_armed.md`).
 
-**Open:** the screen with the test after a network stop (the first runs of 2026-12-23 cut only 26 of the 45 files and do not show a stop); form B's pairs on the armed files; a warning where a receiver takes the
+**Open:** the screen with the test after a network stop (read since, section 14); form B's pairs on the armed files; a warning where a receiver takes the
 network's ionosphere (`network.closed_loop.iono_file`); whether the wire should declare a move like E02's; a satellite that hardly any station has fixed (section 9).
+
+## 14. Results, 2026-12-27: Oregon day 317 with the whole network silent for 20 minutes
+
+The epochs from 17:00:00 to 17:19:30 are cut from all 45 files (engine m1222r50g, files of 1cec964; `D:/GnssProcessorSupport/runs_lis/_rap_LN2_{w,t}{0,1}_n317_24`; forecast `gates/link_iono_screen_1221/FORECAST_armed_days.md`,
+set B, frozen before the runs; readings `out/stop2_grade.txt`, `stop2_w.txt`, `stop2_t.txt`, `stop2_why.txt`, `stop2_ints.txt` there; read once). w: as armed, the wind-up walked through the stop. t: with the
+test of the held integers after a stop as well (`network.ring_fix.network_stop_s` 300, `network_stop_test_level` 0.001; not armed). 0: without the screen, 1: with it. The runs of 2026-12-23 under `_rap_LN_*` cut only 26 of
+the 45 files and count for nothing.
+
+| Line | Forecast | Read |
+|---|---|---|
+| B1 | equal to the uncut runs up to the stop | met: 275,168 product lines, all four runs |
+| B2 | the test after the stop lets the two wrong links of the run without the screen stand | **wrong, for the better:** it names both |
+| B3 | at most 3 right links opened by the screen from 17:20 to 18:20 | met: the screen acts on nothing between 16:28:30 and 23:54:30 |
+| B4 | no wrong integers over 30 minutes that the run without the screen does not have | met with the test: no held integer differs, free of frames, in 22,823 link-epochs (every tenth minute from 17:25). See below for w |
+| B5 | with the test, links held from 17:20 to 18:20 within 1 point | met: +0.45 |
+| B6 | no station taken out or opened with the screen only | met with the test (none in either run). **Missed as armed:** PKDL is taken out with the screen only, LCS2 and BRNT without it only |
+
+| Links held, 17:20 to 18:20 | without the screen | with it |
+|---|---|---|
+| as armed (w) | 40.3 % | 27.6 % |
+| with the test (t) | 88.9 % | 89.4 % |
+
+- **With the test the screen costs nothing after a stop.** The test finds both wrong links on its own, ONAB E06 and the tree edge P739 G16, and gives up four right links at those two stations with them. The screen had
+  stopped the same two at 14:12 and 16:28:30, so in its run the test accepts all 512 links it can test and releases none.
+- **As armed the stop itself does the harm, in both runs.** All links of the ring fix (509 and 510) are given up at 17:20:30 with the cause `refloat` (their ambiguities start anew); what floated them is not read. The first new ones are decided together at 17:34:30, and at that epoch route A of the
+  earthquake response opens 14 stations without the screen and 13 with it, then 4 and 6 more. None had moved: the 36 that settle do so within 12 mm across and 29 mm in height of where they stood. This is the mechanism of card SPC3 (a
+  ratio whose spread goes to nothing), 14.5 minutes after the return and not at it. GPS links are held again in number from 17:52 without the screen and from 18:14 with it.
+- **The stations taken out come back with wrong integers.** From 19:15 to 20:25 BRNT (G04, E04) and LCS2 (E04) in one run, PKDL (G04, E04) in the other, stand one cycle off on both bands against the uncut day and against the
+  runs with the test. The wide-lane reader cannot see such an error.
+- **Whether B6 speaks against the screen is not settled.** The screen acted on nothing after the stop. Two runs with route A's misfit test (card SPC3's branch) read whether the difference goes with the wrong openings
+  (`FORECAST_stop_misfit.md`).
+- SEAS E34 stands on another lane for 50 minutes in all four runs, and WDBN E34 in the uncut ones: a first link of a satellite that two or three stations see, out of the screen's reach.
