@@ -26,17 +26,23 @@
  * nearly constant.  At each epoch T = (east / sigma)^2 + (north / sigma)^2 against the held coordinate, over the
  * receiver's own variance factor of the last @ref StationAskRule::kAnswerEpochs epochs, never under 1; chi-square with 2
  * degrees of freedom.
- * - *moved*: T beyond @ref StationAskRule::kAnswerLevel at each of the last @ref StationAskRule::kAnswerEpochs epochs.
- *   The station goes out by the verdict's out edge, and the return proves it as any station out;
- * - *not moved*: integers held at each of the last @ref StationAskRule::kHeldEpochs epochs and T within the level at each
- *   of the last @ref StationAskRule::kAnswerEpochs.  The question closes; none is opened for
- *   @ref StationAskRule::kAgainS;
+ * - *moved*: T beyond @ref StationAskRule::kAnswerLevel with integers held, at each of the last
+ *   @ref StationAskRule::kAnswerEpochs epochs.  Without integers the receiver says nothing: a float takes its error into
+ *   the ambiguities and states too little (8 of 272 good receivers of the record would have "moved", all floating).  The
+ *   station goes out by the verdict's out edge, and the return proves it as any station out;
+ * - *not moved*: integers held at each of the last @ref StationAskRule::kHeldEpochs epochs, and at each of the last
+ *   @ref StationAskRule::kAnswerEpochs T within the level and the stated sigma small enough to have seen a move of
+ *   @ref StationAskRule::kSeenM at that level.  The question closes; for @ref StationAskRule::kAgainS a new one opens only
+ *   when the count is less probable than the one that asked;
  * - *no answer* @ref StationAskRule::kLimitS after the question: the station goes out.
  *
  * **One actor at a time.**  A question stands only at a station that is in.  Any out edge (rule F, the pull, rule V, a
  * plant, the operator) ends it: from there the return, the second try and the daily try act, on a station that is out.
  * An earthquake opening ends it too, and none is opened while one stands: the station's position is then the network's to
  * learn.  A network-wide gap ends it.
+ *
+ * **Not built.**  A wrong first link of a constellation refuses the station's others by one common shift.  The position
+ * then answers "not moved", and the link stays; rule K ended such a link by taking the station out (card SVD4, section 7).
  *
  * Off (the default): rule K takes a station out by its own bar, to the byte.
  */
@@ -54,7 +60,6 @@ namespace GnssProcessor {
 struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
-struct StationVerdictCounters;
 struct StationUserEpoch;   // network/qc/StationReturn.hpp
 namespace net { struct StationVerdictRecord; }   // network/state/Entities.hpp
 
@@ -65,7 +70,8 @@ struct StationAskRule {
     static constexpr int    kAnswerEpochs = 20;     ///< Epochs in a row an answer needs (10 minutes at 30 s).
     static constexpr int    kHeldEpochs = 60;       ///< Epochs in a row with integers held that "not moved" needs (30 minutes at 30 s).
     static constexpr double kLimitS = 10800.0;      ///< No answer this long after the question: out (s).
-    static constexpr double kAgainS = 7200.0;       ///< After "not moved" no new question for this long (s).
+    static constexpr double kAgainS = 7200.0;       ///< After "not moved" a new question for this long only at a less probable count (s).
+    static constexpr double kSeenM = 0.05;          ///< "Not moved" is said only by a receiver that would have seen a move of this size (m).
     static constexpr int    kMinOthers = 10;        ///< Other stations with links a rate needs.
 };
 
@@ -124,12 +130,12 @@ StationAskAnswer stationAskStep(net::StationAskState& q, const StationUserEpoch&
 
 /**
  * @brief Tallies one ring-fix row of this epoch for the count.
- * @param c       The verdict's counters (written: the tally's epoch).
+ * @param tally   The count's links (written: its epoch).
  * @param station The station's roster index.
  * @param sat     The satellite.
  * @param refused The row is refused for its fraction.
  */
-void stationAskTallyLink(StationVerdictCounters& c, int station, const std::string& sat, bool refused);
+void stationAskTallyLink(StationAskTally& tally, int station, const std::string& sat, bool refused);
 
 /**
  * @brief The count at one epoch: an epoch of a later window closes the open one, each station read against the others,

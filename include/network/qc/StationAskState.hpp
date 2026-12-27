@@ -26,11 +26,11 @@ namespace net {
 /// warm resume no question stands, and the count asks again.
 struct StationAskState {
     double open_s{-1.0};      ///< When the question was opened (continuous GPS seconds; -1: none stands).
-    double again_s{-1.0};     ///< No new question before this epoch (continuous GPS seconds).
-    double p_ask{1.0};        ///< The count's probability that opened it.
+    double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
+    double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
-    int    moved_run{0};      ///< The receiver's epochs in a row that contradict the held coordinate.
-    int    clear_run{0};      ///< Its epochs in a row that do not.
+    int    moved_run{0};      ///< The receiver's epochs in a row, integers held, that contradict the held coordinate.
+    int    clear_run{0};      ///< Its epochs in a row that do not and would have seen a move.
     int    held_run{0};       ///< Its epochs in a row with integers held.
     long long epochs{0};      ///< Its epochs with a solution.
     std::deque<std::pair<double, long long>> misfit;   ///< Its phase rows' sum of (residual / sigma)^2 and their number, by epoch (the answer's window).
@@ -58,6 +58,7 @@ struct StationAskTally {
     std::map<int, std::map<std::string, Link>> window;   ///< The open window's links.
     long long open = -1;                                 ///< The open window's index in the verdict's windows (-1: none yet).
     int       epochs = 0;                                ///< Epochs with rows in it.
+    bool      restart = false;                           ///< A network-wide gap at this epoch: every question ends.
 };
 
 /// What the questions did in the run.
@@ -67,6 +68,8 @@ struct StationAskCounters {
     long long under = 0;               ///< Of them, at or under the level.
     long long opened = 0;              ///< Questions opened.
     long long repeated = 0;            ///< Station-windows under the level while a question stood or within the wait after one.
+    long long asked_again = 0;         ///< Questions opened within the wait, at a less probable count.
+    long long k_not_acting = 0;        ///< Namings by rule K's own bar, which took nobody out.
     long long not_asked_shield = 0;    ///< Station-windows under the level at a station whose earthquake opening stands.
     long long receivers_failed = 0;    ///< Receivers that did not start.
     long long receiver_epochs = 0;     ///< Their epochs with a solution.
@@ -76,7 +79,6 @@ struct StationAskCounters {
     long long overtaken = 0;           ///< Ended by another rule's or an operator's out edge.
     long long ended_opening = 0;       ///< Ended by an earthquake opening of the station.
     long long ended_gap = 0;           ///< Ended by a network-wide gap.
-    long long root_barred = 0;         ///< Station-epochs passed over as a reference while a question stood.
     double    smallest_p = 1.0;        ///< The smallest probability read.
     std::string smallest_at;           ///< Its station and window.
 };

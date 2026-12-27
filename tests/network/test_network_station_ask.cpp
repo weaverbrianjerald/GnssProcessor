@@ -8,10 +8,12 @@
  *   - the count: the other stations' rate by moments, the beta-binomial, both forms' probabilities, against values
  *     computed apart (numpy); no probability without a refused link or with too few other stations; a constellation
  *     refused more often everywhere does not hide the others;
- *   - the answer: "moved" after twenty contradicting epochs in a row and not after nineteen; "not moved" needs integers
- *     held for sixty and a clear run of twenty; the variance factor widens and never narrows; no sigma, no word;
+ *   - the answer: "moved" after twenty contradicting epochs in a row with integers held, not after nineteen and never
+ *     from a float; "not moved" needs integers held for sixty, a clear run of twenty and a stated sigma that would have
+ *     seen a move of 5 cm; the variance factor widens and never narrows; no sigma, no word;
  *   - the run: rule K's own bar takes nobody out; the question opens at the close of the station's seventh window and
- *     bars its datum roles; no answer in three hours takes it out; another out edge, an earthquake opening and a
+ *     bars its datum roles; within two hours of "not moved" only a less probable count asks again; no answer in three
+ *     hours takes it out; another out edge, an earthquake opening and a
  *     network-wide gap end it; off, rule K acts and nothing is tallied;
  *   - the ring fix: a link of an asked station is refused with cause "asked" and one refused for its fraction keeps
  *     that cause.
@@ -125,7 +127,7 @@ struct AskRun {
             for (int k = 0; k < 10; ++k) {
                 const bool f = s == 3 && k < refused;
                 stationVerdictTallyLink(c, s, f, !f);
-                if (on) stationAskTallyLink(c, s, "G" + std::to_string(10 + k), f);
+                if (on) stationAskTallyLink(fx->ctx().carry.station_ask, s, "G" + std::to_string(10 + k), f);
             }
         SyncedEpoch se;
         se.time.week = 2444;
@@ -201,8 +203,10 @@ TEST(StationAskAnswer, MovedAfterTwentyContradictingEpochsInARow) {
     for (int i = 0; i < A::kAnswerEpochs - 1; ++i) ASSERT_EQ(stationAskStep(q, at(0.05, 0.0, 0.007, true), p), StationAskAnswer::None);
     EXPECT_NEAR(p, std::exp(-0.5 * (0.05 / 0.007) * (0.05 / 0.007)), 1e-15);
     EXPECT_EQ(stationAskStep(q, at(0.005, 0.0, 0.007, true), p), StationAskAnswer::None);   // one epoch that agrees
-    for (int i = 0; i < A::kAnswerEpochs - 1; ++i) ASSERT_EQ(stationAskStep(q, at(0.05, 0.0, 0.007, false), p), StationAskAnswer::None);
-    EXPECT_EQ(stationAskStep(q, at(0.05, 0.0, 0.007, false), p), StationAskAnswer::Moved);   // integers are not needed for it
+    for (int i = 0; i < 100; ++i) ASSERT_EQ(stationAskStep(q, at(0.50, 0.0, 0.030, false), p), StationAskAnswer::None);   // a float says nothing
+    EXPECT_LT(p, A::kAnswerLevel);
+    for (int i = 0; i < A::kAnswerEpochs - 1; ++i) ASSERT_EQ(stationAskStep(q, at(0.05, 0.0, 0.007, true), p), StationAskAnswer::None);
+    EXPECT_EQ(stationAskStep(q, at(0.05, 0.0, 0.007, true), p), StationAskAnswer::Moved);
 }
 
 TEST(StationAskAnswer, NotMovedNeedsIntegersHeldAndAClearRun) {
@@ -214,6 +218,11 @@ TEST(StationAskAnswer, NotMovedNeedsIntegersHeldAndAClearRun) {
     ASSERT_EQ(stationAskStep(q, at(0.05, 0.0, 0.007, true), p), StationAskAnswer::None);
     for (int i = 0; i < A::kAnswerEpochs - 1; ++i) ASSERT_EQ(stationAskStep(q, at(0.005, 0.0, 0.007, true), p), StationAskAnswer::None);
     EXPECT_EQ(stationAskStep(q, at(0.005, 0.0, 0.007, true), p), StationAskAnswer::NotMoved);
+    // A receiver that would not have seen a move of 5 cm never says it: 3.72 stated sigmas over the bound.
+    net::StationAskState blind;
+    for (int i = 0; i < 200; ++i) ASSERT_EQ(stationAskStep(blind, at(0.0, 0.0, 0.0136, true), p), StationAskAnswer::None);
+    for (int i = 0; i < A::kAnswerEpochs - 1; ++i) ASSERT_EQ(stationAskStep(blind, at(0.0, 0.0, 0.0134, true), p), StationAskAnswer::None);
+    EXPECT_EQ(stationAskStep(blind, at(0.0, 0.0, 0.0134, true), p), StationAskAnswer::NotMoved);
 }
 
 TEST(StationAskAnswer, TheVarianceFactorWidensAndNeverNarrows) {
@@ -244,7 +253,7 @@ TEST(StationAskRun, TheCountAsksAndRuleKTakesNobodyOut) {
     EXPECT_EQ(r.rec().state, S::In);
     EXPECT_EQ(r.rec().out_edges, 0);
     EXPECT_GE(r.n().repeated, 2);
-    EXPECT_GE(r.fx->ctx().counters.sv_k_not_acting, 1);
+    EXPECT_GE(r.n().k_not_acting, 1);
     EXPECT_EQ(r.n().opened, 1);
     // Station 4 has no refused link: never asked.
     EXPECT_FALSE(r.rec(4).ask.open());
@@ -255,8 +264,28 @@ TEST(StationAskRun, OffRuleKActsAndNothingIsTallied) {
     r.run(7 * 20 + 1, 6);
     EXPECT_EQ(r.rec().state, S::Out);
     EXPECT_FALSE(r.rec().ask.open());
-    EXPECT_TRUE(r.fx->ctx().counters.ask_tally.window.empty());
+    EXPECT_TRUE(r.fx->ctx().carry.station_ask.window.empty());
     EXPECT_EQ(r.n().windows, 0);
+}
+
+TEST(StationAskRun, WithinTheWaitOnlyALessProbableCountAsksAgain) {
+    AskRun r("again");
+    r.run(7 * 20 + 1, 4);
+    ASSERT_TRUE(r.rec().ask.open());
+    const double p_ask = r.rec().ask.p_ask;
+    // Answered "not moved": the question closed, two hours to wait.
+    r.rec().ask = net::StationAskState{};
+    r.rec().ask.p_ask = p_ask;
+    r.rec().ask.asked = 1;
+    r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;
+    r.run(2 * 20, 4);   // the same count: no question
+    EXPECT_FALSE(r.rec().ask.open());
+    EXPECT_GE(r.n().repeated, 1);
+    r.run(2 * 20, 8);   // a worse one asks at once
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_LT(r.rec().ask.p_ask, p_ask);
+    EXPECT_EQ(r.n().asked_again, 1);
+    EXPECT_EQ(r.rec().ask.asked, 2);
 }
 
 TEST(StationAskRun, NoAnswerInThreeHoursTakesItOut) {

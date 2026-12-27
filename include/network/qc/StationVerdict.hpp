@@ -120,7 +120,7 @@
 #include <string>
 #include <vector>
 
-#include "network/qc/StationAskState.hpp"   // StationAskTally, StationAskCounters
+#include "network/qc/StationAskState.hpp"   // StationAskCounters
 
 namespace GnssProcessor {
 
@@ -240,10 +240,7 @@ struct StationVarianceReading {
  */
 struct StationVerdictCounters {
     // The question to a station that stays in (network.station_verdict_ask; network/qc/StationAsk.hpp).
-    StationAskTally    ask_tally;          ///< The links the ring fix read, for its count (written by the ring fix's trace).
     StationAskCounters ask;                ///< What the questions did.
-    bool               ask_restart = false;   ///< A network-wide gap at this epoch: every question ends.
-    long long          sv_k_not_acting = 0;   ///< Namings by rule K's own bar that took nobody out, since the question stands for it.
     long long sv_namings = 0;              ///< Station-epochs RAIM named over the suspect bar and the verdict read.
     long long sv_guarded = 0;              ///< Station-epochs named over the bar, or swept over the out bar, that the guard did not read.
     long long sv_suspect_episodes = 0;     ///< in -> suspect edges.

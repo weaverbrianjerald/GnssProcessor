@@ -92,8 +92,10 @@ void endQuestion(NetworkRun& run, const GnssTime& time, bool topo, int station, 
                              fmt::format("cause={};epochs={}", cause, rec.ask.epochs));
     run.setup.station_users.asked.erase(station);
     const int asked = rec.ask.asked;
+    const double p_ask = rec.ask.p_ask;
     rec.ask = net::StationAskState{};
     rec.ask.asked = asked;
+    rec.ask.p_ask = p_ask;
 }
 
 }  // namespace
@@ -184,16 +186,20 @@ StationAskAnswer stationAskStep(net::StationAskState& q, const StationUserEpoch&
         const double te = e.offset_enu.x() / se, tn = e.offset_enu.y() / sn;
         p = std::exp(-0.5 * (te * te + tn * tn) / factor);   // chi-square with 2 degrees of freedom
     }
+    // Without integers the receiver says nothing: a float takes its error into the ambiguities and states too little.
     const bool contradicts = p < R::kAnswerLevel;
-    q.moved_run = contradicts ? q.moved_run + 1 : 0;
-    q.clear_run = contradicts ? 0 : q.clear_run + 1;
+    q.moved_run = contradicts && e.held ? q.moved_run + 1 : 0;
+    // "Not moved" only from a receiver that would have seen a move: the level's bound at its stated sigma.
+    const double bound = std::sqrt(-2.0 * std::log(R::kAnswerLevel) * factor) * std::max(se, sn);
+    const bool sees = se > 0.0 && sn > 0.0 && std::isfinite(bound) && bound <= R::kSeenM;
+    q.clear_run = !contradicts && sees ? q.clear_run + 1 : 0;
     if (q.moved_run >= R::kAnswerEpochs) return StationAskAnswer::Moved;
     if (q.held_run >= R::kHeldEpochs && q.clear_run >= R::kAnswerEpochs) return StationAskAnswer::NotMoved;
     return StationAskAnswer::None;
 }
 
-void stationAskTallyLink(StationVerdictCounters& c, int station, const std::string& sat, bool refused) {
-    c.ask_tally.epoch.push_back({station, sat, refused});
+void stationAskTallyLink(StationAskTally& tally, int station, const std::string& sat, bool refused) {
+    tally.epoch.push_back({station, sat, refused});
 }
 
 void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector<bool>& shielded) {
@@ -202,7 +208,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
     // ---- From the run and the epoch ----
     net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
     const std::vector<NetStation>& stations = run.setup.stations;
-    StationAskTally& tally = ctx.counters.ask_tally;        // written
+    StationAskTally& tally = ctx.carry.station_ask;         // written
     StationAskCounters& n = ctx.counters.ask;               // written
     const GnssTime& time = ep.se.time;
     const long long now_window = ctx.carry.verdict_windows.open;
@@ -240,10 +246,12 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             }
             if (p > R::kAskLevel) continue;
             ++n.under;
-            if (seen->ask.open() || now_s < seen->ask.again_s) {
+            const bool waiting = now_s < seen->ask.again_s;
+            if (seen->ask.open() || (waiting && p >= seen->ask.p_ask)) {
                 ++n.repeated;
                 continue;
             }
+            if (waiting) ++n.asked_again;
             const net::StationPositionCarry* pc = net::get(sta_rows, StationId{station}, &net::StationState::pos);
             const bool opened = pc != nullptr && pc->opening && pc->opening->standsAt(ep.clock.pl_now_s);
             if (opened || (static_cast<std::size_t>(station) < shielded.size() && shielded[static_cast<std::size_t>(station)])) {
@@ -319,7 +327,7 @@ void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
             endQuestion(run, se.time, topo, si, rec, "station_opened");
             continue;
         }
-        if (ctx.counters.ask_restart) {
+        if (ctx.carry.station_ask.restart) {
             ++n.ended_gap;
             endQuestion(run, se.time, topo, si, rec, "network_gap");
             continue;
@@ -386,7 +394,7 @@ void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
         endQuestion(run, se.time, topo, si, rec, "not_moved");
         rec.ask.again_s = now_s + R::kAgainS;
     }
-    ctx.counters.ask_restart = false;
+    ctx.carry.station_ask.restart = false;
 }
 
 int networkStationAskRunEnd(const NetworkRunEndView& v) {
@@ -404,15 +412,17 @@ int networkStationAskRunEnd(const NetworkRunEndView& v) {
     }
     v.log->info("Network (station verdict, the question): ARMED, form {} (network.station_verdict_ask); rule K takes nobody "
                 "out.  {} window(s) closed, {} station-window(s) read, {} at or under {:g} (smallest {:.1e}{}): {} "
-                "question(s) opened, {} repeated at a standing or just answered question, {} not opened at a station the "
+                "question(s) opened ({} within two hours of an answer, at a less probable count), {} repeated at a standing or just answered "
+                "question, {} not opened at a station the "
                 "earthquake response had opened.  Answers: {} moved (out), {} not moved, {} none within {:.0f} min (out); {} "
                 "ended by another out edge, {} by an opening, {} by a network-wide gap; {} stand at the end{}{}.  {} "
-                "receiver epoch(s), {} receiver(s) failed to start.  0 read is inert wiring.",
+                "receiver epoch(s), {} receiver(s) failed to start.  Rule K's own bar named {} time(s) and took nobody out.  0 read is "
+                "inert wiring.",
                 ctx.knobs.station_ask == StationAskForm::BySystem ? "by_system" : "links", n.windows, n.read, n.under,
                 StationAskRule::kAskLevel, n.smallest_p, n.smallest_at.empty() ? "" : ", " + n.smallest_at, n.opened,
-                n.repeated, n.not_asked_shield, n.moved, n.not_moved, n.no_answer, StationAskRule::kLimitS / 60.0,
+                n.asked_again, n.repeated, n.not_asked_shield, n.moved, n.not_moved, n.no_answer, StationAskRule::kLimitS / 60.0,
                 n.overtaken, n.ended_opening, n.ended_gap, standing, names.empty() ? "" : ": ", names, n.receiver_epochs,
-                n.receivers_failed);
+                n.receivers_failed, n.k_not_acting);
     return 0;
 }
 

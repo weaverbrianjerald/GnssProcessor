@@ -1183,6 +1183,9 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                       CC.monitor_trips_gross, CC.monitor_trips_level, CC.monitor_trips_fixed,
                       rf.cascade_postfit.link_epochs, rf.cascade_postfit.no_cross, CC.refused_consistency,
                       rf.cascade_consistency_crit);
+        if (CC.refused_asked > 0)
+            log->info("Network (ring fix, cascade {}): {} link-epoch(s) refused because a question stood at the station "
+                      "(network.station_verdict_ask).", c.name, CC.refused_asked);
         if (rf.cascade_cut_certify)
             log->warn("Network (ring fix, cascade {} cut certification): {} cut(s) with crossing held links tested; {} "
                       "certified, {} link(s) held again at their integers; not certified: {} with fewer than two links "

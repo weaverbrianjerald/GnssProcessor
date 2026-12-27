@@ -287,7 +287,7 @@ void windowRulesEpoch(StationVerdictCounters& c, StationVerdictWindows& win, boo
             const bool shield = i < shielded.size() && shielded[i];
             if (k_named && !k_acts) {
                 rec.k_over = 0;
-                ++c.sv_k_not_acting;   // the question stands for rule K's out edge (network.station_verdict_ask)
+                ++c.ask.k_not_acting;   // the question stands for rule K's out edge (network.station_verdict_ask)
             } else if (k_named) {
                 rec.k_over = 0;
                 if (rec.state == S::Out || rec.final_out != F::None) {
@@ -743,7 +743,10 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         const StationVerdictWindows& ended = ctx.carry.verdict_windows;
         if (ctx.knobs.station_verdict_fraction && ended.t0_s >= 0.0 && ended.k_first_read < 0) ++c.sv_k_starts_unread;
         ctx.carry.verdict_windows = StationVerdictWindows{};   // rule K's and the pull's windows start at this epoch
-        c.ask_restart = true;   // the questions end (network/qc/StationAsk.hpp)
+        ctx.carry.station_ask.window.clear();   // the count behind a question as well; this epoch's rows are kept
+        ctx.carry.station_ask.epochs = 0;
+        ctx.carry.station_ask.open = -1;
+        ctx.carry.station_ask.restart = true;   // the questions end (network/qc/StationAsk.hpp)
         ++c.sv_restarts;
         c.sv_restart_max_gap_s = std::max(c.sv_restart_max_gap_s, gap);
         c.sv_restart_cleared += cleared;

@@ -270,6 +270,11 @@ void stationPlantedBackStartProof(net::StationVerdictRecord& rec, double now_s) 
 
 void networkStationUsersArm(NetworkRun& run, LogManager& log_manager) {
     if (!run.ctx.knobs.station_verdict_return) return;
+    if (run.ctx.knobs.station_ask != StationAskForm::Off
+        && !(run.config.deriveStationUserConfig({}, /*still=*/false).getProcessNoise().position > 0.0))
+        throw std::runtime_error("network.station_verdict_ask needs filter.process_noise.position_q above 0: the station's "
+                                 "receiver takes a new position at every epoch, and one held still states far less than "
+                                 "its error.");
     StationUserSet& users = run.setup.station_users;
     users.log_manager = &log_manager;
     const std::filesystem::path& prod = run.setup.prod_path;
