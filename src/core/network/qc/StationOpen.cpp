@@ -8,6 +8,7 @@
 #include "network/qc/Congruence.hpp"      // CongruenceHit (the screen's statistic)
 #include "network/qc/Raim.hpp"            // StationPhaseMisfit and its test
 #include "network/qc/StationReturn.hpp"   // stationPastMovedFloors (the floors of moved)
+#include "network/qc/StationVerdict.hpp"  // the pull's bar
 #include "network/slip/StationMove.hpp"   // stationMoveLevel
 #include "network/driver/RunTypes.hpp"    // NetStation, StationAssembly
 #include "network/driver/Epoch.hpp"
@@ -288,6 +289,16 @@ StationOpenDecision stationOpenDecide(std::vector<StationOpenCandidate> cands, d
         }
     }
     return d;
+}
+
+void stationOpenOriginStep(net::StationPositionOpening& o, const std::array<double, 3>& enu, const std::array<double, 3>& sigma) {
+    constexpr std::array<double, 3> kFloor{StationUserRule::kFloorHM, StationUserRule::kFloorHM, StationUserRule::kFloorUM};
+    for (std::size_t a = 0; a < 3; ++a) {
+        const double known = kFloor[a] / StationVerdictRule::kPullBar;
+        if (!(sigma[a] > 0.0) || sigma[a] > known || o.joined_sigma_enu[a] <= known) continue;
+        o.joined_enu[a] = enu[a];
+        o.joined_sigma_enu[a] = sigma[a];
+    }
 }
 
 bool stationOpenRejoinStable(const std::vector<std::array<double, 3>>& marks, const std::array<double, 3>& now,
@@ -591,7 +602,17 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         net::StationPositionCarry* pc = net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
         if (pc == nullptr || !pc->opening) continue;
         net::StationPositionOpening& o = *pc->opening;
-        if (o.joined_s >= 0.0 || o.open_s < 0.0 || now_s < o.open_s) continue;
+        if (o.joined_s >= 0.0) {
+            std::array<double, 3> at{0.0, 0.0, 0.0}, sigma{0.0, 0.0, 0.0};
+            for (std::size_t a = 0; a < 3; ++a) {
+                if (!pc->enu[a] || std::abs(pc->enu[a]->last_seen_s - now_s) > 1e-6) continue;
+                at[a] = pc->enu[a]->value_abs;
+                sigma[a] = std::sqrt(std::max(0.0, pc->enu[a]->var));
+            }
+            stationOpenOriginStep(o, at, sigma);
+            continue;
+        }
+        if (o.open_s < 0.0 || now_s < o.open_s) continue;
         // The limit: an opening the stability test has not ended in 2 hours is closed whatever its state, as at a
         // rejoin, about the offsets carried now (the verdict's shield ended an hour after the opening's start).
         if (now_s >= o.open_s + kOpenLimitS - 1e-6) {

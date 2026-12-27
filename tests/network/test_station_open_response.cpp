@@ -686,6 +686,31 @@ TEST(StationOpenLimit, AnOpeningNotSettledInTwoHoursIsClosedAndCountedApart) {
     EXPECT_FALSE(stationPositionIsOpen(b.fx->ctx().knobs, b.pos(0), "AAAA", b.now_s));
 }
 
+// After an opening the pull is read about the point of its end until five stated sigmas are within the floor of moved.
+TEST(StationOpenOrigin, AnAxisMovesOnOnceWhenItIsKnownWellEnough) {
+    net::StationPositionOpening o;
+    o.joined_s = 1000.0;
+    o.joined_enu = {0.0216, -0.0505, -0.0316};
+    o.joined_sigma_enu = {0.0181, 0.0349, 0.0};   // up not carried at the end: left as it is
+    stationOpenOriginStep(o, {0.010, -0.020, 0.005}, {0.0041, 0.0100, 0.0070});
+    EXPECT_EQ(o.joined_enu, (std::array<double, 3>{0.0216, -0.0505, -0.0316}));
+    // East at 4 mm: read about its own estimate from here on.  North not harvested at this epoch.
+    stationOpenOriginStep(o, {0.002, 0.0, 0.005}, {0.0040, 0.0, 0.0070});
+    EXPECT_EQ(o.joined_enu[0], 0.002);
+    EXPECT_EQ(o.joined_sigma_enu[0], 0.0040);
+    EXPECT_EQ(o.joined_enu[1], -0.0505);
+    EXPECT_EQ(o.joined_enu[2], -0.0316);
+    // Once: a station that moves on from there is seen moving.
+    stationOpenOriginStep(o, {0.050, 0.001, 0.0}, {0.0015, 0.0030, 0.0});
+    EXPECT_EQ(o.joined_enu[0], 0.002);
+    EXPECT_EQ(o.joined_enu[1], 0.001);
+    // Known well at the end of the opening: never moved.
+    o.joined_enu = {0.001, 0.002, 0.003};
+    o.joined_sigma_enu = {0.002, 0.003, 0.008};
+    stationOpenOriginStep(o, {0.030, 0.030, 0.050}, {0.001, 0.001, 0.002});
+    EXPECT_EQ(o.joined_enu, (std::array<double, 3>{0.001, 0.002, 0.003}));
+}
+
 TEST(StationOpenLimit, TheGuardTheLimitAndTheShieldCountAcrossTheWeekRoll) {
     OpenBench b("week_roll", responseOn);
     // Saturday 22:00:00: station AAAA opened by route C.

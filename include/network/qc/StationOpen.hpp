@@ -50,7 +50,8 @@
  * estimate at each of the 6 earlier window ends within max(sigma, 1 mm) of its estimate now on every estimated axis,
  * the first of them 5 minutes after the opening (the earliest rejoin is 35 minutes after it).  After the rejoin the
  * station is in the frame set at the network's sigmas, its pull read about the offset it rejoined at, with the sigma
- * stated there (it may be centimetres, and the estimate goes on converging).  An opening
+ * stated there (it may be centimetres, and the estimate goes on converging) until the station is known well enough
+ * to be read about its own estimate (@ref stationOpenOriginStep).  An opening
  * stands until the rejoin or for 2 hours at the most: then it is closed whatever its state, in the same way, with a
  * STATION_OPEN @c pos_open_closed event (cause @c limit), and counted apart (a station the response did not settle).
  * For one hour from an opening's start, whatever its state (@ref stationOpenShields), the station verdict reads the
@@ -93,7 +94,7 @@ struct NetworkKnobs;        // network/state/RunContext.hpp
 struct NetworkRunContext;   // network/state/RunContext.hpp
 struct NetworkRunTraces;    // network/diag/RunTraces.hpp
 struct NetStation;          // network/driver/RunTypes.hpp
-namespace net { struct StationPositionCarry; }   // network/state/Entities.hpp
+namespace net { struct StationPositionCarry; struct StationPositionOpening; }   // network/state/Entities.hpp
 struct CongruenceHit;       // network/qc/Congruence.hpp
 struct GnssTime;            // math/TimeUtils.hpp
 struct StationPhaseMisfit;  // network/qc/Raim.hpp
@@ -190,6 +191,19 @@ StationOpenDecision stationOpenDecide(std::vector<StationOpenCandidate> cands, d
 std::vector<StationOpenCandidate> stationOpenCandidates(const NetworkRunContext& ctx, const std::vector<NetStation>& stations,
                                                         const std::map<int, double>& stat, double bar, double now_s,
                                                         int& frame_stations, const std::set<int>* counts = nullptr);
+
+/**
+ * @brief The point the pull is read about after an opening has ended moves on, once an axis.
+ *
+ * The estimate at the rejoin may be off by centimetres, and its stated sigma widens the pull's bar.  On an axis where the
+ * bar (StationVerdictRule::kPullBar) times the station's stated sigma has come within the floor of "moved"
+ * (StationUserRule::kFloorHM, kFloorUM: 4 mm east and north, 8 mm up), the floor decides and no longer the sigma: the point
+ * becomes the estimate of that epoch.  From then on the pull sees a station that moves as it does before any opening.
+ * @param o       The opening, ended (written: @c joined_enu and @c joined_sigma_enu of such an axis).
+ * @param enu     The station's estimate (east, north, up; m).
+ * @param sigma   Its stated sigmas (m); an axis at 0 is not carried at this epoch and is left as it is.
+ */
+void stationOpenOriginStep(net::StationPositionOpening& o, const std::array<double, 3>& enu, const std::array<double, 3>& sigma);
 
 /**
  * @brief The rejoin's stability test at one window end.
