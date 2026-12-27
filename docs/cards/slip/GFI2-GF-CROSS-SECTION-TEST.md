@@ -407,3 +407,22 @@ The contradicted holds of the three days are 51 against 38; the same three days 
 **Two kept runs move with this branch and were not named in its offer.** The sentence "no run of record or of the equality set has either key" holds, but refactor-mnr's arms `_rap_net_joint` (`gf_arc_jump_joint_bar` 20) and `_rap_net_hybrid` (`gf_arc_jump_hybrid_m` 8; day 146, 60 epochs) have the forms on that the branch changes. In round 51 their products and traces move, the built-in receiver by 8.7 and 4.2 mm at most from the eighth epoch on (integ-r50, `gates/merge_r51/run_keya.log`: on this branch's own engine both equal the round's products to the byte). They were made to reach the code; whether the new decisions are the better ones was not read.
 
 **State, 2026-12-27: not to be armed until the two runs of day 146 are read.** If the link is right there, the key is offered to the author as one to arm after `network.amb_float_drop_jump_by_signal`; if it is wrong there too, not before the cause is closed.
+
+## 2026-12-27, 06:55: on the files with the slip mend armed the wrong integer is gone
+
+Two runs of day 146 on engine `gnss_processor_m1227r51.exe` (b50ee597a135b7da) and the reference file as armed on 2026-12-27 (int 5479a8b): `runs_fr/_rap_FM_n146_t` without this key, `_tk` with it at 4. Forecast `gates/forgotten_1222/FORECAST_M51_FROZEN_20261227_061020.md`; reader `read_m51.py`, `mbar/m51.txt`, `mbar/m51_int.txt`, `mbar/m51_rows.json`. Read once.
+
+| read | forecast | without the key | with it |
+|---|---|---|---|
+| WTZR00DEU E05, slant ionosphere at its return, 00:43:30 (4.3 m before the gap) | within 1.5 m of 4.2 m | 4.18 m | 4.18 m |
+| MBAR00UGA E05, slant, with the key less without, from 00:44 | under 0.3 m | | -0.03 m at the largest |
+| held integers unlike, free of frames, the tree's links counted | at most 100 link-epochs | | 0 of 503,747 |
+| jump flags | within a tenth of 130 | 1,668 | 130 |
+| held share, last four hours | +0.2 to +1.0 point | 71.91 % (high latitude 70.8) | 72.56 % (75.9) |
+| holds the phase contradicts | at most 5 more | 14 | 15 |
+
+Every line is met. With the key no link of E05 is held at 00:43:30, as in the run that went wrong: the satellite hangs on MBAR00UGA alone as before, and the return no longer pulls it, since `network.amb_float_drop_jump_by_signal` reopens the arc as wide as an unmeasured break may be.
+
+**Every link of the sixteen networks of 2026-12-22 that stands at another integer than the record's** (the tree's links counted; `other_integers.py`): MBAR00UGA E05 on day 146 with two systems, 614 link-epochs, the record right; MAJU00MHL G14 on day 147 with GPS alone, 12, not known which is right (with the key held at (2, -23) from 05:06:30, in the record refused then and held at (3, -22) from 05:54:00, six minutes before the end). None in the other fourteen nor on the simulator. 6.76 million link-epochs are judged, 148,000 stand in no closed cycle. A link that is wrong in both runs, or held in one only, does not show.
+
+**State, 2026-12-27: with the author, recommended on the condition that `network.amb_float_drop_jump_by_signal` is armed in the same file.** Nothing in the loader enforces the condition. The key was run together with that mend on day 146 only.
