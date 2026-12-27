@@ -2816,8 +2816,9 @@ namespace GnssProcessor {
         ar_fix_by_constellation_ = jval<bool>(json, "estimation.ambiguity_resolution.fix_by_constellation",
                                               "ar_fix_by_constellation", false);
         if (ar_fix_by_constellation_) {
-            log->info("AR: each constellation's narrow-lane candidates get their own search and "
-                      "battery; a constellation is fixed whole or stays float (fix_by_constellation)");
+            log->info("AR: narrow-lane candidates refused together are searched and tested again for the largest set "
+                      "of constellations that passes; a constellation is fixed whole or stays float "
+                      "(fix_by_constellation)");
         }
         if (ar_refloat_partner_signal_) {
             log->info("AR: a satellite whose one signal restarts an arc alone has all its "

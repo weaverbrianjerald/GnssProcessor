@@ -250,15 +250,15 @@ struct FixQualityCounters {
 };
 
 /**
- * @brief The outcome of one constellation's part of the search per constellation
+ * @brief How one constellation came out of the search per constellation: the ending of the last set it was judged in
  *        (AmbiguityResolverConfig::fix_by_constellation).
  */
 struct ConstellationEnding {
     char     system{ '?' };              ///< RINEX letter of the constellation ('G', 'E', 'C', ...).
-    int      n_candidates{ 0 };          ///< Narrow-lane candidates of the part.
+    int      n_candidates{ 0 };          ///< Narrow-lane candidates of the constellation.
     ArEnding ending{ ArEnding::None };   ///< SearchFailed, RatioLow, RatioHigh, SuccessRate, PairFrac or Fixed.
-    double   ratio{ 0.0 };               ///< s2/s1 of the part's search (0 when the search failed).
-    double   p_s{ 0.0 };                 ///< Bootstrap success rate of the part when it was accepted, else 0.
+    double   ratio{ 0.0 };               ///< s2/s1 of that set's search (0 when the search failed).
+    double   p_s{ 0.0 };                 ///< Bootstrap success rate of that set when it was accepted, else 0.
 };
 
 /**
@@ -282,10 +282,11 @@ struct ConstellationHeldEvent {
  *        (AmbiguityResolverConfig::fix_by_constellation; none exist with the key off).
  */
 struct ConstellationSplitCounters {
-    long long searched{ 0 };                    ///< Parts searched (one per call with candidates of the constellation).
-    long long fixed{ 0 };                       ///< Of them, accepted whole.
-    long long endings[kArEndingCount]{};        ///< Parts by @ref ArEnding (the refusals and Fixed).
-    long long candidates_fixed{ 0 };            ///< Narrow-lane candidates of the accepted parts.
+    long long searched{ 0 };                    ///< Calls with candidates of the constellation.
+    long long fixed{ 0 };                       ///< Of them, those that fixed it, whole.
+    long long fixed_apart{ 0 };                 ///< Of those, the ones that had refused every constellation together.
+    long long endings[kArEndingCount]{};        ///< Calls by its ending (@ref ConstellationEnding).
+    long long candidates_fixed{ 0 };            ///< Its narrow-lane candidates in the calls that fixed it.
     long long census_epochs{ 0 };               ///< Census epochs with DD pairs of the constellation.
     long long held_pair_epochs{ 0 };            ///< Held satellite pair-epochs of the constellation.
     long long held_starts{ 0 };                 ///< Starts of the constellation's held set.

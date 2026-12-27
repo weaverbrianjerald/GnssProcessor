@@ -200,7 +200,7 @@ struct AmbiguityResolution {
     int held_joined{ 0 };
     /// Satellites that left the held set at this call, still observed or absent (held census).
     int held_left{ 0 };
-    /// The parts of the search per constellation, in constellation-letter order
+    /// How each constellation came out of the search per constellation, in letter order
     /// (AmbiguityResolverConfig::fix_by_constellation); empty with the key off and when
     /// no search ran.
     std::vector<ConstellationEnding> split_endings;
@@ -705,20 +705,22 @@ struct AmbiguityResolverConfig {
      */
     bool search_unheld_only{ false };
     /**
-     * @brief Search and accept the narrow-lane integers of the WL-constrained path per constellation.  Off by default;
-     *        with it off the path is unchanged.
+     * @brief When the narrow-lane integers of all constellations are refused together, search and accept them for fewer
+     *        constellations.  Off by default; with it off the WL-constrained path is unchanged.
      *
      * One search and one set of acceptance tests judge the candidates of every constellation together, so with partial
      * fixing off one pair off its integer refuses the whole set, also the pairs of the other constellations.  With this
-     * on, each constellation's candidates are a set of their own (@ref AmbiguityResolver::searchBySystem_): searched on
-     * their block of the float and its covariance and judged by every test the joint set meets, the second search over
-     * the rule's own lanes (@ref wl_rounding_adds) included.  A constellation is fixed whole or stays float, with its own
-     * ending; nothing is chosen within one.  The search leaves out what one constellation's integers would tell another's
-     * floats, the conservative side; those that pass are written back one after the other, which equals one update with
-     * all their rows.  With one constellation present the result is the joint search's.
+     * on, a refused set is followed by its largest subset of whole constellations that passes (@ref
+     * AmbiguityResolver::searchBySystem_): all but one, then all but two, down to each alone.  Every subset is searched
+     * on its block of the float and its covariance and judged by every test the whole set meets, the second search over
+     * the rule's own lanes (@ref wl_rounding_adds) included.  A constellation is fixed whole or stays float.  Those that
+     * are left are judged again among themselves.  A set that passes whole gives today's result.
      *
-     * The call ends @c fixed when every constellation passed, @c fixed_split when some did, and otherwise as the one with
-     * the most candidates; its ratio is the smallest of those that passed and its success rate their product.  Per
+     * The whole set comes first because each constellation's floats sharpen the others': GPS and Galileo pass together
+     * minutes before either passes alone.
+     *
+     * The call ends @c fixed when every constellation was fixed, @c fixed_split when some were, and otherwise as the
+     * whole set did; its ratio is the smallest of the accepted sets' and its success rate their product.  Per
      * constellation: @ref AmbiguityResolution::split_endings (trace column @c ar_gate_by_sys),
      * @ref AmbiguityResolution::split_events and the run-end line "Fix by constellation".  The loader refuses it with
      * @ref search_unheld_only and with @ref enable_partial_ar.
@@ -2654,17 +2656,19 @@ private:
                                   const std::vector<PppObservation>& observations);
 
     /**
-     * @brief One constellation's part of a problem: its candidates, their block of the covariance and their runs.
+     * @brief Some constellations' part of a problem: their candidates, the block of the covariance and the runs.
      * @param problem The problem.
      * @param pairs   The epoch's DD pairs.
-     * @param system  RINEX letter of the constellation.
-     * @return The part, in the order of @p problem; empty when the constellation has no candidate.
+     * @param systems RINEX letters of the constellations.
+     * @return The part, in the order of @p problem; empty when they have no candidate.
      */
-    static NlSearchProblem partOfSystem_(const NlSearchProblem& problem, const std::vector<DdPair>& pairs, char system);
+    static NlSearchProblem partOfSystems_(const NlSearchProblem& problem, const std::vector<DdPair>& pairs,
+                                          const std::set<char>& systems);
 
     /**
      * @brief The search per constellation (@ref AmbiguityResolverConfig::fix_by_constellation): @ref searchWithFallback_
-     *        on each constellation's part, and what they came to together.
+     *        on the whole set and, when that is refused, on the largest set of constellations that passes, then among
+     *        those left.
      * @param ep           The epoch (time and logger).
      * @param all          The problem of every lane let in, not empty.
      * @param by_rule      The problem of the rule's own lanes; nullptr for none.
@@ -2672,7 +2676,7 @@ private:
      * @param x            Filter state.
      * @param P            Filter covariance.
      * @param observations The epoch's observations (the time).
-     * @return The outcome, with @c split_endings; accepted when at least one constellation is.
+     * @return The outcome, with @c split_endings; accepted when at least one constellation is, else the whole set's.
      */
     WlcSearch searchBySystem_(const WlcEpoch& ep, const NlSearchProblem& all, const NlSearchProblem* by_rule,
                               const std::vector<DdPair>& pairs, const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
