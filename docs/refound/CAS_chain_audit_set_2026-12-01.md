@@ -155,3 +155,26 @@ them after its parallel loop, in the roster's order and with the epoch's time; t
 loops were searched as the item's source asks (card XRS, section 6): none writes a line in a run on the reference files. Two legs from one seed should then write
 equal logs, so the ruling whether the order of lines belongs to "identical" is no longer needed for them. Record: card
 [MNR2](../cards/tooling/MNR2-BATCHES-C-ON.md), the section of the same date. The other half of the item, the latch's own window restored, stays open.
+
+## 2026-12-27: item 3 of the open decisions, the entry link's slip read on one band: the code stays
+
+**Ruled (the managing session, 2026-12-27):** the test in `networkRingFixHoldCuts` stays as it is, with the reason beside it. Nothing passes it in a configuration of the reference files.
+
+**Why.** Every reference file with the ring fix sets `network.phase_datum_eq34_family` to `pair`, so one tree serves both bands. A slipped arc that becomes a tree edge is released on its slipped band with an
+unknown step (`applySlipRow`). A held pair with one band of unknown step is released, and so is every held link across the cut (`ringFixApplyCuts`). The verdict on the band without the slip has no effect.
+
+**Counted** in the 18 network runs of rerun E (`runs_rE`: eight days of 2026 and the simulator, GPS alone and GPS with Galileo, 6 h each):
+
+| | |
+| --- | --- |
+| Cuts (a tree edge released, its moved side re-referenced) | 742, of them 739 on both bands |
+| Of these, the entry link slipped at the same epoch | 23, all 23 cut on both bands |
+| Of the 23, the entry link was held | 3 (URUM00CHN G05 and URUM00CHN E05 on day 155, HKSL00HKG E13 on day 154): all released, `step=unknown` |
+| Held links that became tree edges | 4,569, none with a slip or a refused entry of the same link at that epoch |
+| Control of the count: held links released for a slip whose slip row is found | 2,438 of 2,440 |
+
+A slip is a row `gf_jump`, `lli_slip`, `mw_wl_slip`, `if_slip`, `refsat_reset` or `reentry_relevel` of `network_events.csv` with a response (rows marked `diagnostic` left out in the count of the cuts). Readers and
+tables: `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/entry12/`, `count_cuts` and `count_entries`.
+
+**What stays open.** The loader allows the ring fix without the pair family. One band can then be cut alone, and a slip on the other band does not count at the entry link. No reference file does this. It stands
+in [LEFT_OFF.md](../LEFT_OFF.md) among the faults found and not mended. The mend would ask both signals, as the chain does (`chainHeldLinkUsable`); it may change counters of the record in the three cases above.

@@ -240,3 +240,21 @@ emitted. Page: `LIVE_APRIORI_SPEC_2.md` sections 12.28 to 12.32 (forecasts writt
 ## 2026-12-22: the trace that design A waits for exists
 
 Item 1 of section 4 waits for a trace that shows one lock being born. `D:/GnssProcessorSupport/runs_rl/_rap_LCK_n317_24` is one: the Oregon network with GPS and Galileo on 2026 day 317, on CODE's clocks, with the edges, ambiguities and phase colour of every epoch. E33 stands about 0.3 cycle off from 07:16 to 14:30 by this card's rule, on the edge at ASHL00USA, whose own data are sound. The cause found at the desk is a counting error in the carry: every station's carried values lean on one doubt of the satellite's clock, and the network counts it once per station (`D:/GnssProcessorSupport/gates/regional_loss_1221/FROZEN_LEVEL.md`). If the shared history of card [SCL2B](../../record/refound/SCL2B_shared_history_with_the_hold_2026-10-07.md) cures it in the engine, a release after the alarm is a second line and not the cure.
+
+## 2026-12-27: what the lock alarm names on the record: G04 on day 146 and nothing else
+
+Desk count before an arming, by the second reader of the key `network.ring_fix.lock_alarm`. The engine's rule (`src/core/network/ar/RingFixLock.cpp`) applied to `network_ring_fix.csv` of the 18 networks of rerun F (`D:/GnssProcessorSupport/runs_rF`, rows GE15 and BA15, 6 h, engine `m1227r51`), at every epoch, on the links that are not held.
+
+| network | satellite | epochs named | when | mean fraction |
+|---|---|---|---|---|
+| 2026 day 146, GPS and Galileo | G04 | 143 | 00:55 to 02:02, 02:05 to 02:08 | -0.43 cycle |
+| 2026 day 146, GPS alone | G04 | 134 | 00:59 to 02:02, 02:05 to 02:08 | -0.44 cycle |
+| the other 16, both simulators among them | none | 0 | | |
+
+- **No false name** in 1,835 to 4,499 satellite-epochs read a network. No station holds G04 at any named epoch.
+- **It goes silent before the fault ends:** at 02:08 fewer than 8 float links are left, and in the half hour after at most one link of G04 is held.
+- **Forecast, written before the count:** both simulators silent and G04 named were met; G04 for over two hours was missed (72 and 67 minutes).
+- **Still to show:** the products equal with the key on, on day 146 with two systems and with GPS alone. The event trace, the live record (its field `lock` stands at every epoch), the logs and the configuration in the run manifest differ by design.
+- Its limits are fixed sizes. That suits a report; a release built on it needs a test at a stated level.
+
+Forecast, script and output: `D:/GnssProcessorSupport/gates/card_census_1222/lock_alarm/`.

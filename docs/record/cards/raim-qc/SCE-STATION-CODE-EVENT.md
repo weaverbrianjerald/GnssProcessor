@@ -4,7 +4,7 @@
 
 - **id:** SCE
 - **topic:** raim-qc
-- **status:** open
+- **status:** closed
 - **summary:** Pre-registered 2026-11-23 by the managing session's order (in the author's absence). On 2024 day 129 the
   receiver of BSHM00ISR (SEPT POLARX5 5.5.0) lets G22's C1C code loop run free for three and a half minutes
   (02:47:30 to 02:51:00, single band, short of the range by 27 m growing to 1,340 m, about 7 m/s). The network takes
@@ -25,7 +25,7 @@
   (`gates\broadcast_reference\manager_check\manager_bshm_g22_0245_0255.txt`); standing invariants 1 and 7 of
   `CLAUDE.md`; card GLM (branch `net/gross-los-emit-marks-2026-11-22`).
 
-**Outcome.** Stage A0 (section 5, report `gates/station_code_event/REPORT_0.md`): the admission's 1,000 m bound let three drifting rows in (514, 730, 945 m from the station's median) while the screen's station stand-down held every declaration; the re-entry vet that exists default off (`network.adm_revet`, 200 m) would have refused the first. The second jump is G22's L1C level carried from the drifting epochs (-1,522 m) and folded back at the admission's heal (invariant 1). With the bias file the clock then stays about 40 m off for 74 minutes under the screen's own declarations (invariant 7). Only BSHM00ISR does this on the reference days. Arm B (`network.adm_bound_m` 300) is armed in the two reference files since 2026-11-23 (the author's "Yes, arm all four"; ledger ARMED); still open: the level folded back at the admission's heal, the stand-down that nothing ends and the `code_ramp` event (section 10).
+**Outcome.** Closed 2026-12-27: the 300 m bound is armed; the last section says where each leftover stands. Stage A0 (section 5, report `gates/station_code_event/REPORT_0.md`): the admission's 1,000 m bound let three drifting rows in (514, 730, 945 m from the station's median) while the screen's station stand-down held every declaration; the re-entry vet that exists default off (`network.adm_revet`, 200 m) would have refused the first. The second jump is G22's L1C level carried from the drifting epochs (-1,522 m) and folded back at the admission's heal (invariant 1). With the bias file the clock then stays about 40 m off for 74 minutes under the screen's own declarations (invariant 7). Only BSHM00ISR does this on the reference days. Arm B (`network.adm_bound_m` 300) is armed in the two reference files since 2026-11-23 (the author's "Yes, arm all four"; ledger ARMED); still open: the level folded back at the admission's heal, the stand-down that nothing ends and the `code_ramp` event (section 10).
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -259,4 +259,13 @@ Report: `D:\GnssProcessorSupport\gates\station_code_event\REPORT_2.md`; reads `g
 
 ## 11. 2026-12-27: the level folded back at the admission's heal has its answer
 
-The first open item of section 10, the level folded back at the admission's heal, is door 5 of card [RSW](../../refound/RSW_reopened_as_wide_as_the_step_2026-12-22.md): with `network.amb_float_drop_jump_by_signal` a band that the screen lets back gives its old level up. On the eight mornings one such return carried a level, and it was 10.2 m off (VOIM00MDG G13, day 143). The key is off until its second reader has read it. A band the screen had refused also stays out now while its station has too few satellites for a median (665d7dd, no key, round 50h).
+The first open item of section 10, the level folded back at the admission's heal, is door 5 of card [RSW](../../../refound/RSW_reopened_as_wide_as_the_step_2026-12-22.md): with `network.amb_float_drop_jump_by_signal` a band that the screen lets back gives its old level up. On the eight mornings one such return carried a level, and it was 10.2 m off (VOIM00MDG G13, day 143). The key is off until its second reader has read it. A band the screen had refused also stays out now while its station has too few satellites for a median (665d7dd, no key, round 50h).
+
+## 2026-12-27: closed; where each leftover stands
+
+The key is on in the reference files, so the card closes (small ruling 70 of the managing session, 2026-12-27).
+
+- **The level folded back at the admission's heal** (section 11): its answer, `network.amb_float_drop_jump_by_signal`, is on in the reference files since 2026-12-27, after the second reader agreed.
+- **The refused row of day 132 that nobody judged** (BSHM00ISR G22, 631 m): it is bad. C1C less the range from CODE's orbit, less the median of the station's other GPS satellites, grows from 0 m at 03:49:00 to 87 m at 03:51:00, 633 m at 03:53:00 and 1,812 m at 03:57:30 (desk, card census, 2026-12-22).
+- **A test of a code row against the satellite's range rate:** not needed; the 300 m bound refuses the same drifts from their first or second row.
+- Declarations that nothing ends, and the event `code_ramp`: lines AR1 and AR15 of [the register of armed rules](../../../status/OPEN_ITEMS_ARMED_RULES.md).
