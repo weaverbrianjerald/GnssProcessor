@@ -951,6 +951,7 @@ add_executable(gnss_tests
     tests/test_network_product_reader_fields.cpp
     tests/test_consumer_trace.cpp
     tests/test_transforms.cpp
+    tests/test_pivot_avoided_satellites.cpp
     tests/test_pivot_column_resolver.cpp
     tests/test_pivot_needs_state.cpp
     tests/test_filter_core.cpp
@@ -996,6 +997,7 @@ add_executable(gnss_tests
     tests/test_user_phase_colour.cpp
     tests/test_user_colour_column_gate.cpp
     tests/test_user_colour_dose.cpp
+    tests/test_epoch_update_support.cpp
     tests/test_iono_pierce_point.cpp
     tests/test_iono_pivot_anchor.cpp
     tests/test_receiver_bias_stand_in.cpp
