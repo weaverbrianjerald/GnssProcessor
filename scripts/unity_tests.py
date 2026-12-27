@@ -31,7 +31,10 @@ import sys
 import unity_scan
 
 STATE_HEADER = 'include/network/state/RunContext.hpp'
-ALONE = set()
+ALONE = {
+    # declares its own GnssProcessor::(unnamed)::System: a header that comes after it in a batch finds two
+    'tests/network/test_network_detached_fold.cpp',
+}
 # GoogleTest's macros look like functions to the scan
 GTEST = {'TEST', 'TEST_F', 'TEST_P', 'TYPED_TEST', 'TYPED_TEST_P', 'TYPED_TEST_SUITE', 'TYPED_TEST_SUITE_P',
          'REGISTER_TYPED_TEST_SUITE_P', 'INSTANTIATE_TEST_SUITE_P', 'INSTANTIATE_TYPED_TEST_SUITE_P'}
