@@ -256,3 +256,26 @@ three), and the census is on a 48-station network, weaker than the 60-station wi
 The better first hour may come from `network.clock_anchor_datum_keep` alone; it is not separated. The runs that test E33's case (Oregon day 316, GPS alone; day 317, both systems) and the harm at SGOC00LKA (day 154, GPS alone) are waiting.
 
 **A refusal is missing.** The shared history knows seven carried families (`SharedHistoryMap` in `include/network/carry/SharedHistory.hpp`: ambiguities, wet delay, slant ionosphere, receiver clock, receiver code and phase bias, phase colour). The station position offsets of `network.station_position_prior`, built in December, are not among them, and the loader accepts the two keys together without a word. In such a file the position rows would keep the clone's per-row form. The two-system reference files have the positions on, so the four keys cannot be armed there as they are. Needed: the position as an eighth family of the shared history. Until then the loader refuses the pair (written 2026-12-26, no key, unit case `SharedHistoryRefusal`); no reference file uses the shared history. The clock clone alone is not refused: its row step treats every carried row, the positions among them. The test files above have the positions off.
+
+## 14. 2026-12-22 to 12-23: the shared history heals E33 and G12, and leaves the clone's harm on day 154
+
+Forecasts frozen before every run: `gates/regional_loss_1221/share/FORECAST_share.md`. The four keys are those of section 13.
+
+**The small bed, Oregon day 316, GPS alone, 51 stations, 6 h** (`runs_rl/_rap_G*_n316_6`; reader `share/g316_read.py`). G12's edge LFLO00USA is sound to 0.02 cycle in the raw data (card ORG2).
+
+| Run | G12 | held share by hour, % | links over 4 sigmas off every integer, hours 2 to 6 |
+|---|---|---|---|
+| control | +0.30 to +0.39 cycle off, never held | 13.7 71.1 77.7 71.1 64.8 76.1 | 27,877 |
+| dense transform and clocks kept through a change alone | held at 94 % of its stations from 01:30 | 13.8 78.5 92.0 86.2 77.7 86.7 | 234 |
+| the four keys | held at 95 % from 01:00 | 36.1 87.9 90.9 86.6 80.2 90.2 | 552 |
+| `network.clock_anchor_q` 1e-14, variance floor 0 (a test, not a cure) | held at 90 % from 01:00 | 36.1 87.5 91.6 86.5 80.2 90.0 | 556 |
+
+The last row takes the clock's step out and with it what every station counts for itself. That G12 heals there too supports the counting error as the cause. That two keys alone heal it was not forecast: on this bed the clocks let go at a change of the reference satellite do most of the damage.
+
+**T1, Oregon day 317, both systems, 24 h, the four keys: as forecast.** E33 is held at 29 of 30 stations at 08:00 and at all from 09:00; in the control at none from 08:30 to 14:00. Galileo's held share rises by 3.8 points over the day, by 12 to 15 in hours 9 to 13. GPS loses 5.8 and 9.8 points in hours 17 and 18; not looked at.
+
+**T2, day 154, global, GPS alone, the four keys: failed.** 2,012 link-epochs over 4 sigmas in hours 2 to 6 (record 50; over 1,000 counts as wrong), SGOC00LKA 1,638 of them; two integer spans differ. The shared history does not take away the harm that the clone does there (2,053 with the clone alone).
+
+**The two clock-keeping keys alone** (`runs_rl/_rap_K_*`). Day 154: no harm, every figure read as in the record. Day 146: as the record. Day 317: E33 is not healed (+0.34 cycle at 10:00), and GPS loses 6 to 15 points of held share in hours 11 to 13; not forecast, not looked at.
+
+**Reading.** The freeze is real in the engine and the shared number cures it. This form of it is not to be armed: it keeps the clone's harm on day 154, and it does not know the station positions (section 13). What remains is the form that keeps today's rows and adds the shared number (form B of `FROZEN_LEVEL.md`), which is not built.
