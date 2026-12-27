@@ -327,3 +327,19 @@ The openings of the control come 14.5 to 15.5 minutes after the return, when the
 The openings, the stations taken out and the misfits were counted in the runs by both sessions; the held shares and the equal bytes are vrs-rover's, read once.
 
 **What it does not show:** no station moved in these runs, so they say nothing about the earthquake inside a stop (section 3). All ring-fixed links are still given up at the second epoch back; the mends do not touch that.
+
+## 9. 2026-12-27: the reading of the test's owner, a correction of the table, and two rules
+
+The session netstop-next, owner of the test of the held integers, has read the note (`D:/GnssProcessorSupport/gates/forgotten_1222/form_d/REPLY_form_d.md`): a displaced station fits the test as a second kind of alternative, with no further solve of the epoch, and the test should not be armed without an answer to an earthquake.
+
+**Correction to section 7.** In the rows with an earthquake inside a stop, column T is not the files as armed today. Four settings armed since the evening of 2026-12-22 are missing: `estimation.cycle_slip.lli_one_band_reset`, `network.ring_fix.link_iono_screen`, `network.station_verdict_retry` and its time. The run without a stop at 52 cm of section 7 (350,226 held) lacks them too; a run with them (`runs_rj/_rap_RJ_ref_sim_9`) opens 19 of 20 as well. The runs of columns M, S and H lack them in every row with an earthquake. In column T the rows
+without an earthquake have them. Column H holds the test with the two mends; beside the response as armed it has not been run. Six runs of netstop-next (`runs_fr/_rap_FQ_*`) fill both.
+
+**A case the note left out: a receiver that restarts in the stop.** Three free numbers explain slipped arcs as well as a move, so the station is named as moved and its wrong integers stay. Two rules answer it, both on the desk only (`D:/GnssProcessorSupport/gates/earthquake_r46/stop_quake/break_rule.py`):
+
+1. netstop-next's: a station named as moved keeps its old integers only if none of its own arcs is named beside it. It breaks at a station with four arcs or fewer, where nothing is left over: 3.9 of 3.9 wrong arcs kept. With GPS alone 8 of 60 stations are like that, with two systems none.
+2. In addition, with no new number: the station gives up each arc whose slip of one cycle on both bands would be found with a chance under 0.8, reckoned with its displacement unknown. No wrong arc is left there. Where stations really moved it gives up 32 of 643 right arcs at 52 cm, against 23 with the test as it is.
+
+**The limit no rule removes:** where more than half of a regional network moves as one block, the stations at rest are named and those that moved are held. On the desk Oregon turns over between 20 and 25 of 45 stations. The satellites' clocks take the common part, and nothing inside the network tells the two cases apart.
+
+**State:** designed, not built. **Next:** the four measuring runs are read by both sessions; no code before that.
