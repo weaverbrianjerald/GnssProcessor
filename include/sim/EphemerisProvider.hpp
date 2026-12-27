@@ -74,6 +74,8 @@ public:
      * @param attitude_laws Truth attitude follows the turn laws (@c corrections.eclipse_attitude).
      * @param sat_pcv_azimuth_from_y Azimuth at which the satellite PCV tables are read
      *        (@c corrections.sat_pcv_azimuth_from_y).
+     * @param solid_tide_iers_2007_sign Sign of one term of the solid tide's second step
+     *        (@c corrections.solid_tide_iers_2007_sign).
      */
     EphemerisProvider(const std::filesystem::path& setup_obs,
                       const std::vector<std::filesystem::path>& product_paths,
@@ -81,7 +83,8 @@ public:
                       const std::filesystem::path& nav_path = {},
                       const std::string& rx_antenna_type = {},
                       bool attitude_laws = false,
-                      bool sat_pcv_azimuth_from_y = false);
+                      bool sat_pcv_azimuth_from_y = false,
+                      bool solid_tide_iers_2007_sign = false);
 
     /// @brief Destroys the provider together with the parser, geometry and models it owns.
     ~EphemerisProvider();

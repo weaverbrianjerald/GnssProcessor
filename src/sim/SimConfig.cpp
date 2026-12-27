@@ -198,6 +198,10 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
     cfg.corrections.relativity       = jval(s, "corrections.relativity",       "", cfg.corrections.relativity);
     cfg.corrections.shapiro          = jval(s, "corrections.shapiro",          "", cfg.corrections.shapiro);
     cfg.corrections.solid_earth_tide = jval(s, "corrections.solid_earth_tide", "", cfg.corrections.solid_earth_tide);
+    cfg.corrections.solid_tide_iers_2007_sign =
+        jval(s, "corrections.solid_tide_iers_2007_sign", "", cfg.corrections.solid_tide_iers_2007_sign);
+    if (cfg.corrections.solid_tide_iers_2007_sign && !cfg.corrections.solid_earth_tide)
+        return fail("sim config 'corrections.solid_tide_iers_2007_sign' needs 'corrections.solid_earth_tide'");
     cfg.corrections.pole_tide        = jval(s, "corrections.pole_tide",        "", cfg.corrections.pole_tide);
     cfg.corrections.sat_antenna      = jval(s, "corrections.sat_antenna",      "", cfg.corrections.sat_antenna);
     cfg.corrections.signal_bias      = jval(s, "corrections.signal_bias",      "", cfg.corrections.signal_bias);

@@ -1394,7 +1394,8 @@ int runSynth(const std::filesystem::path& outdir, bool kinematic, const sim::Sim
     sim::EphemerisProvider eph(setup_obs, products, outdir / "logs", nav,
                                scfg.corrections.rx_antenna_type,
                                scfg.corrections.eclipse_attitude,
-                               scfg.corrections.sat_pcv_azimuth_from_y);
+                               scfg.corrections.sat_pcv_azimuth_from_y,
+                               scfg.corrections.solid_tide_iers_2007_sign);
     if (!eph.ok()) {
         std::cerr << "[" << tag << "] FAIL: EphemerisProvider setup\n";
         return 1;
