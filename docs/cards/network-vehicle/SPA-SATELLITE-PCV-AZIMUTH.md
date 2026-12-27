@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_rA` (read), `D:/GnssProcessorSupport/runs_pcv` (the runs with the mend).
 - **source:** finding F4 of `gates/latex_docs_1222/CODE_FINDINGS.md` and the managing session's order of 2026-12-22; desk scripts `pcv_*.py`, `FORECAST_satellite_azimuth.md` and report `orbit-design_12.md`.
 
-**Outcome.** Open. The code and the format disagree, the observations side with the format, and the key is armed in the field reference files since 2026-12-23 (section 5). The three satellites hold integers on 83.6 % of their link-epochs against 89.3 % for the other Galileo satellites, and most of the Galileo holds the post-fit phase contradicts sit on them. The simulator's fixture was made with the mirrored reading and cancels it, so the simulator files keep the key off until a fixture is made anew.
+**Outcome.** Open. The code and the format disagree, the observations side with the format, and the key is armed in the field reference files since 2026-12-23 (section 5). The three satellites hold integers on 83.6 % of their link-epochs against 89.3 % for the other Galileo satellites, and most of the Galileo holds the post-fit phase contradicts sit on them. The simulator's fixture was made with the mirrored reading and cancels it, so the simulator files keep the key off until a fixture is made anew. A candidate fixture with the format's reading exists since 2026-12-27, and on it the key does what it should (section 8). It has not taken the present one's place.
 
 ## 1. The fault
 
@@ -92,3 +92,29 @@ Two counts left their forecast: contradicted holds at the common bar also fell o
 **Not understood, and small:** the other Galileo satellites' own azimuth pattern (0.34 mm) stands at +3.6 +- 2.7 % without the mend and -12.2 +- 2.7 % with it. On them the data lean to the mirrored reading, at 0.04 mm.
 
 The eight mornings are one sample of days.
+
+## 8. A simulator data set with the format's reading (2026-12-27)
+
+**The simulator files can take this key and the solid tide's (card STS) on a new data set.** The candidate is `D:/GnssProcessorSupport/sim_sets/simnet60_quiet_col_conv_24h`: the reference recipe with `corrections.sat_pcv_azimuth_from_y` and `corrections.solid_tide_iers_2007_sign` and nothing else changed (`config/sim/simnet60_quiet_col_conv_24h.json`, 61 stations). The present set is untouched and stays the reference. Forecast frozen before the simulator was built: `gates/orbit_design_1221/simset/FORECAST_sim_candidate.md`.
+
+**The raw data**, candidate less present set, five stations from 00:30 on: E11, E12 and E19 differ by up to 8.2 mm on L5Q (rms 3.8) and 3.2 mm on L1C (1.3), the other Galileo satellites by up to 1.1 mm, GPS by at most one last digit of the file. True integers, slips, wind-up and clocks are the same rows.
+
+**Six hours from 00:31**, engine m1223r50h, the simulator rows of record (`runs_rE`) against the candidate with both keys on ("new pair") and with both off ("crossed", one side wrong); runs in `D:/GnssProcessorSupport/runs_simconv`:
+
+| Reading | Record | New pair | Crossed | Forecast, new pair and crossed |
+|---|---|---|---|---|
+| Two systems: held link-epochs, right | 406,710 | 406,671 | 405,480 | within 0.2 %; 0.2 to 1.5 % fewer |
+| of them wrong | 0 | 0 | 0 | 0; 0 to 200 |
+| Built-in user, median of hour 1 to 6, mm | 647.1 36.4 13.7 36.5 21.1 12.4 | 647.5 36.2 13.9 36.5 20.9 12.4 | 687.0 39.5 13.7 37.1 22.4 11.7 | within 0.5 mm; within 1 mm, **missed** |
+| Pattern left in the phase of the three | -4.2 +- 2.2 % | -4.1 +- 2.2 % | +17.4 +- 2.2 % | within 3 %, **missed**; 10 to 20 % |
+| GPS alone: held link-epochs, right | 216,000 | 216,005 | 215,995 | within 0.05 %; within 0.02 % of the new pair |
+| Built-in user, largest change of an hour, mm | | 0.5 | 0.6 | within 0.5; within 1 |
+
+- **Two forecast lines missed.** The pattern left with the new pair is 4.1 %, not within 3. The record on the present set has the same 4.2 %, so it does not come from the new data, and the line was drawn at 1.4 sigma of the measure. The crossed run costs the built-in user more than expected: 40 mm in the first hour, 3.2 in the second, 1.3 in the fifth.
+- **What a mismatch does:** no integer goes wrong, 629 of the 1,191 link-epochs no longer held are on E11, E12 and E19 (2.4 % of theirs), and the user converges later. The truth audit of the integers alone would not show it, the pattern in the phase does.
+- **The control was not the present set to the byte.** Three stations of the present recipe, made anew, differ from it before 00:30 by up to 18 m and in no value after. The present set's simulator read the orbits outside their window in the first minutes (card CTU2, section 1). The forecast asked for a whole control set in this case. The comparison runs from 00:30 on instead, where the control is the present set (`simset/NOTE_control.md`).
+- **The late start stays.** Started at the first epoch of the files (00:00:30, two hours, both keys on; forecast 0 wrong, **missed**) the candidate no longer has the present set's fault of metres: its code residuals are 0.62 of their sigma in the first epoch, against 2.41. It still has wrong integers: 52 of 583 decisions, counted free of frames, against 97 of 554 on the present set and none from 00:31. In minutes 5 to 10 the post-fit ionosphere-free phase of GPS is 13.6 mm, where a start at 00:31 has 4.6. One part of the cause is known: the simulator reads the orbit file of day 129 alone and the engine those of days 128 to 130, up to 56 mm apart in the first minutes and under 3 mm after 12. With day 129 alone in the engine 21 of 771 decisions are wrong. The rest is not found. The last minutes of a whole-day run have the same one-sided orbits and were not looked at (`simset/FORECAST_start.md`, `FORECAST_start2.md`, `start.txt`, `start_phase.txt`, `orb_edge.txt`).
+
+**What still stands between the two beds.** With both keys taken over, the field and the simulator reference files still differ in other conventions of the fixture: the corrected Sun (`estimation.enable_sun_frame_correction`), the attitude laws (`processing.enable_eclipse_attitude`, `enable_noon_turn_attitude`), ocean tide loading and the a priori troposphere. The recipe has an option for the attitude laws (`corrections.eclipse_attitude`) and for the ocean tide, none for the corrected Sun.
+
+**Next step.** If the bed is replaced, then once: a switch for the Sun in the simulator, the attitude laws on, the orbit files of the days before and after read as the engine reads them, one set, new simulator rows of record. That needs the managing session's word.
