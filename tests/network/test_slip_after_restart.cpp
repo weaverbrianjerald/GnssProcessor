@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -134,6 +135,40 @@ TEST_F(SlipAfterRestartTest, TheLastEpochsArcsAnswerAndAreTakenBack) {
     EXPECT_TRUE(pendingReseed(fx.setup().stations[1].params, arcOf("G20", "L1C")));
     EXPECT_FALSE(pendingReseed(fx.setup().stations[1].params, arcOf("G07", "L1C")));
     EXPECT_EQ(fx.ctx().counters.n_resume_slip_arcs, 3);
+}
+
+// The wide-lane test waits for a reference of its own after a resume (network.resume_slip_warmup_ep); the receiver's own
+// loss-of-lock flag needs none (2026 day 145, LEIJ G25, G29 and G32 at 03:00:00).
+TEST_F(SlipAfterRestartTest, TheReceiversFlagIsAnsweredWhileTheWideLaneTestWaits) {
+    ASSERT_TRUE(fx.config().networkCycleSlipMwDetect());
+    const auto freed = [&](std::optional<bool> lli_carry_warm) {
+        fx.ctx().carry.resume.slip_arcs = true;
+        passALendResumedArcs(fx.ctx(), fx.setup().stations);
+        PppObservation o{};
+        o.satellite = "G20";
+        o.system = System::GPS;
+        o.elevation = 40.0;
+        o.lli_flags["L1C"] = 1;
+        const std::vector<std::vector<PppObservation>> modeled{{}, {o}};
+        const std::vector<bool> present{true, true};
+        SyncedEpoch se;
+        se.time = kFirst;
+        PassABuffers pa(2);
+        std::set<std::pair<int, std::string>> funnel;
+        std::vector<RawSlipHistory> hist(2);
+        SlipQcCounters counters;
+        RelevelEpochState relevel;
+        const RawSlipEpoch raw;   // not computed: the receiver's flag is decisive
+        networkSlipDrainMwRefloat(pa, fx.config(), fx.setup().stations, present, modeled, 0, 2, false, /*carry_warm=*/false, funnel, raw,
+                                  SlipQcParams{}, hist, counters, se, fx.traces(), spdlog::default_logger(), nullptr, nullptr,
+                                  nullptr, nullptr, &relevel, nullptr, nullptr, nullptr, nullptr, nullptr, lli_carry_warm);
+        passATakeBackResumedArcs(fx.setup().stations);
+        std::set<std::string> out;
+        for (const auto& [station, key] : relevel.free_ambs) out.insert(key);
+        return out;
+    };
+    EXPECT_TRUE(freed(std::nullopt).empty());   // as it was: silent with the wide-lane test
+    EXPECT_EQ(freed(true), (std::set<std::string>{"G20_L1C"}));
 }
 
 TEST_F(SlipAfterRestartTest, OnlyTheFirstScanBorrows) {

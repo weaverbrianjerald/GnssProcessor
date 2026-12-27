@@ -85,7 +85,9 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
                               ctx.carry.slip_oracle.get(),
                               common_band_ptr,
                               // The MW re-flag rule reads each band's last re-level.
-                              &arc_rows);
+                              &arc_rows,
+                              // The receiver's flag needs no reference of ours: the resume warm-up does not hold it back.
+                              v.carry_warm);
     if (datum_detect_on) {
         net::assignSatFlags(entities, &net::SatelliteState::datum_reref_pb, datum_reref_pb_sats);
         net::assignSatFlags(entities, &net::SatelliteState::datum_reref_amb, datum_reref_amb_sats);

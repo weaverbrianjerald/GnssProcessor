@@ -199,3 +199,10 @@ are taken back before anything else reads the maps. No key: a run that was not r
 **What the mend does not cure: the jump test knows less in the first epoch.** Its ionosphere-free part needs the detector's values of the epoch before, which the snapshot does not hold, so it judges by the geometry-free phase alone (`if=0` in the event)
 and flags a little too often: SCTB00ATA E27 on day 146. With the mend such an arc is freed. That is the safe side: a freed hold is decided again after its window, a wrong hold stays. Seen in three starts: three flags, of which the uninterrupted runs
 confirm one (CAS100ATA G20) and not the other two (SCTB00ATA E27, CAS100ATA E28). The cure is the ionosphere-free step's memory in the snapshot's station section, a change of its format.
+
+**A second hole, found before any run (day 145, refused by the same check).** At 03:00:00 the receiver at LEIJ00DEU reports a loss of lock on G25, G29 and G32. The uninterrupted run releases all three; the start holds them. The warm-up of
+`network.resume_slip_warmup_ep` is there for the wide-lane test, whose reference is not saved, and it silenced the receiver's own flag with it, **for five epochs**. The live producer's configuration sets the same five. Mended: the wide-lane test
+waits as before, the receiver's flag is answered from the first epoch (`lli_carry_warm` of `networkSlipDrainMwRefloat`).
+
+Added to the forecast: **day 145, two systems, from 02:59:30: LEIJ G25, G29 and G32 released at 03:00:00 as in the uninterrupted run.** Two more jumps flagged there without the ionosphere-free part (CAS100ATA E09, CHUR00CAN E10) are not in the
+uninterrupted run and will be freed too. So of five such flags in four starts one is right. In a restarted run the jump test frees about one or two good arcs in its first epoch, of about 1,750.

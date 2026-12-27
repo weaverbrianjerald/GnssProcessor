@@ -30,8 +30,9 @@ namespace GnssProcessor {
  *
  * @param v               The PASS A view of the epoch.  The drain writes through it to the stations
  *                        (pending-reseed marks), the slipped-ambiguity set and the slip-QC channel.
- * @param mw_carry_warm   True when the drain may refloat the carry; false (a cold carry, or the
- *                        first epochs after a warm resume) makes it diagnostic-only.
+ * @param mw_carry_warm   True when a wide-lane step may refloat the carry; false (a cold carry, or the
+ *                        first epochs after a warm resume) makes that answer diagnostic-only.  The
+ *                        receiver's own loss-of-lock flag follows the view's @c carry_warm.
  * @param datum_detect_on True when the datum-station slip detect is armed: the drain then also takes
  *                        the datum re-reference queues (copied in from the satellite table and
  *                        written back after the drain), the reference-satellite mark set and the
