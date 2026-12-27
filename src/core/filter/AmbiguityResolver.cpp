@@ -2573,13 +2573,15 @@ std::string AmbiguityResolver::fixByConstellationRunEndLine() const {
     for (const auto& [sys, c] : split_counters_) {
         std::string refused;
         for (std::size_t k = 0; k < kArEndingCount; ++k) {
-            if (c.endings[k] == 0 || static_cast<ArEnding>(k) == ArEnding::Fixed) continue;
+            const auto ending = static_cast<ArEnding>(k);
+            if (c.endings[k] == 0 || ending == ArEnding::Fixed || ending == ArEnding::None) continue;
             if (!refused.empty()) refused += ", ";
             refused += fmt::format("{} {}", arEndingName(static_cast<ArEnding>(k)), c.endings[k]);
         }
-        out += fmt::format("{}{}: {} searched, {} fixed ({} candidates), {} of them apart, refused {}; census {} epochs, "
+        out += fmt::format("{}{}: {} searched, {} fixed ({} candidates), {} of them apart, {} passed and not taken, refused {}; census {} epochs, "
                            "{} held pair-epochs; held set {} starts, {} ends while present, {} by absence",
                            sep, sys, c.searched, c.fixed, c.candidates_fixed, c.fixed_apart,
+                           c.endings[static_cast<std::size_t>(ArEnding::None)],
                            refused.empty() ? std::string{ "none" } : refused, c.census_epochs,
                            c.held_pair_epochs, c.held_starts, c.held_ends_present, c.held_ends_absent);
         sep = " | ";
@@ -2911,7 +2913,10 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
         }
         if (!best) continue;
         for (auto& [sys, e] : endings)   // a set that passed and was not taken leaves its constellations float
-            if (best_set.count(sys) == 0 && e.ending == ArEnding::Fixed) e.ending = ArEnding::None;
+            if (best_set.count(sys) == 0 && e.ending == ArEnding::Fixed) {
+                e.ending = ArEnding::None;
+                e.p_s    = 0.0;
+            }
         judged(best_set, *best);
         best->result.ending = ArEnding::FixedSplit;
         close(*best, true);

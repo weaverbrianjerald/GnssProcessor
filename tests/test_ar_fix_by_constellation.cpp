@@ -277,9 +277,13 @@ TEST(ArFixByConstellation, TwoThatPassOnlyAloneGiveOneFix) {
     ASSERT_EQ(r.split_endings.size(), 2u);   // E, G: as many pairs, the first in letter order is taken
     EXPECT_EQ(r.split_endings[0].ending, ArEnding::Fixed);
     EXPECT_EQ(r.split_endings[1].ending, ArEnding::None);
+    EXPECT_EQ(r.split_endings[1].p_s, 0.0);
     EXPECT_EQ(maxAbsDiff(r.fixed_state.head(6), s.x.head(6)), 0.0);   // GPS untouched
     EXPECT_GT((r.fixed_state.tail(6) - s.x.tail(6)).cwiseAbs().maxCoeff(), 1e-4);
     EXPECT_EQ(on.resolver->splitCounters().at('G').fixed, 0);
+    EXPECT_NE(on.resolver->fixByConstellationRunEndLine().find("G: 1 searched, 0 fixed (0 candidates), 0 of them apart, "
+                                                              "1 passed and not taken, refused none"),
+              std::string::npos);
 }
 
 TEST(ArFixByConstellation, APartKeepsItsBlockAndItsRuns) {
@@ -402,9 +406,9 @@ TEST(ArFixByConstellation, HeldCensusPerConstellationRecordsBothEdges) {
     EXPECT_EQ(c.at('C').held_starts, 1);
     EXPECT_EQ(c.at('C').held_ends_absent, 1);
     EXPECT_EQ(rig.resolver->fixByConstellationRunEndLine(),
-              "Fix by constellation: C: 0 searched, 0 fixed (0 candidates), 0 of them apart, refused none; census 4 epochs, "
+              "Fix by constellation: C: 0 searched, 0 fixed (0 candidates), 0 of them apart, 0 passed and not taken, refused none; census 4 epochs, "
               "1 held pair-epochs; held set 1 starts, 0 ends while present, 1 by absence | G: 0 searched, "
-              "0 fixed (0 candidates), 0 of them apart, refused none; census 3 epochs, 4 held pair-epochs; held set 1 starts, "
+              "0 fixed (0 candidates), 0 of them apart, 0 passed and not taken, refused none; census 3 epochs, 4 held pair-epochs; held set 1 starts, "
               "1 ends while present, 0 by absence");
 }
 
