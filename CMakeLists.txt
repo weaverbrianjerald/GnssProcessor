@@ -1364,6 +1364,7 @@ add_executable(gnss_tests
     tests/network/test_carry_recursion_oracle.cpp
     tests/network/test_network_clock_clone.cpp
     tests/network/test_network_shared_history.cpp
+    tests/network/test_shared_history_refusal.cpp
     tests/network/test_network_column_family.cpp
     tests/network/test_ctu_level_guard.cpp
     tests/test_owd_wire_contract.cpp

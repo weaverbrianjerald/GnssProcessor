@@ -238,3 +238,21 @@ pooled median +0.0117 m (15 of 36 worse by more than 0.02 m, 4 better; about 3 %
 section 9's mechanism (01:01 to 02:31): X2b's earliest wire (the ignition clones and the hold rows of the first epochs).
 The 36 samples share station effects across realizations (S43 -0.028 m on all three; S23 worse in hours 2 and 3 on all
 three), and the census is on a 48-station network, weaker than the 60-station wire an arming would use.
+
+## 13. 2026-12-22: the shared history on today's network, first run (T3), and a refusal the loader lacks
+
+**Why it is read again.** On 2026 day 317 satellite E33 stood a third of a cycle off for seven hours in the Oregon network while its edge station's data were sound. At the desk the cause is the counting error this card's X2 removes: every station's carried values lean on one doubt of the satellite's clock, and the network counts it once per station (`D:/GnssProcessorSupport/gates/regional_loss_1221/FROZEN_LEVEL.md` and `FROZEN_LEVEL_details.md`). The tests use the four keys of October: `network.handover_stransform_dense`, `network.clock_anchor_datum_keep`, `network.carry_coupling_clock_clone`, `network.carry_coupling_shared_history`.
+
+**T3: day 146, global network, GPS alone, 6 h** (`runs_rl/_rap_T3_n146_6` against `runs_rA/_rap_BA10_n146_6`, engine m1221r50). The forecast was that G04, half a cycle off in the record, comes right and is held at half its stations by 02:00. **It failed:** G04 is as far off as before and held at half its stations from 02:53 (record 03:00). G04's error goes with the wet delay of its edge station GUAM00GUM and is another fault.
+
+| | record | the four keys |
+|---|---|---|
+| held share by hour, % | 25.4 83.6 86.4 88.3 87.8 86.6 | +14.9 +0.7 -0.5 +0.2 -0.3 -0.1 |
+| built-in user by hour, mm | 627 128 34 31 35 59 | -290 -16 -0 -0 +0 0 |
+| integers free of frames | | none differs |
+| links over 4 sigmas off every integer, hours 2 to 6, without G04 | 563 | 1,186 |
+| CPU, s | 325 | 424 |
+
+The better first hour may come from `network.clock_anchor_datum_keep` alone; it is not separated. The runs that test E33's case (Oregon day 316, GPS alone; day 317, both systems) and the harm at SGOC00LKA (day 154, GPS alone) are waiting.
+
+**A refusal is missing.** The shared history knows seven carried families (`SharedHistoryMap` in `include/network/carry/SharedHistory.hpp`: ambiguities, wet delay, slant ionosphere, receiver clock, receiver code and phase bias, phase colour). The station position offsets of `network.station_position_prior`, built in December, are not among them, and the loader accepts the two keys together without a word. In such a file the position rows would keep the clone's per-row form. The two-system reference files have the positions on, so the four keys cannot be armed there as they are. Needed: the position as an eighth family of the shared history. Until then the loader refuses the pair (written 2026-12-26, no key, unit case `SharedHistoryRefusal`); no reference file uses the shared history. The clock clone alone is not refused: its row step treats every carried row, the positions among them. The test files above have the positions off.
