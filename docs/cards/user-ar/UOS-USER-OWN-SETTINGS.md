@@ -5,14 +5,14 @@
 - **id:** UOS
 - **topic:** user-ar
 - **status:** open
-- **summary:** Pre-registered and written 2026-12-27 on two of the managing session's small rulings of that day (24 and 26). `network.closed_loop.elevation_mask_deg` gives the user of a network-mode file an elevation mask of its own; unset it has the file's, as before. At its start the user prints four settings beside what its file asks, because three of them are not the file's. No value changes. Not built yet; whether the built-in user goes from 15 to 10 degrees is the author's question.
+- **summary:** Pre-registered and written 2026-12-27 on two of the managing session's small rulings of that day (24 and 26). `network.closed_loop.elevation_mask_deg` gives the user of a network-mode file an elevation mask of its own; unset it has the file's, as before. At its start the user prints four settings beside what its file asks, because three of them are not the file's. No value changes. Built and read on six networks on 2026-12-27: at 10 degrees the built-in user holds sooner in all six.
 - **dates:** 2026-12-27 (written).
 - **knobs / posture:** `network.closed_loop.elevation_mask_deg` (default unset, byte-identical; armed nowhere).
 - **code:** `GnssConfig::deriveClosedLoopConsumerConfig` and the loader (`src/core/config/GnssConfigLoadNetwork.cpp`), `closedLoopUserReplacedLine` (`src/core/app/ClosedLoopUser.cpp`), its two call sites (the built-in user in `src/core/network/driver/SetupUser.cpp`, the replay and live user in `ClosedLoopUser.cpp`); unit cases in `tests/test_closed_loop_live_user.cpp`; branch `fix/user-rulings-2026-12-27`.
-- **run dirs:** none yet.
+- **run dirs:** `D:/GnssProcessorSupport/runs_uszs/_rap_MK15_*` and `_rap_MK10_*`.
 - **source:** `D:/GnssProcessorSupport/gates/card_census_1222/SMALL_RULINGS.md`, rows 24 and 26 (2026-12-27).
 
-**Outcome.** Open. The key and the line are written with their unit cases; no run has been made. The key unset leaves every user as it is. What is missing before the question can go to the author: the built-in users of the record's networks replayed at 10 degrees beside 15.
+**Outcome.** Open. The key and the line are built with their unit cases. Read on six networks (last section): at 10 degrees the built-in user has its first lasting hold sooner in all six, hours 2 to 6 are better in five and 0.6 mm worse in one, and no held integer differs. What is missing before an arming: the record's other networks once, and a second reader.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -41,3 +41,18 @@ Each replacement has its reason in the code (the rule is a lever of the network,
 
 1. The key unset: every product and trace of the record's networks and receivers the same to the byte. The log has one line more.
 2. For the author's question: the built-in user of each network of the record, replayed at 10 degrees beside 15 (first lasting hold, time to 10 cm, settled error, integers).
+
+## 2026-12-27: the built-in user at 10 degrees beside 15, six networks
+
+The built-in user (WTZZ00DEU, SZZ000SIM) replayed from rerun F's products with the file's mask at 15 and at 10 degrees, six hours from the network's start. At 15 the replay gives the built-in user's own
+trace to the last digit, so the replay stands for it. Forecast and readers: `D:/GnssProcessorSupport/gates/userside_1221/adopt/` (`FORECAST_adopt.md`, section MK).
+
+| | two systems, three networks | GPS alone, three networks |
+|---|---|---|
+| first lasting hold | sooner in all three | sooner in all three |
+| hours 2 to 6, middle, 15 and 10 degrees (mm) | 17.8 and 14.7; 15.1 and 13.3; 20.7 and 18.9 | 37.6 and 30.2; 41.4 and 32.5; 35.8 and 36.4 |
+
+The hold comes 0.5 to 58 minutes sooner. None of 57,186 held integers differs. The error is never over three stated sigmas with either mask. In one start hour 2 is up to 80 mm
+worse, before any fix. The key itself was not used in these runs: the mask was set in the replay's own file.
+
+**Correction to section 1:** in the reference files the user's age limit on the network's biases is 20 s, not 30: it is the file's `processing.ssr_max_age_s`; 30 s is the loader's default.

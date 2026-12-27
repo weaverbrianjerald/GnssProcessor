@@ -466,3 +466,9 @@ Network GE12 of the simulator without its epochs 03:20:30, 04:42:30 (the two cha
 | first epoch back against the run without a hole | 0.5 to 2.9 m | at most 1 mm, 5 mm in the ten minutes after |
 
 With the wait and nothing cut the positions are those of the control to 0.1 mm. As forecast, but for one receiver without the wait that took 50 minutes (30 forecast). Not covered: a slip inside the hole, a moving receiver, the live path, which refuses the wait. The key is the author's: page `D:/GnssProcessorSupport/gates/userside_1221/missing/DESIGN_MISSING_CORRECTIONS.md`.
+
+## 2026-12-27: the wait of 90 s where nothing is missing (twelve receivers)
+
+Twelve receiver starts of rerun F with `network.closed_loop.epoch_wait_s` 90, two systems and GPS alone, the simulator and 2026 days (list and forecast: `D:/GnssProcessorSupport/gates/userside_1221/adopt/`, `FORECAST_adopt.md`, WT): `closed_loop_trace.csv` is the same to the byte in
+all twelve, every epoch complete, none skipped. So where no network epoch is missing the wait changes nothing, and where one is missing the section above holds. Until 2026-12-27 a network run with its own built-in
+user refused the key at its start; branch `fix/user-rulings-2026-12-27` mends that. Missing before an arming: that code in the integration line, the full set once, a second reader.
