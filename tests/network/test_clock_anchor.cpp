@@ -232,6 +232,8 @@ TEST(ClockAnchorFold, AWithheldEpochDoesNotRejuvenateTheCarriedClock) {
         Loaded L(on ? "withheld_on" : "withheld_off",
                  std::string(kArmed) + (on ? "    \"clock_anchor_age_from_stash\": true,\n" : ""));
         NetworkRunContext ctx(L.cfg, L.cfg.getNetworkConfig());
+        NetworkRunTraces traces(gnss_test::tempDir());
+        const GnssTime t{2313, 1030.0};
         ASSERT_EQ(ctx.knobs.cta_age_from_stash, on);
         clockAnchorBeginEpoch(ctx);
         clockAnchorFoldVariance(ctx, "G01", 1e-3, 30.0, 1000.0, 0.0);   // the last epoch with a stash
@@ -242,14 +244,14 @@ TEST(ClockAnchorFold, AWithheldEpochDoesNotRejuvenateTheCarriedClock) {
             EXPECT_TRUE(f.anchored);
             EXPECT_DOUBLE_EQ(f.var_eff, 1e-3 + ctx.knobs.cta_q * (on ? now - 1000.0 : 30.0));
             clockAnchorFoldVariance(ctx, "G01", 1e-3, 30.0, now, 0.0);   // the within-epoch re-solve folds again
-            clockAnchorWithheldEpoch(ctx, now, {});
+            clockAnchorWithheldEpoch(ctx, traces, t, now, {});
             EXPECT_DOUBLE_EQ(ctx.carry.clk_anchor.sat.at("G01").t_last, on ? 1000.0 : now);
         }
         clockAnchorBeginEpoch(ctx);
         const auto last = clockAnchorFoldVariance(ctx, "G01", 1e-3, 30.0, 1130.0, 0.0);
         EXPECT_EQ(last.decoupled, on) << "130 s since the stash: past the bound of 120 s";
         // An exit before the fold has nothing to take back.
-        clockAnchorWithheldEpoch(ctx, 1160.0, {});
+        clockAnchorWithheldEpoch(ctx, traces, t, 1160.0, {});
         EXPECT_DOUBLE_EQ(ctx.carry.clk_anchor.sat.at("G01").t_last, 1130.0);
     }
 }
@@ -519,6 +521,59 @@ TEST(ClockAnchorGuard, RecouplingNeedsTheConsecutiveInBandRunAndDoesNotMark) {
     }
     EXPECT_EQ(ctx.counters.cta_recouples, 3);   // one per carried satellite
     EXPECT_EQ(ctx.counters.cta_marks, 0);       // a re-coupling edge is not wire-marked
+    std::error_code ec; fs::remove_all(dir, ec);
+}
+
+/// An epoch that ends without a stored solution does not count for the re-validation: the clock it was compared with
+/// stays the carried one, so a re-coupling there would hold the next epoch's clock at the value from before the
+/// decoupling.  The next epoch with a stored solution re-couples.  Taken back once: a later exit changes nothing.
+TEST(ClockAnchorGuard, ARecouplingOfAnEpochWithoutAStoredSolutionIsTakenBack) {
+    Loaded L("recouple_withheld", kArmed);
+    NetworkRunContext ctx(L.cfg, L.cfg.getNetworkConfig());
+    ASSERT_EQ(ctx.knobs.cta_recouple_ep, 3);
+    const fs::path dir = gnss_test::tempDir() / "cta_recouple_withheld_traces";
+    fs::create_directories(dir);
+    NetworkRunTraces traces(dir);
+
+    ToyNet t;
+    NetworkEstimator est;
+    for (const auto& s : t.sats) est.registerClock(s);
+    NetworkSbasis::Plan plan;
+    plan.shared_datum = {{est.clockColumn(t.sats[0]), 0.0}};
+    const std::vector<double> truth{0.0, 1.0, -0.5, 2.0};
+    std::map<std::string, double> carried{{"G02", 1.0}, {"G03", -0.5}, {"G04", 2.0}};
+    const ClockAnchorSat& g3 = ctx.carry.clk_anchor.sat["G03"];
+
+    double now = 1000.0;
+    for (int ep = 1; ep <= 2; ++ep, now += 30.0)
+        guardedEpoch(ctx, L.cfg, traces, est, t, truth, plan, carried, now, 30.0);
+    EXPECT_EQ(g3.in_band, 2);
+    for (int withheld = 1; withheld <= 2; ++withheld, now += 30.0) {
+        guardedEpoch(ctx, L.cfg, traces, est, t, truth, plan, carried, now, 30.0);
+        ASSERT_TRUE(g3.anchored) << "the guard itself re-couples";
+        clockAnchorWithheldEpoch(ctx, traces, GnssTime{2300, now}, now, {});
+        EXPECT_FALSE(g3.anchored);
+        EXPECT_FALSE(g3.ever_anchored);
+        EXPECT_EQ(g3.in_band, 2);
+        EXPECT_EQ(ctx.counters.cta_recouples_undone, 3 * withheld);   // one per carried satellite
+    }
+    guardedEpoch(ctx, L.cfg, traces, est, t, truth, plan, carried, now, 30.0);
+    EXPECT_TRUE(g3.anchored);
+
+    // An exit before the next fold finds nothing of its own epoch.
+    clockAnchorWithheldEpoch(ctx, traces, GnssTime{2300, now + 30.0}, now + 30.0, {});
+    EXPECT_TRUE(g3.anchored);
+    EXPECT_EQ(ctx.counters.cta_recouples_undone, 6);
+
+    // A clock that the guard lets go at such an epoch stays let go.
+    now += 60.0;
+    carried["G03"] = -3.5;
+    guardedEpoch(ctx, L.cfg, traces, est, t, truth, plan, carried, now, 30.0);
+    ASSERT_FALSE(g3.anchored);
+    clockAnchorWithheldEpoch(ctx, traces, GnssTime{2300, now}, now, {});
+    EXPECT_FALSE(g3.anchored);
+    EXPECT_EQ(g3.in_band, 0);
+    EXPECT_TRUE(ctx.carry.clk_anchor.sat.at("G02").anchored) << "a neighbour is not touched";
     std::error_code ec; fs::remove_all(dir, ec);
 }
 

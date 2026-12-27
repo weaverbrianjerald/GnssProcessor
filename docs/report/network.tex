@@ -1296,7 +1296,8 @@ step~4 when no satellite is left to estimate. Its status is then \texttt{sync\_s
 An epoch that ends in the solve stores nothing and emits no correction. The next epoch starts from the last stored solution,
 and what the ended epoch had noted is handled as follows. The ring fix keeps the unbroken time of every link the epoch
 observed. A clock pivot that changed is found again, because the network takes its transform of the stored clocks back.
-A satellite clock event that the guard had not reached passes to the next epoch.
+A satellite clock event that the guard had not reached passes to the next epoch. The ended epoch does not count toward
+holding a loose clock again.
 \codenote{\texttt{Application::networkProcessEpoch\_} in \texttt{network/driver/ApplicationNetworkEpoch.cpp},
 \texttt{Application::networkPassASlipScan\_} and \texttt{Application::networkPassB\_} in
 \texttt{network/driver/ApplicationNetworkAssembly.cpp}, \texttt{kStationBuildSteps} in

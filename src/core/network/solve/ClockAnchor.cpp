@@ -321,15 +321,34 @@ void clockAnchorBeginEpoch(NetworkRunContext& ctx) {
     ctx.carry.clk_anchor.stepped.clear();
 }
 
-void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s,
+void clockAnchorWithheldEpoch(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& t, double now_s,
                               const std::map<std::string, double>& sat_clock_step) {
     if (!ctx.knobs.cta_on) return;
-    ClockAnchorState& anchor = ctx.carry.clk_anchor;
-    for (auto& [sat, st] : anchor.sat) {
+    for (auto& [sat, st] : ctx.carry.clk_anchor.sat) {
+        if (st.before_in_band && st.before_in_band->at_s == now_s) {
+            if (st.anchored) {
+                ++ctx.counters.cta_recouples_undone;
+                traces.emitEvent(t, "CLK_ANCHOR", "cta_recouple_undone", sat, "", std::nullopt, std::nullopt, "undo",
+                                 "reason=epoch_without_a_stored_solution");
+            }
+            st.anchored      = false;
+            st.in_band       = st.before_in_band->in_band;
+            st.by_stop       = st.before_in_band->by_stop;
+            st.ever_anchored = st.before_in_band->ever_anchored;
+            st.before_in_band.reset();
+        }
         if (ctx.knobs.cta_age_from_stash && st.t_last == now_s) st.t_last = st.t_before;
+    }
+    clockAnchorOweSteps(ctx, sat_clock_step);
+}
+
+void clockAnchorOweSteps(NetworkRunContext& ctx, const std::map<std::string, double>& sat_clock_step) {
+    if (!ctx.knobs.cta_on) return;
+    ClockAnchorState& anchor = ctx.carry.clk_anchor;
+    for (const auto& [sat, step] : sat_clock_step) {
         // Anchored still: the guard, which lets a stepped clock go, was not reached.
-        const auto step = sat_clock_step.find(sat);
-        if (step != sat_clock_step.end() && st.anchored) anchor.owed_steps.insert(*step);
+        const auto it = anchor.sat.find(sat);
+        if (it != anchor.sat.end() && it->second.anchored) anchor.owed_steps.emplace(sat, step);
     }
 }
 
@@ -495,6 +514,7 @@ bool decouple(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& 
     st.anchored = false;
     st.in_band  = 0;
     st.by_stop  = false;
+    st.before_in_band.reset();
     if (!was_anchored) return false;   // already LOOSE: no edge, nothing to mark
     // One ANCHORED -> LOOSE edge of one satellite, whatever the cause
     // (gap, datum, ext, statistic): every decoupling edge goes through this path.
@@ -935,7 +955,16 @@ void networkClockAnchorGuard(NetworkRunContext& ctx, const GnssConfig& config_,
                 // whether the event is over, not whether the clock is quiet at 2 cm
                 // (the re-seed and the next anchored pass answer that).
                 ClockAnchorSat& st = anchor.sat[r.sat];
-                if (bad_nis || bad_abs || forced) { st.in_band = 0; st.by_stop = false; continue; }
+                if (bad_nis || bad_abs || forced) {
+                    st.in_band = 0;
+                    st.by_stop = false;
+                    st.before_in_band.reset();
+                    continue;
+                }
+                // The fold stamped this epoch into t_last.  The first pass of the epoch notes what stood before it.
+                if (!st.before_in_band || st.before_in_band->at_s != st.t_last)
+                    st.before_in_band = ClockAnchorSat::Revalidation{st.t_last, st.in_band, st.by_stop,
+                                                                     st.ever_anchored};
                 ++st.in_band;
                 if (st.by_stop || st.in_band >= std::max(1, ctx.knobs.cta_recouple_ep)) {
                     // A re-coupling is a LOOSE -> ANCHORED edge of a
@@ -1216,6 +1245,9 @@ int networkClockAnchorRunEnd(const NetworkRunEndView& v) {
     if (c.cta_steps_owed > 0)
         log->info("Network (guarded temporal clock anchor): {} satellite clock event(s) taken over from an epoch that "
                   "ended without a stored solution.", c.cta_steps_owed);
+    if (c.cta_recouples_undone > 0)
+        log->info("Network (guarded temporal clock anchor): {} re-coupling(s) taken back, their epoch having ended "
+                  "without a stored solution.", c.cta_recouples_undone);
     if (c.cta_stop_released > 0)
         log->info("Network (guarded temporal clock anchor): {} of the gap trip(s) by a stop of the whole network alone, its "
                   "held integers tested; {} of these clocks held again after their first in-band epoch in place of {}.",

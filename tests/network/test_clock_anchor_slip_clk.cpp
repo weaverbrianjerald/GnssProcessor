@@ -348,14 +348,15 @@ TEST(ClockAnchorSlipClk, AnEventOfAnEpochThatEndedBeforeTheGuardIsOwedToTheNext)
         ctx.carry.clk_anchor.sat[sat].anchored = std::string(sat) == "G01";
     }
     const std::map<std::string, double> read{{"G01", 0.5}, {"G02", 0.5}};
-    clockAnchorWithheldEpoch(ctx, 1030.0, read);
+    NetworkRunTraces traces(gnss_test::tempDir());
+    clockAnchorWithheldEpoch(ctx, traces, GnssTime{2300, 1030.0}, 1030.0, read);
     EXPECT_EQ(ctx.carry.clk_anchor.owed_steps, (std::map<std::string, double>{{"G01", 0.5}}));
 
-    // The next epoch ends early as well: the event is owed on.
+    // The next epoch ends early as well, before the solve (too few common satellites): the event is owed on.
     EpochEvents second;
     clockAnchorTakeOwedSteps(ctx, second.slip.sat_clock_step);
     EXPECT_TRUE(ctx.carry.clk_anchor.owed_steps.empty());
-    clockAnchorWithheldEpoch(ctx, 1060.0, second.slip.sat_clock_step);
+    clockAnchorOweSteps(ctx, second.slip.sat_clock_step);
 
     EpochEvents third;
     clockAnchorTakeOwedSteps(ctx, third.slip.sat_clock_step);

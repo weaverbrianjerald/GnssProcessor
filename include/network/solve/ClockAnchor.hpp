@@ -419,16 +419,29 @@ void clockAnchorBeginEpoch(NetworkRunContext& ctx);
 /// At an exit behind the fold (above the sigma0 ceiling, a failed solve) the stash does not run, so the carried
 /// clock is as old as it was.  With the key the stamp is taken back and the bound @c
 /// network.clock_anchor_max_gap_s counts through a run of such epochs; without it the stamp stays.  At an exit
-/// before the fold nothing was stamped.  The guard's transitions stand: a satellite it has let go stays let go,
-/// and its wire mark waits for an emission.
+/// before the fold nothing was stamped.
 ///
-/// A satellite clock event the guard has not come to (an exit before it) is owed to the next epoch.  The slip test
-/// kept the satellite's arcs for it and will not find it again; without the note the old clock would fold stiff.
-/// @param ctx            run context (written: with the key the satellites' @c t_last, and @c owed_steps)
+/// The guard.  A satellite it has let go stays let go, and its wire mark waits for an emission.  What the epoch counted
+/// for a LOOSE satellite is taken back, the re-coupling included (event @c cta_recouple_undone): the epoch's solution
+/// is not stored, so the next fold would hold the clock at the value from before the decoupling.
+///
+/// The clock events, @ref GnssProcessor::clockAnchorOweSteps "clockAnchorOweSteps".
+/// @param ctx            run context (written: the satellites' @c t_last with the key, their re-validation and
+///                       @c owed_steps)
+/// @param traces         the run's traces (written: one event a re-coupling taken back)
+/// @param t              the epoch
 /// @param now_s          the epoch (continuous GPS seconds)
 /// @param sat_clock_step the epoch's clock events (@c events.slip.sat_clock_step)
-void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s,
+void clockAnchorWithheldEpoch(NetworkRunContext& ctx, NetworkRunTraces& traces, const GnssTime& t, double now_s,
                               const std::map<std::string, double>& sat_clock_step);
+
+/// @brief Notes the satellite clock events that the guard of this epoch has not come to: the next epoch takes them.
+///
+/// The slip test kept the satellite's arcs for the event and will not find it again; without the note the old clock
+/// would fold stiff.  Called at every exit of an epoch without a stored solution, those before the solve included.
+/// @param ctx            run context (written: @c owed_steps, for the satellites still anchored)
+/// @param sat_clock_step the epoch's clock events (@c events.slip.sat_clock_step)
+void clockAnchorOweSteps(NetworkRunContext& ctx, const std::map<std::string, double>& sat_clock_step);
 
 /// @brief Hands the clock events an epoch without a stored solution left owing to this epoch.
 ///
@@ -569,6 +582,7 @@ struct ClockAnchorCounters {
     long long cta_stop_recouples = 0;    ///< ...of those, re-coupled after their first in-band epoch
     long long cta_marks = 0;             ///< per-sat wire discontinuities queued at a decoupling edge
     long long cta_steps_owed = 0;        ///< satellite clock events taken from an epoch without a stored solution
+    long long cta_recouples_undone = 0;  ///< re-couplings taken back: the epoch ended without a stored solution
     double    cta_max_w = 0.0;           ///< largest |w| seen (any disposition)
     double    cta_max_w_tow = 0.0;       ///< …its epoch
     std::string cta_max_w_sat;           ///< …its satellite

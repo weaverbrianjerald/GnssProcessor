@@ -431,7 +431,10 @@ void networkHandoverStransformWithheld(NetworkRun& run, const NetworkEpoch& ep) 
     const GnssTime& t = ep.se.time;
     const auto& records = ep.events.handover.sts_before;
     // ---- End of the bindings ----
-    for (const auto& [c, rec] : records) {
+    // Backwards: the transforms ran in the map's order, and a dense record holds the whole joint block before its own.
+    for (auto it = records.rbegin(); it != records.rend(); ++it) {
+        const char c = it->first;
+        const EpochEvents::Handover::StsBeforeTransform& rec = it->second;
         std::vector<CarryPrior>& carry = ctx.carry.prev_carry;
         const System sys = systemFromLetter(c);
         // The dense kernel may have appended the outgoing pivot: an entry without a record leaves again.
