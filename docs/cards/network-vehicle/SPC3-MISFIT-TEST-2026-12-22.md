@@ -154,6 +154,11 @@ stations and ten go out by the pull. So the walk is needed at such a stop, for r
 
 **On the record.** In the nine rows of two systems of rerun E (`runs_rE`, GE14) route A has no group and rule F names nobody, as in the rows before.
 
+**2026-12-27, what the test costs, from the second reading** (netstop-next, `gates/earthquake_r46/stop_d/final/SECOND_READING_netstop-next.md`: agree, for both mends as one unit).
+
+- **Route A.** The moved station with the least misfit in the simulated earthquake, S27 with 8.5 cm, had 64.9 against a bar of 27.1. The misfit goes with the square of the move, so by this one case a group whose stations moved by less than about 5.5 cm is no longer route A's. With the files as armed route D reads such moves; with route D off this is a gap.
+- **Rule F.** A fault whose phases stay within about 2.2 times their stated noise is no longer named. The bar at one station is about 55 on an ordinary epoch. From 830 station-epochs of rerun E, a fault must be larger than today's smallest named one by a factor of 1.04 to 1.16 in the middle and 2.25 at the worst. The station is asked again at every epoch.
+
 ## 4. 2026-12-26: route C reads its group against the sweep's own scale (default off)
 
 `network.station_open_route_c_scale`. The congruence screen's statistic is a variance ratio: with nothing moved and the errors as stated it is chi-square with three degrees of freedom over 3. At the first sweep after a stop of the whole network the stated errors are short, and every station's statistic is too large.
