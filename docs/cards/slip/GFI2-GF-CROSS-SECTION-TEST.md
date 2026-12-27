@@ -6,8 +6,8 @@
 - **topic:** slip
 - **status:** open
 - **summary:** Continuation of card [GFI](GFI-GF-IONO-RESIDUAL.md) at the 60 KB bar. Stage 3, by replay (no engine code, no ticket, no new run): the joint test of card GFI with every location, scale and tail parameter taken from the epoch's cross-section (the author's ruling of 2026-12-01: new stations and real time, nothing learned from past days; a statistical, robust method). Form F2 (the station's other links, Student t fitted on the network's pool at the epoch) holds alpha 1e-3 on every quiet day and in the day-146 burst but flags 7 of the 9 ladder slips and detects (1,1) at 0.12 in the burst: not built. The variance the cross-section lacks is each link's own current variance; the hybrid H_m (the link's own last m squares, F2 before) restores detection and robustness, with high-latitude false trips 2 to 5 times alpha. 2026-12-02: the hybrid built behind `network.cycle_slip.gf_arc_jump_hybrid_m` (default off), m = 4 derived (the smallest m flagging the nine ladder slips and detecting (1,1) at power 0.8), a flag only where a slip explains the step better than no slip (T > 0); the network's slant-ionosphere change as an activity term does not reach the stated rate. Short checks S1 to S4 met on engine gfi1202j: identity, the ladder 9 of 9 with the audit equal to the control, the day-146 burst 1.44 per 1,000 [0.80, 2.58] against the present trigger's 444 flags at the five stations, MBAR00UGA's step flagged with the ionosphere-free term. The reference satellite without an IF-TD sample stays weak ((1,1) 0.07 to 0.41).
-- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks); 2026-12-22 (two faults mended, the third reading in its final form); 2026-12-23 and 12-26 (its runs)
-- **knobs / posture:** none armed. New key `network.cycle_slip.gf_arc_jump_hybrid_m` (default 0, ledger UNVALIDATED); `network.cycle_slip.gf_arc_jump_joint_bar` (card GFI) untouched.
+- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks); 2026-12-22 (two faults mended, the third reading in its final form); 2026-12-23 and 12-26 (its runs); 2026-12-27 (on the armed record; a wrong integer on day 146)
+- **knobs / posture:** `network.cycle_slip.gf_arc_jump_hybrid_m` (default 0), ARMED at 4 since 2026-12-27 in the 14 GPS and Galileo and GPS-only reference files, only beside `network.amb_float_drop_jump_by_signal`; `network.cycle_slip.gf_arc_jump_joint_bar` (card GFI) untouched.
 - **code:** 2026-12-22: 34847ee, 627fc0c and 18246f7 on branch `net/gf-steps-by-pair-2026-12-22`. 2026-12-02: `69c32d5`, `9d25e55`, `ea1cdfb` on branch `qc/gf-iono-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/gf_iono`), engine `gnss_processor_gfi1202j.exe` (sha256[:16] 22dd0f621ae25fab).
 - **run dirs:** no new run. Read: `D:/GnssProcessorSupport/runs_gps/_rap_usd_n14{3..7}_6`, `_rap_usd_s_6`, `_rap_usd_lad_s_6`; `D:/GnssProcessorSupport/runs_nom/_rap_net305_n145_6`. Scripts and outputs: `D:/GnssProcessorSupport/gates/gf_iono/` (`s16_*`, `s17_*`, `s18_*` to `s21_*`, `grade_hyb.*`). 2026-12-02: `D:/GnssProcessorSupport/runs_gps/_rap_gfi5_*` (short checks; `_rap_gfi3_*` and `_rap_gfi4_*` are the void and superseded engines' runs).
 - **source:** the managing session's order of 2026-12-01 (`local_b007c645`), from the author's words of 18:10: "The jump trigger needs to be suitable for new stations and for real-time, so we don't get to learn from previous historical days, or decades. For the network, why not peek at the other station's ionosphere to decide if the current slant iono link is disturbed? For the user why not look at the behavior of other satellites?"
@@ -370,3 +370,78 @@ Engine `gnss_processor_ns1222b.exe` (dff46fb4260b8013, 18246f7 on int 515f052), 
 - **Second reading, slipmove-r50b, 2026-12-26: agree** (`gates/forgotten_1222/SECOND_READING_key_A_slipmove.md`; the counts of planted slips, of the clock step and of the flags on three days and the simulator repeated with a script apart). **A limit it names:** slips of the same size on most satellites of a station at one epoch are left to the other slip tests, since the middle of the station's other satellites is then a slip itself. On days 146 and 153, 57 station-epochs have half a constellation named by some test; the one that other tests confirm (URUM00CHN, day 153, 04:28:00, 8 of 9) is flagged at all eight links with the key.
 
 **State, 2026-12-26: with the author.** The test does what it was made for on both file sets; it is a change of a test, so he arms it or not. Merged onto int b306dd8 for round 51, key off; on the merged tip the build and its 189 unit cases pass (engine `gnss_processor_ns1227.exe`, 1ea38af5fe988614).
+
+## 2026-12-27: on the armed record; a wrong integer on day 146 that the table above denies
+
+**Correction to the table of 2026-12-26.** Its line "held integers unlike the record's, free of frames: two systems 0 on eight days" counted only the links off the tree. With the links of the tree counted, seven of the eight days have 0 and **day 146 has 614 link-epochs on one link**: MBAR00UGA E05, (-9, -12) cycles, 00:53:00 to 05:59:30. The line stood in the reader's output of 2026-12-22 (`gates/forgotten_1222/out/night/FA_n146.txt`) under the forecast's limit of 1,000 a day and was not looked at. The other results of that table stand.
+
+**Which run is right: the record.**
+
+| MBAR00UGA E05, day 146 | record (rerun E) | with the key |
+|---|---|---|
+| slant ionosphere at 00:53:00, 27 degrees of elevation | 2.34 m | 0.66 m |
+| the same, with the key less the record, 00:45 to 05:30 | | -2.0 to -1.4 m |
+| named by the block Baarda test, whose bar is 4 | once, at 5.6 | at 32 of 32 looks from 00:45 on, at 40 to 178 |
+| E05's slants at 00:53:00 at 22 other stations, with the key less the record | | within 0.06 m (WTZR00DEU +0.32 m) |
+
+**The chain of events** (`gates/forgotten_1222/mbar/`):
+
+1. 00:33:00, with the key: E05 is hung in the tree on MBAR00UGA, at a target rounded from the link's float (`rehost_carry`, not known, one epoch after the ring fix had refused the same link for its odds). A free choice of a frame, since no link of E05 is decided yet.
+2. 00:43:30: WTZR00DEU comes back on E05 after three epochs without it. The receiver flags the break; L1C comes back alone, so no pair of signals spans the gap. Its level had moved by 12.7 m (-7.99 to -20.65 m, the record's later value). The arc is reopened at the old level with its birth variance, a sigma of 0.17 m, and its slant reads 13.5 m where 4.3 m stood before. The prior test names the arc at this epoch and the next two (14.9, 25.1 and 6.9 for a bar of 6).
+3. In the record 18 links of E05 are held at this epoch, MBAR00UGA's among them. WTZR00DEU's own link was held as well, so its release had reopened the arc to 1 m, not to 0.17 m; it reaches the new level in two epochs and no other link moves. With the key no link of E05 is held, and E05's phase level follows the bad arc. MBAR00UGA alone cannot follow, its integer being the tree's: its slant takes the step, -0.6 m at 00:43:30 and -2.0 m at 00:46:00.
+4. 00:52:30 to 01:04:30: E05's other links are decided on the shifted level, all by the same (9, 12). On E1/E5a that pair is a near-null: 17 mm of the ionosphere-free phase, 1.35 m of the geometry-free. The phase cannot contradict it, the code does.
+
+**Read so:** the key does not make the error. It changes which links are flagged and which tree is grown in the first hour, and on this day it left a satellite on one link at the minute of a bad return. The error itself is the return's: an arc folded at a level that its receiver had declared broken, the case of `network.amb_float_drop_jump_by_signal` (card RSW). Two runs of day 146 with that key and the two others armed after round 51, with and without this one, are made (`FORECAST_M51_FROZEN_20261227_061020.md`).
+
+**On rerun E's files** (engine `gnss_processor_ns1227.exe`; `FORECAST_E51_FROZEN_20261227_000504.md`):
+
+| read | forecast | simulator | day 146 | day 147 | day 153 |
+|---|---|---|---|---|---|
+| jump flags, record and key | within a tenth of 11, 129, 131, 150 | 30, 11 | 1,668, 130 | 1,863, 132 | 1,813, 155 |
+| held share, last four hours, per cent | days +0.3 to +1.6 | 73.27, 73.31 | 71.91, 72.32 | 70.91, 72.49 | 70.72, 72.19 |
+| held integers unlike the record's, free of frames, the tree's links counted | at most 100 link-epochs | 0 wrong against the truth | **614, missed** | 0 | 0 |
+| holds the phase contradicts | within 4 | not read | 13, 16 | 16, 23, **missed** | 9, 12 |
+
+The contradicted holds of the three days are 51 against 38; the same three days had 48 against 39 on the record of round 50f, all eight 137 against 131. With GPS alone the 12 link-epochs of day 147 (MAJU00MHL G14, (-1, -1), 05:54:00 to 05:59:30) were not judged.
+
+**Two kept runs move with this branch and were not named in its offer.** The sentence "no run of record or of the equality set has either key" holds, but refactor-mnr's arms `_rap_net_joint` (`gf_arc_jump_joint_bar` 20) and `_rap_net_hybrid` (`gf_arc_jump_hybrid_m` 8; day 146, 60 epochs) have the forms on that the branch changes. In round 51 their products and traces move, the built-in receiver by 8.7 and 4.2 mm at most from the eighth epoch on (integ-r50, `gates/merge_r51/run_keya.log`: on this branch's own engine both equal the round's products to the byte). They were made to reach the code; whether the new decisions are the better ones was not read.
+
+**State, 2026-12-27: not to be armed until the two runs of day 146 are read.** If the link is right there, the key is offered to the author as one to arm after `network.amb_float_drop_jump_by_signal`; if it is wrong there too, not before the cause is closed.
+
+## 2026-12-27, 06:55: on the files with the slip mend armed the wrong integer is gone
+
+Two runs of day 146 on engine `gnss_processor_m1227r51.exe` (b50ee597a135b7da) and the reference file as armed on 2026-12-27 (int 5479a8b): `runs_fr/_rap_FM_n146_t` without this key, `_tk` with it at 4. Forecast `gates/forgotten_1222/FORECAST_M51_FROZEN_20261227_061020.md`; reader `read_m51.py`, `mbar/m51.txt`, `mbar/m51_int.txt`, `mbar/m51_rows.json`. Read once.
+
+| read | forecast | without the key | with it |
+|---|---|---|---|
+| WTZR00DEU E05, slant ionosphere at its return, 00:43:30 (4.3 m before the gap) | within 1.5 m of 4.2 m | 4.18 m | 4.18 m |
+| MBAR00UGA E05, slant, with the key less without, from 00:44 | under 0.3 m | | -0.03 m at the largest |
+| held integers unlike, free of frames, the tree's links counted | at most 100 link-epochs | | 0 of 503,747 |
+| jump flags | within a tenth of 130 | 1,668 | 130 |
+| held share, last four hours | +0.2 to +1.0 point | 71.91 % (high latitude 70.8) | 72.56 % (75.9) |
+| holds the phase contradicts | at most 5 more | 14 | 15 |
+
+Every line is met. With the key no link of E05 is held at 00:43:30, as in the run that went wrong: the satellite hangs on MBAR00UGA alone as before, and the return no longer pulls it, since `network.amb_float_drop_jump_by_signal` reopens the arc as wide as an unmeasured break may be.
+
+**Every link of the sixteen networks of 2026-12-22 that stands at another integer than the record's** (the tree's links counted; `other_integers.py`): MBAR00UGA E05 on day 146 with two systems, 614 link-epochs, the record right; MAJU00MHL G14 on day 147 with GPS alone, 12, not known which is right (with the key held at (2, -23) from 05:06:30, in the record refused then and held at (3, -22) from 05:54:00, six minutes before the end). None in the other fourteen nor on the simulator. 6.76 million link-epochs are judged, 148,000 stand in no closed cycle. A link that is wrong in both runs, or held in one only, does not show.
+
+**State, 2026-12-27: with the author, recommended on the condition that `network.amb_float_drop_jump_by_signal` is armed in the same file.** Nothing in the loader enforces the condition. The key was run together with that mend on day 146 only.
+
+## 2026-12-27, 07:30: MAJU00MHL G14 judged by a later witness; where the condition can be checked
+
+**MAJU00MHL G14, day 147, GPS alone** (`gates/forgotten_1222/mbar/maju_raw.py`, `maju_judge.py`, `maju_resid.py`; read once). The key's run holds (2, -23) from 05:06:30, the record (3, -22) from 05:54:00.
+
+- **No slip lies between the two decisions.** From 04:48:00 to 05:59:30 the raw geometry-free phase has no step near the 54 mm of one cycle on both bands (the largest second difference of the whole file is 18 mm), the ionosphere-free step stays under 28 mm for 107, and no loss-of-lock bit is set. So one of the two integers is wrong.
+- **The witness:** the 24-hour run of the day with two systems (`runs_r48p/_rap_K147_24`) decides the link at 06:27:00 and holds it to the end of the pass at 08:51:30, its residual at 1.2 mm at the most by half hour from 06:30 on, without a flag or a gap since 05:59:30. Compared through links held in both, at 06:28:00 and 06:30:00: equal to the key's integer, (-1, -1) from the record's.
+- **It is a thin witness.** Four links of the station are in both runs. Two of them, G06 and G17, differ from the 24-hour run by (1, 1) and (-1, -1) in both six-hour runs. So with GPS alone this station holds two wrong links in the record as well.
+
+**A check of the condition, proposed and not built:** one entry in `GnssConfig::refusedCombinations` (branch `refactor/small-rulings-2026-12-27`, 7e9472f): `network.cycle_slip.gf_arc_jump_hybrid_m` above 0 on the float vehicle without `network.amb_float_drop_jump_by_signal`. The application asks that list before it reads any data. The kept arm `_rap_net_hybrid` would then be refused until it carries both keys.
+
+## 2026-12-27: armed
+
+`network.cycle_slip.gf_arc_jump_hybrid_m` is 4 in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound and in the GPS-only files golden_field_gps_refound, golden_sim_gps_refound and golden_field_gps_n143..n147_refound (14 files), by the managing session, on the author's rule of 2026-12-27 that a key which addresses a problem and does not overall harm the network at a few millimetres is adopted.
+
+- **Verified by:** sixteen field networks and the simulator on both sets (alarms 720 to 2,090 a day down to 96 to 184 with two systems, 363 to 1,148 down to 56 to 133 with GPS alone; held share of the last four hours higher in all eighteen, at high latitudes by 2.4 to 10.2 points; 0 wrong on the simulator), 24 of 24 planted slips of one cycle on both bands named (4 without it), 240 receivers (middle of the changes -0.03 and +0.05 mm, one worse by over 5 mm: KOKB on day 146 with GPS alone, 26 mm, one decision at a threshold), and 2026 day 146 on the files with network.amb_float_drop_jump_by_signal armed (0 of 503,747 held link-epochs differ); gates/forgotten_1222/ARM_READY_keyA.md; second reader slipmove-r50b.
+- **Known cost:** it stands only in a file with network.amb_float_drop_jump_by_signal: without that key a link of day 146 (MBAR00UGA E05) stood at a wrong integer for five hours; the loader does not check it.
+- **Known cost:** slips of the same size on most satellites of a station at one epoch are left to the other slip tests.
+- **To do:** the record's rerun G, the first run of both keys on every day; the refusal in GnssConfig::refusedCombinations.

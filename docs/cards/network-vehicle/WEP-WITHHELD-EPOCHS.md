@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_wep`; tools, forecasts and outputs `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/withheld/`.
 - **source:** the reading of the network folders against the code (card [MNR2](../tooling/MNR2-BATCHES-C-ON.md)): `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/comments_against_code/WITHHELD_EPOCHS.md`; the managing session's order of 2026-12-22 15:53.
 
-**Outcome.** Five entries are built. The planted runs of 2026-12-22 show W3, W5 and W6 as forecast: integer decisions go on after a withheld epoch, a clock step at such an epoch is answered at the next one, and the variance at a pivot change is no longer added again. W4 lets every anchored clock go and marks it; that is a response a user can feel, so it is behind `network.clock_anchor_age_from_stash` (off); of 17 field receivers one loses 36 cm after a stretch, and the arming is the author's question. W9 moves the clocks by millimeters after a stretch. No run of the record has a withheld epoch.
+**Outcome.** Five entries are built. The planted runs of 2026-12-22 show W3, W5 and W6 as forecast: integer decisions go on after a withheld epoch, a clock step at such an epoch is answered at the next one, and the variance at a pivot change is no longer added again. W4 lets every anchored clock go and marks it; that is a response a user can feel, so it is behind `network.clock_anchor_age_from_stash` (off). It is not armed: of 17 field receivers one loses 36 cm after a stretch and none gains; of 61 simulated receivers some gain and some lose, and the middle one does not move. W9 changes almost nothing in the planted runs and rests on its unit case. All five are in int since round 51 (2026-12-27). No run of the record has a withheld epoch.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -118,3 +118,64 @@ simulator are not finished.
 **W5's second part, planted** (`w4key/o1.py`): G20's clock steps by 1.5 m at the first of six withheld epochs. Before the mend the clock is held again inside the stretch, comes out 1.14 m off at the first emitted
 epoch and is still 0.24 m off seven minutes after it. With the mend it is right within 3 mm from the first emitted epoch on, and it is held again after four stored epochs. The forecast named the event
 `cta_recouple_undone` for this run; it does not occur, because no count from before the stretch was near its end. The unit case covers it.
+
+## 2026-12-27: on the engine of round 51, a ruling on W4, and three corrections
+
+The planted runs of 2026-12-22 were repeated on the round's engine (`gnss_processor_m1227r51.exe`, sha256[:16] b50ee597a135b7da), the simulator with W4's key off and on (forecast and readings
+`w4key/FORECAST_2.md`, part G; table `w4key/read_r51.txt`).
+
+| | 2026-12-22 | round 51, key off | key on |
+|---|---|---|---|
+| W3, day 143, decisions in the 15 minutes after the two withheld epochs (without the event 41 and 53) | 39, 57 | 39, 57 | |
+| W3, simulator, after the three stretches (without the event 52, 53, 48) | 59, 61, 48 | 60, 61, 48 | 59, 61, 48 |
+| W5, day 143, G20's clock at the next epoch, against its value one epoch later | 1.4 mm | 1.1 mm | |
+| W6, simulator, the variance at the pivot change, four epochs | 6.039e-4 four times | 6.050e-4 four times | 6.027e-4 four times |
+| Simulator, the user's median in the 30 minutes after ten epochs above the ceiling | 0.233 m | 0.213 m | 0.234 m |
+| Simulator, wrong held integers | 0 | 0 | 0 |
+
+**W4, ruled (the managing session, 2026-12-27): it stays off.** It is reported to the author as built and off, with the number of WUH2. The 61 receivers of the simulator still run; their result is added here.
+
+**Corrections to the sections above:**
+
+1. **W4 has no gain in any run.** The 0.283 m against 0.233 m of 2026-12-22 compared the engine with the event alone against the one with all mends. With the same engine the median is 0.213 m without W4 and
+   0.234 m with it. The gain belongs to the other mends.
+2. **The 1.9 mm given for W9 are W4's effect.** With W4 off, the emitted clocks differ from the old engine's at the first epoch after the two long stretches by 0.0001 mm and 0.015 mm in the median, 0.58 mm at
+   worst (single satellites up to 2.7 mm at the later epochs read). No run shows what W9 gains. It rests on its unit case.
+3. **The defect that userside found reaches less far than written.** It needs a stretch of two or more withheld epochs that began with a clock event, and then a real slip of the same satellite at a station
+   that has it as reference. After a single withheld epoch the test of the reference satellite is silent: it fired on the step itself the epoch before, and a second firing in a row is taken for a drift.
+
+**The mend of that defect, planted** (engines without and with `36cab8a`):
+
+| Case, day 143, G20 | without | with |
+|---|---|---|
+| One withheld epoch with a clock step (part E) | clock right within 5 mm | the same, all files equal |
+| The same, and slips of G20 at WIND00NAM and MBAR00UGA one epoch later (part F) | the reference test is silent, the wide-lane and the geometry-free test catch both | the same, all events equal |
+| Two withheld epochs, the slips at the first emitted epoch (part H) | WIND00NAM: `refsat_clock_keep`, the slip passes as a clock step | `refsat_reset`, the slip is caught |
+
+The last row is the only event in which the two runs differ. The products are equal in all 278 epochs, because the wide-lane and the geometry-free test see that slip as well. At MBAR00UGA G20 was no longer the
+reference, and the ordinary test caught the slip in both runs. Two lines of the forecasts were missed: part F expected the reference test to fire after one withheld epoch, part H expected the case at both
+stations.
+
+**Together with the move of a held clock** (card [ZSS2](ZSS2-CLOCKS-HELD-THROUGH-A-PIVOT-CHANGE.md), same round): at the step G20's carried clock is moved by its measured 1.4965 m, the next epoch lets it go with `moved=1`, and no mark is
+written.
+
+**Runs of the record on the final commit:** the simulator's 6 h row and, without `36cab8a`, day 143 and the simulator with GPS alone, are equal to rerun E in products and traces, wall times and run identity
+apart.
+
+**Still open:** W7, W8 and W10 to W16 of the list; a test that holds the place of the hand-over inside the slip scan (both second readers remark that none does); W5 with the moved clock in a stretch above the
+ceiling.
+
+## 2026-12-27: W4 at the 61 receivers of the simulator
+
+GPS with Galileo, 5 h, the same two planted stretches above the ceiling, the key off and on (`runs_w4key`, table `w4key/out.txt`; the engine is `gnss_processor_mnr1227.exe`). All 61 pairs ended well.
+
+| Median 3D error in the 30 minutes after the stretch, key on less key off | middle receiver | worst | best | worse by more than 1 cm | better by more than 1 cm |
+|---|---|---|---|---|---|
+| after 300 s | -0.02 cm | +2.76 cm | -2.13 cm | 4 | 7 |
+| after 180 s | -0.02 cm | +11.01 cm | -8.69 cm | 9 | 14 |
+
+- **The key makes no difference to the middle receiver.** Single receivers move both ways. 21 moves are better and 13 worse; a sign test gives 0.23, so chance explains the difference.
+- **Corrected:** the section above says that W4 has no gain in any run. Single receivers of the simulator do gain, up to 8.7 cm, as others lose up to 11.0 cm. What holds is that no bed shows a gain in the middle.
+- The stretch itself costs far more than the key moves: the middle receiver's error is 12 to 13 cm after it, against 1.7 to 1.8 cm in the network without a stretch.
+
+The ruling stands: the key stays off. This closes W4's runs.

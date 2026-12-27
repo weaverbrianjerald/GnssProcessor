@@ -4,12 +4,12 @@
 
 - **id:** CPW
 - **topic:** code-bias
-- **status:** open
+- **status:** closed
 - **summary:** When one code signal of a satellite's pinned pair is seen at one station or none, the pin falls to the single-frequency branch, an all-ones row at target 0 at the gauge weight, and pulls the surviving column toward zero (17 to 30 cm on observed Galileo E14, E18, E32; 1 to 2 m on the simulator); the IF code stays off after the return. Key `network.code_pin_single_leg_hold` holds the surviving column and keeps the parked signal's satellite code bias in its single-station row; second form passes its bar on DOY 146 and 147 and is ARMED (RECOMMEND_SCOPED) in the two primary reference files since 2026-11-20 (5207fdc, main 019ed34).
 - **source:** packages `carried-pin-walk-evidence` and `carried-pin-walk-response` of the day program of 2026-11-19 (`D:/GnssProcessorSupport/gates/day_program_2026-11-19/packages/`: `MECHANISM.md`, `DESIGN.md`, `CHECKPOINT_1.md` to `CHECKPOINT_5.md`, `CLOCK_SLIDE_answer.md`, `NIGHT_RUNS.md`; grader `D:/GnssProcessorSupport/gates/day_program_2026-11-19/results/carried-pin-walk-response/event_bar.py`); commits b22ce97 (second form), 7e4ea01 (its merge), 5207fdc (the arming); ledger row `network.code_pin_single_leg_hold`; the managing session's reads of 2026-11-19 and 2026-11-20.
 - **filed:** 2026-11-20, after the fact, from the package records named under source (the work ran on 2026-11-19 and 2026-11-20 before this file existed).
 
-**Outcome.** The walk is the code datum, not the data: a satellite whose pinned pair loses one signal to a single station is pinned by one all-ones row at target 0 (`Sbasis.cpp:1491-1497`, weight 1e3 m^-2), so the surviving column moves toward zero by the carried-prior law, and the return re-seeds both time links. A first form held the column but left the parked signal's single-station row without its bias, so the misfit slid into the satellite clock (found by eye on a viewer page). The second form keeps that bias as a known term; it passes the registered bar on both observed days and is armed in the reference files. Owed: the simulator's one-station trigger (2.5 cm against 1.5 cm at the return) and the degraded declaration.
+**Outcome.** Closed 2026-12-27: the key is armed; the last section says where each leftover stands. The walk is the code datum, not the data: a satellite whose pinned pair loses one signal to a single station is pinned by one all-ones row at target 0 (`Sbasis.cpp:1491-1497`, weight 1e3 m^-2), so the surviving column moves toward zero by the carried-prior law, and the return re-seeds both time links. A first form held the column but left the parked signal's single-station row without its bias, so the misfit slid into the satellite clock (found by eye on a viewer page). The second form keeps that bias as a known term; it passes the registered bar on both observed days and is armed in the reference files. Owed: the simulator's one-station trigger (2.5 cm against 1.5 cm at the return) and the degraded declaration.
 
 ## 1. Question
 
@@ -135,3 +135,9 @@ E32. The second form was released the same morning.
 - The degraded declaration (URA by the formal sigma against the other satellites) stays a design paragraph, built
   only if the bar still fails where the data is thin.
 - The snapshot fingerprint token and a contribution kind of the key's own.
+
+## 2026-12-27: closed; where each leftover stands
+
+The key is on in the reference files, so the card closes (small ruling 70 of the managing session, 2026-12-27).
+
+- The simulator's 2.5 cm at the return, the degraded declaration, E14's return, the saved state and the row's own kind: lines AR5, AR11, AR14, AR9 and AR18 of [the register of armed rules](../../status/OPEN_ITEMS_ARMED_RULES.md).
