@@ -96,3 +96,27 @@ Age 0 is the floor: the network ties each clock to the epoch before, the light s
 | data rows left out at 30 s | under 1 % |
 
 November's solve of the same kind, without the covariances, read 1.5 mm at age 0 and 2.4 mm at 60 s on day 129 of 2024 (card VRE).
+
+## 5. The way between the engines: two processes and a file (agreed 2026-12-27, before the loop of piece 3)
+
+Proposed by session `newuser-fixes`, checked by `buildtime`. The two engines are two processes of this program. The slow one is today's network and writes each finished solve's hand-over as a file; the fast one reads it.
+
+| | one process, two sets of threads | **two processes, a file** |
+|---|---|---|
+| run context, estimator, station models, slip detectors | a second set beside the first, in every seam both use | each process has its own |
+| the slow engine's products | equal by care | equal by construction |
+| a crash | takes both | leaves the other running |
+| threads | shared by rule | shared by the system; the fast one may have a higher priority |
+| cost | | input read twice, memory taken twice |
+
+**What the fast process may not take for granted,** since it has its own history:
+
+1. **A state's linearization point is its own.** Only the arc's start says whether an arc is the same.
+2. **Its own start is not a break.** Only a break seen while tracking is held against an arc's start.
+3. **The wind-up count and the signal of each band may differ.** They are matched from the hand-over. Check: at the hand-over's own epoch the residuals at the held values are those of phase.
+4. **Live, two processes would log in twice at every caster stream.** One process that receives and passes on avoids that; on files there is nothing to do.
+
+**The file** (`network/solve/SolveHandOverFile`, key `network.solve_hand_over_dir`): one a solve, named by its epoch, numbers as in memory; mark, version, length and hash; whole or not there. Stations go by name. The product solution is not in it.
+On files the reader takes the hand-over of a set age, never the newest one, so that two runs are the same.
+
+**Forecast of the file (frozen 12:56, before any run):** 54 to 60 stations: 1.2 MB (0.6 to 3); 8 ms to write (3 to 40) on the quiet drive; the run that writes has the same products and traces to the byte.

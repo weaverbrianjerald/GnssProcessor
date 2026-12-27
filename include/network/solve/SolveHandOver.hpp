@@ -145,6 +145,10 @@ struct SolveHandOverCounters {
     double    sho_wall_ms{0.0};         ///< Time to take them.
     double    sho_max_wall_ms{0.0};     ///< The slowest.
     double    sho_max_bytes{0.0};       ///< The largest (bytes of numbers, labels left out).
+    long long sho_files{0};             ///< Files written (network.solve_hand_over_dir).
+    long long sho_files_failed{0};      ///< Hand-overs that could not be written.
+    double    sho_file_ms{0.0};         ///< Time to write them.
+    double    sho_max_file_ms{0.0};     ///< The slowest.
     std::vector<double> sho_if_sigma_m; ///< Per arc pair with a covariance: the sigma of its ionosphere-free held phase (m), every 10th hand-over.
 };
 
@@ -181,8 +185,9 @@ double handOverIonoFreeSigma(const HandOverSight& sight, const SignalId& signal_
                              double gamma);
 
 /**
- * @brief Epoch observer (@c network.trace_solve_hand_over, measure-only): takes a hand-over in both steps at the end of the
- *        epoch, puts its values back into the solve's own data rows by name and counts.
+ * @brief Epoch observer: takes a hand-over in both steps at the end of the epoch.  With @c network.solve_hand_over_dir it
+ *        writes it as a file there (network/solve/SolveHandOverFile.hpp); with @c network.trace_solve_hand_over it puts the
+ *        values back into the solve's own data rows by name and counts.  Nothing the solve or the product reads.
  *
  * The rows are the test: a label or a reference that stands for two columns, or a value under the wrong name, shows as
  * a row that differs from the solve's.

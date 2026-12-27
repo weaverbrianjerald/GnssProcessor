@@ -358,6 +358,7 @@ add_library(gnss_core STATIC
     src/core/network/carry/InvariantCarryDriver.cpp
     src/core/network/solve/Sbasis.cpp
     src/core/network/solve/SolveHandOver.cpp
+    src/core/network/solve/SolveHandOverFile.cpp
     src/core/network/solve/PivotElection.cpp
     src/core/network/assembly/ExtraBandScope.cpp
     src/core/network/assembly/SecondCodeScope.cpp
@@ -1215,6 +1216,7 @@ add_executable(gnss_tests
     tests/network/test_network_fast_solve.cpp
     tests/network/test_network_fast_rows.cpp
     tests/network/test_network_solve_hand_over.cpp
+    tests/network/test_network_solve_hand_over_file.cpp
     tests/network/test_network_live_record.cpp
     tests/network/test_network_sat_clock_event.cpp
     tests/network/test_network_iftd_sat_centre.cpp

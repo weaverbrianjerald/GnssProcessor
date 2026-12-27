@@ -12,6 +12,7 @@
 #include "network/driver/Run.hpp"
 #include "network/driver/RunTypes.hpp"          // NetStation, StationAssembly, LocalCarry
 #include "network/driver/SetupResult.hpp"
+#include "network/solve/SolveHandOverFile.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/Estimator.hpp"          // sharedColumnLabel, reconstructStation, normals
 #include "network/state/Entities.hpp"           // net::get
@@ -25,7 +26,10 @@
 #include <chrono>
 #include <cmath>
 #include <exception>
+#include <filesystem>
 #include <optional>
+#include <string>
+#include <system_error>
 #include <tuple>
 
 #include <spdlog/spdlog.h>
@@ -171,6 +175,23 @@ double handOverBytes(const SolveHandOver& L) {
     return n;
 }
 
+/// Writes a hand-over into the folder of network.solve_hand_over_dir and counts; the first failure is said at once.
+void writeToFolder(const std::string& dir, const SolveHandOver& hand_over, const std::vector<NetStation>& stations, spdlog::logger& log,
+                   SolveHandOverCounters& c) {
+    const auto t0 = std::chrono::steady_clock::now();
+    std::vector<std::string> names;
+    names.reserve(stations.size());
+    for (const NetStation& st : stations) names.push_back(st.name);
+    std::error_code ec;
+    if (c.sho_files + c.sho_files_failed == 0) std::filesystem::create_directories(dir, ec);
+    std::string why;
+    if (writeSolveHandOver(std::filesystem::path(dir) / solveHandOverFileName(hand_over.t_s), hand_over, names, why)) ++c.sho_files;
+    else if (++c.sho_files_failed == 1) log.warn("Network (solve hand-over): not written: {}.  Said once; the run end counts.", why);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    c.sho_file_ms += ms;
+    c.sho_max_file_ms = std::max(c.sho_max_file_ms, ms);
+}
+
 /// The largest difference of a station's data rows between the handed values, put back by name, and the solve's.
 double largestRowDifference(const NetworkEstimator& est, const NetStation& st, const StationAssembly& R, const Eigen::VectorXd& x_s,
                             const Eigen::VectorXd& x_r, const SolveHandOver& L,
@@ -271,7 +292,8 @@ double handOverIonoFreeSigma(const HandOverSight& sight, const SignalId& signal_
 }
 
 void networkSolveHandOverCheck(NetworkRun& run, const NetworkEpoch& ep) {
-    if (!run.ctx.knobs.trace_hand_over) return;
+    const std::string& dir = run.config.getNetworkConfig().solve_hand_over_dir;
+    if (!run.ctx.knobs.trace_hand_over && dir.empty()) return;
     // ---- From the run and the epoch ----
     SolveHandOverCounters& c = run.ctx.counters;   // written
     const NetworkEstimator& est = run.engines.est;
@@ -284,6 +306,8 @@ void networkSolveHandOverCheck(NetworkRun& run, const NetworkEpoch& ep) {
     handOverSights(run, ep, hand_over);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (!hand_over.complete) return;
+    if (!dir.empty()) writeToFolder(dir, hand_over, stations, *run.log, c);
+    if (!run.ctx.knobs.trace_hand_over) return;
 
     c.sho_wall_ms += ms;
     c.sho_max_wall_ms = std::max(c.sho_max_wall_ms, ms);
@@ -319,9 +343,15 @@ void networkSolveHandOverCheck(NetworkRun& run, const NetworkEpoch& ep) {
 }
 
 int networkSolveHandOverRunEnd(const NetworkRunEndView& v) {
-    if (!v.ctx.knobs.trace_hand_over) return 0;
     const SolveHandOverCounters& c = v.ctx.counters;
     spdlog::logger& log = *v.log;
+    const std::string& dir = v.config.getNetworkConfig().solve_hand_over_dir;
+    if (!dir.empty())
+        log.log(c.sho_files > 0 && c.sho_files_failed == 0 ? spdlog::level::info : spdlog::level::warn,
+                "Network (solve hand-over): {} written to {} (network.solve_hand_over_dir), {} failed; {:.2f} ms each, {:.2f} at most.",
+                c.sho_files, dir, c.sho_files_failed, c.sho_file_ms / static_cast<double>(std::max<long long>(c.sho_files, 1)),
+                c.sho_max_file_ms);
+    if (!v.ctx.knobs.trace_hand_over) return 0;
     if (c.sho_taken == 0) {
         log.warn("Network (solve hand-over): ARMED (network.trace_solve_hand_over) and none taken: no epoch reached the observer "
                  "with an accepted solve.");
