@@ -370,8 +370,17 @@ Section 1 named the permanent fix: a fixture whose simulator sees the neighbouri
 
 The last run's forecast was frozen before it (`simset/FORECAST_start3.md`: at most 5 wrong, under 7 mm). Its one changed key also rounds the observation times, which adds about 4 mm at all times, and every case was run once.
 
-**The dating error is in every run on a simulator set with the exact epoch time on, at any hour.** The post-fit phase of six hours from 00:31 on the new set holds 38 +- 3 % of the computed pattern (3.5 mm rms), fitted together with the pattern that rounded observation times would leave. In the run whose nodes agree with the simulator's it is not there (-16 +- 6 %), and the observation times' pattern is (66 +- 6 %; `simset/joint_check.txt`). In the first 15 minutes from midnight the fit says nothing: shuffled patterns span -80 to +83 %. No integer of those hours is wrong. Two runs on one set stay comparable. The last minutes of whole-day runs were not looked at.
+**The dating error is in every run on a simulator set with the exact epoch time on, at any hour.** The proof is in the raw data (session regional-loss, `simset/SECOND_READING_regional-loss.md`, scripts `gates/regional_loss_1221/second_simdate/`): the simulated phase, less the range from the orbit file and the terms of the truth files, fitted for nine unknown offsets of the nodes (the error repeats every nine), gives the computed ones to about 0.3 microsecond, 98.9 +- 0.8 % of the error on the reference set and 99.8 +- 1.0 % on the new one. In the residuals of the network, with its memory for a phase error laid on both patterns (measured on the simulator's own coloured noise):
 
-A second reader worked out the dating error, its size and the counts of the runs independently (`simset/second/`) and agrees. The joint fit and the rule for the midnight node are the second reader's.
+| run | error of the nodes | error of the observation times |
+|---|---|---|
+| the record | 107.7 +- 1.0 % | -0.1 +- 0.4 % |
+| midnight start, the one day's files, engine exact | 103.7 +- 1.8 % | +0.4 +- 0.6 % |
+| the same, engine rounding | +0.4 +- 1.3 % | 108.6 +- 1.5 % |
+| observed days 143 and 145 of 2026 (plain share) | +0.3 and +0.4, +- 0.4 % | not fitted |
+
+Without the error the record's ionosphere-free residual would be about 5.1 mm for 5.43. Before the exact epoch time was armed the engine rounded too: the nodes agreed, the observation times did not, an error of about the same size (2 to 6 mm). No integer of those hours is wrong. Two runs on one set with the same setting stay comparable. The last minutes of whole-day runs were not looked at.
+
+A second reader worked out the dating error, its size and the counts of the runs independently (`simset/second/`) and agrees. The rule for the midnight node is that reader's.
 
 **To do:** both mends in the simulator as options of the recipe, off by default, and a set made with them. That set is the author's question (`gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`). A start at midnight on it is not proven before it exists.
