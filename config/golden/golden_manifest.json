@@ -133,7 +133,8 @@
   "2026-12-22 evening (by the author's standing word on defect fixes of 2026-12-22, about 11:55, relayed by the managing session: \"In general, I think a defect fix needs to be activated when we confirm it is helpful, or addresses the case it meant to fix. I'm tired of spending so much time and effort to 'forget' our past fixes!\"; card LLO, docs/cards/slip/LLO-LOCK-LOSS-AT-ONE-BAND.md): estimation.cycle_slip.lli_one_band_reset true in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound and in the GPS-only files golden_field_gps_refound, golden_sim_gps_refound and golden_field_gps_n143..n147_refound (14 files). The frozen, BeiDou and retired files are unchanged.",
   "2026-12-22 evening, second (by the author's word of 2026-12-22, about 20:50, \"Yes, arm it\", to the managing session's question \"Arm the link ionosphere test in the 14 reference files?\"; card LIS, docs/cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md): network.ring_fix.link_iono_screen true in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound and in the GPS-only files golden_field_gps_refound, golden_sim_gps_refound and golden_field_gps_n143..n147_refound (14 files). Its companion link_iono_screen_false_per_day stays at its default 1.6 and is not written; the wide-lane window test (network.ring_fix.wl_window_test) stays off, because together two satellites lost their integers for hours. The frozen, BeiDou and retired files are unchanged.",
   "2026-12-23 (by the author's word of 2026-12-23, \"Activate the new options, commit and merge to remote\", relayed by the managing session at 12:20; card STS, docs/cards/network-vehicle/STS-SOLID-TIDE-SIGN.md): model_corrections.solid_tide_iers_2007_sign true in golden_field_refound and through it in the two-system day files golden_field_n143..n147_refound and in the GPS-only field files golden_field_gps_refound and golden_field_gps_n143..n147_refound (12 files). The two simulator files keep it off, a documented exception: their fixture carries the old convention. The frozen, BeiDou and retired files are unchanged.",
-  "2026-12-23 (by the author's word of 2026-12-23, \"Activate the new options, commit and merge to remote\", relayed by the managing session at 12:20; card SPA, docs/cards/network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md): model_corrections.satellite_pcv_azimuth_from_y true in golden_field_refound and through it in the two-system day files golden_field_n143..n147_refound and in the GPS-only field files golden_field_gps_refound and golden_field_gps_n143..n147_refound (12 files). The two simulator files keep it off, a documented exception: their fixture carries the old convention. The frozen, BeiDou and retired files are unchanged."
+  "2026-12-23 (by the author's word of 2026-12-23, \"Activate the new options, commit and merge to remote\", relayed by the managing session at 12:20; card SPA, docs/cards/network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md): model_corrections.satellite_pcv_azimuth_from_y true in golden_field_refound and through it in the two-system day files golden_field_n143..n147_refound and in the GPS-only field files golden_field_gps_refound and golden_field_gps_n143..n147_refound (12 files). The two simulator files keep it off, a documented exception: their fixture carries the old convention. The frozen, BeiDou and retired files are unchanged.",
+  "2026-12-27 (by the author's standing word on defect fixes of 2026-12-22, about 11:55, relayed by the managing session: 'a defect fix needs to be activated when we confirm it is helpful, or addresses the case it meant to fix'; card RSW, docs/refound/RSW_reopened_as_wide_as_the_step_2026-12-22.md): network.amb_float_drop_jump_by_signal true in golden_field_refound and golden_sim_refound and through them in the GPS-only and the day files (14 files). A carried ambiguity that comes back after a break nobody measured gives its old level up. The frozen and BeiDou lineages are unchanged."
  ],
  "goldens": [
   {
@@ -459,6 +460,7 @@
     "network.phase_family_codes": true,
     "network.amb_float_drop_jump_k": 1.0,
     "network.amb_float_drop_gap_cover": "free",
+    "network.amb_float_drop_jump_by_signal": true,
     "network.zwd_event_inflate_m": 0.02,
     "processing.exact_epoch_time": true,
     "processing.signal_priorities.GPS": [
@@ -732,6 +734,7 @@
     "network.phase_family_codes": true,
     "network.amb_float_drop_jump_k": 1.0,
     "network.amb_float_drop_gap_cover": "free",
+    "network.amb_float_drop_jump_by_signal": true,
     "network.zwd_event_inflate_m": 0.02,
     "processing.exact_epoch_time": true,
     "processing.signal_priorities.GPS": [

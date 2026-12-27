@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 1 (oldest 4 days), with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 20 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 1 ready for over 2 days, 13 with the author for over 7 days, 17 in hand for over 3 days.
+As of 2026-12-27: **ready 1 (oldest 4 days), with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 19 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 1 ready for over 2 days, 13 with the author for over 7 days, 16 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. A proven repair is switched on by the managing session; a new check and a feature are the author's decision. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -54,7 +54,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `estimation.cycle_slip.gf_jump_witness` | repair | fixed size | 2026-12-27 | 0 | userside, approved 2026-12-27, priority 06: two GPS-only replays of 5 h with the key on, ASCG day 146 and UTQI day 145 (GF_L5_SPEC.md, A6). One fails: it joins the removals. Both pass: the author's question, with BAKE day 145 (120 cm without it, 27 with it). | twice | [GJW-GEOMETRY-FREE-JUMP-WITNESS](cards/slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) |
 | `network.ring_fix.lock_alarm` | new check | fixed size | 2026-12-27 | 0 | regional-loss, after round 51: one network of each family with the alarm on, to show equal products. A report only: it names a satellite that all stations see wrong by the same fraction (G04 on day 146, E33 on day 317). Then one line to the author (small ruling 7). | twice | [LAP-LIVE-APRIORI](cards/realtime/LAP-LIVE-APRIORI.md) |
 
-## In hand (20)
+## In hand (19)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -64,7 +64,6 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | net_core-4: a receiver whose block the solve refused is chosen again as the datum: `ChainDatum.cpp:904` | repair | none | 2026-12-22 | 5 | verdict-up, no key (order of 15:30): the bar of a suspected station covers both of its roles. Unit case, and one simulator run with all GPS taken from S03000SIM for 10 epochs. A lasting refusal is on file: BSHM00ISR, 23 epochs (card BER, line 302). | twice |  |
 | net_core-5: the repair of free phase directions finds none in a group of 12 or more satellites: `PhaseDatum.cpp:92` | repair | fixed size | 2026-12-22 | 5 | refactor-mnr, no key (order of 15:53): take as many biases as there are free directions, each time the one with the largest share left, and stop at rounding level. Unit case of 30 satellites on two bands. It ran at no epoch of the record. | twice |  |
 | net_ops-17, other-1: a list for a second solve that no armed rule fills: `RaimWithinEpoch.cpp` | repair | none | 2026-12-22 | 5 | refactor-mnr removes the list, its clearing and its reader, and keeps network.raim_postfit_slip. Its second half (a link the second solve let go is held again at once) needs a line of its own on the findings page. | twice |  |
-| `network.amb_float_drop_jump_by_signal` | repair | none | 2026-12-22 | 5 | regional-loss, in int since round 50g: it explains the satellite clock steps with the key on (G22 up to 42 mm on day 155), door 8's limit is proven at a stop, vrs-rover reads the whole mend. Then the managing session arms it. Not on day 154's stop alone. | twice | [RSW](refound/RSW_reopened_as_wide_as_the_step_2026-12-22.md) |
 | `network.ring_fix.link_iono_screen_refuse_at_zero` | new check | statistical | 2026-12-22 | 5 | vrs-rover: the pairs with and without it on the armed files, Oregon days 311, 313, 314 and 315; then the author's, a new test | once | [LIS-LINK-IONOSPHERE-SCREEN](cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md) |
 | `estimation.ambiguity_resolution.nl_pair_held_through_reference` | repair | statistical | 2026-12-23 | 4 | userside: mended on both cases (ASCG day 146, held satellite-epochs 855 to 1,414; WUH2 day 143). 374 of 376 two-system starts equal, 2 within 0.1 mm. Left: 359 starts with GPS alone against their controls. Then a repair for the managing session to arm. | twice | [DFG2-USER-IDENTIFICATION-STEP](cards/user-ar/DFG2-USER-IDENTIFICATION-STEP.md) |
 | `network.amb_float_drop_declared_var_m2` | repair | none | 2026-12-23 | 4 | The older key of the same repair, and the one to go: held GPS share on day 144 0.21 point lower than with network.amb_float_drop_jump_by_signal, over the frozen 0.15. Remove it when that key is armed (card RSW; regional-loss). | twice | [BER](refound/BER_bad_epoch_response_2026-11-15.md) |
