@@ -472,6 +472,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.trace_pb_prehold  = nc.trace_pb_prehold;
     k.trace_windup_arcs = nc.trace_windup_arcs;
     k.trace_fast_solve = nc.trace_fast_solve;
+    k.trace_hand_over = nc.trace_solve_hand_over;
     k.phase_datum_prioritized = config_.networkPhaseDatumPrioritized() || k.phase_datum_eq34;
     // Resolved once for the run: the datum-station slip path exists only under the legacy pivot datum.  A
     // no-pivot datum runs the slip loops from i_lo = 0, and station 0 has detectors of its own there: always under

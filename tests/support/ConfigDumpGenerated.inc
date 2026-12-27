@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 658 public const getters without arguments; 1710 dump statements.
+// 658 public const getters without arguments; 1711 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1663,6 +1663,7 @@ add("getNetworkConfig.trace_pb_prehold", cfg.getNetworkConfig().trace_pb_prehold
 add("getNetworkConfig.trace_rpb_states", cfg.getNetworkConfig().trace_rpb_states);
 add("getNetworkConfig.trace_windup_arcs", cfg.getNetworkConfig().trace_windup_arcs);
 add("getNetworkConfig.trace_fast_solve", cfg.getNetworkConfig().trace_fast_solve);
+add("getNetworkConfig.trace_solve_hand_over", cfg.getNetworkConfig().trace_solve_hand_over);
 add("getNetworkConfig.zwd_event_inflate_m", cfg.getNetworkConfig().zwd_event_inflate_m);
 add("getNetworkConfig.trace_live_record", cfg.getNetworkConfig().trace_live_record);
 add("getNetworkConfig.trace_events", cfg.getNetworkConfig().trace_events);

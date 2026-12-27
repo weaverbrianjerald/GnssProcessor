@@ -39,6 +39,7 @@
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
 #include "network/diag/FastSolveShadow.hpp"   // networkFastSolveShadow
+#include "network/solve/SolveHandOver.hpp"   // networkSolveHandOverCheck
 #include "network/carry/ZwdBirthPrior.hpp"   // networkZwdClimatologyAlarm
 #include "network/carry/StationPositionPrior.hpp"   // networkStationPositionTrace
 
@@ -117,6 +118,8 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
      "network/carry/ZwdBirthPrior.cpp", Slot::StashTail, &networkZwdClimatologyAlarm},
     {"networkStationPositionTrace", "the carried station position offsets, every 10 epochs",
      "network/carry/StationPositionPrior.cpp", Slot::StashTail, &networkStationPositionTrace},
+    {"networkSolveHandOverCheck", "what the solve hands on, taken and put back into its rows",
+     "network/solve/SolveHandOver.cpp", Slot::StashTail, &networkSolveHandOverCheck},
     {"networkLiveRecord", "the live monitor's record, one line per epoch (last: every note is in)",
      "network/diag/LiveRecord.cpp", Slot::StashTail, &networkLiveRecord},
 }};

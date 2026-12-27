@@ -4246,6 +4246,8 @@ namespace GnssProcessor {
             jval<bool>(json, "network.trace_windup_arcs", "trace_windup_arcs", false);
         network_config_->trace_fast_solve =
             jval<bool>(json, "network.trace_fast_solve", "trace_fast_solve", false);
+        network_config_->trace_solve_hand_over =
+            jval<bool>(json, "network.trace_solve_hand_over", "trace_solve_hand_over", false);
         if (network_config_->trace_chain_datum)
             log->info("Network: eq34 chain-frame observatory ENABLED — network_chain_edges.csv "
                       "(every tree edge with its chain-event row and legacy step), "

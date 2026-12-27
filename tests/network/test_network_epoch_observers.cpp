@@ -39,6 +39,7 @@
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
 #include "network/diag/FastSolveShadow.hpp"
+#include "network/solve/SolveHandOver.hpp"
 #include "network/carry/ZwdBirthPrior.hpp"
 #include "network/carry/StationPositionPrior.hpp"
 
@@ -94,6 +95,7 @@ const Pinned kPinned[] = {
     {"networkFastSolveShadow",              Slot::StashTail,     &networkFastSolveShadow},
     {"networkZwdClimatologyAlarm",          Slot::StashTail,     &networkZwdClimatologyAlarm},
     {"networkStationPositionTrace",         Slot::StashTail,     &networkStationPositionTrace},
+    {"networkSolveHandOverCheck",           Slot::StashTail,     &networkSolveHandOverCheck},
     {"networkLiveRecord",                   Slot::StashTail,     &networkLiveRecord},
 };
 
