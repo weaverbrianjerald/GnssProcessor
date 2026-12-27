@@ -2,13 +2,15 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 0, with the author 23 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 7 (oldest 5 days), found and not mended 10 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 5 in hand for over 3 days.
+As of 2026-12-27: **ready 1 (oldest 0 days), with the author 23 (oldest 93 days), one run missing 9 (oldest 71 days), in hand 7 (oldest 5 days), found and not mended 10 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 5 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. A proven repair is switched on by the managing session; a new check and a feature are the author's decision. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
-## Ready (0)
+## Ready (1)
 
-None.
+| what | kind | its test | since | days | the proof: card and section | counted on the record's products | gate folders searched | read | card |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `network.cycle_slip.lli_modelled_signals_only` | repair | none | 2026-12-27 | 0 | Card LLP, section "the pair of day 147": the case is mended (E36 at WARK00NZL), no integer different, the receiver equal. The arming waits for the managing session. | 2026 day 147: two systems 222 satellite-epochs, GPS alone 22; day 143 two systems 133 | 2026-12-27 | once | [LLP-LOCK-LOSS-ON-MODELLED-PHASES](cards/slip/LLP-LOCK-LOSS-ON-MODELLED-PHASES.md) |
 
 ## With the author (23)
 
@@ -38,7 +40,7 @@ None.
 | `network.ring_fix.postfit_monitor` | new check | statistical | 2026-12-27 | 0 | Switch on this test of held integers, with network.ring_fix.settle_test? Advice: not now. A planted wrong hold that ruins the network for two hours goes after 2 minutes; two of eleven others go 4 and 5.5 minutes later than today. Page forgotten_1222/PAGE_key_A_FOR_THE_AUTHOR.md. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.ring_fix.settle_test` | new check | statistical | 2026-12-27 | 0 | Asked together with network.ring_fix.postfit_monitor, never alone: test B on the page forgotten_1222/PAGE_key_A_FOR_THE_AUTHOR.md. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 
-## One run missing (10)
+## One run missing (9)
 
 | what | kind | its test | since | days | the run: days, base, bar | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -49,7 +51,6 @@ None.
 | `network.sat_gf_latch` | repair | none | 2026-12-17 | 10 | 2026 day 153: the arm of runs_rB/_rap_GE11_n153_6 with the key at start and max_duration_s 86400, ended by hand after six hours of data. Bar: its 720 epochs equal that row's products to the byte. No row of the record moves (0 of 18 at the desk). | twice | [LAP-LIVE-APRIORI](cards/realtime/LAP-LIVE-APRIORI.md) |
 | `network.ring_fix.nn_guard_release` | new check | fixed size | 2026-12-22 | 5 | The simulator day with real code errors, both keys, against runs_bed/_rap_BEDref_day (27 min). Bar: the 11 wrong holds it names come back right, no new wrong hold. If met: a small build (limits in the spread of the epoch's other links), day 146, then the author's question. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part17.md) |
 | `network.station_verdict_variance` | new check | statistical | 2026-12-22 | 5 | verdict-up: 2026 day 154 with the key on, products equal to the record to the byte. The simulator's noisy station is read: out at 03:31, no wrong integer, 511 without the key. Then the author's question, a new check: under one false naming in four days for 54 stations. | twice | [SVD2-STATION-VERDICT-RULES-K-AND-PULL](cards/raim-qc/SVD2-STATION-VERDICT-RULES-K-AND-PULL.md) |
-| `network.cycle_slip.lli_modelled_signals_only` | repair | none | 2026-12-23 | 4 | refactor-mnr: 2026 day 147, two systems and GPS alone, queued. Bar: the freeing of WARK00NZL E36 at 277890 s is gone; the slip of 277830 is flagged at 277860 or not at all. Day 143 shows no harm and no mended case (card LLP). Then a repair for the managing session to arm. | once | [LLP-LOCK-LOSS-ON-MODELLED-PHASES](cards/slip/LLP-LOCK-LOSS-ON-MODELLED-PHASES.md) |
 | `estimation.cycle_slip.gf_jump_witness` | repair | fixed size | 2026-12-27 | 0 | userside, approved 2026-12-27, priority 06: two GPS-only replays of 5 h with the key on, ASCG day 146 and UTQI day 145 (GF_L5_SPEC.md, A6). One fails: it joins the removals. Both pass: the author's question, with BAKE day 145 (120 cm without it, 27 with it). | twice | [GJW-GEOMETRY-FREE-JUMP-WITNESS](cards/slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) |
 | `network.ring_fix.lock_alarm` | new check | fixed size | 2026-12-27 | 0 | regional-loss, after round 51: one network of each family with the alarm on, to show equal products. A report only: it names a satellite that all stations see wrong by the same fraction (G04 on day 146, E33 on day 317). Then one line to the author (small ruling 7). | twice | [LAP-LIVE-APRIORI](cards/realtime/LAP-LIVE-APRIORI.md) |
 

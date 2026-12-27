@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_alr`; forecast `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/arc_life/FORECAST.md`.
 - **source:** the documentation session's second list, point slip_ar-3 (`D:/GnssProcessorSupport/gates/latex_docs_1222/CODE_FINDINGS_2.md`); the managing session's order of 2026-12-22.
 
-**Outcome.** The pair of runs is as forecast: 133 satellite-epochs of 6 h are tested again, and no product, flag, held integer or user error moves (section of 2026-12-26). Off. The pair shows no harm; it does not show the case mended, because no freeing changes on that day (section of 2026-12-27). The key gives the wide-lane test back 127 to 214 satellite-epochs of 6 h in the two-system files of the 2026 days (0.03 % of all samples), so little can move: a slip on such an epoch is seen one epoch earlier. At a station whose receiver flags such a signal most of the time the test is gone most of the time (MAC100AUS on 2024 day 129: 62 % of its Galileo samples).
+**Outcome.** The pair of runs is as forecast: 133 satellite-epochs of 6 h are tested again, and no product, flag, held integer or user error moves (section of 2026-12-26). On 2026 day 147 the case is mended: a second freeing of an answered slip is gone (E36 at WARK00NZL), receivers equal. Off, ready to be armed. The key gives the wide-lane test back 127 to 214 satellite-epochs of 6 h in the two-system files of the 2026 days (0.03 % of all samples), so little can move: a slip on such an epoch is seen one epoch earlier. At a station whose receiver flags such a signal most of the time the test is gone most of the time (MAC100AUS on 2024 day 129: 62 % of its Galileo samples).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -78,3 +78,28 @@ after the slip. With the key the test should run at 277860.
 The pair with the key on, two systems and GPS alone, is queued (`runs_alr/_rap_llp147_on`, `_rap_llp147g_on`; forecast `arc_life/FORECAST.md`, section 6).
 
 **Missing for the arming:** that pair.
+
+## 2026-12-27: the pair of day 147: the case is mended
+
+2026 day 147, 6 h, key on against the runs of round 51, the same engine (`runs_alr/_rap_llp147_on`, `_rap_llp147g_on` against `runs_r51rec/_rap_GE14_n147_6`, `_rap_BA14_n147_6`; table
+`arc_life/read_llp147.txt`; forecast `arc_life/FORECAST.md`, section 6).
+
+| | forecast | GPS with Galileo | GPS alone |
+|---|---|---|---|
+| satellite-epochs passed over | 100 to 250; 5 to 25 | 222 | 22 |
+| the freeing of E36 at WARK00NZL at 277890 | gone | gone | |
+| other freeings | none new with a digit as the cause | one new, E07 at DARW00AUS at 261570 | the same |
+| products | | largest difference 0.8 mm in a phase bias, 0.3 mm in a clock | equal to the byte |
+| network integers (2,938 decisions, releases and moves) | none different | none different; two decided at another epoch | the same |
+| built-in user, median by hour | within 1 mm | equal to 0.01 mm | equal |
+
+- **The case.** With the key the wide-lane test runs at 277860 and meets the slip of 277830, which is answered already: it is counted as a repeated flag and frees nothing. Without the key the same slip was freed
+  a second time at 277890.
+- **The one new freeing is of the same kind.** E07 at DARW00AUS loses L1C and returns at 261360 with a real step (7 m in the wide lane), and is freed there. The wide-lane average flags that step late in both
+  runs, at 261600 without the key and at 261570 with it. With the key one sample more is in the average (261060, a digit on L6X alone), and the late flag passes the bar for a freeing. The link is decided 210 s
+  later, at the same integers.
+- **Missed line of the forecast:** integers were to differ only for links whose freeing moved. G14 at MRO100AUS is decided 90 s sooner and had no freeing.
+
+A repeated freeing of an answered slip goes at one station and comes at another. What the key mends is the test itself: it runs at 222 satellite-epochs of 6 h where it was skipped.
+
+**Proven: mends its case, no harm measured: ready to be armed.** Two days (143, 147) with two systems and one with GPS alone.
