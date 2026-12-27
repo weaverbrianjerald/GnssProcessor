@@ -1,25 +1,25 @@
 #pragma once
 /**
  * @file Congruence.hpp
- * @brief Station congruence screen: detection of station-coordinate faults in
- *        position space (docs/record/SPEC_redundancy_census.md, CG-INC-1..3).  This header
- *        holds the statistic and its bookkeeping.
+ * @brief Station congruence screen: detection of station-coordinate faults in position space
+ *        (docs/record/SPEC_redundancy_census.md; "SPEC §n": docs/record/attic/SPEC_station_congruence.md).
+ *        This header holds the statistic and its bookkeeping.
  *
- * Measure-only, off by default and fingerprint-safe; with it off, the output is
- * byte-identical.  Nothing here moves, deweights or re-estimates a station
- * coordinate.  SPEC §8 row 1 assigns any response to a separate change, because
- * re-coordinating a station is a datum act under standing invariant #7, with both
- * edges to bound.
+ * Off by default and fingerprint-safe; with it off, the output is byte-identical.  This file only measures:
+ * nothing here moves, deweights or re-estimates a station coordinate.  Two later steps act on its hits: the
+ * station verdict (network.station_verdict, StationVerdict.cpp, on in both reference files) takes a suspect
+ * station with @f$t@f$ over 4 out of the network, and the earthquake response
+ * (network.station_open_response, StationOpen.cpp) opens station positions.
  *
  * ## The fault class the other tiers cannot see
  *
- * Station coordinates are held fixed in the network producer.  An error in a held
- * coordinate (a survey blunder, an ARP or eccentricity mistake, monument motion)
- * projects coherently into every row of that station through the line-of-sight
- * geometry, and each armed tier is blind to it by construction:
+ * Station coordinates are held fixed in the network producer or, under network.station_position_prior (on in
+ * both reference files), carried as offsets under a prior of a few millimetres.  An error in such a coordinate
+ * (a survey blunder, an ARP or eccentricity mistake, monument motion) projects coherently into every row of
+ * that station through the line-of-sight geometry, and each of these tiers is blind to it by construction:
  *
- *  - the prefit census's median polish removes the station's common effect, which
- *    is most of what a coordinate error is;
+ *  - the prefit census centres each station's rows on their median per row type, which removes the
+ *    station's common effect, most of what a coordinate error is;
  *  - per-row w-tests (@ref GnssProcessor::NetworkPriorResidual "NetworkPriorResidual", RAIM) see only what remains after
  *    the receiver clock, the ZWD and the ambiguities have absorbed what they can;
  *  - the (station, satellite) block test (@ref GnssProcessor::NetworkBlockBaarda "NetworkBlockBaarda") pools one line
@@ -111,22 +111,22 @@
  * ## Reading the ladder: @f$t_i@f$ is a variance ratio, not a sigma
  *
  * The rungs are shared with the prior-residual and block-Baarda censuses
- * (@ref GnssProcessor::NetworkPriorResidual::ladder "NetworkPriorResidual::ladder") so one reader handles all three files, but
- * the unit differs.  In those censuses @f$|t|@f$ is a standardized residual, so
- * rung 4 means four sigma.  Here @f$T_i@f$ includes the @f$1/q@f$, so
- * @f$E[t_i]=1@f$ under @f$H_0@f$ for every @f$q@f$, and rung 4 means the station's
+ * (@ref GnssProcessor::NetworkPriorResidual::ladder "NetworkPriorResidual::ladder"), but this screen's counts over
+ * them are written to no file and no log line, and the units differ.  In the prior-residual census @f$|t|@f$ is a
+ * standardized residual, so rung 4 means four sigma.  Here, as in the block census, @f$T_i@f$ includes the
+ * @f$1/q@f$, so @f$E[t_i]=1@f$ under @f$H_0@f$ for every @f$q@f$, and rung 4 means the station's
  * coordinates carry four times the tension the model allows.
  *
  * ## @f$\hat\sigma_0@f$: one network-wide family
  *
  * @ref GnssProcessor::NetworkCarryVce "NetworkCarryVce", predict-then-update, never censored, with the block test's
- * two corrections applied unchanged because both are required for @f$b>1@f$:
+ * two corrections applied unchanged:
  * the accumulator inverts the geometric mean of a @f$\chi^2_1@f$ variate
  * (@c kChi2GeoMean), so a @f$\chi^2_q@f$ statistic is fed as its
  * @f$\chi^2_1@f$-equivalent via @ref GnssProcessor::blockChi2GeoMean "blockChi2GeoMean"; and @c seed_floor_m2 is
- * passed as 1.0 (the 0.0 default becomes 1e-6, which gives
- * @f$\hat\sigma_0=10^{-3}@f$ on an unwarmed family and inflates every @f$t_i@f$ by
- * @f$10^6@f$).
+ * passed as 1.0 (the 0.0 default becomes 1e-6, a @f$\hat\sigma_0@f$ of @f$10^{-3}@f$ if it were
+ * read; @c beginEpoch does not read it and takes @f$\hat\sigma_0=1@f$ below the warm-up bar
+ * whatever the seed).
  *
  * The family is a single network-wide partition by design.  The block test splits
  * by constellation because its statistic is per-LOS; this one pools a whole
@@ -192,9 +192,9 @@ inline constexpr double kCongruenceEigenRelEps = 1e-10;
 /// it, and a finite MDB there would be the false number SPEC §10 refuses to print.
 inline constexpr double kCongruenceAxisNullTol = 1e-6;
 
-/// @f$\hat\sigma_0@f$ forgetting half-life, in swept epochs.  Not a knob (SPEC §5
-/// lists three).  The value is D5 v2's, shared with the prior-residual and
-/// block-Baarda censuses so the three censuses warm up identically.
+/// @f$\hat\sigma_0@f$ forgetting half-life, in accepted epochs, swept or not: six sweeps at a census
+/// stride of 10.  Not a knob (SPEC §5 lists three).  The value is D5 v2's, also the default of the
+/// prior-residual and the block-Baarda census's own window keys.
 inline constexpr double kCongruenceWindowEpochs = 60.0;
 
 /// Station-epochs a family needs before @f$\hat\sigma_0@f$ is used.  D5's value,
@@ -410,18 +410,18 @@ inline double congruenceMad(const std::vector<double>& v, double med) {
  * @brief Per-station congruence ladders, @f$\hat\delta@f$ / MDB accumulation and
  *        the INC-3 separability table.  One instance per producer run.
  *
- * Like @ref NetworkBlockBaarda (and unlike @ref NetworkPriorResidual, a run-TU
- * local) this lives in @c NetworkCarryState, because its feed site is inside the
- * redundancy-census seam rather than in the driver.
+ * Like @ref NetworkBlockBaarda (and unlike @ref NetworkPriorResidual, an engine the run owns,
+ * run.engines.prires) this lives in @c NetworkCarryState (@c ctx.carry.cg): the redundancy-census
+ * seam, which feeds it, formerly took @c ctx and not the run.
  */
 class NetworkCongruence {
 public:
-    /// Ladder rungs are shared with the prior-residual and block-Baarda censuses
-    /// so the three censuses' CSVs have one shape and one reader.  The unit
-    /// differs (see "Reading the ladder" in the file banner), which matters when
-    /// comparing occupancies.
+    /// Ladder rungs are shared with the prior-residual and block-Baarda censuses.
+    /// This screen's file (network_congruence.csv) has one row per swept station and no
+    /// rung column.  The unit is the block census's, not the prior-residual census's
+    /// (see "Reading the ladder" in the file banner).
     static constexpr int kLadderBins   = NetworkPriorResidual::kLadderBins;
-    /// Index of the rung at 4 (@c ladder()[3]); the rung whose occupancy is the default report threshold.
+    /// Index of the rung at 4 (@c ladder()[3]), which is also the value of the default report threshold.
     static constexpr int kLadder4Sigma = NetworkPriorResidual::kLadder4Sigma;
     /**
      * @brief The fixed exceedance rungs, the same table as the prior-residual census.
@@ -533,8 +533,8 @@ public:
      *                      (@ref kCongruenceWindowEpochs).
      * @param min_samples   warm-up bar in station-epochs
      *                      (@ref kCongruenceWarmupSamples).
-     * @param report_sigma  @c network.congruence_report_sigma: the trace / event
-     *                      threshold on @f$t_i@f$.  Affects reporting only.
+     * @param report_sigma  @c network.congruence_report_sigma: the trace / event threshold on @f$t_i@f$.
+     *                      The earthquake response reads only station-epochs over it (StationOpen.cpp).
      */
     explicit NetworkCongruence(bool armed = false,
                                double window_epochs = kCongruenceWindowEpochs,
@@ -548,8 +548,8 @@ public:
           report_sigma_(report_sigma > 0.0 ? report_sigma : 4.0),
           // A single family (see the file banner).  split_by_const = false: there
           // is no constellation axis here, since the statistic spans every
-          // constellation the station tracks.  seed_floor_m2 = 1.0 so an unwarmed
-          // family reads sigma0 = 1 exactly (0.0 would become 1e-6).
+          // constellation the station tracks.  seed_floor_m2 = 1.0 (0.0 would become
+          // 1e-6); beginEpoch sets sigma0 = 1 for an unwarmed family whatever the seed.
           inflation_(armed ? std::vector<std::string>{kCongruenceFamily}
                            : std::vector<std::string>{},
                      window_epochs, /*split_by_const=*/false,
@@ -571,8 +571,8 @@ public:
      * is always true: a datum-changed epoch is a Frame population to be measured,
      * not dropped, and the label split exists to keep it separate.
      *
-     * @param content_time_s Epoch content time (continuous GPS s); drives the forgetting of
-     *                       the calibration accumulator.
+     * @param content_time_s Epoch content time (continuous GPS s); the accumulator only stores it.
+     *                       Each call forgets by one fixed step, whatever time has passed.
      * @param tow            Epoch GPS time of week (s); stamps the worst-station-epoch identity.
      */
     void beginEpoch(double content_time_s, double tow) {
@@ -715,7 +715,7 @@ public:
     long long epochs() const      { return n_epochs_; }
     /** @brief Station-epochs folded this epoch. @return Count including null-geometry ones. */
     long long epochStations() const   { return ep_stations_; }
-    /** @brief Degenerate station-epochs this epoch. @return Count with fewer than three observable directions (@f$q<3@f$). */
+    /** @brief Degenerate station-epochs this epoch. @return Count with one or two observable directions (none: left out). */
     long long epochDegenerate() const { return ep_degenerate_; }
     /** @brief Reported station-epochs this epoch. @return Count with @f$t_i@f$ above @ref reportSigma. */
     long long epochReported() const   { return ep_reported_; }
@@ -933,15 +933,15 @@ struct CongruenceCofactor {
  * this screen adds no scheduler of its own (SPEC §3).  Everything it needs is
  * already in scope there: the kernel, the station's slot, the hoisted datum-frame
  * covariance, the row classes from the census's classifier, and the post-fit
- * residual that the census forms once for this screen and the block rider.
+ * residual that the census forms for this screen and the block and variance-factor riders.
  *
  * Cost: one @f$b\times b@f$ cofactor over the station's data rows, one
  * @f$b\times 3@f$ contraction and one @f$3\times 3@f$ eigensolve.  The cofactor
  * is of the same order as the @c rowRedundancy call the census already made for
  * the same station (both are dominated by the @f$N_{rr}^{-1}N_{sr}^\top@f$ solve
  * and the @f$n_{shared}^2@f$ Gram), which keeps SPEC §4's budget ("≤ 2× the
- * redundancy sweep it rides") within reach.  The sweep is timed here, and
- * @c tallies.wall_ms is the figure to check against that budget.
+ * redundancy sweep it rides") within reach.  @c tallies.wall_ms times the sweep here; under
+ * network.parallel_redundancy_census the cofactor is computed ahead and is not in that figure.
  *
  * @param acc            The run accumulator (already @c NetworkCongruence::beginEpoch'd).
  * @param kernel         Solved arrowhead kernel.
@@ -1008,9 +1008,9 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * @brief Per-epoch emission: the per-station trace rows and the rate-limited
  *        event identities.
  *
- * Called from the driver's SB_FRAMEDIAG block after @c networkRedundancyCensus,
- * which fed the accumulator this epoch.  Gated on @c ctx.knobs.cg_on, so an
- * unarmed run never enters this TU.
+ * A row of kNetworkEpochObservers (slot FrameDiag, inside SB_FRAMEDIAG) after @c networkRedundancyCensus,
+ * which fed the accumulator this epoch.  It is called on every accepted epoch and returns at once unless
+ * @c ctx.knobs.cg_on.
  *
  * Epoch form (generated by scripts/nom_ep1_cut.py): the run and the epoch
  * replace the explicit parameters; the definition binds each former parameter in its preamble,
@@ -1019,7 +1019,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx),
  *            run.traces (traces). Read: run.config (config_), run.log (log),
  *            run.setup.stations (stations).
- * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se).
+ * @param ep The epoch, read only. Bindings: ep.se (se), ep.events.census.cg_hits (cg_hits).
  *
  * The former parameters, by binding:
  *   - @p ctx = run.ctx.
@@ -1032,8 +1032,8 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
 void networkCongruenceEmit(NetworkRun& run, const NetworkEpoch& ep);
 
 /// @brief Run-end readout (invariant #4).  Denominators first; then the MDB table (SPEC
-/// §7.3's service deliverable: the smallest coordinate fault this network can see,
-/// per station and per direction); then the ladders; then the INC-3 2×2 table.
+/// §7.3's service deliverable: the smallest coordinate fault this network can see, per station and per
+/// direction, with the count over the report threshold); then the INC-3 2×2 table.  No ladder is printed.
 /// @param ctx       The run context: the congruence accumulator and tallies are read.
 /// @param log       The network logger the readout is written to.
 /// @param stations  The station roster, read only to name stations in the tables.

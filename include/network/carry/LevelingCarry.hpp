@@ -48,13 +48,13 @@ void networkAmbCarryEmitRow(StationCarryFrame& carry, Eigen::Index col, int amb_
 
 /**
  * @brief Records the variance and the route a folded ambiguity took, as a function of the
- *        station's carry frame.  Called directly by the ambiguity and local-block steps.
+ *        station's carry frame.  Called by networkAmbCarryEmitRow and by the local-block step.
  * @param carry The station's carry frame (network/assembly/StationBuild.hpp).
  * @param sat     The ambiguity's satellite id.
  * @param signal  The ambiguity's signal id.
  * @param var_eff The variance the fold actually used (m^2).
- * @param route   The route the fold took (diagonal prior or scalar coupling row).  Recorded only
- *                when the amb-state trace is armed; otherwise nothing is written.
+ * @param route   The route the fold took (diagonal prior, scalar coupling row or local block).  Recorded
+ *                only when the amb-state trace is armed; otherwise nothing is written.
  */
 void networkAmbStateNote(StationCarryFrame& carry, const std::string& sat,
                          const std::string& signal, double var_eff, AmbFoldRoute route);
@@ -126,8 +126,8 @@ void networkHarvestAmbiguityStation(NetworkRun& run, const NetworkEpoch& ep, Har
                                     const StationHarvestBlock& sb, std::size_t i);
 
 /**
- * @brief One ambiguity's LS-VCE row and prior-residual "pl" row, the PASS B inject predicate
- *        reproduced, read before the stash overwrites the prior. Measure-only.
+ * @brief One ambiguity's LS-VCE row and prior-residual "pl" row (the leveling vehicle's inject predicate
+ *        reproduced), read before the stash. Measure-only unless network.carry_vce_apply is armed.
  *
  * @param run The run: its context (carry, counters, knobs), setup (stations) and engines.
  * @param ep This epoch after the solve (the solution, the assembly, the columns and the clock are

@@ -1,12 +1,12 @@
 #pragma once
 /**
  * @file IonoDiag.hpp
- * @brief Network producer epoch block: iono / ZWD / receiver-state / anchor-info viz traces (back-substitutes local nuisance blocks).
+ * @brief Network producer epoch block: the iono / ZWD / gradient / receiver-state / anchor-info traces.
  *
- * Moved unchanged (dedent only, no substitution) out of Application::runNetwork at
- * decomposition INC-11b.  Returns void and is self-contained (it produces no locals
- * that later blocks read); every carry / trace object is an explicit reference into
- * the caller's state.  The caller keeps the networkSubBegin/End(SB_IONODIAG) brackets.
+ * Moved out of Application::runNetwork at decomposition INC-11b.  Returns void and reaches every
+ * carry / trace object through the run.  It also notes the product file's slant values and wet delays in
+ * run.setup.link_iono (network.emit_link_iono, network.emit_zwd), which networkEmitLinkIono reads next.
+ * The caller keeps the networkSubBegin/End(SB_IONODIAG) brackets.
  */
 
 #include "network/driver/SetupResult.hpp"
@@ -39,11 +39,11 @@ struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp
 
 /**
- * @brief Emit this epoch's iono / ZWD / receiver-state / anchor-info visualization
- *        traces.  Back-substitutes each station's local nuisance blocks (slant iono,
- *        ZWD, receiver clock and biases) from the shared solution and writes the
- *        per-station trace rows.  Diagnostic only: it mutates no estimation state, and
- *        with the viz traces unarmed it writes nothing and the run is byte-identical.
+ * @brief Emit this epoch's iono / ZWD / troposphere-gradient / receiver-state / anchor-info traces.
+ *        Back-substitutes each station's local nuisance blocks (slant iono, ZWD, gradients, receiver clock
+ *        and biases) from the shared solution and writes the per-station trace rows.  It mutates no
+ *        estimation state.  It also notes, with or without an open trace, the product file's slant values
+ *        (network.emit_link_iono) and wet delays (network.emit_zwd) in run.setup.link_iono.
  *        The caller keeps the networkSubBegin/End(SB_IONODIAG) brackets.  The anchor-info
  *        trace reads the resolved clock anchor sigma from @c ctx.knobs.clk_anchor_sigma
  *
@@ -56,7 +56,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *            (config_), run.log (log).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.ws (ws), ep.se (se),
  *           ep.solve.x_s (x_s), ep.solve.plan (plan), ep.assembly.asm_res (asm_res),
- *           ep.assembly.est_index_of (est_index_of), ep.pass_a.modeled (modeled),
+ *           ep.assembly.est_index_of (est_index_of), ep.pass_a.modeled (modeled), ep.emitted (emitted),
  *           ep.columns.registered_clock_sats (registered_clock_sats).
  *
  * The former parameters, by binding:

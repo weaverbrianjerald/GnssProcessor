@@ -10,8 +10,8 @@
  * (MW) pair that contains the band. An L5 slip fires the (1,5) and (2,5) pairs
  * and leaves (1,2) silent. Each firing pair's drain refloats both of its bands,
  * so the per-epoch union is all three. (A drain is one of the serial PASS A
- * stages in network/slip/PassASlipDrains.hpp that applies a slip response. To
- * refloat a band is to reset its ambiguity to an unconstrained float estimate.)
+ * stages in network/slip/PassASlipDrains.hpp that applies a slip response. To refloat a band is to give up its
+ * carried ambiguity: the leveling vehicle folds no prior this epoch, the float vehicle one of birth variance or more.)
  * That all-band free leaves a mean ambiguity-level error of 0.45 to 0.65 cycles
  * from 14 to 45 epochs after the slip (at low elevation, with the slant
  * ionosphere shifted by -0.08 m), for a slip that touched one band. Most slips
@@ -48,10 +48,10 @@
  *  - A silent pair whose ionosphere-free time-difference (IF-TD) pair flagged
  *    this epoch cannot exonerate (the IF-TD veto). This covers the equal-count
  *    case: L1 and L2 slipping by the same integer leave MW(1,2) silent while the
- *    iono-free combination moves 0.107 m per cycle. By default the IF-TD
- *    detector forms one pair per satellite
- *    (`network.cycle_slip.if_phase_td_pairs = first`: L1C+L2W on GPS), so the
- *    veto reaches only that pair. `all` puts an IF-TD pair behind every MW pair.
+ *    iono-free combination moves 0.107 m per cycle. By default the IF-TD detector forms one pair per satellite
+ *    (`network.cycle_slip.if_phase_td_pairs = first`: L1C+L2W on GPS), so the veto reaches only that pair. `all`
+ *    puts an IF-TD pair behind every MW pair, but the veto looks for it under the MW detector's order of the two
+ *    names and misses a pair the IF-TD detector names the other way (Galileo MW L7Q+L5Q, IF-TD L5Q+L7Q).
  *    Under `first`, an L1C+L5Q slip of nearly equal counts leaves MW(L1C+L5Q)
  *    silent with no IF-TD pair behind it, and the verdict frees L2W, the one
  *    band that did not slip.
@@ -65,19 +65,19 @@
  *    as an exonerator in the same way as `immature` and `lli_shadow` pairs:
  *    counted in @ref GnssProcessor::CommonBandVerdict::iftd_ref_arc "CommonBandVerdict::iftd_ref_arc", named
  *    `iftd(<pair>)=ref_arc` (inline when the refusal branch reaches it,
- *    otherwise in the basis tail, as the flagged set is named), and never
- *    listed as `silent`. Without the clause, an equal-count L1C+L5X slip on a
+ *    otherwise in the basis tail, as the flagged set is named), and never listed as `iftd(<pair>)silent` (its MW token
+ *    still reads `mw(<pair>)silent(...)`). Without the clause, an equal-count L1C+L5X slip on a
  *    satellite that is the reference of both L5 chains narrows to the innocent
  *    band L2W under both `first` and `all`, while the same slip on a
- *    non-reference satellite is vetoed. Cost: a single-band L1 slip on a
+ *    non-reference satellite is vetoed under `all`. Cost: a single-band L1 slip on a
  *    reference arc also loses its narrowing, because its only silent pair is
  *    now untested.
  *
  *  - LLI shadow. A pair is not silent (it is treated as immature) at any epoch
  *    where one of its bands carried a receiver loss-of-lock indicator (LLI) bit
  *    at the previous epoch (@ref GnssProcessor::CommonBandProcessed::lli_shadow "CommonBandProcessed::lli_shadow", exported by
- *    @c MwSlipDetector::getEpochPairStatus). The uncombined LLI branch
- *    schedules the ambiguity resets and `continue`s while preserving the MW arc,
+ *    @c MwSlipDetector::getEpochPairStatus). The uncombined LLI policy (@c MwSlipDetector::preserveArcsOnLli_)
+ *    schedules the ambiguity resets and skips the satellite's samples while preserving the MW arc,
  *    so the count runs through the flagged epoch and the first sample after it
  *    looks mature, although the pair saw nothing at the epoch the receiver
  *    declared broken. A band-common slip does not move the wide lane in any
@@ -92,26 +92,27 @@
  *  - `exonerated(b) ⇔ no LLI on b ∧ ∃ silent, un-vetoed pair p ∋ b`, and
  *    `implicated = B \ exonerated`.
  *
- * Narrowing requires positive exoneration. Three fallbacks keep the unscoped
- * response (free every band any drain would have freed): no MW pair fired;
- * nothing was exonerated; or `implicated` came out empty although a pair fired
- * (inconsistent evidence, e.g. (1,2) firing alone while (1,5) and (2,5) are both
- * silent). The anchor clause (@c CommonBandOutcome::AnchorColocate) also
- * keeps the unscoped response.
+ * In this rule narrowing requires positive exoneration. Three fallbacks keep the unscoped response (free every band
+ * any drain would have freed): no MW pair fired; nothing was exonerated; or `implicated` came out empty although a
+ * pair fired (inconsistent evidence, e.g. (1,2) firing alone while (1,5) and (2,5) are both silent). The anchor
+ * clause (@c CommonBandOutcome::AnchorColocate) also keeps it. Two more rules restrict the drains without any
+ * exoneration: at a loss of lock with no fired pair the receiver's bits are the scope
+ * (@c CommonBandOutcome::LliOnly), and a code outlier implicates no band (@c CommonBandOutcome::CodeOutlier).
  *
- * The verdict is formed once per epoch, before the drains, and governs every
- * drain for that (station, satellite): the MW refloat, the LLI free and the
- * IF-TD pair refloat each free only their own bands intersected with
- * `implicated`, so the per-epoch union is exactly `implicated`.
+ * The verdict is formed once per epoch, before the drains, and governs those that ask it
+ * (@ref GnssProcessor::commonBandMayFree "commonBandMayFree"): the MW refloat, the IF-TD pair refloat, the GF jump and
+ * the three-carrier response each free only their own bands intersected with `implicated`. The loss-of-lock drain
+ * frees the bands the receiver flags: a lost lock is always implicated, and an open half cycle is no evidence here.
+ * The wind-up restart, gap re-entry, injected-free and station-opening drains free without asking either.
  *
  * ### Why the rule is set-theoretic
  *
  * An earlier band scope picked the band to keep from the MW/geometry-free (GF)
  * decomposition. It failed on the storm test data: its fallback kept L1C
  * regardless of what had happened to it, and the share of ambiguities resolved
- * to the correct integer collapsed. This scope
+ * to the correct integer collapsed. This rule
  * needs no decomposition, keeps only bands that were positively exonerated, and
- * with no exoneration does nothing.
+ * with no exoneration does nothing; the loss-of-lock and code-outlier verdicts above restrict without one.
  *
  * The scope is off by default, and byte-identical when off: the drains receive a
  * null verdict pointer, for which @ref GnssProcessor::commonBandMayFree "commonBandMayFree" answers true for every
@@ -120,6 +121,7 @@
  */
 
 #include "network/state/Entities.hpp"   // net::satSignalKey, net::satKey
+#include "network/slip/BandBreak.hpp"     // BandBreak: a band's own phase-minus-code step
 #include "network/slip/ThreeCarrier.hpp"  // ThreeCarrierLinkEpoch (the code-outlier rule's input)
 
 #include <map>
@@ -130,7 +132,7 @@
 
 namespace GnssProcessor {
 
-/// Signal pair, ordered as the detector reports it (sig1 = higher-frequency band).
+/// Signal pair in its detector's order: the MW detector's by frequency (sig1 the higher), the IF-TD detector's by name.
 using CommonBandPair = std::pair<std::string, std::string>;
 
 /// What the MW detector did with one pair this epoch (from
@@ -190,7 +192,31 @@ struct CommonBandEvidence {
     std::set<CommonBandPair> iftd_untested;
     /// Phase signals carrying a loss-of-lock bit this epoch.
     std::set<std::string> lli_signals;
+    /// Live bands whose own phase minus code stepped between the epoch before and this one (@ref bandsWithOwnStep).  Such
+    /// a band has slipped whatever the receiver and the pairs say, so both rules implicate it.  Filled only with
+    /// `network.amb_float_drop_jump_by_signal`.
+    std::set<std::string> own_step;
 };
+
+/// The step of a band's own phase minus code from which on the band has slipped (m).  The code sets it: between two
+/// epochs the code of a band that did not slip stays under it, single outliers at low elevation excepted, and such an
+/// outlier costs one more arc reopened beside a flagged one.  A slip under it moves the satellite's phase bias at the
+/// other stations by a few centimetres at most until the prior-row test finds the arc.
+inline constexpr double kBandOwnStepM = 5.0;
+
+/// The phase-minus-code steps of an epoch by (station index, "<satellite>_<signal>"): @c RelevelEpochState::band_break.
+using CommonBandSteps = std::map<std::pair<int, std::string>, BandBreak>;
+
+/**
+ * @brief The bands of a line of sight that stepped by themselves: @ref kBandOwnStepM and more between adjacent epochs.
+ * @param steps The epoch's steps (null: none).
+ * @param i     Station index.
+ * @param sat   Satellite id.
+ * @param live  The bands asked for (the arc's tracked ones).
+ * @return Those of @p live that stepped.
+ */
+std::set<std::string> bandsWithOwnStep(const CommonBandSteps* steps, int i, const std::string& sat,
+                                       const std::set<std::string>& live);
 
 /// Why a verdict came out the way it did.
 enum class CommonBandOutcome {
@@ -199,10 +225,10 @@ enum class CommonBandOutcome {
     NoExoneration,   ///< A pair fired and nothing was exonerated: unscoped response.
     Inconsistent,    ///< A pair fired, yet every band was exonerated: unscoped response.
     /// The evidence would have narrowed, but this station currently anchors a
-    /// phase-bias family of this satellite. (The phase datum pins each
-    /// (satellite, signal) phase-bias family on one station's ambiguity, the
-    /// anchor. The anchor is re-elected every epoch, and the incumbent is kept
-    /// unless its arc is freed.) Narrowing there splits the
+    /// phase-bias family of this satellite. (The prioritized phase datum pins each (satellite, signal) phase-bias
+    /// family on one station's ambiguity, the anchor, re-elected every epoch with the incumbent kept unless its arc
+    /// is freed. Under the eq34 chain, which both reference files run, the station is that of the satellite's parent
+    /// edge in last epoch's tree.) Narrowing there splits the
     /// satellite's per-frequency references across stations: an L1-only response
     /// hands over only the L1C family and leaves L2W/L5Q pinned where they were,
     /// after which the bands' arc levels walk independently. On the storm test
@@ -217,14 +243,14 @@ enum class CommonBandOutcome {
     /// and the uncombined LLI branch withholds every MW sample of that satellite,
     /// so no pair could flag and the main rule forms no verdict. Without a
     /// verdict the drains run unscoped. That is harmless while the LLI drain is
-    /// the only actor, since the receiver's bits already scope it. Once an IF-TD
-    /// pair containing a flagged band can fire in the same epoch
-    /// (`if_phase_td_pairs = all`), the unscoped pair refloat frees both of its
-    /// bands and every LLI epoch becomes an all-band free (in a test with that
+    /// the only actor, since the receiver's bits already scope it. When an IF-TD
+    /// pair containing a flagged band fires in the same epoch (any pair under `if_phase_td_pairs = all`, the
+    /// satellite's one pair under `first`), the unscoped pair refloat frees both of its
+    /// bands, and under `all` every LLI epoch becomes an all-band free (in a test with that
     /// setting the level residual 45 epochs after the slip rose from 0.005 to
     /// 0.335 cycles and the slant ionosphere peak from 0.004 to 0.143 m). Here the receiver's bits are the
-    /// scope: implicated = the flagged live bands, with no exoneration step (the
-    /// LLI drain already trusts them that far).
+    /// scope: implicated = the flagged live bands, with no exoneration step. They count also where the LLI drain
+    /// suppresses the report as uncorroborated (`mw_lli_corroborate`, on in both reference files).
     LliOnly,
     /// Code-outlier verdict (`network.cycle_slip.three_carrier_m`, network/slip/ThreeCarrier.hpp): on a three-band
     /// arc the three-carrier test tested this epoch, an MW pair flagged and no phase-only test confirmed (no D flag
@@ -239,15 +265,18 @@ struct CommonBandVerdict {
     /// Bands the response may free. On every fallback this is the full tracked
     /// set, i.e. the unscoped response.
     std::set<std::string> implicated;
-    /// Bands a silent, mature, un-vetoed pair positively cleared.
+    /// Bands a silent, mature, un-vetoed pair positively cleared; for a code outlier, every live band.
     std::set<std::string> exonerated;
+    /// Of @ref implicated, the bands that are there by their own step alone (@ref CommonBandEvidence::own_step): the
+    /// receiver did not flag them, and without the step the verdict would have kept them.
+    std::set<std::string> own_step;
     CommonBandOutcome outcome{ CommonBandOutcome::NoFlag };  ///< The verdict the rule reached (see @ref CommonBandOutcome).
-    /// True only for @c CommonBandOutcome::Narrowed and for an
-    /// @c CommonBandOutcome::LliOnly verdict whose flagged set is a strict subset
+    /// True only for @c CommonBandOutcome::Narrowed, for @c CommonBandOutcome::CodeOutlier (no band may be freed)
+    /// and for an @c CommonBandOutcome::LliOnly verdict whose flagged set is a strict subset
     /// of the live bands: the only states in which a drain skips anything.
     bool narrowed{ false };
-    /// Human-readable evidence trail for the event row (`;`-separated, no
-    /// commas: the event writer keeps `detail` a single CSV field).
+    /// Human-readable evidence trail for the event row, `;`-separated. The event writer turns each comma into `;` to
+    /// keep `detail` one CSV field, so `mw(<pair>)silent(n=..,thr=..)` reads `silent(n=..;thr=..)` in the trace.
     std::string basis;
     /// Silent pairs refused as exonerators because IF-TD flagged them.
     int iftd_veto{ 0 };
@@ -261,8 +290,8 @@ struct CommonBandVerdict {
     /// the pooled test cannot flag: a structural dead zone, not evidence of a
     /// clean arc. Counted apart from @ref iftd_veto although the response is the
     /// same. A veto is evidence that the pair moved; this is the absence of a
-    /// usable test, and only this one is the price the clause pays (an
-    /// equal-count slip on a reference arc falls back to all-band).
+    /// usable test, and only this one carries the clause's price (a single-band slip on a reference
+    /// arc whose only silent pair is the untested one loses its narrowing).
     int iftd_ref_arc{ 0 };
     /// Which pairs those were (the same identity @ref iftd_veto_pairs carries
     /// for the veto), so the run-end report can attribute the dead zone to the
@@ -331,11 +360,11 @@ CommonBandVerdict networkCommonBandVerdict(const std::set<std::string>& live_ban
  * Formed only when the receiver flagged at least one band of this (station,
  * satellite) and no MW pair flagged. On the uncombined path that means every MW
  * sample of the satellite was withheld, so the main rule has nothing to weigh.
- * The receiver's bits are taken as the scope directly:
- * `implicated = lli_signals ∩ live_bands`, with no exoneration step, because the
- * LLI drain already frees exactly those bands and trusts them that far. The
- * verdict makes every sibling drain firing in the same epoch (each IF-TD pair
- * refloat) follow the same set instead of freeing both of its bands.
+ * The receiver's bits are taken as the scope directly: `implicated = lli_signals ∩ live_bands`, with no exoneration
+ * step. The LLI drain frees exactly those bands, or none where `mw_lli_corroborate` suppresses the report as
+ * uncorroborated; the verdict is formed either way. It makes every sibling drain of the same epoch that asks it (the
+ * IF-TD pair refloat, the GF jump, the three-carrier response) follow the same set instead of freeing both of the
+ * pair's bands.
  *
  * When an MW pair did flag at an LLI epoch this function is not called: the main
  * rule runs, and it already implicates every LLI band (a band with a
@@ -424,22 +453,26 @@ struct CommonBandEpoch {
     /// (station index, satellite) maps to its verdict, narrowed verdicts only.
     std::map<std::pair<int, std::string>, CommonBandVerdict> narrowed_at;
 
+    /// (station index, satellite) maps to @ref CommonBandVerdict::own_step where it is not empty, narrowed verdict or
+    /// not: the loss-of-lock drain frees the bands the receiver flagged, and these with them.
+    std::map<std::pair<int, std::string>, std::set<std::string>> own_step_at;
+
     /// Every verdict formed this epoch, narrowed or not, in station/satellite
     /// order: the source of the event rows.
     std::vector<std::pair<std::pair<int, std::string>, CommonBandVerdict>> all;
 
-    /// @name Per-epoch census (folded into NetworkServiceCounters by the caller)
+    /// @name Per-epoch census (folded by the caller into NetworkServiceCounters, code outliers into SlipQcCounters)
     /// @{
-    long long verdicts{ 0 };          ///< (station, satellite) pairs with at least one fired MW pair.
+    long long verdicts{ 0 };          ///< Arcs with 2 or more live bands and a fired MW pair, code outliers left out.
     long long narrowed_n{ 0 };        ///< Of those, narrowed by positive exoneration.
     long long all_no_exoneration{ 0 };///< Fallback: a pair fired, nothing exonerated.
     long long all_inconsistent{ 0 };  ///< Fallback: a pair fired, every band exonerated.
     long long bands_kept{ 0 };        ///< Bands spared by a narrowed verdict (sum of |exonerated|).
     long long iftd_veto{ 0 };         ///< Silent pairs refused as exonerators by an IF-TD flag.
     /// Silent pairs refused because their IF-TD sample is the chain's reference
-    /// (dd = 0, so the pooled test cannot flag it). Nonzero only with
-    /// `common_band_ref_arc` armed. This is the clause's on-path telemetry: an
-    /// armed run on a known reference arc that reports 0 here has dead wiring,
+    /// (dd = 0, so the pooled test cannot flag it). Nonzero only with `common_band_ref_arc` armed and three or more
+    /// bands on the arc (with two, the pair that fired is the only one). This is the clause's on-path telemetry: an
+    /// armed run on a known reference arc of three bands that reports 0 here has dead wiring,
     /// not a quiet arc.
     long long iftd_ref_arc{ 0 };
     long long immature_pairs{ 0 };    ///< Silent pairs refused as exonerators for arc age.
@@ -460,7 +493,8 @@ struct CommonBandEpoch {
     long long lli_anchor_colocate{ 0 };
     long long weak_silence{ 0 };      ///< Exonerating silences whose threshold exceeded 6 WL cycles.
     long long anchor_colocate{ 0 };   ///< Would-be narrowings refused because the station anchors the satellite.
-    long long would_narrow{ 0 };      ///< Knob off: verdicts that would have narrowed.
+    long long would_narrow{ 0 };      ///< Knob off: exoneration verdicts that would have narrowed.
+    long long own_step_bands{ 0 };    ///< Bands implicated by their own step alone (`network.amb_float_drop_jump_by_signal`).
     long long code_outliers{ 0 };     ///< Code-outlier verdicts (three-carrier test armed).
     std::map<std::string, long long> code_outlier_by_signal;  ///< ...by the named code signal.
     /// @ref iftd_veto broken down by the IF-TD pair kind that vetoed (key
@@ -478,6 +512,8 @@ struct CommonBandEpoch {
     /// Drop every per-epoch value (called once per processed epoch).
     void clear() {
         narrowed_at.clear();
+        own_step_at.clear();
+        own_step_bands = 0;
         all.clear();
         verdicts = narrowed_n = all_no_exoneration = all_inconsistent = 0;
         bands_kept = iftd_veto = immature_pairs = weak_silence = lli_shadow = 0;
@@ -506,10 +542,10 @@ struct CommonBandEpoch {
 /**
  * @brief Drain hook: may this drain free @p signal of (@p i, @p sat)?
  *
- * The single predicate every freeing site consults, so the three drains cannot
- * diverge. A null @p cbs (the knob off), an unarmed epoch, or a (station,
- * satellite) with no narrowed verdict answers true for every signal: the
- * unscoped response.
+ * The single predicate of the drains the verdict governs (the MW refloat, the IF-TD pair refloat, the GF jump, the
+ * three-carrier response), so they cannot diverge; the loss-of-lock, wind-up, gap re-entry, injected-free and
+ * station-opening drains do not ask it. A null @p cbs (the knob off), an unarmed epoch, or a (station, satellite)
+ * with no narrowed verdict answers true for every signal: the unscoped response.
  *
  * @param cbs     This epoch's verdicts, or @c nullptr when the scope is off.
  * @param i       Station index.
@@ -522,6 +558,19 @@ inline bool commonBandMayFree(const CommonBandEpoch* cbs, int i,
     if (!cbs || !cbs->armed) return true;
     const std::set<std::string>* impl = cbs->implicatedAt(i, sat);
     return !impl || impl->count(signal) > 0;
+}
+
+/**
+ * @brief Drain hook: the bands of (@p i, @p sat) that are freed with the flagged ones because they stepped themselves.
+ * @param cbs This epoch's verdicts, or @c nullptr when the scope is off.
+ * @param i   Station index.
+ * @param sat Satellite id.
+ * @return The bands; @c nullptr when there is none.
+ */
+inline const std::set<std::string>* commonBandOwnStep(const CommonBandEpoch* cbs, int i, const std::string& sat) {
+    if (!cbs || !cbs->armed) return nullptr;
+    const auto it = cbs->own_step_at.find({ i, sat });
+    return it == cbs->own_step_at.end() ? nullptr : &it->second;
 }
 
 // ---- Run-end reports ----

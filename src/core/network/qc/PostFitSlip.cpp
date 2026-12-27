@@ -1,6 +1,6 @@
 /**
  * @file PostFitSlip.cpp
- * @brief The post-fit slip flag's arithmetic (include/network/qc/PostFitSlip.hpp, card PSF): the projection, the
+ * @brief The post-fit slip flag's arithmetic (include/network/qc/PostFitSlip.hpp): the projection, the
  *        pass's cross-section and test, the identification and the epoch's commit.
  */
 

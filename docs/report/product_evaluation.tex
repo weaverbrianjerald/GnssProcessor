@@ -1,434 +1,388 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Orbit and Clock Product Evaluation}\label{sec:products}
+\section{Satellite orbits and clocks}\label{sec:products}
 % ============================================================
-%  The deterministic satellite orbit/clock backbone that every
-%  mode evaluates; the SSR overlay (sec:ssr) refines it.
+%  Position, velocity, and clock of a satellite at the emission
+%  time, from precise products and from broadcast records.
 % ============================================================
+\providecommand{\satclk}{\mathrm{d}t^{\sat}}     % satellite clock offset [s]
+\providecommand{\earthrot}{\omega_{\oplus}}      % rotation rate of the Earth
+\providecommand{\trigfreq}{\omega_{\star}}       % sidereal angular rate
+\providecommand{\jtwo}{J_2}                      % oblateness coefficient
 
-% doc-local notation (descriptive names to dodge package collisions)
-\newcommand{\eciframe}{\bm{r}^{\sat}_{\mathrm{I}}}     % near-inertial derotated position
-\newcommand{\rotz}[1]{\bm{R}_z(#1)}                    % rotation about ECEF z
-\newcommand{\earthrot}{\omega_{\oplus}}               % Earth rotation rate (scalar)
-\newcommand{\sidereal}{\kappa}                         % sidereal-day ratio
-\newcommand{\trigfreq}{\Omega_{0}}                     % fundamental sidereal angular rate
-\newcommand{\satclk}{\delta t^{\sat}}                 % satellite clock bias [s]
-\newcommand{\eccanom}{E}                              % eccentric anomaly
-\newcommand{\meananom}{M}                             % mean anomaly
-\newcommand{\trueanom}{\nu}                           % true anomaly
-\newcommand{\meanmotion}{n}                           % corrected mean motion
-\newcommand{\jtwo}{J_2}                               % oblateness coefficient
+The observation model needs the position $\satpos$, the velocity $\satvel$, and the clock offset $\satclk$ of a
+satellite at the emission time of its signal. \dcref{sec:obs-geometry}{The section on geometry and emission time}
+derives this time, which this chapter calls the \emph{query} $t_q$. Two kinds of source supply the three quantities:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Precise products} are tables of orbits in SP3 files and of clocks in RINEX clock (CLK) files. The engine
+      interpolates them, and the result is good to a few centimeters.
+\item \emph{Broadcast records}, also called ephemerides, come from the satellites. A record holds the parameters of an
+      orbit model and of a clock polynomial. The engine evaluates both, and the result is good to about a meter.
+\end{itemize}
+The kind of run determines the source (\Cref{tab:prod-sources}). For a network the setting
+\texttt{network.apriori\_source} (default \texttt{sp3}, reference value \texttt{sp3}) selects it.
 
-Every processing mode in the engine (post-processed PPP, PPP-RTK, the
-baseline modes, and the real-time engine) needs a position $\satpos$,
-velocity $\satvel$, and clock bias $\satclk$ for each satellite at each
-query epoch.  These are evaluated \emph{before} any state-space
-refinement.  In post-processing they are final.  In the real-time engine
-they are the broadcast values that the SSR overlay
-(\dcref{sec:ssr}{the SSR corrections document}) corrects with a RAC
-orbit delta and a scalar clock delta.  This document derives the two
-precise interpolation paths, the two broadcast evaluation paths, and the
-ephemeris selection that feeds them.  It stops where the SSR delta is
-added: the RAC frame, the IOD gate, and the freshness checks are in
-\dcref{sec:ssr}{the SSR document}.  The Sagnac (Earth-rotation) range
-correction, which makes $\satpos$ at transmit time consistent with the
-line of sight, is in \dcref{sec:obsphys}{the observation-physics
-document}.  The ERP and polar-motion transforms between the terrestrial
-and celestial frames are in \dcref{sec:frames}{the reference-frames
-document}.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.39\linewidth}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.25\linewidth}@{}}
+\toprule
+Run & Orbit & Clock & Correction added \\
+\midrule
+% post-processing
+\multicolumn{4}{@{}l}{\emph{Post-processing}} \\
+single receiver, baseline & SP3 & CLK & none \\
+\addlinespace
+% network, and the users inside it
+\multicolumn{4}{@{}l}{\emph{Network, by the value of} \texttt{network.apriori\_source}} \\
+\texttt{sp3} & SP3 & CLK & its own estimate of the clock \\
+\texttt{sp3\_brdc\_clock} & SP3 & broadcast & its own estimate of the clock \\
+\texttt{brdc\_rts} & broadcast & broadcast & its own estimate of the clock \\
+% users of the network's product
+built-in user, replay, live user, station user & as the network & as the network & clock of the network \\
+\addlinespace
+% real-time engine
+\multicolumn{4}{@{}l}{\emph{Real-time run} (\dcref{sec:rt-drivers}{the drivers of the real-time engine})} \\
+live input or correction stream & broadcast & broadcast & orbit and clock of the stream \\
+the same with \texttt{realtime.use\_precise\_orbits} & SP3 & broadcast & clock of a network \\
+input file without a correction stream & SP3 & CLK & none \\
+\bottomrule
+\end{tabular}
+\caption{Sources of the satellite orbit and clock.}
+\label{tab:prod-sources}
+\end{table}
 
-There is a \emph{precise} path and a \emph{broadcast} path.  The precise
-path \emph{interpolates} tabulated SP3 orbit samples and CLK clock
-samples (IGS Final / Rapid products).  It is the post-processing default
-and is accurate to centimetres or better.  The broadcast path evaluates
-a Keplerian ephemeris from the navigation message, or for GLONASS a
-numerically integrated PZ-90 ephemeris.  It is accurate to metres and is
-what the live SSR stream corrects.  By default the two paths do not mix
-for one satellite at one epoch: a loaded precise product that spans the
-query is used, and otherwise the engine falls back to the broadcast
-evaluation (\texttt{src/core/model/ModelGeometry.cpp},
-\texttt{src/core/corrections/GnssCorrections.cpp}).  The choice is made
-per quantity, though.  The real-time RTB-4 gate
-\texttt{realtime.use\_precise\_orbits} selects the orbit and clock
-sources independently (\texttt{GnssConfig::realtimeUsesLiveOrbitSource}
-vs \texttt{realtimeUsesLiveOrbitClockSource},
-\texttt{ProductParser::loadProducts(bool,\,bool)}).  With that gate
-armed, an ``ultra-rapid orbits $+$ network clocks'' configuration uses a
-precise interpolated orbit \emph{and} a broadcast$+$SSR clock for the
-same satellite and epoch.  The flag defaults to false.  The orbit gate
-then returns the same value as the clock gate, the result is
-byte-identical, and the no-mixing statement holds for every
-non-real-time mode and for the default real-time path.
+\paragraph{Choice of the source.}
+For each satellite the engine chooses the source of the orbit and that of the clock separately. A loaded precise
+product has precedence wherever it covers the query. Otherwise the engine evaluates a record from the \emph{ephemeris
+store}, which holds the latest broadcast records (\Cref{sec:prod-selection}). The real-time engine fills this store
+from its streams, and so does a network with streamed observations. A network with broadcast clocks and a replay of
+its product fill it from a navigation file (\Cref{sec:prod-brdc-apriori}). In any other run the store is empty, and a
+satellite without a precise orbit or clock leaves the epoch.
 
-\subsection{Precise orbit: derotated Neville interpolation}\label{sec:prod-neville}
+\paragraph{Corrections.}
+The engine adds the corrections of a stream or a network to this orbit and clock (\dcref{sec:ssr}{the chapter on
+corrections}). A last step turns the position into the Earth-fixed frame at the reception time
+(\dcref{sec:obsphys-sagnac}{the section on the rotation of the Earth during the flight}).
 
-SP3 files tabulate the satellite position in the ECEF frame on a coarse
-grid (typically $900$\,s for IGS Final, $300$\,s for Rapid).  The ECEF
-trajectory is \emph{not} a smooth low-degree polynomial.  The rotating
-frame adds an oscillation at the sidereal frequency, and a degree-$10$
-fit cannot follow it to better than a few millimetres near the SP3 epoch
-boundaries.  The engine therefore \emph{derotates} each node into a
-common near-inertial frame anchored at the query epoch before
-interpolating
-(\texttt{src/core/model/ModelGeometry.cpp}, following the
-RTKLIB / cssrlib convention \cite{takasu2009rtklib}).  For a node sampled
-at $t_{\sat}$ and a query at $t_q$, with the Earth-rotation rate
-$\earthrot = 7.2921151467\times10^{-5}$\,rad/s
-(\texttt{Constants::EARTH\_ANGULAR\_VELOCITY}), the in-plane coordinates
-are rotated by the angle the frame swept between the two epochs:
+With \texttt{realtime.use\_precise\_orbits} (default off) a live run takes its orbits from SP3 files, for example from
+ultra-rapid products, which include predicted orbits.
+
+\deviation{With this setting the engine adds the orbit correction of a stream to the SP3 orbit, although the
+correction refers to the broadcast orbit. The setting therefore fits only the clocks of a network, whose product
+contains no orbits.}
+
+\codenote{\texttt{Geometry::getSatellitePV} in \texttt{model/ModelGeometry.cpp},
+\texttt{GnssCorrections::getSatelliteClockCorrection} in \texttt{corrections/GnssCorrections.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Orbit and clock files}\label{sec:prod-reading}
+
+By default the engine reads the SP3 and CLK files of three days: the observation day and its two neighbors. The
+interpolation windows are then complete at midnight. The reference configurations use the final products of the
+analysis center CODE, with orbits every \SI{300}{s} and clocks every \SI{30}{s}. The engine ignores the clocks in SP3
+files. When two records of a satellite lie less than \SI{1}{s} apart, it keeps the one that it read first.
+\dcref{sec:frame-timescale}{The section on time scales} describes the conversion of the calendar dates to GPS time.
+
+\texttt{files.enable\_product\_parse\_cache} (default off, on in the reference configurations) saves the parsed SP3,
+CLK, and antenna records in binary files. Later runs read these files as long as the source files have not changed.
+The cache shortens the start of a run and changes no result.
+
+\codenote{\texttt{PathResolver::resolveInternal} in \texttt{products/PathResolver.cpp},
+\texttt{ProductParser::parseSp3} and \texttt{ProductParser::parseClk} in \texttt{products/ProductParser.cpp},
+\texttt{ProductDiskCache} in \texttt{products/ProductDiskCache.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Precise orbit}\label{sec:prod-neville}
+
+An SP3 file tabulates the position of each satellite in the Earth-fixed frame, usually every \SI{300}{s} or
+\SI{900}{s}. The engine passes a polynomial through these positions, the \emph{nodes}. Because the frame rotates, the
+track contains an oscillation at the sidereal rate, and a polynomial follows the track slightly better without it. The
+engine therefore turns the position at each node time $t_m$ into the Earth-fixed frame of the query
+\cite{takasu2009rtklib}:
 \begin{equation}
-\eciframe(t_{\sat})
+\tilde{\bm{r}}^{\sat}_m
 =
-\rotz{\earthrot\,(t_{\sat}-t_q)}\;\satpos(t_{\sat}),
+\bm{R}_z\bigl(\earthrot\,(t_q-t_m)\bigr)\;\satpos(t_m),
 \qquad
-\rotz{\alpha}=
+\bm{R}_z(\psi)=
 \begin{bmatrix}
-\cos\alpha & -\sin\alpha & 0\\
-\sin\alpha & \phantom{-}\cos\alpha & 0\\
+\phantom{-}\cos\psi & \sin\psi & 0\\
+-\sin\psi & \cos\psi & 0\\
 0 & 0 & 1
 \end{bmatrix}.
 \label{eq:prod-derotate}
 \end{equation}
-Concretely, with $\alpha_{\sat}=\earthrot\,(t_{\sat}-t_q)$ the derotated
-in-plane components written to the interpolation arrays are
-$\tilde{x}_{\sat}=\cos\alpha_{\sat}\,x_{\sat}-\sin\alpha_{\sat}\,y_{\sat}$
-and
-$\tilde{y}_{\sat}=\sin\alpha_{\sat}\,x_{\sat}+\cos\alpha_{\sat}\,y_{\sat}$,
-with $z$ unchanged (\texttt{ModelGeometry.cpp}).  The rotation angle is
-zero at $t_{\sat}=t_q$, so the interpolated value at the query is
-already the ECEF position at $t_q$ and needs no rotation back.
+Here $\earthrot = 7.2921151467\times10^{-5}$~rad/s is the rotation rate of the Earth. At the query the angle is zero,
+so the interpolated position is the Earth-fixed position at $t_q$.
 
-\paragraph{Bracket-centred window.}
-The choice of node window determines whether the interpolated position
-is \emph{continuous}.  The engine selects an
-$\mathrm{IGS\_POINTS}=11$-node window centred on the \emph{bracket}
-$[t_a,t_{a+1}]$ that contains $t_q$, not the $11$ nodes nearest to $t_q$
-(\texttt{ModelGeometry.cpp}).  A nearest-$N$ rule changes a node at the
-\emph{midpoint} between SP3 epochs.  There the two candidate polynomials
-disagree by a few millimetres, which produces the known $15$-minute
-sawtooth in PPP position, synchronous across constellations.  A
-bracket-centred rule changes the window when $t_q$ crosses a node
-$t_{a+1}$.  That node belongs to both windows, so the Neville value is
-the same on either side and the orbit is continuous.  A gap guard
-re-picks a narrower $\mathrm{MIN\_POINTS}=9$-node window and rejects
-the satellite if the residual span still exceeds the fit interval
-(thresholds in \texttt{ModelGeometry.cpp}; tuning values cited, not
-reproduced).  The ``fit interval'' is not read from the product header.
-It is the \emph{median} of the leading consecutive-node spacings
-(\texttt{ModelGeometry.cpp}).  The reason is that a multi-file SP3 merge
-can be non-uniformly sampled.  For example, a $5$-minute ultra-rapid
-file concatenated with a $15$-minute one keeps the finer file's off-grid
-nodes, because the $1$\,s dedup window correctly treats them as distinct
-(\texttt{ProductParser} warns on the mixed-rate concat).  The median
-spacing gives a stable $\mathrm{MAX\_SPAN}$ guard on such a series,
-where a nominal grid is not defined.
+\paragraph{Window.}
+Let $t_a$ be the last node at or before the query. The window holds eleven nodes: $t_a$, the five before it, and the
+five after it. At the ends of the data it shifts inward. The window moves by one node when the query passes a node.
+Both the old and the new window contain this node, and both polynomials return its value, so the orbit is continuous.
+A window of the eleven nearest nodes would move halfway between two nodes, where the two polynomials differ.
 
-\paragraph{Neville value and derivative.}
-Within the window the engine runs Neville's algorithm
-simultaneously for the value and its analytic derivative
-(\texttt{src/core/math/Interpolate.cpp},
-\texttt{Interpolate::nevilleInterpDeriv}).  The node abscissae are
-shifted to $s_{\sat}=t_{\sat}-t_q$ to avoid cancellation: raw continuous
-GPS seconds are $\sim\!1.36\times10^8$, so an unshifted difference loses
-$\sim\!8$ digits.  The shift changes neither the polynomial value nor
-its derivative.  With
-the tableau column $P_{i}$ for the value and $D_{i}$ for the derivative,
-the coupled recurrence over degree $j$ (evaluating at the shifted query
-$s_q=0$) is
-\begin{align}
-P_{i,j}
-&=
-\frac{(s_q-s_{i+j})\,P_{i,j-1}-(s_q-s_i)\,P_{i+1,j-1}}
-     {s_i-s_{i+j}},
-\label{eq:prod-neville-value}\\[4pt]
-D_{i,j}
-&=
-\frac{(s_q-s_{i+j})\,D_{i,j-1}+P_{i,j-1}
-       -(s_q-s_i)\,D_{i+1,j-1}-P_{i+1,j-1}}
-     {s_i-s_{i+j}},
+\paragraph{Position and velocity.}
+Neville's algorithm builds the polynomial from polynomials of lower degree, one coordinate at a time. Let $y_m$ be one
+coordinate of the turned position $\tilde{\bm{r}}^{\sat}_m$, and let $p_{m,j}(t)$ be the polynomial of degree $j$
+through the nodes $t_m$ to $t_{m+j}$. The recurrence starts from $p_{m,0} = y_m$:
+\begin{equation}
+p_{m,j}(t)
+=
+\frac{(t-t_{m+j})\,p_{m,j-1}(t)-(t-t_m)\,p_{m+1,j-1}(t)}
+     {t_m-t_{m+j}} .
+\label{eq:prod-neville-value}
+\end{equation}
+Its time derivative gives a second recurrence, which starts from $\dot p_{m,0} = 0$:
+\begin{equation}
+\dot p_{m,j}(t)
+=
+\frac{(t-t_{m+j})\,\dot p_{m,j-1}(t)+p_{m,j-1}(t)
+       -(t-t_m)\,\dot p_{m+1,j-1}(t)-p_{m+1,j-1}(t)}
+     {t_m-t_{m+j}} .
 \label{eq:prod-neville-deriv}
-\end{align}
-seeded by $P_{i,0}=y_i$ and $D_{i,0}=0$; the converged scalars are
-$P_{0,n-1}$ and $D_{0,n-1}$ (\texttt{Interpolate.cpp}).  The derivative
-recurrence \eqref{eq:prod-neville-deriv} is $\partial/\partial s_q$ of
-the value recurrence \eqref{eq:prod-neville-value}, so one pass gives
-both and no finite difference is needed.
+\end{equation}
+One pass over the $n$ nodes, numbered from 0, yields the position $p_{0,n-1}(t_q)$ and the velocity
+$\dot p_{0,n-1}(t_q)$. The key \texttt{processing.satellite\_interpolation\_mode} has no effect.
 
-\paragraph{Inertial-to-ECEF velocity.}
-The Neville derivative is taken on the \emph{derotated} channels, so it
-is the velocity in the inertial frame fixed at $t_q$.  The Doppler
-line-of-sight rate, the orbit-normal attitude, and the relativistic
-$\satpos\cdot\satvel$ term need the ECEF velocity, which follows by
-removing the frame rotation
-$\satvel_{\mathrm{ECEF}}=\satvel_{\mathrm{I}}-\bm{\omega}_{\oplus}\times\satpos$.
-For $\bm{\omega}_{\oplus}=(0,0,\earthrot)$ this is the boxed transform
-applied in \texttt{ModelGeometry.cpp}:
+\paragraph{Earth-fixed velocity.}
+The turned positions refer to a frame that does not rotate, so their derivative is the inertial velocity
+$\satvel_{\mathrm{I}}$. The engine subtracts the velocity of the rotating frame,
+$\satvel_{\mathrm{ECEF}} = \satvel_{\mathrm{I}} - \bm{\omega}_{\oplus}\times\satpos$ with
+$\bm{\omega}_{\oplus} = (0,0,\earthrot)^\Tr$. For $\satpos = (x,y,z)^\Tr$ and
+$\satvel_{\mathrm{I}} = (v_x,v_y,v_z)^\Tr$ this is
 \begin{empheq}[box=\fbox]{equation}
 \satvel_{\mathrm{ECEF}}
 =
 \begin{bmatrix}
-v_{\mathrm{I},x}+\earthrot\,\satpos_y\\[2pt]
-v_{\mathrm{I},y}-\earthrot\,\satpos_x\\[2pt]
-v_{\mathrm{I},z}
+v_x+\earthrot\,y\\[2pt]
+v_y-\earthrot\,x\\[2pt]
+v_z
 \end{bmatrix}.
 \label{eq:prod-vel-ecef}
 \end{empheq}
-The relativistic clock term is unaffected, since
-$\satpos\cdot(\bm{\omega}_{\oplus}\times\satpos)=0$.  Only the Doppler
-and attitude computations see the difference
-(\texttt{ModelGeometry.cpp}).
+The Doppler model uses this velocity. The attitude model needs the normal of the orbit plane and converts the velocity
+back to the inertial one (\dcref{sec:obsphys-attitude}{the section on satellite attitude}).
 
-\subsection{Precise orbit: sidereal-trigonometric LSQ fit}\label{sec:prod-trig}
+\paragraph{Tests.}
+\Cref{tab:prod-guards} lists the tests of a precise orbit in their order. A broadcast orbit can replace it only when
+the ephemeris store holds a record of the satellite. The spacing $\Delta$ is the median of the first ten spacings
+between the records of the satellite, so it describes the start of the data. When a run joins files of two sampling
+rates and the finer file comes first, the span test therefore rejects the coarser part. Outside the data the engine
+extrapolates from the first or the last window and logs a warning beyond $\Delta/2$.
 
-A config-gated alternative (\texttt{config.enableTrigSp3Interp()}) replaces
-the Neville polynomial with an over-determined least-squares fit on a
-\emph{sidereal-trigonometric basis}, run on the identical derotated
-channels and time base
-(\texttt{ModelGeometry.cpp};
-\texttt{Interpolate::trigSvdInterp}).  The basis is a constant plus four
-sine/cosine harmonic pairs of the fundamental sidereal angular rate,
-nine terms in all:
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+\toprule
+Test & Limit & When it fails \\
+\midrule
+% nodes of the satellite
+node & finite, radius between \num{19000} and \SI{45000}{km} & the engine ignores the node \\
+number of nodes & at least 9 & broadcast orbit, else no orbit \\
+% place of the query, and the window around it
+coverage & query at most $\Delta$ outside the data & broadcast orbit, else extrapolation \\
+span of the window & at most $10\,\Delta + \SI{1}{s}$ & window of 9 nodes, else no orbit \\
+% result of the interpolation
+result & radius as for a node & no orbit \\
+speed & at most \SI{5}{km/s} & velocity set to zero \\
+\bottomrule
+\end{tabular}
+\caption{Tests of the precise orbit.}
+\label{tab:prod-guards}
+\end{table}
+
+\codenote{\texttt{Geometry::buildOrbitTable} and \texttt{Geometry::getSatellitePV} in
+\texttt{model/ModelGeometry.cpp}, \texttt{Interpolate::nevilleInterpDeriv} in \texttt{math/Interpolate.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Trigonometric orbit fit}\label{sec:prod-trig}
+
+With \texttt{processing.enable\_trig\_sp3\_interp} (default off) the engine fits a trigonometric curve to the turned
+positions of the same window. For each coordinate the curve is a constant plus four harmonics of the sidereal rate:
 \begin{equation}
-\satpos_{\mathrm{c}}(\tau)
+\tilde r(t)
 =
-c_0
+a_0
 +
 \sum_{f=1}^{4}\bigl[
-  c_{2f-1}\sin(f\,\trigfreq\,\tau)
-  + c_{2f}\cos(f\,\trigfreq\,\tau)
+  a_f\cos(f\,\trigfreq\,\tau)
+  + b_f\sin(f\,\trigfreq\,\tau)
 \bigr],
 \qquad
-\tau = t-t_0,
+\tau = t-t_0 .
 \label{eq:prod-trig-basis}
 \end{equation}
-where $t_0$ is the first node.  The fitted curve does not depend on this
-choice, because the constant term absorbs the offset and the sine and
-cosine pairs absorb the phase.  The fundamental rate is the angular
-frequency of the \emph{mean sidereal day}.  With the sidereal-day ratio
-$\sidereal=0.99726956634$ and a nominal solar day of $86400$\,s,
-\begin{empheq}[box=\fbox]{equation}
-\trigfreq
-=
-\frac{2\pi}{\sidereal\cdot 86400\ \mathrm{s}}\quad[\mathrm{rad/s}],
-\qquad
-\sidereal = 0.99726956634,
-\label{eq:prod-trig-rate}
-\end{empheq}
-expressed \emph{per second}, so $\tau$ stays in the caller's seconds and
-the analytic derivative is per second (\texttt{Interpolate.cpp}).
-M-PAGES uses rad/day and divides the velocity by $86400$, which is
-numerically identical.  The constant $\sidereal=0.99726956634$ is the
-IERS ratio of the mean sidereal day to the solar day.  The model depends
-on it directly, so it is quoted here.
+Here $t_0$ is the node nearest to the query. The rate $\trigfreq = 2\pi/T_\star$ belongs to the mean sidereal day
+$T_\star = 0.99726956634\cdot\SI{86400}{s}$. Over the short window the nine functions are nearly linearly dependent.
+The engine therefore solves for the coefficients with a singular value decomposition and a relative cutoff of
+$10^{-15}$ \cite{press2007numerical}.
 
-The fit is solved by Eigen's \texttt{JacobiSVD} with a relative
-singular-value threshold of $10^{-15}$, which yields the minimum-norm
-least-squares solution, the Numerical-Recipes \texttt{svbksb}
-convention M-PAGES' \texttt{svdfit} uses \cite{press2007numerical}.  Per-node
-weights derive from the SP3 \texttt{++} accuracy codes; because those are
-a single value per satellite, the weight set is uniform and the fit is
-effectively unweighted, matching M-PAGES.  The analytic value and
-derivative at the query $\tau_q=t_q-t_0$ are
-\begin{align}
-\satpos_{\mathrm{c}}(\tau_q)
-&=
-c_0+\sum_{f=1}^{4}\bigl[
-  c_{2f-1}\sin(f\trigfreq\tau_q)+c_{2f}\cos(f\trigfreq\tau_q)\bigr],
-\label{eq:prod-trig-value}\\[4pt]
-\dot{\satpos}_{\mathrm{c}}(\tau_q)
-&=
-\sum_{f=1}^{4}(f\trigfreq)\bigl[
-  c_{2f-1}\cos(f\trigfreq\tau_q)-c_{2f}\sin(f\trigfreq\tau_q)\bigr],
-\label{eq:prod-trig-deriv}
-\end{align}
-with the per-harmonic angular weight $w_f=f\,\trigfreq$
-(\texttt{Interpolate.cpp}).  The fit is an \emph{over-determined
-smoother}.  The window has up to $11$ nodes against $9$ basis terms, so
-for $N>9$ the fitted curve does \emph{not} pass through the nodes.  This
-differs from the M-PAGES $9$-point exact fit, and is kept so that the
-trig branch can reuse the derotated window unchanged.  The same
-inertial-to-ECEF velocity conversion \eqref{eq:prod-vel-ecef} is then
-applied to $\dot{\satpos}_{\mathrm{c}}$.
+The window holds more nodes than the curve has coefficients. The curve therefore misses the nodes slightly, and the
+position steps when the window moves. The derivative of the curve is the inertial velocity, which
+\Cref{eq:prod-vel-ecef} converts.
 
-\subsection{Precise clock interpolation}\label{sec:prod-clock}
+\codenote{\texttt{Interpolate::trigSvdInterp} in \texttt{math/Interpolate.cpp}}
 
-The CLK product tabulates the scalar satellite clock bias $\satclk$ on
-its own grid (commonly $30$\,s).  Clock noise behaves like a random walk
-in bias with occasional rate discontinuities, so the engine offers three
-interpolation modes, selected by
-\texttt{config.getSatelliteClockInterpolationMode()}
-(\texttt{src/core/corrections/GnssCorrections.cpp}).  All three are
-bracket-centred for the same reason as the orbit window: the window must
-change at a shared node, never at a midpoint between epochs.
+% ------------------------------------------------------------
+\subsection{Precise clock}\label{sec:prod-clock}
 
-\paragraph{(a) Linear (MMSE for Brownian motion).}
-The default is a two-node linear interpolation across the bracket
-$[t_0,t_1]$ containing $t_q$:
+A CLK file tabulates samples $y_m$ of the satellite clock at times $t_m$. The engine uses a sample when its magnitude
+is below \SI{0.1}{s} and its time lies within one hour of the query. The bound of \SI{0.1}{s} rejects unphysical
+values and admits the clocks of Galileo, whose offsets reach several milliseconds. Some files also give the rate of
+the clock, at a coarser interval than the samples.
+
+\texttt{processing.satellite\_clock\_interpolation\_mode} (default \texttt{linear}, reference value \texttt{linear})
+selects one of the interpolators in \Cref{tab:prod-clock-modes}. An interpolator without usable samples returns zero,
+which stands for a missing clock.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}@{}}
+\toprule
+Mode & Samples & Gap in the data & Outside the data \\
+\midrule
+% default
+\texttt{linear} & 2 around the query & no clock when the gap is longer than \SI{65}{s} & nearest sample \\
+\addlinespace
+% smoothing fit
+\texttt{lsq\_sat\_clock} & from one rate to the next, or 11 without rates, at most 25 & no test & the fitted line \\
+\addlinespace
+% for samples every second
+\texttt{lagrange} & 9 around the query & no test & line through the 2 nearest samples \\
+\bottomrule
+\end{tabular}
+\caption{Interpolators of the satellite clock.}
+\label{tab:prod-clock-modes}
+\end{table}
+
+\paragraph{Linear interpolation.}
+The mode \texttt{linear} joins the two samples around the query, $t_a \le t_q < t_{a+1}$, by a straight line:
 \begin{equation}
 \satclk(t_q)
 =
-\satclk_0
+y_a
 +
-\bigl(\satclk_1-\satclk_0\bigr)\,
-\frac{t_q-t_0}{t_1-t_0},
+(y_{a+1}-y_a)\,
+\frac{t_q-t_a}{t_{a+1}-t_a} .
 \label{eq:prod-clock-linear}
 \end{equation}
-which is the minimum-mean-square-error estimator for a Wiener process
-sampled at the two bracketing epochs.  If the gap exceeds a guard
-threshold the interpolation is rejected (\texttt{GnssCorrections.cpp};
-gap value cited, not reproduced).
+For a clock whose offset is a random walk, this line is the best estimate between two exact samples. The limit of
+\SI{65}{s} excludes CLK files with samples every \SI{300}{s}.
 
-\paragraph{(b) Rate-anchored weighted LSQ.}
-The \texttt{LsqSatClock} mode fits a local line
-$\satclk(t)\approx a+b\,(t-t_q)$ over an $\sim\!11$-node window by
-weighted least squares, with the centring shift $s_k=t_k-t_q$ making the
-fitted value at the query equal to the intercept $a$.  The CLK product
-may also carry a clock \emph{rate} $m_j$ at the coarse $5$-minute
-epochs.  Each rate is added as a direct observation of the slope,
-$m_j=b+\mu_j$.  A value equation $y_k=a+b\,s_k+\nu_k$ has
-$\partial/\partial a=1$ and $\partial/\partial b=s_k$.  A rate equation
-has $\partial/\partial a=0$ and $\partial/\partial b=1$, so the rate
-observations enter the slope row only.  With value weights $w^{(y)}_k=1/\sigma_{y,k}^2$ and rate
-weights $w^{(m)}_j=1/\sigma_{m,j}^2$, the $2\times2$ weighted normal
-equations are
-\begin{empheq}[box=\fbox]{equation}
-\begin{bmatrix}
-\displaystyle\sum_k w^{(y)}_k
-&
-\displaystyle\sum_k w^{(y)}_k s_k
-\\[10pt]
-\displaystyle\sum_k w^{(y)}_k s_k
-&
-\displaystyle\sum_k w^{(y)}_k s_k^{2}
-\;+\;
-\displaystyle\sum_j w^{(m)}_j
-\end{bmatrix}
-\!\!
-\begin{bmatrix} a\\[6pt] b \end{bmatrix}
-=
-\begin{bmatrix}
-\displaystyle\sum_k w^{(y)}_k y_k
-\\[10pt]
-\displaystyle\sum_k w^{(y)}_k s_k y_k
-\;+\;
-\displaystyle\sum_j w^{(m)}_j m_j
-\end{bmatrix},
-\label{eq:prod-clock-lsq}
-\end{empheq}
-solved in closed form for the intercept
+\paragraph{Least squares with rates.}
+The mode \texttt{lsq\_sat\_clock} fits a line to a longer window of samples. The line has the value $a$ at the query
+and the slope $b$, and each rate $\dot y_j$ is an observation of the slope:
 \begin{equation}
-a
+(\hat a,\hat b)
 =
-\frac{\bigl(S_{wxx}+S_m\bigr)\,S_{wy}
-       -S_{wx}\,\bigl(S_{wxy}+S_{my}\bigr)}
-     {S_w\bigl(S_{wxx}+S_m\bigr)-S_{wx}^{2}},
-\label{eq:prod-clock-lsq-soln}
+\operatorname*{arg\,min}_{a,\,b}\;
+\sum_m \frac{\bigl[y_m-a-b\,(t_m-t_q)\bigr]^2}{\sigma_{y,m}^2}
++
+\sum_j \frac{(\dot y_j-b)^2}{\sigma_{\dot y,j}^2} ,
+\qquad
+\satclk(t_q)=\hat a .
+\label{eq:prod-clock-lsq}
 \end{equation}
-with the running sums named exactly as in
-\texttt{GnssCorrections.cpp}
-($S_w=\sum w^{(y)}_k$, $S_{wx}=\sum w^{(y)}_k s_k$,
-$S_{wxx}=\sum w^{(y)}_k s_k^2$, $S_{wy}=\sum w^{(y)}_k y_k$,
-$S_{wxy}=\sum w^{(y)}_k s_k y_k$, $S_m=\sum w^{(m)}_j$,
-$S_{my}=\sum w^{(m)}_j m_j$).  If the determinant in the denominator
-vanishes (a window of coincident times) the code falls back to linear
-interpolation.  The estimate $\satclk(t_q)=a$ is returned.  The fit
-averages $\sim\!N$ samples where linear interpolation uses two, so the
-observation-noise part of the estimate at the bracket midpoint falls by
-$\sim\!\sqrt{N/2}$ relative to \eqref{eq:prod-clock-linear}.  This
-matters over seconds to minutes, where CLK observation noise exceeds the
-per-sample process noise.  The cost is that the fit no longer passes
-through the nodes, so millimetre-level discontinuities appear at the
-clock epochs when the window moves.
+The standard deviations come from the file. A sample without one gets \SI{30}{ps}, and the engine ignores a rate
+without one. The fit averages the noise of the samples, but the clock steps when the window moves.
 
-\paragraph{(c) Barycentric Lagrange.}
-For high-rate ($1$\,Hz) products a barycentric-form Lagrange interpolation
-over a $\mathrm{LAGRANGE\_POINTS}=9$-node window is available
-(\texttt{GnssCorrections.cpp};
-\texttt{Interpolate::barycentricWeights} / \texttt{barycentricEval}).  The
-barycentric form
+\paragraph{Lagrange polynomial.}
+The mode \texttt{lagrange} evaluates the polynomial through nine samples in its barycentric form
+\cite{berrut2004barycentric}:
 \begin{equation}
 \satclk(t_q)
 =
-\Biggl.
-\sum_{i=1}^{n}\frac{w_i}{t_q-t_i}\,\satclk_i
-\;\Biggm/\;
-\sum_{i=1}^{n}\frac{w_i}{t_q-t_i},
+\frac{\sum_m w_m\,y_m/(t_q-t_m)}
+     {\sum_m w_m/(t_q-t_m)},
 \qquad
-w_i=\prod_{k\neq i}\frac{1}{t_i-t_k},
+w_m=\prod_{l\neq m}\frac{1}{t_m-t_l} .
 \label{eq:prod-clock-bary}
 \end{equation}
-is the numerically stable evaluation of the degree-$(n-1)$ Lagrange
-polynomial \cite{berrut2004barycentric}.  An extrapolation guard falls
-back to two-node linear interpolation when $t_q$ lies outside the node
-span.  This mode is \emph{not} recommended for standard $30$\,s IGS
-Final clocks, because the polynomial oscillates between sparse samples.
-It is kept for high-rate input only.
+This mode suits clocks with a sample every second. Over \SI{30}{s} a satellite clock wanders like a random walk, and
+the straight line is more accurate.
 
-\subsection{Broadcast Keplerian evaluation}\label{sec:prod-kepler}
+\codenote{\texttt{GnssCorrections::interpolateClock} in \texttt{corrections/GnssCorrections.cpp},
+\texttt{Interpolate::barycentricWeights} and \texttt{Interpolate::barycentricEval} in \texttt{math/Interpolate.cpp}}
 
-When no precise product spans the query, GPS, Galileo, BeiDou and QZSS
-are evaluated from their Keplerian broadcast ephemeris
-(\texttt{src/core/products/LiveEphemerisStore.cpp},
-\texttt{keplerPosition}).  The live SSR stream corrects this
-evaluation.  Each system carries its own gravitational parameter $\mu$ and
-Earth-rotation rate $\earthrot$ (\texttt{LiveEphemerisStore.cpp}):
-GPS / QZSS use $\mu=3.986005\times10^{14}\,\mathrm{m^3/s^2}$,
-$\earthrot=7.2921151467\times10^{-5}\,\mathrm{rad/s}$;
-Galileo / BeiDou use $\mu=3.986004418\times10^{14}\,\mathrm{m^3/s^2}$,
-with BeiDou taking the slightly different
-$\earthrot=7.292115\times10^{-5}\,\mathrm{rad/s}$.  BeiDou is evaluated
-on its native BeiDou Time (BDT) scale, where BDT week $0$ is GPS week
-$1356$ and $\mathrm{BDT}=\mathrm{GPS}-14$\,s.  Both the query epoch and
-the stored $t_{oe}$ stay on BDT, so the node-rotation term below uses
-BDT seconds-of-week (\texttt{LiveEphemerisStore.cpp}).
+% ------------------------------------------------------------
+\subsection{Broadcast orbit}\label{sec:prod-kepler}
 
-With the semi-major axis $a=(\sqrt{a})^2$ and the time-from-ephemeris
-$t_k=t-t_{oe}$ reduced into $[-302400,+302400]$\,s (week rollover), the
-corrected mean motion adds the broadcast $\delta n$ to the Keplerian
-value, and the mean anomaly propagates linearly:
+GPS, Galileo, BeiDou, and QZSS broadcast the elements of a Kepler orbit for a reference time $t_{oe}$, together with
+small corrections to them \cite{subirana2013gnss}. \Cref{tab:prod-brdc-constants} lists the gravitational parameter
+$GM$, the rotation rate of the Earth, and the age limit of a record for each system. A satellite whose record is
+beyond this limit leaves the epoch. The elements of BeiDou refer to BeiDou time, so the engine first converts the
+query to that scale (\dcref{sec:frame-bdt}{the paragraph on BeiDou time}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lllr@{}}
+\toprule
+System & $GM$ [\si{m^3/s^2}] & $\earthrot$ [\si{rad/s}] & Limit of $\lvert t_q-t_{oe}\rvert$ \\
+\midrule
+GPS, QZSS & $3.986005\times10^{14}$    & $7.2921151467\times10^{-5}$ & \SI{4}{h} \\
+Galileo   & $3.986004418\times10^{14}$ & $7.2921151467\times10^{-5}$ & \SI{2}{h} \\
+BeiDou    & $3.986004418\times10^{14}$ & $7.292115\times10^{-5}$     & \SI{2}{h} \\
+GLONASS   & $3.9860044\times10^{14}$   & $7.292115\times10^{-5}$     & \SI{0.5}{h} \\
+\bottomrule
+\end{tabular}
+\caption{Constants and age limits of the broadcast records.}
+\label{tab:prod-brdc-constants}
+\end{table}
+
+\paragraph{Mean and eccentric anomaly.}
+Let $a$ be the semi-major axis, $e$ the eccentricity, and $t_k = t_q - t_{oe}$ the time since the reference time,
+reduced by whole weeks to at most half a week. The mean motion $n$ contains the broadcast correction $\delta n$, and
+the mean anomaly $M$ grows linearly from its broadcast value $M_0$:
 \begin{equation}
-\meanmotion
+n
 =
-\sqrt{\frac{\mu}{a^{3}}}+\delta n,
+\sqrt{\frac{GM}{a^{3}}}+\delta n,
 \qquad
-\meananom
+M
 =
-M_0+\meanmotion\,t_k.
+M_0+n\,t_k .
 \label{eq:prod-kepler-motion}
 \end{equation}
-Kepler's equation $\meananom=\eccanom-e\sin\eccanom$ is solved by Newton
-iteration (up to $15$ steps, convergence at
-$|\Delta\eccanom|<10^{-13}$):
+Newton's method solves Kepler's equation $M = E-e\sin E$ for the eccentric anomaly $E$. It starts from $E = M$ and
+repeats
 \begin{equation}
-\eccanom_{k+1}
-=
-\eccanom_k
+E
+\;\leftarrow\;
+E
 +
-\frac{\meananom-\bigl(\eccanom_k-e\sin\eccanom_k\bigr)}
-     {1-e\cos\eccanom_k}.
+\frac{M-(E-e\sin E)}
+     {1-e\cos E}
 \label{eq:prod-kepler-newton}
 \end{equation}
-The true anomaly and the argument of latitude follow, then the broadcast
-second-harmonic corrections refine the argument of latitude $u$, the
-orbital radius $r$, and the inclination $i$:
+until a step is below $10^{-13}$~rad, at most 15 times.
+
+\paragraph{Corrected elements.}
+The true anomaly $\nu$ and the broadcast argument of perigee $\omega$ add up to the argument of latitude $\phi$. Six
+broadcast coefficients, $c_{us}$ to $c_{ic}$, correct this argument, the radius, and the inclination for periodic
+perturbations. The inclination also changes from its broadcast value $\iota_0$ at the broadcast rate $\iota_1$. The
+results are $u$, $r$, and $\iota$:
 \begin{align}
-\trueanom
+\nu
 &=
-\operatorname{atan2}\!\bigl(\sqrt{1-e^2}\,\sin\eccanom,\;\cos\eccanom-e\bigr),
+\operatorname{atan2}\bigl(\sqrt{1-e^2}\,\sin E,\;\cos E-e\bigr),
 \qquad
-\phi=\trueanom+\omega,
+\phi=\nu+\omega,
 \label{eq:prod-kepler-anom}\\[4pt]
 u &= \phi + c_{us}\sin 2\phi + c_{uc}\cos 2\phi,
 \nonumber\\
-r &= a\bigl(1-e\cos\eccanom\bigr) + c_{rs}\sin 2\phi + c_{rc}\cos 2\phi,
+r &= a\,(1-e\cos E) + c_{rs}\sin 2\phi + c_{rc}\cos 2\phi,
 \label{eq:prod-kepler-harmonic}\\
-i &= i_0 + \dot{\imath}\,t_k + c_{is}\sin 2\phi + c_{ic}\cos 2\phi.
+\iota &= \iota_0 + \iota_1\,t_k + c_{is}\sin 2\phi + c_{ic}\cos 2\phi .
 \nonumber
 \end{align}
-The corrected longitude of the ascending node includes the node rate
-\emph{relative to} the rotating Earth and the fixed node offset at the
-ephemeris epoch:
+The longitude $\Omega$ of the ascending node starts from its broadcast value $\Omega_0$ and changes with the broadcast
+rate $\dot\Omega$ and with the rotation of the Earth. The rotation counts from the start of the week, because
+$\Omega_0$ refers to that time:
 \begin{empheq}[box=\fbox]{equation}
 \Omega
 =
@@ -436,237 +390,247 @@ ephemeris epoch:
 +
 \bigl(\dot{\Omega}-\earthrot\bigr)\,t_k
 -
-\earthrot\,t_{oe},
+\earthrot\,t_{oe} .
 \label{eq:prod-kepler-node}
 \end{empheq}
-where the final $-\earthrot\,t_{oe}$ uses the seconds-of-week of $t_{oe}$
-on the native scale (\texttt{LiveEphemerisStore.cpp}).  With the in-plane
-position $(x_o,y_o)=(r\cos u,\,r\sin u)$ the ECEF position is the standard
-rotation through $\Omega$ and $i$:
+The last term takes $t_{oe}$ in seconds of the week. For BeiDou this is the week of BeiDou time.
+
+\paragraph{Position and velocity.}
+In the plane of its orbit the satellite is at $(x_o,y_o)=(r\cos u,\,r\sin u)$. A rotation by $\iota$ and $\Omega$
+yields the Earth-fixed position:
 \begin{equation}
 \satpos
 =
 \begin{bmatrix}
-x_o\cos\Omega - y_o\cos i\,\sin\Omega\\
-x_o\sin\Omega + y_o\cos i\,\cos\Omega\\
-y_o\sin i
+x_o\cos\Omega - y_o\cos \iota\,\sin\Omega\\
+x_o\sin\Omega + y_o\cos \iota\,\cos\Omega\\
+y_o\sin \iota
 \end{bmatrix}.
 \label{eq:prod-kepler-ecef}
 \end{equation}
-The additional fixed rotation for BeiDou GEO satellites is not applied,
-because GEO satellites are rarely used for PPP-RTK.  Velocity is a
-central finite difference of \eqref{eq:prod-kepler-ecef},
-$\satvel\approx[\satpos(t+\tfrac12)-\satpos(t-\tfrac12)]/(2\,\Delta t)$
-with $\Delta t=0.5$\,s, using the same position evaluator
-(\texttt{LiveEphemerisStore.cpp}).
+The difference between the positions at $t_q + \SI{0.5}{s}$ and $t_q - \SI{0.5}{s}$ gives the velocity, which is
+Earth-fixed as well.
 
-\subsection{Broadcast GLONASS: PZ-90 RK4 integration}\label{sec:prod-glonass}
+\deviation{The elements of a geostationary BeiDou satellite refer to a plane with a tilt of $5^\circ$. The code
+ignores the tilt, so the broadcast position of such a satellite is wrong by up to \SI{3700}{km}. A run on broadcast
+records of BeiDou must exclude these satellites (\texttt{processing.excluded\_satellites}).}
 
-GLONASS does not broadcast Keplerian elements.  It broadcasts an ECEF
-state vector (position, velocity, and a luni-solar acceleration) valid
-at $t_b$, and the ICD prescribes numerical integration of the PZ-90
-equations of motion to the query epoch \cite{glonassicd2008}.  The engine
-uses a fixed-step fourth-order Runge--Kutta integrator
-(\texttt{src/core/products/LiveEphemerisStore.cpp},
-\texttt{glonassState}).  The per-axis acceleration combines the central
-gravitational term, the $\jtwo$ oblateness perturbation, the centrifugal
-and Coriolis terms of the rotating frame, and the broadcast luni-solar
-acceleration held constant over the integration.  Writing
-$r=\lVert\satpos\rVert$ and the oblateness coefficient
+\paragraph{Reference point.}
+A broadcast orbit describes the antenna phase center of the satellite, and an SP3 orbit describes its center of mass
+(\dcref{sec:obsphys-antenna}{the section on antenna phase centers}).
+
+\codenote{\texttt{LiveEphemerisStore::computeSatellitePV} and \texttt{LiveEphemerisStore::keplerPosition} in
+\texttt{products/LiveEphemerisStore.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Broadcast orbit of GLONASS}\label{sec:prod-glonass}
+
+A GLONASS record holds the position and the velocity of the satellite at a reference time $t_b$, in the Earth-fixed
+frame PZ-90. It also holds the acceleration $(a_x,a_y,a_z)$ by the Moon and the Sun. The engine integrates the
+equations of motion of the interface document from $t_b$ to the query \cite{glonassicd2008}. The age limit of
+\Cref{tab:prod-brdc-constants} counts from $t_b$.
+
+The total acceleration has five terms: the central force, the oblateness of the Earth, the centrifugal term, the
+Coriolis term, and the attraction of the Moon and the Sun. The last term stays constant over the integration. The
+oblateness enters with its coefficient $\jtwo$, the equatorial radius $a_e$ of the Earth, and the distance
+$r=\lVert\satpos\rVert$ from the center of the Earth:
 \begin{equation}
 \kappa_{\jtwo}
 =
-\tfrac{3}{2}\,\jtwo\,\frac{\mu\,a_e^{2}}{r^{5}},
+\tfrac{3}{2}\,\jtwo\,\frac{GM\,a_e^{2}}{r^{5}},
 \qquad
 \jtwo = 1.0826257\times10^{-3},
+\qquad
+a_e = \SI{6378136}{m} .
 \label{eq:prod-glonass-j2coef}
 \end{equation}
-(with $\mu=3.9860044\times10^{14}\,\mathrm{m^3/s^2}$,
-$a_e=6378136\,\mathrm{m}$, $\earthrot=7.292115\times10^{-5}\,\mathrm{rad/s}$,
-all PZ-90 constants at \texttt{LiveEphemerisStore.cpp}), the accelerations are
+With this factor the equations of motion are
 \begin{empheq}[box=\fbox]{align}
 \ddot{x}
 &=
--\frac{\mu}{r^{3}}x
-+\kappa_{\jtwo}\,x\bigl(1-5\,z^2/r^2\bigr)
-+\earthrot^{2}x+2\earthrot\dot{y}+a_{x},
+-\frac{GM}{r^{3}}\,x
+-\kappa_{\jtwo}\,x\,\Bigl(1-5\,\frac{z^2}{r^2}\Bigr)
++\earthrot^{2}\,x+2\,\earthrot\,\dot{y}+a_{x},
 \nonumber\\
 \ddot{y}
 &=
--\frac{\mu}{r^{3}}y
-+\kappa_{\jtwo}\,y\bigl(1-5\,z^2/r^2\bigr)
-+\earthrot^{2}y-2\earthrot\dot{x}+a_{y},
+-\frac{GM}{r^{3}}\,y
+-\kappa_{\jtwo}\,y\,\Bigl(1-5\,\frac{z^2}{r^2}\Bigr)
++\earthrot^{2}\,y-2\,\earthrot\,\dot{x}+a_{y},
 \label{eq:prod-glonass-accel}\\
 \ddot{z}
 &=
--\frac{\mu}{r^{3}}z
-+\kappa_{\jtwo}\,z\bigl(3-5\,z^2/r^2\bigr)
-+a_{z},
+-\frac{GM}{r^{3}}\,z
+-\kappa_{\jtwo}\,z\,\Bigl(3-5\,\frac{z^2}{r^2}\Bigr)
++a_{z} .
 \nonumber
 \end{empheq}
-where $(a_x,a_y,a_z)$ is the broadcast luni-solar acceleration.  The
-oblateness term on the $z$ axis has the factor $3-5z^2/r^2$, against
-$1-5z^2/r^2$ on the in-plane axes.  The centrifugal $\earthrot^2$ and
-Coriolis $2\earthrot$ terms appear only on the in-plane axes, as the
-PZ-90 rotating frame requires.  The integrator uses a maximum step of
-$h=30$\,s, signed toward the query, and shortens the last step so that
-it ends on $t_q$.  Each step is the classical RK4 update
-$y\!\leftarrow\! y+\tfrac{h}{6}(k_1+2k_2+2k_3+k_4)$
-(\texttt{LiveEphemerisStore.cpp}).
+The engine integrates position and velocity with the fourth-order Runge--Kutta method in steps of \SI{30}{s}. A
+shorter last step ends at the query.
 
-\subsection{Broadcast satellite clock}\label{sec:prod-bclock}
+\deviation{The code adds the oblateness term with the opposite sign. The error of the position grows to about
+\SI{50}{m} after \SI{15}{min} and to \SI{200}{m} after \SI{30}{min}.}
 
-The broadcast satellite clock for the Keplerian systems is the standard
-second-order polynomial in the time-from-clock-epoch $t-t_{oc}$
-(on the native scale, with BeiDou on BDT as for the orbit node term):
+GLONASS records arrive in RTCM message 1020 and in the navigation blocks of a receiver. The reader of navigation files
+skips them, so a post-processing run takes GLONASS from SP3 and CLK files.
+
+\codenote{\texttt{LiveEphemerisStore::glonassState} in \texttt{products/LiveEphemerisStore.cpp},
+\texttt{RinexNavParser::parse} in \texttt{products/RinexNavParser.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Broadcast clock}\label{sec:prod-bclock}
+
+The broadcast clock of GPS, Galileo, BeiDou, and QZSS is a polynomial about the clock reference time $t_{oc}$:
 \begin{empheq}[box=\fbox]{equation}
-\satclk
+\satclk(t)
 =
-a_{f0}+a_{f1}\,(t-t_{oc})+a_{f2}\,(t-t_{oc})^{2}.
+a_{f0}+a_{f1}\,(t-t_{oc})+a_{f2}\,(t-t_{oc})^{2} .
 \label{eq:prod-bclock-poly}
 \end{empheq}
-GLONASS instead uses its two-term broadcast model with the $1020$-message
-$\tau_n$ (DF123) and $\gamma_n$ (DF120) about $t_b=t_{oe}$:
+For BeiDou both times are in BeiDou time. Like the samples of a CLK file, the polynomial leaves out two effects:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{The periodic relativistic term.} The observation model adds it (\dcref{sec:obsphys-rel}{the section on
+      relativistic terms}).
+\item \emph{The group delays.} The clock refers to the reference signals of its system. The delay of another signal is
+      part of the code bias of that signal (\dcref{sec:net-cbdatum}{the section on the code-bias datum}).
+\end{itemize}
+The clock correction of a stream refers to this bare polynomial. The engine adds the correction first and the periodic
+term after it.
+
+\paragraph{GLONASS.}
+A GLONASS record holds the clock offset $\tau_n$ and the relative frequency offset $\gamma_n$ at its reference time:
 \begin{equation}
-\satclk
+\satclk(t)
 =
--\tau_n+\gamma_n\,(t-t_b)
+-\tau_n+\gamma_n\,(t-t_b) .
 \label{eq:prod-bclock-glonass}
 \end{equation}
-(\texttt{LiveEphemerisStore.cpp}).  The shipped real-time replay
-configurations exclude GLONASS from \texttt{active\_systems}, so they do
-not use this path.  The default \texttt{active\_systems} and the
-post-processing configurations enable GLONASS and do use it.
+These two parameters already contain the periodic relativistic term (\dcref{sec:obsphys-rel}{the section on
+relativistic terms}).
 
-\paragraph{The precise-clock-baseline convention.}
-The broadcast clock \eqref{eq:prod-bclock-poly} \emph{omits} both the
-periodic relativistic eccentricity term and the group delay (TGD/BGD).
-This is intentional.  The IGS-RTS clock correction is generated against
-the bare polynomial, so the engine must \emph{not} apply the periodic
-relativity or TGD before adding the SSR delta.  Doing so would count
-them twice.  The periodic relativistic term
-$-2\,\satpos\cdot\satvel/\sLight^2$ is added later, in the
-observation-physics path; see
-\dcref{sec:obsphys}{the observation-physics document} for its
-derivation.  With this convention the orbit, the bare clock, and the SSR
-overlay all refer to the same ephemeris.
+\paragraph{Broadcast grade.}
+A satellite with a broadcast clock and no clock correction is at \emph{broadcast grade}. A single receiver uses the
+code of such a satellite and drops its phase (\dcref{sec:ssr-clock}{the section on clock corrections}).
 
-\subsection{Ephemeris selection and IOD bookkeeping}\label{sec:prod-selection}
+\codenote{\texttt{LiveEphemerisStore::computeSatelliteClock} and \texttt{LiveEphemerisStore::clockBias} in
+\texttt{products/LiveEphemerisStore.cpp}, \texttt{PppModel::computeModels} in \texttt{model/PppModel.cpp}}
 
-The broadcast paths assume that the correct ephemeris record has been
-selected.  The live store holds a \texttt{current} and an optional
-\texttt{previous} record per satellite.  The rules below decide which
-one is evaluated (\texttt{src/core/products/LiveEphemerisStore.cpp}).
+% ------------------------------------------------------------
+\subsection{Ephemeris store}\label{sec:prod-selection}
 
-\paragraph{Freshest-toe within a source.}
-Within one source, the record with the newer reference epoch is kept.
-An incoming record with an older $t_{oe}$ (a stale re-broadcast) is
-rejected.  A record with the same epoch, or one differing by less than a
-second, overwrites the held record (\texttt{LiveEphemerisStore.cpp}).
-At query time the store chooses between \texttt{current} and
-\texttt{previous} by \emph{closest} $t_{oe}$ on a common GPS-continuous
-scale.  BeiDou's BDT $t_{oe}$ is first converted to GPS seconds
-(\texttt{toeGpsContinuous}).  Without that, every BeiDou record would
-appear $\sim\!1356$ weeks old and be skipped.
+The ephemeris store keeps two broadcast records per satellite, the current and the previous one. Each record carries
+an \emph{issue of data}, a number that names it. GLONASS records have no such number in the engine. The store converts
+every reference time $t_{oe}$ to GPS time before it compares records.
 
-\paragraph{Fit window.}
-A held record is evaluated only within a per-system limit on
-$\lvert t-t_{\mathrm{oe}}\rvert$, about twice the broadcast fit interval of
-the system and longest for GPS and QZSS, shortest for GLONASS.  Beyond it
-the satellite is skipped and the caller keeps its prior value, so that a
-stale record never produces a wrong position
-(\texttt{LiveEphemerisStore::withinFitWindow}).
+\paragraph{Accepted records.}
+A record comes from an IGS stream or from the receiver (\dcref{sec:rt-eph}{the section on broadcast ephemerides in
+real time}). A navigation file counts as a stream. Three rules decide about a new record, in this order:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item A record of the receiver replaces a record of the IGS stream only when its $t_{oe}$ is at least \SI{1800}{s}
+      later. The records of the stream have precedence, because IGS corrections refer to them. A gap of \SI{1800}{s},
+      the interval between two GLONASS records, shows that the stream has stopped for the satellite. The record of the
+      receiver then keeps the satellite in use.
+\item The store rejects a record whose $t_{oe}$ is more than \SI{1}{s} earlier than that of the current record.
+\item Any other record becomes the current one. The replaced record becomes the previous one if the two differ in
+      their issue of data. For GLONASS the store therefore keeps only the current record.
+\end{enumerate}
 
-\paragraph{Selection by transmission time.}
-With \texttt{network.apriori\_source} $=$ \texttt{sp3\_brdc\_clock} (SP3
-orbits, the broadcast clock, no CLK product; default \texttt{sp3}, not set by
-the reference configurations) the record of satellite $s$ at epoch $t$ is
-the latest healthy one whose transmission time is at or before $t$
-(\texttt{network.brdc\_select} $=$ \texttt{ttom}).  The a~priori clock is
-kept continuous across every cut-over by an offset table,
+\deviation{For BeiDou the store takes the age of data (AODE) as the issue. Most successive records have the same AODE,
+so the store drops the replaced record. A correction that still names it finds no match, and the satellite stays
+without correction until the stream names the new record.}
+
+\paragraph{Choice of a record.}
+A correction names its record by the issue of data. The store returns this record, current or previous. The satellite
+therefore keeps its correction while the receiver is one record ahead of the stream. When no correction names a
+record, or the store does not hold the named one, it returns the record whose $t_{oe}$ is closest to the query. A gate
+then tests whether the correction belongs to this record (\dcref{sec:ssr-iod}{the section on the issue of data}).
+
+\paragraph{Conversion of the issue.}
+A correction in the IGS-SSR format \cite{igsssr} gives the issue of data in eight bits. The store converts the issue
+of its own record to this form. The gate compares the result $\mathrm{IODE}_{\mathrm{brdc}}$ with the issue in the
+correction (\dcref{eq:ssr-iode-gate}{the condition of the gate}):
 \begin{equation}
-a_s(t) = \mathrm{brdc}_k(t) + O_{s,k},
-\qquad
-O_{s,k} = O_{s,k-1} + \mathrm{brdc}_{k-1}(t_{\mathrm{sw}}) - \mathrm{brdc}_{k}(t_{\mathrm{sw}}),
-\label{eq:prod-brdc-offset}
-\end{equation}
-with $t_{\mathrm{sw}}$ the first 30\,s node at or after the transmission
-time of record $k$ and $\mathrm{brdc}_k$ the polynomial
-\eqref{eq:prod-bclock-poly}, so the estimator sees no step.  The emitted
-clock refers to the stamped record, $C_{\mathrm{prod}}=C_{\mathrm{est}}+O_{s,k}$
-with \texttt{iode}~$=k$, and a user holding record $k$ reconstructs
-$\mathrm{brdc}_k(t)+C_{\mathrm{prod}}=a_s(t)+C_{\mathrm{est}}$
-(\texttt{products/BrdcClockApriori.hpp}).  The store is fed in
-transmission order (\texttt{LiveEphemerisStore::insertTransmitted}): the
-record replaces the current one whatever its $t_{\mathrm{oe}}$, because the
-freshest-$t_{\mathrm{oe}}$ rule above rejects a re-upload whose
-$t_{\mathrm{oe}}$ is earlier than that of the held record.
-
-\paragraph{IGS-source authority over receiver nav.}
-When the engine ingests both an IGS broadcast stream and the receiver's
-own decoded navigation, the IGS record takes priority.  The IGS-RTS SSR
-delta is computed against the IGS broadcast ephemeris, so the rover must
-pair the delta with the \emph{same} ephemeris.  Even at an identical
-IOD, the receiver's locally assembled orbit has slightly different fit
-parameters: a live Galileo I/NAV assembly was observed to differ by more
-than $100$\,m.  Applying IGS-SSR to a receiver ephemeris therefore
-corrupts the single-difference observations.  A receiver record never
-overwrites a current IGS record with an equal or older $t_{oe}$.  It is
-accepted only when it is newer than the IGS record by more than one
-constellation refresh ($1800$\,s, the GLONASS nominal step), which
-indicates a \emph{stalled} IGS feed.  A dead IGS stream then falls back
-to receiver navigation and the satellite stays usable
-(\texttt{LiveEphemerisStore.cpp}).
-
-\paragraph{IODE-change demote and SSR re-referencing.}
-When the IOD changes, the \texttt{current} record becomes
-\texttt{previous} and is not discarded, so the superseded orbit remains
-available across the cutover (\texttt{LiveEphemerisStore.cpp}).  This is
-needed because the receiver can hold an ephemeris one version ahead of
-the SSR stream.  When an SSR delta names an IOD, \texttt{pickForSsr}
-returns whichever held record (\texttt{current} or \texttt{previous})
-matches it.  The orbit and clock are then evaluated on the ephemeris the
-correction was computed for, and the satellite is not dropped to
-broadcast accuracy because \texttt{current} and the SSR disagree.
-Keeping both records also supports a second use of the broadcast clock
-polynomial
-\eqref{eq:prod-bclock-poly}:
-\texttt{LiveEphemerisStore::ephCutoverShiftMetres} evaluates
-$\sLight\,(\satclk_{\mathrm{new}}-\satclk_{\mathrm{old}})$ across an
-ephemeris version change (\texttt{computeSatelliteClock} run once on the
-freshest pick and once pinned to the old IODE), and returns nothing
-when the old version is no longer held.  The network producer's
-\texttt{network.apriori\_source = brdc\_rts} eph-cutover re-level uses
-this value.  That re-level is derived in
-\dcref{sec:net}{the Network mode document}.
-
-\paragraph{The GNSS-IOD matching convention.}
-The SSR ``GNSS IOD'' field (IGS-SSR / RTCM \texttt{4076}, IDF012) is an
-$8$-bit quantity whose definition differs by constellation and differs
-from the raw broadcast IODE stored with the ephemeris.
-\texttt{ssrMatchIode} converts the held record's IODE to the SSR
-convention, in one place (\texttt{LiveEphemerisStore.cpp}):
-\begin{equation}
-\mathrm{IOD}_{\mathrm{SSR}}(\sat)
+\mathrm{IODE}_{\mathrm{brdc}}(\sat)
 =
 \begin{cases}
-\mathrm{IODE} & \text{GPS, QZSS (8-bit LNAV, passthrough),}\\[2pt]
-\mathrm{IODnav}\ \&\ \mathtt{0xFF}
-              & \text{Galileo (low 8 bits of the 10-bit I/NAV IODnav),}\\[2pt]
-\bigl\lfloor t_{oe}^{\,\mathrm{sow}}/720\bigr\rfloor \bmod 240
-              & \text{BeiDou (toe-derived, per IGS-SSR v1.00),}
+\mathrm{IODE} & \text{GPS, QZSS,}\\[2pt]
+\mathrm{IODnav} \bmod 256
+              & \text{Galileo, the low 8 of 10~bits,}\\[2pt]
+\bigl\lfloor t_{oe}/\SI{720}{s}\bigr\rfloor \bmod 240
+              & \text{BeiDou, with $t_{oe}$ in seconds of the BeiDou week.}
 \end{cases}
 \label{eq:prod-ssr-iode-map}
 \end{equation}
-with $t_{oe}^{\,\mathrm{sow}}$ the BDT seconds-of-week.  The BeiDou
-broadcast AODE that the decoder stores in the IODE field is a
-\emph{different} quantity and never matches the SSR field, so the
-toe-derived value is used instead.  The raw IODE is kept for the record
-bookkeeping above; only the value passed to the SSR gate is converted.
-\dcref{sec:ssr-iod}{The SSR IOD-gate section} describes how that value
-gates the SSR orbit and clock delta: the delta is accepted only on an
-exact IOD match, and otherwise the satellite falls back to broadcast
-accuracy.
+Here IODE and IODnav are the issues of data that the satellites broadcast. A BeiDou satellite broadcasts the AODE,
+which does not identify a record, so the format takes $t_{oe}$ in its place. The gate passes every correction of a
+GLONASS satellite.
+
+\deviation{For a BeiDou record with $t_{oe} = 0$, the start of a week, the code returns the AODE in place of 0. The
+gate can then refuse a correction that fits.}
+
+\codenote{\texttt{LiveEphemerisStore::insert}, \texttt{LiveEphemerisStore::pick},
+\texttt{LiveEphemerisStore::pickForSsr}, and \texttt{ssrMatchIode} in \texttt{products/LiveEphemerisStore.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Broadcast records in the network}\label{sec:prod-brdc-apriori}
+
+The network estimates a correction to the \emph{a~priori} clock of each satellite. With two values of
+\texttt{network.apriori\_source} this clock comes from broadcast records. The network then stamps each emitted clock
+with the issue of data of its record, and the user evaluates the same record.
+
+\paragraph{SP3 orbit and broadcast clock.}
+With \texttt{sp3\_brdc\_clock} the network keeps the SP3 orbits and refuses a CLK file. It takes the clocks from the
+GPS records and from the F/NAV records of Galileo, whose clock refers to the network's pair E1 and E5a. At each epoch
+it evaluates the latest healthy record that the satellite has transmitted by then, within the age limit of
+\Cref{tab:prod-brdc-constants}.
+
+The broadcast clock steps from one record to the next. An offset $O^\sat_k$ for record $k$ keeps the a~priori clock
+$\satclk$ continuous:
+\begin{equation}
+\satclk(t) = \mathrm{brdc}^\sat_k(t) + O^\sat_k,
+\qquad
+O^\sat_k = O^\sat_{k-1} + \mathrm{brdc}^\sat_{k-1}(t_{\mathrm{sw}}) - \mathrm{brdc}^\sat_k(t_{\mathrm{sw}}) .
+\label{eq:prod-brdc-offset}
+\end{equation}
+Here $\mathrm{brdc}^\sat_k$ is the polynomial \eqref{eq:prod-bclock-poly} of record $k$. The switch time
+$t_{\mathrm{sw}}$ is the first multiple of \SI{30}{s} at or after the transmission of this record. The first record of
+the day has the offset zero.
+
+The network adds the offset to the clock that it emits. A user that adds the polynomial of record $k$ then obtains
+$\satclk$ plus the estimate of the network. The ephemeris store takes these records in the order of their
+transmission, because a later record can have an earlier $t_{oe}$.
+
+Two settings (default off) extend this mode. With \texttt{network.apriori\_clock\_track} the a~priori clock also
+follows the motion of the satellite clock against the polynomial. The network measures this motion from epoch to epoch
+with the ionosphere-free phase of its stations. \texttt{network.emit\_brdc\_records} writes the broadcast records into
+the product, so that a live user holds the same ones.
+
+\paragraph{Broadcast orbit and clock.}
+With \texttt{brdc\_rts} the network takes orbits and clocks from the ephemeris store and refuses SP3 and CLK files.
+Three settings control how the records of the navigation file enter the store:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{network.brdc\_feed} (default \texttt{toc}) lets a record enter at its clock reference time $t_{oc}$, or
+      with the value \texttt{transmission} at its transmission time.
+\item \texttt{network.brdc\_switch\_delay\_s} (default 0) adds a delay to the transmission time. The users then have
+      time to receive a record before the network uses it.
+\item \texttt{network.brdc\_galileo\_source} (default \texttt{any}) admits only the F/NAV records of Galileo when set
+      to \texttt{fnav}.
+\end{itemize}
+A replay of a product with \texttt{transmission} keeps a third record per satellite, because its store can run ahead
+of that of the network.
+
+\paragraph{Change of the record.}
+This mode has no offset, so with a new record the a~priori clock steps by
+$\sLight\,[\mathrm{brdc}^\sat_k(t)-\mathrm{brdc}^\sat_{k-1}(t)]$. Before the solve the network subtracts this step
+from the clock corrections that it carries from the previous epoch. The step therefore does not reach the user. The
+orbit steps as well. The network's clock takes up the radial part, which cancels at a user that evaluates the same
+record. When the store no longer holds the old record, the network cannot compute the step and declares it to the user
+(\dcref{sec:net-wire-steps}{the section on declared steps}).
+
+\codenote{\texttt{BrdcClockApriori} in \texttt{products/BrdcClockApriori.cpp},
+\texttt{LiveEphemerisStore::insertTransmitted} in \texttt{products/LiveEphemerisStore.cpp}, \texttt{BrdcRecordFeed} in
+\texttt{products/BrdcRecordFeed.hpp}, \texttt{networkAprioriClockTrack} in
+\texttt{network/assembly/AprioriClockTrack.cpp}, \texttt{networkEphCutoverRelevel} in \texttt{network/qc/Relevel.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

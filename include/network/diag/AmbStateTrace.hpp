@@ -6,11 +6,11 @@
  * The trace is taken and read before any change to the ambiguity carry mechanisms: it
  * is the diagnostic those mechanisms must move, so a pre-change baseline is required.
  *
- * Purpose.  No other network trace records per-arc carry state, and
- * @c network_prior_residual.csv is aggregated per (family, label) per epoch, so it cannot
- * give a per-arc trajectory.  This file does: one row per carried (station, satellite,
- * signal) per traced epoch, with what was carried, what was folded, the trajectory's
- * abscissa and the arc's events.
+ * Purpose.  No other network trace records the carried level of every arc with its events
+ * (@c network_amb_if.csv has the variances of the ionosphere-free pair only), and
+ * @c network_prior_residual.csv is aggregated per (family, label) per epoch.  This file does:
+ * one row per carried (station, satellite, signal) per traced epoch, with what was carried,
+ * what was folded, the trajectory's abscissa and the arc's events.
  *
  * Measure-only.  Every value written is read off state the inject and the harvest
  * already computed: the fold variance and route are recorded at the inject into the
@@ -25,8 +25,8 @@
  *    over the first 30 folds; `b` at p50 across arcs.  `b > 1` (faster than 1/n) is an
  *    over-count.  The bar is `1.00 ± 0.15`.
  *  - **D2 the level trajectory**: the fraction of arcs whose @c value_abs at folds 1 to 3
- *    is within 0.3 m of its settled value, and the fraction whose |value_abs| grows
- *    monotonically.
+ *    is within 0.3 m of its settled value, and the fraction whose |value_abs| grows, by two
+ *    tests: the last value against the first, and the slope over the arc.
  *  - **D3 the drop / erase inventory**: per hour by cause, with the fold variance
  *    immediately before and after and the folds taken to recover it.  A float_kf run
  *    with 0 drops indicates a wiring fault, not a quiet run.
@@ -97,16 +97,16 @@ struct EpochEvents;   // network/driver/Epoch.hpp
     /**
      * @brief Capture an @c erase:\<cause\> row for an entry that is about to be deleted.
      *
-     * The erase paths (the attribution refloat, the consensus refloat, the
-     * @c phase_leveling_max_gap_s prune and the phase-anchor carry re-reference) all
-     * destroy the entry, so the row is taken here, before the erase; otherwise D3's
-     * inventory has no "variance before" and no identity.  This makes the decoupling
-     * edge auditable.  Where the bounded drop replaces an erase (the attribution and
-     * consensus refloats on the float vehicle), the site records a drop row through
-     * ambStateNoteDrop() instead.
+     * These erase paths take a row here, before the entry is destroyed: RAIM's arc refloat (attribution or
+     * prior channel), its consensus refloat, the @c phase_leveling_max_gap_s prune and the phase-anchor
+     * carry re-reference.  The other erases write none: the chain's re-reference, a slip at the datum
+     * station, a gross line of sight, a withheld epoch's free response, a station's cold drop and, on the
+     * leveling vehicle, a ring-fix release.  The erase rows are therefore no complete inventory.  Where the
+     * bounded drop replaces an erase (RAIM's refloats on the float vehicle), the site records a drop row
+     * through ambStateNoteDrop() instead.
      *
-     * A no-op unless @c network.trace_amb_state is armed, so every call site is one
-     * unconditional line and the off path costs one bool test.
+     * A no-op unless @c network.trace_amb_state is armed, so a call site needs no test of
+     * its own and the off path costs one bool test.
      *
      * @param ctx     The run context (the row buffer, the loop-epoch clock, the knob).
      * @param week    GPS week of the erasing epoch.
@@ -115,8 +115,8 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * @param sat     Satellite.
      * @param signal  RINEX signal.
      * @param lc      The entry as it stands immediately before deletion.
-     * @param cause   Short cause tag: @c t4_attrib, @c t3_consensus, @c gap_prune,
-     *                @c anchor_reref, or @c gate_drop (the anchor re-reference site,
+     * @param cause   Short cause tag: @c t4_attrib, @c t4_prior (RAIM's prior channel), @c t3_consensus,
+     *                @c gap_prune, @c anchor_reref, or @c gate_drop (the anchor re-reference site,
      *                for an arc of a family the coverage gate dropped).
      *                Written as @c "erase:<cause>".
      */
@@ -129,9 +129,9 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * @brief Capture a @c drop:\<cause\> row for an entry whose prior was just dropped
      *        back to its birth variance.
      *
-     * Taken after the drop, so the row carries the restored variance.  That is D3's
-     * "variance after", and it distinguishes a bounded drop from the erase it replaces
-     * (an erase row's "after" can only come from the successor arc).
+     * Taken after the drop, so the row carries the restored variance, which distinguishes a
+     * bounded drop from the erase it replaces.  scripts/amb_state_read.py takes no variance from
+     * this row: D3's "after" is the fold variance of the next folded row.
      *
      * A no-op unless @c network.trace_amb_state is armed.
      *
@@ -142,7 +142,7 @@ struct EpochEvents;   // network/driver/Epoch.hpp
      * @param sat     Satellite.
      * @param signal  RINEX signal.
      * @param lc      The entry as it stands immediately after the drop.
-     * @param cause   One of @ref GnssProcessor::AmbDropCause "AmbDropCause".  Written as @c "drop:<cause>".
+     * @param cause   One of @c AmbDropCause, or "ring_fix_release" (the ring fix).  Written as @c "drop:<cause>".
      */
     void ambStateNoteDrop(NetworkRunContext& ctx, long long week, double tow,
                           const std::string& station, const std::string& sat,
@@ -155,10 +155,10 @@ struct EpochEvents;   // network/driver/Epoch.hpp
     /**
      * @brief Drain this epoch's buffered carry-state rows to @c network_amb_state.csv.
      *
-     * The serial drain seam.  Called once per processed epoch at the end of the
-     * stash/status block, after every row source has run: the leveling harvest and the
-     * gap prune (SB_LEVELING), the attribution and consensus refloats (SB_RAIM) and the
-     * phase-anchor carry re-reference.  Always clears the buffer, so a stream that
+     * The serial drain seam.  Called once per solved epoch at the end of the stash/status block, after every
+     * row source has run: the phase-anchor carry re-reference, the float vehicle's drop pass, the ring fix's
+     * releases, the leveling harvest and the gap prune (SB_LEVELING), RAIM's refloats (SB_RAIM).  A skipped
+     * or withheld epoch leaves its rows for the next drain.  Always clears the buffer, so a stream that
      * failed to open cannot make it grow without bound.
      *
      * @param run The run (network/driver/Run.hpp).  Written: run.ctx (owns the row buffer
@@ -225,7 +225,7 @@ void networkAmbIfTraceStation(NetworkRun& run, const NetworkEpoch& ep,
 
 /// @brief Run-scope counters of AmbStateTrace, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct AmbStateTraceCounters {
-    long long n_amb_state_rows        = 0;  ///< network_amb_state.csv: trajectory rows written (one per carried (station,sat,signal) per traced epoch).
+    long long n_amb_state_rows        = 0;  ///< network_amb_state.csv: rows written: one per carried arc per traced epoch, plus drop and erase rows.
     long long n_amb_state_events      = 0;  ///< network_amb_state.csv: rows carrying a non-empty `event` (birth / drop / erase).
     long long n_amb_state_epochs      = 0;  ///< network_amb_state.csv: epochs that wrote at least one row.
     long long n_amb_state_erase_rows  = 0;  ///< network_amb_state.csv: `erase:<cause>` rows, entries captured at the four erase sites before deletion.

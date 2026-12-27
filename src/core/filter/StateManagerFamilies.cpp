@@ -72,8 +72,8 @@ namespace GnssProcessor {
                 return fmt::format("filter.initial_std.{} = {:g}", s.initial_std_key,
                                    c.getInitialStd().*s.initial_std);
             case InitialStdRule::AmbiguityStd:
-                return fmt::format("GnssConfig::getAmbiguityStd() = {:g} (no JSON key; a caller "
-                                   "override wins)", c.getAmbiguityStd());
+                return fmt::format("filter.initial_std.ambiguity = {:g} (a value that the creating code "
+                                   "passes wins)", c.getAmbiguityStd());
             case InitialStdRule::CallerSupplied:
                 return "supplied by the creating code";
         }
@@ -97,6 +97,11 @@ namespace GnssProcessor {
 
     /// The process-noise column of row @p s.
     std::string processNoiseText(const StateFamilySpec& s, const GnssConfig& c) {
+        // The user's phase color is a Gauss-Markov state.  Its noise follows from its own sigma and correlation time
+        // (StateManager::addPhaseColourQ_), so no field of filter.process_noise names it.
+        if (s.family == StateFamily::PhaseColour && c.userPhaseColourState())
+            return fmt::format("Gauss-Markov, zenith sigma {:g} m, tau {:g} s", c.userColourSigmaZenM(),
+                               c.userColourTauS());
         if (s.q_rule == QRule::None) return "none";
         const char* rule = s.q_rule == QRule::RandomWalk          ? "random walk"
                          : s.q_rule == QRule::ObliquityRandomWalk ? "obliquity random walk"

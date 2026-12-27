@@ -109,8 +109,8 @@ void networkInstallCarry(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& e
         carry_driver.setInnovFlatChords(std::move(flat));
     }
 
-    // Post-resume D5 warm-up (network.resume_d5_warmup_ep): for the first K processed
-    // epochs after a warm resume the D5 gate is diagnostic-only.  The window is counted
+    // Post-resume D5 warm-up (network.resume_d5_warmup_ep): for the first K accepted epochs
+    // after a warm resume the D5 gate is diagnostic-only.  The window is counted
     // here, at the gate's only site, so a run that never installs a posterior never
     // consumes it, as the MW/LLI drain warm-up counts at its own dispatch site.  The
     // retire, which re-arms the gate, is a re-coupling edge and is logged.  The flag is
@@ -134,8 +134,8 @@ void networkInstallCarry(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& e
     // runs after the install because the retire line quotes d5_warmup_suppressed, which
     // this epoch's gate has just incremented; logged before the install, it would report
     // the previous epoch's count.  It sits outside the try/catch so a
-    // failed install still consumes the epoch: the window counts processed epochs, not
-    // successful ones.
+    // failed install still consumes the epoch: the window counts the epochs that reach this seam (a withheld
+    // epoch does not), not the successful installs.
     if (d5_warmup_now) {
         ++ctx.counters.n_resume_d5_warmup_epochs;
         if (--ctx.carry.resume_d5_warmup_left == 0)
@@ -287,9 +287,9 @@ void networkInstallCarry(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& e
         using Infl = NetworkInvariantCarryDriver::InflationState;
         const auto  st  = carry_driver.innovInflationStatus();
         const char* tag = NetworkInvariantCarryDriver::inflationStateName(st.state);
-        // `Off` is not announced: calibration was never armed, and every non-D5 network
-        // run would open with the line.  The counters still tally it, so the run-end
-        // summary can distinguish "off by config" from "armed but never engaged".
+        // `Off` is not announced: calibration was never armed, and every carry_invariant run without it
+        // would open with the line.  The driver tallies it (d5_calib_off_epochs), but the run end prints its
+        // calibration line only when calibration is armed; one unit test reads the tally.
         if (st.state != Infl::Off && ctx.carry.d5_calib_state_prev != tag) {
             // Only the degraded states (Floored, Capped) warn.  Warm-up is expected and
             // clears itself at the start of every calibrated run, so a warning there would
@@ -346,7 +346,7 @@ void networkInstallCarry(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& e
         // it kept its carried prior.  Marking its arc slipped here would refloat next
         // epoch the chord the window exists to hold, so the warm-up would no longer be
         // diagnostic-only.  The mask is index-aligned with lastInnovFlags() and
-        // empty whenever the window is closed.
+        // all zero whenever the window is closed.
         const auto& d5_warm = carry_driver.lastInnovWarmupSuppressed();
         const auto& d5_flag_list = carry_driver.lastInnovFlags();
         for (std::size_t fx = 0; fx < d5_flag_list.size(); ++fx) {
@@ -379,8 +379,8 @@ void networkInstallCarry(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& e
             // step; this is model tension" from "the arc stepped, or there was no
             // evidence" (network.carry_invariant_innov_retap_only).
             //
-            // The funnel entry above is unconditional: every side consumer (the
-            // SH-deviation erase policy, anchor hygiene, the gap-resume census) reads the
+            // The funnel entry above is unconditional: every other reader of the funnel (network/slip/SlipFunnel.hpp
+            // lists them; the SH-deviation erase policy, anchor hygiene, the emit re-base among them) reads the
             // full union.  This set only decides whether the arc is also excluded from
             // next epoch's A_old membership, i.e. whether the DD the gate just re-tapped
             // in-epoch is also discarded and refloated from nothing.

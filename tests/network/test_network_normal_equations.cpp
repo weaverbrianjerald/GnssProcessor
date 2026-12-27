@@ -1117,10 +1117,10 @@ TEST(NetworkNormalEquationsTest, FoldReducedDdPriorsDatumFreedomBasisInvariant) 
         << "a non-congruent re-basis must change the solution (invariance is non-vacuous)";
 }
 
-// The intended invariant-carry composition: a pre-reduce local pin (addStationPrior, the tree/
-// anchor phase datum) plus the post-reduce DD fold reproduce the dense stacked solve
-// with both augmentations, because the DD fold reads the already-pinned N_rr.  (Two
-// post-reduce folds, by contrast, drop the cross term over coupled columns.)
+// The intended invariant-carry composition: a pre-reduce local pin (the tree/anchor phase datum, which the
+// producer writes as rows of the station block and this test folds with addStationPrior) plus the post-reduce
+// DD fold reproduce the dense stacked solve with both augmentations, because the DD fold reads the
+// already-pinned N_rr.  (Two post-reduce folds, by contrast, drop the cross term over coupled columns.)
 TEST(NetworkNormalEquationsTest, FoldReducedDdPriorsComposesWithStationPrior) {
     std::mt19937 gen(20260713);
     const Eigen::Index n_shared = 4;

@@ -80,8 +80,8 @@ void ambStateNoteErase(NetworkRunContext& ctx, long long week, double tow,
     row.signal  = signal;
     // The entry as it stands at deletion: its last harvested value and variance, its
     // birth prior, and its fold count.  fold_var / folded / route keep their defaults
-    // because an erase row is not a fold; the drop/erase inventory reads the "variance
-    // before" from var_m2, which is the variance the next arc starts over from.
+    // because an erase row is not a fold.  The drop/erase inventory takes its "variance
+    // before" from the last folded row ahead of this one; the next arc starts without a prior.
     row.value_abs_m  = lc.value_abs;
     row.var_m2       = lc.var;
     row.var_first_m2 = lc.var_first;
@@ -106,9 +106,9 @@ void ambStateNoteDrop(NetworkRunContext& ctx, long long week, double tow,
     row.station = station;
     row.sat     = sat;
     row.signal  = signal;
-    // Post-drop state: the drop/erase inventory reads the restored variance as "after".
-    // It is a stated, bounded level, unlike the missing information a free epoch or an
-    // erase leaves behind.
+    // Post-drop state: the restored variance, a stated, bounded level, unlike the missing
+    // information a free epoch or an erase leaves behind.  The drop/erase inventory takes
+    // its "after" from the next folded row's fold variance, not from this row.
     row.value_abs_m  = lc.value_abs;     // kept: a drop changes confidence, not identity
     row.var_m2       = lc.var;
     row.var_first_m2 = lc.var_first;
@@ -191,8 +191,9 @@ int networkAmbStateTraceRunEnd(const NetworkRunEndView& v) {
         log->log(ctx.counters.n_amb_state_rows > 0 ? spdlog::level::info : spdlog::level::warn,
                  "Network (RF-1 §7.4 carry-state trace): {} row(s) written to "
                  "network_amb_state.csv over {} traced epoch(s) — {} carrying an event, "
-                 "of which {} are erase: rows (t4_attrib / t3_consensus / gap_prune / "
-                 "anchor_reref, each captured before the entry was deleted).  0 rows "
+                 "of which {} are erase: rows (t4_attrib / t4_prior / t3_consensus / "
+                 "gap_prune / anchor_reref / gate_drop, each captured before the entry "
+                 "was deleted; other deletions write no row).  0 rows "
                  "under an ARMED trace means the leveling harvest never ran — read the "
                  "carry warm-up and the vehicle, not this line.  Reads: "
                  "scripts/amb_state_read.py (D1 the variance trajectory, D2 the level "
@@ -232,8 +233,8 @@ void networkAmbIfTraceStation(NetworkRun& run, const NetworkEpoch& ep,
     // E1/E5a, QZSS L1/L2, SBAS L1/L5), with the IF coefficients from their
     // carriers.  BeiDou is not traced: its first two bands, B1C and B1I, are
     // 14 MHz apart and form no usable pair (the coefficient is about 55); its
-    // pair is a band-role decision.  GLONASS is never
-    // carried in the block; its FDMA bands would be read at slot 0.
+    // pair is a band-role decision.  GLONASS (network.estimate_glonass) is traced, its FDMA bands
+    // read at slot 0: the coefficients are still exact, since G1 over G2 is 9/7 at every slot.
     struct IfPair { char d1{'\0'}, d2{'\0'}; double ca{0.0}, cb{0.0}; };
     const auto ifPairOf = [](System sys) {
         IfPair pr;

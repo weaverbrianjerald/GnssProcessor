@@ -1,255 +1,207 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
-\section{Estimation engine: the Kalman filter and RTS smoother}\label{sec:kf}
+\section{Kalman filter and smoother}\label{sec:kf}
 % ============================================================
-%  Estimation engine: the Kalman filter and RTS smoother
+%  The estimator of one receiver.  The sections follow one epoch:
+%  time update, measurement update, the loop over its passes, the
+%  screen of the residuals, the iterated update.  The smoother runs
+%  backward after the last epoch.
 % ============================================================
 
-This section documents the engine's recursive estimator.  It is a
-variable-dimension extended Kalman filter (EKF) with an optional
-prior-anchored iterated (IEKF) relinearisation pass, robust gating of
-post-fit residuals, and a backward Rauch--Tung--Striebel (RTS) smoother
-for post-processing.  The state vector $\stateV$ is the uncombined PPP /
-PPP-RTK parameterisation of \dcref{sec:state}{the state-vector-layout
-section of the Foundations document}: receiver position (and optionally
-velocity), receiver clock and per-system time offsets, zenith wet
-troposphere and gradients, per-satellite slant ionosphere, receiver and
-satellite code biases, and one float ambiguity per tracked
-carrier.  The dimension changes from epoch to epoch as satellites rise
-and set and as ambiguities are reset.  \texttt{filter/StateManager} owns
-the layout and the dynamic key$\to$index maps.  The filter operates on
-that state and assumes no fixed indices
-(\texttt{src/core/filter/KalmanFilter.cpp}; its sparse products are in
-\texttt{KalmanKernels.cpp}, the post-fit screen in \texttt{KalmanPostFitQc.cpp},
-the statistical residual QC in \texttt{KalmanResidualQc.cpp} and the outlier
-responses in \texttt{KalmanOutlierResponse.cpp}).  The network estimator does
-not use this filter (\dcref{sec:net}{the network-mode document}); it
-solves per-epoch normal equations and links epochs by carried priors.
+An extended Kalman filter estimates the states of one receiver in PPP, PPP-RTK, and the baseline modes. The real-time
+engine runs the same filter, also for a user of the network's corrections. The filter takes undifferenced observations,
+differences between satellites, or the double differences of a baseline (\dcref{sec:diff}{the chapter on differences}).
+The class \texttt{StateManager} holds the state vector $\stateV$, its covariance $\covM$, and the column of every state
+(\dcref{sec:state}{the state-vector chapter}). The dimension changes when a satellite or a signal appears or leaves.
 
-The notation throughout is $\Fmat$ for the state-transition matrix, $\Qmat$
-for the discrete process-noise covariance, $\Rmat$ for the
-measurement-noise covariance, $\Smat$ for the innovation covariance,
-$\Kgain$ for the Kalman gain, and $\innov$ for the innovation
-(measurement minus predicted measurement).  Predicted (a-priori) and
-updated (a-posteriori) quantities use the tilde/hat and $k|k{-}1$ /
-$k|k$ conditioning convention fixed in \dcref{sec:notation}{the
-notation-and-conventions section of the Foundations document}.
+The network estimator does not use this filter. It solves normal equations at every epoch and links the epochs by
+carried priors (\dcref{sec:net-carry}{the chapter on carried information}).
 
+The sections follow one epoch (\dcref{fig:epoch-loop}{the figure of the epoch loop}). The time update predicts the
+state. The update loop then repeats the measurement update until a screen of the residuals finds no error. An optional
+iteration computes the update again at the improved position. After the last epoch an optional smoother runs backward
+through the stored epochs.
+
+% ------------------------------------------------------------
 \subsection{Time update}\label{sec:kf-predict}
 
-\paragraph{State transition.}
-The transition matrix $\Fmat(\dt)$ for epoch interval
-$\dt = t_k - t_{k-1}$ is identity plus a small number of coupling
-blocks, assembled by \texttt{StateManager::getTransitionMatrix}
-(\texttt{src/core/filter/StateManagerProcessNoise.cpp}).  The kinematic-integrator
-off-diagonal couplings are
-\begin{equation}
-\Fmat[\,\rxpos,\bm{v}\,] = \dt\,\bm{I}_3,
-\qquad
-\Fmat[\,\sLight\mathrm{d}t,\;\sLight\dot{\mathrm{d}t}\,] = \dt,
-\qquad
-\Fmat[\,\sLight\delta t^{(g)},\;\sLight\dot{\delta t}^{(g)}\,] = \dt,
-\label{eq:kf-F-blocks}
-\end{equation}
-present only when the corresponding rate state exists
-(\texttt{hasVelocity()}, clock-rate, per-system rate).  A fourth coupling
-appears when the constant-velocity slant-iono model is armed
-(\texttt{estimation.enable\_iono\_rate}, default off): a per-satellite
-level/rate integrator
-\begin{equation}
-\Fmat[\,I^{\sat},\;\dot I^{\sat}\,] = \dt
-\qquad\text{for every non-frozen-pivot satellite,}
-\label{eq:kf-F-iono}
-\end{equation}
-which gives $I^{\sat}(k{+}1) = I^{\sat}(k) + \dt\,\dot I^{\sat}(k)$.  Every
-other state has $\Fmat = \bm{I}$ and is a random walk with constant
-mean: ambiguities, zenith wet delay, gradients, code and satellite
-biases, any inter-system offset without a rate, and (without
-\texttt{enable\_iono\_rate}) the per-satellite ionosphere.
-
-Under the BSSD (single-difference) parameterisation some states are
-unobservable, because their $\jacH$ columns are zero: the receiver
-clock, the phase clock (\texttt{getPhaseClockIndex}), the inter-system
-offsets, and the frozen-pivot per-satellite ionosphere
-(\texttt{getFrozenPivotSatellites}).  Their rows in
-\Cref{eq:kf-F-blocks} are suppressed.  After propagation their
-cross-covariances are set to zero and their diagonal variances are kept
-(the \texttt{freeze\_state} block in
-\texttt{src/core/filter/KalmanFilter.cpp}).
-
-The iono level/rate coupling of \Cref{eq:kf-F-iono} is \emph{not}
-disabled under BSSD.  The slant-iono level stays observable under
-single-differencing, since only the pivot column is zero, so every
-satellite other than the frozen pivot keeps its integrator.  The frozen
-pivot is skipped.  Its rate is held at $(0,0)$ and its process noise is
-suppressed, so the coupling cannot move the pivot level away from the SD
-datum.
-
-The propagation itself is the standard EKF time update
+The filter propagates the state and its covariance over the epoch interval $\dt = t_k - t_{k-1}$:
 \begin{empheq}[box=\fbox]{align}
-\tilde{\stateV}_{k|k-1} &= \Fmat(\dt)\,\hat{\stateV}_{k-1|k-1}, \\
-\tilde{\covM}_{k|k-1}    &= \Fmat(\dt)\,\covM_{k-1|k-1}\,\Fmat(\dt)^{\Tr}
-                            + \Qmat(\dt),
+\tilde{\stateV}_{k|k-1} &= \Fmat(\dt)\,\hat{\stateV}_{k-1|k-1}, \nonumber\\
+\tilde{\covM}_{k|k-1}   &= \Fmat(\dt)\,\covM_{k-1|k-1}\,\Fmat(\dt)^{\Tr}
+                           + \Qmat(\dt).
 \label{eq:kf-predict}
 \end{empheq}
-implemented in \texttt{KalmanFilter::predict}.  A non-positive $\dt$
-(a duplicate or out-of-order epoch) does nothing: the routine returns
-before \Cref{eq:kf-predict}.
+The index $k|k-1$ marks the prediction of epoch $k$ from the data up to epoch $k-1$, and $k|k$ the estimate after the
+update. $\Fmat$ is the state transition and $\Qmat$ the process noise. The filter skips an interval $\dt \le 0$, which
+marks a repeated epoch.
 
-\paragraph{Process-noise model.}
-The discrete process noise $\Qmat(\dt)$ is built from continuous
-spectral densities by \texttt{StateManager::getProcessNoiseMatrix}, a short
-driver over one function per block of $\Qmat$
-(\texttt{StateManagerProcessNoise.cpp}); the family blocks read their rule and
-spectral-density key from the family table (\dcref{sec:state-families}{the
-declared state families}), which the run-start log prints.
-Two block structures appear.  Pure random-walk states have a scalar
-discrete variance increment
+\paragraph{State transition.}
+$\Fmat(\dt)$ is the identity matrix plus a few blocks. A state with an estimated rate integrates that rate:
 \begin{equation}
-\Qmat_{ii} = \spd{i}\,\dt,
+\Fmat[\,\rxpos_\rx,\bm{v}_\rx\,] = \dt\,\bm{I}_3,
+\qquad
+\Fmat[\,\sLight\,\mathrm{d}t_\rx,\;\sLight\,\dot{\mathrm{d}t}_\rx\,] = \dt,
+\qquad
+\Fmat[\,\sLight\,\delta t^{(g)}_\rx,\;\sLight\,\dot{\delta t}{}^{(g)}_\rx\,] = \dt .
+\label{eq:kf-F-blocks}
+\end{equation}
+Here $\Fmat[a,b]$ stands in the rows of the state $a$ and the columns of the state $b$.
+\texttt{estimation.estimate\_velocity} (default off) adds the velocity $\bm{v}_\rx$. An undifferenced filter then also
+estimates the rates of the receiver clock $\sLight\,\mathrm{d}t_\rx$ and of the inter-system offsets
+$\sLight\,\delta t^{(g)}_\rx$. With \texttt{estimation.enable\_iono\_rate} (default off) the slant ionosphere of every
+satellite has a rate as well:
+\begin{equation}
+\Fmat[\,I^{\sat}_{\rx,1},\;\dot I^{\sat}_{\rx,1}\,] = \dt .
+\label{eq:kf-F-iono}
+\end{equation}
+The \emph{phase color} $\xi^{\sat}_{\rx}$ absorbs slow phase errors such as multipath (\dcref{sec:state-families}{the
+section on dynamic states}). It exists with \texttt{estimation.phase\_colour\_state} (default off, on in the reference
+configurations) and decays with the correlation time $\tau$:
+\begin{equation}
+\Fmat[\,\xi^{\sat}_{\rx},\;\xi^{\sat}_{\rx}\,] = \gamma = e^{-\dt/\tau} .
+\label{eq:kf-F-color}
+\end{equation}
+All other states, for example the ambiguities, the wet delay, and the code biases, keep their values over the interval.
+
+\paragraph{Process noise.}
+$\Qmat(\dt)$ integrates continuous spectral densities over the interval and takes three forms. A random walk with
+density $\spd{i}$ gains variance in proportion to time:
+\begin{equation}
+\Qmat_{ii} = \spd{i}\,\dt .
 \label{eq:kf-Q-rw}
 \end{equation}
-where $\spd{i}$ is the continuous variance rate
-($\mathrm{m}^2/\mathrm{s}$) read from \texttt{filter.process\_noise.*}.
-Representative entries are zenith wet troposphere
-(\texttt{troposphere\_q}), the receiver code bias
-(\texttt{code\_bias\_q}), the satellite \emph{code} bias
-(\texttt{sat\_bias\_q}, applied to
-\texttt{StateManager::sat\_bias\_indices\_}), the satellite \emph{phase}
-bias (\texttt{sat\_phase\_bias\_q}, a separate density on the separate
-\texttt{sat\_phase\_bias\_indices\_} map),
-phase clock (\texttt{phase\_clock\_q}), and the float ambiguity
-(\texttt{ambiguity\_q}).  The three satellite blocks (code bias, phase bias
-and clock, one function over the family table) set $\Qmat$ to zero for a
-frozen-pivot satellite, as do the ambiguity and ionosphere blocks.  The frozen
-state is held at (value, variance) $=(0,0)$ as
-the datum, and any process noise would move it off that datum.  The
-ambiguity density defaults to a numerical floor ($10^{-12}$), not a
-physical value.  Per-key overrides are supported for reseeding
-individual arcs.  The per-satellite
-slant ionosphere uses a random walk whose zenith density is mapped to
-the slant by the squared obliquity factor,
+A pair $(y,\dot y)$ of a state and its rate follows continuous white-noise acceleration with the density $q$:
 \begin{equation}
-\Qmat_{ii}
-  = \frac{\spd{\mathrm{iono}}}{\sin^2\theta^{\sat}}\,\dt,
-\qquad
-\sin^2\theta^{\sat} \ \text{floored at } 10^{-2}\ (\theta\!\approx\!5.7^\circ),
-\label{eq:kf-Q-iono}
-\end{equation}
-with $\spd{\mathrm{iono}} = $ \texttt{ionosphere\_q} and optional
-per-satellite overrides driven by the adaptive-iono scheme (off by default).
-The rule applies on every run that carries slant-ionosphere states
-(\texttt{GnssConfig::carriesSlantIonosphere}: uncombined processing outside
-the baseline modes), PPP included.  Under the
-constant-velocity model of \Cref{eq:kf-F-iono} this random walk is used
-only for satellites without a rate state.  Otherwise the level/rate pair
-takes the CWNA block of \Cref{eq:kf-Q-cwna} below, with the acceleration
-PSD scaled by obliquity,
-$q = \spd{\dot{\mathrm{iono}}}/\sin^2\theta^{\sat}$, where
-$\spd{\dot{\mathrm{iono}}} = $ \texttt{process\_noise.iono\_rate\_psd}
-(an acceleration PSD, $\mathrm{m}^2/\mathrm{s}^3$, default $10^{-10}$).
-The adaptive-monitor override enters this branch as the
-\emph{dimensionless} ratio $q_{\mathrm{ov}}/\spd{\mathrm{iono}}$, which
-multiplies the rate PSD.  The Sage--Husa storm response therefore acts
-on $\dot I^{\sat}$, not on the level.
-
-Coupled position/velocity, clock/clock-rate, inter-system offset/rate,
-and, under \texttt{enable\_iono\_rate}, slant-iono level/rate pairs
-use the continuous white-noise-acceleration (CWNA,
-integrated-random-walk) discretisation.  For a coupled pair $(\xi,
-\dot\xi)$ driven by acceleration PSD $q$,
-\begin{equation}
-\Qmat_{[\xi,\dot\xi]}
+\Qmat_{[y,\dot y]}
   =
   \begin{bmatrix}
     \tfrac{1}{3}\,q\,\dt^{3} & \tfrac{1}{2}\,q\,\dt^{2} \\[2pt]
     \tfrac{1}{2}\,q\,\dt^{2} & q\,\dt
-  \end{bmatrix},
+  \end{bmatrix}.
 \label{eq:kf-Q-cwna}
 \end{equation}
-with $q$ given by \texttt{acceleration\_psd\_q} (position/velocity, the
-$3\times3$ block-diagonal extension of \Cref{eq:kf-Q-cwna} over the ECEF
-axes), \texttt{clock\_rate\_q}, \texttt{system\_time\_rate\_offset\_q},
-and the obliquity-scaled \texttt{iono\_rate\_psd}$/\sin^2\theta^{\sat}$
-respectively.  When the velocity state is present the rate-free
-position density \texttt{position\_q} is unused.  Baseline
-(double-difference) mode reduces $\Qmat$ to the position block, a
-per-ambiguity random-walk term, and an optional differential-ZWD entry
-$\Qmat_{ii} = \sigma^2\dt$ governed by
-\texttt{baseline.differential\_tropo\_process\_noise\_m\_per\_sqrt\_s}.
+The phase color has a stationary variance $\sigma^2(\elev^\sat_\rx)$ that depends on the elevation $\elev^\sat_\rx$:
+\begin{equation}
+\Qmat_{ii} = \sigma^2(\elev^\sat_\rx)\,\bigl(1-\gamma^2\bigr),
+\qquad
+\sigma(\elev) = \frac{\sigma_{\xi}}{\sin\max(\elev,\elev_{\min})} .
+\label{eq:kf-Q-color}
+\end{equation}
+Here $\sigma_{\xi}$ is the standard deviation of the color at the zenith and $\elev_{\min}$ a lower limit of the
+elevation.
+Without data the state decays to zero, and its variance approaches $\sigma^2(\elev^\sat_\rx)$.
 
-\paragraph{Scope: the recursive estimator only.}
-These densities apply to the \emph{recursive} estimator.  The network
-estimator does not run a \texttt{KalmanFilter}.
-\texttt{getTransitionMatrix} and \texttt{getProcessNoiseMatrix} are
-called only from \texttt{KalmanFilter::predict} /
-\texttt{predictAided} and from the smoother's
-\texttt{Application::capturePriorSnapshot}.  The network solves
-per-epoch normal equations for corrections to each station's
-linearisation point.  It links epochs with explicit information-form
-carry priors of effective variance
-$\mathrm{var}_{\mathrm{eff}} = \mathrm{var} + q\,\dt$, not through
-$\Qmat(\dt)$ (\dcref{sec:net}{the network-mode document}).  There the
-satellite-side densities \texttt{sat\_clock\_q},
-\texttt{sat\_phase\_bias\_q} and \texttt{sat\_code\_bias\_q} are read as
-those carry rates.  They can also be set through the network-scoped
-\texttt{network.process\_noise} class table, which is always active.  Its
-per-class fallbacks equal the legacy \texttt{filter.process\_noise.*}
-defaults, so an unmodified config gives the same values either way.
+\Cref{tab:kf-densities} lists the densities of the other states. Its last column gives the value for the user of the
+reference configurations. A field is empty where the default applies or where this user has no such state.
 
-\paragraph{Aided time update.}
-When inertial aiding is active, the aiding source
-(\texttt{aiding/ImuAidingSource}) mechanises the nominal position, velocity
-and attitude (strapdown) over the integrated interval and returns a predict
-contribution: a $15\times15$ INS error-state transition $\bm{\Phi}$ and noise
-$\Qmat_{\mathrm{ins}}$, with error order
-$[\delta\bm{p},\,\delta\bm{v},\,\delta\bm{\psi},\,\delta\bm{b}_a,\,
-\delta\bm{b}_g]$, with the full-state indices it owns.
-\texttt{KalmanFilter::predictAided} writes each contribution over an identity
-$\Fmat$ and over the baseline $\Qmat$ built for the integrated interval
-(\texttt{spliceAndPropagate}, \texttt{KalmanKernels.cpp}).  The write is an
-assignment on the rows the contribution owns, so their baseline process noise
-is not counted twice, and the means of states no contribution owns are not
-propagated.  The covariance recursion of \Cref{eq:kf-predict} then runs on the
-full state, followed by the symmetrisation
-$\covM \leftarrow \tfrac12(\covM + \covM^{\Tr})$.  With no valid
-contribution \texttt{predictAided} calls the GNSS-only
-\texttt{KalmanFilter::predict} and gives a byte-identical result.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}lllll@{}}
+\toprule
+State & Form & Key in \texttt{filter.process\_noise} & Default & Reference \\
+\midrule
+% motion
+position, no velocity state      & random walk & \texttt{position\_q}               & $0$ & $10^{2}$ \\
+position and velocity            & rate pair   & \texttt{acceleration\_psd\_q}      & $10^{2}$ & \\
+% receiver clock
+receiver clock                   & random walk & \texttt{clock\_bias\_q}            & $10^{4}$ & \\
+receiver clock and its rate      & rate pair   & \texttt{clock\_rate\_q}            & $10^{-4}$ & \\
+% inter-system offsets, phase clock
+inter-system offset              & random walk & \texttt{system\_time\_offset\_q}   & $10^{-7}$ & \\
+inter-system offset and its rate & rate pair   & \texttt{system\_time\_rate\_offset\_q} & $10^{-10}$ & \\
+phase clock                      & random walk & \texttt{phase\_clock\_q}           & $10^{-9}$ & \\
+% atmosphere
+zenith wet delay                 & random walk & \texttt{troposphere\_q}            & $10^{-8}$ & $3\times10^{-9}$ \\
+troposphere gradients            & random walk & \texttt{tropo\_gradient\_q}        & $5\times10^{-12}$ & \\
+slant ionosphere (at zenith)     & random walk & \texttt{ionosphere\_q}             & $0.1$ & $10^{-3}$ \\
+slant ionosphere and its rate    & rate pair   & \texttt{iono\_rate\_psd}           & $10^{-10}$ & \\
+% biases, ambiguities
+receiver code bias               & random walk & \texttt{code\_bias\_q}             & $10^{-4}$ & \\
+receiver-satellite code bias     & random walk & \texttt{rx\_sat\_code\_bias\_q}    & $10^{-10}$ & \\
+satellite code bias              & random walk & \texttt{sat\_bias\_q}              & $10^{-10}$ & \\
+ambiguity                        & random walk & \texttt{ambiguity\_q}              & $10^{-12}$ & \\
+\bottomrule
+\end{tabular}
+\caption{Process-noise densities of the filter, in $\mathrm{m}^2/\mathrm{s}$ for a random walk and in
+$\mathrm{m}^2/\mathrm{s}^3$ for a rate pair.}
+\label{tab:kf-densities}
+\end{table}
 
+A position density of zero describes a static receiver, and the reference value a moving one. The density of an
+ambiguity is a numerical floor that keeps the covariance positive definite over long arcs. It moves an ambiguity by only
+about \SI{0.3}{mm} a day.
+
+\paragraph{Slant ionosphere.}
+The filter maps the zenith density to the line of sight with the squared obliquity:
+\begin{equation}
+\Qmat_{ii}
+  = \frac{\spd{\mathrm{iono}}}{\sin^2\elev^\sat_\rx}\,\dt,
+\qquad
+\sin^2\elev^\sat_\rx \ge 10^{-2} .
+\label{eq:kf-Q-iono}
+\end{equation}
+The lower limit on $\sin^2\elev^\sat_\rx$ acts below an elevation of about $5.7^\circ$. The acceleration density of the
+rate pair takes the same factor $1/\sin^2\elev^\sat_\rx$. In post-processing an ionosphere monitor can raise both
+densities by a common factor for a satellite whose delay varies strongly
+(\texttt{estimation.adaptive\_iono\_process\_noise.enable}, default off). \dcref{sec:slip-gf}{The section on the
+geometry-free phase} describes it.
+
+\paragraph{Differenced filter.}
+Between-satellite differences cancel the receiver clock, the inter-system offsets, and their rates (\dcref{sec:bssd}{the
+section on differences between satellites}), so the state vector omits them. Three kinds of states remain in the vector
+although no observation reaches them. They get no process noise:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The phase clock.
+\item The receiver code biases. A GLONASS bias of a single frequency channel does not cancel and keeps its random walk.
+\item The ambiguities, the slant ionosphere with its rate, and the satellite code biases of a \emph{pivot satellite},
+      the reference of the differences. The ambiguities are zero. All of these states have variance zero, so no update
+      changes them.
+\end{itemize}
+The transition leaves out \Cref{eq:kf-F-iono} for a pivot. After each propagation the filter clears the
+cross-covariances of the phase clock and of the pivot's ionosphere and keeps their variances. The slant ionosphere of
+any other satellite is its difference from the pivot, but the process noise of \Cref{eq:kf-Q-iono} leaves out the share
+of the pivot.
+
+\paragraph{Baseline mode.}
+The double-difference filter estimates the position, the ambiguities, and, as an option, the difference between the wet
+delays of the two receivers (\texttt{baseline.estimate\_differential\_tropo}, default off). This difference follows a
+random walk whose density is the square of \texttt{baseline.differential\_tropo\_process\_noise\_m\_per\_sqrt\_s}.
+
+\paragraph{Inertial sensor.}
+With an inertial sensor \texttt{KalmanFilter::predictAided} replaces this time update (\dcref{sec:imu-splice}{the
+section on the aided time update}). The integrated measurements of the sensor propagate the position, the velocity, and
+the inertial states. All other states receive the process noise of \Cref{tab:kf-densities}.
+
+\codenote{\texttt{KalmanFilter::predict} in \texttt{filter/KalmanFilter.cpp}, \texttt{StateManager::getTransitionMatrix}
+and \texttt{StateManager::getProcessNoiseMatrix} in \texttt{filter/StateManagerProcessNoise.cpp}}
+
+% ------------------------------------------------------------
 \subsection{Measurement update}\label{sec:kf-update}
 
-The measurement update (\texttt{KalmanFilter::update}) is a
-\emph{batch} update: all observation rows of the epoch are processed
-together, not one at a time.  A sparse-$\jacH$ optimisation speeds up
-the four products that involve the design matrix ($\jacH\covM$,
-$\jacH\covM\jacH^{\Tr}$, $\Kgain\jacH$ and $\jacH\,\delta\stateV$).  It agrees
-with the dense computation: entries of $\jacH$ at or below $10^{-12}$ are
-dropped from the row lists (\texttt{src/core/filter/KalmanKernels.cpp}).
+The filter processes all observations of an epoch in one batch. The measurement model evaluates the observation equation
+at the current state (\dcref{sec:obs-shared}{the section on the shared equation}) and returns three quantities:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item the innovation $\innov$, the observations minus their predicted values,
+\item the design matrix $\jacH$, the partial derivatives of the predicted values with respect to the states,
+\item the covariance $\Rmat$ of the observation noise, which is diagonal for undifferenced observations
+      (\dcref{eq:noise-model}{the noise model}) and full after differencing (\dcref{eq:bssd-noise}{the covariance of
+      differenced rows}).
+\end{itemize}
+Each observation, or each ionosphere-free pair, gives one \emph{row} of these quantities. The position enters $\jacH$
+through \dcref{eq:geom-linear}{the linearized range}.
 
-Given the design matrix $\jacH$ from the linearisation of the
-\dcref{eq:obs-code}{code observation equation} and
-\dcref{eq:obs-phase}{phase observation equation} of the Foundations
-document (position rows $-(\los^\sat_{\hat{\rx}})^{\Tr}$, the
-\dcref{eq:geom-linear}{linearised geometric range there}), the
-innovation $\innov$ (\texttt{measurement.innovations}), and the
-measurement-noise covariance $\Rmat$ (a full matrix when supplied,
-otherwise the diagonal $\Rmat = \operatorname{diag}(\sigma^2_{\rx,\sat,\sigl})$
-of the \dcref{eq:noise-model}{stochastic noise model there}), the
-innovation covariance and gain are
+The covariance $\Smat$ of the innovation and the gain $\Kgain$ are
 \begin{align}
 \Smat   &= \jacH\,\tilde{\covM}_{k|k-1}\,\jacH^{\Tr} + \Rmat,
 \label{eq:kf-S}\\
 \Kgain  &= \tilde{\covM}_{k|k-1}\,\jacH^{\Tr}\,\Smat^{-1}.
 \label{eq:kf-gain}
 \end{align}
-The gain is not formed by inverting $\Smat$.  $\Smat$ is symmetric, so
-the engine factorises it once with an $\mathrm{LDL}^{\Tr}$ decomposition
-and obtains $\Kgain = \big(\Smat^{-1}\jacH\tilde{\covM}\big)^{\Tr}$ from
-one solve against $\jacH\tilde{\covM}$
-(\texttt{ldlt.solve(HP).transpose()}).  If the factorisation fails it
-falls back to a complete-orthogonal (pseudo-inverse) solve.  The state
-update is
+The filter factors $\Smat$ once into $\Lmat\Dmat\Lmat^{\Tr}$ and solves for $\Kgain$. If the factorization fails, it
+uses the pseudoinverse of $\Smat$. The state receives the correction $\delta\stateV$:
 \begin{equation}
 \delta\stateV = \Kgain\,\innov,
 \qquad
@@ -257,9 +209,8 @@ update is
 \label{eq:kf-state-update}
 \end{equation}
 
-\paragraph{Joseph-form covariance update.}
-The covariance update uses the \emph{Joseph} form, not the short form
-$(\bm{I} - \Kgain\jacH)\tilde{\covM}$:
+\paragraph{Joseph form.}
+The filter updates the covariance in the Joseph form:
 \begin{empheq}[box=\fbox]{equation}
 \covM_{k|k}
   = (\bm{I} - \Kgain\jacH)\,\tilde{\covM}_{k|k-1}\,
@@ -267,256 +218,408 @@ $(\bm{I} - \Kgain\jacH)\tilde{\covM}$:
     + \Kgain\,\Rmat\,\Kgain^{\Tr}.
 \label{eq:kf-joseph}
 \end{empheq}
-The Joseph form keeps the covariance symmetric and positive
-semi-definite for any gain.  That property is needed because the robust
-paths of \Cref{sec:kf-gating} use a gain that is not the optimal one.
-The result is symmetrised again,
-$\covM \leftarrow \tfrac12(\covM + \covM^{\Tr})$, to remove round-off.
-The factor $(\bm{I} - \Kgain\jacH)$ is built from the sparse
-$\Kgain\jacH$ product by adding one on the diagonal.  The same kernel,
-with the explicit gain $\Kgain = \covM\jacH^{\Tr}\Smat^{-1}$, is the
-static routine \texttt{josephPseudoUpdate} (\texttt{KalmanKernels.cpp}).  It
-is reused for the pseudo-observation constraints applied through
-\texttt{applyPseudoObservation} (the GIM ionosphere prior and the a-priori ZWD
-constraint) and for the IEKF pass of \Cref{sec:kf-iekf}.
+In exact arithmetic the shorter product $(\bm{I} - \Kgain\jacH)\,\tilde{\covM}_{k|k-1}$ gives the same matrix. The
+Joseph form is a sum of two positive semidefinite matrices for any gain, so round-off harms it less.
+
+\paragraph{Symmetry.}
+Round-off still leaves a small asymmetry. The filter therefore replaces the result by its symmetric part:
+\begin{equation}
+\covM \leftarrow \tfrac12\bigl(\covM + \covM^{\Tr}\bigr).
+\label{eq:kf-symm}
+\end{equation}
+By default the code writes this average over its own input and reads entries that it has already changed. A quarter of
+the asymmetry then remains, and the symmetric part moves by an eighth of it. When this shift exceeds the smallest
+eigenvalue of $\covM$, the matrix can become indefinite. \texttt{processing.enable\_exact\_symmetrize} (default off, on
+in the reference configurations) forms the average in a temporary matrix, so the result is exactly symmetric. The
+setting applies to the whole program.
 
 \paragraph{Post-fit residuals.}
-After the update the post-fit residuals and their (diagonal) covariance
-are
+After the update the filter forms the post-fit residuals $\hat{\bm v}$ and their covariance $\bm{S}_{\hat v}$:
 \begin{equation}
-\bm{r} = \innov - \jacH\,\delta\stateV,
+\hat{\bm v} = \innov - \jacH\,\delta\stateV,
 \qquad
-S_{r,ii} = R_{ii} - \big(\jacH\,\covM_{k|k}\,\jacH^{\Tr}\big)_{ii},
+\bm{S}_{\hat v} = \Rmat - \jacH\,\covM_{k|k}\,\jacH^{\Tr} .
 \label{eq:kf-postfit}
 \end{equation}
-By default only the diagonal of $S_r$ is formed.  The full symmetrised
-$S_r = \Rmat - \jacH\,\covM_{k|k}\,\jacH^{\Tr}$ is formed and stored when
-two conditions hold: the off-diagonal-$R$ kernel is enabled
-(\texttt{enable\_full\_r\_kernel}, default off), \emph{and} a dense
-$\Rmat$ was supplied (BSSD and baseline-DD epochs, whose $\Rmat$ carries
-SD/DD cross-covariance).  The redundancy and $w$-test QC of
-\Cref{sec:kf-gating} then account for correlated observations through
-$S_r^{-1}$.  The diagonal, and so \Cref{eq:kf-sres}, is the same either
-way.  The standardised residual used for gating (\Cref{sec:kf-gating})
-is
+The screen of \Cref{sec:kf-gating} reads the \emph{standardized residuals}, each divided by the standard deviation of
+its observation:
 \begin{equation}
-\sres_i
-  = \frac{r_i}{\sqrt{\max\!\big\{\,S_{r,ii},\,R_{ii},\,10^{-12}\,\big\}}}.
+\sres_i = \frac{\hat v_i}{\sqrt{R_{ii}}} .
 \label{eq:kf-sres}
 \end{equation}
-The denominator is floored at the \emph{working} $R_{ii}$, the inflated
-noise used in $\Rmat$, not the formal noise.  This is a
-deliberate compromise.  When an ambiguity absorbs the measurement
-(double-differenced phase with an ambiguity gain near one), the rigorous
-denominator $S_{r,ii}$ shrinks toward $R\,\Smat^{-1}R$, and residuals
-near zero would register as outliers of many $\sigma$.  The strictly
-correct standardisation uses $S_{r,ii}$ alone.  The floor gives up that
-rigour for stability, and the source code says so.
+$R_{ii}$ is the variance that the update has used, after any increase by the screen. The variance
+$(\bm{S}_{\hat v})_{ii}$ of the residual itself is at most as large, so $\sres_i$ understates the misfit. This smaller
+variance is no safe divisor, because it vanishes on a row that a single state absorbs, for example a phase row with a
+new ambiguity. A residual near zero would then look like an outlier.
 
-\subsection{Iterated relinearisation (IEKF)}\label{sec:kf-iekf}
+By default the filter computes only the diagonal of $\bm{S}_{\hat v}$. With \texttt{estimation.enable\_full\_r\_kernel}
+(default off) and a full $\Rmat$ it computes the whole matrix for the tests of \dcref{sec:stoch-fullR}{the section on
+correlated observations}.
 
-When the initial position is far from the truth, one linearisation of
-the \dcref{eq:geom-linear}{geometric-range relation of the Foundations
-document} per epoch may not be enough.  When
-\texttt{processing.relinearize\_geometry} is enabled, and the run is not
-tightly-coupled IMU, the engine performs a prior-anchored iterated
-update (a Gauss--Newton, or iterated EKF, step) after the primary
+\paragraph{Pseudo-observations.}
+A \emph{pseudo-observation} is a constraint that the filter treats like an observation. The constraints on the
+ionosphere and the wet delay (\dcref{sec:atmos}{the atmosphere chapter}) and the write-back of fixed integers
+(\dcref{sec:ar-userhold}{the section on holds}) take this form. A dense version of \Crefrange{eq:kf-S}{eq:kf-joseph}
+processes them with any $\jacH$, $\innov$, and $\Rmat$. The iterated update of \Cref{sec:kf-iekf} uses it too.
+
+\codenote{\texttt{KalmanFilter::update} in \texttt{filter/KalmanFilter.cpp}, the sparse matrix products and
+\texttt{KalmanFilter::josephPseudoUpdate} in \texttt{filter/KalmanKernels.cpp}, \texttt{math::symmetrize} in
+\texttt{math/Symmetrize.hpp}}
+
+% ------------------------------------------------------------
+\subsection{Update loop}\label{sec:kf-loop}
+
+One epoch can need several passes of the measurement update. A pass starts from the \emph{prior}, the state and
+covariance before the update, and has four steps:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item The measurement model adds the states that new signals need and gives a value to every ambiguity that waits for
+      one. It then builds $\innov$, $\jacH$, and $\Rmat$ without the rows that earlier passes excluded.
+\item The filter computes the update and its post-fit residuals.
+\item The screen tests the residuals (\Cref{sec:kf-gating}).
+\item When the screen finds nothing to act on, the filter commits the update and the loop ends. Otherwise the filter
+      discards the update. It edits the prior, raises variances, or excludes rows, and the next pass starts.
+\end{enumerate}
+In PPP, PPP-RTK, and real time the loop takes three more steps between two passes:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item It hands a requested change of the pivot to the pivot manager and readmits all rows of that constellation
+      (\dcref{sec:estinfra-pivot-dist}{the section on the handover}).
+\item It clears the history of every reset signal in the slip detectors.
+\item After a slip on several bands (stage 2 of \Cref{tab:kf-screen}) it raises the standard deviations of the
+      satellite's slant ionosphere and satellite code biases to at least \SI{5}{m}. It also clears the cross-covariances
+      of these states (\texttt{estimation.slip\_state\_reinflation.enabled}, default on).
+\end{itemize}
+
+The number of passes has a limit:
+\begin{equation}
+n_{\max} = \min\Bigl(256,\;
+  \max\bigl(10,\; n_{\mathrm{amb}}+3,\;
+  \lfloor \beta\,n_{\mathrm{obs}}\rfloor+3\bigr)\Bigr).
+\label{eq:kf-pass-limit}
+\end{equation}
+Here $n_{\mathrm{amb}}$ counts the ambiguity states, $n_{\mathrm{obs}}$ counts the observed signals, and $\beta$ is
+\texttt{filter.postfit\_bad\_share} (default $0.5$). The limit is high enough for the complete reset of
+\Cref{sec:kf-gating} to act first. An epoch that reaches the limit while the screen still finds an error commits no
 update.
 
-\paragraph{Anchor.}
-The iteration is anchored to the \emph{stored pre-update prior}
-$(\stateV^{-}, \covM^{-})$ that the primary update
-\Cref{eq:kf-predict,eq:kf-joseph} used.  It is captured only when
-relinearisation is armed (\texttt{getLastUpdatePriorX} /
-\texttt{getLastUpdatePriorP}).  It is the prior \emph{after} any in-epoch
-ambiguity augmentation and outlier reset, so its dimension matches the
-posterior.  It is not a snapshot from the top of the epoch loop.
+The real-time engine can exclude rows before the loop starts. For a user of the network it tests the codes for gross
+errors (\dcref{sec:user-grossrow}{the section on this test}). An optional screen also tests the innovations
+(\dcref{sec:rt-screen}{the section on the innovation screen}).
 
-\paragraph{Gauss--Newton step.}
-Let $\stateV_i$ be the current linearisation iterate (the committed
-state at which \texttt{measurement} was linearised, with innovations
-$\bm{z} - h(\stateV_i)$ and $\jacH = \partial h / \partial \stateV
-\big|_{\stateV_i}$).  The prior-anchored iterate
-(\texttt{KalmanFilter::updateFromPrior}, via \texttt{josephPseudoUpdate})
-is
-\begin{empheq}[box=\fbox]{align}
-\innov &= \big(\bm{z} - h(\stateV_i)\big) - \jacH(\stateV^{-} - \stateV_i),
-\label{eq:iekf-innov}\\
-\Kgain &= \covM^{-}\jacH^{\Tr}\big(\jacH\covM^{-}\jacH^{\Tr} + \Rmat\big)^{-1},
+\codenote{\texttt{Application::runFilterUpdateLoop} in \texttt{app/PppEpochUpdate.cpp},
+\texttt{RealTimeEngine::runMeasurementUpdate} in \texttt{realtime/RealTimeEngineEstimate.cpp},
+\texttt{Application::runBaselineUpdateLoop\_} in \texttt{app/ApplicationBaseline.cpp}, the shared steps in
+\texttt{app/EpochUpdateSupport.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Post-fit screen}\label{sec:kf-gating}
+
+The screen looks for errors in the standardized residuals $\sres_i$ of a pass. A row is \emph{suspect} when $|\sres_i|$
+exceeds \texttt{filter.postfit\_residual\_threshold} (default $6$). One fault can make many rows suspect. A slip of the
+pivot satellite, for example, enters every difference of its constellation. The screen therefore looks for such patterns
+first and tests single rows last.
+
+Several stages share two responses:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The filter \emph{excludes} a row. The row then stays out for the rest of the epoch, unless a change of the pivot
+      readmits it (\Cref{sec:kf-loop}).
+\item The filter \emph{resets} an ambiguity. It restores the initial variance, clears the covariances with all other
+      states, and takes a new value from the phase of the epoch (\dcref{sec:estinfra-init}{the section on state seeds}).
+      It also excludes the phase row of this ambiguity.
+\end{itemize}
+
+\Cref{tab:kf-screen} lists the five stages in their order. In the table $\lambda$ is the wavelength of the row's signal,
+$\beta$ the share of \Cref{eq:kf-pass-limit}, and $k_{\mathrm H}$ the threshold of \Cref{eq:kf-huber}. Stages 1 and 2
+both run, and a detection in either ends the pass. A raised variance in stage 3 also ends it.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{0.19\linewidth}
+                >{\raggedright\arraybackslash}p{0.41\linewidth}
+                >{\raggedright\arraybackslash}p{0.31\linewidth}@{}}
+\toprule
+ & Stage & Condition & Response \\
+\midrule
+% all differences with one pivot
+1 & offset of a pivot & a group of rows with a common offset & requests another pivot \\ \addlinespace
+% all phase rows of one satellite
+2 & slip on several bands & a satellite with the same number of cycles in all its phase rows
+  & resets all phase ambiguities of the satellite \\ \addlinespace
+% single rows
+3 & raised variance & a phase row with $|\sres_i| > k_{\mathrm H}$ and $|\hat v_i| < \lambda/4$
+  & raises $R_{ii}$ for the next pass \\ \addlinespace
+4 & gate & a suspect row & excludes the row or resets ambiguities \\ \addlinespace
+% the whole epoch
+5 & complete reset & more passes with an exclusion or a reset than $\beta$ times the number of rows
+  & restores the initial covariance \\
+\bottomrule
+\end{tabular}
+\caption{Stages of the post-fit screen.}
+\label{tab:kf-screen}
+\end{table}
+
+Stages 1 and 2 need differenced rows. Stage 3 skips ionosphere-free pairs, because they have no single wavelength. In
+PPP with undifferenced pairs only the gate and the complete reset act.
+
+\paragraph{Offset of a pivot.}
+An error of the pivot shifts all differences with this pivot by the same amount. The screen therefore groups the
+differenced rows by pivot, once per signal and once over all bands, for the phase and for the code. A group shows an
+offset of its pivot when
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item it has at least the number of rows in \Cref{tab:kf-pivot},
+\item at least half of its rows are suspect,
+\item the median of its residuals reaches the size in \Cref{tab:kf-pivot},
+\item its \emph{median deviation}, the median of the absolute deviations from the median, is at most $0.4$ times the
+      size of the median.
+\end{itemize}
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Rows & Group & Fewest rows & Smallest median \\
+\midrule
+% phase
+phase & pivot and signal & 4 & \SI{5}{mm}, and $\lambda/4$ if the median deviation exceeds $0.2$ times the median \\
+phase & pivot, all bands & 3 on 2 bands & \SI{5}{mm} \\
+% code
+code & pivot and signal & 4 & \SI{0.30}{m} \\
+code & pivot, all bands & 3 on 2 bands & \SI{0.30}{m} \\
+\bottomrule
+\end{tabular}
+\caption{Groups of rows in the test for an offset of the pivot.}
+\label{tab:kf-pivot}
+\end{table}
+A slip is a whole number of cycles, which explains the bound of $\lambda/4$. A group with a very small median
+deviation may stay below this bound, because only an error of the pivot moves several rows by the same amount.
+
+The new pivot must agree with the group. The filter therefore bars the old pivot and every satellite whose residual lies
+further from the median than three times the median deviation or \SI{2}{cm}, whichever is larger. After an offset in the
+code the slant ionospheres and satellite code biases of the group have absorbed the offset, so the filter also raises
+their standard deviations. The groups leave out rows whose antenna correction comes from another frequency. In baseline
+mode the request leads to a new ranking of the satellites (\dcref{sec:estinfra-pivot-dd}{the section on the pivot of a
+baseline}).
+
+\paragraph{Slip on several bands.}
+A slip of the same number of cycles on two bands leaves the wide lane unchanged, so the Melbourne--W\"ubbena test cannot
+see it (\dcref{sec:slip-mw}{the section on this combination}). The residuals of such a slip are the same whole number of
+wavelengths on each band. Stage 2 looks for this pattern on every satellite that is not a pivot. It resets a satellite
+when
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item the satellite has phase rows on at least two bands, and at least two of them are suspect,
+\item all its suspect rows have the same sign,
+\item the median of $|\hat v_i|$ over its phase rows is at least \SI{0.05}{m},
+\item every $|\hat v_i|/\lambda$ lies within $0.3$ of the same integer from 1 to 50.
+\end{itemize}
+
+\paragraph{Raised variances.}
+A phase error below a quarter wavelength is no slip. The \emph{Huber rule}
+(\texttt{estimation.enable\_huber\_r\_inflation}, default on) lowers the weight of such a row. The next pass uses
+\begin{equation}
+R_{ii} \leftarrow R_{ii}\,\bigl(|\sres_i|/k_{\mathrm H}\bigr)^2 ,
+\label{eq:kf-huber}
+\end{equation}
+where $k_{\mathrm H}$ is \texttt{estimation.phase\_huber\_sres\_threshold} (default $6$). The rule repeats until a pass
+would raise the variance by less than $5\,\%$. \texttt{estimation.enable\_huber\_innovation} (default off) puts the
+innovation in the place of the residual. The rule then reaches its target in one pass, with
+$R_{ii} = \nu_i^2/k_{\mathrm H}^2 - (\jacH\tilde{\covM}_{k|k-1}\jacH^{\Tr})_{ii}$.
+\deviation{The repeated rule stops while $|\sres_i|$ is still up to $2.5\,\%$ above $k_{\mathrm H}$. With equal
+thresholds, the default, the row is then still suspect, and the gate excludes it or resets an ambiguity. The row stays
+in the update only when $k_{\mathrm H}$ lies more than $2.5\,\%$ below the threshold of the gate.}
+\deviation{Only PPP and PPP-RTK post-processing starts each epoch with the original variances. The real-time engine and
+the baseline mode keep a raised variance for the rest of the run.}
+
+\paragraph{Gate.}
+The gate acts on one row per pass, the suspect row with the largest $|\sres_i|$. The type of the row decides the
+response:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The gate excludes a code or Doppler row.
+\item It excludes a phase row with $|\hat v_i| < \lambda/4$ and leaves the ambiguity unchanged
+      (\texttt{estimation.enable\_subcycle\_slip\_suppression}, default on).
+\item It resets the ambiguity of any other phase row, and always that of an ionosphere-free pair.
+\end{itemize}
+The other suspect phase rows of the same satellite follow the same rules in the same pass.
+\texttt{estimation.pivot\_slip\_min\_cycles} (default $0.25$) sets the fraction of the wavelength here, in stages 1 and
+3, and in \Cref{sec:kf-ident}.
+
+In PPP and PPP-RTK post-processing a second criterion decides among the suspect phase rows of one constellation within
+$5\,\%$ of the largest $|\sres_i|$. The gate takes the satellite with the largest standardized Melbourne--W\"ubbena
+deviation. With \texttt{estimation.innovation\_identification} the innovations can name another satellite for the reset
+(\Cref{sec:kf-ident}). \texttt{estimation.enable\_data\_snooping} (default off) replaces the statistic of the gate by
+Baarda's $w$-test (\dcref{sec:stoch-snooping}{the section on the data-snooping gate}).
+
+\paragraph{Complete reset.}
+Every pass that excludes a row or resets an ambiguity counts once. When the count exceeds the share $\beta$ of the rows
+that the epoch started with, the filter no longer trusts its prior. It sets all covariances to zero and all variances to
+their initial values (\texttt{filter.initial\_std}, for the inertial states the section \texttt{imu}). The state values
+stay, and the loop goes on.
+\deviation{The code leaves the velocity, the rates of the clocks, the phase clock, the code biases, and the phase color
+at variance zero. Only their process noise gives them a variance again. In baseline mode the count starts anew at every
+pass and does not reach the share.}
+
+\paragraph{Residual history.}
+With \texttt{estimation.residual\_history.enabled} (default off, on in \texttt{config/ppp\_rtk\_internal.json}) the
+filter keeps a weighted mean $\bar v_i$ of the residuals of each satellite and signal. Only accepted updates contribute,
+and the weights fall exponentially with age. By default a new residual has the weight $0.05$, and the mean counts after
+20 residuals. Two rules read it:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item When $|\bar v_i|$ of a phase row exceeds \texttt{estimation.persistent\_bias\_min\_cycles} (default $0.1$) of its
+      wavelength, the filter adds $\bar v_i^2$ to $R_{ii}$.
+\item A satellite code bias is \emph{stuck} when the filter has excluded its row in five successive epochs or when
+      $|\bar v_i|$ exceeds \SI{3}{m}. The filter then restores the initial variance of the bias. It also adds $\bar v_i$
+      to the bias, if the mean counts already (\texttt{estimation.stuck\_code\_bias.enabled}, default on).
+\end{itemize}
+
+\paragraph{Records.}
+Post-processing prints the number of each action of the screen at the end of the run. The real-time engine logs every
+reset and every exclusion of a phase row with its rule, and it prints the totals at the end of the run.
+
+\codenote{\texttt{KalmanFilter::validatePostFitResiduals} and its stages in \texttt{filter/KalmanPostFitQc.cpp}, the
+detectors \texttt{kPivotDetectors} in \texttt{filter/KalmanPostFitQc.hpp}, the responses in
+\texttt{filter/KalmanOutlierResponse.cpp}, \texttt{filter/ResidualHistoryTracker.cpp}}
+
+\subsubsection{Identification of the slipped satellite}\label{sec:kf-ident}
+
+The gate shows that an update contains an error, but it is a poor guide to the satellite at fault. The update spreads a
+slip over the position, the troposphere, and the ambiguities, so the largest residual can belong to a sound satellite.
+\texttt{estimation.innovation\_identification} (default off, on in the reference configurations) finds the satellite
+from the innovations of the epoch's first pass, which show the slip before it spreads.
+
+\paragraph{Test.}
+The test is the identification step of the method of detection, identification, and
+adaptation~\cite{teunissen2017handbook}. It assumes a slip of unknown size on each of the $q_A$ phase signals of a
+satellite $A$. The matrix $\bm{C}_A$ has one column per signal, with $+1$ on the rows of the satellite and $-1$ on the
+rows that use it as pivot. The estimated slip and the test statistic are
+\begin{equation}
+\hat{\bm{\delta}}_A = \bm{M}_A^{-1}\,\bm{C}_A^{\Tr}\Smat^{-1}\innov,
 \qquad
-\stateV^{+} = \stateV^{-} + \Kgain\,\innov,
+T_A = \hat{\bm{\delta}}_A^{\Tr}\,\bm{M}_A\,\hat{\bm{\delta}}_A,
+\qquad
+\bm{M}_A = \bm{C}_A^{\Tr}\Smat^{-1}\bm{C}_A .
+\label{eq:kf-ident}
+\end{equation}
+Without a slip $T_A$ follows a $\chi^2$ distribution with $q_A$ degrees of freedom. The filter names the satellite $A$
+with the largest statistic when
+\begin{equation}
+T_A > \chi^2_{q_A}(\alpha_0)
+\quad\text{and}\quad
+T_{AB}-T_A \le \chi^2_{q_B}(\alpha_0)\ \text{for every other satellite } B,
+\qquad
+\alpha_0 = \frac{0.001}{n_{\mathrm{sat}}} .
+\label{eq:kf-ident-rule}
+\end{equation}
+Here $T_{AB}$ is the statistic of slips on $A$ and $B$ together, and $n_{\mathrm{sat}}$ counts the satellites of the
+phase rows, pivots included. $\chi^2_q(p)$ is the value that a $\chi^2$ variable with $q$ degrees of freedom exceeds
+with probability $p$. The division by $n_{\mathrm{sat}}$ limits the false alarms to one in 1000 epochs. The first
+condition finds a slip. The second accepts $A$ only when a slip of $A$ alone explains the innovations.
+
+No decision uses the overall statistic $\innov^{\Tr}\Smat^{-1}\innov$. \texttt{estimation.log\_innovation\_test}
+(default off) logs it for every update, with the statistic of every satellite and the $w$-test of every row
+(\dcref{sec:stoch-fullR}{the section on correlated observations}).
+
+\paragraph{Response.}
+The gate still decides when to act. When it selects a phase row, the filter resets all phase ambiguities of the named
+satellite, once per epoch. The gate keeps its own response to the selected row in four cases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The test names no satellite.
+\item The named satellite is the pivot, which has no ambiguity to reset.
+\item The estimated slip is below $\lambda/4$ on every signal.
+\item An earlier pass of the epoch has already used the result.
+\end{itemize}
+
+\paragraph{Options.}
+Three settings (default off) extend the response. The second needs the first, and the third works only without the
+second.
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{estimation.innovation\_identification\_pivot\_handover} requests another pivot when the test names the
+      pivot. A later pass then resets the old pivot.
+\item \texttt{estimation.innovation\_identification\_iterate} repeats the test after each reset of a named satellite. It
+      can then reset further satellites without a suspect row. When the test cannot separate two satellites, the filter
+      resets both.
+\item \texttt{estimation.innovation\_identification\_unprompted\_slip\_m} also resets a named satellite when no row is
+      suspect. The ionosphere-free slip and its change since the last epoch must both reach the set size, \SI{0.08}{m}
+      in the GPS-only configurations. At least one ambiguity of the satellite must be free of a hold, and at least four
+      other satellites must have two phases at both epochs.
+\end{itemize}
+
+\codenote{\texttt{identifySlippedSatellite} in \texttt{filter/InnovationIdentification.cpp},
+\texttt{KalmanFilter::resetInnovationNamedSatellite\_} in \texttt{filter/KalmanPostFitQc.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Iterated relinearization}\label{sec:kf-iekf}
+
+The update linearizes the range at the predicted position. When this position is wrong by \SI{1}{km}, the neglected term
+reaches \SI{25}{mm} (\dcref{eq:geom-linear}{the linearized range}). A cold start or a long gap can therefore need a
+second linearization. \texttt{processing.relinearize\_geometry} (default off) repeats the update at the improved
+position in PPP and PPP-RTK post-processing. The starting files for these modes, for example
+\texttt{config/ppp\_internal.json}, switch it on.
+
+\paragraph{Iteration.}
+Let $(\tilde{\stateV},\tilde{\covM})$ be the prior of the pass that the update loop accepted, $\stateV^{(0)}$ the state
+after this pass, and $\stateV^{(m)}$ the state after $m$ iterations. The vector $\bm{z}$ holds the observations, and the
+model $h$ gives their predicted values. With the derivative $\jacH$ of $h$ at $\stateV^{(m)}$ one step computes
+\begin{empheq}[box=\fbox]{align}
+\innov &= \bigl(\bm{z} - h(\stateV^{(m)})\bigr) - \jacH\,\bigl(\tilde{\stateV} - \stateV^{(m)}\bigr),
+\label{eq:iekf-innov}\\
+\Kgain &= \tilde{\covM}\jacH^{\Tr}\bigl(\jacH\tilde{\covM}\jacH^{\Tr} + \Rmat\bigr)^{-1},
+\qquad
+\stateV^{(m+1)} = \tilde{\stateV} + \Kgain\,\innov,
 \label{eq:iekf-gain}\\
-\covM^{+} &= (\bm{I} - \Kgain\jacH)\,\covM^{-}\,(\bm{I} - \Kgain\jacH)^{\Tr}
+\covM^{(m+1)} &= (\bm{I} - \Kgain\jacH)\,\tilde{\covM}\,(\bm{I} - \Kgain\jacH)^{\Tr}
             + \Kgain\,\Rmat\,\Kgain^{\Tr}.
 \label{eq:iekf-cov}
 \end{empheq}
-The offset term $-\jacH(\stateV^{-} - \stateV_i)$ in \Cref{eq:iekf-innov}
-expresses the innovation about the fixed prior, which makes this a MAP
-(Gauss--Newton) iteration.  $\Kgain$ and
-$(\bm{I} - \Kgain\jacH)\covM^{-}$ are always computed from the same
-fixed prior $(\stateV^{-}, \covM^{-})$, so the covariance does
-\emph{not} shrink a second time and no information is counted twice.
+The second term of \Cref{eq:iekf-innov} refers the innovation to the prior. Every step starts from the same prior, so
+the data of the epoch enter once. The steps are a Gauss--Newton iteration for the maximum a~posteriori estimate.
 
-\paragraph{Firing condition.}
-The driver \texttt{Application::runGeometryRelinearization}
-(\texttt{src/core/app/PppEpochUpdate.cpp}) fires the iteration when all of
-the following hold:
-\begin{enumerate}[leftmargin=*, itemsep=0pt]
-\item \texttt{processing.relinearize\_geometry} is on and a prior was
-      stashed at the primary update;
-\item the position change since the primary update exceeds a
-      data-dependent threshold, \texttt{relinearize\_dpos\_threshold\_phase\_m}
-      (default $1\,\mathrm{m}$) when phase is present, or
-      \texttt{relinearize\_dpos\_threshold\_code\_only\_m} (default
-      $100\,\mathrm{m}$) for code-only epochs;
-\item the per-run cap \texttt{relinearize\_max\_count}
-      ($-1 =$ unlimited) is not exhausted.
-\end{enumerate}
-The inner loop recomputes the geometry and re-applies
-\Cref{eq:iekf-innov,eq:iekf-gain,eq:iekf-cov} against the \emph{fixed}
-exclusion set from the primary update.  It runs at most five iterations
-and stops when the position step falls below $10^{-4}\,\mathrm{m}$.
-GNSS geometry is nearly linear at the metre level, so one pass usually
-converges, and the threshold of item~2 means the iteration rarely fires.
-The tightly-coupled IMU configuration takes a single legacy \emph{naive}
-second pass, re-applying the measurement against the posterior, because
-error-state attitude and bias feedback conflicts with re-deriving the
-update from the prior.
+\paragraph{Conditions.}
+The iteration runs when all three conditions hold:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The update loop has committed an update.
+\item The update moved the position by at least \texttt{processing.relinearize\_dpos\_threshold\_phase\_m} (default
+      \SI{1}{m}). In an epoch without phase the limit is \texttt{processing.relinearize\_dpos\_threshold\_code\_only\_m}
+      (default \SI{100}{m}).
+\item The run has iterated in fewer epochs than \texttt{processing.relinearize\_max\_count} (default $-1$, no limit).
+\end{itemize}
+Each step computes the geometry and all corrections anew. It keeps the exclusions of the update loop, uses $\Rmat$
+without the raised variances, and does not run the screen. The iteration ends when the position moves by less than
+\SI{0.1}{mm}, and after five steps at the latest.
 
-\subsection{Innovation and residual gating}\label{sec:kf-gating}
+\paragraph{Repeated updates.}
+Two cases repeat the update from the \emph{posterior}, the estimate that already contains the data of the epoch. These
+data then enter twice, and the covariance comes out too small:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item A tightly coupled inertial run takes one extra update in place of the iteration (\dcref{sec:imu-coupling}{the
+      section on the coupling modes}).
+\item In a run without the iteration the update loop of post-processing repeats an update that moved the position by
+      more than \SI{100}{m}, or \SI{1000}{m} without phase.
+\end{itemize}
 
-The engine performs \emph{no} $\chi^2$ test on the innovation covariance.
-Outlier rejection (\texttt{KalmanFilter::validatePostFitResiduals}, a driver
-over named stages in \texttt{KalmanPostFitQc.cpp}) tests
-the standardised \emph{post-fit} residuals $\sres_i$ of \Cref{eq:kf-sres}
-against a fixed scalar threshold.  Robust median-based detectors for
-pivot slips supplement it.  The stages run in this order: the residual and
-statistical reports, the coherent pivot-offset detectors, the non-pivot
-multi-band slip detector, the Huber inflation pass, the gate (the
-$\sigma$ threshold or the Baarda $w$-test), the response to the gated row and
-the complete-reset backstop.  A detector that rejects a group ends the pass
-before the later stages.  The two top-level thresholds are hardcoded
-\texttt{GnssConfig} defaults (\texttt{residual\_threshold\_} $= 6.0$ and
-\texttt{bad\_meas\_percent\_} $= 0.5$ in
-\texttt{src/core/config/GnssConfig.cpp}).  They are not exposed to JSON,
-so there are no config keys of those names.  The per-row rejection
-threshold is $\sres_{\max} = 6.0$ (read at runtime via
-\texttt{getResidualThreshold}).  The fraction that triggers a complete
-reset is $0.5$ (\texttt{getBadMeasPercent}).  The Baarda data-snooping
-gate below, which is exposed to JSON, can replace both the dispatched
-row and the criterion.
+\codenote{\texttt{Application::runGeometryRelinearization} in \texttt{app/PppEpochUpdate.cpp},
+\texttt{KalmanFilter::updateFromPrior} in \texttt{filter/KalmanFilter.cpp}}
 
-\paragraph{Per-row rejection.}
-If $\max_i |\sres_i| > 6.0$, the worst row is handled according to its
-type (\texttt{KalmanOutlierResponse.cpp}).  A phase outlier triggers an
-ambiguity reset, with BSSD pivot handling.  A real slip moves the
-observation by an integer number of wavelengths, so a raw residual below
-$\lambda/4$ (\texttt{estimation.pivot\_slip\_min\_cycles}, default $0.25$,
-with \texttt{estimation.enable\_subcycle\_slip\_suppression}, default on) is
-sub-cycle bias: the row is excluded from the pass and its ambiguity state is
-kept.  A code outlier is excluded from the epoch.  Correlated phase rows of
-the same satellite on other bands are reset with it.  Among phase outliers
-of one constellation within $5\,\%$ of the maximum $|\sres|$, the satellite
-with the largest Melbourne--W\"ubbena deviation score is chosen.
+% ------------------------------------------------------------
+\subsection{Backward smoother}\label{sec:kf-smoother}
 
-\paragraph{Baarda data-snooping gate (optional override).}
-When \texttt{estimation.enable\_data\_snooping} is set, the fixed-$\sigma$
-gate triple $(\text{gate stat},\text{gate row},\text{gate crit}) =
-(\max_i|\sres_i|,\,\arg\max,\,6.0)$ is \emph{replaced} in
-\texttt{validatePostFitResiduals} by the Baarda $w$-test.  The test runs
-over \emph{checkable} rows, those whose redundancy
-$r_i = S_{r,ii}/R_{ii}$ is at least $0.1$.  Rows with lower redundancy
-are skipped, because a blunder there goes into the estimate and not the
-residual.  The row with the largest $|w_i|$ is selected, and the gate
-fires when $|w_i| > $ \texttt{estimation.data\_snooping\_critical}
-(default $3.29$).  Both the criterion \emph{and} the dispatched row can
-therefore differ from the $\sigma$ gate.  The handling of the selected
-row by type is unchanged.  The $w$-test statistic and
-redundancy are produced by the a-posteriori QC diagnostics layer
-(\texttt{computeResidualQc\_} in \texttt{KalmanResidualQc.cpp}, run when
-\texttt{estimation.enable\_variance\_factor} or
-\texttt{estimation.enable\_data\_snooping} is set): the variance factor
-$\hat\sigma_0^2 = \big(\sum_i v_i^2/R_{ii}\big)/\mathrm{dof}$, the per-row
-redundancy $r_i$, the $w$-test, and the minimal detectable bias (MDB).
-This layer accounts for a correlated $R$ through $S_r^{-1}$ when the
-full-$R$ kernel is active (see \Cref{eq:kf-postfit}).
+The smoother gives every epoch an estimate from the data of the whole run. \texttt{processing.run\_smoother} (default
+off) starts this Rauch--Tung--Striebel recursion \cite{rauch1965} after the forward pass of PPP and PPP-RTK
+post-processing. The baseline modes and the network ignore the setting. Real time switches it off, because smoothing
+needs later data.
 
-\paragraph{Complete-reset backstop.}
-If the number of rejected rows exceeds $0.5 \times{}$ the original
-observation count (before any rows were removed), the filter covariance
-is re-inflated (\texttt{resetFilterCovariance}).  This is a hard reset.
-In the smoother it marks a segment boundary
-(\Cref{sec:kf-smoother}).
-
-\paragraph{Robust pivot-slip detectors (BSSD).}
-Before the per-row gate, single-difference rows are grouped by
-(pivot, signal) and screened for a disturbance common to the group, using
-median and median-absolute-deviation (MAD) statistics.  Four detectors are
-the rows of one table (\texttt{kalman::kPivotDetectors}): phase per signal,
-phase pooled across bands, code per signal and code pooled across bands.  A
-forced pivot handover fires when four conditions hold: the group is large
-enough (four rows in a per-signal group; three rows on two bands in a pooled
-one), at least half of its rows exceed the per-row threshold, the group
-median exceeds a floor ($5\,\mathrm{mm}$ on phase, $0.30\,\mathrm{m}$ on code,
-above routine code multipath), and the MAD-to-median ratio is at most $0.4$.
-A small ratio means a tight cluster, which indicates a common shift and not
-scattered noise.  On phase per signal the median must also exceed the
-wavelength fraction $\lambda/4$ of \texttt{estimation.pivot\_slip\_min\_cycles},
-unless the cluster is tight (ratio at most $0.2$), where only a common pivot
-disturbance explains several rows.  A firing group requests a handover that
-excludes the satellites whose residuals disagree with the group median, and
-its rows are left out of the pass.  Slips on non-pivot satellites across
-several bands are confirmed by integer-cycle consistency:
-$|r|/\lambda_{\mathrm{band}}$ must round to the same nonzero integer on
-each band.
-
-\paragraph{Down-weighting (not gating).}
-Two paths inflate $\Rmat$ and do not reject.  A persistent EWMA-bias term
-adds the squared mean bias to $R_{ii}$ once an arc has warmed up
-(\texttt{estimation.persistent\_bias\_min\_cycles}).  A
-Huber post-fit scheme inflates $R$ for sub-cycle rows whose $|\sres_i|$
-exceeds the Huber knee (\texttt{estimation.phase\_huber\_sres\_threshold},
-default $6$), iteratively on the post-fit residual (IRLS, the default) or
-once on the innovation, toggled by
-\texttt{enable\_huber\_r\_inflation} (default on) and
-\texttt{enable\_huber\_innovation} (default off).  Both change the working $\Rmat$ used
-in \Cref{eq:kf-S,eq:kf-sres}.  The standardised residual is therefore
-scaled by the working noise, not the formal noise.
-
-\subsection{Backward RTS smoother}\label{sec:kf-smoother}
-
-In post-processing modes, enabling \texttt{processing.run\_smoother}
-runs a fixed-interval Rauch--Tung--Striebel recursion
-\cite{rauch1965} over the stored forward trajectory
-(\texttt{include/filter/Smoother.hpp},
-\texttt{src/core/filter/Smoother.cpp}).  The flag is forced off under
-\texttt{AppMode::RealTime}, because smoothing uses future data.
-
-\paragraph{Forward-pass capture.}
-The backward pass does not reconstruct the a-priori from $\Fmat$ and
-$\Qmat$.  The forward pass stores, per epoch, the one-step prediction
-$\tilde{\stateV}_{k|k-1}, \tilde{\covM}_{k|k-1}$, the posterior
-$\hat{\stateV}_{k|k}, \covM_{k|k}$, the matrix $\Fmat_k$, and all core and
-dynamic key$\to$index maps (\texttt{capturePriorSnapshot} /
-\texttt{capturePosteriorSnapshot} in
-\texttt{src/core/app/PppEpochRecords.cpp}).  The order of capture makes the
-stored prior equal to $\Fmat_k\hat{\stateV}_{k-1|k-1}$.  The a-priori is
-recorded immediately after \texttt{predict()}, before any cycle-slip
-reseeding or measurement update.  The a-posteriori is recorded
-\emph{before} integer ambiguity resolution, so the smoother uses
-\emph{float} ambiguities only.  One edit follows the capture: a
-covariance-preserving integer repair of an ambiguity (the TurboEdit repair of
-\dcref{sec:slip}{the cycle-slip document}) moves the ambiguity by a known
-$\mathrm{d}N\,\lambda$ in the frame of the stored prior.  It is folded into
-$\tilde{\stateV}_{k|k-1}$ as a deterministic control input
-(\texttt{Application::foldSlipRepairsIntoPrior\_}), so the backward pass does
-not read the jump as an innovation; a satellite that was also reset in the
-epoch is segmented instead (below).
+\paragraph{Stored forward pass.}
+For every epoch the forward pass stores
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item the prediction $\tilde{\stateV}_{k|k-1}$, $\tilde{\covM}_{k|k-1}$ right after the time update, with its transition
+      $\Fmat_k$,
+\item the posterior $\hat{\stateV}_{k|k}$, $\covM_{k|k}$ after the updates and before the integer resolution,
+\item the columns of the states that the recursion uses, the satellites with a reset, and the pivot satellites.
+\end{itemize}
+A slip repair comes after this prediction and moves an ambiguity by a known number of cycles
+(\dcref{sec:slip-turboedit}{the TurboEdit repair}). The filter adds the step to the stored prediction, so the smoother
+does not take it for an error of the prediction.
 
 \paragraph{Recursion.}
-Initialised at the terminal posterior
-$\smooth{\hat{\stateV}}{N} = \hat{\stateV}_{N|N}$,
-$\smooth{\covM}{N} = \covM_{N|N}$, the backward recursion is
+The recursion starts from the posterior of the last epoch $N$ and runs backward:
 \begin{empheq}[box=\fbox]{align}
 \gainS_k
   &= \covM_{k|k}\,\Fmat_{k+1}^{\Tr}\,\tilde{\covM}_{k+1|k}^{-1},
@@ -531,117 +634,104 @@ $\smooth{\covM}{N} = \covM_{N|N}$, the backward recursion is
        \gainS_k^{\Tr}.
 \label{eq:rts-cov}
 \end{empheq}
-The smoother gain $\gainS_k$ is computed by an $\mathrm{LDL}^{\Tr}$ solve,
-not an explicit inverse.  The predicted covariance is symmetrised, then
-$\gainS_k = \big(\tilde{\covM}_{k+1|k}^{-1}(\covM_{k|k}\Fmat^{\Tr})^{\Tr}\big)^{\Tr}$
-via \texttt{ldlt.solve(...).transpose()}.  The smoothed covariance
-\Cref{eq:rts-cov} is symmetrised after the update.  If the factorisation
-fails, the step is skipped and epoch $k$ keeps its forward posterior.
+The smoother solves for the gain $\gainS_k$ with a factorization of $\tilde{\covM}_{k+1|k}$. If the factorization fails,
+epoch $k$ keeps its forward posterior.
 
-\paragraph{Variable-dimension reconciliation.}
-Because $\dim\stateV_k \neq \dim\stateV_{k+1}$ in general,
-\Cref{eq:rts-gain,eq:rts-state,eq:rts-cov} are restricted at each step
-to the \emph{common-key subspace}, the states present at both $k$
-and $k{+}1$, found by intersecting the dynamic key$\to$index maps
-(\texttt{collectCommonIndices}, less any keys in the handover exclusion
-set of the segment-boundary paragraph below).  Let $\bm{\Pi}_k$ and
-$\bm{\Pi}_{k+1}$
-select the common rows in each epoch's state space; the implemented
-state update is then
+\paragraph{Common states.}
+Two neighboring epochs can hold different states. The later epochs then inform epoch $k$ through the \emph{common
+states} alone, the states that both epochs hold. The matrices $\bm{\Pi}_k$ and $\bm{\Pi}_{k+1}$ select them in the two
+layouts, and the step becomes
 \begin{equation}
+\begin{aligned}
+\gainS_k
+  &= \covM_{k|k}\,\Fmat_{k+1}^{\Tr}\,\bm{\Pi}_k^{\Tr}
+     \bigl(\bm{\Pi}_k\,\tilde{\covM}_{k+1|k}\,\bm{\Pi}_k^{\Tr}\bigr)^{-1}, \\
 \smooth{\hat{\stateV}}{k}
-  = \hat{\stateV}_{k|k}
-    + \bm{\Pi}_k^{\Tr}\,\gainS_{k,C}
-      \big(\bm{\Pi}_{k+1}\smooth{\hat{\stateV}}{k+1}
-           - \bm{\Pi}_k\tilde{\stateV}_{k+1|k}\big),
+  &= \hat{\stateV}_{k|k}
+     + \gainS_k\bigl(\bm{\Pi}_{k+1}\,\smooth{\hat{\stateV}}{k+1}
+                     - \bm{\Pi}_k\,\tilde{\stateV}_{k+1|k}\bigr).
+\end{aligned}
 \label{eq:rts-subspace}
 \end{equation}
-with the analogous projection on \Cref{eq:rts-cov}.  States outside the
-subspace keep their forward a-posteriori value.  The subspace holds the
-position and the ZWD; the receiver clock, velocity, phase clock and
-gradients when both epochs have them; and the ambiguity, ionosphere,
-ionosphere-rate, receiver code-bias, satellite code-bias and inter-system
-offset keys present at both epochs.  The clock-rate, inter-system rate and
-inertial states are not in it and keep their forward value.  The indexing needs
-care.  $\tilde{\stateV}_{k+1|k}$, $\tilde{\covM}_{k+1|k}$ and
-$\Fmat_{k+1}$ are sized for epoch $k$'s layout, because the predict step
-does not grow the state.  They are addressed with epoch $k$'s common
-indices.  $\smooth{\hat{\stateV}}{k+1}$ and $\smooth{\covM}{k+1}$ use
-epoch $k{+}1$'s layout.
+The covariance follows in the same way. The gain has a row for every state of epoch $k$, so a state that is not common
+receives a correction through its correlation with the common states. The prediction and $\Fmat_{k+1}$ have the layout
+of epoch $k$, because a time update adds no state.
+\deviation{The code corrects the common states alone and uses only their blocks of $\covM_{k|k}$ and $\Fmat_{k+1}$. All
+other states keep their forward values, and so do the covariances with them. The rates of the clocks, the inertial
+states, the phase color, and the receiver-satellite code biases always belong to these other states. Each satellite that
+sets, each reset, and each change of the pivot therefore damages the smoothed values of the epochs before it. Variances
+can become negative, and the output then shows a standard deviation of zero. In simulated static PPP runs of three hours
+the smoothed wet delay had an error of \SI{14}{mm} (rms), against \SI{5}{mm} in the forward pass and \SI{2}{mm} with
+\Cref{eq:rts-subspace}.}
 
-\paragraph{Segment boundaries at resets and frame changes.}
-Four mechanisms stop or restrict the backward flow of information at
-ambiguity resets, teardowns, and pivot handovers:
-\begin{itemize}[leftmargin=*, itemsep=0pt]
-\item A \emph{complete} filter reset at $k{+}1$ (the covariance
-      re-inflation of \Cref{sec:kf-gating}, recorded as
-      \texttt{is\_discontinuity}) is a hard segment boundary.  It breaks
-      the dynamic link $\tilde{\stateV}_{k+1|k} = \Fmat\hat{\stateV}_{k|k}$,
-      so $\gainS_k$ has no meaning.  Backward flow stops and epoch $k$
-      keeps its forward posterior.
-\item A \emph{single-satellite} ambiguity reset is handled softly.  That
-      satellite's ambiguities are excluded from the common subspace for
-      the $k\!\to\!k{+}1$ step.  The re-seeded prior at $k{+}1$ has a
-      large variance and carries no information backward, so smoothing
-      it would only add noise.  The exclusion matches by satellite
-      prefix and is slightly broader than necessary.  The extra states
-      keep their forward values.
-\item A \emph{dimension change}
-      $\dim\tilde{\stateV}_{k+1|k} \neq \dim\hat{\stateV}_{k|k}$ is a hard
-      boundary.  Predict never grows the state, so a size mismatch means
-      a long-gap teardown before predict
-      (\texttt{Application::handleGap} prunes ambiguity, iono and
-      sat-bias states before \texttt{predict()}).  Across it, epoch $k$'s
-      indices would address the wrong states in the $k{+}1$ a-priori.
-      Backward flow stops and epoch $k$ keeps its forward posterior.
-\item A \emph{BSSD pivot handover} between $k$ and $k{+}1$ re-references
-      one or more constellations in place.  Each constellation is either
-      reconciled or segmented, as described next.
-\end{itemize}
+\paragraph{Events.}
+Some events between two epochs break the link that the recursion needs (\Cref{tab:kf-boundaries}). When a step stops,
+epoch $k$ keeps its forward posterior, and the recursion starts again from there.
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}p{0.55\linewidth}@{}}
+\toprule
+Event at epoch $k{+}1$ & Effect on the step to epoch $k$ \\
+\midrule
+% the step stops
+complete reset (\Cref{sec:kf-gating}) & the step stops \\ \addlinespace
+no committed update & the step stops \\ \addlinespace
+data gap that removed satellite states & the step stops \\ \addlinespace
+% fewer common states after a reset
+reset of an ambiguity & ambiguities of the satellite leave the common states \\ \addlinespace
+% a change of the pivot that the smoother can undo for the ambiguities
+clean change of the pivot & ambiguities return to the old pivot by \Cref{eq:rts-handover}, slant ionospheres and
+  satellite code biases of the constellation leave the common states \\ \addlinespace
+% a change that it cannot undo
+any other change of the pivot & ambiguities leave the common states too \\
+\bottomrule
+\end{tabular}
+\caption{Events that stop or restrict a backward step.}
+\label{tab:kf-boundaries}
+\end{table}
 
-\paragraph{BSSD pivot-handover reconciliation.}
-When the pivot map changes between epochs
-($\text{\texttt{pivot\_satellites}}_k \neq
-\text{\texttt{pivot\_satellites}}_{k+1}$) the smoothed posterior at
-$k{+}1$ is in the \emph{new} pivot frame.  The cached a-priori
-$\tilde{\stateV}_{k+1|k}$ was captured before the handover, in epoch
-$k$'s layout, and is still in the \emph{old} frame.  The two cannot be
-compared directly in \Cref{eq:rts-state}.
-\texttt{Smoother::prepareHandoverFrame} makes them comparable, per
-constellation, on \emph{copies} of the $k{+}1$ smoothed estimate.  The
-reported $k{+}1$ result stays in its own frame.  A handover that
-\texttt{PivotManager} recorded as \emph{clean} (old and new pivots
-matching \texttt{clean\_handovers}) is inverted back to the old pivot
-$p_0$, one signal group at a time, by the public static
-\texttt{Smoother::inverseReReferenceGroup}.  This is the exact inverse of
-the forward re-reference.  For a group with old-pivot datum row $d$,
+\paragraph{Change of the pivot.}
+A change of the pivot is \emph{clean} when neither a request nor a disturbed pivot caused it
+(\dcref{sec:estinfra-pivot-dist}{the section on the handover}). The smoothed estimate of epoch $k{+}1$ then refers to
+the new pivot and the stored prediction to the old one. The smoother converts a copy $(\stateV,\covM)$ of the smoothed
+estimate back to the old pivot, one signal at a time:
 \begin{equation}
-x'(i) = x(i) - x(d),\quad x'(d) = 0,
+\stateV' = \bm{T}\,\stateV,
 \qquad
-P'(i,\cdot) = P(i,\cdot) - P(d,\cdot),\quad
-P'(\cdot,j) = P(\cdot,j) - P(\cdot,d),
+\covM' = \bm{T}\,\covM\,\bm{T}^{\Tr},
+\qquad
+\bm{T} = \bm{I} - \bm{1}_G\,\bm{e}_d^{\Tr} .
 \label{eq:rts-handover}
 \end{equation}
-applied over \emph{full} rows and columns, with the datum row and column
-set to zero last.  Full rows are needed because the forward re-reference
-coupled the group to every other state.  A signal group can be inverted
-only if the old pivot still has a live state on it \emph{and} the
-forward step re-referenced that signal to the new pivot.  Everything
-else is \emph{segmented}: orphaned groups (the new pivot lacked the
-signal), disturbed or forced handovers, and the ionosphere and
-satellite-bias states of every handover constellation.  Their keys are
-added to the \texttt{exclude\_keys} set, which
-\texttt{collectCommonIndices} removes from the common subspace, and
-those states keep their forward posterior.
+The vector $\bm{1}_G$ has ones at the ambiguities of the signal, and $\bm{e}_d$ is the unit vector of the old pivot's
+ambiguity. This ambiguity returns to value zero and variance zero. The transformation also changes the covariances with
+all other states. When one of the two pivots has no ambiguity on a signal, the ambiguities of this signal leave the
+common states.
 
-\paragraph{Static-position degeneracy.}
-In static PPP the receiver position is nearly constant.  The smoother
-gain for the position block then applies almost the same correction to
-every epoch, and the smoothed position is constant across epochs
-\emph{by construction}.  This is expected behaviour.  The smoother
-improves the other states (troposphere, ionosphere, float ambiguities),
-and the position in kinematic runs, where it changes from epoch
-to epoch.
+\paragraph{Limits.}
+The recursion assumes that every stored prediction follows from the posterior of the epoch before. Three steps of the
+forward pass break this link, and the recursion does not stop there:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item Integer fixing changes the state after the filter has stored the posterior. The smoothed covariance can then
+      become indefinite. The smoother needs a run with float ambiguities, and the loader does not refuse the
+      combination.
+\item The time update with an inertial sensor differs from the stored $\Fmat_k$ of \Cref{sec:kf-predict}.
+\item After a short data gap the filter of a static receiver clears cross-covariances (\dcref{sec:estinfra-gap}{the
+      section on data gaps}).
+\end{itemize}
+The position of a static receiver has no process noise. The position rows of $\gainS_k$ are then unit vectors, and all
+epochs between two stops of the recursion receive the position of the last one.
+
+\paragraph{Output.}
+The smoother leaves the forward solution unchanged. With \texttt{logging.enable\_smoother\_trace} (default off) it
+writes the smoothed position, clock, and wet delay with their standard deviations to \texttt{smoother\_trace.csv}. No
+other output contains the result. The stored forward pass has three full matrices per epoch, so the memory grows with
+the length of the run.
+
+\codenote{\texttt{Smoother::run} and \texttt{Smoother::prepareHandoverFrame} in \texttt{filter/Smoother.cpp},
+\texttt{Application::capturePriorSnapshot} and \texttt{Application::capturePosteriorSnapshot} in
+\texttt{app/PppEpochRecords.cpp}, the trace in \texttt{app/PppRunEnd.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

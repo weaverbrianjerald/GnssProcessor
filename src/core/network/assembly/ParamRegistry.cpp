@@ -92,7 +92,7 @@ NetworkParamRegistry NetworkParamRegistry::build(const NetworkKnobs& k, const Gn
         r.specs_[static_cast<std::size_t>(kind)] = std::move(s);
     };
 
-    // --- Border kinds: always carried (D2 / C1), q from the knob snapshot. ---
+    // --- Border kinds: carried whenever estimated (D2 / C1); the code bias and the SH field have their own keys. ---
     {
         ParamSpec s;
         s.estimated = s.carried = true;
@@ -281,9 +281,9 @@ NetworkParamRegistry NetworkParamRegistry::build(const NetworkKnobs& k, const Gn
         set(NetworkParamKind::PhaseColour, std::move(s));
     }
     {
-        // The station coordinates are columns of every station's state
-        // manager that networkSplitStation_ keeps out of the local block (the network holds
-        // each station at its roster coordinate; the A6 linearity guard throws if one
+        // The station coordinates are slots of every station's parameter set
+        // that networkSplitStation keeps out of the local block (the network holds
+        // each station at its roster coordinate; the split's linearity guard throws if one
         // reaches A_r).  Declared here so the parameter inventory's Pinned instances have
         // a kind; nothing about the solve is read from this entry.
         //
@@ -315,7 +315,7 @@ NetworkParamRegistry NetworkParamRegistry::build(const NetworkKnobs& k, const Gn
     }
     {
         // The troposphere gradients: two local columns per station, estimated afresh every
-        // epoch (uncarried, as the golden wet delay is) under a zero-mean prior row each.
+        // epoch (uncarried, unlike the goldens' wet delay) under a zero-mean prior row each.
         ParamSpec s;
         s.estimated = k.tgrad_on;
         s.carried = false;
@@ -458,9 +458,9 @@ int networkParamModelRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     const std::shared_ptr<spdlog::logger>& log = v.log;
 
-    // The parameter model as armed, run-end tail: the
-    // registry's table again, then the carried instances of each kind at the run's end,
-    // counted from the carry maps that hold them.
+    // The parameter model as armed, run-end tail: the registry's table again, then the
+    // carried instances of each kind but the phase colour and the station position, counted
+    // from the border carry and the entity tables that hold them.
     std::map<SharedParamKind, long long> nb;
     for (const CarryPrior& cp : ctx.carry.prev_carry) ++nb[cp.kind];
     for (const auto& line : ctx.params.modelTable())

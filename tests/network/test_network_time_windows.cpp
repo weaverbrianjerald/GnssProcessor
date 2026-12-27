@@ -3,8 +3,8 @@
  * @brief Contract tests for the table of time windows of the network producer
  *        (network/driver/TimeWindows.hpp).
  *
- * The table states every live window that is counted in epochs, or that bounds a gap, in seconds
- * at a fixed reference interval of 30 s.  Introducing it changed no value: these tests pin
+ * The table states windows that are counted in epochs, or that bound a gap, in seconds at a fixed
+ * reference interval of 30 s; not every such window is in it.  Introducing it changed no value: these tests pin
  *
  *  1. the table's shape: 18 rows, each identity at its own index, unique identities and names;
  *  2. each row's seconds form resolved at 30 s against today's integer or value, written here

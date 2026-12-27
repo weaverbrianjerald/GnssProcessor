@@ -48,7 +48,7 @@
  * nothing); routes B and C write it just after the epoch's time, so the next epoch's carry takes the step by the
  * prior's own path.  An opened station rejoins the frame on the stability test: at the end of a 5-minute window, its
  * estimate at each of the 6 earlier window ends within max(sigma, 1 mm) of its estimate now on every estimated axis,
- * the opening's own window not counted (the earliest rejoin is 35 minutes after the opening).  After the rejoin the
+ * the first of them 5 minutes after the opening (the earliest rejoin is 35 minutes after it).  After the rejoin the
  * station is in the frame set at the network's sigmas, its pull read about the offset it rejoined at.  An opening
  * stands until the rejoin or for 2 hours at the most: then it is closed whatever its state, in the same way, with a
  * STATION_OPEN @c pos_open_closed event (cause @c limit), and counted apart (a station the response did not settle).
@@ -57,18 +57,18 @@
  * rules takes it out: each such out edge is withheld and counted.  After that hour the verdict acts on it as on any
  * other station: an out edge closes an opening that stands (@ref stationOpenCloseByVerdict; STATION_OPEN
  * @c pos_open_closed, cause @c verdict, counted apart), and the station goes to its proof.  An operator's plant
- * outranks the shield: it takes the station out and closes the opening (cause @c plant).  Routes B and C do not open
- * a station again while its opening stands.
+ * outranks the shield: it takes the station out and closes the opening (cause @c plant).  Routes A, B and C do not
+ * open a station again while its opening stands.
  *
  * Arcs born since the event.  At an opening by route B, or by route C other than a restart, the station's arcs whose
  * carried entries were born or re-levelled at or after the event's epoch (net::StationPositionOpening::event_s) are
  * born again at the opening's first epoch, through the same latch and cause as route C's restart, and every hold at
  * the station decided since the event is released at the decision (the ring fix's cause @c opening; its float
  * re-opened by the ring fix's own release path).  Arcs older than the event keep their integers.  The event's epoch:
- * route A's for route B, just after the last sweep that read the station under the bar for route C, at most
- * @ref kStationOpenEventBackS back (@ref stationOpenEventS).  Route C's form (@c network.station_open_route_c_form):
- * @c restart, every arc of its group's members past the floor latched; @c since_event, those members too take the
- * rule for arcs born since the event.
+ * that of the route that opened the window (A or D) for route B; for route C just after the last sweep whose t for the
+ * station was over @c network.congruence_report_sigma and under the bar, at most @ref kStationOpenEventBackS back
+ * (@ref stationOpenEventS).  Route C's form (@c network.station_open_route_c_form): @c restart, every arc of its
+ * group's members past the floor latched; @c since_event, they too take the rule for arcs born since the event.
  *
  * Off (the default) nothing is read or written and every output is unchanged to the byte.
  */
@@ -94,7 +94,7 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp
 struct NetStation;          // network/driver/RunTypes.hpp
 namespace net { struct StationPositionCarry; }   // network/state/Entities.hpp
 struct CongruenceHit;       // network/qc/Congruence.hpp
-struct GnssTime;            // common/GnssTypes.hpp
+struct GnssTime;            // math/TimeUtils.hpp
 struct StationPhaseMisfit;  // network/qc/Raim.hpp
 
 /// Why a station at the bar was not opened.
@@ -111,11 +111,11 @@ const char* stationOpenRefusalName(StationOpenRefusal r);
 /// One station read by a route: its statistic and what the guards need to know.
 struct StationOpenCandidate {
     int    station{-1};      ///< Station index.
-    double stat{0.0};        ///< RAIM's prominence (route A) or the screen's statistic (routes B and C).
+    double stat{0.0};        ///< RAIM's prominence (route A), the screen's statistic (B and C) or the move's (D).
     bool   guarded{false};   ///< In its first 600 s.
     bool   open{false};      ///< Its opening stands.
     bool   in_frame{false};  ///< In the frame set (opening it takes one station out of the frame).
-    /// Counts toward the group (route C: its horizontal offset past the floor; routes A and B: always).  One that
+    /// Counts toward the group (route C: its horizontal offset past the floor; the other routes: always).  One that
     /// does not is opened with a group that stands, after the ones that count.
     bool   counts{true};
 };
@@ -126,7 +126,7 @@ struct StationOpenDecision {
     int  cold{0};           ///< Stations at the bar in their first 600 s, not open: seen, not counted.
     int  rest{0};           ///< Stations at the bar, held and past their guard, that do not count (route C: under the horizontal floor).
     bool group{false};      ///< The group stands (route B: one station suffices).
-    std::vector<int> open;  ///< The stations to open, most prominent first.
+    std::vector<int> open;  ///< The stations to open: those that count, then the rest, each most prominent first.
     std::vector<std::pair<int, StationOpenRefusal>> refused;   ///< The stations at the bar not opened, and why.
 };
 
@@ -180,13 +180,13 @@ struct StationOpenCounters {
     long long a_tested{0};          ///< Epochs with a group by RAIM's ratio alone: its stations were asked for their misfit.
     long long a_fit{0};             ///< Station-epochs of those groups whose phases fit their own stated noise: left out.
     long long a_fit_groups{0};      ///< Of the tested epochs, those in which no group was left.
-    long long a_groups{0};          ///< Route A groups (3 or more held stations at the bar in one epoch).
+    long long a_groups{0};          ///< Route A groups (station_open_group_min stations or more, route D's included).
     int       a_group_max{0};       ///< The largest route A group.
     long long a_resolves{0};        ///< Route A re-solves that landed.
     long long a_failed{0};          ///< Route A re-solves that failed (undone; nothing opened).
     long long a_rows_edited{0};     ///< Rows route A's re-solves edited (block rows and weights).
     long long a_rewhiten{0};        ///< Opened stations' blocks whitened again in route A's re-solves.
-    long long a_rewhiten_fail{0};   ///< ... whose whitening failed (the block's rows were left as built).
+    long long a_rewhiten_fail{0};   ///< ... whose whitening failed (the block's rows were left out of the re-solve).
     long long a_budget_left{0};     ///< Route A groups not acted on: the in-epoch step's re-solve budget was spent.
     long long b_sweeps{0};          ///< Epochs the screen was run in full on demand for route B.
     long long b_named{0};           ///< Stations beyond route A's group the on-demand screen named at the bar.
@@ -236,14 +236,14 @@ struct StationOpenCounters {
 
 /// The response's run state (a NetworkCarryState member): route B's window, route A's group, the prominence check.
 struct StationOpenState {
-    long long b_first_ep{-1};    ///< Route B's first epoch (route A's; the loop-epoch index); -1: never opened.
+    long long b_first_ep{-1};    ///< Route B's first epoch (route A's or D's; the loop-epoch index); -1: never opened.
     long long b_last_ep{-1};     ///< Route B's last epoch (inclusive).
-    std::set<int> a_group;       ///< The stations at the bar in route A's groups of the open window.
+    std::set<int> a_group;       ///< The stations at the bar in route A's groups of the open window, and in route D's.
     /// Route A's reading of this epoch (station -> prominence), for the comparison with the post-fit pass.
     std::map<int, double> a_prom;
     long long a_prom_ep{-1};     ///< The loop epoch of @ref a_prom.
-    /// Route A's epoch of the open window (continuous GPS seconds): the event's epoch of route B's openings; -1 before
-    /// the first.
+    /// The epoch route A or D opened the window at (continuous GPS seconds): the event's epoch of route B's openings;
+    /// -1 before the first.
     double    a_event_s{-1.0};
     Eigen::VectorXd a_prom_x;    ///< The shared solution route A read (kept within the in-epoch step only).
     bool      a_prom_final{false};   ///< The epoch's final solve is the one route A read.
@@ -387,7 +387,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep);
  * @brief Run-end report: groups and their sizes, openings by route, refusals by cause, re-solves landed and failed,
  *        the on-demand sweeps, the rejoins, the stations still open, the largest learned offset and its station.
  * @param v The run-end view.
- * @return Lines written (0 with the response off).
+ * @return 0 (this report does not set the exit code).
  */
 int networkStationOpenRunEnd(const NetworkRunEndView& v);
 

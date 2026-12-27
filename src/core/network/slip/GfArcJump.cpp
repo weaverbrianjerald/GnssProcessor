@@ -17,6 +17,7 @@
 #include "network/driver/RunGroups.hpp"   // NetworkRunEndInputs::engines.slip_qc
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguities of the pair
 #include "rinex/MultiRinexSync.hpp"      // SyncedEpoch
+#include "network/slip/LossOfLock.hpp"
 #include "network/slip/SlipQc.hpp"        // NetStation, RelevelEpochState, RelevelPend, SlipQcChannel, commonBandMayFree, NetworkRunTraces
 #include "math/StudentT.hpp"              // the hybrid form's tails
 #include "network/qc/CrossSectionTest.hpp"   // the hybrid form's cold fit (one owner with the post-fit monitor)
@@ -97,8 +98,8 @@ double gfArcJumpMadScale(const std::vector<double>& v) {
 
 namespace {
 
-/// The (GF, MW, IF) steps (m) of every slip (n1, n2) != (0, 0) of the joint form's integer set, GPS L1/L2.
-/// The same frequencies as the raw observables (the network's GPS pair); built once.
+/// The (GF, MW, IF) steps (m) of every slip (n1, n2) != (0, 0) of the joint form's integer set, GPS L1/L2; built once.
+/// Every dual-band row is tested on these steps, Galileo E1/E5a too, though its values use its own wavelengths.
 const std::vector<std::array<double, 5>>& gfArcJumpJointGrid() {
     static const std::vector<std::array<double, 5>> grid = [] {
         constexpr double c = Constants::SPEED_OF_LIGHT, f1 = 1575.42e6, f2 = 1227.60e6;
@@ -384,8 +385,8 @@ GfArcJumpVerdict gfArcJumpAdvance(GfArcJumpArc& arc, long long epoch_idx, double
         arc.mw.push_back(mw_m);
         while (arc.mw.size() > kGfArcJumpMwWindow) arc.mw.pop_front();
     }
-    // The joint form's per-arc evidence, formed before this sample enters it: the second difference
-    // (the station scale's input) and the wide-lane residual in the arc's own scale.
+    // The hybrid form's one-epoch MW step, then the joint form's per-arc evidence, formed before this sample enters
+    // it: the second difference (the station scale's input) and the wide-lane residual in the arc's own scale.
     if (p.hybrid_m > 0) {
         if (std::isfinite(mw_m) && arc.hyb_last_mw_epoch == epoch_idx - 1) v.mw_step_m = mw_m - arc.hyb_last_mw_m;
         if (std::isfinite(mw_m)) {
@@ -795,7 +796,7 @@ bool gfFlagStands(SlipQcChannel& qc, int i, const RawSlipObs& row, const GfArcJu
     const auto itd = qc.epoch.if_td_ratio.find({i, row.satellite});
     const bool witness =
         (itd != qc.epoch.if_td_ratio.end() && itd->second > kGfArcJumpIfTdWitnessFrac)
-        || row.lli1 != 0 || row.lli2 != 0
+        || lossOfLock(row.lli1 | row.lli2, qc.params.lli_bits)
         || v.mw_dev_m > kGfArcJumpMwWitnessCyc * row.lambda_wl_m;
     if (!gfArcJumpWitnessKeeps(abs_r, s_sta_m, p.witness_k, witness)) {
         ++C.flags_unwitnessed;

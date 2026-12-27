@@ -199,9 +199,9 @@ namespace GnssProcessor {
 
                 // Niell height correction for the hydrostatic mapping, the same
                 // formula as the NMF path below.  It is applied with the full
-                // station height h_km, which moves the VMF3 mapping from the height
-                // its "a" coefficient refers to (the grid's orthometric reference
-                // height) to the station height.
+                // ellipsoidal station height h_km, because the grid's "a" coefficient
+                // refers to zero height, not to the height of its grid cell: the
+                // correction moves the VMF3 mapping from zero height to the station.
                 static constexpr double a_ht = 2.53e-5;
                 static constexpr double b_ht = 5.49e-3;
                 static constexpr double c_ht = 1.14e-3;

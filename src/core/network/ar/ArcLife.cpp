@@ -7,7 +7,7 @@
 
 #include "network/ar/ArcLife.hpp"
 
-#include "network/state/RunContext.hpp"     // ctx.arc_ledger, ctx.entities.arcs (the leveling carry), the station table (amb_flag_ep)
+#include "network/state/RunContext.hpp"     // ctx.entities.arcs (ledger record, leveling carry), the station table (amb_flag_ep)
 #include "network/state/ArcLedger.hpp"          // ArcRecord, ArcState
 #include "network/driver/RunTypes.hpp"    // LocalCarry
 #include "network/state/Entities.hpp"     // net::ambKey
@@ -25,16 +25,12 @@ namespace {
 constexpr unsigned kEchoFields = kArcLifeAdmGeneration | kArcLifeAdmRunStart | kArcLifeHasCarry
                                | kArcLifeBirthEp | kArcLifeRelevelS;
 
-/// The admitted run start of a ledger record: the epoch its current unbroken run began.  The
-/// ledger enters Tracking at a birth (that epoch) and one epoch after a re-entry (Reentered
-/// at the return epoch R, Tracking at R + 1), so both states read R + 1 for a re-entry and
-/// the stamp changes once per run.  -1 while the arc is not live.
+/// The admitted run start of a ledger record: the epoch its current unbroken run counts from, as the ledger wrote it at
+/// the birth (that epoch) or at the return (the epoch after it).  The stamp changes once per run, whatever is withheld.
+/// -1 while the arc is not live.
 long long admittedRunStart(const ArcRecord& r) {
-    switch (r.adm_state) {
-    case ArcState::Tracking:  return r.ep_adm_state_changed;
-    case ArcState::Reentered: return r.ep_adm_state_changed + 1;
-    default:                  return -1;
-    }
+    const bool live = r.adm_state == ArcState::Tracking || r.adm_state == ArcState::Reentered;
+    return live ? r.ep_adm_run_start : -1;
 }
 
 }  // namespace
@@ -76,6 +72,11 @@ ArcLifeStamp arcLifeStampOf(const ArcRecord* ledger, const LocalCarry* carry, co
     }
     if (flag_ep) s.flag_ep = *flag_ep;
     return s;
+}
+
+bool arcRunDatedAgain(const ArcRecord& r) {
+    return r.adm_state == ArcState::Tracking && r.ep_adm_run_start >= 0
+        && r.ep_adm_state_changed == r.ep_last_admitted && r.ep_adm_state_changed != r.ep_adm_run_start;
 }
 
 ArcLifeKeys arcLifeKeys(const ArcId& arc) {

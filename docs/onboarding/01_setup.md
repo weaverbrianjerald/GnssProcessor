@@ -180,8 +180,10 @@ C:\GnssProcessor\scripts\vs2026_build.ps1 -Config x64-Release -Target docs
 ```
 
 **Check:** `build\x64-Release\html\index.html` opens on the repository README, styled by
-the theme in `docs\css`. With Graphviz the build took 29 min on 2026-11-13; without it,
-about a minute.
+the theme in `docs\css`. With Graphviz the build took 62 min on 2026-12-23 (zoomable SVG
+graphs, two data runs on the same machine); without it, about a minute. The formulas of
+the comments are typeset with LaTeX (packages `amsmath` and `mathtools`): 1,318 formulas
+on that date, with no LaTeX error.
 
 The development setup is complete. IDE debugging is covered on [page 5](05_debugging.md). The next page is the [code tour](02_code_tour.md).
 

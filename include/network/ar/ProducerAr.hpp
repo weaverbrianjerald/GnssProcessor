@@ -4,18 +4,18 @@
  * @brief Producer-side network ambiguity-resolution diagnostic (Phase 2, log only)
  *        plus the one-shot full-arrowhead normal-equation export.
  *
- * Runs on the final accepted network solution and only reads it: it neither
- * re-pins the datum nor re-solves, so the network solution is byte-identical
- * whether this block runs or not.  Two cooperating pieces:
+ * Runs on the final accepted network solution and only reads it: no new datum pin, no new solve.  Its integers reach a
+ * product only through networkFixedCycles (network/ar/FixedCycles.hpp): in the held solve that `fixed_cycles.fold` emit
+ * hands the emission, and in the ledger of `trace_lattice`, which the ring fix's veto reads.  Two cooperating pieces:
  *
  *  1. **Producer network AR, Phase 2** (`network.ambiguity_resolution.enable` +
  *     `min_epochs`): reconstructs the per-station float ambiguities, forms an
- *     independent between-station double-difference basis (star topology per
- *     (const,signal), GPS+Galileo only), builds the exact DD covariance from
+ *     independent between-station double-difference basis (GPS+Galileo only; the star unless another basis is armed,
+ *     below), takes the exact DD covariance from blockConditionalCovariances (uncapped block search) or else from
  *     @ref GnssProcessor::NetworkEstimator::jointConditionalCovariance "NetworkEstimator::jointConditionalCovariance", converts to cycles, and runs
- *     @ref GnssProcessor::ils::ilsFix "ils::ilsFix" only to log how many integers the network could fix (with the
- *     median DD formal-σ and float-fraction convergence gauges).  The DD ambiguities
- *     are datum-invariant, so the fix attempt is independent of the phase-bias datum.
+ *     @ref GnssProcessor::ils::ilsFix "ils::ilsFix" (under `decorrelated_partial` its decorrelated or block form) to
+ *     log how many integers the network could fix, with the median DD formal-σ and float-fraction gauges.  The DD
+ *     ambiguities are datum-invariant, so the fix attempt is independent of the phase-bias datum.
  *     With `network.ambiguity_resolution.trace` also armed it writes every DD of the
  *     basis to `logs/network_producer_ar.csv` (@ref GnssProcessor::kProducerArHeader "kProducerArHeader") with its
  *     identity, float value, formal σ, subset membership and returned integer, so the
@@ -33,9 +33,9 @@
  *     (constellation, signal)) or `cycle_basis` (a sticky, full-coverage cycle
  *     basis per family of a constellation's signals, network/ar/ArCycleBasis.hpp,
  *     searched one block per station, @ref GnssProcessor::netar::searchBlockKey "netar::searchBlockKey") is armed.  Under
- *     `trace_lattice` the seam returns the epoch's determined DDs as
- *     cycles with every band-arc's life reading (@ref GnssProcessor::ArEpochFixes "ArEpochFixes"), which the measure-only
- *     lattice observatory (network/ar/ArLattice.hpp) reads next in the same bracket.
+ *     `trace_lattice` or an armed fixed-cycle fold the seam returns the epoch's determined DDs as cycles with
+ *     every band-arc's life reading (@ref GnssProcessor::ArEpochFixes "ArEpochFixes"); networkFixedCycles
+ *     (network/ar/FixedCycles.hpp) reads them in the SB_SOLPREP bracket, for the ledger of ArLattice.hpp and the fold.
  *  2. **One-shot NEQ export** (`network.neq_export_epoch`): a post-solve, read-only dump
  *     of the assembled arrowhead normal equations (border N_ss raw and reduced, with
  *     RHS; each station's N_sr / N_rr / u_r; shared and local column labels) as
@@ -71,8 +71,8 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp, included in the .cpp 
 struct NetworkRunContext;  // network/state/RunContext.hpp, included in the .cpp only
 
 /**
- * @brief Pure helpers for the Phase-2 ILS cap permutation (unit-tested in
- *        tests/network/test_producer_ar_trace.cpp).
+ * @brief Pure helpers of the search: the masked subset, the block search and its key, the pair lanes and the re-entry
+ *        count, and the ILS cap permutation with its inverse (unit-tested in tests/network/test_producer_ar_trace.cpp).
  *
  * They are separate from @ref networkProducerAr because the ILS receives a
  * capped, re-ordered copy of the DD basis: @c ils::IlsResult::kept indexes the
@@ -126,7 +126,7 @@ struct DdFixLabel {
  * @brief Map an @c ils::IlsResult back onto the full DD basis.
  *
  * @param n_dd       Size of the full DD basis (the trace's row population).
- * @param search_of  Search row ↦ basis index (from @ref lowestSigmaOrder).
+ * @param search_of  Search row ↦ basis index (from @ref maskedSearchOrder).
  * @param kept       @c IlsResult::kept: indices into the search vector.
  * @param afix       @c IlsResult::afix: integers in @p kept order.
  * @return One label per basis DD, indexed 0..n_dd-1.
@@ -169,10 +169,10 @@ struct DdPairKey {
  * @param gates    Acceptance gates, as for @ref ils::ilsFixDecorrelatedPartial.
  * @param determined_sigma_cyc As for @ref ils::ilsFixDecorrelatedPartial.
  * @return The merged result.  @c ok is true when at least one row was kept and
- *         @c partial when fewer than all rows were.  When no block fixed anything
- *         (or @p block_of is not one id per row, or the search is empty) @c kept is
- *         empty, @c p_succ is 0 and, unless the search is empty, @c a_cond / @c Q_cond
- *         are returned empty.
+ *         @c partial when fewer than all rows were.  When no block fixed anything @c kept,
+ *         @c a_cond and @c Q_cond are empty and @c p_succ is 0.  When @p block_of is not one id
+ *         per row, or the search is empty, no block is tried: @c kept is empty, @c p_succ is 0 and
+ *         @c a_cond / @c Q_cond are @p y and @p Q.
  */
 ils::IlsResult blockDecorrelatedFix(const Eigen::VectorXd& y, const Eigen::MatrixXd& Q,
                                     const std::vector<int>& block_of,
@@ -203,7 +203,7 @@ struct PairLane {
  * conditioned values are unset (@c have_cond false).
  *
  * @param keys      One entry per basis DD.
- * @param search_of Search row ↦ basis index (@ref lowestSigmaOrder); rows past
+ * @param search_of Search row ↦ basis index (@ref maskedSearchOrder); rows past
  *                  @p n_search are not searched.
  * @param n_search  Search dimension.
  * @param Q_search  Search covariance (cycles²), search order.
@@ -293,23 +293,23 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *            (est), run.setup.stations (stations), run.log_dir (log_dir_).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se), ep.solve.x_s
  *           (x_s), ep.assembly.est_index_of (est_index_of), ep.assembly.asm_res (asm_res),
- *           ep.solve.plan (plan).
+ *           ep.solve.plan (plan), ep.events.slip.relevel (relevel).
  *
  * The former parameters, by binding:
  *   - @p ctx = run.ctx: [in,out] run context: reads `counters.n_emitted` (the min_epochs and
  *     NEQ-export gates) and `knobs.carry_aware_covariance`, and adds to the `counters.netar_*`
  *     run-end tallies. With `knobs.ar_suspect_epochs` > 0 (the suspect-corner mask,
- *     network/ar/ArSuspect.hpp) it also folds this epoch's `carry.relevel` latch and
- *     `entities.arcs` stamps into `carry.ar_suspect` at loop epoch
+ *     network/ar/ArSuspect.hpp) it also folds this epoch's free-epoch latch (ep.events.slip.relevel)
+ *     and the `entities.arcs` stamps into `carry.ar_suspect` at loop epoch
  *     `counters.n_loop_epochs`, keeps every DD with a suspect corner out of the search, counts
  *     the corners it releases back into the search and what their DDs get there
  *     (`carry.ar_suspect.masking`), and adds to `counters.netar_suspect`. Under
- *     `network.ambiguity_resolution.cycle_basis` it reads each family's memory in
- *     `carry.ar_basis` (the last search's links, basis and arc lives), the arc ledger,
- *     `entities.arcs`, `the station table's amb_flag_ep` and `carry.relevel.free_ambs` (the arc life
- *     stamps, network/ar/ArcLife.hpp), stores the memory back after the search and adds to
- *     `counters.netar_cycle`. Under `trace_lattice` it also reads `carry.relevel.free_cause`
- *     (each freed arc's cause bits, for the observatory's attribution). Taken whole for
+ *     `network.ambiguity_resolution.cycle_basis` it reads each family's memory in its constellation's
+ *     row (`entities.constellations`, `ar_basis`: the last search's links, basis and arc lives), each
+ *     arc's ledger record and carry (`entities.arcs`), the station table's `amb_flag_ep` and the latch
+ *     (the arc life stamps, network/ar/ArcLife.hpp), stores the memory back after the search and adds to
+ *     `counters.netar_cycle`. Under `trace_lattice` or an armed fixed-cycle fold it also reads the latch's
+ *     `free_cause` (each freed arc's cause bits, for the ledger's attribution). Taken whole for
  *     seam-family uniformity.
  *   - @p config_ = run.config: Reconstructs `nc = config_.getNetworkConfig()` and `netar =
  *     nc.ambiguity_resolution`.
@@ -318,23 +318,23 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  *     row per DD, @ref GnssProcessor::kProducerArHeader "kProducerArHeader") when @c network.ambiguity_resolution.trace is armed.
  *   - @p se = ep.se: Current synced epoch (week/TOW for the log rows).
  *   - @p est = run.engines.est: Post-solve estimator (const): reconstructStation /
- *     jointConditionalCovariance / normals / column labels.
+ *     jointConditionalCovariance / blockConditionalCovariances / normals / column labels.
  *   - @p x_s = ep.solve.x_s: Post-fit shared solution vector (non-empty guard and the
  *     per-station reconstruction).
  *   - @p stations = run.setup.stations: This run's network stations (float-amb reconstruction
  *     source).
  *   - @p est_index_of = ep.assembly.est_index_of: Per-station estimator-slot map (< 0 = not in
  *     this epoch).
- *   - @p asm_res = ep.assembly.asm_res: Per-station assembly results (h2local for local-column
- *     labels).
+ *   - @p asm_res = ep.assembly.asm_res: Per-station assembly results (h2local: each pooled ambiguity's
+ *     local column, and the local-column labels of the NEQ export).
  *   - @p plan = ep.solve.plan: S-basis plan (shared_datum for the conditional covariance).
  *   - @p log_dir_ = run.log_dir: Output root for the NEQ-export artifacts
  *     (log_dir_/neq_export).
  *
- * @return What the lattice observatory reads this epoch: the cycle
- *         basis built, the determined DDs as cycles and every band-arc's life reading.
- *         Empty (@c searched false) unless `network.ambiguity_resolution.trace_lattice` and
- *         the search block ran.
+ * @return What networkFixedCycles reads this epoch: the determined DDs as cycles and every band-arc's
+ *         life reading, and under an armed fixed-cycle fold also every searched DD's float and every
+ *         pooled arc's live column.  Empty (@c searched false) unless the search block ran under
+ *         `network.ambiguity_resolution.trace_lattice` or an armed fold.
  */
 ArEpochFixes networkProducerAr(NetworkRun& run, const NetworkEpoch& ep);
 
@@ -369,7 +369,7 @@ struct ProducerArCounters {
     // two undifferenced columns), which cannot be told apart from a clean quiet run
     // without a denominator.  The distributions are kept as raw per-epoch samples
     // rather than running means because the reported statistic is a median: ratio and
-    // p_succ are both heavy-tailed (a degenerate epoch's ratio is 1e4 by construction),
+    // p_succ are both heavy-tailed (an accepted ratio can be as high as ratio_upper_bound, 1e4),
     // and a mean of either is dominated by the epochs a grader would discard.  One
     // double per epoch per series is about 120 kB at 24 h.
     long long netar_epochs     = 0;   ///< epochs the ILS search ran (denominator)

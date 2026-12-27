@@ -5,7 +5,7 @@
  *        producer: the two-state oscillator model + fault test and the
  *        per-satellite carried-clock sanity monitor.
  *
- * Runs on the final (post-adaptation) network solution.  Two cooperating pieces:
+ * Runs on the final (post-adaptation) network solution.  Two pieces, never both in one run:
  *
  *  1. **Two-state oscillator clock** (`network.clock_model`): update each
  *     satellite's (offset, drift) model from this epoch's solved offset and test
@@ -27,16 +27,16 @@
  * nc.cb_excursion_median_m.
  *
  * Relocated from the SB_CLOCKUPD block of Application::runNetwork at decomposition
- * INC-10 (see docs/record/network_decomposition_plan.md §5, INC-10).  The ephemeris-cutover re-level,
- * a separate block in the emit region, is not part of this seam.  Owns no state:
- * every carry object is an explicit reference into the caller's NetworkRunContext.
+ * INC-10 (see docs/record/network_decomposition_plan.md §5, INC-10).  The ephemeris-cutover re-level
+ * (network/qc/Relevel.hpp, called in the solve by networkPostGatePriors) is not part of this seam.
+ * Owns no state: what it keeps lives in the run context (run.ctx: the satellite table, the counters).
  *
- * Ordering contract: this mutates persistent and epoch-local carries.  It updates
- * @c ctx.carry.clock_osc / prev_clk and the excursion detector's
- * cb_exc_* state, cb_excursion_sats and cb_excursion_pending_bump, and inserts
+ * Ordering contract: this mutates persistent and epoch-local carries.  It updates the satellites'
+ * @c clock_osc, @c prev_clk and @c cb_exc_prev_clk and their @c Disc::CbExcursion marks (the satellite
+ * table, network/state/Entities.hpp) and the epoch's @c events.qc.cb_excursion_sats, and inserts
  * NIS/monitor culprits into @p clock_refloat_sats (consumed by the epoch stash,
- * which drops or loosens a refloated satellite's carried shared state) and
- * @p retro_flag_sats.  Call it on the post-fit @p x_s after the post-fit RAIM
+ * which drops or loosens a refloated satellite's carried shared state).  @p retro_flag_sats is
+ * only read, by networkRetroUraBookkeeping.  Call it on the post-fit @p x_s after the post-fit RAIM
  * (@ref GnssProcessor::networkPostFitRaim "networkPostFitRaim", whose consensus/attribution culprits arrive in
  * @p clock_refloat_sats) and before the epoch stash/status tail.  The caller keeps
  * the @c networkSubBegin/End(SB_CLOCKUPD) brackets.
@@ -44,7 +44,7 @@
 
 #include "network/solve/Estimator.hpp"   // NetworkEstimator
 #include "network/driver/RunTypes.hpp"    // EpochWorkspace / ClockOsc / ClockOscPred
-#include "rinex/MultiRinexSync.hpp"      // MultiRinexSync::SyncedEpoch (bare SyncedEpoch)
+#include "rinex/MultiRinexSync.hpp"      // SyncedEpoch
 
 #include <Eigen/Core>
 
@@ -82,17 +82,17 @@ struct NetworkPostFitHandoff;   // network/solve/SolveGlue.hpp
  *           ep.solve.clk_model_warm (clk_model_warm), ep.clock.pl_now_s (pl_now_s),
  *           ep.clock.dt (dt), ep.solve.retro_feed (retro_feed).
  * @param handoff [in/out] The post-fit hand-off (ep.solve.handoff), written:
- *     handoff.clock_refloat_sats (clock_refloat_sats), handoff.retro_flag_sats
+ *     handoff.clock_refloat_sats (clock_refloat_sats); read: handoff.retro_flag_sats
  *     (retro_flag_sats).
  *
  * The former parameters, by binding:
- *   - @p ctx = run.ctx: [in/out] carry (clock_osc / prev_clk), counters (fr_clk_model /
- *     fr_clk_mon / n_emitted) and knobs. Passed whole rather than as ~30 references, so a
- *     missing `&` cannot silently discard a carry mutation; the body opens with an alias
- *     preamble copied from the former run-TU alias block.
+ *   - @p ctx = run.ctx: [in/out] the satellite table (clock_osc, prev_clk, cb_exc_prev_clk, the
+ *     excursion marks), the counters (fr_clk_model, fr_clk_mon, cb_exc_*, the responses; n_emitted
+ *     is only read) and the knobs. The body opens with an alias preamble copied from the former
+ *     run-TU alias block.
  *   - @p config_ = run.config: Reconstructs `nc = config_.getNetworkConfig()`
- *     (trace_clock_full).
- *   - @p log = run.log: "main_log": the clock-model / clock-monitor warnings.
+ *     (trace_clock_full and the cb_excursion_* keys).
+ *   - @p log = run.log: "main_log": the clock-model, clock-monitor and CB-excursion warnings.
  *   - @p traces = run.traces: clk_mon_trace + the emitEvent forwarder.
  *   - @p ws = ep.ws: EpochWorkspace: read-only source of clk_pred (this epoch's two-state
  *     predictions).
@@ -109,11 +109,11 @@ struct NetworkPostFitHandoff;   // network/solve/SolveGlue.hpp
  *     horizon.
  *   - @p pl_now_s = ep.clock.pl_now_s: Continuous-GPS seconds of this epoch (per-sat drift
  *     Δt).
- *   - @p dt = ep.clock.dt: Nominal epoch interval (gap/contiguity fallback).
+ *   - @p dt = ep.clock.dt: Seconds since the previous processed epoch (gap/contiguity fallback, the jump test).
  *   - @p clock_refloat_sats = handoff.clock_refloat_sats: [in/out] holds the RAIM culprits on
  *     entry; the NIS and monitor culprits are added (fed to the stash refloat).
- *   - @p retro_flag_sats = handoff.retro_flag_sats: [in/out] retro-bump feed
- *     (networkRetroUraBookkeeping).
+ *   - @p retro_flag_sats = handoff.retro_flag_sats: [in] retro-bump feed, read by
+ *     networkRetroUraBookkeeping.
  *   - @p retro_feed = ep.solve.retro_feed: Whether the retro-bump path is armed this run.
  * @param events The epoch's events; written: qc (cb_excursion_sats).
  */

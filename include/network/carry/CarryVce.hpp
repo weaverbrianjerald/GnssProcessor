@@ -8,8 +8,8 @@
  * variance components of the phase-leveling / shared-carry pseudo-observation
  * rows from their post-fit innovations, so that the hand-set carry floors
  * (@c network.phase_leveling_var_floor_m2, @c network.shared_carry_var_floor_*_m2)
- * and process-noise rates (@c network.phase_leveling_q_amb, @c network.q_pb/q_cb)
- * can be checked against a measured σ̂.  The class does not write into the solve:
+ * and process-noise rates (@c network.phase_leveling_q_amb, @c filter.process_noise.sat_phase_bias_q and
+ * @c sat_code_bias_q) can be checked against a measured σ̂.  The class does not write into the solve:
  * run as a monitor alone, it leaves the network solution byte-identical.  Two
  * consumers read its estimates and change the solve when armed: the v2
  * variance-factor path (@c network.carry_vce_apply, CarryVceApply.hpp) and
@@ -28,8 +28,8 @@
  * @f[ \hat e = \bar b - \hat x @f]
  * does not depend on how the fold is represented: a scalar diagonal prior and the
  * coupling rows both encode the same marginal prior
- * @f$N(\bar b,\,\text{fold\_var})@f$ on that one state.  A single hook at the
- * post-solve carry harvest therefore captures it for every carry wire format.
+ * @f$N(\bar b,\,\text{fold\_var})@f$ on that one state.  One feed per family after the solve therefore captures it
+ * for every carry wire format: the ambiguities at their harvest, the shared biases after the border is stashed.
  *
  * ## The estimator (residual-form LS-VCE, fixed weight)
  *
@@ -106,9 +106,9 @@ namespace GnssProcessor {
 /**
  * @brief LS-VCE monitor of network carry-row variance components (M2, v1).
  *
- * One instance per producer run.  Keyed internally by (family, constellation),
- * where @c family is a carry kind requested by the config (@c "pl", @c "pb",
- * @c "cb") and @c constellation is the single RINEX system letter (G/E/C/R…).
+ * The run's monitor is one instance; the invariant carry driver's gate, the prior-residual census, the block-Baarda
+ * census and the congruence screen each hold their own, not split by constellation.  Keyed by (family, constellation):
+ * @c family a carry kind of the config (@c "pl", @c "pb", @c "cb"), @c constellation the RINEX letter (G/E/C/R…).
  * Splitting by constellation costs nothing and is more informative than a global
  * pool; a thin constellation whose rows never outweigh the a-priori reports
  * approximately the seed.
@@ -156,11 +156,11 @@ public:
         double        hand_fold_var = 0.0;///< Geometric mean of the hand-model fold variance (m²)
                                           ///  over the same forgetting window, i.e.
                                           ///  `max(var_prev + q·Δt, var_floor)` before any variance
-                                          ///  factor is applied.  It is the denominator of the target
-                                          ///  of the LASER 5-95 factor iteration, and it does not
-                                          ///  depend on α², so the apply loop has no feedback lag
-                                          ///  (see CarryVceApply.hpp §"why the target is
-                                          ///  lag-free").  Falls back to @c seedFloor() with no rows.
+                                          ///  factor is applied.  Read by the apply trace only: the
+                                          ///  target of the LASER 5-95 factor iteration divides by
+                                          ///  @ref hand_fold_var_r, the same mean over the rows with
+                                          ///  redundancy (CarryVceApply.hpp, "The redundancy belongs
+                                          ///  in the target").  Falls back to @c seedFloor() with no rows.
                                           ///  (M2 v2, docs/record/SPEC_carry_vce_apply.md)
         std::array<double, kNumComponents> sigma{{0.0, 0.0}};  ///< arithmetic-mean LS-VCE σ̂ (Floor m², Rate m²/s); includes event rows.
         std::array<double, kNumComponents> std{{0.0, 0.0}};    ///< formal 1σ of the mean σ̂ (√ of 2·N⁻¹ diag).
@@ -274,8 +274,8 @@ public:
      *
      * @param content_time_s epoch content time (continuous GPS s).  Stored in
      *                       @c last_content_s_; no member of this class reads it.
-     * @param clean          false marks a contaminated epoch (datum handover,
-     *                       re-reference storm) whose rows are all ignored.
+     * @param clean          false marks a contaminated epoch whose rows are all ignored (the run's monitor: a
+     *                       clock-pivot handover; the feeds withhold re-referenced rows one by one).
      */
     void beginEpoch(double content_time_s, bool clean) {
         epoch_clean_    = clean;

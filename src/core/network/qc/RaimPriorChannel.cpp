@@ -76,7 +76,7 @@ RaimPriorSubject raimPriorSubjectOf(const StationAssembly& R, Eigen::Index row,
             else if (codeBiasKeyAt(s.cb_key))
                 s.kind = RaimPriorSubjectKind::RxCodeBias;
             break;
-        default:   // the wet delay and the receiver clock in the block: no response here
+        default:   // wet delay, receiver clock, receiver phase bias, station position: no response here
             break;
     }
     return s;
@@ -305,13 +305,15 @@ std::vector<RaimPriorReportLine> raimPriorChannelReport(const RaimPriorChannelTa
     if (t.zwd_flags > 0)
         out.push_back({false, fmt::format(
             "{} flag(s) on the station wet delay's block row took the wet delay's event response: "
-            "{} carried wet delay(s) erased, {} with no carried entry.",
+            "{} carried wet delay(s) erased, or kept with a wider sigma where "
+            "network.zwd_event_inflate_m is above 0; {} with no carried entry.",
             t.zwd_flags, t.zwd_erases, t.zwd_no_entry)});
     if (t.unwired > 0)
         out.push_back({true, fmt::format(
-            "{} flag(s) on a carry the channel has no response for (the wet delay or the receiver "
-            "clock in the block, or a row whose subject did not resolve): counted and written as "
-            "T4_prior prior_unwired rows, NOTHING DONE.", t.unwired)});
+            "{} flag(s) on a carry the channel has no response for (the receiver clock, the "
+            "receiver phase bias, the station position, a wet delay without its event response, or "
+            "a row whose subject did not resolve): counted (and, with network.trace_events, written "
+            "as T4_prior prior_unwired rows), NOTHING DONE.", t.unwired)});
     if (t.flags == 0 && t.held == 0)
         out.push_back({false, "NO FLAG: the channel tested every carried-prior row and no cell "
                               "stood out; that is a quiet run, not evidence of the channel's power."});

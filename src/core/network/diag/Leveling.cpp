@@ -1,7 +1,7 @@
 /**
  * @file Leveling.cpp
- * @brief Implementation of @ref networkLeveling: the SB_LEVELING block, relocated verbatim
- *        (dedent 4, no substitution) out of Application::runNetwork at INC-11b.
+ * @brief Implementation of @ref networkLeveling: the SB_LEVELING block, that is the call of the station-local
+ *        carries' harvest (network/carry/LocalCarryHarvest.cpp) and the eq34_reref event rows.
  */
 
 #include "network/diag/Leveling.hpp"
@@ -53,15 +53,15 @@ void networkLeveling(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& event
     // --- eq34 (sat,σ) re-reference attribution rows (SPEC_lane_slip_response §7.7)
     // The chain datum counts its re-references, but without these rows only the
     // reattach hygiene emits per-event rows, so a frame step could not be joined
-    // against the lane census afterwards.  `eq34_reref` persists until the next
-    // chain-datum entry clears it, so at this seam it holds this epoch's set.  One
+    // against the lane census afterwards.  `eq34_reref` is part of the epoch's events, which
+    // start empty every epoch, so at this seam it holds this epoch's set.  One
     // row per (sat,σ); the stream gate (network.trace_events) is inside
     // emitEvent.  Measure-only.
     for (const auto& [rr_sat, rr_sig] : eq34_reref)
         traces.emitEvent(se.time, "PHASE_DATUM", "eq34_reref", rr_sat, "",
                          std::nullopt, std::nullopt, "re_realize", rr_sig);
 
-    // --- Post-fit network RAIM (Increment 3, tier T2) -------------------
+    // --- Post-fit network RAIM (Increment 3, tiers T3 and T4) -----------
     // The next step, networkPostFitRaim (Raim.cpp), is called by the driver
     // right after this seam.  It is the safety net for the zero-process-noise carry.
     // The per-station slip pre-processors (MW/GF TurboEdit, IF-phase
@@ -86,11 +86,11 @@ void networkLeveling(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& event
     // clock moved, so many unaffected stations spike) and stays quiet when a slip
     // stayed local and harmless.  This holds while the slipped fraction is small; an
     // epoch where everything moves together inflates σ̂0 itself and needs a separate
-    // diagnosis.  RAIM refloats the flagged satellite's carry at every station (marks
-    // it pending-reseed, so the next epoch re-estimates it from data, the IF-phase
-    // detector's one-shot lifecycle).  It runs after this harvest so that the
-    // just-completed stash's clearPendingReseed does not wipe the mark.  Off (the
-    // default) is byte-identical (no marks, no state change).
+    // diagnosis.  RAIM refloats the flagged satellite's carry at every station: it erases the carried entry
+    // (the float vehicle drops it to its birth variance) and marks the ambiguity pending-reseed.  Under
+    // network.raim_attribution the attribution decides in place of the consensus, and may refloat a single
+    // arc.  RAIM runs after this harvest, which would otherwise stash the entry again and clear the mark.
+    // Off (the default) is byte-identical (no marks, no state change).
 }
 
 } // namespace GnssProcessor

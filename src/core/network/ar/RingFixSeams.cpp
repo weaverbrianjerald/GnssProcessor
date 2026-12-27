@@ -1,17 +1,18 @@
 /**
  * @file RingFixSeams.cpp
- * @brief The network seams of the ring fix: setup, the release and hold table before PASS B, the
- *        PASS B hold rows, the decision after the solve, and the run-end report (see
- *        network/ar/RingFix.hpp).  The hold epoch's and the decision's stages are in
- *        RingFixHold.cpp and RingFixDecide.cpp.
+ * @brief The main network seams of the ring fix: setup, the release and hold table before PASS B, the PASS B hold
+ *        rows, the decision after the solve, the near-null monitor and the run-end report (see network/ar/RingFix.hpp).
+ *        The stages are in RingFixHold.cpp and RingFixDecide.cpp, the decision's other steps in RingFixWindow.cpp,
+ *        RingFixLock.cpp, RingFixTreeEdge.cpp and RingFixScreen.cpp, a stop of the network in RingFixStop*.cpp.
  */
 
 #include "network/ar/RingFix.hpp"
+#include "network/ar/ArLattice.hpp"             // arLatticeArmed (the start line names the veto)
 #include "network/ar/RingFixDecide.hpp"         // the decision's stages
 #include "network/ar/RingFixHold.hpp"           // the hold epoch's stages
-#include "network/ar/RingFixWindow.hpp"         // the windowed residual monitor (measure only)
+#include "network/ar/RingFixWindow.hpp"         // the window monitor (measure only) and the sign release
 #include "network/ar/RingFixLock.hpp"           // the lock alarm (measure only)
-#include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test (card TET)
+#include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test
 #include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
 #include "network/qc/CrossSectionTest.hpp"         // the post-fit monitor's cross-section constants
 
@@ -109,11 +110,12 @@ void ringFixGatherKeepEvidence(NetworkRingFix& rf, const std::vector<GapResumpti
 
 namespace {
 
-// ---- The parts of the setup, in the order networkRingFixArm calls them ----
+// ---- The parts of the setup (networkRingFixArm has their order) and the window test's run-end account ----
 
-/// The decision rule, the held-first walk, the settled flags' switch, the order, the gate, the gap horizon and the
-/// audit file, then the run-start line that names the frozen rule.
-void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_gap_s,
+/// The decision rule, the held-first walk, the decision cap, the fraction bound, the event window, the persistence,
+/// the settled flags' switch, the order, the gate, the gap horizon and the audit file, then the rule's run-start line,
+/// which names the lattice's veto on a run that has a lattice (@p lattice).
+void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_gap_s, bool lattice,
                     const std::shared_ptr<spdlog::logger>& log) {
     rf.rule = nc.ring_fix.rule == "plain" ? RingFixRule::Plain
             : nc.ring_fix.rule == "log"   ? RingFixRule::Log
@@ -148,17 +150,20 @@ void ringFixArmRule(NetworkRingFix& rf, const NetworkConfig& nc, double pl_max_g
     rf.max_gap_s = pl_max_gap_s;
     rf.audit_file = nc.ring_fix.audit_frame_file;
     if (!rf.audit_file.empty()) rf.audit = ringFixReadAuditFile(rf.audit_file);
-    log->warn("Network (ring fix): ARMED, rule {} ({}). Chords of pair families are decided ring by ring "
-              "from the chain's root (gate: sigma at most {:.2f} cycle and fraction at most {:.2f} of the "
+    log->warn("Network (ring fix): ARMED, rule {} ({}). Chords of pair families are decided {} (gate: {} and "
+              "fraction at most {:.2f} of the "
               "ionosphere-free N1 with the wide lane rounded; event window {:.0f} s; {} epochs of the same "
-              "integers; the lattice vetoes), held by a prior row of sigma {:g} m from the next epoch, and "
+              "integers{}), held by a prior row of sigma {:g} m from the next epoch, and "
               "released at a slip latch, a refloat, a gap beyond {:.0f} s, a chain event or the residual "
               "monitor ({:.3f} m at {} epochs). Audit: {}.",
               ringFixRuleName(rf.rule),
               rf.rule == RingFixRule::Plain ? "NEGATIVE CONTROL: every candidate rounded"
               : rf.rule == RingFixRule::Log ? "LOG ONLY: the frozen rule is traced, nothing is held"
                                             : "the frozen rule",
-              kRingFixMaxSigmaCyc, rf.max_frac_cyc, rf.window_s, rf.persist_epochs,
+              rf.order == RingFixOrder::Certain ? "in the order of certainty" : "ring by ring from the chain's root",
+              rf.gate_rule == RingFixGateRule::Odds ? std::string("the odds test of the line below")
+                                                    : fmt::format("sigma at most {:.2f} cycle", kRingFixMaxSigmaCyc),
+              rf.max_frac_cyc, rf.window_s, rf.persist_epochs, lattice ? "; the lattice vetoes" : "",
               kRingFixHoldSigmaM, rf.max_gap_s, kRingFixMonitorBoundM, kRingFixMonitorEpochs,
               rf.audit_file.empty() ? std::string("none")
                                     : fmt::format("'{}' ({} arcs)", rf.audit_file, rf.audit.size()));
@@ -370,9 +375,9 @@ void ringFixArmRehost(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
                   rf.sigma_scale);
 }
 
-/// Simulation only: the slip mask of one arc.
-/// @throws std::runtime_error when the masked arc's station is not in the roster.
-/// The response to a tracking break of a held link's own (network.ring_fix.resume_response), named at run start when on.
+/// The response to a tracking break of a held link's own (network.ring_fix.resume_response), the stop of the whole
+/// network (network.ring_fix.network_stop_s) and the joint test after it (network.ring_fix.network_stop_test_level),
+/// each named at run start when on.
 void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
     const std::string& v = nc.ring_fix.resume_response;
     rf.resume_response = v == "release"      ? RingFixResumeResponse::Release
@@ -534,7 +539,7 @@ void ringFixWlWindowRunEnd(const NetworkRingFix& rf, const std::shared_ptr<spdlo
                   W.came_truth[0][0]);
 }
 
-/// The sign release (network.ring_fix.sign_release): the window monitor's sign part, named at run start when on.
+/// Settle test, post-fit monitor, the cascades' tests and sign release (network.ring_fix.sign_release), named when on.
 void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSetupResult& setup,
                     const std::shared_ptr<spdlog::logger>& log) {
     rf.sign_release = nc.ring_fix.sign_release;
@@ -603,7 +608,7 @@ void ringFixArmSign(NetworkRingFix& rf, const NetworkConfig& nc, const NetworkSe
 
 void ringFixArmSlipMask(NetworkRingFix& rf, const NetworkConfig& nc, const std::vector<NetStation>& stations,
                         const std::shared_ptr<spdlog::logger>& log) {
-    if (nc.ring_fix.mask_slip_arc.empty()) return;
+    if (nc.ring_fix.mask_slip_arc.empty()) return;   // simulation only: one arc's slip mask; an unknown station throws
     const std::string& arc = nc.ring_fix.mask_slip_arc;
     const std::string sta = arc.substr(0, arc.find(':'));
     rf.mask_sat = arc.substr(arc.find(':') + 1);
@@ -632,7 +637,7 @@ void networkRingFixArm(NetworkRun& run) {
     // ---- End of the bindings ----
     if (!nc.ring_fix.enable) return;
     auto rf = std::make_unique<NetworkRingFix>();
-    ringFixArmRule(*rf, nc, pl_max_gap_s, log);
+    ringFixArmRule(*rf, nc, pl_max_gap_s, arLatticeArmed(run.config), log);
     ringFixArmTruth(*rf, nc, stations, log);
     ringFixArmDecisionOptions(*rf, nc, log);
     ringFixArmNearNull(*rf, nc, log);
@@ -703,9 +708,9 @@ void networkRingFixPriors(StationCarryFrame& carry) {
         const auto it = table->find(std::make_tuple(i, arc_sat, arc_signal));
         if (it == table->end()) continue;
         ++R.rfix_offered;
-        // A tree edge's 1e10 pin is the frame: a second row there would fight it.  The release
-        // step releases a link that became a tree edge before PASS B; this is the backstop.
-        // Each skip names its arc in this station's own list of its cause (merged serially, card CNN row 4).
+        // A tree edge's 1e10 pin is the frame: a second row there would fight it.  The hold epoch takes a link that
+        // became a tree edge out of the held set before PASS B (networkRingFixHoldToTree); this is the backstop.
+        // Each skip names its arc in this station's own list of its cause (merged serially).
         const auto skip = [&](RingFixRowSkip c, long long& n) {
             ++n;
             R.rfix_skip_arcs[static_cast<std::size_t>(c)].emplace_back(arc_sat, arc_signal);
@@ -732,7 +737,7 @@ void networkRingFixPriors(StationCarryFrame& carry) {
 namespace {
 
 /// A hold row's link as the run-end line names it: the row's station and satellite, its signal with the pair (or
-/// cascade) it belongs to, and that link's ring now; a row whose link is not found keeps its signal alone.
+/// cascade) it belongs to, and that link's ring at its decision; a row whose link is not found keeps its signal alone.
 RingFixNamedLink ringFixRowLink(const NetworkRingFix& rf, int station, const std::string& sat, const std::string& sig) {
     RingFixNamedLink out{station, sat, sig, -1};
     for (auto it = rf.links.lower_bound({station, sat, "", ""});
@@ -784,9 +789,9 @@ void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep) {
     const RingFixDecideReadings readings = networkRingFixDecideReadings(run, ep, chain);
     const RingFixDecideAudit audit = networkRingFixDecideAudit(run, readings);
     networkRingFixDecideLiveHolds(run, ep, readings, audit);
-    networkRingFixWindowMonitor(run, ep, readings, audit);   // measure only; no-op without the key
+    networkRingFixWindowMonitor(run, ep, readings, audit);   // window_monitor measures; sign_release trips held links
     networkRingFixLockAlarm(run, ep, readings, audit);       // measure only; no-op without the key
-    networkRingFixTreeEdgeTest(run, ep, readings, audit);    // card TET; no-op with the test off
+    networkRingFixTreeEdgeTest(run, ep, readings, audit);    // no-op with the test off
     const std::vector<RingFixEvent> decisions = networkRingFixDecideLinks(run, ep, readings);
     const RingFixDecideCascades cascades = networkRingFixDecideCascades(run, ep, chain, audit);
     networkRingFixDecideTrace(run, ep, readings, audit, decisions, cascades);
@@ -842,7 +847,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         held_rings += fmt::format("{}ring {}: {}", held_rings.empty() ? "" : ", ", r, n);
     std::string released, refused;
     for (std::size_t k = 0; k < kRingFixReleaseCount; ++k) {
-        // The resume cause (last) is named only with network.ring_fix.resume_response on: off, the line is unchanged.
+        // The resume cause is named only with network.ring_fix.resume_response on: off, the line is unchanged.
         if (static_cast<RingFixRelease>(k) == RingFixRelease::Resume && rf.resume_response == RingFixResumeResponse::Off)
             continue;
         // The earthquake response's cause (network.station_open_response) is named only when it released a hold.
@@ -875,7 +880,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
               held_rings.empty() ? "none" : held_rings, C.held_link_epochs, C.rows_offered, C.rows_injected,
               C.rows_gauge_skipped, rows_no_column, C.rows_no_column_index, C.rows_no_column_local,
               C.rows_no_column_eta, rows_closed ? "CLOSED" : "OPEN: the sum differs");
-    // The links behind the hold rows that never reached the solve, by cause (card CNN row 4); only when any.
+    // The links behind the hold rows that never reached the solve, by cause; only when any.
     std::vector<std::string> station_names;
     station_names.reserve(v.setup.stations.size());
     for (const NetStation& st : v.setup.stations) station_names.push_back(st.name);
@@ -896,7 +901,8 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
     const long long suspended_end = ringFixActiveCrossings(rf);
     const std::string suspended = suspended_end > 0 ? fmt::format(" + suspended {}", suspended_end) : std::string();
     log->warn("Network (ring fix): released {} ({}); {} carried entr(ies) re-opened by the release; "
-              "decided {} = released {}{} + held {}{}: {}.  Refused link-epochs: {}.",
+              "decided {} = released {}{} + held {}{}: {}.  Refused link-epochs: {} (not_candidate: under the "
+              "order ring a link nearer the root is not held, under the order certain the link has no float).",
               rel_total, released, C.carry_reopened, C.decided, rel_total, to_tree, held_end, suspended,
               C.decided == rel_total + C.to_tree + held_end + suspended_end ? "closed" : "NOT CLOSED", refused);
     if (rf.resume_response != RingFixResumeResponse::Off) {
@@ -1037,7 +1043,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
             physical_now += L.sign_physical ? 1 : 0;
         }
         log->warn("Network (ring fix, sign release, limit {:.2f}): {} held link-epoch(s) watched, b formed on {}, the "
-                  "mean on {}, z on {}; episodes {} = released {} + below the limit {} + physical {}: {}; monitor "
+                  "mean on {}, z on {}; episodes {} = tripped {} + below the limit {} + physical {}: {}; monitor "
                   "releases by trigger: sign {}, residual {}; bars ended {} (in force at the end {}), held "
                   "link-epochs on other integers inside a bar {}, barred refusals {}; decided again {} (on the "
                   "released integers {}, marked physical; on others {}; still to come {}); physical marks ended with "
@@ -1050,7 +1056,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   S.after_same, S.after_other, pending, S.physical_ended, physical_now, C.bars_followed,
                   C.bars_dropped, S.released_links.text(linkText), S.physical_links.text(linkText), S.time_ms);
     }
-    // The first links refused by each cause (card CNN corrections item 7); one line per cause that refused any.
+    // The first links refused by each cause; one line per cause that refused any.
     for (std::size_t k = 0; k < kRingFixRefuseCount; ++k) {
         const BoundedTally<RingFixNamedLink>& t = C.refused_links[k];
         if (t.empty()) continue;
@@ -1091,8 +1097,8 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "{:.2f} cycle), {} within a {:.0f} s hold-off; moved satellites flagged within {:.0f} s: {}, not: {}.",
                   C.untied_requests, C.untied_applied, C.untied_missed, kRingFixReattachDwellS, C.untied_few,
                   kRingFixReattachMinLinks, C.untied_spread, C.untied_converging, kRingFixReattachMinOffsetIfCyc,
-                  kRingFixReattachMinOffsetWlCyc, C.untied_held_off, kRingFixReattachHoldoffS, C.untied_flagged_after,
-                  C.untied_unflagged_after);
+                  kRingFixReattachMinOffsetWlCyc, C.untied_held_off, kRingFixReattachHoldoffS, kRingFixReattachWatchS,
+                  C.untied_flagged_after, C.untied_unflagged_after);
     if (rf.nn_guard)
         log->warn("Network (ring fix, near-null guard): {} held chord-epoch(s) checked; {} flagged (a deviation fitting k "
                   "near-null steps within {:.2f} m, ionosphere-free within {:.2f} m), {} refused for the ionosphere-free "
@@ -1162,7 +1168,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                                     "it, {} released for another cause.", c.s3, CC.rehost_kept, CC.rehost_off_integer,
                                     CC.rehost_not_kept)
                       : std::string());
-        // The cascade's own tests (network.ring_fix.cascade_gate, cascade_settle_test, cascade_postfit_monitor).
+        // The cascades' tests (network.ring_fix.cascade_gate, _settle_test, _postfit_monitor, _consistency_alpha).
         if (rf.cascade_gate_odds || rf.cascade_settle_test || rf.cascade_postfit_monitor || rf.cascade_consistency_crit > 0.0)
             log->warn("Network (ring fix, cascade {} tests): gate {}; settle test {} decision(s) waited (tested {}, "
                       "untested {}, largest v {:.2f}); release by the monitor: t single-epoch {}, t level {}, fixed rule "
@@ -1189,8 +1195,8 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "unknown draft step).",
                   C.rehost_kept, C.rehost_off_integer, C.rehost_not_kept);
     if (!rf.pairs.empty()) {
-        // Each listed pair with the link-epochs it was considered at, and the families left out by name (card CNN
-        // row 2); a listed pair that matched no chord gets a warning of its own.
+        // Each listed pair with the link-epochs it was considered at, and the families left out by name;
+        // a listed pair that matched no chord gets a warning of its own.
         std::string considered;
         std::vector<std::string> unmatched;
         for (const auto& [sys, s1, s2] : rf.pairs) {

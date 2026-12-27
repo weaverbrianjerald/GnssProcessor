@@ -5,8 +5,8 @@
  *
  * This file once held the whole run end, one function of 7 189 lines;
  * its sections now live beside the subsystems they report, and this function only orders
- * them.  The function below is written by scripts/nom_td_cut.py, and
- * scripts/nom_td_verify.py proves its zero-emit guard against the frozen function.
+ * them.  scripts/nom_td_cut.py wrote the function below; it is edited by hand since, and the
+ * proof scripts/nom_td_verify.py names files of the older layout, so it no longer applies.
  */
 
 #include "network/runend/Teardown.hpp"
@@ -29,9 +29,9 @@ int networkTeardown(const NetworkRunContext& ctx,
                     NetworkRunTraces& traces,
                     NetworkSetupResult& setup,
                     const NetworkRunEndInputs& run) {
-    // The epoch-loop wall, from run.timing.loop_begin (taken just before the estimator is
-    // built), measured once before any report runs.  The timing report, the manifest's
-    // complete record and the run-summary CSV read this one value.
+    // The epoch-loop wall, from run.timing.loop_begin (taken just before the estimator is configured, so the warm
+    // resume and the code-bias census are in it), measured once before any report runs.  The timing report, the
+    // manifest's complete record and the run-summary CSV read this one value.
     const double loop_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - run.timing.loop_begin).count();
     const NetworkRunEndView view{ctx, config_, log, traces, setup, run, loop_ms};
@@ -46,8 +46,8 @@ int networkTeardown(const NetworkRunContext& ctx,
     }
 
     // A run that emitted nothing failed, whatever the reports returned.  Checked after the
-    // walk, so the injection clause, the canonical-pair census, the roster and the other
-    // tail reports are on record for a run that produced nothing.
+    // walk, so every report, the injection clause and the other tail reports among them, is
+    // on record for a run that produced nothing.
     if (ctx.counters.n_emitted == 0) {
         log->error("Network: produced ZERO solution epochs. Common causes: stations "
                    "do not overlap in time; the local nuisance block is rank-"

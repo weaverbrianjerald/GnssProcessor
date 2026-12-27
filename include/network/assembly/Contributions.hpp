@@ -15,8 +15,8 @@
  * Here each family is declared once, with its channel, its stage relative to the
  * rank gate, its subject, its unit, the parameter kinds it touches, its weight source and
  * its builder, and every row and fold carries its kind from the site that creates it.
- * The run-start table "contributions as armed" prints every declared family, a zero
- * included, so the table is the inventory.
+ * The table "contributions as armed", written after the first emitted epoch and at the run end, prints every
+ * declared family, a zero included; the kinds of @c printedOnlyWhenFolded appear only on a run that folded one.
  *
  * ### The vocabulary
  *
@@ -35,12 +35,12 @@
  *
  * ### The pieces, in the order an epoch passes through them
  *
- *  1. PASS B (parallel produce): every site that appends rows to a station block appends
- *     one tag per row in lockstep (@c networkSplitStation_'s data rows, tagged by the
- *     split itself in its weight passes, the pins, the GLONASS anchors, the SH and GIM
- *     ties, the SD-EWL rows, the coupling and whitened block rows through
- *     @c CouplingRowBuilder, the LGM birth rows), and every diagonal prior entry carries
- *     its tag through the sort and the coalesce.
+ *  1. PASS B (parallel produce): every site that appends rows to a station block appends one tag per row in
+ *     lockstep: @c networkSplitStation's data rows (tagged by the split itself in its weight passes), the pins, the
+ *     anchor-level hold, the GLONASS anchors, the zero-ionosphere and gradient prior rows, the SH and GIM ties, the
+ *     SD-EWL rows, the coupling and whitened block rows (@c CouplingRowBuilder) and the prior rows of the phase
+ *     colour, the wet delay and the station position.  Every diagonal prior entry carries its tag through the sort
+ *     and the coalesce.
  *  2. The end of PASS B (serial): @ref GnssProcessor::networkContributionsStationDrain "networkContributionsStationDrain" counts the rows
  *     and entries of the stations the estimator took, per kind, and checks every
  *     assembled station's tags (@ref GnssProcessor::checkStationTags "checkStationTags": present, set, in place, and in
@@ -48,17 +48,17 @@
  *  3. The solve glue: every shared fold names its kind before the call; a within-epoch
  *     RAIM replay re-folds on a fresh arrowhead under the estimator's replay flag, and
  *     its re-folds are counted apart, so the table describes the primary build.
- *  4. The epoch tail (@ref GnssProcessor::networkContributionsEpochTail "networkContributionsEpochTail", the driver's one call): adds
- *     the epoch's shared folds, the clock pivots of the last solve and the gauges,
+ *  4. The epoch tail (@ref GnssProcessor::networkContributionsEpochTail "networkContributionsEpochTail", an epoch observer): adds
+ *     the epoch's shared folds and the clock pivots of the last solve,
  *     merges the epoch into the run and writes the table once after the first emitted
  *     epoch; @ref GnssProcessor::networkContributionsRunEnd "networkContributionsRunEnd" writes the run's table in the teardown tail.
  *
- * The readers: every reader that asks "what is this row" reads the
- * tag through filter/NetworkRowClassify (@c rowClassOfKind, @c classifyRow,
- * @c raimPoolAdmitsKind): the prefit and redundancy censuses and their riders, the
- * post-fit row trace and the post-fit sigma0, the gross line-of-sight screen, the station
- * block audit, the clock level read, both RAIM pools and the RHS attribution, which also
- * names each diagonal prior entry and each shared fold by its kind.  Plain value types,
+ * The readers: a reader that asks "what is this row" reads the tag, nearly always through
+ * network/assembly/RowClassify (@c rowClassOfKind, @c classifyRow, @c raimPoolAdmitsRow and their neighbours).
+ * Among them: the prefit and redundancy censuses and their riders, the post-fit row trace and sigma0, the gross
+ * line-of-sight screen, the station block audit, the clock level read, the RAIM pools and their prior channel, the
+ * within-epoch post-fit tests, the ring fix's decisions, the variance factors, the live record, and the RHS
+ * attribution, which also names each diagonal prior entry and each shared fold by its kind.  Plain value types,
  * free functions and tables: no behaviour classes, no virtual
  * dispatch.
  */
@@ -82,9 +82,9 @@ namespace spdlog { class logger; }
 
 namespace GnssProcessor {
 
-    // network/assembly/ParamRegistry.hpp declares it; that header includes the estimator,
-    // which includes network/assembly/ContributionKind.hpp, so the scoped enum is declared
-    // opaquely here (its fixed underlying type makes it complete).
+    // common/ParamRef.hpp declares it.  The scoped enum is declared opaquely here
+    // (its fixed underlying type makes it complete), so that this header does not
+    // include that one.
     enum class NetworkParamKind : int;
 
     class NetworkEstimator;
@@ -101,14 +101,14 @@ namespace GnssProcessor {
      * @brief The channel a contribution enters the normal equations through.
      */
     enum class ContributionChannel : std::uint8_t {
-        StationRows = 0,     ///< Rows of a station block (A_s / A_r), folded by @c addStation.
+        StationRows = 0,     ///< Rows of a station block (A_s / A_r), folded by @c addStation or @c commitStation.
         StationPriorPrePd,   ///< The station prior folded with the block, before its PD test (@c StationPrior of @c addStation).
         StationPriorPostPd,  ///< The diagonal station prior folded after the PD test (@c addStationPrior).
         SharedRows,          ///< Constraint rows on the shared border (@c addSharedConstraintRows).
         SharedPrior,         ///< Diagonal (or gauge-free) priors on the shared border.
         SharedDensePrior,    ///< Dense information blocks and walk factors on the shared border.
         Pins,                ///< Exact pins applied inside the solve.
-        Gauges,              ///< Post-reduce gauges folded onto the reduced system.
+        Gauges,              ///< Post-reduce gauges folded onto the reduced system (no declared kind uses it).
         DdBlocks,            ///< Post-reduce DD prior blocks.
     };
 
@@ -151,7 +151,7 @@ namespace GnssProcessor {
         Keys,      ///< Border keys handed to a shared prior fold (a key absent from this epoch's layout is skipped by the fold, not by the count).
         Walks,     ///< Clone walk factors handed to a fold (one per border key and its clone).
         Pins,      ///< Clock pivot pins of the last primary solve.
-        Gauges,    ///< Sum-to-zero phase-bias gauges set for the solve (the estimator's gauge kernel).
+        Gauges,    ///< Sum-to-zero phase-bias gauges set for the solve (no declared kind counts in it).
         Blocks,    ///< DD prior blocks set for the solve.
     };
 
@@ -190,8 +190,8 @@ namespace GnssProcessor {
      *        printed only on a run that folded it (a kind declared after the table's layout was
      *        fixed, so that a run that never arms it prints both as before).
      * @param k A family of the declaration table.
-     * @return True for such a kind (the ring fix's hold row); false for every other kind, whose row
-     *         is always printed.
+     * @return True for such a kind (the ring fix's hold row, the wet delay's birth row, the station position's
+     *         block row and prior row); false for every other kind, whose row is always printed.
      */
     bool printedOnlyWhenFolded(ContributionKind k);
 
@@ -252,7 +252,7 @@ namespace GnssProcessor {
      *        its rows sit in a station block's coupling region (rows @c cpl_row_start to
      *        @c cpl_row_start + @c cpl_row_local_cols.size())?
      * @param k The kind.
-     * @return True for @c CouplingScalar and the six @c Block*Carry kinds.
+     * @return True for @c CouplingScalar and the eight @c Block*Carry kinds.
      */
     bool contributionInCouplingRegion(ContributionKind k);
 
@@ -342,7 +342,7 @@ namespace GnssProcessor {
      *        tag per row of the measurement update.
      *
      * A phase row is @c DataPhase and any other row @c DataCode, with the row's satellite
-     * and signal.  @c networkSplitStation_ calls this, then changes a row's kind in the
+     * and signal.  @c networkSplitStation calls this, then changes a row's kind in the
      * weight pass that decides it (@c DataCodeCompanion in the second-code pass,
      * @c DataPhaseSecond in the second-phase pass), so a tag and a weight cannot disagree.
      * A row past the end of the identity vectors (an asserted invariant says there is
@@ -391,17 +391,17 @@ namespace GnssProcessor {
      *    belongs to the channel of its vector (@c row_tags: station rows; @c carry_tags and
      *    @c carry_merged: the post-PD prior; @c prior_tags and @c prior_merged: the pre-PD
      *    prior);
-     *  - counted: the tags' per-kind counts (rows and entries built, folded or not) agree
-     *    with the builders' own counters: @c ambiguity_pin + @c eq34_rpb_pin with @c np,
-     *    @c phase_colour_birth with @c pc_birth_rows, @c phase_colour_backstop with
-     *    @c pc_backstop_rows, the six @c block_*_carry kinds with @c pl_blk_rows, @c sd_ewl
-     *    with @c sd_ewl_rows (the SD-EWL builder's @c rows_built this station-epoch),
-     *    @c prior_ambiguity_oracle_pin with @c opin_rows, and @c prior_rx_cb_datum +
-     *    @c prior_rx_cb_datum_pre_pd with @c pl_cb_datum_rows (one mismatch per counter
-     *    that disagrees).
+     *  - counted: the tags' per-kind counts (rows and entries built, folded or not) agree with the builders' own
+     *    counters: @c ambiguity_pin + @c eq34_rpb_pin with @c np, @c anchor_level_hold with @c level_hold_rows,
+     *    @c phase_colour_birth with @c pc_birth_rows, @c phase_colour_backstop with @c pc_backstop_rows,
+     *    @c zwd_birth with @c zwd_birth_rows, @c rx_position_prior with @c pos_birth_rows + @c pos_backstop_rows,
+     *    the eight @c block_*_carry kinds with @c pl_blk_rows, @c sd_ewl with @c sd_ewl_rows (the SD-EWL builder's
+     *    @c rows_built this station-epoch), @c prior_ambiguity_oracle_pin with @c opin_rows,
+     *    @c prior_ambiguity_ring_hold with @c rfix_rows, and @c prior_rx_cb_datum + @c prior_rx_cb_datum_pre_pd
+     *    with @c pl_cb_datum_rows (one mismatch per counter that disagrees).
      *
      * It also counts the rows a reader would file as unclassified (@c obs_other of
-     * filter/NetworkRowClassify @c rowClassOfKind): a row past the tags, an unset kind, or
+     * network/assembly/RowClassify @c rowClassOfKind): a row past the tags, an unset kind, or
      * a kind that is not a station row (0 expected).
      *
      * @param R The station's assembly (assembled: @c ok and not @c threw).
@@ -502,8 +502,8 @@ namespace GnssProcessor {
      *  - a kind's fold count is one per taken station whose block carries it;
      *  - the GIM builder's outcome counts for every station it ran on, assembled or not.
      *
-     * Writes @c led.pending and the run-wide check counters, and clears this epoch's replay
-     * re-alignment counters and tags.
+     * Writes @c led.pending (replaced, not added to) and the run-wide check counters, and
+     * nothing else.
      *
      * @param led          The ledger.
      * @param asm_res      The epoch's station assemblies.
@@ -554,9 +554,9 @@ namespace GnssProcessor {
                                     NetworkRunTraces& traces, const NetworkConfig& nc);
 
     /**
-     * @brief The "contributions as armed" table: a header line, the column line, one line
-     *        per kind (every declared kind, a zero included, with its unit, its weight
-     *        source, its builder and its note), the GIM note, the integrity lines.
+     * @brief The "contributions as armed" table: a header line, the column line, one line per kind (its unit, weight
+     *        source, builder and note; a zero is printed too, except for the kinds of @ref printedOnlyWhenFolded, and
+     *        the GIM kind's line also says why its builder added nothing), then the integrity lines.
      *
      * @param epoch The epoch's tally (the first emitted epoch, or the last tallied one).
      * @param run   The run's tally (so far, or whole).
@@ -582,7 +582,7 @@ namespace GnssProcessor {
     struct NetworkRunEndView;
 
     /**
-     * @brief Run-end report: contributions as armed (NOM N2a).
+     * @brief Run-end report: contributions as armed.
      *
      * The table's row for "contributions as armed" and its manifest record;
      * the report is the overload above.

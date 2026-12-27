@@ -19,8 +19,8 @@
  * classification has one owner.
  *
  * Four notes and one observer build an epoch's line:
- *   - NetworkRunTraces::emitEpochStatus notes how the epoch ended (every processed epoch,
- *     a skipped one included, reaches one disposition site);
+ *   - NetworkRunTraces::emitEpochStatus notes how the epoch ended: every skipped epoch reaches it, an emitted one only
+ *     while network.trace_epoch_status is on (networkStashStatus), so with that key off its line has no "disp";
  *   - NetworkRunTraces::emitEvent notes each event;
  *   - networkRingFixDecide notes the integer fixing's links, with network.ring_fix armed: each
  *     link with a float this epoch and whether it is held in this epoch's solve (the state
@@ -204,7 +204,7 @@ inline constexpr std::size_t kLiveDetailBytes = 200;
 struct LiveEpochLine {
     GnssTime t;                                 ///< The epoch.
     std::string disposition;                    ///< How it ended (empty: not noted).
-    std::optional<int> n_present;               ///< Stations in the solve, from the status row.
+    std::optional<int> n_present;               ///< Stations present, from the status row (a refused one counts).
     std::optional<int> n_clock_sats;            ///< Registered satellite clocks, from the status row.
     std::optional<std::array<double, 4>> user;  ///< Held-out user error: 3D, east, north, up (m).
     std::vector<LiveEvent> events;              ///< The events noted for the epoch.

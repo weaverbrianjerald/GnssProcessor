@@ -179,10 +179,10 @@ std::string contractFp(const SbasisContract& c) {
     // The identity fields (frame/cepoch/atx/oref) are part of the key, so a
     // producer restart with a different frame or ATX counts as a contract
     // change and re-runs the check.  (RTA-12)
-    // The code-jump and set-change channel flags and the wind-up mode are compared
-    // by checkContract, so a receipt that changes only one of them must count as a
-    // contract change as well.
-    return fmt::format("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+    // The code-jump and set-change channel flags, the wind-up mode and the azimuth of
+    // the satellite PCV tables are compared by checkContract, so a receipt that
+    // changes only one of them must count as a contract change as well.
+    return fmt::format("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
                        c.decl.reference_receiver_id, c.decl.bias_sign,
                        c.decl.windup_yaw_model_id,
                        static_cast<int>(c.decl.amb_datum),
@@ -194,7 +194,7 @@ std::string contractFp(const SbasisContract& c) {
                        c.generation_id,
                        c.frame_id, c.coord_epoch, c.atx_id, c.orbit_ref,
                        c.code_bias_jump_test, c.clock_disc_on_set_change,
-                       c.windup_mode);
+                       c.windup_mode, c.sat_pcv_azimuth_from_y);
 }
 
 /// Startup / per-change S-contract check (RTA-7(c)).
@@ -289,6 +289,10 @@ void checkConsumerContract(WireProducts& wire, const SbasisContract& file_contra
         // cycles, which its ambiguities absorb without a trace.  A producer that
         // does not declare a mode is accepted, since it cannot be verified.
         contract_expectation.windup_mode = windUpModeOf(config);
+        // The azimuth of the satellite PCV tables is pinned to the reading this
+        // consumer runs, in both directions: a file without the token was made with
+        // the mirror image.
+        contract_expectation.sat_pcv_azimuth_from_y = satellitePcvAzimuthFromY(config);
         have_contract_expectation = true;
     }
     std::vector<std::string> mismatches;

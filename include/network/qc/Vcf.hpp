@@ -4,10 +4,10 @@
  * @brief The per-class variance factor of the network producer's observation rows.
  *
  * Every code row is weighted at the a priori code sigma and every phase row at the a priori
- * phase sigma (filter.measurement_noise, the elevation law), and nothing in the producer
- * estimates how far the data depart from that model.  This file measures it, per class of
- * observation row, from the post-fit residuals and their local redundancies, and keeps an
- * exponentially weighted average per class.
+ * phase sigma (filter.measurement_noise, the elevation law).  RAIM's sigma0 and the post-fit
+ * sigma0 pass give one robust scale per pool; this file measures how far the data depart from that
+ * model per class of observation row, from the post-fit residuals and their local redundancies, and
+ * keeps an exponentially weighted average per class.
  *
  * ## The statistics
  *
@@ -34,8 +34,8 @@
  * aggregates "code" and "phase" over every constellation, and two counted classes that sit
  * outside the nominal model: "code_companion" (the second code channel's companion and fallback
  * rows, weighted at sigma times network.second_code_sigma_scale) and "phase_second" (a second
- * phase channel).  Rows on a line of sight carrying a deweight this epoch (the unvetted-LOS phase
- * scale, the gross-LOS code scale) are counted and left out of every pool.
+ * phase channel).  Rows on a line of sight under the unvetted-LOS phase scale or the gross-LOS code scale
+ * this epoch are counted and left out of every pool; rows under the three-carrier hold or the prefit cap are pooled.
  *
  * ## Identifiability
  *
@@ -48,16 +48,16 @@
  *
  * ## Host and cost
  *
- * The rows are fed by the redundancy-census sweep (network.redundancy_census_stride), which
- * already holds every swept row's redundancy and, with the block census armed, its residual:
+ * The rows are fed by the redundancy-census sweep (network.redundancy_census_stride, escalated or forced), which
+ * already holds every swept row's redundancy and forms one post-fit residual for its three riders:
  * no second sweep and no second covariance product.  The per-row work is a few branches, two
  * map lookups and two additions.  The flush (@ref GnssProcessor::networkVcfFlush "networkVcfFlush") runs once per epoch after the
  * census.
  *
  * ## Stage 2: the applying scales
  *
- * With network.vcf_apply the robust aggregate code EWMA becomes the URA's scale, and with
- * network.vcf_apply_phase as well the robust aggregate phase EWMA divides each statistic of the
+ * With network.vcf_apply the square root of the robust aggregate code EWMA feeds the URA's scale, and with
+ * network.vcf_apply_phase as well the square root of the phase one divides each statistic of the
  * within-epoch and the post-fit RAIM pools (@ref GnssProcessor::networkVcfApplyScale "networkVcfApplyScale").  A scale is 1 (the a
  * priori model) until its class is identifiable and has @ref GnssProcessor::kVcfApplyMinSweeps "kVcfApplyMinSweeps" sweeps.  The
  * solve's weights and the carried variances are never touched.
@@ -262,7 +262,7 @@ struct NetworkVcfFactors {
  * @brief The factors of one class's accumulation.
  * @param a The class's sums; its robust pool is reordered in place (nth_element).
  * @return The two factors, the redundancy per row and the flags.  The median is the upper
- *         median for even n, the convention of the other robust statistics of the producer.
+ *         median for even n (the convention of medianCopy, network/qc/RobustStats.hpp).
  */
 NetworkVcfFactors networkVcfClassFactors(NetworkVcfClassAcc& a);
 

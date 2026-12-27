@@ -49,8 +49,8 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * The definition binds each name it uses from the run and the epoch in its preamble.
  *
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx),
- *            run.traces (traces), run.setup (setup). Read: run.config (config_), run.log (log),
- *            run.engines.est (est).
+ *            run.traces (traces). Read: run.setup (setup; its models and stations), run.config (config_),
+ *            run.log (log), run.engines.est (est).
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se), ep.solve.x_s
  *           (x_s), ep.solve.plan (plan), ep.assembly.asm_res (asm_res),
  *           ep.assembly.est_index_of (est_index_of), ep.pass_a.modeled (modeled).
@@ -100,8 +100,8 @@ void networkShDevCarryAge(NetworkRun& run, const NetworkEpoch& ep);
 
 /// @brief Run-scope counters of ShDevVtec, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct ShDevVtecCounters {
-    // Run-end counters (inert wiring shows only through them): warm-prior harvests,
-    // cold seeds, slip-funnel resets, and no-information harvest skips (V̂ ≥ P_pred + f²).
+    // Run-end counters (inert wiring shows only through them): warm-prior harvests, cold seeds, slip-funnel
+    // resets, and harvests without information (V̂ ≥ P_pred + f²: the variance stays, the level still moves).
     long long shdev_warm_total = 0,          ///< harvests that found a carried entry and updated it (entry time already set)
               shdev_cold_total = 0,          ///< harvests that seeded a fresh entry at steady state (no carried entry)
               shdev_slip_resets_total = 0,   ///< carried entries erased by a slip (raw-confirmed, or any funnel slip when the d5 keep is off)

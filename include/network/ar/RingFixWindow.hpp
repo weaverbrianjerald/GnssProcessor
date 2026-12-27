@@ -1,8 +1,8 @@
 #pragma once
 /**
  * @file RingFixWindow.hpp
- * @brief The windowed residual monitor of held ring-fix links (network.ring_fix.window_monitor; card NRF section
- *        132): measure only, nothing released, no product changed.
+ * @brief The windowed residual monitor of held ring-fix links (network.ring_fix.window_monitor): measure only,
+ *        nothing released, no product changed.
  *
  * For every held link with a post-fit ionosphere-free residual r(t) the monitor forms, each epoch:
  *   - the scaled sums S+(t) = max(0, S+(t-1) + r/s - d/s), S-(t) = max(0, S-(t-1) - r/s - d/s) with two class
@@ -12,17 +12,17 @@
  *     residual a one-cycle (1, 1) error leaves on a held link of the pair.  While any link of the class is in an
  *     episode of the form, each link's scale stays at its last value.  With fewer than kRingFixWindowMinOthers other
  *     links behind the class, the sums are not formed and the link-epoch is counted unscaled (no floor);
- *   - the paper's fixed forms O2b, O1 and O2a beside them (today's 30 mm rule is unchanged, in the decision step);
+ *   - the fixed forms O2b, O1 and O2a (RingFixWindowForm) beside them (the 30 mm rule stays, in the decision step);
  *   - share_sta and share_sat: the share of the other held links at the station (and of the satellite at other
  *     stations) whose mean residual over at least 30 min of overlap with the hold reaches 4 mm.
- * An episode of a form opens at its first trip and closes at the hold's end (the first epoch the link is not held:
- * a release, a tree entry, the run's end of the link) or at a new hold of the link.
+ * An episode of a form opens at its first trip and closes at the first epoch at which the link is no held chord (a
+ * release, a tree entry, or a tracking gap the hold outlives; the statistics start anew) or at a new hold of the link.
  *
  * The residual enters at the resolution of network_ring_fix.csv (five decimals of a metre), so an offline replay of
- * that trace reproduces every episode (the stage's bar 4).  Sums start from zero before the hold's first row with a
+ * that trace reproduces every episode.  Sums start from zero before the hold's first row with a
  * residual; a held row without a residual leaves every statistic unchanged.
  *
- * The sign statistic (network.ring_fix.sign_release; card HLA, the forms of its report 0) is the monitor's second
+ * The sign statistic (network.ring_fix.sign_release) is the monitor's second
  * part, run with that key alone: per held link the narrow-lane projection b of its two post-fit phase residuals (each
  * at five decimals of a metre, the resolution of network_pf_rows.csv), its trailing 30-minute mean within the hold
  * (kRingFixSignMinRows rows), the mean's elevation band (from the window's mean elevation), and z = mean / scale with
@@ -74,7 +74,7 @@ struct RingFixWindowEdge {
     double      share_sat{-1.0};   ///< share_sat (-1: none).
     int         n_sat{0};       ///< The satellite neighbours with enough overlap.
     double      age_s{0.0};     ///< At the open: since the decision; at the close: the episode's length (s).
-    const char* cause{""};      ///< At the close: "end" (not held) or "new_hold".
+    const char* cause{""};      ///< At the close: "end" (no held chord this epoch) or "new_hold".
 };
 
 /// One held link-epoch's row of network_ring_fix_window.csv.
@@ -191,7 +191,7 @@ struct RingFixSignEpisode {
 
 /**
  * @brief The narrow-lane projection of a held link's two post-fit phase residuals, b = (r1 - gamma r2) /
- *        (1 + gamma^2) with gamma = (lambda1 / lambda2)^2 (report 0 of card HLA; GPS L1/L2 0.6071, Galileo E1/E5a
+ *        (1 + gamma^2) with gamma = (lambda1 / lambda2)^2 (GPS L1/L2 0.6071, Galileo E1/E5a
  *        0.5576).
  * @param r1      Band-1 post-fit phase residual (m).
  * @param r2      Band-2 post-fit phase residual (m).
@@ -268,9 +268,9 @@ std::vector<RingFixSignClassScale> ringFixSignClassStep(RingFixSignMonitor& S,
 /**
  * @brief The monitor's seam in the decide epoch (after the audit, before the decisions): reads the held links and
  *        their residuals, runs ringFixWindowStep, writes network_ring_fix_window.csv and the RINGFIX window_open /
- *        window_close events (network.ring_fix.window_monitor); runs ringFixSignStep, sets the residual monitor's trip
- *        of each episode that trips and writes the RINGFIX sign_open events (network.ring_fix.sign_release).  Returns
- *        at once with both keys off.
+ *        window_close events (network.ring_fix.window_monitor); before them runs ringFixSignStep, sets the residual
+ *        monitor's trip of each episode that trips, writes the RINGFIX sign_open events (network.ring_fix.sign_release)
+ *        and network_ring_fix_sign.csv (network.ring_fix.trace_sign).  Returns at once with the first two keys off.
  * @param run      The run. Written: run.ctx.carry.ring_fix->window, the links' monitor trips (the sign), run.traces.
  *                 Read: the ring fix's links, run.setup.stations.
  * @param ep       The epoch: ep.se.time, ep.clock.

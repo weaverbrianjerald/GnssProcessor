@@ -889,7 +889,7 @@ public:
      * last @ref solve's @ref sharedCovariance (exact gauges carry no random
      * uncertainty), then forwards to @ref NetworkNormalEquations::rowRedundancy.
      * Returns @f$r_i = 1 - w_i\,a_i^\top\mathrm{Cov}(\theta)\,a_i \in [0,1]@f$ per
-     * row, with @f$a_i = [\,@c A_s_rows.row(i)\mid@c A_r_rows.row(i)\,]@f$.
+     * row, with @f$a_i = [\,\texttt{A\_s\_rows.row(i)}\mid\texttt{A\_r\_rows.row(i)}\,]@f$.
      * Requires a prior @ref solve.  A low value marks a lightly checked measurement
      * whose residual barely responds to a fault; such a row needs the
      * @f$/\sqrt{r_i}@f$ standardization to be flaggable.

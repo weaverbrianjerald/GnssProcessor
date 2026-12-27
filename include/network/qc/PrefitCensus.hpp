@@ -69,16 +69,16 @@
  * ## Components
  *
  *  - Census, @c network.trace_prefit_census: per-class epoch statistics in
- *    `network_epoch_status.csv` and PREFIT-tier `prefit_exceedance` events.
- *    Measure-only.
+ *    `network_epoch_status.csv` and PREFIT-tier `prefit_exceedance` events.  Measure-only, except that with
+ *    @c network.adm_revet the admission screen refuses a re-entering cell whose code the walk flagged last epoch.
  *  - Structural fuse, @c network.prefit_fuse_sigma: the only one of these four
- *    that changes the solve.  A row over @f$S_\text{fuse}@f$ has its weight capped
+ *    that changes the solve by itself.  A row over @f$S_\text{fuse}@f$ has its weight capped
  *    to @f$w\,(S_\text{fuse}/s)^2@f$, so it contributes at most an
  *    @f$S_\text{fuse}@f$-equivalent standardized load.  It is a cap, not a drop:
  *    order-preserving, smooth, with the sign retained.  It is not robustness
- *    tuning: Huber weighting covers the 3 to 10σ regime, while the fuse targets the
- *    10³σ and larger regime, where the "measurement" is a wiring, seed or model
- *    fault.
+ *    tuning: outliers of a few σ to tens of σ are left to RAIM (phase rows) and the gross line-of-sight screen
+ *    (code rows), as the network solve has no Huber weighting, while the fuse targets the 10³σ and
+ *    larger regime, where the "measurement" is a wiring, seed or model fault.
  *  - Seed-birth tripwire, @c network.seed_birth_check_sigma: the same statistic at
  *    a tighter threshold, applied only to LOS whose per-LOS states were born this
  *    epoch.  A correctly self-seeded birth has s ≈ 0 by construction, so any fire
@@ -161,7 +161,7 @@ struct NetworkPrefitCensusTallies {
     long long rows = 0;                ///< DATA rows walked.
     long long type_skips = 0;          ///< (station, epoch, type) medians skipped for fewer than kNetPrefitMinTypeRows rows.
     long long nonfinite_rows = 0;      ///< rows skipped for a non-finite y or w.
-    long long exceedances = 0;         ///< DATA rows over prefit_event_sigma.
+    long long exceedances = 0;         ///< established (satellite, class) cells, worst row over prefit_event_sigma.
     long long events = 0;              ///< PREFIT exceedance events emitted.
     long long events_held = 0;         ///< events suppressed by the per-cell holdoff.
     /// Exceedances (birth exceedances included) on a class outside
@@ -209,7 +209,7 @@ struct NetworkPrefitCensusTallies {
     // --- flight recorder (network/qc/RhsAttrib.hpp) --------------------------
     long long rec_consults = 0;        ///< trigger-site latch consultations (0 means no site ever consulted it).
     long long rec_trips = 0;           ///< rising edges that armed a dump.
-    long long rec_dumps = 0;           ///< attribution dumps written.
+    long long rec_dumps = 0;           ///< attribution dumps, without those of a retained previous frame (next line).
     long long rec_prev_dumps = 0;      ///< dumps that used retained previous-epoch frames.
     long long rec_frames_retained = 0; ///< epochs captured into the retention slot.
     long long rec_prev_bytes_last = 0; ///< bytes of the most recent retained frame.
@@ -297,9 +297,9 @@ double networkPrefitSigma0(const NetworkRunContext& ctx,
  * to the estimator.  The event order is therefore deterministic and independent of
  * the thread count.
  *
- * Exclusions, all counted: rows with @c w >= @ref GnssProcessor::kNetPrefitPinWeight "kNetPrefitPinWeight" (pin /
- * constraint regime), rows whose type had no usable centre, and rows whose class
- * is outside @c network.prefit_fuse_classes.  Single-frequency cells are not
+ * Exclusions, counted: rows with @c w >= @ref GnssProcessor::kNetPrefitPinWeight "kNetPrefitPinWeight" (pin /
+ * constraint regime), rows whose type had no usable centre, and rows whose class is outside
+ * @c network.prefit_fuse_classes.  Not counted: a non-finite y or w, or w <= 0.  Single-frequency cells are not
  * excluded as a class: a 10³σ common-removed excursion is ≳1800 TECU per 30 s
  * even at code noise, which is not physical ionosphere, so the cap does not
  * affect genuine single-frequency storm dynamics.

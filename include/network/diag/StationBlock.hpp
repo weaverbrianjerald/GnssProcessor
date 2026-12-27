@@ -85,8 +85,8 @@ inline constexpr double kZeroRedundancy = 1e-6;
 struct Spectrum {
     bool        ok{false};        ///< The decomposition converged and @f$N_{rr}@f$ was usable.
     Eigen::Index n_local{0};      ///< Block dimension.
-    Eigen::Index rank{0};         ///< @f$\#\{\lambda > \text{kRankTolRel}\cdot\lambda_\max\}@f$.
-    double      cond{0.0};        ///< @f$\lambda_\max/\lambda_\min@f$ over the non-null subspace (0 when rank < 1).
+    Eigen::Index rank{0};         ///< @f$\#\{\lambda > \text{kRankTolRel}\cdot\lambda_{\max}\}@f$.
+    double      cond{0.0};        ///< @f$\lambda_{\max}/\lambda_{\min}@f$ over the non-null subspace (0 when rank < 1).
     /// The three smallest eigenvalues, ascending (unused slots are NaN).
     std::array<double, 3> ev_val{{0.0, 0.0, 0.0}};
     /// For each, the local states carrying its squared loading, as up to three
@@ -186,7 +186,7 @@ Eigen::VectorXd redundancy(const Spectrum& sp, const Eigen::MatrixXd& A_r,
  * Read from the station's parameter set through the assembly's state-index to local-column
  * map, so the labels are correct under both vehicles (nothing here is carry-gated).  The
  * labels: the audit's @c clk, @c zwd, @c rxcb:\<key\>, @c iono:\<sat\>, @c amb:\<sat\>:\<signal\>, plus
- * @c pos:\<xyz\>, @c isb:\<system\>, @c satbias:\<key\>, @c satpb:\<key\>, @c rxpb:\<key\> and
+ * @c pos:\<xyz\>, @c tgrad:\<n|e\>, @c isb:\<system\>, @c satbias:\<key\>, @c satpb:\<key\>, @c rxpb:\<key\> and
  * @c satclk:\<key\>.  The phase colour has no label: its column appears in a span as
  * @c col<k>.
  *

@@ -9,6 +9,7 @@
  * DOY 147), each with its resumption record and link state as the run folders show them.
  */
 #include "network/ar/RingFix.hpp"
+#include "network/slip/LossOfLock.hpp"
 #include "network/slip/RawObservables.hpp"
 
 #include <gtest/gtest.h>
@@ -114,7 +115,7 @@ RingFixDecideObs floatNear(const RingFixLinkId& id, long long n1, long long n2, 
 std::vector<RingFixResumeEdge> resumeAt(NetworkRingFix& rf, RingFixHoldObs o, const std::vector<GapResumption>& rows,
                                         const std::vector<SigResumption>& sigs, double now_s = 572730.0,
                                         const RingFixLinkId& id = kId) {
-    o.resume = ringFixResumeClassOf(id, rows, sigs);
+    o.resume = ringFixResumeClassOf(id, rows, sigs, lossOfLockBits(3));
     return ringFixResumeStep(rf, {{id, o}}, now_s);
 }
 
@@ -124,7 +125,7 @@ std::vector<RingFixResumeEdge> resumeAt(NetworkRingFix& rf, RingFixHoldObs o, co
 
 TEST(RingFixResume, TheClassOfAResumptionIsReadFromTheLinksOwnRecords) {
     const auto cls = [](const std::vector<GapResumption>& rows, const std::vector<SigResumption>& sigs) {
-        return ringFixResumeClassOf(kId, rows, sigs).cls;
+        return ringFixResumeClassOf(kId, rows, sigs, lossOfLockBits(3)).cls;
     };
     EXPECT_EQ(cls({}, {}), RingFixResumeClass::None);
     EXPECT_EQ(cls({rowResumption(3, "G09", "L1C", "L2W", true, false, 4, 0.01)}, {}), RingFixResumeClass::Clean);

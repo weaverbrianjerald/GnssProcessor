@@ -9,9 +9,9 @@
 %  same everywhere.  Do NOT redefine these macros in the
 %  component files.
 %
-%  Note: biblatex is loaded here, but \addbibresource is left
-%  to the document (main.tex / each subfile preamble) so the
-%  bibliography path can be fixed with \subfix under subfiles.
+%  Note: biblatex is loaded here, but \addbibresource stands in
+%  main.tex, whose preamble every subfile reads, so that \subfix
+%  can set the path of the bibliography.
 % ============================================================
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{gnssreport}[2026/06/24 GnssProcessor math reference shared preamble]
@@ -48,6 +48,12 @@
 \newcommand{\fitwidth}[1]{%
   \resizebox{\ifdim\width>\linewidth \linewidth\else \width\fi}{!}{#1}}
 
+% Table of contents: room for two-digit section numbers (10.10, 15.2.5)
+\makeatletter
+\renewcommand*\l@subsection{\@dottedtocline{2}{1.5em}{2.9em}}
+\renewcommand*\l@subsubsection{\@dottedtocline{3}{4.4em}{3.6em}}
+\makeatother
+
 % Cross-refs and links
 \RequirePackage{xcolor}
 \RequirePackage{hyperref}
@@ -75,7 +81,7 @@
 }
 \RequirePackage[capitalize, noabbrev]{cleveref}
 
-% Lightweight remark environment (used in the inertial-aiding section)
+% Remark environment
 \theoremstyle{remark}
 \newtheorem{remark}{Remark}
 
@@ -92,8 +98,25 @@
 %   the combined and the standalone build).
 \newcommand{\dcref}[2]{\ifSubfilesClassLoaded{#2}{\Cref{#1}}}
 
+% Code pointer: the functions and files behind the text above it.
+%   \codenote{\texttt{KalmanFilter::predict} in \texttt{filter/KalmanFilter.cpp}}
+%   Paths are relative to src/core/ or include/.  One note closes a subsection,
+%   so that the prose itself stays free of file names.
+\newcommand{\codenote}[1]{%
+  \par\smallskip{\small\noindent\textit{Code:} \raggedright #1.\par}\smallskip}
+
+% A place where the code differs from the equation in the text.  The sentence
+% is deleted when the code is corrected.
+\newcommand{\deviation}[1]{%
+  \par\smallskip{\small\noindent\textit{Known deviation:} #1\par}\smallskip}
+
+% The code this revision describes.  The title page and the introduction read
+% these two, and no other place names a commit.
+\newcommand{\reportcommit}{515f052}
+\newcommand{\reportcodedate}{December 22, 2026}
+
 % Breakable monospace for long source paths / identifiers
-%   Long \texttt strings (e.g. src/core/filter/NetworkEstimator.cpp or
+%   Long \texttt strings (e.g. network/driver/ApplicationNetworkEpoch.cpp or
 %   StateManager::sat\_phase\_bias\_indices\_) do not hyphenate, so they
 %   overran the right margin.  We permit line breaks after path
 %   separators "/" and after "\_" (snake_case), scoped to \texttt so
@@ -168,7 +191,6 @@
 \newcommand{\bsd}[1]{\Delta #1}                      % between-sat SD
 \newcommand{\brd}[1]{\nabla #1}                      % between-rx  SD
 \newcommand{\dd}[1]{\nabla\Delta #1}                 % double-difference
-\newcommand{\bsdpiv}[3]{#1^{#2,\piv{#3}}}            % BSSD wrt pivot of g
 
 \newcommand{\code}{P}                                % pseudorange obs
 \newcommand{\phaseo}{\Phi}                           % carrier-phase obs
@@ -229,5 +251,26 @@
 \newcommand{\racR}{\hat{\bm{e}}_r}                    % SSR orbit radial basis vector
 \newcommand{\racA}{\hat{\bm{e}}_a}                    % SSR orbit along-track basis vector
 \newcommand{\racC}{\hat{\bm{e}}_c}                    % SSR orbit cross-track basis vector
+
+% Lines of sight, mapping functions, site coordinates
+\newcommand{\elev}{\theta}                            % elevation of a satellite
+\newcommand{\azim}{\alpha}                            % azimuth of a satellite
+\newcommand{\sinel}{\sin\elev}                        % sine of the elevation
+\newcommand{\mfh}{m_{\mathrm h}}                       % mapping function, hydrostatic delay
+\newcommand{\mfw}{m_{\mathrm w}}                       % mapping function, wet delay
+\newcommand{\mfg}{m_{\mathrm g}}                       % mapping function, gradients
+\newcommand{\gN}{g_{\mathrm N}}                        % north gradient of the troposphere
+\newcommand{\gE}{g_{\mathrm E}}                        % east gradient of the troposphere
+\newcommand{\geolat}{\varphi}                         % geodetic latitude
+\newcommand{\geolon}{\lambda}                         % longitude
+
+% Network: blocks of the normal equations
+\newcommand{\Nss}{\bm{N}_{ss}}                        % shared (satellite) block
+\newcommand{\Nrr}{\bm{N}_{rr}}                        % private block of a station
+\newcommand{\Nsr}{\bm{N}_{sr}}                        % cross block, shared and private
+\newcommand{\redNss}{\tilde{\bm{N}}_{ss}}             % shared block after the reduction
+\newcommand{\redus}{\tilde{\bm{u}}_s}                 % shared right-hand side after the reduction
+\newcommand{\xshared}{\bm{x}_s}                       % shared parameters
+\newcommand{\xlocal}[1]{\bm{x}_{#1}}                  % private parameters of station #1
 
 \endinput

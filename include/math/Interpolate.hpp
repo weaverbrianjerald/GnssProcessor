@@ -333,8 +333,8 @@ namespace GnssProcessor {
          * This is identical to the M-PAGES rad/day basis followed by its /86400
          * velocity scaling; only the unit of tau differs.  The fit origin is the
          * first node x[0]; an origin shift only re-phases the harmonics (absorbed
-         * by each sin/cos coefficient pair), so the fitted curve is invariant to
-         * the choice of origin while the small tau improves conditioning.
+         * by each sin/cos coefficient pair), so neither the fitted curve nor the condition number of the
+         * design matrix depends on it.  The small tau keeps the rounding of the sine and cosine arguments small.
          *
          * @par Fit regime.
          *   - n == 9 : square system; the model passes through all 9 nodes (exact,

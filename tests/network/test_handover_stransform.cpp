@@ -20,10 +20,10 @@
  *      That invariance is what makes it an S-transform; without it the released
  *      carry would inject a frame error that no downstream instrument separates
  *      from a real one (§8.4 INC-3 of SPEC_pivot_visibility_gauge_defect);
- *   3. the dispersion bump is non-negative on every transformed row.  §8.1 keeps
- *      only the diagonal term because dropping the cross term overstates variance;
- *      a bump that could go negative would turn a conservative approximation into
- *      an over-confident prior.
+ *   3. the dispersion bump is non-negative on every transformed row: it is the
+ *      incoming pivot's variance, added without the cross term.  A clock that is
+ *      positively correlated with that pivot is then stated looser than it is,
+ *      never tighter.
  *
  * The remaining cases cover the no-op paths (a transform that cannot be derived
  * changes nothing, rather than half-applying) and the loader interlocks, which

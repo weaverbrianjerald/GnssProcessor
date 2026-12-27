@@ -1,9 +1,7 @@
 # latexmkrc -- build configuration for the GnssProcessor math reference.
 #
 # With this file present, a bare `latexmk` (no arguments) builds the
-# combined volume AND every standalone component PDF.  `main.tex` is
-# listed first so its .aux exists before the standalone builds, which
-# import its labels via xr-hyper for cross-document references.
+# combined volume and the PDF of every chapter.
 #
 # Build everything:        latexmk
 # Build one component:      latexmk slip_detection.tex
@@ -13,8 +11,8 @@
 $pdf_mode  = 1;     # produce PDF via pdflatex
 $bibtex_use = 2;    # run biber; remove .bbl on a full clean
 
-# The four code-derived fragments in generated/ are git-ignored and \input by
-# main.tex and generated_tables.tex.  Create them with scripts/gen_report_tables.py
+# The four code-derived fragments in generated/ are git-ignored and read by
+# generated_tables.tex.  Create them with scripts/gen_report_tables.py
 # when any is missing (a fresh clone); `build.ps1 -Regen` / `build.sh --regen`
 # refresh them on demand.
 {
@@ -36,7 +34,7 @@ $bibtex_use = 2;    # run biber; remove .bbl on a full clean
 }
 
 @default_files = (
-    'main.tex',                 # combined volume (built first: provides main.aux)
+    'main.tex',                 # combined volume
     'foundations.tex',
     'frames_time.tex',
     'reference_frames.tex',
@@ -56,7 +54,11 @@ $bibtex_use = 2;    # run biber; remove .bbl on a full clean
     'network_example.tex',
     'network_carry.tex',
     'network_vehicle.tex',
+    'network_integers.tex',
+    'network_qc.tex',
+    'network_stations.tex',
     'network_wire.tex',
+    'network_user.tex',
     'pipeline_diagrams.tex',
     'generated_tables.tex',
     'linear_algebra.tex',

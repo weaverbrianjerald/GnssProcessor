@@ -19,12 +19,12 @@
  *    block (`if (within_epoch_armed && carry_warm)`); with that RAIM off it reads
  *    0 and the emit path carries no post-fit residual statistic.
  *
- * Both are observational only: they read the solved system, write CSV rows, and
- * touch no estimator or carry state.  Each is behind its own default-off toggle,
- * so an unarmed run is byte-identical and pays nothing (the function returns on
- * its first line).  Neither toggle is in the warm-resume fingerprint (built in
- * `SnapshotFingerprint.cpp`), so both may be armed on a resume against an untraced
- * snapshot.
+ * Both read the solved system and write CSV rows and events; neither changes this epoch's estimate.  The post-fit pass
+ * also fills the station verdict's variance windows (network.station_verdict), on which rule V, when armed
+ * (network.station_verdict_variance, off in the reference files), takes a station out of later epochs.  Each is behind
+ * default-off keys (network.trace_sh_spectrum; any of network.trace_postfit_sigma0, _keyed and _rows), so an unarmed
+ * run is byte-identical (the function returns at its arming gate).  None of the keys is in the warm-resume fingerprint
+ * (built in `SnapshotFingerprint.cpp`), so all may be armed on a resume against an untraced snapshot.
  *
  * A third function, @ref GnssProcessor::networkDatumInfoRatio "networkDatumInfoRatio", runs unconditionally from the
  * rank gate; see its own documentation.
@@ -61,20 +61,20 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * @brief Per-epoch spectrum of the reduced shared normals, with a per-family
  *        eigenvector mass partition of the smallest direction.
  *
- * Runs a full @c SelfAdjointEigenSolver on @c est.reducedSharedNormals() (the
- * symmetric positive-semidefinite Schur complement the rank gate tests, so
+ * Runs a full @c SelfAdjointEigenSolver on @c est.reducedSharedNormals() (a
+ * symmetric positive-semidefinite Schur complement, so
  * eigenvalues equal singular values).  For the smallest direction it splits
- * @f$\sum_i |v_i|@f$ over the shared column families identified by
- * @c NetworkEstimator::sharedColumnLabel.  For each of the smallest
+ * @f$\sum_i |v_i|@f$ over the shared column families of
+ * @c sharedColumnFamily (network/assembly/RowClassify).  For each of the smallest
  * @c kModesReported directions, the mode-detail file (strided) lists the
- * @c kTopColumns columns with the largest @f$|v_i|@f$, by label.
+ * @c kTopColumns columns with the largest @f$|v_i|@f$, by @c NetworkEstimator::sharedColumnLabel.
  *
- * The matrix read is the pre-datum reduced normals: @c solve() applies the datum
- * to a copy, so this is the object the rank gate and the one-shot estimability dump
- * inspect.  Its smallest eigenvalues therefore include the declared gauge freedoms;
- * the trace carries the gate's own absolute @c cutoff
- * (@c rankGateTol · max(λmax,1)) in the last column so @c ev_min can be judged
- * against the threshold that decides rank, not against zero.
+ * The matrix is the accepted solve's reduced normals before the datum (@c solve() applies the datum to a copy) but
+ * after the folds that follow the rank gate: the carried D2 prior, the clock prior and the cold clock anchor
+ * (networkPostGatePriors).  It is therefore not the matrix the gate and the estimability dump judged: a carried prior
+ * can fill a declared gauge direction that the gate still counted as near-null.
+ * The last column is @c rankGateTol · max(λmax,1) with this matrix's own λmax, so @c ev_min can be judged
+ * against a rank threshold, not against zero.
  *
  * Cost is O(n_shared³) once per call (about 800³ GPS-only at 305 stations, a few
  * percent of a 41 s epoch).  Call it from the post-solve diagnostic sweep of an
@@ -98,7 +98,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
 void networkShSpectrum(NetworkRun& run, const NetworkEpoch& ep);
 
 /**
- * @brief Measure-only robust post-fit variance factor over every station.
+ * @brief Robust post-fit variance factor over every station; it also fills the station verdict's variance windows.
  *
  * For each station in the solve, reconstructs its local parameters and forms
  * @f$v = y - A_s x_s - A_r x_r@f$, then pools @f$|v_i|\sqrt{w_i}@f$: the same
@@ -157,9 +157,9 @@ void networkShSpectrum(NetworkRun& run, const NetworkEpoch& ep);
  * are the row tag's (the observation's own code), so a code row whose only
  * shared column is the satellite clock (a code signal tracked at one station, or a
  * posture with the satellite code biases supplied externally) keeps its signal and
- * joins the per-signal pool.  Rows that are not observations are counted
- * (@c ctx.counters.pf_rows_unattributed), not written; there is no cost when the rows
- * trace is closed.
+ * joins the per-signal pool.  Of the rows that are not observations, the pins, priors and unclassified rows are counted
+ * (@c ctx.counters.pf_rows_unattributed); the SH ties and the coupling and block rows are skipped; none is written.
+ * There is no cost when the rows trace is closed.
  *
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx),
  *            run.traces (traces). Read: run.config (config_), run.log (log), run.setup.stations
@@ -289,10 +289,10 @@ struct FrameDiagCounters {
     long long pf_epochs_total    = 0;   ///< run-end counter (0 means inert)
     bool      pf_empty_logged    = false;  ///< one-shot "armed but pooled nothing" warn latch
     // Run-end accounting of the signed per-row dump (network.trace_postfit_rows):
-    // rows written (code and phase), written rows with no elevation, and data rows the
-    // pass visited but could attribute to neither family (not written).  All are
-    // needed: "0 written under an armed trace" must be visible, and a non-zero
-    // unattributed count says which rows the dump does not carry.
+    // rows written (code and phase), written rows with no elevation, and the pooled rows
+    // that are no observation (pins, local priors, unclassified rows; not written).  All are
+    // needed: "0 written under an armed trace" must be visible, and the unattributed
+    // count says how many pooled rows the dump does not carry.
     long long pf_rows_written      = 0;   ///< data rows written to the signed per-row dump (code and phase)
     long long pf_rows_code        = 0;   ///< …of which kind=code
     long long pf_rows_phase        = 0;   ///< …of which kind=phase

@@ -618,13 +618,13 @@ public:
      */
     void setUnsettledThirdSignals(const std::vector<std::string>& cascades);
     /**
-     * @brief The phase-family members (network.phase_families; card NRF section 109.1, amendment 3): a member signal's
-     *        phase-bias entry repeats its identity's discontinuity counter and integer flag at every emission.
+     * @brief The phase-family members (network.phase_families): a member's phase-bias entry repeats its identity's
+     *        discontinuity counter and integer flag at every emission, a member code's code-bias entry the counter.
      *
      * The values are copied into the epoch by the network before the push; this keeps the declarations equal too,
      * whatever per-key rule (value test, step class, phase-visible test, release, unsettled steps, continuity guard)
      * stepped or lowered the identity.  Empty (default): nothing changes.
-     * @param member_identity (constellation letter, member phase signal) -> the identity phase signal ("E", "L1X") -> "L1C".
+     * @param member_identity (constellation letter, member signal) -> the identity signal: ("E", "L1X") -> "L1C".
      */
     void setPhaseFamilyMembers(std::map<std::pair<char, std::string>, std::string> member_identity) {
         pf_member_of_ = std::move(member_identity);

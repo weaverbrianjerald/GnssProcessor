@@ -13,7 +13,7 @@
 
 #include "network/ar/SdEwlRows.hpp"
 
-#include "network/ar/SdEwlAr.hpp"             // sdEwlBands, SdEwlFix
+#include "network/ar/SdEwlAr.hpp"             // sdEwlBands
 #include "network/state/RunContext.hpp"
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"            // letterOfSat, SatId, SignalId
@@ -62,8 +62,8 @@ void sdEwlResolveArcs(const SdEwlRowView& v, const SdEwlCandidates& cand,
     const std::vector<PppObservation>& sta_obs = v.sta_obs;
 
     // --- Resolve every eligible arc, grouped by constellation (sorted: deterministic) --
-    // One satellite at a time. A satellite that cannot form an arc is counted and traced
-    // inside sdEwlResolveSat and does not stop the others.
+    // One satellite at a time. A satellite that cannot form an arc is counted and traced inside sdEwlResolveSat
+    // (one whose constellation has no extra-wide-lane pair only returns) and does not stop the others.
     for (const auto& o : sta_obs) {
         sdEwlResolveSat(v, cand, o, by_const);
     }
@@ -140,8 +140,8 @@ bool sdEwlElectPair(const SdEwlRowView& v, const PppObservation& o, char cons,
     // `inert` A/B arm, fix armed with the FFR gate unreachable, would then differ
     // from the float arm).  The row elects its pair exactly as increment 1 does, and
     // the fix is used only if it was decided on that pair; otherwise
-    // `fix_pair_mismatch` counts it (measured at 0, because 2a searches the same
-    // candidates in the same ascending order).
+    // `fix_pair_mismatch` counts it (measured at 0; the decision elects its pair by station
+    // consensus over every mature arc, so a station with arcs on two pairs can differ).
     if (fix_on) {
         const auto* sta_fix = net::get(*fix, StationId{static_cast<int>(station_index)},
                                        &net::StationState::sd_ewl_fix);
@@ -329,7 +329,7 @@ void sdEwlBuildArc(const SdEwlRowView& v, const PppObservation& o, char cons, do
         return;
     }
     // This arc's half of H·x_lin, with exactly the coefficients the row folds in
-    // emitGroup below (the two must stay in step, or design and frame drift apart).
+    // sdEwlAppendRows below (the two must stay in step, or design and frame drift apart).
     // Split into its ambiguity and bias halves so the fixed row, whose design drops
     // the ambiguity columns, can drop the matching linearization terms at one site.
     a.pred_amb_m = (a.lam_ewl / a.lam_b1) * xAt(sidx1)

@@ -550,13 +550,13 @@ namespace GnssProcessor {
         /**
          * @brief Whether satellites in Earth's umbral shadow should be excluded.
          *
-         * During eclipse seasons GNSS satellites perform block-specific
-         * midnight / noon-turn yaw manoeuvres that this codebase does not
-         * model (no yaw-input data is available to it).  With this flag
-         * enabled, @c ModelGeometry::computeSatelliteGeometry rejects any
-         * satellite whose ECEF position falls inside the cylindrical
-         * Earth–Sun shadow, surfaced as @c DropReason::Eclipsing in the
-         * satellite-status trace.
+         * In the Earth's shadow a satellite leaves the nominal yaw by a law
+         * of its block.  With this flag enabled the model's geometry rejects a
+         * satellite whose ECEF position falls inside the cylindrical Earth–Sun
+         * shadow, surfaced as @c DropReason::Eclipsing in the satellite-status
+         * trace: every one, or, with @c processing.enable_eclipse_attitude,
+         * those whose block has no shadow law or is left out near beta 0
+         * (@c Geometry::eclipseExclusionApplies).
          *
          * Configured via @c processing.exclude_eclipsing_satellites.
          * Default false to preserve legacy behavior.
@@ -4667,7 +4667,7 @@ namespace GnssProcessor {
          * @brief Per-station T0 cycle-slip repair for the carried ambiguities
          *        (phase-leveling Increment 2; @c network.cycle_slip.turbo_edit).
          *
-         * When on (and @ref networkPhaseLeveling is on), each non-pivot station runs
+         * When on (and @ref networkPhaseLeveling is on), each station of @ref networkStationNeedsSlipDetectors runs
          * a persistent MW + GF TurboEdit detector pair every epoch; a confident
          * per-(sat,signal) integer slip @c dN is applied as a continuous,
          * covariance-preserving shift to the carried ambiguity
@@ -4676,7 +4676,7 @@ namespace GnssProcessor {
          * to other mechanisms (later increments).  Default false keeps the
          * carry-only path (Increment 1) byte-identical.
          *
-         * @return True when each non-pivot station runs a persistent MW + GF TurboEdit detector
+         * @return True when each station that needs slip detectors runs a persistent MW + GF TurboEdit detector
          *         pair and applies confident integer slip repairs to the carried ambiguity
          *         (@c network.cycle_slip.turbo_edit); false (default) keeps the carry-only path.
          *         Effective only with @c networkPhaseLeveling.
@@ -4734,10 +4734,10 @@ namespace GnssProcessor {
          * pending-reseed so PASS B re-estimates it from this epoch's data).  It
          * never applies an integer, so unlike the TurboEdit MW+GF repair path it
          * is valid at the 30 s product rate (the GF ionospheric drift that
-         * corrupts a 30 s integer repair is not used).  Non-pivot stations only;
-         * the refloat is meaningful only with @ref networkPhaseLeveling on
-         * (without it, the detector is diagnostic).  Default false
-         * keeps the solve byte-identical.
+         * corrupts a 30 s integer repair is not used).  The stations of
+         * @ref networkStationNeedsSlipDetectors get a detector, and the datum station too with
+         * @ref networkCycleSlipDatumStationDetect, but only with @ref networkPhaseLeveling on: without it none
+         * is built.  Default false keeps the solve byte-identical.
          *
          * @return True when the MW detector runs on the network and refloats an ambiguity on a
          *         confident wide-lane jump or an LLI flag (@c network.cycle_slip.mw_detect); false
@@ -4791,6 +4791,17 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Whether a loss-of-lock digit counts at a network station only on a phase the station's model takes
+         *        (@c network.cycle_slip.lli_modelled_signals_only).
+         * @return True when, at every place of the network that reads the digits (network/slip/LossOfLock.hpp), a digit
+         *         on another phase of the file (Galileo E6 beside E1 and E5a) is passed over: it withholds no wide-lane
+         *         sample, is no evidence for the common-band verdict and does not count toward the station's
+         *         credibility.  A phase is taken once the model has observed it on the satellite.  Default false: a
+         *         digit on any phase counts.
+         */
+        bool networkCycleSlipLliModelledOnly() const { return network_cycle_slip_lli_modelled_only_; }
+
+        /**
          * @brief Whether a station carries arcs that are not gauge-pinned, and so needs the slip detectors (MW and
          *        IF-TD): the one rule both detector construction sites read.
          * @param is_pivot The station is the legacy pivot (station 0, the clock-datum station).
@@ -4815,8 +4826,8 @@ namespace GnssProcessor {
          * so the carry re-estimates them from this epoch's data), with no MW/GF
          * confirmation and no integer repair.  The refloat action is meaningful
          * only with @ref networkPhaseLeveling on; with the carry off the detector
-         * runs as a pure diagnostic.  Non-pivot stations
-         * only.  Default false keeps the snapshot/carry solve byte-identical.
+         * runs as a pure diagnostic.  The stations of @ref networkStationNeedsSlipDetectors get
+         * a detector.  Default false keeps the snapshot/carry solve byte-identical.
          *
          * @return True when the network IF-phase triple-difference slip detector is on
          *         (@c network.cycle_slip.if_phase_td); false (default) keeps the snapshot/carry
@@ -6088,8 +6099,8 @@ namespace GnssProcessor {
          * not).  This is the spec's D6-v2 trigger condition, met in a field A/B
          * (datum-invariant DD step 0.085 → 10–100 cyc/epoch).  The carry folds a
          * per-epoch prior toward the previous δ̂_{r,σ} with variance
-         * @c var + q·gap: the minimal local realization of D6 v2 (no shared-border
-         * promotion, no coupling-row footprint).  Default 3e-6 m²/s admits ~0.1 m/h
+         * @c var + q·gap: the minimal local realization of D6 v2 (no shared-border promotion, and no coupling row
+         * unless @ref networkPhaseDatumEq34RpbInBlock puts it in the block).  Default 3e-6 m²/s admits ~0.1 m/h
          * physical receiver-bias drift while suppressing dm-level per-epoch bounce.
          * 0 disables (v1 behaviour).  Inert unless @ref networkPhaseDatumEq34.
          *
@@ -7358,7 +7369,7 @@ namespace GnssProcessor {
          * An earlier loose-prior quarantine was rejected because its
          * information sat numerically at the rank-gate cutoff, so it either
          * tripped the gate or survived by coincidence.  This prior avoids that
-         * failure mode by construction: its information @f$1/σ^2@f$ must land at
+         * failure mode by construction: its information @f$1/\sigma^2@f$ must land at
          * least two decades above the armed cutoff (@c rank_gate_tol · max(λmax,1))
          * of every config it ships in.  The producer computes that margin from the
          * epoch's own λmax and logs it once; a margin under two decades warns,
@@ -7504,11 +7515,11 @@ namespace GnssProcessor {
          * transformed along the structural clock null direction
          * @ref GnssProcessor::NetworkSbasis::clockNullDirection "NetworkSbasis::clockNullDirection": @f$c_0 = x_q/v_c[q]@f$ with q
          * the incoming pivot, @f$x \leftarrow x - v_c c_0@f$, @f$\mathrm{var}
-         * \leftarrow \mathrm{var} + v_c[i]^2\,\mathrm{var}_q@f$ (the conservative
-         * diagonal dispersion bump of §8.1; the full @f$SDS^\top@f$ is deferred by
-         * §8.8).  The D2 shared-carry fold is then not skipped for it, so the prior
-         * folds in the new datum instead of being discarded.  The emitted wire
-         * still steps by the datum delta by design; this is a producer-internal
+         * \leftarrow \mathrm{var} + v_c[i]^2\,\mathrm{var}_q@f$.  The diagonal bump leaves out the covariance with q.
+         * It overstates the variance of a clock positively correlated with q, but the common level of the clocks and
+         * the phase bias of q can come out too tight; @ref networkHandoverStransformDense is the full transform.  The
+         * D2 shared-carry fold is then not skipped for that constellation, so the prior folds in the new datum instead
+         * of being discarded.  The emitted wire still steps by the datum delta by design; this is a producer-internal
          * continuity fix, not a consumer fix.
          *
          * Requires @ref networkScopedHandoverResponse (inert and warned otherwise):
@@ -9688,12 +9699,12 @@ namespace GnssProcessor {
         /**
          * @brief The user's time-correlated phase state as configured (@c estimation.phase_colour_state).
          *
-         * One band-common, phase-only Gauss-Markov term per satellite at the user (the network's phase-colour family,
-         * card GL5U2), with sigma(e) = sigma_zen / sin(max(e, floor)) and tau from the user's dose keys
-         * (network.closed_loop.user_colour_sigma_zen_m / _tau_s / _elev_floor_deg) where set, else from the network keys
-         * (network.phase_colour_sigma_zen_m / _tau_s / _elev_floor_deg).
-         * The configured values are an instrument for the simulator's truth bed
-         * only; the field waits for a same-run fit.  Read through @ref userPhaseColourState.  Off (default):
+         * One band-common, phase-only Gauss-Markov term per satellite at the user (the network's phase-colour family),
+         * with sigma(e) = sigma_zen / sin(max(e, floor)) and correlation time tau.  A network run takes sigma_zen, tau
+         * and the floor from the user's dose keys (network.closed_loop.user_colour_sigma_zen_m / _tau_s /
+         * _elev_floor_deg) where set, else from the network keys (network.phase_colour_sigma_zen_m / _tau_s /
+         * _elev_floor_deg).  A single-receiver run reads none of these keys: it takes the defaults of the network
+         * keys, whatever its file sets.  Read through @ref userPhaseColourState.  Off (default):
          * byte-identical.
          *
          * @return true when the key is set.
@@ -9733,8 +9744,8 @@ namespace GnssProcessor {
          * @brief Zenith sigma of the user's phase-colour state in force in this filter, m.
          *
          * @c network.closed_loop.user_colour_sigma_zen_m when the closed-loop consumer was derived with it set
-         * (@ref deriveClosedLoopConsumerConfig), otherwise @c network.phase_colour_sigma_zen_m.  Read by the
-         * user's Gauss-Markov state only (@c estimation.phase_colour_state): its stationary sigma
+         * (@ref deriveClosedLoopConsumerConfig), otherwise @c network.phase_colour_sigma_zen_m, which a single-receiver
+         * run does not read (it keeps the default).  Read by the user's Gauss-Markov state only: its stationary sigma
          * sigma(e) = sigma_zen / sin(max(e, floor)).  Defined out of line (it reads the network section).
          * @return sigma_zen in metres, > 0.
          */
@@ -9743,8 +9754,8 @@ namespace GnssProcessor {
         /**
          * @brief Correlation time of the user's phase-colour state in force in this filter, s.
          *
-         * @c network.closed_loop.user_colour_tau_s when set on the derived consumer, otherwise
-         * @c network.phase_colour_tau_s.  Read by the user's state transition and process noise only.
+         * @c network.closed_loop.user_colour_tau_s when set on the derived consumer, else @c network.phase_colour_tau_s
+         * (the default in a single-receiver run).  Read by the user's state transition and process noise only.
          * @return tau in seconds, > 0.
          */
         double userColourTauS() const;
@@ -9753,7 +9764,7 @@ namespace GnssProcessor {
          * @brief Elevation floor of the user's phase-colour sigma(e) in force in this filter, deg.
          *
          * @c network.closed_loop.user_colour_elev_floor_deg when set on the derived consumer, otherwise
-         * @c network.phase_colour_elev_floor_deg.
+         * @c network.phase_colour_elev_floor_deg (the default in a single-receiver run).
          * @return the floor in degrees, in [0, 90).
          */
         double userColourElevFloorDeg() const;
@@ -11701,6 +11712,7 @@ namespace GnssProcessor {
         int    network_cycle_slip_turbo_edit_dn_max_{50};      ///< Max |dN| (cycles) for a trusted network T0 repair; a larger repair is left untouched and the carry kept (float-MW magnitude guard).
         bool   network_cycle_slip_mw_detect_{false};           ///< Use the MW detector as a pure detector (not the TurboEdit repair): a confident wide-lane integer jump or a receiver LLI loss-of-lock refloats the carried ambiguity (marks pending-reseed), never applying an integer.  Iono-safe at the 30 s product rate, where MW+GF integer repair is not.  Complements the IF-phase TD detector; off = byte-identical.
         bool   network_cycle_slip_unpinned_station_detectors_{false};///< network.cycle_slip.unpinned_station_detectors (card PSF).
+        bool   network_cycle_slip_lli_modelled_only_{false};   ///< network.cycle_slip.lli_modelled_signals_only.
         bool   network_cycle_slip_datum_station_detect_{false};///< Extend MW/LLI slip detection to the gauge-pinned datum station (legacy pivot datum), responding with a network re-reference (hard PB carry skip-stash + all-station ambiguity reseed + disc mark) instead of a local refloat.  Requires mw_detect; inert under phase_datum_prioritized; off = byte-identical.
         bool   network_cycle_slip_if_phase_td_{false};         ///< IF-phase between-sat/between-epoch triple-difference slip detection (refloats both bands of a flagged IF pair via pending-reseed when the carry is active); off = byte-identical.
         double network_cycle_slip_if_phase_td_k_mad_{8.0};      ///< k for the network IF-phase MAD gate: flag if |ΔΔφ_IF−med| > max(k·1.4826·MAD, floor). Loose (8–12); post-estimation phase validation is the sharp second pass.

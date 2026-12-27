@@ -181,7 +181,7 @@ std::filesystem::path rinexPathOf(const NetworkConfig& nc, const std::string& na
 
 /// Makes the station-user of @p sta: the built-in user's engine on the derived configuration of a still user at the
 /// station, reading the network's own store as the built-in user does.  A user whose engine fails to initialize keeps
-/// a null engine (counted; the station then stays out until the settle limit).
+/// a null engine (counted; the station then ends unsettled at the settle limit).
 std::unique_ptr<StationUser> makeStationUser(NetworkRun& run, const NetStation& sta, double now_s) {
     const GnssConfig& config = run.config;
     const NetworkConfig& nc = config.getNetworkConfig();
@@ -339,7 +339,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                               "variance code {:.3f} phase {:.3f}); {}",
                                               sta.name, tow, limit_s,
                                               ctx.knobs.station_way_back ? "its start" : "the out edge", n, reason, vc,
-                                              vp, ctx.knobs.station_way_back ? "out until its retry"
+                                              vp, ctx.knobs.station_way_back ? "out until its next retry, while one is left"
                                                                              : "out to the end of the run"));
             if (topo)
                 traces.emitEvent(se.time, "TOPOLOGY", "sta_unsettled", "", sta.name, now_s - rec.out_s,
@@ -431,7 +431,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             // now (an injected step during the proof moves it), so the station is held where its user settled.
             moveStationHeldCoordinate(sta, pos - heldArp(run.config, *run.setup.sync, sta));
             ++rec.adoptions;
-            // The edge a reader of the station's coordinate (the position prior) sees at this epoch and after.
+            // The adoption's time, in the record only: the position prior learns of the return at the cold entry.
             rec.adopted_s = now_s;
             // Rule V: the station's noise is read against windows after the move.
             if (ctx.knobs.station_verdict_variance) stationVerdictVarianceRestartReference(c, rec, si);
@@ -530,7 +530,9 @@ int networkStationReturnRunEnd(const NetworkRunEndView& v) {
     v.log->info("Network (station verdict, the return): ARMED.  {} station-user(s) started ({} failed to initialize), "
                 "{} epoch(s) with a solution; {} settled: {} adopted at the settled position (a horizontal move), {} "
                 "returned at the held coordinate ({} of them antenna-like: an up-only offset beyond {:g} m, not "
-                "adopted); {} unsettled {:g} s after the out edge and {} out a third time, each out to the end; {} "
+                "adopted); {} unsettled at the settle limit ({:g} s, longer where network.station_verdict_extend_s "
+                "extended a proof) and {} unstable (out a third time, or named by the pull after a return), each "
+                "out to the end, or until a retry where network.station_verdict_retry is on; {} "
                 "cold return(s) dropped {} carried state(s) and {} chain memory cell(s).  The fraction-refusal half "
                 "of the integer test is not built for the station-user (held pairs at every epoch of the last {} "
                 "stand for it).",
