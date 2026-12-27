@@ -27,7 +27,7 @@
 nobody and rule F names nobody, where the reference files opened 13 to 18 stations at the four stops of an hour and 13
 beside a half stop. The simulated earthquake keeps its group and two simulated stations at fault go out at the same
 epochs, all to the byte. One bar is missed: after the hour's stop of day 155 route C opens three stations (16 before),
-and one of them goes out for 82 minutes. Route C's own form is built behind a key, off (section 4). On nine quiet runs 23 of 292,310 station-epochs are
+and one of them goes out for 82 minutes. Route C's own form is built behind a key, off (section 4). They are not ready: they leave an earthquake inside a stop unanswered (section 3), and the design of an answer is in section 6. On nine quiet runs 23 of 292,310 station-epochs are
 over the bar where the level states 222.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
@@ -239,3 +239,26 @@ that only route C sees is answered five minutes later.
 **Next.** Day 155's stop with each guard, an earthquake during a stop with each, and the Oregon run of section 4. The guard that loses is removed.
 
 **2026-12-27, the guard loses and is taken out of the code** (fb94c45). It does nothing at a midnight, where no epoch is missing. And it would lose what it waits for: in three kept runs with an earthquake and nobody opened, the group had 8, 12 and 7 members at the first sweep and 1, 3 and none at the next (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/persist.txt`), because the network takes the wrong position into its ambiguities within minutes. The runs with an earthquake inside a stop did not decide: route C has no group there with any setting.
+
+## 6. 2026-12-27: what sees an earthquake inside a stop (design note, nothing built)
+
+The note: `D:/GnssProcessorSupport/gates/earthquake_r46/stop_quake/DESIGN_quake_inside_stop.md`, with the case table, its layout frozen before the kept runs were looked for (`TABLE_FROZEN.md`). Kept runs and two desk models; no run was made for it.
+
+**A correction to section 3.** "One epoch's phases hardly show the move" is wrong as a general statement. At the first epoch back S480, moved by 13.0 cm, has a misfit of 49.2 against 15.7, and S560, moved by 18.6 cm, has 24.0. The group fails for other reasons:
+
+- in the smaller earthquake the next largest moves are 5.0 and 4.7 cm;
+- route A asks only the stations its ratio names, and S560 is not among them;
+- the slip test compares phases across the stop at a scale of 62 mm in place of 4 and restarts the arcs of the largest movers, so S480 (52.2 cm) and S530 (18.7 cm) show nothing.
+
+The earthquake named "2.5 cm" in section 4 and "up to 12.5 cm" in section 3 is one run: largest move 13.0 cm, the next 5.0 cm, the middle one 1.7 cm.
+
+**What the kept runs decide**
+
+- **Waiting is refuted.** The files as armed let all old integers go at the second epoch back. S480's misfit falls from 49.2 to 0.0 in 30 seconds, and later epochs add no more to a moved station than to one at rest.
+- **The position separates, the phases do not.** 97 openings of stations at rest, 76 of them on observed days, reach 6.8 at the most in offset squared over variance (two degrees, bar 11.3); three stations moved by 13 and 14 cm have 15.6 to 51.6, and those moved by 7.8 cm and less stay under the bar.
+- **In the stated noise the congruence screen is quiet at a return.** 727 station readings at 14 returns with nothing moved: 2 over 13.4 where 2.8 are stated, never two at one return. The noise factor it learns at ordinary epochs (0.34 to 0.38) is what made route C open three stations on day 155. Taking the noise from the same epoch's stations instead fails: three and more healthy stations over the bar at 5 of the 8 returns after an hour.
+
+**The recommended form:** a displaced station as a second kind of alternative in the test of the held integers after a stop (`network.ring_fix.network_stop_test_level`, card [ESU2](ESU2-NETWORK-STOP-SECOND-FORM.md)), chi-square with three degrees, at the epoch's share of `network.station_open_move_false_per_day` over the stations. On the desk it names every station moved by 8.5 cm and more in the 52 cm earthquake and none at rest; in Oregon, with 30 of 45 stations moved by up to 50 cm, 22 and none. It does not see
+moves under about 8 cm across an hour's stop.
+
+**State:** designed, not built. **Next:** the managing session reads the note. Then four measuring runs without a build (the screen read at the first epoch back), the build behind its own key, 25 proof runs.
