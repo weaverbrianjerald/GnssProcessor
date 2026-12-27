@@ -54,6 +54,8 @@ import warm_resume_grade as WG    # noqa: E402
 
 EPOCH_S = EL.EPOCH_INTERVAL_S
 SLOTS = "D:/GnssProcessorSupport/gates/run_queue/slots.py"
+# Topology events that a warm resume writes about itself: a leg has them and its seed cannot, so check C4 leaves them out.
+RESUME_NOTES = {"verdict_windows_restarted"}   # the station check starts its windows again (network/qc/StationVerdict.cpp)
 
 
 def _tod_s(text):
@@ -254,7 +256,7 @@ def check(seed_dir, leg_dir):
                 f"held links at TOW {t0:.0f}: seed {len(HU)}, leg {len(HL)}; same integers {same}, other integers "
                 f"{other}, seed only {u_only}, leg only {l_only}")
         ev = os.path.join("logs", "network_events.csv")
-        el = _events_at(os.path.join(leg_dir, ev), t0, "TOPOLOGY")
+        el = {e for e in _events_at(os.path.join(leg_dir, ev), t0, "TOPOLOGY") if e[0] not in RESUME_NOTES}
         eu = _events_at(os.path.join(seed_dir, ev), t0, "TOPOLOGY")
         verdict("C4", not (el - eu), f"topology events at TOW {t0:.0f}: leg {len(el)}, seed {len(eu)}, in the leg "
                                      f"only {len(el - eu)}")
