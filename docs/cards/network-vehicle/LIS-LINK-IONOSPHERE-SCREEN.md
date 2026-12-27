@@ -5,14 +5,14 @@
 - **id:** LIS
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one. The record's 18 rows are byte-identical with it on. It should not be armed beside the wide-lane window test. Armed 2026-12-22 in the 14 reference files (section 12).
-- **dates in the text:** 2026-12-21 to 2026-12-22
+- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one. The record's 18 rows are byte-identical with it on. It should not be armed beside the wide-lane window test. Armed 2026-12-22 in the 14 reference files (section 12). On eight Oregon days on the armed files: 129.7 hours on wrong integers without it, 3.8 with it (section 13).
+- **dates in the text:** 2026-12-21 to 2026-12-26
 - **knobs / posture:** `network.ring_fix.link_iono_screen` (default false), `network.ring_fix.link_iono_screen_false_per_day` (default 1.6). The first is ARMED since 2026-12-22 (the 14 GPS and Galileo and GPS-only reference files), the second PARAM and in no reference file. Form B's key (`link_iono_screen_refuse_at_zero`) is on a branch only (section 11).
 - **code:** branch `net/link-iono-screen-2026-12-21` from `int/2026-12-01` at d6ee868. `network/qc/LinkIonoScreen` (the test), `network/ar/RingFixScreen` (what it reads and does).
 - **run dirs:** `D:/GnssProcessorSupport/runs_lis/_rap_LS{0,1}_*` (the proof, and the unseen days with the screen on), `D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{315,317,319}_24` (the unseen days, screen off), `runs_lis/_rap_LB_*` (with the window test), `runs_pair/_rap_LIS_*` (the record's rows). Desk readings: `D:/GnssProcessorSupport/gates/vrs_rover_1221/` (the cases) and `D:/GnssProcessorSupport/gates/link_iono_screen_1221/` (the test on paper, the forecast).
 - **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/link_ionosphere_screen_order.md`), after the desk report `gates/week_1221/reports/vrs-rover_02.md`.
 
-**Outcome.** On five Oregon days the screen takes nearly all of the time on a wrong lane away: from 38.7 hours to none that the reader sees on days 316 and 318, on which it was designed, and from 38.7 to about 4.3 on days 315, 317 and 319, which it had not seen. It refuses no right decision and opens two right links a day, most of them while setting. A rough ionosphere puts up to 19 % of the links out of its reach. One case failed: ONAB E02 on day 316 moved the whole satellite to its lane. The record's 18 rows are byte-identical with it on. Beside the wide-lane window test two satellites lose their integers for hours (section 11). Armed 2026-12-22 in the 14 reference files (section 12).
+**Outcome.** On five Oregon days the screen takes nearly all of the time on a wrong lane away: from 38.7 hours to none that the reader sees on days 316 and 318, on which it was designed, and from 38.7 to about 4.3 on days 315, 317 and 319, which it had not seen. It refuses no right decision and opens two right links a day, most of them while setting. A rough ionosphere puts up to 19 % of the links out of its reach. One case failed: ONAB E02 on day 316 moved the whole satellite to its lane. The record's 18 rows are byte-identical with it on. Beside the wide-lane window test two satellites lose their integers for hours (section 11). Armed 2026-12-22 in the 14 reference files (section 12). On the armed files, eight Oregon days: 129.7 to 3.8 hours, and no good station taken out where without it three were (section 13).
 
 ## 1. The fault
 
@@ -248,3 +248,45 @@ move of a whole satellite; a satellite that hardly any station has fixed.
 - **Known cost:** A receiver's first fix comes later slightly more often than sooner: of 147 paired starts 21 come later and 11 sooner, 78 minutes later in sum, most of it at one receiver (MCSO). On the design days alone 12 later and 6 sooner, one more than the bar allowed (U6 missed).
 - **Known cost:** It cannot act in a global network, whose stations stand too far apart: REYK E08 on day 146 stays on wrong integers.
 - **Still to do:** the record's 18 networks on the armed files; the screen together with the test after a network stop; form B (link_iono_screen_refuse_at_zero, on a branch); a warning where a receiver takes the network's ionosphere.
+
+## 13. Results, 2026-12-22 to 12-26: eight Oregon days on the armed files, the receivers, the sign the reference already writes
+
+**Eight Oregon days** (311 and 313 to 319; 45 stations, 24 h; files of 1cec964, engine m1222r50g; `D:/GnssProcessorSupport/runs_lis/_rap_LA{0,1}_n<day>_24`, without and with the
+screen; forecast `gates/link_iono_screen_1221/FORECAST_armed_days.md`, frozen before the runs; full table `gates/week_1221/reports/vrs-rover_10.md`; read once).
+
+| | Without | With |
+|---|---|---|
+| Time on wrong integers, eight days, by the code reading | 129.7 h | 3.8 h, on four links |
+| Right links opened | | 20, at most 6 a day |
+| Links with integers, change by day (points) | | Galileo +0.02 to +0.42, GPS -0.13 to +0.11 |
+| Stations taken out by the station check | P154 (311 and 313), P739 (317), for 68 to 89 minutes | none |
+
+- **The three stations taken out are good stations.** Rule K takes a station out when over 30 % of its readings are refused for their fraction. One wrong first link does that: with P739 G16 a step off,
+  the station's other GPS links stand at a fraction of 0.22 to 0.38 cycle. All three came back at the coordinate they had. The screen cuts the first link and the case does not arise. Where the
+  screen cannot act it stays possible.
+- **ONAB does not turn over on day 311** with the screen as built, against the forecast and against the paper reading of section 9.
+- **E02 moves as a whole again on day 316,** by 3 and 4 cycles between 09:00 and 09:30.
+
+**Day 317 on the reference keys of 2026-12-22** (`_rap_LT{0,1}_n317_24`, forecast `FORECAST_today_keys.md`): the pair before the arming; the same five links as on the armed files.
+
+**Seven receivers** that take products, slant ionosphere and wet delays from one network (engine m1216r33; `_rap_{URk,URs,URd,URe45}_*`; forecast `FORECAST_receivers.md`): 49 starts half an hour after a wrong decision,
+the 98 usual starts of days 316 and 318, 56 quiet ones, and 7 through the hour in which E02 moved.
+
+- **The network's Galileo ionosphere at the fixed receiver gets better:** 1.7 to 1.2 cm in the median of 126 pairs, better by over 1 mm in 52 and worse in one.
+- **The first fix does not come sooner:** of 147 pairs 115 are equal within half a minute, 11 sooner, 21 later, 78 minutes later in sum; 114 are at one receiver (MCSO). U6 of the forecast is missed by one. The first 112
+  pairs were counted twice, the second time from the raw traces by another reader.
+- **Part of it is the receiver's error state** ([IOG](../user-ar/IOG-IONO-ROW-GAUSS-MARKOV-ERROR.md)). A wrong link makes its correlation time 1,900 s and more. Without one it stands in rough afternoons at its
+  lower limit (130 s, a correlation of 0.01 at ten minutes), where the error lasts 275 to 377 s. These are 20 pairs and 54 of the 78 minutes. The rest is unexplained.
+- **Nothing lost:** no fix lost, none wrong-looking, the 56 quiet pairs equal; while E02 moved, positions within 9 mm.
+
+**The armed block report names the same links** (`network.block_baarda_estimable`, event BLOCKBAARDA, at most one report a link in ten minutes): REYK00ISL E08 on day 146, 26 times in a row from 16 minutes after the wrong
+decision, any other link of that run at most eight times. In Oregon three in a row stand on 40 of 48 links known to be wrong, and on about 420 right links a day. It points a reader to a link; it cannot refuse or release one.
+
+**The wire's silence about E02 is a rule.** A step that only the ionosphere feels raises no discontinuity counter (card NRF part 6), because a receiver with its own ionosphere state is not hurt by it. A counter for it was proposed
+there on 2026-11-15 and not built. The reason fails for a receiver that takes the network's ionosphere: for that one the move of E02 is a step in its input.
+
+**Form B** (`network.ring_fix.link_iono_screen_refuse_at_zero`) ran on days 311, 313, 314 and 315 on 2026-12-22 (`_rap_LZ_*`, forecast `FORECAST_form_b_engine.md`): 10 of 11 wrong decisions refused, the eleventh right at once,
+6 right ones put off for 5 to 15 minutes, none back wrong. Its own gain over the armed screen is being run (`FORECAST_form_b_armed.md`).
+
+**Open:** the screen with the test after a network stop (the first runs of 2026-12-23 cut only 26 of the 45 files and do not show a stop); form B's pairs on the armed files; a warning where a receiver takes the
+network's ionosphere (`network.closed_loop.iono_file`); whether the wire should declare a move like E02's; a satellite that hardly any station has fixed (section 9).
