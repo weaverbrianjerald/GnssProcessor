@@ -180,8 +180,9 @@ if this day held no fewer links; so it waits. Day 155 with WROC, KIT3 and BOGT i
 | both mends and the test of the held integers (`network.ring_fix.network_stop_test_level` 0.001) | 0 / 0 | 7,438 on 139 links | 223,052 |
 | up to 12.5 cm, without the mends | 6 of 20 / 11 | 0 | 239,610 |
 | up to 12.5 cm, both mends | **0 / 0** | 184 on 2 links | 230,038 |
+| both mends and the test of the held integers | 0 / 0 | 375 on 4 links | 258,675 |
 
 At the first epoch back RAIM's ratio names 14 stations in each case, 5 and 3 of them moved. One epoch's phases hardly show the move: S430, moved by 12.3 cm, has a misfit of 12.3 where 17.6 is needed. So the test lets moved stations off with the healthy ones, and rule K takes nine of them out only three hours later.
 
 **What shows the move there: the integers held from before the stop.** The test of the held integers names 27 arcs in the 50 cm case, at S480, S400, S560, S350 and S530, 4 to 8 of each station's 8 to 12; all five moved, by 14 to 50 cm. In the hour-long stops of 2026 days 146, 147, 154 and 155 without an earthquake, one, none, two and no station have four or more (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/named_stop.txt`). The seven stations
-that moved by 4.9 to 12.3 cm are not named. An idea for route A at a return, not a design: no bound for the number of arcs has been derived.
+that moved by 4.9 to 12.3 cm are not named. In the 12.5 cm case it names six arcs, all at S480, the one station that moved by more than 5 cm: one station is no group. An idea for route A at a return, not a design: it would see a large earthquake and not a small one, and no bound for the number of arcs has been derived.
