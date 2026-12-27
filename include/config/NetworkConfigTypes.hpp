@@ -475,6 +475,8 @@ namespace GnssProcessor {
          * record at or before it; when the producer withheld it, or when the newest observation is more than this
          * many seconds past t_n without it, the update of t_n is skipped and counted.  The network rows therefore
          * always enter at age 0.  0 (default): every epoch is handed over at once, as before (byte-identical).
+         * Read by a user that takes the network from a product file; the built-in user, which takes each epoch in the
+         * run itself, leaves it alone, so a reference file may state it.
          */
         double        epoch_wait_s{ 0.0 };
         /**
