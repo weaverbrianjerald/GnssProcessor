@@ -413,16 +413,18 @@ void clockAnchorFoldCommit(NetworkRunContext& ctx, const std::string& sat,
 ///             reset; a no-op unless the anchor is armed)
 void clockAnchorBeginEpoch(NetworkRunContext& ctx);
 
-/// @brief Takes this epoch's folds back out of the satellites' ages: the epoch ends without a stored solution.
+/// @brief What the anchor notes of an epoch that ends without a stored solution.
 ///
-/// The fold stamps the epoch, the stash stores the value.  At an exit behind the fold (above the sigma0 ceiling, a
-/// failed solve) the stash does not run, so the carried clock keeps the age it had, and the bound
-/// @c network.clock_anchor_max_gap_s counts it.  At an exit before the fold nothing was stamped.  The guard's
-/// transitions stand: a satellite it has let go stays let go, and its wire mark waits for an emission.
+/// The age (@c network.clock_anchor_age_from_stash).  The fold stamps the epoch, the stash stores the value.
+/// At an exit behind the fold (above the sigma0 ceiling, a failed solve) the stash does not run, so the carried
+/// clock is as old as it was.  With the key the stamp is taken back and the bound @c
+/// network.clock_anchor_max_gap_s counts through a run of such epochs; without it the stamp stays.  At an exit
+/// before the fold nothing was stamped.  The guard's transitions stand: a satellite it has let go stays let go,
+/// and its wire mark waits for an emission.
 ///
 /// A satellite clock event the guard has not come to (an exit before it) is owed to the next epoch.  The slip test
 /// kept the satellite's arcs for it and will not find it again; without the note the old clock would fold stiff.
-/// @param ctx            run context (written: the satellites' @c t_last, @c owed_steps)
+/// @param ctx            run context (written: with the key the satellites' @c t_last, and @c owed_steps)
 /// @param now_s          the epoch (continuous GPS seconds)
 /// @param sat_clock_step the epoch's clock events (@c events.slip.sat_clock_step)
 void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s,

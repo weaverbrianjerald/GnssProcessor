@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 657 public const getters without arguments; 1707 dump statements.
+// 658 public const getters without arguments; 1708 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -502,6 +502,7 @@ add("networkClockTemporalAnchor", cfg.networkClockTemporalAnchor());
 add("networkClockAnchorQ", cfg.networkClockAnchorQ());
 add("networkClockAnchorVarFloorM2", cfg.networkClockAnchorVarFloorM2());
 add("networkClockAnchorMaxGapS", cfg.networkClockAnchorMaxGapS());
+add("networkClockAnchorAgeFromStash", cfg.networkClockAnchorAgeFromStash());
 add("networkClockAnchorK", cfg.networkClockAnchorK());
 add("networkClockAnchorAbsM", cfg.networkClockAnchorAbsM());
 add("networkClockAnchorSigmaFloorM", cfg.networkClockAnchorSigmaFloorM());

@@ -326,7 +326,7 @@ void clockAnchorWithheldEpoch(NetworkRunContext& ctx, double now_s,
     if (!ctx.knobs.cta_on) return;
     ClockAnchorState& anchor = ctx.carry.clk_anchor;
     for (auto& [sat, st] : anchor.sat) {
-        if (st.t_last == now_s) st.t_last = st.t_before;
+        if (ctx.knobs.cta_age_from_stash && st.t_last == now_s) st.t_last = st.t_before;
         // Anchored still: the guard, which lets a stepped clock go, was not reached.
         const auto step = sat_clock_step.find(sat);
         if (step != sat_clock_step.end() && st.anchored) anchor.owed_steps.insert(*step);

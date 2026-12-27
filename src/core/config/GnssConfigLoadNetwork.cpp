@@ -11127,6 +11127,19 @@ namespace GnssProcessor {
         network_clock_anchor_max_gap_s_ =
             jval<double>(json, "network.clock_anchor_max_gap_s",
                          "network_clock_anchor_max_gap_s", 120.0);
+        // The age that bound judges, at an epoch that folds the clocks and then stores no solution.
+        network_clock_anchor_age_from_stash_ =
+            jval<bool>(json, "network.clock_anchor_age_from_stash",
+                       "network_clock_anchor_age_from_stash", false);
+        if (network_clock_anchor_age_from_stash_) {
+            if (network_clock_temporal_anchor_)
+                log->info("Network (clock anchor): an epoch that ends without a stored solution leaves the age of the "
+                          "carried clocks as it was; the staleness bound counts through a run of such epochs "
+                          "(network.clock_anchor_age_from_stash).");
+            else
+                log->warn("Network: network.clock_anchor_age_from_stash is INERT without "
+                          "network.clock_temporal_anchor: no clock is anchored.");
+        }
         network_clock_anchor_k_ =
             jval<double>(json, "network.clock_anchor_k",
                          "network_clock_anchor_k", 6.0);
