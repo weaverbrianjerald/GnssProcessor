@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 1 (oldest 4 days), with the author 20 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 22 (oldest 5 days), found and not mended 8 (oldest 50 days).** Waiting too long: 1 ready for over 2 days, 13 with the author for over 7 days, 19 in hand for over 3 days.
+As of 2026-12-27: **ready 1 (oldest 4 days), with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 20 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 1 ready for over 2 days, 13 with the author for over 7 days, 17 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. A proven repair is switched on by the managing session; a new check and a feature are the author's decision. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -12,7 +12,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `network.gross_los_tested_edges` | repair | statistical | 2026-12-23 | 4 | Proof: card PSF2 and runs_fr/_rap_FC2n, _FC2e: in hour 6 no satellite further off by over 0.01 mm in clock less phase bias, 0 wrong integers. Passed its bar on 2026-12-23; the arming waits for the managing session. | 18 of 18 networks declare such an epoch (cards-census_03.md, section 6b) | 2026-12-26 | twice |  |
 
-## With the author (20)
+## With the author (22)
 
 | what | kind | its test | since | days | the question in one line, his last word and its date | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -36,6 +36,8 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.closed_loop.cadence` | feature | fixed size | 2026-12-26 | 1 | Part of the same design page (userside, for 2026-12-27): shall a receiver faster than the network run its filter at the network's epochs only, with the phase carrying the position in between? His last word: real time paused, 2026-12-17. | twice | [U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY](cards/user-ar/U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY.md) |
 | `network.closed_loop.epoch_wait_s` | repair | none | 2026-12-26 | 1 | How shall a receiver behave while corrections are missing or old? The wait of 90 s is one part of the design page missing/DESIGN_MISSING_CORRECTIONS.md (userside), which goes to him on 2026-12-27: it changes his words of 2026-11-23 and 2026-12-17. | twice | [RGW-REGIONAL-PAIR-ON-THE-WIRE](cards/user-ar/RGW-REGIONAL-PAIR-ON-THE-WIRE.md) |
 | `network.clock_anchor_age_from_stash` |  |  | 2026-12-27 | 0 | built, off; on the author's morning page with its number (WUH2 loses 36 cm) |  | [WEP-WITHHELD-EPOCHS](cards/network-vehicle/WEP-WITHHELD-EPOCHS.md) |
+| `network.clock_anchor_datum_keep` | repair | none | 2026-12-27 | 0 | Asked with network.handover_stransform_dense, one pair. A satellite that is away at the change comes back with its clock 9 mm off in place of 1.9 m (runs_uszs/_rap_PK_0, _rap_PK_1). | twice | [SCL](record/refound/SCL_self_contained_clock_level_2026-10-03.md) |
+| `network.handover_stransform_dense` | repair | none | 2026-12-27 | 0 | Question: hold the satellite clocks through a change of the reference satellite, with network.clock_anchor_datum_keep? It saves a pass on Oregon day 318. Only with network.amb_float_drop_jump_by_signal and the answer to a clock jump. Page userside_1221/ARM_READY_pair.md, for him on 2026-12-27. | twice | [SCL](record/refound/SCL_self_contained_clock_level_2026-10-03.md) |
 
 ## One run missing (10)
 
@@ -52,7 +54,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `estimation.cycle_slip.gf_jump_witness` | repair | fixed size | 2026-12-27 | 0 | userside, approved 2026-12-27, priority 06: two GPS-only replays of 5 h with the key on, ASCG day 146 and UTQI day 145 (GF_L5_SPEC.md, A6). One fails: it joins the removals. Both pass: the author's question, with BAKE day 145 (120 cm without it, 27 with it). | twice | [GJW-GEOMETRY-FREE-JUMP-WITNESS](cards/slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) |
 | `network.ring_fix.lock_alarm` | new check | fixed size | 2026-12-27 | 0 | regional-loss, after round 51: one network of each family with the alarm on, to show equal products. A report only: it names a satellite that all stations see wrong by the same fraction (G04 on day 146, E33 on day 317). Then one line to the author (small ruling 7). | twice | [LAP-LIVE-APRIORI](cards/realtime/LAP-LIVE-APRIORI.md) |
 
-## In hand (22)
+## In hand (20)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -68,9 +70,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.amb_float_drop_declared_var_m2` | repair | none | 2026-12-23 | 4 | The older key of the same repair, and the one to go: held GPS share on day 144 0.21 point lower than with network.amb_float_drop_jump_by_signal, over the frozen 0.15. Remove it when that key is armed (card RSW; regional-loss). | twice | [BER](refound/BER_bad_epoch_response_2026-11-15.md) |
 | `network.carry_coupling_clock_clone` | repair | none | 2026-12-23 | 4 | regional-loss: only as the base of network.carry_coupling_shared_history, which does not take its harm on 2026 day 154 away (card ZSS, lines 600 to 610). | twice | [SCL](record/refound/SCL_self_contained_clock_level_2026-10-03.md) |
 | `network.carry_coupling_shared_history` | repair | none | 2026-12-23 | 4 | regional-loss: heals E33 on Oregon day 317 (+3.8 points for Galileo) and does harm on day 154 (1,638 links over four sigmas at SGOC00LKA). Not to be armed as it is. A refusal of the pair with network.station_position_prior is ordered for round 51. | twice | [SCL2B](record/refound/SCL2B_shared_history_with_the_hold_2026-10-07.md) |
-| `network.clock_anchor_datum_keep` | repair | none | 2026-12-23 | 4 | userside: one pair with network.handover_stransform_dense, same proof, same loss to be explained (Oregon day 317, GPS links, -1.3 points over the day), same wait for the clock-jump answer. Not read: a satellite away at the change (PK_0, PK_1). | twice | [SCL](record/refound/SCL_self_contained_clock_level_2026-10-03.md) |
 | `network.clock_anchor_step_release` | repair | statistical | 2026-12-23 | 4 | userside: with its limit in the step's own noise 14 and 25 stations are opened wrongly at two midnights (0 with the old 2 cm). Stays out until its limit against those openings is settled: steps of 25 to 35 mm are left (card PCE, section 14). | twice | [PCE-APRIORI-PRODUCT-CHANGE](cards/network-vehicle/PCE-APRIORI-PRODUCT-CHANGE.md) |
-| `network.handover_stransform_dense` | repair | none | 2026-12-23 | 4 | userside, one pair with network.clock_anchor_datum_keep: 244 receiver starts within 0.5 mm. First to be explained: Oregon day 317 with the pair alone holds 6, 16 and 13 points fewer GPS links in hours 11 to 13 (runs_rl/_rap_K_n317_24). Then the clock-jump answer in int, then the arming. | twice | [SCL](record/refound/SCL_self_contained_clock_level_2026-10-03.md) |
 | `network.ring_fix.network_stop_s` | new check | fixed size | 2026-12-23 | 4 | Alone it leaves more wrong integers (card ESU, line 473). It goes on only with network.ring_fix.network_stop_test_level, as the length of a stop. | twice | [ESU-EPOCH-SCHEDULE-UNION](cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md) |
 | `network.ring_fix.network_stop_test_level` | new check | statistical | 2026-12-23 | 4 | netstop-next, card ESU2: stops of four days read, nine networks without a stop identical to the byte. After a stop of an hour 77 to 78 % of the links are held in the first hour against 53 to 57 %. Left: one page on a user at a stop; then the author's question, a new test. | twice | [ESU-EPOCH-SCHEDULE-UNION](cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md) |
 | `network.ring_fix.postfit_monitor` | new check | statistical | 2026-12-23 | 4 | netstop-next: read on nearly all beds. For it: a planted hold that ruins today's network for two hours is let go after 2 minutes. Against it: two planted holds let go 4.0 and 5.5 minutes later than today. Left: the receivers with GPS alone. Then the author's question. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
@@ -79,7 +79,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.cycle_slip.gf_arc_jump_hybrid_m` | new check | statistical | 2026-12-26 | 1 | netstop-next: the clock step passes, planted slips 36 of 36, held share up on all days read. Open: three traces that differ with the key off, days 154 and 155, more contradicted holds on days 147 and 153. Then round 51 (key off) and the author's question: it changes a test. | twice | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
 | `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 1 | verdict-up: behind the rejoin of a returned station to the frame set (card SVD3, sixteenth part); that design was ordered on 2026-12-26. Then the author's question. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 
-## Found and not mended (8)
+## Found and not mended (9)
 
 | what | kind | its test | since | days | the mend, and what it costs until then | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -90,6 +90,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | slip_ar-7: the settle test's run goes on across an outage: `AmbiguityResolver.cpp` | repair | statistical | 2026-12-22 | 5 | End a run when an arc starts anew or a gap passes, as the wide-lane test does; decide it with estimation.ambiguity_resolution.nl_pair_held_through_reference, whose case ends in the same refusal (card DFG2, line 601). Low: not seen in a run with this trigger. | twice |  |
 | wire_rt-3: a forced change of the reference brings back code rows held out for a missing bias: `EpochUpdateSupport.cpp:130` | repair | none | 2026-12-22 | 5 | Put the held rows back except for the new reference, bar held satellites from the election, and leave the old reference's code out when its bias is missing. Proof: BAKE day 145 at 04:36:00 with one bias taken out. No key: the record never meets both at once. | twice |  |
 | a held link that enters the tree is tested for a slip on one band only: `card NRF, clean-ups of the ring fix` | repair | none | 2026-12-27 | 0 | refactor-mnr, after round 51 (small ruling 12): test both bands, no key. It rides only with a planted slip on the other band that passes today and is caught after, and with the record equal to the byte or every moved run named. | twice |  |
+| a satellite tied to the network by one tree link: forty links that agree with each other can be the wrong side, and their stated sigma does not hold what they share: `card ZSS2, last section` | repair | none | 2026-12-27 | 0 | No build. G08 on Oregon day 317: tree link right, forty wrong. G12 on day 318: all 0.3 cycle off, stated sigma 0.02. The rule to hang the satellite on another station is withdrawn, it would keep the wrong set. Beside it: satellites on ONAB's link alone start 0.14 cycle off (15 cases), cause open. | once |  |
 | four armed tests have a fixed lower limit that sets their bar in 95 to 100 % of cases: `card THI, decision 2` | new check | fixed size | 2026-12-27 | 0 | verdict-up, paper first (small ruling 9): one limit at a time behind a key, the whole epoch's misfit test first (its floor of 1.0). Each new test uses the same epoch's data, a named distribution and a stated level. | twice |  |
 
 ## Waiting for nothing
