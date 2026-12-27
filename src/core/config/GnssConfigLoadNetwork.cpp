@@ -699,6 +699,8 @@ namespace GnssProcessor {
         p->route_c_since_event = c_form == "since_event";
         p->route_c_scale =
             jval<bool>(json, "network.station_open_route_c_scale", "station_open_route_c_scale", false);
+        p->route_c_wait_after_stop = jval<bool>(json, "network.station_open_route_c_wait_after_stop",
+                                                "station_open_route_c_wait_after_stop", false);
         p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
         p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
                                              "station_open_move_false_per_day", 0.0288);
@@ -718,6 +720,10 @@ namespace GnssProcessor {
         need(!p->move || p->response, "move requires network.station_open_response: it opens the station");
         need(!p->route_c_scale || p->response,
              "route_c_scale requires network.station_open_response: it reads that response's route C");
+        need(!p->route_c_wait_after_stop || p->response,
+             "route_c_wait_after_stop requires network.station_open_response: it holds that response's route C back");
+        need(!p->route_c_wait_after_stop || !p->route_c_scale,
+             "route_c_wait_after_stop and route_c_scale are two guards for one case: set one of them");
         need(std::isfinite(p->move_false_per_day) && p->move_false_per_day > 0.0,
              "move_false_per_day must be above 0 (false openings a day over the network)");
         return p;
@@ -9485,6 +9491,10 @@ namespace GnssProcessor {
                               "more of its members are at {:g} times the sweep's own scale, the median statistic of the "
                               "stations that do not stand out over the one chi-square gives.",
                               so.group_min, so.screen_bar);
+                if (so.route_c_wait_after_stop)
+                    log->info("Network: network.station_open_route_c_wait_after_stop ON: at the first epoch after {:g} s or "
+                              "more without one, route C opens nobody; the next regular sweep is read as ever.",
+                              phase_windup_max_gap_s_);
                 if (so.move) {
                     if (!networkCycleSlipIfPhaseTd())
                         throw std::runtime_error("network.station_open_move requires network.cycle_slip.if_phase_td: it "

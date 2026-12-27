@@ -1,7 +1,8 @@
 /**
  * @file test_station_open_route_c_scale.cpp
- * @brief Route C of the earthquake response reads its group against the sweep's own scale
- *        (network.station_open_route_c_scale; stationOpenSweepScale, network/qc/StationOpen.hpp).
+ * @brief Two guards of route C of the earthquake response after a stop of the network: its group read against the sweep's
+ *        own scale (network.station_open_route_c_scale; stationOpenSweepScale, network/qc/StationOpen.hpp), or not read at
+ *        the first epoch back (network.station_open_route_c_wait_after_stop).
  *
  * At the first sweep after a stop of the whole network the stations' stated errors are short, and every station's statistic
  * is too large.  After an hour's stop on 2026 day 155 three stations that had not moved stood at 14.9, 12.1 and 10.4
@@ -64,7 +65,7 @@ std::vector<double> asStated(int n, double scale) {
     return t;
 }
 
-bool load(GnssConfig& cfg, bool response, std::optional<bool> scale) {
+bool load(GnssConfig& cfg, bool response, std::optional<bool> scale, bool wait = false) {
     std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
     gnss_test::withoutStationKeys(j);   // the cases write the state of the station keys themselves
@@ -74,6 +75,7 @@ bool load(GnssConfig& cfg, bool response, std::optional<bool> scale) {
     n["station_position_sigma_u_m"] = 0.002;
     n["station_open_response"]      = response;
     if (scale) n["station_open_route_c_scale"] = *scale;
+    if (wait) n["station_open_route_c_wait_after_stop"] = true;
     const fs::path p = gnss_test::tempDir() / "gnss_station_open_route_c_scale.json";
     { std::ofstream out(p); out << j.dump(2); }
     LogManager log;
@@ -90,8 +92,9 @@ struct Net {
     GnssConfig                      cfg;
     std::unique_ptr<NetworkTestRun> fx;
 
-    Net(bool scale, const std::vector<double>& t, const std::vector<double>& off) {
-        EXPECT_TRUE(load(cfg, true, scale));
+    /// @p dt_s: the time since the epoch before.
+    Net(bool scale, const std::vector<double>& t, const std::vector<double>& off, bool wait = false, double dt_s = 30.0) {
+        EXPECT_TRUE(load(cfg, true, scale, wait));
         fx = std::make_unique<NetworkTestRun>(cfg);
         for (std::size_t i = 0; i < t.size(); ++i) {
             fx->setup().stations.emplace_back();
@@ -100,7 +103,7 @@ struct Net {
         }
         NetworkEpoch& e  = fx->newEpoch(GnssTime{2421, 356400.0});
         const double now = TimeUtils::continuousGpsSeconds(e.se.time);
-        e.clock          = EpochClock{30.0, now, true};
+        e.clock          = EpochClock{dt_s, now, true};
         fx->ctx().counters.n_loop_epochs = 240;
         for (std::size_t i = 0; i < t.size(); ++i) {
             net::StationPositionCarry& pc =
@@ -136,7 +139,11 @@ TEST(StationOpenRouteCScale, OffByDefaultAndRefusedWithoutTheResponse) {
     ASSERT_TRUE(load(absent, true, std::nullopt));
     NetworkTestRun fx(absent);
     EXPECT_FALSE(fx.ctx().knobs.open_c_scale);
+    EXPECT_FALSE(fx.ctx().knobs.open_c_wait);
     EXPECT_FALSE(load(alone, false, true)) << "it reads the response's route C";
+    GnssConfig wait_alone, both;
+    EXPECT_FALSE(load(wait_alone, false, std::nullopt, true));
+    EXPECT_FALSE(load(both, true, true, true)) << "one guard at a time";
 }
 
 // With the errors as stated the scale is 1; with errors stated half as large as they are it is 4 (a ratio of variances).
@@ -192,4 +199,23 @@ TEST(StationOpenRouteCScale, WithoutAGroupNothingIsScaled) {
     Net with(true, t, kReturnOff);
     EXPECT_TRUE(with.open().empty());
     EXPECT_EQ(with.count().c_scaled, 0);
+}
+
+// The other guard: at the first epoch after an hour's stop the same sweep opens nobody.
+TEST(StationOpenRouteCWait, TheFirstEpochAfterAStopOpensNobody) {
+    Net with(false, kReturn, kReturnOff, true, 3630.0);
+    EXPECT_TRUE(with.open().empty());
+    EXPECT_EQ(with.count().c_waited, 1);
+}
+
+// Without a stop before it the sweep is read as ever, and an earthquake during the stop is found at the sweep after the
+// return, whatever share of the stations moved.
+TEST(StationOpenRouteCWait, EveryOtherSweepIsReadAsEver) {
+    Net after(false, kReturn, kReturnOff, true);
+    EXPECT_EQ(after.open(), (std::vector<int>{0, 1, 2}));
+    EXPECT_EQ(after.count().c_waited, 0);
+    std::vector<double> t(45, 1.0), off(45, 0.0);
+    for (std::size_t i = 0; i < 30; ++i) { t[i] = 60.0; off[i] = 0.10; }
+    Net most(false, t, off, true);
+    EXPECT_GE(most.open().size(), 3u);
 }

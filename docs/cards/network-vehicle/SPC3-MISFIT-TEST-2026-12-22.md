@@ -13,7 +13,7 @@
   from the accepted rate of false openings. No key: no run of the record is asked.
 - **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, the wind-up's part), 2026-12-22 and 12-23
   (the proof runs, section 3)
-- **knobs / posture:** sections 1 to 3: no key of their own. Section 4, new, default off: `network.station_open_route_c_scale`. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
+- **knobs / posture:** sections 1 to 3: no key of their own. Sections 4 and 5, new, default off, two guards for one case, one of which will be removed: `network.station_open_route_c_scale`, `network.station_open_route_c_wait_after_stop`. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
   which every run now reads, with the earthquake response on or off. `network.stop_windup_walk`, on in the
   reference files, widens the test's margin after a stop.
 - **code:** branch `net/misfit-test-2026-12-22` from `int/2026-12-01` at 515f052: ac23351 (the test and the loader's
@@ -172,3 +172,24 @@ The code takes the two quantiles from the distribution, where the frozen program
 scaled without a group.
 
 **Not shown yet.** Runs with the key on: the stops, the simulated earthquakes, and an Oregon network in which 30 of 45 stations move, with a control in which none does. If route C goes quiet there, the form is refuted and is not adjusted on that run.
+
+## 5. 2026-12-27: a second guard for the same case, route C waits for the sweep after the return (default off)
+
+**The doubt about the scale.** In a small network the part of a move that all stations share goes into the satellites' clocks. Every station then reads its move less the middle of all, and those that stood still read as moved. The scale rises with the earthquake itself. The desk (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/oregon_desk.py`, forecast `FORECAST_scale.md`) gives a third member at 8.2 to 8.4 times the
+scale, under the 10 it needs, when 30 of 45 Oregon stations move by 1 m to 5 cm. The run is not made yet.
+
+**What the sweeps show.** In 19 runs in which nobody was opened, 15 with an hour's stop of the network and 4 with one of half of it, on 2026 days 146, 147, 154 and 155 (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/after_stop2.py`):
+
+| sweep | third largest statistic past 2 cm | scale |
+|---|---|---|
+| at the return, 03:00 | 3.3 to 82, at the bar of 10 in 7 runs | 1.0 to 3.8 |
+| 5 minutes later | 0 in all 19: two stations past 2 cm at the most | 1.0 to 1.2 |
+
+The short errors last for one sweep.
+
+**The guard,** `network.station_open_route_c_wait_after_stop`: at the first epoch after a stop of the network, `estimation.phase_windup_max_gap_s` or more without an epoch, route C opens nobody. The next regular sweep is read at the screen's bar as ever. No new number, and no share of the stations enters. Routes A, B and D are not touched. **Its price:** an earthquake during the stop
+that only route C sees is answered five minutes later.
+
+**A guard tried on the desk and dropped:** route A's misfit test for route C's members. At a simulated 2.5 cm earthquake five of six members have misfits of 5.5 to 17.1 and would pass it; the wrongly opened stations of day 155 have 0.4 to 4.0.
+
+**Next.** Day 155's stop with each guard, an earthquake during a stop with each, and the Oregon run of section 4. The guard that loses is removed.

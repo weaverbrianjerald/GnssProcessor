@@ -520,6 +520,20 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         StationOpenDecision d = stationOpenDecide(cands, ctx.knobs.open_screen_bar,
                                                   b ? 0 : ctx.knobs.open_group_min, frame_n,
                                                   ctx.knobs.open_frame_floor);
+        // Route C's group is no evidence of an event: nobody is opened, and nobody at the bar is written as refused.
+        const auto standDown = [&d] {
+            d.group = false;
+            d.open.clear();
+            d.refused.clear();
+        };
+        // The first epoch after a stop of the network: the stated errors are short there.  At the next regular sweep they
+        // are right again, and a station that did move is still at the bar.
+        if (!b && d.group && ctx.knobs.open_c_wait && ep.clock.dt >= run.config.phaseWindUpMaxGapS()) {
+            ++c.c_waited;
+            run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_wait", "", "", ep.clock.dt,
+                                 run.config.phaseWindUpMaxGapS(), "none", fmt::format("route=C;at_bar={}", d.held_at_bar));
+            standDown();
+        }
         // Route C's group against the sweep's own scale: it stands when enough of its members do at the bar times it.
         if (!b && d.group && ctx.knobs.open_c_scale) {
             std::vector<double> swept;
@@ -537,9 +551,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
                                              members));
             if (!stands) {
                 ++c.c_scaled_out;
-                d.group = false;
-                d.open.clear();
-                d.refused.clear();
+                standDown();
             }
         }
         if (b) {
@@ -697,6 +709,10 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
         v.log->info("Network (earthquake response, route C's scale): {} group(s) at the bar read against the sweep's own "
                     "scale (the largest {:.2f}), {} of them did not stand and opened nobody.",
                     c.c_scaled, c.c_scale_max, c.c_scaled_out);
+    if (ctx.knobs.open_c_wait)
+        v.log->info("Network (earthquake response, route C after a stop): {} group(s) at the bar at the first epoch after a "
+                    "stop of the network opened nobody.",
+                    c.c_waited);
     if (ctx.knobs.open_move) {
         const auto byCause = [](const std::map<std::string, long long>& m) {
             std::string out;
