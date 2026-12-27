@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** Registered 2026-12-22. The ANTEX format counts a satellite antenna's azimuth from the body Y axis toward X. The engine counted it from X toward Y, the mirror image, in the network, at every user and in the simulator. Galileo's first satellites feel it (E11, E12, E19: up to 9.3 mm on E5a), GPS not at all. Eight finished networks follow the format's reading at 24 sigma. The mend is `model_corrections.satellite_pcv_azimuth_from_y`, default off, armed 2026-12-23 in the 12 field reference files (section 5).
 - **dates in the text:** 2026-12-22
-- **knobs / posture:** `model_corrections.satellite_pcv_azimuth_from_y` (default false; ARMED since 2026-12-23 in the 12 field reference files) and the simulator recipe's `corrections.sat_pcv_azimuth_from_y` (default false).
+- **knobs / posture:** `model_corrections.satellite_pcv_azimuth_from_y` (default false; ARMED since 2026-12-23 in the 12 field reference files, and set in the four starting files since 2026-12-27, section 9) and the simulator recipe's `corrections.sat_pcv_azimuth_from_y` (default false).
 - **code:** `Antenna::satellitePcvAzimuth` and its one use in `Antenna::getAntennaCorrection`, the snapshot fingerprint's row, `sim/EphemerisProvider`; the products' word in `products/NetworkProductIO` (`satellitePcvAzimuthFromY`, `checkContract`). Unit file `tests/test_satellite_pcv_azimuth.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_rA` (read), `D:/GnssProcessorSupport/runs_pcv` (the runs with the mend).
 - **source:** finding F4 of `gates/latex_docs_1222/CODE_FINDINGS.md` and the managing session's order of 2026-12-22; desk scripts `pcv_*.py`, `FORECAST_satellite_azimuth.md` and report `orbit-design_12.md`.
@@ -120,3 +120,22 @@ The eight mornings are one sample of days.
 **Next step.** If the bed is replaced, then once: a switch for the Sun in the simulator, the attitude laws on, the orbit files of the days before and after read as the engine reads them, one set, new simulator rows of record. That needs the managing session's word.
 
 **Added 2026-12-27, 08:35: the rest of the cause of the midnight start is found.** The simulator dates the nodes of its orbit file through a Julian date, up to 18 microseconds off, where the engine dates them exactly. With the one day's file and the same dating on both sides 0 of 872 decisions are wrong. The error is in both sets, at every hour (2 to 7 mm), so it does not touch the comparison above. Numbers and the to-do: card [CTU2](../../record/refound/CTU2_level_recursion_followup_2026-09-29.md), section 13.
+
+## 9. The four starting files (2026-12-27)
+
+`ppp_internal.json`, `ppp_start_dual.json`, `ppp_rtk_internal.json` and `ppp_rtk_start.json` set `model_corrections.satellite_pcv_azimuth_from_y` true, by the managing session's order on the author's adoption rule of 2026-12-27. A single receiver on CODE's orbits and clocks has nobody to agree with but CODE, which publishes under the ANTEX format.
+
+**Before and after,** 2026 day 145, two hours of data, engine m1227r51, everything else of a pair equal (`D:/GnssProcessorSupport/runs_startaz`; forecast `gates/orbit_design_1221/start/FORECAST_start_files.md`, reading `read.txt`):
+
+| File, receiver | Median 3D error of the second hour, mm | Phase of rows with E11, E12 or E19, mm rms | Pattern left in it, % |
+|---|---|---|---|
+| ppp_internal, WTZR00DEU | 97.4 to 95.0 | 5.52 to 4.54 | 52 to 18 |
+| ppp_start_dual, WTZR00DEU | 108.3 to 102.2 | 5.66 to 4.69 | 50 to 19 |
+| ppp_start_dual, KIT300UZB | 196.9 to 187.7 | 18.96 to 15.45 | 69 to 48 |
+| ppp_rtk_internal, WTZR00DEU | 107.8 to 109.3 | 8.31 to 7.99 | 93 to 66 |
+| ppp_rtk_start, WTZR00DEU | 109.9 to 89.7 | 8.39 to 8.50 | 91 to 70 |
+| ppp_rtk_start, KIT300UZB | 191.4 to 183.2 | 19.45 to 15.64 | 84 to 59 |
+
+- **No harm:** no pair is worse by over 1.6 mm. The phase of the three fits better in five of six pairs, and less of the pattern is left in all six. The other satellites' phase moves by at most 3 %.
+- **One forecast line missed, on the good side:** the second hour was to stay within 5 mm. Four pairs gain 6 to 20 mm. The receivers still converge in it, so this is no measure of what the key is worth. The settled hours were not run; in the network's receivers the change was 0.1 to 0.2 mm in the median (section 7).
+- **Not changed:** the two production copies (`ppp_prod.json`, `ppp_rtk_prod.json`), which fetch their files, and the files that read a network's or a stream's products, where both sides must agree. A run of these four files on the simulator's reference set needs the key off.
