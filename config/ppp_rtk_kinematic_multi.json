@@ -32,7 +32,6 @@
   },
 
   "estimation": {
-    "accumulate_phase_windup": true,  // fractional wind-up wraps at +-0.5 cycle: a one-cycle step on a pivot reaches every SD row
     "estimate_velocity": true,
     "estimate_sat_biases": true,
     "between_satellite_sd": {
