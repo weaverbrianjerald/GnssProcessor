@@ -264,6 +264,7 @@ namespace GnssProcessor {
                         rinex_types_);
                 }
             }
+            settleCombinations_(log_manager);
             if (state_ambiguity_basis_ == StateAmbiguityBasis::NlWl) {
                 auto err = log_manager.getLogger("gnss_config");
                 if (!uncombined_enabled_) {
@@ -4282,10 +4283,17 @@ namespace GnssProcessor {
                         ref.name = p.ref_name;
                         applied_anything = true;
                     }
-                    if (!ref.has_position) {
+                    // The preset's coordinate is its own station's: a file that names another station and gives no
+                    // coordinate stays without one, and the check below refuses it.
+                    const bool ref_is_presets = toLower(ref.name) == toLower(p.ref_name);
+                    if (!ref.has_position && ref_is_presets) {
                         ref.position_ecef = p.ref_ecef;
                         ref.has_position  = true;
                         applied_anything  = true;
+                    } else if (!ref.has_position) {
+                        log->warn("Baseline fixture preset '{}' has the coordinate of {}, not of the reference station "
+                                  "'{}' of this file: it is not used.  Give baseline.reference.position_ecef.",
+                                  preset_low, p.ref_name, ref.name);
                     }
 
                     // Rovers: when none is configured, seed one from the

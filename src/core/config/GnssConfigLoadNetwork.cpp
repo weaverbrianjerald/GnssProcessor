@@ -15816,8 +15816,10 @@ namespace GnssProcessor {
         if (cl.pb_disc_carry)
             c.ssr_phase_bias_disc_carry_ = true;
         // The same derivation for the rule on satellites without a stream record.  Never
-        // cleared here: an explicit processing.ssr_drop_unrecorded on the base config is kept.
-        if (cl.drop_unrecorded)
+        // cleared here: an explicit processing.ssr_drop_unrecorded on the base config is kept.  Only for a consumer
+        // that reads the network's products: without them no satellite has a record, and the rule would leave out
+        // all of them.
+        if (cl.drop_unrecorded && cl.consume_network_products)
             c.ssr_drop_unrecorded_ = true;
         // The user's phase-colour state (estimation.phase_colour_state) lives on the consumer only.
         c.user_phase_colour_armed_ = estimation_phase_colour_state_;
@@ -15836,7 +15838,7 @@ namespace GnssProcessor {
             c.estimate_rx_sat_code_bias_   = true;
             c.user_rx_sat_code_bias_armed_ = true;
         }
-        if (cl.drop_unrecorded_phase_bias)
+        if (cl.drop_unrecorded_phase_bias && cl.consume_network_products)
             c.ssr_drop_unrecorded_phase_bias_ = true;
         // The same derivation for the presence edges of a held phase bias.
         // Never cleared here: an explicit processing.ssr_pb_hold_presence_flip on the

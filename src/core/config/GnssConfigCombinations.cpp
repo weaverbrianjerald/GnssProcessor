@@ -1,0 +1,127 @@
+/**
+ * @file GnssConfigCombinations.cpp
+ * @brief Settings that do not go together: which of them stop a run, and which get a warning.
+ *
+ * A section loader sees its own section.  The rules here read the whole configuration, after every section is
+ * loaded, because each of them needs two settings or more:
+ *
+ *   - @c GnssConfig::refusedCombinations : settings with which a run would give wrong results.  The application asks
+ *     for them once, before it reads any data, prints all of them and stops (Application::initLoggingAndConfig).
+ *     The loader itself accepts the file, so a tool or a test can still read it.
+ *   - @c GnssConfig::settleCombinations_ : settings that are only useless or worse together.  The loader names them in
+ *     a warning and switches off what cannot act.
+ *
+ * Each text names the settings by their full keys and says what to change.
+ */
+
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "logging/LogManager.hpp"
+
+#include <fmt/format.h>
+
+#include <string>
+#include <vector>
+
+namespace GnssProcessor {
+
+std::vector<std::string> GnssConfig::refusedCombinations() const {
+    std::vector<std::string> refused;
+    const ClosedLoopConfig& user = network_config_->closed_loop;   // the built-in receiver of a network run
+
+    // ---- The phase wind-up in fractions of a cycle, with a reference satellite ----
+    // The modelled wind-up then wraps at half a cycle, so the reference satellite's phase steps by a whole cycle in the
+    // middle of its pass, and the difference carries the step into every other satellite.
+    const bool own_reference     = !isNetworkMode() && !isBaselineMode() && enable_between_satellite_sd_;
+    const bool user_reference    = isNetworkMode() && user.enable && !user.consumer_undifferenced;
+    const bool baseline_with_phase = isBaselineMode() && !baseline_config_.code_only;
+    if (model_corrections_.enable_phase_windup && !accumulate_phase_windup_
+        && (own_reference || user_reference || baseline_with_phase))
+        refused.push_back(fmt::format(
+            "estimation.accumulate_phase_windup is false (or not in the file) while {}: the modelled phase wind-up "
+            "wraps at half a cycle, and the reference satellite carries that step of one cycle into every other one.  "
+            "Set estimation.accumulate_phase_windup to true.",
+            own_reference    ? "estimation.between_satellite_sd.enabled takes a reference satellite"
+            : user_reference ? "the network's built-in receiver takes a reference satellite "
+                               "(network.closed_loop.consumer_undifferenced false)"
+                             : "a baseline differences between satellites"));
+
+    // ---- The network's phase biases held, beside the settled flags ----
+    if (isNetworkMode() && network_config_->emit_pb_hold && network_config_->ring_fix.enable
+        && network_config_->ring_fix.settled_flags)
+        refused.push_back(
+            "network.emit_pb_hold and network.ring_fix.settled_flags are both on: the hold sends the phase biases of an "
+            "earlier epoch, so a user would read a flag that says settled beside a bias whose integers the network has "
+            "withdrawn.  Switch network.emit_pb_hold off, or network.ring_fix.settled_flags.");
+
+    // ---- Fixing a part of the integers, beside the pair test ----
+    if (ar_enable_partial_ar_ && ar_nl_pair_sigma_test_)
+        refused.push_back(
+            "estimation.ambiguity_resolution.enable_partial_ar and .nl_pair_sigma_test are both on: the search for a "
+            "part of the integers does not ask the pair test, so it accepts sets that the test has refused.  Switch "
+            "one of the two off (the test is the safer one to keep).");
+
+    // ---- The inertial sensor ----
+    if (imu_config_.enabled || aiding_.imu)
+        refused.push_back(
+            "imu.enabled (or estimation.aiding.imu) is on: the inertial path is not usable yet, and a run with it would "
+            "be processed as if there were no sensor.  Remove the setting.");
+
+    // ---- Satellites below the horizon ----
+    if (!(elevation_mask_deg_ > 0.0))
+        refused.push_back(fmt::format(
+            "processing.elevation_mask_deg is {:g}: a mask of 0 or less lets satellites below the horizon in, at the "
+            "weight of a satellite overhead.  Set a mask above 0 degrees (10 is the default).",
+            elevation_mask_deg_));
+
+    // ---- The export of the session's sums, beside the phase color ----
+    if (enable_neq_export_ && estimation_phase_colour_state_)
+        refused.push_back(
+            "processing.enable_neq_export and estimation.phase_colour_state are both on: the exported sums take each "
+            "satellite's phase color for one constant, which cannot be told from its ambiguities, so the sums cannot "
+            "be solved.  Switch one of the two off.");
+
+    // ---- Live runs on a stream of corrections ----
+    const bool live           = app_mode_ == AppMode::RealTime;
+    const bool on_corrections = live && (realtime_config_.corrections.enabled
+                                         || !realtime_config_.network_products_path.empty());
+    if (on_corrections && ar_mode_ > 0 && !uncombined_enabled_ && !isBaselineMode())
+        refused.push_back(
+            "estimation.ambiguity_resolution.mode is above 0 with ionosphere-free observations on a stream of "
+            "corrections: the stream's phase biases belong to single signals and are not applied to the combination, so "
+            "the integers would be fixed without them.  Set processing.uncombined_enabled to true, or "
+            "estimation.ambiguity_resolution.mode to 0.");
+    if (live && realtime_config_.corrections.enabled && ssr_clock_stale_hold_factor_ > 1.0)
+        refused.push_back(fmt::format(
+            "processing.ssr_clock_stale_hold_factor is {:g} on a stream of orbit and clock corrections: a late clock "
+            "would be kept after its orbit correction has ended, and it is wrong without it.  Remove the setting.",
+            ssr_clock_stale_hold_factor_));
+    return refused;
+}
+
+void GnssConfig::settleCombinations_(LogManager& log_manager) {
+    const auto log = log_manager.getLogger("gnss_config");
+
+    if (run_smoother_ && ar_mode_ > 0)
+        log->warn("processing.run_smoother with estimation.ambiguity_resolution.mode {}: the smoother goes back over "
+                  "states without the fixed integers, so before the first fix its positions are worse than the "
+                  "forward ones.  Use the forward solution, or set the mode to 0.",
+                  ar_mode_);
+
+    if (app_mode_ == AppMode::RealTime && realtime_config_.use_precise_orbits && realtime_config_.corrections.enabled)
+        log->warn("realtime.use_precise_orbits with realtime.corrections: a clock of an RTCM or IGS stream is applied "
+                  "only together with the orbit correction of the same solution, so a stream that sends clocks alone "
+                  "corrects no satellite.");
+
+    // A phase-color state is born for uncombined observations with one ambiguity per band; without one the switch would
+    // be reported as on and do nothing.
+    if (estimation_phase_colour_state_
+        && (!uncombined_enabled_ || state_ambiguity_basis_ == StateAmbiguityBasis::NlWl)) {
+        log->warn("estimation.phase_colour_state is off for this run: the state exists only with processing."
+                  "uncombined_enabled true and estimation.state_ambiguity_basis \"per_band\" (here {}, \"{}\").",
+                  uncombined_enabled_, state_ambiguity_basis_ == StateAmbiguityBasis::NlWl ? "nl_wl" : "per_band");
+        estimation_phase_colour_state_ = false;
+    }
+}
+
+} // namespace GnssProcessor

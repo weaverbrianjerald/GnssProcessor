@@ -75,6 +75,17 @@ namespace GnssProcessor {
         bool loadFromJson(const std::filesystem::path& path, LogManager& log_manager);
 
         /**
+         * @brief The settings of this configuration that must not be on together, each with what to change.
+         *
+         * The application asks once, after the load and before it reads any data, prints every text and stops when
+         * there is one (@c Application::initLoggingAndConfig).  The loader accepts such a file, so a tool or a test
+         * can still read it.  The rules stand in @c GnssConfigCombinations.cpp.
+         *
+         * @return One text per refused combination; empty when the run may start.
+         */
+        std::vector<std::string> refusedCombinations() const;
+
+        /**
          * @brief Gets the zenith hydrostatic delay pressure.
          * @return Pressure in millibars.
          */
@@ -11262,6 +11273,9 @@ namespace GnssProcessor {
         // -------------------------------------------------------------
         void loadProcessingSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadEstimationSection_(const nlohmann::json& json, LogManager& log_manager);
+        /// Names the settings that are useless or worse together in a warning, after every section is loaded, and
+        /// switches off what cannot act (GnssConfigCombinations.cpp).
+        void settleCombinations_(LogManager& log_manager);
         /// The three keys of the receiver-satellite code-bias family (called by
         /// loadEstimationSection_): parses them, and turns the family off with a warning on
         /// a run that cannot carry it (not uncombined, baseline, network producer).
