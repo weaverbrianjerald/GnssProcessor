@@ -83,3 +83,14 @@ At the first declaration the steps are as large with the key as without it.
 | 30 receivers of days 146 and 153, two systems | middle within 0.1 mm, none worse by over 5 | middle 0.00, worst +0.75 (WUH2, day 146); no lasting hold lost or won |
 
 **State, 2026-12-27: proven: mends its case, no harm measured: ready to be armed** (`gates/forgotten_1222/ARM_READY.md`).
+
+## 6. After the second reading, 2026-12-27
+
+Second reader regional-loss: agree (`gates/forgotten_1222/SECOND_READING_GLT_regional-loss.md`). What it corrects or adds:
+
+- **Ten of the nineteen declarations are no wrong code.** They are wrong carried levels after a break of the phase: G06 at CUSV00THA (days 145, 146, 147 and 154, on both sets of files), E07 at GAMB00PYF (day 143), E27 at KIT300UZB (day 144). With `network.amb_float_drop_jump_by_signal` beside this key they do not occur.
+- **The rows that move with both keys armed:** this key acts on days 143, 145, 146 and 153 with two systems, perhaps on day 147. Days 144 and 154 and every row with GPS alone move by the other key only.
+- **The first declaration at PARK00AUS (section 4):** the step is as large as without the key, but it goes the other way, towards the later value: the wet delay falls from 707 to 637 mm with the key and rises to 758 mm without it, and stands at 175 mm an hour later.
+- **Fewer marks for the user.** An ordinary declaration no longer brings a mark of its satellite, since the product of its epoch does not step (day 147: G13 and G06, one mark each without the key, none with it). Under the cold bound the marks stay.
+- **Both keys together:** one run, day 145, by regional-loss; the bars of both hold.
+- **The count of section 5, 0 of 3,463,720 integers different, is that of the links off the tree.** With the links of the tree counted it is 0 on all eleven networks as well.
