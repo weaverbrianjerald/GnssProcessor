@@ -502,3 +502,11 @@ The links of the station drift together with the mapping: one common shift plus 
 - **The wrong tree edge (G30, 01:22) was never released.** The sign test released the links that disagreed with it; from 02:19 on all GPS links of the station lie one cycle lower together, a consistent frame. The wrong state lasted 90 minutes. The same as with the planted edge of card [TET](TET-TREE-EDGE-TEST.md), here without a jump.
 
 Page: `gates/full_network_1227/beidou/drift/WHY_THE_FLOAT_DRIFTS.md`.
+
+### Added the same day: BeiDou's integers left rule K of the station test blind
+
+In the same run rule K read no station in any of its 19 windows; with BeiDou floating it began to read. It asks first that the median station have no link refused for its fraction in a window (`stationVerdictNetworkFit`), and with BeiDou's links counted that never held: 0 of 19 windows as built, 15 with GPS and Galileo alone, 10 without C24. So "no station out" above says nothing about GUAM00GUM. On the simulator, where BeiDou's links are clean, the rule read as usual.
+
+C24 stands off by the same 0.41 to 0.45 cycle at about 20 stations at a time and is held at 1 % of its links. One link, NYA200NOR, ties it to the tree from the first epoch to the end. The lock alarm (`network.ring_fix.lock_alarm`, not armed in this run) is made for that; the key that moves such an edge (`network.ring_fix.reattach`) is off.
+
+**Before BeiDou's integers are adopted, rule K has to read with them.** Counting each constellation by itself (verdict-up's proposal, `gates/ruleK_1227/PAPER_RULE_K.md`) would do it.
