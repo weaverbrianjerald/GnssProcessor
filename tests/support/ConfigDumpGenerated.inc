@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 661 public const getters without arguments; 1713 dump statements.
+// 661 public const getters without arguments; 1716 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -988,6 +988,7 @@ add("getNetworkConfig.inject.enable", cfg.getNetworkConfig().inject.enable);
         add(p2_ + ".sat", v2_[i2_].sat);
         add(p2_ + ".signal", v2_[i2_].signal);
         add(p2_ + ".delta_cycles", v2_[i2_].delta_cycles);
+        add(p2_ + ".delta2_cycles", v2_[i2_].delta2_cycles);
         add(p2_ + ".flag_lli", v2_[i2_].flag_lli);
         add(p2_ + ".duration_s", v2_[i2_].duration_s);
         add(p2_ + ".mode", v2_[i2_].mode);
@@ -1229,6 +1230,7 @@ add("getNetworkConfig.ring_fix.sign_release_min_frac", cfg.getNetworkConfig().ri
 add("getNetworkConfig.ring_fix.trace_sign", cfg.getNetworkConfig().ring_fix.trace_sign);
 add("getNetworkConfig.ring_fix.tree_edge_test", cfg.getNetworkConfig().ring_fix.tree_edge_test);
 add("getNetworkConfig.ring_fix.nn_monitor", cfg.getNetworkConfig().ring_fix.nn_monitor);
+add("getNetworkConfig.ring_fix.nn_families", cfg.getNetworkConfig().ring_fix.nn_families);
 add("getNetworkConfig.ring_fix.nn_guard_release", cfg.getNetworkConfig().ring_fix.nn_guard_release);
 add("getNetworkConfig.ring_fix.held_first_by_life", cfg.getNetworkConfig().ring_fix.held_first_by_life);
 add("getNetworkConfig.ring_fix.form_configured_pairs", cfg.getNetworkConfig().ring_fix.form_configured_pairs);
@@ -1373,6 +1375,7 @@ add("getNetworkConfig.w6_iono_constraint", cfg.getNetworkConfig().w6_iono_constr
 add("getNetworkConfig.sat_gf_datum", cfg.getNetworkConfig().sat_gf_datum);
 add("getNetworkConfig.sat_gf_latch", cfg.getNetworkConfig().sat_gf_latch);
 add("getNetworkConfig.sat_gf_datum_time_linked", cfg.getNetworkConfig().sat_gf_datum_time_linked);
+add("getNetworkConfig.sat_gf_bds_tgd1", cfg.getNetworkConfig().sat_gf_bds_tgd1);
 add("getNetworkConfig.sat_isc_state", cfg.getNetworkConfig().sat_isc_state);
 add("getNetworkConfig.sat_gf_extra_band_free", cfg.getNetworkConfig().sat_gf_extra_band_free);
 add("getNetworkConfig.estimate_rx_extra_band_code_delay", cfg.getNetworkConfig().estimate_rx_extra_band_code_delay);

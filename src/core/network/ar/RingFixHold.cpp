@@ -595,7 +595,8 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
             const long long n1_was = L.n1;
             const long long n2_was = L.n2;
             L.n1 += p.delta;
-            L.n2 += p.delta;
+            const long long delta2 = p.delta2 != 0 ? p.delta2 : p.delta;   // band 2 may have a shift of its own
+            L.n2 += delta2;
             // Mode chord: both bands' carried entries move with the integers, so the carry does not contradict them.
             std::string carried;
             if (p.chord) {
@@ -603,7 +604,7 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
                     const std::string& sig = band == 1 ? id.sig1 : id.sig2;
                     const double lambda = band == 1 ? L.lambda1 : L.lambda2;
                     LocalCarry* lc = net::getArc(arc_rows, net::ArcTuple{id.station, id.sat, sig}, &net::ArcState::amb);
-                    if (lc != nullptr) lc->value_abs += static_cast<double>(p.delta) * lambda;
+                    if (lc != nullptr) lc->value_abs += static_cast<double>(band == 1 ? p.delta : delta2) * lambda;
                     carried += fmt::format(";carry{}={}", band, lc != nullptr ? "moved" : "absent");
                 }
             }

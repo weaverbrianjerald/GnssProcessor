@@ -10,7 +10,7 @@ a correction to the stamped broadcast record,
     e = (brdc + C_wire) + ds - (COD + err)
 with brdc and C_wire from `logs/network_brdc_offset.csv` and COD from the CLK file. ds is the
 per-satellite IF combination of the truth OSB over the pinned reference pair (GPS C1C/C2W,
-Galileo C1C/C5Q): the pinned pair's bias share sits in the clock by the datum and is not error
+Galileo C1C/C5Q, BeiDou C2I/C6I): the pinned pair's bias share sits in the clock by the datum and is not error
 (card SCL2's `clklevel.datum_share`).
 
 Per epoch and constellation the median of e over the graded satellites is removed (the clock
@@ -23,7 +23,7 @@ of the truth over the window) and with the truth's window mean. Gate C2: the hel
 consumer's hourly 3D p50 from `logs/closed_loop_trace.csv`.
 
     python scripts/simnet_clock_truth_grade.py --fixture <fixture_dir> --run <run> [--run <run> ...]
-        [--clk <COD CLK>] [--hours 6] [--persat out.csv] [--json out.json] [--no-ds]
+        [--clk <COD CLK>] [--hours 6] [--persat out.csv] [--json out.json] [--no-ds] [--systems C]
     python scripts/simnet_clock_truth_grade.py --selftest
 """
 import argparse
@@ -43,7 +43,8 @@ from simnet_grade import parse_products  # noqa: E402
 
 C_LIGHT = 299792458.0
 DEFAULT_CLK = "C:/GnssProcessor/data/2024-129/products/COD0MGXFIN_20241290000_01D_30S_CLK.CLK"
-PAIR = {"G": (1575.42e6, 1227.60e6, "C1C", "C2W"), "E": (1575.42e6, 1176.45e6, "C1C", "C5Q")}
+PAIR = {"G": (1575.42e6, 1227.60e6, "C1C", "C2W"), "E": (1575.42e6, 1176.45e6, "C1C", "C5Q"),
+        "C": (1561.098e6, 1268.52e6, "C2I", "C6I")}   # BeiDou B1I/B3I (card GCB stage 3)
 MIN_SATS = 4
 GPS_EPOCH = dt.datetime(1980, 1, 6)
 
@@ -191,8 +192,11 @@ def slope(ts, vs):
     return sum((t - mt) * (v - mv) for t, v in zip(ts, vs)) / stt if stt > 0 else float("nan")
 
 
-def grade(run, fixture, clk_path, hours, use_ds=True):
+def grade(run, fixture, clk_path, hours, use_ds=True, systems=None):
     E, tows, info, T = error_series(run, fixture, clk_path, use_ds)
+    if systems:   # graded constellations only (the gauge above is per constellation, so a filter after it is exact)
+        E = defaultdict(dict, {sat: v for sat, v in E.items() if sat[0] in systems})
+        info["systems"] = systems
     t0 = tows[0]
     hour_of = lambda tow: int((tow - t0) // 3600)
     win = lambda tow: 1 <= hour_of(tow) <= 5          # hours 2 to 6
@@ -251,6 +255,7 @@ def consumer(run, hours):
 def report(res):
     info = res["info"]
     print(f"== {res['run']}  ({'native broadcast a priori' if info['native'] else 'COD a priori'}; "
+          f"{'systems ' + info['systems'] + '; ' if info.get('systems') else ''}"
           f"pivots {','.join(info['pivots'])}; {info['epochs']} epochs; truth error "
           f"{'present' if info['truth_present'] else 'absent (quiet)'}; ds {'applied' if info['ds_applied'] else 'not applied'})")
     print("  hour  n_sat   level_rms_m  phase_visible_rms_m  consumer_p50_m")
@@ -321,6 +326,7 @@ def main():
     ap.add_argument("--persat")
     ap.add_argument("--json")
     ap.add_argument("--no-ds", action="store_true", help="omit the datum share (a sign diagnostic)")
+    ap.add_argument("--systems", help="grade these constellations only, e.g. C (default: every one)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
@@ -329,7 +335,7 @@ def main():
         ap.error("--fixture and at least one --run are required")
     results = []
     for run in a.run:
-        res, E = grade(run, a.fixture, a.clk, a.hours, use_ds=not a.no_ds)
+        res, E = grade(run, a.fixture, a.clk, a.hours, use_ds=not a.no_ds, systems=a.systems)
         report(res)
         results.append(res)
         if a.persat:
