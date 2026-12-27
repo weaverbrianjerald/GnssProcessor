@@ -631,7 +631,7 @@ simulator, whose truth the mended reader now meets (ten links at 03:00:00, nothi
 | day 153, its own stops, stop key on: Galileo, GPS | 59, 58 | **0**, 49 |
 | day 153, stop key off: Galileo, GPS | 813, 89 | 1,570, 1,335 |
 
-The counts are the fewest links found that explain every open cycle, an upper bound. The 203 stand on the same links in both cut runs (MAJU, SGOC), so all that stood only without a remedy is gone; which network is right there is not known, these days have no truth (`remedy/reread/`).
+The counts are the fewest links found that explain every open cycle, an upper bound; a link that stands in no closed cycle cannot be judged (6.2, 6.4 and 7.3 % of the held link-epochs on days 146, 147 and 154, nearly all in the hour after the start and the hour after the stop: `remedy/reread/cut_*_blind.txt`). The 203 stand on the same links in both cut runs (MAJU, SGOC), so all that stood only without a remedy is gone; which network is right there is not known, these days have no truth (`remedy/reread/`).
 The built-in user's first hour after the stop is mixed: 33 mm better on day 146; 17, 117 and 269 mm worse on 154, 147 and 155.
 
 **Without the network-stop key ce does harm.** Day 153 on the reference station's schedule and without that key: 1,336 GPS link-epochs differ against 90, Galileo 1,991 against 1,016 (*read again: 1,335 against 89, 1,570 against 813*). The integers from before the stop then enter the first solve after it (142 GPS and 145 Galileo at 10:46:00 in the run without a remedy) and are dropped one epoch
