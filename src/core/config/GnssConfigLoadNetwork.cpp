@@ -14530,6 +14530,15 @@ namespace GnssProcessor {
                        network_carry_invariant_, network_carry_conditional_coupling_);
             return false;
         }
+        // The shared history keeps what the stations' carried rows have in common, family by family
+        // (SharedHistoryMap, network/carry/SharedHistory.hpp).  The position offsets are not among the families:
+        // their rows would drop that part without a word, and the network would state too little doubt.
+        if (network_config_->station_position_prior && network_carry_coupling_shared_history_) {
+            log->error("Network: network.carry_coupling_shared_history with network.station_position_prior is REFUSED: "
+                       "the shared history has no entry for the station position offsets, so their carried rows would "
+                       "lose what the stations share.  Switch one of the two off.");
+            return false;
+        }
         // The covariance identity reads the station's whitened block: without a buildable one it would compare
         // nothing, so the arm is refused for the same reason.
         if (network_config_->trace_covariance_identity
