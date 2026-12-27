@@ -119,7 +119,8 @@ from collections import defaultdict
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
-from simnet_amb_integer import load_truth, n_at, pct                    # noqa: E402
+from simnet_amb_integer import load_truth, pct                    # noqa: E402
+from simnet_windup_turns import arc_turns, n_arc  # noqa: E402
 from event_grade import (median, leg_meta, rel_ep, fmt, truth_series,   # noqa: E402
                          consumer_series, diff, EPOCH_S)
 from event_frame_grade import wire_all_clocks, wire_all_stats           # noqa: E402
@@ -285,6 +286,7 @@ def dd_levels(legdir, fixture, t0, lo, hi, fold, inj_tow, sat_tow, keep_signed,
         return {}, {}, {}, (0, 0), ("no network_dd_fractional.csv "
                                     "(arm network.trace_dd_fractional)")
     n_int, slips = load_truth(fixture, set())
+    turns = arc_turns(fixture, legdir)
     loaded = set()
 
     def ensure(s):
@@ -381,7 +383,7 @@ def dd_levels(legdir, fixture, t0, lo, hi, fold, inj_tow, sat_tow, keep_signed,
             if r is not _MISS:
                 return r
             ensure(s)
-            n = n_at(n_int, slips, s, v, g, tow)
+            n = n_arc(n_int, slips, turns, s, v, g, tow)
             if n is not None:
                 fd = fold.get(key)
                 if fd:
