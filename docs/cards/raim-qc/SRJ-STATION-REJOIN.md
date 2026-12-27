@@ -4,7 +4,7 @@
 
 - **id:** SRJ
 - **topic:** raim-qc
-- **status:** open
+- **status:** parked
 - **summary:** A station that returns from its test leaves the set of stations that holds the coordinate frame, until a restart. A
   key takes it back into the set once its estimate has stood still for 30 minutes, by the test that opened stations already
   have. In the simulator case the response to an earthquake opens the same 19 of 20 stations with 28 or 60 in the set.
@@ -17,7 +17,7 @@
 - **source:** the managing session's order of 2026-12-26 (`gates/week_1221/orders/night_1226.md`); the ruling of the author of 2026-12-17
   on card [SPC](../network-vehicle/SPC-STATION-POSITION-CONSTRAINT.md); card [SVD3](SVD3-STATION-VERDICT-UP-AT-RETURN.md), sixteenth part.
 
-**Outcome.** Built, default off, and not needed for the reason it was built for. With 28 of 60 stations left in the set the
+**Outcome.** Parked on 2026-12-27: built, default off, and not needed for the reason it was built for. With 28 of 60 stations left in the set the
 earthquake response opens 19 of the 20 stations that moved, as it does with all 60, refuses none and leaves no wrong integer
 (sections 5 and 6). Section 2, point 1, is wrong. By its forecast's own rule the run with the key was not made. What is left is a
 service that runs for weeks and whose set shrinks to a few stations; no run on file reaches that.
@@ -101,3 +101,7 @@ Run `runs_rj/_rap_RJ_ref_sim_9`: the run of section 5 without the 32 stations ta
 - The 9 stations that were never out are the same in both runs until half an hour after the earthquake. At 09:30 they stand 0.5 mm further off with the small set. Of the 0.8 mm left open in section 5 a part belongs to both runs. This is one run at one time, so whether the 0.5 mm stays or grows is not known.
 
 **What is left for the key.** Section 2, point 2, and nothing shown yet: a service that runs for weeks without a restart, whose set shrinks to a few stations. No run on file reaches that state. The key stays off.
+
+## 7. Parked, 2026-12-27
+
+By the managing session's decision the card is parked and its text joins round 52. The code stays on `net/station-rejoin-2026-12-26` (353b44e) and is not merged. The reason: an earthquake of 20 stations opens the same 19 with 28 or with 60 stations in the frame set, and the limit of half the set holds for one reading, not for one earthquake. It is taken up again if a service that runs for weeks is left with a few stations in the set.

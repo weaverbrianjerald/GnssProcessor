@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 0, with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 19 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 15 in hand for over 3 days.
+As of 2026-12-27: **ready 0, with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 18 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 15 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. A proven repair is switched on by the managing session; a new check and a feature are the author's decision. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -52,7 +52,7 @@ None.
 | `estimation.cycle_slip.gf_jump_witness` | repair | fixed size | 2026-12-27 | 0 | userside, approved 2026-12-27, priority 06: two GPS-only replays of 5 h with the key on, ASCG day 146 and UTQI day 145 (GF_L5_SPEC.md, A6). One fails: it joins the removals. Both pass: the author's question, with BAKE day 145 (120 cm without it, 27 with it). | twice | [GJW-GEOMETRY-FREE-JUMP-WITNESS](cards/slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) |
 | `network.ring_fix.lock_alarm` | new check | fixed size | 2026-12-27 | 0 | regional-loss, after round 51: one network of each family with the alarm on, to show equal products. A report only: it names a satellite that all stations see wrong by the same fraction (G04 on day 146, E33 on day 317). Then one line to the author (small ruling 7). | twice | [LAP-LIVE-APRIORI](cards/realtime/LAP-LIVE-APRIORI.md) |
 
-## In hand (19)
+## In hand (18)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -74,7 +74,6 @@ None.
 | net_core-1: after an epoch that ends without a solution, biases and clocks look one epoch old: `ClockAnchor.cpp:426` | repair | none | 2026-12-26 | 1 | refactor-mnr, card WEP (its mends W4 and W9, behind a key): the interval from the time of the last kept epoch; planted runs with a withheld epoch decide. netstop-next answers for row S1 of card ESU. The record skips no epoch. | twice |  |
 | `network.cycle_slip.gf_arc_jump_hybrid_m` | new check | statistical | 2026-12-26 | 1 | netstop-next: the clock step passes, planted slips 36 of 36, held share up on all days read. Open: three traces that differ with the key off, days 154 and 155, more contradicted holds on days 147 and 153. Then round 51 (key off) and the author's question: it changes a test. | twice | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
 | `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 1 | verdict-up: no longer behind the rejoin, which its simulator case shows is not needed (card SRJ, section 6). Open: is an observed run of over a day needed first? The managing session decides; then the author's question. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
-| branch `net/station-rejoin-2026-12-26` | repair | fixed size | 2026-12-27 | 0 | verdict-up: network.station_verdict_rejoin, card SRJ. Its simulator case shows no need: with 28 of 60 stations in the frame set an earthquake opens the same 19 of 20 as with all. Left is a service of weeks whose set shrinks. Proposed to the managing session: park it, not merged. | once |  |
 
 ## Found and not mended (9)
 
@@ -94,7 +93,7 @@ None.
 
 | state | entries | |
 | --- | --- | --- |
-| leave_off | 139 | right to be off, for the reason named |
+| leave_off | 140 | right to be off, for the reason named |
 | remove | 64 | to be deleted, since the card named replaces it |
 | not_a_mend | 93 | a value, an instrument or a retired setup |
 
