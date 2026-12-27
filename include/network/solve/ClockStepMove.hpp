@@ -117,9 +117,8 @@ const char* clockStepMoveOffReason(const GnssConfig& config);
  * coupling rows' inputs and the station rows read the carry.  A step is in the sense of the measured
  * range, and a clock enters the range with the opposite sign (@c kSatClockPartial), so every reference
  * to the satellite's clock moves by minus the step: those of the carry's site list
- * (@ref GnssProcessor::ephCutoverShiftCarry "ephCutoverShiftCarry", one clock by a known amount), and the
- * terms of the stations' carried positions and the level monitor's baseline, which that list does not
- * hold.
+ * (@ref GnssProcessor::ephCutoverShiftCarry "ephCutoverShiftCarry", one clock by a known amount), and the level
+ * monitor's baseline, which that list does not hold.
  *
  * Gate: @c NetworkKnobs::cta_step_move (@ref clockStepMoveOffReason); off, nothing is touched.  On, only the pivots'
  * levels are kept until a satellite takes a large step.
