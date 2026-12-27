@@ -216,3 +216,50 @@ other trace the same bytes; the manifest differs in paths and time, the saved st
 - **The hand-over:** 675 and 670 pairs at whole numbers, 0.7 MB, 6.5 and 7.7 ms to take; put back by name, its values give the solve's rows to 6e-10 m.
 
 **Next: piece 3,** on the managing session's word for a met bar.
+
+## 2026-12-27, 14:13: piece 3, the fast process's epoch loop: design and forecast (before its code)
+
+**One key turns the program into the fast process:** `network.fast_engine.hand_over_dir`, the folder the slow run wrote (empty: off, nothing changes). `network.fast_engine.age_s` (default 30): the age of the hand-over an epoch uses, taken by its epoch and never the newest.
+
+**An epoch of it** runs today's stages up to the station rows and nothing that belongs to a network solve:
+
+| stage | in the fast process |
+|---|---|
+| injected events, pair, band and band-identity admissions, signal roster, time and length of the run | as today |
+| models, slip scan, two-station prefilter, flicker and gap check, admission screen | as today, on its own stations; the scan counts as warm from the first epoch, or it would see slips and not act |
+| election of the phase tree, receiver phase-bias allocation, ring fix, ambiguity drops, coupling, carried priors, normals of the network | not run |
+| shared columns | every satellite signal its stations have; a signal without a handed value costs its rows |
+| receiver phase biases | created from the hand-over, since the election creates them in the network |
+| station rows | as today (births and data rows only) |
+| satellite clocks | the light solve of piece 1 |
+
+**What it matches from the hand-over** (the five points agreed with `buildtime`):
+
+1. **An arc is known by its start,** not by its linearization point. A break the fast scan saw at s needs an arc of the slow engine that began at or after s. The fast process's own start is no break.
+2. **Wind-up:** at the hand-over's epoch both counts are of the same geometry, so they differ by whole turns; each turn is moved into the held ambiguity, one wavelength each. For that the fast process keeps its own counts of the last epochs. A satellite without a count of its
+   own at that epoch is left out.
+3. **Signals:** a row counts only when the solve used the same signal on that line of sight; so a line of sight the slow engine's screens had out is out here too.
+4. **Warm from the start,** as in the table.
+5. **The values are absolute,** so the fast process's own linearization points do not matter.
+
+**No screen of its own yet.** A row the slow engine would have thrown out within the epoch stays in. How often that matters is read from the residuals before a screen is built.
+
+**Checks, in this order**
+
+1. Unit cases: an arc by its start, whole turns moved with the right sign, a signal the solve did not use, receiver phase biases created, a missing file.
+2. **The held values fit:** at the hand-over's own epoch the residuals, in units of their sigma, are those of piece 1 at age 0 (0.82 on the simulator, 0.36 on day 146) within a tenth. A whole turn or a code bias astray shows here at once. *Not met: the loop is wrong, nothing else is read.*
+3. **The bar:** between satellites, rms against the network's clocks of the same epoch at most 5 mm at 30 s and at 60 s, simulator and day 146, over the whole run.
+4. Key off: the network's products and traces the same bytes (one hour is not needed: 30 minutes from the saved state).
+
+**The runs:** the slow run from the saved state with `network.solve_hand_over_dir`, 30 minutes, then the fast run on its files, cold, over the same minutes, at 30 s and at 60 s.
+
+| | simulator | day 146 |
+|---|---|---|
+| **rms at 30 s (bar 5)** | 4.3 mm (3.5 to 6) | 2.0 mm (1.5 to 4) |
+| **rms at 60 s (bar 5)** | 3.9 mm (3 to 6) | 2.0 mm (1.5 to 4) |
+| after the first five epochs, 30 s | 2.0 mm (1.6 to 3) | 1.5 mm (1.2 to 3) |
+| bar met, my odds | 75 % | 88 % |
+| data rows left out at 30 s, from the third epoch on | 0.5 % (0.1 to 3) | 1 % (0.2 to 5) |
+| time an epoch, 4 threads | 0.23 of a plain solve (0.18 to 0.30) | the same |
+
+- **The simulator's odds** are lower for one known reason: piece 1 read 4.24 mm there, most of it from the two epochs after the warm start, and those are in this number too.
