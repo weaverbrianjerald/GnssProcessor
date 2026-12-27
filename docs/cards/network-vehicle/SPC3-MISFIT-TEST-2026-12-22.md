@@ -364,3 +364,22 @@ The forecast's conditions for refuting the design are not met: S350, S560 and S4
 **The branch:** int 278a76e (round 51) merged; 134 of 134 unit cases on 4647096 (engine misfit52, 594d527c2fe77285), the case of route C's scale without route D among them.
 
 **State:** designed, measured without a build, not built. **Next:** the managing session and netstop-next read the four runs. Open between two forms: the position test at the return in route A alone, which needs no test of the held integers and misses the largest moves, or the displaced station in that test.
+
+## 11. 2026-12-27: two readings of the four runs looked at again
+
+The session netstop-next has counted the four runs of section 10 with a program of its own and gets the same numbers. Files here: `D:/GnssProcessorSupport/gates/earthquake_r46/stop_quake/s400.txt`, `six_read.txt`.
+
+- **S400's change of 3.95 is one link, not its move of 1.0 cm.** The slip test across the stop dropped its link to G23 in the 2.5 cm run (356 held links without the earthquake, 354 with it; the other one is S480's to E31). Its up is then known to 26 cm in place of 13. At the 58 stations that keep their links nothing changes by more than 0.80, at those at rest by 0.33.
+- **What the 2.5 cm case can show does not change:** that nobody is opened, and no more. A move of 2.5 cm lies far under what one epoch can find (about 6 cm as one of three).
+- **It does say how rough the value is:** one link more or less moves it by up to 4. The largest value at rest, 9.1 at S550 in the 52 cm run, is 4.5 under the group's bar.
+
+**The test says who moved, not by how much.** The offset read before anybody is opened, less the one read there without an earthquake, along the true horizontal move:
+
+| | S480 (13 cm) | S560 | S350 | S430 | S580 | S510 | S400 (52 cm) |
+|---|---|---|---|---|---|---|---|
+| moved, cm | 12.5 | 17.8 | 13.8 | 12.3 | 6.5 | 7.5 | 19.2 |
+| read, cm | 12.7 | 15.4 | 7.9 | 5.5 | 5.1 | 0.9 | 3.0 |
+
+With one station moved the offset is right; with twenty it is not, since the neighbours pull. S400 also reads 116 cm up where it moved 6 down. It stands over the bar for a disturbance that is only partly its own move. So whether the opened stations settle at the right place shows only in a run with the base form, and the bar on wrong links is the one that decides.
+
+**State:** as in section 10. The build order of the position test in route A is written and waits for the managing session (`ORDER_base_form.md` there): one key, default off, directions known worse than 0.20 m left out, and no more than the 468 wrong link-epochs of the files as armed at 52 cm as its first bar.
