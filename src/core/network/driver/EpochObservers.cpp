@@ -38,6 +38,7 @@
 #include "network/assembly/SecondPhaseScope.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/diag/FastSolveShadow.hpp"   // networkFastSolveShadow
 #include "network/carry/ZwdBirthPrior.hpp"   // networkZwdClimatologyAlarm
 #include "network/carry/StationPositionPrior.hpp"   // networkStationPositionTrace
 
@@ -110,6 +111,8 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
      "network/state/Entities.cpp", Slot::StashTail, &net::networkEntitiesReachSample},
     {"networkWindupArcsTrace", "the stations' wind-up accumulators per arc",
      "network/diag/WindupArcs.cpp", Slot::StashTail, &networkWindupArcsTrace},
+    {"networkFastSolveShadow", "the satellite clocks solved alone on held values, against the network's",
+     "network/diag/FastSolveShadow.cpp", Slot::StashTail, &networkFastSolveShadow},
     {"networkZwdClimatologyAlarm", "the wet delay against its climatology (median, largest, time beyond)",
      "network/carry/ZwdBirthPrior.cpp", Slot::StashTail, &networkZwdClimatologyAlarm},
     {"networkStationPositionTrace", "the carried station position offsets, every 10 epochs",

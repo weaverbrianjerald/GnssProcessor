@@ -139,6 +139,7 @@
 #include "network/ar/ProducerAr.hpp"                         // ProducerArCounters
 #include "network/carry/DdPriorBuild.hpp"                    // DdPriorBuildCounters
 #include "network/diag/StationBlock.hpp"                     // StationBlockCounters
+#include "network/diag/FastSolveShadow.hpp"                  // FastSolveShadowCounters
 #include "network/qc/ClockQc.hpp"                            // ClockQcCounters
 #include "network/diag/ShDevVtec.hpp"                        // ShDevVtecCounters
 #include "network/qc/PostFitSlip.hpp"         // PostFitSlipState (NetworkCarryState::postfit_slip)
@@ -1078,6 +1079,8 @@ namespace GnssProcessor {
         /// network.trace_windup_arcs: network_windup_arcs.csv, the stations' wind-up accumulators
         /// per arc (any datum; empty in fractional wind-up mode).
         bool trace_windup_arcs{};
+        /// network.trace_fast_solve: network_fast_solve.csv, the fast solve's clocks against the network's.
+        bool trace_fast_solve{};
         bool phase_datum_prioritized{};   ///< network.phase_datum_prioritized, or implied by @ref GnssProcessor::NetworkKnobs::phase_datum_eq34 "phase_datum_eq34": per-(satellite, signal) anchor stations elected by descending coverage, decoupled from the clock pivot
         // --- eq34 reattach hygiene ---
         // All four are resolved against the datum mode: the loader already disarms them
@@ -2668,6 +2671,7 @@ namespace GnssProcessor {
     ///   LedgerEmitCounters                 network/emit/LedgerEmit.hpp
     ///   DdPriorBuildCounters               network/carry/DdPriorBuild.hpp
     ///   StationBlockCounters               network/diag/StationBlock.hpp
+    ///   FastSolveShadowCounters            network/diag/FastSolveShadow.hpp
     ///   ClockQcCounters                    network/qc/ClockQc.hpp
     ///   ShDevVtecCounters                  network/diag/ShDevVtec.hpp
     ///   RhsAttribCounters                  network/qc/RhsAttrib.hpp
@@ -2769,6 +2773,7 @@ namespace GnssProcessor {
           LedgerEmitCounters,
           DdPriorBuildCounters,
           StationBlockCounters,
+          FastSolveShadowCounters,
           ClockQcCounters,
           ShDevVtecCounters,
           RhsAttribCounters {};

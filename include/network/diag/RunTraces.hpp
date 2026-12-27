@@ -752,6 +752,10 @@ namespace GnssProcessor {
         /// every anchor epoch (network.trace_windup_arcs; network/diag/WindupArcs.hpp).
         std::ofstream windup_arcs_trace;
         const std::filesystem::path windup_arcs_trace_path;  ///< path of network_windup_arcs.csv
+        /// The fast solve's satellite clocks against the network's, per age of the held values
+        /// (network.trace_fast_solve; network/diag/FastSolveShadow.hpp).
+        std::ofstream fast_solve_trace;
+        const std::filesystem::path fast_solve_trace_path;  ///< path of network_fast_solve.csv
         /// Per-station residual field (L13; network.trace_station_residuals): every post-fit
         /// RAIM cell (station x sat; the pivot station is left out only under the legacy single-pivot
         /// phase datum) with s_raw, s_norm and σ̂0.  A heavy, opt-in trace.

@@ -72,6 +72,8 @@
  *     source has run: the leveling harvest and the gap prune (SB_LEVELING), the T4 / T3
  *     refloats (SB_RAIM) and the phase-anchor carry re-reference (the datum block).  The
  *     wind-up arc trace reads the accumulators the epoch's models advanced; it shares no state.
+ *     The fast solve's shadow (networkFastSolveShadow) takes the solve's hand-over, which needs the harvest's and the
+ *     post-fit screens' last word on every arc.
  *     The wet-delay alarm (networkZwdClimatologyAlarm) reads the wet delay the leveling harvest
  *     stashed and sits before the live record, which prints its reading.
  *     The live record (networkLiveRecord) is the slot's last row: every disposition note and
@@ -137,7 +139,7 @@ struct NetworkEpochObserverRow {
 };
 
 /// The number of rows of @ref kNetworkEpochObservers.
-inline constexpr std::size_t kNetworkEpochObserverCount = 32;
+inline constexpr std::size_t kNetworkEpochObserverCount = 33;
 
 /// The observers in spine order (defined in network/driver/EpochObservers.cpp).
 extern const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEpochObservers;

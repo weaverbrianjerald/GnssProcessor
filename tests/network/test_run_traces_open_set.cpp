@@ -340,6 +340,7 @@ std::map<std::string, std::string> recordedContent(bool we) {
         "week,tow,sat,signal,est_pb_m,est_pb_sigma_m,est_clk_m,"
         "phase_visible_m,emit_pb_m,gen,role,comp,r1,attach_sta,depth\n";
     t["network_windup_arcs.csv"] = "week,tow,station,sat,kind,cycles,start_tow\n";
+    t["network_fast_solve.csv"] = "week,tow,age_s,sat,diff_mm,sigma_mm,held_mm,change_mm\n";
     t["network_station_residuals.csv"] = "week,tow,station,sat,s_raw,s_norm,sigma0\n";
     t["network_raim_redundancy.csv"] =
         "week,tow,station,sat,signal,row,w,r_i,resid_m,"
@@ -464,6 +465,7 @@ std::set<std::string> commonArmedFiles() {
              "network_datum_graph.csv", "network_estimability.csv", "network_events.csv",
              "network_zwd.csv", "network_tropo_gradient.csv", "network_sat_bias_states.csv",
              "network_rx_states.csv", "network_pb_prehold.csv", "network_windup_arcs.csv",
+             "network_fast_solve.csv",
              "network_station_residuals.csv", "network_raim_redundancy.csv",
              "closed_loop_trace.csv", "closed_loop_sat_trace.csv", "closed_loop_ar_fixes.csv",
              "closed_loop_ar_epoch.csv", "closed_loop_isb.csv"})
@@ -558,6 +560,7 @@ void armEveryTraceGate(NetworkConfig& nc) {
     nc.trace_pb_prehold = true;
     nc.trace_rpb_states = true;
     nc.trace_windup_arcs = true;
+    nc.trace_fast_solve = true;
     nc.trace_station_residuals = true;
     nc.trace_raim_redundancy = true;
 }

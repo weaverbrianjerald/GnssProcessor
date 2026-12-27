@@ -4244,6 +4244,8 @@ namespace GnssProcessor {
             jval<bool>(json, "network.trace_rpb_states", "trace_rpb_states", false);
         network_config_->trace_windup_arcs =
             jval<bool>(json, "network.trace_windup_arcs", "trace_windup_arcs", false);
+        network_config_->trace_fast_solve =
+            jval<bool>(json, "network.trace_fast_solve", "trace_fast_solve", false);
         if (network_config_->trace_chain_datum)
             log->info("Network: eq34 chain-frame observatory ENABLED — network_chain_edges.csv "
                       "(every tree edge with its chain-event row and legacy step), "
@@ -4262,6 +4264,10 @@ namespace GnssProcessor {
         if (network_config_->trace_windup_arcs)
             log->info("Network: wind-up arc trace ENABLED: network_windup_arcs.csv, each station's wind-up "
                       "accumulator at every arc start and every anchor epoch (network/diag/WindupArcs.hpp).");
+        if (network_config_->trace_fast_solve)
+            log->info("Network: fast solve trace ENABLED: network_fast_solve.csv, the satellite clocks solved alone with "
+                      "everything else held at values 0, 30, 60 and 300 s old, against the network's "
+                      "(network/diag/FastSolveShadow.hpp); measure-only.");
         // Sink dependency (deferred from its arming block above,
         // because this toggle is parsed only here).  Invariant #4: an armed instrument
         // whose output has nowhere to go has to say so.

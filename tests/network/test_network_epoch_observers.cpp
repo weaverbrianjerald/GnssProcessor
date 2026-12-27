@@ -38,6 +38,7 @@
 #include "network/assembly/SecondPhaseScope.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/diag/FastSolveShadow.hpp"
 #include "network/carry/ZwdBirthPrior.hpp"
 #include "network/carry/StationPositionPrior.hpp"
 
@@ -90,6 +91,7 @@ const Pinned kPinned[] = {
     {"networkChainFrameObserve",            Slot::StashTail,     &networkChainFrameObserve},
     {"networkEntitiesReachSample",          Slot::StashTail,     &net::networkEntitiesReachSample},
     {"networkWindupArcsTrace",              Slot::StashTail,     &networkWindupArcsTrace},
+    {"networkFastSolveShadow",              Slot::StashTail,     &networkFastSolveShadow},
     {"networkZwdClimatologyAlarm",          Slot::StashTail,     &networkZwdClimatologyAlarm},
     {"networkStationPositionTrace",         Slot::StashTail,     &networkStationPositionTrace},
     {"networkLiveRecord",                   Slot::StashTail,     &networkLiveRecord},
