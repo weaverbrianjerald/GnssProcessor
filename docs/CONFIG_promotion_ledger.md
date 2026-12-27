@@ -13,8 +13,10 @@ the user-facing knob reference is [CONFIG.md](CONFIG.md).
 
 1. Edit the key's row in `docs/CONFIG_promotion_ledger.json` (a new key gets its row in the
    commit that adds it). To arm a knob, also pin it in `config/golden/golden_manifest.json` and
-   run `python scripts/make_golden_config.py`.
-2. `python scripts/ledger_render.py`.
+   run `python scripts/make_golden_config.py`. A key that no reference file switches on carries
+   `state`, `since` and `next` ([config-ledger](topics/config-ledger.md)).
+2. `python scripts/ledger_render.py`: renders this page and [LEFT_OFF.md](LEFT_OFF.md), the list of
+   what was built and is not switched on.
 3. `python scripts/make_golden_config.py --verify`: fails on an in-regime RECOMMEND_* row a golden
    leaves unarmed outside the manifest's `exceptions`, on a stale exception, on a pin that does
    not read back.
