@@ -192,6 +192,7 @@ namespace GnssProcessor {
             // key this step is a plain parse, byte-identical to loading without
             // inheritance support.
             nlohmann::json json;
+            takeShortConfigNames();   // what an earlier load on this thread left behind when it failed
             {
                 auto cfg_log = log_manager.getLogger("gnss_config");
                 std::vector<std::string> seen;
@@ -265,6 +266,7 @@ namespace GnssProcessor {
                 }
             }
             settleCombinations_(log_manager);
+            reportSettings_(json, log_manager);
             if (state_ambiguity_basis_ == StateAmbiguityBasis::NlWl) {
                 auto err = log_manager.getLogger("gnss_config");
                 if (!uncombined_enabled_) {

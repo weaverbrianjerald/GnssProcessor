@@ -86,6 +86,20 @@ namespace GnssProcessor {
         std::vector<std::string> refusedCombinations() const;
 
         /**
+         * @brief The settings of the loaded file that the program does not know (dotted paths).
+         *
+         * The load names them in a warning.  With @c processing.config_key_check "refuse" they also stop the run
+         * (@ref refusedCombinations).
+         *
+         * @return Their dotted paths; empty when every setting of the file is read.
+         */
+        const std::vector<std::string>& unknownSettings() const { return unknown_settings_; }
+
+        /// @brief Whether an unknown setting stops the run (@c processing.config_key_check "refuse"; default "warn").
+        /// @return True under "refuse".
+        bool refusesUnknownSettings() const { return refuse_unknown_settings_; }
+
+        /**
          * @brief Gets the zenith hydrostatic delay pressure.
          * @return Pressure in millibars.
          */
@@ -11276,6 +11290,9 @@ namespace GnssProcessor {
         /// Names the settings that are useless or worse together in a warning, after every section is loaded, and
         /// switches off what cannot act (GnssConfigCombinations.cpp).
         void settleCombinations_(LogManager& log_manager);
+        /// Names, in one warning each, the settings of the file that the program does not know, those whose main switch
+        /// is off, and those given by an old short name (KnownConfigKeys.hpp); keeps the unknown ones.
+        void reportSettings_(const nlohmann::json& json, LogManager& log_manager);
         /// The three keys of the receiver-satellite code-bias family (called by
         /// loadEstimationSection_): parses them, and turns the family off with a warning on
         /// a run that cannot carry it (not uncombined, baseline, network producer).
@@ -11460,6 +11477,8 @@ namespace GnssProcessor {
         void loadLoggingSection_(const nlohmann::json& json, LogManager& log_manager);
         void logConfigurationSummary_(LogManager& log_manager) const;
 
+        std::vector<std::string> unknown_settings_;        ///< Settings of the loaded file that the program does not know.
+        bool refuse_unknown_settings_{ false };            ///< processing.config_key_check "refuse": an unknown setting stops the run.
         ProcessingMode processing_mode_; ///< Processing mode (PPP or PPP-RTK).
         FrequencyMode   frequency_mode_;       ///< KF frequency band scope.
         ChannelMode     channel_mode_;         ///< KF tracking-mode channel multiplicity per band.

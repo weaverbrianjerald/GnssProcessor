@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 658 public const getters without arguments; 1710 dump statements.
+// 661 public const getters without arguments; 1713 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -34,6 +34,9 @@
 //   user_colour_elev_floor_deg_ (double)
 //   has_reference_velocity_ (bool)
 
+add("refusedCombinations", cfg.refusedCombinations());
+add("unknownSettings", cfg.unknownSettings());
+add("refusesUnknownSettings", cfg.refusesUnknownSettings());
 add("getZhdPressure", cfg.getZhdPressure());
 add("getZhdTemp", cfg.getZhdTemp());
 add("getTroposphereAprioriSource", cfg.getTroposphereAprioriSource());

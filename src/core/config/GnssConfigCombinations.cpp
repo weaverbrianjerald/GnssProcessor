@@ -10,15 +10,23 @@
  *     The loader itself accepts the file, so a tool or a test can still read it.
  *   - @c GnssConfig::settleCombinations_ : settings that are only useless or worse together.  The loader names them in
  *     a warning and switches off what cannot act.
+ *   - @c GnssConfig::reportSettings_ : settings the program does not know, settings whose main switch is off, and
+ *     settings given by an old short name (KnownConfigKeys.hpp).  One warning each; unknown ones stop the run on
+ *     request.
  *
  * Each text names the settings by their full keys and says what to change.
  */
 
 #include "config/GnssConfig.hpp"
+#include "config/GnssConfigJsonHelpers.hpp"
+#include "config/KnownConfigKeys.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 
 #include <fmt/format.h>
+#include <fmt/ranges.h>   // fmt::join
+
+#include <nlohmann/json.hpp>
 
 #include <string>
 #include <vector>
@@ -96,7 +104,41 @@ std::vector<std::string> GnssConfig::refusedCombinations() const {
             "processing.ssr_clock_stale_hold_factor is {:g} on a stream of orbit and clock corrections: a late clock "
             "would be kept after its orbit correction has ended, and it is wrong without it.  Remove the setting.",
             ssr_clock_stale_hold_factor_));
+
+    // ---- Settings the program does not know, on request ----
+    if (refuse_unknown_settings_ && !unknown_settings_.empty())
+        refused.push_back(fmt::format(
+            "{} setting(s) of the file are not known to this program, and processing.config_key_check is \"refuse\": "
+            "{}.  Correct or remove them.", unknown_settings_.size(), fmt::join(unknown_settings_, ", ")));
     return refused;
+}
+
+void GnssConfig::reportSettings_(const nlohmann::json& json, LogManager& log_manager) {
+    const auto log = log_manager.getLogger("gnss_config");
+    const std::string check = detail::toLower(
+        detail::jval<std::string>(json, "processing.config_key_check", "", std::string("warn")));
+    refuse_unknown_settings_ = check == "refuse";
+    if (check != "warn" && check != "refuse")
+        log->warn("processing.config_key_check \"{}\" is neither \"warn\" nor \"refuse\"; using \"warn\".", check);
+
+    unknown_settings_ = unknownConfigKeys(json);
+    if (!unknown_settings_.empty())
+        log->warn("{} setting(s) of the file are not known to this program and change nothing (a typing error, or a "
+                  "setting of another version): {}.", unknown_settings_.size(), fmt::join(unknown_settings_, ", "));
+
+    std::vector<std::string> idle;
+    for (const auto& [setting, main_switch] : settingsWithoutTheirSwitch(json))
+        idle.push_back(fmt::format("{} (needs {})", setting, main_switch));
+    if (!idle.empty())
+        log->warn("{} setting(s) of the file change nothing in this run, because the setting they depend on is off: {}.",
+                  idle.size(), fmt::join(idle, ", "));
+
+    std::vector<std::string> shortened;
+    for (const auto& [short_name, path] : takeShortConfigNames())
+        shortened.push_back(fmt::format("{} (now {})", short_name, path));
+    if (!shortened.empty())
+        log->warn("{} setting(s) of the file are given by an old short name.  They are read; write the full name "
+                  "instead: {}.", shortened.size(), fmt::join(shortened, ", "));
 }
 
 void GnssConfig::settleCombinations_(LogManager& log_manager) {
