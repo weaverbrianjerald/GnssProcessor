@@ -289,7 +289,7 @@ EpochAction networkPrimarySolve(NetworkRun& run, const NetworkEpoch& ep, const S
  *           (registered_clock_sats), ep.columns.registered_code_keys (registered_code_keys),
  *           ep.columns.col_desc (col_desc), ep.columns.n_clock (n_clock), ep.columns.n_pb
  *           (n_pb), ep.columns.n_cb (n_cb), ep.columns.n_present (n_present),
- *           ep.assembly.total_pins (total_pins), ep.clock.carry_warm (carry_warm), ep.clock.dt
+ *           ep.assembly.total_pins (total_pins), ep.clock.carry_warm (carry_warm), ep.clock.carry_dt
  *           (dt), ep.clock.pl_now_s (pl_now_s).
  * @param ws [in/out] The capture channel the replay re-folds, the clock maps, and the
  *     within-epoch culprit sets the T2 block adapts and clears.
@@ -319,7 +319,7 @@ EpochAction networkPrimarySolve(NetworkRun& run, const NetworkEpoch& ep, const S
  *   - @p n_present = ep.columns.n_present.
  *   - @p total_pins = ep.assembly.total_pins.
  *   - @p carry_warm = ep.clock.carry_warm.
- *   - @p dt = ep.clock.dt.
+ *   - @p dt = ep.clock.carry_dt.
  *   - @p pl_now_s = ep.clock.pl_now_s.
  *   - @p buildCarryDdPriors = (removed: direct call in the T2 replay).
  *

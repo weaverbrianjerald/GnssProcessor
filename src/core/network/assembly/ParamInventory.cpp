@@ -10,7 +10,6 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "network/driver/RunTypes.hpp"    // StationAssembly::param_inv, ok, threw
 #include "network/state/StationParams.hpp"   // receiverCodeBiasKey (the receiver IFB rule)
-#include "network/state/StationParams.hpp"    // StationParams (the inventory records its columns)
 #include "network/diag/RunTraces.hpp"  // appendRunManifestRecord
 #include "network/assembly/Contributions.hpp"  // the gradient prior's row tally (run-end line)
 #include "model/PppModel.hpp"            // getAllowedBandDigits (rxExtraBandTracked)

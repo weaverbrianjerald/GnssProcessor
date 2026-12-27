@@ -1710,6 +1710,8 @@ void resumeProducerCounters(const ResumeSeam& in) {
     iod           = snap.iod;
     prev_week     = snap.prev_week;
     prev_tow      = snap.prev_tow;
+    ctx.counters.stash_week = snap.prev_week;   // a snapshot is written at an epoch that stored its solution
+    ctx.counters.stash_tow  = snap.prev_tow;
     n_emitted           = static_cast<size_t>(snap.n_emitted);
     n_skipped           = static_cast<size_t>(snap.n_skipped);
     n_gate_withheld     = static_cast<size_t>(snap.n_gate_withheld);

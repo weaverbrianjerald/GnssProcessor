@@ -249,7 +249,6 @@ struct StationVerdictCounters {
     long long sv_withheld_records = 0;     ///< Observation records it removed.
     long long sv_root_barred = 0;          ///< Component elections whose datum receiver was chosen with a barred station passed over.
     long long sv_host_barred = 0;          ///< Satellite host incumbencies at a barred station not carried into the election.
-    double    sv_first_tow = -1.0;         ///< The first epoch the verdict read.
     std::vector<std::string> sv_report;    ///< Run-end report lines, from the verdict, the return, its checks and the commands.
     // Rule K (network.station_verdict_fraction).
     std::vector<long long> sv_k_epoch_rows;       ///< This epoch's ring-fix rows by station index (written by the ring fix's trace, emptied by the verdict).

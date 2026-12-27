@@ -153,7 +153,7 @@ std::size_t NetworkAttribFrame::bytes() const {
     for (const auto& blk : dd_blocks) b += mat(blk.Pz) + vec(blk.zhat);
     b += mat(N_red) + vec(b_red) + vec(x_s);
     for (const auto& p : local_parts)
-        b += vec(p.free) + vec(p.feedback) + vec(p.sumzero) + vec(p.ddprior) + vec(p.x_r);
+        b += vec(p.free) + vec(p.feedback) + vec(p.ddprior) + vec(p.x_r);
     for (const auto& names : local_names)
         for (const auto& s : names) b += s.capacity();
     return b;
@@ -1177,9 +1177,8 @@ void fillLocalTarget(const NetworkAttribFrame& f, const NetworkRhsAttribDecompos
     t.kernel_free  = p.dot(lp.free);
     t.unattributed = t.kernel_free - attributed;
     t.feedback     = h.dot(f.x_s);
-    t.sumzero      = p.dot(lp.sumzero);
     t.ddprior      = p.dot(lp.ddprior);
-    t.total        = attributed + t.feedback + t.sumzero + t.ddprior;
+    t.total        = attributed + t.feedback + t.ddprior;
     t.solved       = p.dot(lp.x_r);
     t.closure_abs  = std::abs(t.total - t.solved);
     t.closure_rel  = (t.closure_abs == 0.0)
@@ -1202,7 +1201,6 @@ void fillLocalTarget(const NetworkAttribFrame& f, const NetworkRhsAttribDecompos
         t.parts.push_back(std::move(q));
     };
     whole("FEEDBACK", t.feedback);
-    whole("SUMZERO", t.sumzero);
     whole("DDPRIOR", t.ddprior);
     t.scale = scale;
     t.resolved = true;
@@ -1542,7 +1540,7 @@ NetworkRhsLocalShares networkRhsAttribLocalShares(const NetworkAttribFrame& f,
         const auto& lp = f.local_parts[k];
         return nr > 0 && f.nrrSize(k) == nr   // N_rr is square: rows and columns
             && f.Nsr[k].cols() == nr && f.Nsr[k].rows() == f.n
-            && lp.free.size() == nr && lp.feedback.size() == nr && lp.sumzero.size() == nr
+            && lp.free.size() == nr && lp.feedback.size() == nr
             && lp.ddprior.size() == nr && lp.x_r.size() == nr
             && f.local_names[k].size() == static_cast<std::size_t>(nr);
     };
@@ -1800,7 +1798,7 @@ void writeLocalShares(const NetworkAttribFrame& f, const NetworkRhsAttribDecompo
                   "solution {:.6f} + constraints {:.6f} (closure abs {:.3e} rel {:.3e}, "
                   "unattributed {:.3e})",
                   kind, f.tow, t.label, what, t.solved, t.attributed, t.feedback,
-                  t.sumzero + t.ddprior, t.closure_abs, t.closure_rel, t.unattributed);
+                  t.ddprior, t.closure_abs, t.closure_rel, t.unattributed);
         if (!t.fb_split) {
             log->warn("Network (rhs-attrib decomposition): [{}] tow {:.1f} {}: the constrained "
                       "operator did not factorize; the shared-path shares are empty and no "
@@ -1834,7 +1832,7 @@ void writeLocalShares(const NetworkAttribFrame& f, const NetworkRhsAttribDecompo
                   "folds and datum {:.6f}, constraints {:.6f} (split closure {:.3e}); largest "
                   "other stations by |net|: {}",
                   kind, f.tow, t.label, own_net, t.attributed, own_shared, n_other, other_net,
-                  folds, t.sumzero + t.ddprior, t.fb_closure, top_sta.empty() ? "-" : top_sta);
+                  folds, t.ddprior, t.fb_closure, top_sta.empty() ? "-" : top_sta);
         std::string checks;
         for (const Part& q : t.parts) {
             if (q.record != "PERTURB") continue;

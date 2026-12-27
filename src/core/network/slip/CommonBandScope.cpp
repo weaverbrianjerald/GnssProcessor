@@ -49,7 +49,6 @@
 
 // The run-end reports at the end of this file:
 #include "network/runend/RunEnd.hpp"
-#include <fmt/format.h>
 #include <memory>
 #include <string>
 

@@ -2380,6 +2380,7 @@ TEST(CodeDatumFamilyTest, BirthPriorIsFoldedOnceAcrossAReadmitSeed) {
     const auto decide = [&](const GnssTime& t, double dt) {
         NetworkEpoch& e = fx.newEpoch(t);
         e.clock.dt = dt;
+        e.clock.carry_dt = dt;
         networkCarryDecide(fx.run(), e);
     };
     ASSERT_TRUE(ctx.knobs.cb_time_linked);

@@ -66,13 +66,10 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from simnet_amb_integer import load_truth, n_at  # noqa: E402
+from simnet_windup_turns import (ARC_TRACE_REL, WINDUP_HORIZON_S, branch_at,  # noqa: E402,F401
+                                  load_windup_branches, round_half_up)
 
 TRACE_REL = os.path.join("logs", "network_producer_ar.csv")
-ARC_TRACE_REL = os.path.join("logs", "network_slip_raw.csv")
-
-# The producer's wind-up accumulator continuity horizon (GnssCorrections: a gap longer than this
-# restarts the accumulator at the wrapped value, which is a new branch).
-WINDUP_HORIZON_S = 300.0
 
 # Formal-sigma bins (cycles) for the wrong-fix breakdown.  The ILS gates on FFR, not on sigma
 # directly, so a wrong fix concentrated in one bin says the covariance is mis-scaled in that bin.
@@ -83,75 +80,6 @@ SIGMA_BINS = ((0.0, 0.01, "[0,.01)"), (0.01, 0.03, "[.01,.03)"), (0.03, 0.10, "[
 def wrap(x):
     """Fractional part of x in [-0.5, 0.5]."""
     return x - round(x)
-
-
-def round_half_up(x):
-    """Nearest integer, halves away from the producer's wrap: wrap(x) = x - k lies in [-0.5, 0.5)."""
-    return int(math.floor(x + 0.5))
-
-
-def load_windup_branches(fixture, run, stations, horizon_s=WINDUP_HORIZON_S):
-    """Per (station, satellite): a sorted list of (arc_start_tow, arc_end_tow, k), where k is the
-    integer the producer's integer differs from the simulator's by on that arc (both bands).
-
-    Arc starts are the producer's: the first epoch each (station, satellite) has a modelled phase
-    pair in network_slip_raw.csv, a new arc after a gap > horizon_s.  k = round(wu_sim(start)), the
-    simulator's accumulated wind-up at that epoch.  Returns (branches, info)."""
-    path = os.path.join(run, ARC_TRACE_REL)
-    if not os.path.isfile(path):
-        raise SystemExit("missing " + path + " (the producer's slip trace, or pass "
-                         "--no-windup-branch)")
-    seen = collections.defaultdict(set)          # (sta, sat) -> {tow}
-    with io.open(path, newline="", encoding="utf-8", errors="replace") as f:
-        rd = csv.reader(l for l in f if not l.startswith("#"))
-        hdr = next(rd)
-        i_tow, i_sta, i_sat = hdr.index("tow"), hdr.index("station"), hdr.index("sat")
-        for row in rd:
-            seen[(row[i_sta], row[i_sat])].add(float(row[i_tow]))
-
-    wu = {}                                      # (sta, sat) -> {tow: windup_cycles}
-    for sta in stations:
-        p = os.path.join(fixture, sta, "truth_windup.csv")
-        if not os.path.isfile(p):
-            continue
-        with open(p, newline="") as f:
-            for row in csv.DictReader(f):
-                wu.setdefault((sta, row["satellite"]), {})[float(row["tow_s"])] = \
-                    float(row["windup_cycles"])
-
-    branches = {}
-    info = {"arcs": 0, "arcs_shifted": 0, "arcs_no_truth": 0, "shifted": []}
-    for key, tows in seen.items():
-        ts = sorted(tows)
-        starts = [0] + [i for i in range(1, len(ts)) if ts[i] - ts[i - 1] > horizon_s]
-        ends = [i - 1 for i in starts[1:]] + [len(ts) - 1]
-        arcs = []
-        for a, b in zip(starts, ends):
-            info["arcs"] += 1
-            w0 = wu.get(key, {}).get(ts[a])
-            if w0 is None:
-                info["arcs_no_truth"] += 1
-                k = 0
-            else:
-                k = round_half_up(w0)
-            if k != 0:
-                info["arcs_shifted"] += 1
-                info["shifted"].append({"sta": key[0], "sat": key[1], "start_tow": ts[a],
-                                        "end_tow": ts[b], "wu_sim_start": w0, "k": k})
-            arcs.append((ts[a], ts[b], k))
-        branches[key] = arcs
-    return branches, info
-
-
-def branch_at(branches, sta, sat, tow):
-    """k of the arc holding `tow` (the latest arc started at or before it); 0 if none."""
-    k = 0
-    for t0, _t1, kk in branches.get((sta, sat), ()):
-        if t0 <= tow:
-            k = kk
-        else:
-            break
-    return k
 
 
 def cycle_kind_of(row, i_kind, i_band_only):

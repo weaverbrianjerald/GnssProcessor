@@ -880,6 +880,9 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
               held_rings.empty() ? "none" : held_rings, C.held_link_epochs, C.rows_offered, C.rows_injected,
               C.rows_gauge_skipped, rows_no_column, C.rows_no_column_index, C.rows_no_column_local,
               C.rows_no_column_eta, rows_closed ? "CLOSED" : "OPEN: the sum differs");
+    if (C.withheld_links_kept > 0)
+        log->info("Network (ring fix): epochs without a stored solution: {} unbroken run(s) of a link kept over one "
+                  "(link-epochs).", C.withheld_links_kept);
     // The links behind the hold rows that never reached the solve, by cause; only when any.
     std::vector<std::string> station_names;
     station_names.reserve(v.setup.stations.size());

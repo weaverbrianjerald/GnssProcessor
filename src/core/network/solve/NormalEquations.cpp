@@ -607,9 +607,6 @@ void NetworkNormalEquations::reset(Eigen::Index n_shared) {
     n_forms_ = 0;      // the form pool keeps its buffers; no slot is committable after a reset
     reduced_ = false;
     reduce_recompute_count_ = 0;
-    sumzero_gauges_.clear();
-    station_sumzero_.clear();
-    sumzero_folded_ = false;
     dd_priors_.clear();
     station_ddprior_.clear();
     ddprior_folded_ = false;
@@ -1495,18 +1492,10 @@ void NetworkNormalEquations::reduce(int n_threads) {
     ScopedAccum _perf(perf_timing_, &timers_.reduce_ms);
     if (perf_timing_) ++timers_.reduce_recomputes;
 
-    // A recompute rebuilds the reduced system from scratch, so any previously
-    // folded anchor-free sum-to-zero gauge (@ref foldReducedSumZeroGauges) is
-    // dropped from it, and its cached (g, β, γ) would be stale for both the reduced
-    // normals and the constrained reconstruction.  The gauges are cleared here; after the
-    // reduce, NetworkEstimator (reducedSharedNormals and solve) folds the gauges set on it
-    // once more.  Only unit tests set any today.
-    dropHeldStationSolutions_();   // both folds' lists are cleared below
-    sumzero_gauges_.clear();
-    station_sumzero_.clear();
-    sumzero_folded_ = false;
-    // Same for the invariant-carry DD priors (@ref foldReducedDdPriors): a rebuilt reduced
-    // system drops the folded G M Gᵀ, and NetworkEstimator::solve folds the priors set on it once more.
+    // A recompute rebuilds the reduced system from scratch, so the invariant-carry DD priors
+    // (@ref foldReducedDdPriors) folded into it are dropped with their cached terms, and
+    // NetworkEstimator::solve folds the priors set on it once more.
+    dropHeldStationSolutions_();   // the fold's lists are cleared below
     dd_priors_.clear();
     station_ddprior_.clear();
     ddprior_folded_ = false;
@@ -1611,84 +1600,13 @@ void NetworkNormalEquations::reduce(int n_threads) {
     ++reduce_recompute_count_;  // reduce-once invariant instrumentation (this is a real recompute)
 }
 
-void NetworkNormalEquations::foldReducedSumZeroGauges(
-    const std::vector<SumZeroGauge>& gauges) {
-    if (!reduced_) {
-        reduce();  // need the reduced system + the cached per-station factors
-    }
-    // Idempotent within one reduce: the fold mutates reduced_N_ss_ in place, and
-    // both the null-space gate (via reducedSharedNormals) and the solve trigger it,
-    // so a second call must not add g gᵀ/β again.  A reduce() recompute or reset()
-    // clears the flag.
-    if (sumzero_folded_) {
-        return;
-    }
-    dropHeldStationSolutions_();   // the gauge lists are rebuilt below
-    sumzero_gauges_.clear();
-    station_sumzero_.assign(n_active_, {});
-    sumzero_folded_ = true;
-    if (gauges.empty() || n_shared_ == 0) {
-        return;
-    }
-
-    // Cache N_rr⁻¹ u_r per station lazily: a station appears in one gauge per
-    // (sat, signal) it tracks, so the u_r solve would otherwise repeat ~15×.  The
-    // per-column solve n_r = N_rr⁻¹ e_col is genuinely per (station, gauge).
-    std::vector<bool> have_ur(n_active_, false);
-    std::vector<Eigen::VectorXd> nrr_inv_ur(n_active_);
-
-    for (const auto& gz : gauges) {
-        Eigen::VectorXd g = Eigen::VectorXd::Zero(n_shared_);
-        double beta = 0.0, gamma = 0.0;
-        for (const auto& [si, col] : gz.terms) {
-            if (si >= n_active_) {
-                throw std::out_of_range("NetworkNormalEquations::foldReducedSumZeroGauges: "
-                                        "station index out of range");
-            }
-            const Station& st = stations_[si];
-            if (col < 0 || col >= st.n_local) {
-                fail("foldReducedSumZeroGauges: local column out of range");
-            }
-            Eigen::VectorXd e = Eigen::VectorXd::Zero(st.n_local);
-            e(col) = 1.0;
-            const Eigen::VectorXd n_r = st.Nrr_ldlt.solve(e);  // N_rr⁻¹ e_col
-            beta += n_r(col);                                  // (N_rr⁻¹)_{col,col} > 0
-            g.noalias() += st.N_sr * n_r;                      // N_sr n_r
-            if (!have_ur[si]) {
-                nrr_inv_ur[si] = st.Nrr_ldlt.solve(st.u_r);
-                have_ur[si] = true;
-            }
-            gamma += nrr_inv_ur[si](col);                      // (N_rr⁻¹ u_r)_{col}
-        }
-        if (!(beta > 0.0) || !std::isfinite(beta) || !std::isfinite(gamma)) {
-            continue;  // degenerate gauge (no valid terms): skip
-        }
-        // Schur-projected rank-1 fold: Ñ_ss += g gᵀ/β,  ũ_s += g γ/β.
-        const double inv_beta = 1.0 / beta;
-        reduced_N_ss_.noalias() += (g * g.transpose()) * inv_beta;
-        reduced_u_s_.noalias() += g * (gamma * inv_beta);
-        const std::size_t gidx = sumzero_gauges_.size();
-        FoldedSumZeroGauge fg;
-        fg.terms = gz.terms;
-        fg.g = std::move(g);
-        fg.beta = beta;
-        fg.gamma = gamma;
-        for (const auto& [si, col] : fg.terms)
-            station_sumzero_[si].emplace_back(gidx, col);
-        sumzero_gauges_.push_back(std::move(fg));
-    }
-    // Symmetrize the rank-1 accumulation (g gᵀ is symmetric to ULP; keep the
-    // solve's factorization clean, matching reduce()'s own symmetrization).
-    reduced_N_ss_ = (0.5 * (reduced_N_ss_ + reduced_N_ss_.transpose())).eval();
-}
-
 void NetworkNormalEquations::foldReducedDdPriors(
     const std::vector<DdPriorBlock>& blocks, int n_threads, int station_threads) {
     if (!reduced_) {
         reduce();  // need the reduced system + the cached per-station factors
     }
-    // Idempotent within one reduce (mirrors foldReducedSumZeroGauges): the fold
-    // mutates reduced_N_ss_ in place, so a second call must not double-add G M Gᵀ.
+    // Idempotent within one reduce: the fold mutates reduced_N_ss_ in place, so a second
+    // call must not double-add G M Gᵀ.  A reduce() recompute or reset() clears the flag.
     if (ddprior_folded_) {
         return;
     }
@@ -2234,7 +2152,6 @@ Eigen::VectorXd NetworkNormalEquations::reconstructStationKernel_(
     // x_r = N_rr^{-1} (u_r − N_rs x_s),  N_rs = N_sr^ᵀ.
     const Eigen::VectorXd rhs = st.u_r - st.N_sr.transpose() * x_s;
     Eigen::VectorXd x_r = st.Nrr_ldlt.solve(rhs);
-    applySumZeroCorrection(station, x_s, x_r);
     applyDdPriorCorrection(station, x_s, x_r);
     return x_r;
 }
@@ -2255,37 +2172,9 @@ NetworkNormalEquations::reconstructStationParts(std::size_t station,
     if (st.n_local == 0) return p;
     p.free     = st.Nrr_ldlt.solve(st.u_r);
     p.feedback = -st.Nrr_ldlt.solve(st.N_sr.transpose() * x_s);
-    p.sumzero  = Eigen::VectorXd::Zero(st.n_local);
     p.ddprior  = Eigen::VectorXd::Zero(st.n_local);
-    applySumZeroCorrection(station, x_s, p.sumzero);
     applyDdPriorCorrection(station, x_s, p.ddprior);
     return p;
-}
-
-void NetworkNormalEquations::applySumZeroCorrection(std::size_t station,
-                                                    const Eigen::VectorXd& x_s,
-                                                    Eigen::VectorXd& x_r) const {
-    const Station& st = stations_[station];
-    // Anchor-free sum-to-zero gauge correction (@ref foldReducedSumZeroGauges):
-    // the fold constrained the reduced solve, so the matching constrained locals
-    // are x_r −= n_r·(γ − gᵀ x_s)/β for each gauge this station is a term of
-    // (n_r = N_rr⁻¹ e_col; γ − gᵀ x_s = the total unconstrained ambiguity sum).
-    // Only the gauge (common-shift) direction changes, so every estimable
-    // (between-receiver, between-satellite) quantity is unchanged.  The list is
-    // empty on the anchor path and with the gauge off, which stay byte-identical.
-    // The fold sizes the list to the stations it saw: a station added after it is a
-    // term of no gauge until the next reduce and fold, and takes no correction.
-    if (station < station_sumzero_.size()) {
-        Eigen::VectorXd e = Eigen::VectorXd::Zero(st.n_local);
-        for (const auto& [gidx, col] : station_sumzero_[station]) {
-            const FoldedSumZeroGauge& fg = sumzero_gauges_[gidx];
-            const double s_unc = fg.gamma - fg.g.dot(x_s);
-            e(col) = 1.0;
-            const Eigen::VectorXd n_r = st.Nrr_ldlt.solve(e);
-            e(col) = 0.0;
-            x_r.noalias() -= n_r * (s_unc / fg.beta);
-        }
-    }
 }
 
 void NetworkNormalEquations::applyDdPriorCorrection(std::size_t station,

@@ -208,3 +208,14 @@ The design page said that such a user keeps its integers. It does not, and it lo
   The mark names the clock only (a carried clock older than 120 s is let go); the scope in force, `network.disc_mark_scope` `sat`, steps every channel of the satellite.
 - **What it takes to change:** a rule of the user that suspends its ambiguities in place of pruning them, and marks that step the channel they name. Either alone gives nothing. It belongs to one design on the user's side.
 - **What the joint test gives a user today is time:** the first held integers after the stop came back after 26 minutes in place of 48 (middle of 16 users, two systems, simulator).
+
+## 2026-12-23: the joint test's last networks
+
+Forecast `gates/netstop_next_1221/FORECAST_last_FROZEN_20261222_073850.md`, engine m1222r50e.
+
+- **Nine networks without a stop** (days 143 to 147, 153 to 155, the simulator): products the same to the byte, 9 of 9.
+- **Day 147 stopped:** 0 link-epochs unlike the uncut day (the walk alone 82, at MAJU00MHL). REYK G25 and MBAR G13, which slipped in the hour, are named; so is SGOC G19, which has no integer on the uncut day afterwards. Four right holds released as unproven. Share held in the first hour back 78.1 against 52.9 %.
+- **Day 155 stopped:** 0 link-epochs unlike the uncut day. KIT3 E25 and G24 named, neither has an integer afterwards on the uncut day; one right hold released as unproven. Share 77.3 against 56.5 %. **Missed:** the wet delay of KIT300UZB is off the uncut day's by more than 4 stated sigmas at 12 station-epochs (8 cm at the most).
+- **Receivers' clocks at the return are wider** (day 154, middle of the stations): 61 mm on the uncut day, 480 with the walk alone, 600 with the joint test at 03:00:00; 60, 80 and 110 at 03:30.
+
+**State, 2026-12-26: with the author.** All runs of the frozen forecast are read. Its page comes with the known limits: a wrong integer the test accepts stands for at least 33.5 minutes (the sign rule needs 48 rows and 20 epochs), a tree edge is seen by neither, and after a restart from a saved state older than 900 s neither key acts.

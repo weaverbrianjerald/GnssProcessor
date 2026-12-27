@@ -573,15 +573,13 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // the phase-bias block of Qŷ_B1 that the clock-only URA channel omits.  Without it
     // the consumer applies phase-bias corrections as if exact; with their formal 1σ, a
     // wandering bias (the 6–69 cm differential defect-2 driver) is down-weighted
-    // instead.  Gauges are treated as exact: a copy of the shared covariance with the
-    // folded phase-bias gauges nulled (zeroPhaseGaugeColumns), and
-    // datum-pinned columns skipped (their 1/pin_scale variance is a gauge, not a
+    // instead.  Gauges are treated as exact: datum-pinned columns are skipped (their
+    // 1/pin_scale variance is a gauge, not a
     // physical σ), the same pin treatment as the URA loop.  σ is scaled by the same EWMA as the URA, with a
     // floor of 1 that the URA drops under network.vcf_apply.  Off: σ stays 0, and the product and store are
     // byte-identical.
     if (config_.networkEmitPhaseBiasSigma()) {
-        Eigen::MatrixXd        pcov = est.sharedCovariance();   // copy; treat gauges as exact
-        est.zeroPhaseGaugeColumns(pcov);
+        const Eigen::MatrixXd& pcov = est.sharedCovariance();
         std::set<Eigen::Index> pb_pinned;
         for (const auto& pin : plan.shared_datum) pb_pinned.insert(pin.column);
         const double        s0 = std::max(1.0, ura_sigma0_ewma);
@@ -1275,20 +1273,18 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // 10 to 100 times.  The ionosphere is excluded: it is no per-satellite shared column (a slant delay per station
     // and satellite, or the SH-VTEC field of network.estimate_iono_sh), and a consumer estimates it or gets it
     // apart from these corrections (SsrSlantIono with its own σ, or the L records).  The covariance
-    // handling matches B1b (gauge-nulled copy, datum-pin skip, positive-variance
-    // guard); a folded or zeroed phase gauge leaves no usable phase
-    // column and so no token.  Scaled by the same σ̂0 EWMA, which cancels in rho.  Off:
+    // handling matches B1b (datum-pin skip, positive-variance guard); a pinned column is not
+    // usable, so it gets no token.  Scaled by the same σ̂0 EWMA, which cancels in rho.  Off:
     // every value is 0, no wire token is written, and the product and store are
     // byte-identical.
     if (config_.networkEmitCombinedSigma()) {
-        Eigen::MatrixXd cbcov = est.sharedCovariance();   // copy; treat gauges as exact
-        est.zeroPhaseGaugeColumns(cbcov);
+        const Eigen::MatrixXd& cbcov = est.sharedCovariance();
         std::set<Eigen::Index> cb_pinned;
         for (const auto& pin : plan.shared_datum) cb_pinned.insert(pin.column);
         const double s0 = std::max(1.0, ura_sigma0_ewma);
         // A column is usable only when present, in range, not a datum pin (its
         // 1/pin_scale variance is a gauge artefact), and carrying a finite positive
-        // variance (which rejects a zeroed phase gauge).
+        // variance.
         auto colOrNeg = [&](auto fn) -> Eigen::Index {
             try {
                 const Eigen::Index c = fn();
@@ -1345,7 +1341,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // any consumer fingerprint keyed on the header legend, so this is a trace instead.
     //
     // The covariance treatment is the one the phase-bias σ (B1b) and combined-σ (M4) channels
-    // above use: datum-pin skip, positive-variance guard, phase gauges nulled, and the σ̂0
+    // above use: datum-pin skip, positive-variance guard and the σ̂0
     // EWMA with a floor of 1 as the scale s0.  The URA drops that floor under network.vcf_apply, so there
     // a vf computed from this file compares with one computed from the U record only after both scales are
     // undone: s0 is written per row so a grader can undo it, and the U record's scale is then the EWMA itself
@@ -1357,8 +1353,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // "not emitted", never 0, the convention network_zwd.csv and the U record use,
     // which lets the grader tell the two apart.
     if (traces.sat_bias_states_trace.is_open()) {
-        Eigen::MatrixXd bcov = est.sharedCovariance();   // copy; treat gauges as exact
-        est.zeroPhaseGaugeColumns(bcov);
+        const Eigen::MatrixXd& bcov = est.sharedCovariance();
         std::set<Eigen::Index> pinned_cols;
         for (const auto& pin : plan.shared_datum) pinned_cols.insert(pin.column);
         const double s0 = std::max(1.0, ura_sigma0_ewma);
@@ -1426,6 +1421,18 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // After the wire fill, so a filled record carries the flags of its own signal.
     if (ctx.carry.ring_fix && ctx.carry.ring_fix->settled_flags_on)
         ringFixStampSettledFlags(sol, *ctx.carry.ring_fix);
+
+    // --- Known clock steps (network/solve/ClockStepMove.hpp) ----------------------------------
+    // The value of this satellite's clock has moved by measured steps since its last emission.  Its users' phases
+    // took the same steps, so the emitter's continuity tests read across them and see what is left: the part of
+    // the move that was no step of the clock, or one read late.  After the prunes: what is left here is emitted.
+    if (ctx.knobs.cta_step_move)
+        for (auto& s : sol.sats) {
+            const double* stepped = net::getSat(entities.sats, s.sat, &net::SatelliteState::clock_stepped_m);
+            if (stepped == nullptr || !s.has_clock) continue;
+            s.record_step_m += *stepped;
+            net::dropSat(entities.sats, s.sat, &net::SatelliteState::clock_stepped_m);
+        }
 
     return { std::move(sol), std::move(epoch_withheld_consts), global_bump,
              std::move(serialized_consts), std::move(retro_emit_sats) };

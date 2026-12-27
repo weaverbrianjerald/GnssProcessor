@@ -2039,7 +2039,9 @@ namespace GnssProcessor {
         /// @ref up_m) from @ref tow on), "ramp" (linear from 0 at @ref tow to that vector at @ref tow + @ref ramp_s,
         /// held after) or "table" (the rows of @ref table); @ref duration_s 0 holds the last displacement to the run
         /// end, a positive one puts the antenna back at @ref tow + @ref duration_s.  The honest form of a station that
-        /// moves, where @c station_step moves the model instead).
+        /// moves, where @c station_step moves the model instead)
+        /// | @c withhold (the epoch ends without a stored or emitted solution, through the exit of the solve that
+        /// @ref mode names: every epoch from @ref tow for @ref duration_s, or the one epoch at @ref tow when 0).
         std::string kind;
         /// GPS seconds-of-week at which the event starts.  The run's week is implied
         /// (a leg never spans a rollover); matched with a +/-0.25 s half-epoch guard.
@@ -2087,6 +2089,9 @@ namespace GnssProcessor {
         /// with their carried entries).
         ///
         /// @c antenna_move: "step" (default) | "ramp" | "table", the shape of the displacement in time (see @ref kind).
+        ///
+        /// @c withhold: the exit, by its disposition in network_epoch_status.csv: "datum_failed" | "gate_withheld" |
+        /// "solve_failed" | "we_restore_failed" | "sigma0_withheld".  The stages before that exit have run.
         std::string mode;
         /// Metres of non-dispersive range step.  @c sat_clock_step adds it to the
         /// a-priori satellite clock of @ref sat (at every station); @c rx_clock_step
@@ -2387,6 +2392,12 @@ namespace GnssProcessor {
         /// divided among the links it tests, so the rate is the same at every epoch interval and network size.  Default
         /// 1.6: 1e-6 a link and epoch on 45 stations at 30 s.  Above 0.  Read only with link_iono_screen.
         double link_iono_screen_false_per_day{ 1.6 };
+        /// @c network.ring_fix.link_iono_screen_refuse_at_zero: a pair about to be decided is refused as soon as zero is
+        /// refused and a whole step of the pair fits, also where the epoch's scatter cannot tell half a step (there the
+        /// screen leaves the link untested, and it is decided).  What else a named link has to pass stays: the same with
+        /// any one other link of its station or satellite let go, and most of their links standing.  Held links and tree
+        /// edges are named as without it.  Read only with link_iono_screen.  False (default): off, byte-identical.
+        bool link_iono_screen_refuse_at_zero{ false };
         /// @c network.ring_fix.sign_release: the sign release of held links (card HLA).  The window monitor forms, on
         /// every held link, the narrow-lane projection of its two post-fit phase residuals, its trailing 30-minute
         /// mean within the hold and z against the robust scale of the other held links' means of its elevation band
@@ -3022,11 +3033,16 @@ namespace GnssProcessor {
         /// station x satellite fit about its constellation's median (network/slip/SatelliteStep.hpp); beyond the
         /// larger of @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times the satellite's
         /// own ordinary step the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it
-        /// answers a pooled clock event: it folds loose in that epoch and the edge writes the clock mark.  The usual
+        /// answers a pooled clock event: the clock folds loose in that epoch, its value moved by the step first
+        /// (network/solve/ClockStepMove.hpp), and the emitter reads across it.  In four cases the edge writes the clock
+        /// mark instead: a step within its own noise there (few stations, or few earlier readings of the satellite), which
+        /// moves no value, one that fewer than three quarters of the stations bear out, one that was read late after an
+        /// outage, and a run that does not apply steps to its clocks (clockStepMoveOffReason).  The usual
         /// cause is a change of the a priori clock product at midnight.  Needs network.clock_temporal_anchor and
         /// network.cycle_slip.if_phase_td (refused without them).  Not seen: a step under the bar, a satellite with
         /// fewer than 5 readings, a step common to a constellation.  Changes the solve on a release only; not
-        /// fingerprinted.  Default off: nothing is read, byte-identical.
+        /// fingerprinted.  Default off: the steps are still read, and applied to
+        /// the clock pivots and to a satellite that the pooled clock event rule names.
         bool   clock_anchor_step_release{false};
         /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.
         double clock_anchor_step_release_floor_m{0.02};

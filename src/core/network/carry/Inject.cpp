@@ -576,6 +576,7 @@ namespace GnssProcessor {
                 list += fmt::format(" enu=({:.4f},{:.4f},{:.4f})m dur={:.0f}s", e.east_m,
                                     e.north_m, e.up_m, e.duration_s);
             if (e.kind == "anchor_handover")list += " mode=" + e.mode;
+            if (e.kind == "withhold")       list += fmt::format(" exit={} dur={:.0f}s", e.mode, e.duration_s);
             if (e.kind == "sat_clock_step" || e.kind == "rx_clock_step")
                 list += fmt::format(" step={:.3f}m", e.step_m);
             if (e.kind == "code_step")
@@ -971,6 +972,9 @@ namespace GnssProcessor {
                 ++st.n_move_returns;
                 row(e, "released", e.duration_s,
                     fmt::format("antenna_return;epochs_moved={}", st.n_window[i]));
+            } else if (e.kind == "withhold") {
+                row(e, "released", e.duration_s,
+                    fmt::format("withhold_end;exit={};epochs_withheld={}", e.mode, st.n_applied[i]));
             } else if (e.kind == "station_step") {
                 const int k = st.station_index[i];
                 if (k >= 0 && st.setup
@@ -1035,6 +1039,31 @@ namespace GnssProcessor {
         return *out;
     }
 
+    bool networkInjectWithhold(NetworkRunContext& ctx, const std::shared_ptr<spdlog::logger>& log,
+                               NetworkRunTraces& traces, const GnssTime& time, const char* exit) {
+        auto& st = ctx.inject;
+        if (!st.armed) return false;
+        bool ends = false;
+        for (std::size_t i = 0; i < st.events.size(); ++i) {
+            const auto& e = st.events[i];
+            if (e.kind != "withhold" || e.mode != exit) continue;
+            const bool holds = e.duration_s > 0.0 ? inWindow(e, time.tow)
+                                                  : isOnsetEpoch(e, time.tow, st.onset_logged[i]);
+            if (!holds) continue;
+            if (!ends) ++st.n_withheld_epochs;
+            ends = true;
+            ++st.n_applied[i];
+            if (st.onset_logged[i]) continue;
+            st.onset_logged[i] = true;
+            ++st.fired_by_kind[e.kind];
+            traces.emitEvent(time, "INJECT", e.kind.c_str(), "", "", e.duration_s, std::nullopt, "injected",
+                             fmt::format("withhold;exit={};dur_s={:.0f}", e.mode, e.duration_s));
+            log->warn("Network (fault inject): TOW {:.1f} event #{} withhold FIRED: the epoch ends through the exit "
+                      "'{}', without a stored or emitted solution.", time.tow, i, e.mode);
+        }
+        return ends;
+    }
+
     int networkInjectRunEnd(const NetworkRunContext& ctx,
                             const std::shared_ptr<spdlog::logger>& log) {
         auto& st = ctx.inject;
@@ -1097,6 +1126,10 @@ namespace GnssProcessor {
                       "range change {:.4f} m; {} record(s) of a moved station without a satellite position left "
                       "unshifted; {} antenna(s) put back.",
                       st.n_move_obs, st.move_max_range_m, st.n_move_no_position, st.n_move_returns);
+
+        if (st.n_withheld_epochs > 0)
+            log->info("Network (fault inject): withheld epochs: {} epoch(s) ended by a planted withhold.",
+                      st.n_withheld_epochs);
 
         if (!never.empty()) {
             // Same rule as the simulator's scripted schedule: a leg whose event did

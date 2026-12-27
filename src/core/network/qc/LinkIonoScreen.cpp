@@ -297,7 +297,7 @@ LinkIonoScreen linkIonoScreen(const std::vector<LinkIonoRow>& rows, const std::v
         r.sigma_m = std::sqrt(s2 / (w[i] * (1.0 - h[i])));
         if (crit * r.sigma_m >= halfStep(i)) r.state = LinkIonoState::WideScale;
     }
-    std::vector<std::size_t> named;
+    std::vector<std::size_t> named, wide;   // wide: zero refused and a step fits, but half a step cannot be told
     for (const std::size_t j : left) {
         LinkIonoReading& r = out.links[j];
         if (satCount(j) < 3) { r.state = LinkIonoState::FewLinks; continue; }
@@ -307,7 +307,9 @@ LinkIonoScreen linkIonoScreen(const std::vector<LinkIonoRow>& rows, const std::v
         r.sigma_m = std::sqrt(s2 * v);
         if (std::abs(r.off_m) <= crit * r.sigma_m) continue;   // it stands against the links that stand
         ++out.refused;
-        if (crit * r.sigma_m >= halfStep(j)) { r.state = LinkIonoState::WideScale; continue; }
+        const bool wide_scale = crit * r.sigma_m >= halfStep(j);
+        if (wide_scale) r.state = LinkIonoState::WideScale;
+        if (halfStep(j) <= 0.0) continue;   // no step list: the link is fitted and never named
         const double step = nearestStep(steps[static_cast<std::size_t>(rows[j].steps)], r.off_m);
         if (std::abs(r.off_m - step) > crit * r.sigma_m) continue;   // off by no whole step: the ionosphere's own
         // The same with any one other link of its satellite or station let go.
@@ -322,6 +324,13 @@ LinkIonoScreen linkIonoScreen(const std::vector<LinkIonoRow>& rows, const std::v
             const double c = a[k].dot(g);
             const double gain = w[k] / (1.0 - h[k]);
             told = std::abs(r.off_m + c * gain * e[k]) > crit * std::sqrt(s2 * (v + c * c * gain));
+        }
+        if (wide_scale) {
+            if (told) {
+                r.wide_step_m = step;
+                wide.push_back(j);
+            }
+            continue;
         }
         if (!told) { r.state = LinkIonoState::NotTold; continue; }
         r.state = LinkIonoState::Named;
@@ -339,6 +348,13 @@ LinkIonoScreen linkIonoScreen(const std::vector<LinkIonoRow>& rows, const std::v
             out.links[j].state = LinkIonoState::Split;
             out.links[j].step_m = 0.0;
         }
+    // The same holds for a link off by a step too wide to tell: counted with the named ones of its station and satellite.
+    for (const std::size_t j : wide) {
+        ++named_rx[rx_of[j]];
+        ++named_sat[sat_of[j]];
+    }
+    for (const std::size_t j : wide)
+        if (named_rx[rx_of[j]] >= rxCount(j) || named_sat[sat_of[j]] >= satCount(j)) out.links[j].wide_step_m = 0.0;
     return out;
 }
 

@@ -102,7 +102,8 @@ from array import array
 from collections import Counter, defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from simnet_amb_integer import load_truth, n_at   # noqa: E402  (faithful truth join)
+from simnet_amb_integer import load_truth   # noqa: E402  (faithful truth join)
+from simnet_windup_turns import arc_turns, n_arc  # noqa: E402
 
 EPOCH_S = 30
 DEFAULT_OFFSETS = (0, 1, 2, 5, 10, 20, 40)
@@ -263,6 +264,7 @@ def scan_dd(run_dir, fixture_dir, held, min_chords, verbose=True):
         raise SystemExit(f"missing {dd_path} — arm network.trace_dd_fractional")
 
     n_int, slips = {}, {}
+    turns = arc_turns(fixture_dir, run_dir)
     loaded = set()
 
     def ensure(sta):
@@ -320,7 +322,7 @@ def scan_dd(run_dir, fixture_dir, held, min_chords, verbose=True):
                 try:
                     v_ = tcache[k_]
                 except KeyError:
-                    v_ = n_at(n_int, slips, st_, sv_, sig, tow)
+                    v_ = n_arc(n_int, slips, turns, st_, sv_, sig, tow)
                     tcache[k_] = v_
                 if v_ is None:
                     bad = True
