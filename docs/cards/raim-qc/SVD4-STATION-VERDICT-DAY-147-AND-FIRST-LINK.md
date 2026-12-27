@@ -121,3 +121,7 @@ The last run that the ledger row of `network.station_verdict_variance` asked for
 | no station named by the rule | met |
 
 Read once. Nothing is missing for the key any more. It stays off: whether the station test may also name a station by its own noise is the author's question.
+
+## 4. 2026-12-27: armed in the seven two-system reference files
+
+`network.station_verdict_variance`, by the managing session on the author's word of the morning, "adopt everything that is helpful". It answers the question at the end of section 3. Second reader: netstop-next, agree. The GPS-only files carry no station test, and the loader refuses the key there. Known cost, limits and the forecast for the record's rerun: `gates/vnoise_1222/ARM_READY.md`.
