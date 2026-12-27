@@ -20,7 +20,7 @@
 - **dates:** 2026-12-18 (pre-registration: the two sites, the bars, the design, the proofs, the triage, the open
   rows; the null, 2026 day 144 into 145, which shows the same burst without a week roll); 2026-12-21 (sections 9 to
   11: the reads that chose the form, and the design as ruled; section 12: a limit; section 13: the build and the proofs, engine m1221r50); 2026-12-22 (section 14: the mark's harm to receivers, the release in the noise's own test,
-  and the earthquake response at a midnight).
+  and the earthquake response at a midnight); 2026-12-26 (section 15: the repeated nights and the third one).
 - **knobs / posture:** default off, armed in no reference file: `network.cycle_slip.if_phase_td_sat_centre` "satellite",
   `network.clock_anchor_step_release` with `_floor_m` 0.02 and `_k` 4.0 (since section 14 these two act only in a run that does not apply steps to its clocks).
 - **code:** built as section 11 rules, branch `clock/satellite-step-2026-12-21` (bad5bd7), in the integration round
@@ -44,10 +44,11 @@
   wired response to a jump) and invariant 7 (a change of which information reaches which states is an event at both
   edges).
 
-**Outcome.** Open, built, default off. At CODE's midnight 1 to 10 cm satellite clock steps stayed on the wire unmarked and users took them in
-one epoch. The release's mark did harm of its own: 34 held satellites let go at eleven receivers, 5 without (section 14). In its new form the clock's value moves by the
-measured step and no mark is written; the users' jump halves (23 and 21 mm to 13 and 11). On the files armed on 2026-12-22 the earthquake response opens 26 of 52 stations
-wrongly at both midnights; with the release and the answer to a clock step, none. On broadcast clocks one satellite stays 0.25 cycle off its integer (section 13).
+**Outcome.** Open, built, default off, not to be armed as it is. At CODE's midnight 1 to 10 cm satellite clock steps stayed on the wire unmarked and users
+took them in one epoch. The release's mark did harm of its own: 34 held satellites let go at eleven receivers, 5 without (section 14). Now the clock's value moves by the
+measured step, no mark is written, and the users' jump falls by a third to a half. The files armed since 2026-12-22 let the earthquake response open 25 or 26 of 52 stations
+wrongly at each of three such midnights; the release prevents it at two of them and not at the third (section 15). On broadcast clocks one satellite stays 0.25 cycle off its
+integer (section 13).
 
 ## 0. The rule
 
@@ -596,7 +597,7 @@ four satellites, by which one locked satellite takes the integer flag from a who
 **Correction to section 13: the release did harm to receivers.** Its edge writes a clock mark, and in the reference files (`network.disc_mark_scope` "sat") such a mark steps the code and phase counters of the
 satellite as well. At the two midnights 34 held satellites of the eleven receivers were let go at 00:00:00, 5 without the release (`D:/GnssProcessorSupport/gates/userside_1221/pivot_event/mid_receivers_pce.txt`). Section 13 graded the jump alone. "Satellites let go at each receiver" is a bar from now on.
 
-**The new form** (branch `net/clock-step-move-2026-12-22`, card [ZSS2](ZSS2-CLOCKS-HELD-THROUGH-A-PIVOT-CHANGE.md)): the value of a released clock moves by the measured step first, the emitter reads across it, and no mark is written. The release names a step by the noise of its own reading, where a floor of 2 cm and four
+**The new form** (*the test of the noise in it was taken back on 2026-12-26, section 15*; branch `net/clock-step-move-2026-12-22`, card [ZSS2](ZSS2-CLOCKS-HELD-THROUGH-A-PIVOT-CHANGE.md)): the value of a released clock moves by the measured step first, the emitter reads across it, and no mark is written. The release names a step by the noise of its own reading, where a floor of 2 cm and four
 ordinary steps stood. The keys `_floor_m` and `_k` act only in a run that does not apply steps to its clocks.
 
 **The two midnights on the files armed on 2026-12-22**, the earthquake response among them. T: as armed. K: the answer to a clock step and the release (first build of that day, still with the 2 cm). C: T with a clock product that runs on, day 145's clocks shifted by their own steps.
@@ -612,8 +613,29 @@ ordinary steps stood. The keys `_floor_m` and `_k` act only in a run that does n
 | satellites let go by the receivers | 3 | 5 | | 2 | 3 |
 | held integers unlike | | 0 | 0 | | 0 |
 
-- **The response's route C takes the clocks' steps for an earthquake:** the screen has 47 and 33 stations at its bar, 24 and 9 of them past 2 cm across; three make a group, and the frame floor stops at 26. T without the two clock keys gives the same counts. So the files armed today are not to be run across a midnight at which the clock file changes until the release is armed with the answer. With a product that runs on nothing is opened.
+- **The response's route C takes the clocks' steps for an earthquake:** the screen has 47 and 33 stations at its bar, 24 and 9 of them past 2 cm across; three make a group, and the frame floor stops at 26. T without the two clock keys gives the same counts. So the files armed today are not to be run across a midnight at which the clock file changes. With a product that runs on nothing is opened. (*Corrected on 2026-12-26: this sentence went on "until the release is armed with the answer"; the third midnight, section 15, shows that the release does not prevent it.*)
 - One healthy station (LCK400IND) was taken out 100 minutes after the first midnight in T, none in K.
 - **The bar on satellites let go is missed by K (8 against 5).** Three satellites a night were named by the 2 cm and were within their own noise: let go unmoved, with a mark. The test of the noise mends it; both nights are repeated with it.
 
-**State, 2026-12-22:** `network.clock_anchor_step_release`: ready but for the repeated nights, the third midnight, the midnight with GPS alone and the planted earthquake. Next step: those runs, then armed together with the answer.
+## 15. The repeated nights, the third midnight, and the state (2026-12-22 to 26)
+
+The release was run in two forms: with its floor of 2 cm and four ordinary steps ("floor"), and in the test of the reading's own noise that the answer to a clock step uses ("noise"; commit 11f8823, engine clockstep1222c). Forecast for every cell with the release: no station opened.
+
+| stations the earthquake response opens at 00:00:00, of 52 | 143 to 144 | 144 to 145 | 145 to 146 |
+|---|---|---|---|
+| as armed (engine m1222r50f; the same on the reference of 2026-12-22 evening, m1222r50g) | 26 | 26 | 25 |
+| answer and release, floor | 0 | 0 | **25** |
+| answer and release, noise | **14** | 0 | **25** |
+| the answer alone | 26 | 26 | not run |
+
+| receivers at 00:00:00 | as armed | release, floor | release, noise |
+|---|---|---|---|
+| jump, median, three nights | 23.3, 21.1, 26.9 mm | 13.4, 10.6 mm, not run | 15.2, 11.1, 17.2 mm |
+| satellites let go, three nights | 2, 3, 1 | 3, 5, not run | 2, 3, 1 |
+
+- **Missed on both forms.** On the first night the test of the noise leaves E11, E16 and E23 (25 to 35 mm, seven to nine stations, within their noise), and that is enough for three stations past 2 cm. What the third night's screen reads is not looked at yet.
+- With GPS alone (144 to 145) the release changes little: jump 24.0 against 25.6 mm, 3 satellites let go in both; the earthquake response is not armed there.
+- A planted earthquake of 20 stations (2 to 52 cm): 19 opened with and without the release; it names no satellite, because the stations that moved are left out of the reading.
+- **The test of the noise was taken back** (branch `net/clock-step-move-2026-12-22`): the release names what it named before, and where steps are applied its clocks move by the step first.
+
+**State, 2026-12-26:** `network.clock_anchor_step_release`: leave off. Next step: read the third midnight's screen, then a bar that serves the receivers and the earthquake response. Until then the rule stands: no run of the reference files across a midnight with a daily clock file. Runs `runs_uszs/_rap_E12_*`, readings `D:/GnssProcessorSupport/gates/userside_1221/pivot_event/night/`.
