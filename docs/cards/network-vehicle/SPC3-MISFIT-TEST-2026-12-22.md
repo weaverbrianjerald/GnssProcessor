@@ -343,3 +343,24 @@ without an earthquake have them. Column H holds the test with the two mends; bes
 **The limit no rule removes:** where more than half of a regional network moves as one block, the stations at rest are named and those that moved are held. On the desk Oregon turns over between 20 and 25 of 45 stations. The satellites' clocks take the common part, and nothing inside the network tells the two cases apart.
 
 **State:** designed, not built. **Next:** the four measuring runs are read by both sessions; no code before that.
+
+## 10. 2026-12-27: the four measuring runs, the desk stands
+
+Engine m1227r51 (b50ee597a135b7da), no build, `D:/GnssProcessorSupport/runs_rc/_rap_RC_R0_{none,q025,q130,q522}`: an hour's stop of the simulator, 20 of 60 stations moved in it, the largest move 0, 2.5, 13 and 52 cm, the response off, the congruence screen read at the first epoch back. The statistic is taken in the stated noise, chi-square with three degrees. Forecast frozen before: `D:/GnssProcessorSupport/gates/earthquake_r46/stop_quake/FORECAST_step0.md` (5b38bdc14cc5f990); output `step0.txt` there.
+
+| run | moved, over 13.6 | of them over 24.4 | at rest, largest |
+|---|---|---|---|
+| 52 cm | **6:** S350 49.3, S560 36.0, S510 24.5, S580 21.6, S400 17.0, S430 16.5 | S350, S560, S510 | 9.1 |
+| 13 cm | 2: S480 87.3, S400 21.1 | S480 | 5.0 |
+| 2.5 cm | none, largest 6.2 | none | 3.7 |
+| none | | | 3.7 |
+
+The forecast's conditions for refuting the design are not met: S350, S560 and S480 (13 cm) stand over 13.6, and no station at rest does in any run. The engine gives about 0.7 of the desk's statistic. S480 (52.2 cm) and S530 (18.7 cm) show nothing, since the slip test across the stop took their arcs; the recommended form keeps them.
+
+**Missed:** S400 at 21.1 in the 13 cm run (7 to 14 written), the largest value at rest 9.1 (under 9 written), up to 3.95 between the run of 2.5 cm and the one without an earthquake (under 3 written). The runs went six hours, not to 03:16 as the forecast says; the reading does not depend on it. The arms lack the four settings named in section 9.
+
+**On section 9, second rule:** where nothing of an arc's information is left, the stage gives no power and keeps the link. At a station named as moved "no power" has to count as unproven (netstop-next, checked in `RingFixStopTest.cpp`).
+
+**The branch:** int 278a76e (round 51) merged; 134 of 134 unit cases on 4647096 (engine misfit52, 594d527c2fe77285), the case of route C's scale without route D among them.
+
+**State:** designed, measured without a build, not built. **Next:** the managing session and netstop-next read the four runs. Open between two forms: the position test at the return in route A alone, which needs no test of the held integers and misses the largest moves, or the displaced station in that test.
