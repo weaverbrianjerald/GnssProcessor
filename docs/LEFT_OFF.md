@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 1 (oldest 0 days), with the author 24 (oldest 93 days), one run missing 8 (oldest 71 days), in hand 7 (oldest 5 days), found and not mended 10 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 5 in hand for over 3 days.
+As of 2026-12-27: **ready 1 (oldest 0 days), with the author 25 (oldest 93 days), one run missing 8 (oldest 71 days), in hand 6 (oldest 5 days), found and not mended 10 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 4 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. A proven repair is switched on by the managing session; a new check and a feature are the author's decision. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -12,7 +12,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `network.cycle_slip.lli_modelled_signals_only` | repair | none | 2026-12-27 | 0 | Proof: card LLP, "the pair of day 147", read twice: no integer different, products within 1 mm. The case (a slip freed twice) goes at one link and comes at another; what is gained is the wide-lane test at 222 satellite-epochs in 6 h that were skipped. The arming waits for the managing session. | 2026 day 147: two systems 222 satellite-epochs, GPS alone 22; day 143 two systems 133 | 2026-12-27 | twice | [LLP-LOCK-LOSS-ON-MODELLED-PHASES](cards/slip/LLP-LOCK-LOSS-ON-MODELLED-PHASES.md) |
 
-## With the author (24)
+## With the author (25)
 
 | what | kind | its test | since | days | the question in one line, his last word and its date | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -36,6 +36,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.closed_loop.cadence` | feature | fixed size | 2026-12-26 | 1 | Part of the same design page (userside, for 2026-12-27): shall a receiver faster than the network run its filter at the network's epochs only, with the phase carrying the position in between? His last word: real time paused, 2026-12-17. | twice | [U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY](cards/user-ar/U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY.md) |
 | `network.closed_loop.epoch_wait_s` | repair | none | 2026-12-26 | 1 | How shall a receiver behave while corrections are missing or old? The wait of 90 s is one part of the design page missing/DESIGN_MISSING_CORRECTIONS.md (userside), which goes to him on 2026-12-27: it changes his words of 2026-11-23 and 2026-12-17. | twice | [RGW-REGIONAL-PAIR-ON-THE-WIRE](cards/user-ar/RGW-REGIONAL-PAIR-ON-THE-WIRE.md) |
 | `network.clock_anchor_datum_keep` | repair | none | 2026-12-27 | 0 | Asked with network.handover_stransform_dense, one pair. A satellite that is away at the change comes back with its clock 9 mm off in place of 1.9 m (runs_uszs/_rap_PK_0, _rap_PK_1). | twice | [SCL](record/refound/SCL_self_contained_clock_level_2026-10-03.md) |
+| `network.cycle_slip.gf_arc_jump_hybrid_m` | new check | statistical | 2026-12-27 | 0 | the author: arm it at 4 in the 14 reference files, on top of network.amb_float_drop_jump_by_signal and never without it, or leave it off (page gates/forgotten_1222/PAGE_key_A_FOR_THE_AUTHOR.md). | twice | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
 | `network.handover_stransform_dense` | repair | none | 2026-12-27 | 0 | Question: hold the satellite clocks through a change of the reference satellite, with network.clock_anchor_datum_keep? It saves a pass on Oregon day 318. Only with network.amb_float_drop_jump_by_signal and the answer to a clock jump. Page userside_1221/ARM_READY_pair.md, for him on 2026-12-27. | twice | [SCL](record/refound/SCL_self_contained_clock_level_2026-10-03.md) |
 | `network.ring_fix.postfit_monitor` | new check | statistical | 2026-12-27 | 0 | Switch on this test of held integers, with network.ring_fix.settle_test? Advice: not now. A planted wrong hold that ruins the network for two hours goes after 2 minutes; two of eleven others go 4 and 5.5 minutes later than today. Page forgotten_1222/PAGE_key_A_FOR_THE_AUTHOR.md. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.ring_fix.settle_test` | new check | statistical | 2026-12-27 | 0 | Asked together with network.ring_fix.postfit_monitor, never alone: test B on the page forgotten_1222/PAGE_key_A_FOR_THE_AUTHOR.md. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
@@ -54,7 +55,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `estimation.cycle_slip.gf_jump_witness` | repair | fixed size | 2026-12-27 | 0 | userside, approved 2026-12-27, priority 06: two GPS-only replays of 5 h with the key on, ASCG day 146 and UTQI day 145 (GF_L5_SPEC.md, A6). One fails: it joins the removals. Both pass: the author's question, with BAKE day 145 (120 cm without it, 27 with it). | twice | [GJW-GEOMETRY-FREE-JUMP-WITNESS](cards/slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) |
 | `network.ring_fix.lock_alarm` | new check | fixed size | 2026-12-27 | 0 | regional-loss, after round 51: one network of each family with the alarm on, to show equal products. A report only: it names a satellite that all stations see wrong by the same fraction (G04 on day 146, E33 on day 317). Then one line to the author (small ruling 7). | twice | [LAP-LIVE-APRIORI](cards/realtime/LAP-LIVE-APRIORI.md) |
 
-## In hand (7)
+## In hand (6)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -62,9 +63,8 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | estimation-16, UB5: softened phase rows stop just above the gate, and their raised variances are never cleared: `KalmanPostFitQc.cpp:991` | repair | fixed size | 2026-12-22 | 5 | verdict-up: built behind estimation.phase_huber_rule (card SPR), off. The shipped baseline misses its bar with it (two of five pairs 10 and 13 mm worse). In the gate: the record's 868 starts; they decide for the network's receivers. Then the author's table on the quarter-cycle rule. | twice |  |
 | `network.ring_fix.link_iono_screen_refuse_at_zero` | new check | statistical | 2026-12-22 | 5 | vrs-rover: the pairs with and without it on the armed files, Oregon days 311, 313, 314 and 315; then the author's, a new test | once | [LIS-LINK-IONOSPHERE-SCREEN](cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md) |
 | `network.ring_fix.network_stop_s` | new check | fixed size | 2026-12-23 | 4 | Alone it leaves more wrong integers (card ESU, line 473). It goes on only with network.ring_fix.network_stop_test_level, as the length of a stop. | twice | [ESU-EPOCH-SCHEDULE-UNION](cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md) |
-| `network.ring_fix.network_stop_test_level` | new check | statistical | 2026-12-23 | 4 | netstop-next: eight runs beside the earthquake response, four days with a stop of the whole network, on the files armed on 2026-12-27 (netstop-J51, forecast frozen). Then the page netstop_next_1221/STOP_KEY2_FOR_THE_AUTHOR.md: the author's question, a new test. | twice | [ESU-EPOCH-SCHEDULE-UNION](cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md) |
-| `network.cycle_slip.gf_arc_jump_hybrid_m` | new check | statistical | 2026-12-26 | 1 | netstop-next: the clock step passes, planted slips 36 of 36, held share up on all days read. Open: three traces that differ with the key off, days 154 and 155, more contradicted holds on days 147 and 153. Then round 51 (key off) and the author's question: it changes a test. | twice | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
 | `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 1 | verdict-up: behind the rejoin of a returned station to the frame set (card SVD3, sixteenth part); that design was ordered on 2026-12-26. Then the author's question. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
+| `network.ring_fix.network_stop_test_level` | new check | statistical | 2026-12-27 | 0 | slipmove-r50b and netstop-next: first the earthquake response's own position question at the first epoch back (waits for the managing session's word), then the station that moved as a second alternative in this test, armed with network.station_open_route_c_scale (card ESU2, last heading). | twice | [ESU-EPOCH-SCHEDULE-UNION](cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md) |
 
 ## Found and not mended (10)
 
