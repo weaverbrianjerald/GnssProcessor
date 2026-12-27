@@ -86,6 +86,8 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
     cfg.multipath.code_amp_gal_e5a_m = jval(s, "multipath.code_amp_gal_e5a_m", "", cfg.multipath.code_amp_gal_e5a_m);
     cfg.multipath.code_amp_gps_l5_m  = jval(s, "multipath.code_amp_gps_l5_m",  "", cfg.multipath.code_amp_gps_l5_m);
     cfg.multipath.code_amp_gal_e5b_m = jval(s, "multipath.code_amp_gal_e5b_m", "", cfg.multipath.code_amp_gal_e5b_m);
+    cfg.multipath.code_amp_bds_b1i_m = jval(s, "multipath.code_amp_bds_b1i_m", "", cfg.multipath.code_amp_bds_b1i_m);
+    cfg.multipath.code_amp_bds_b3i_m = jval(s, "multipath.code_amp_bds_b3i_m", "", cfg.multipath.code_amp_bds_b3i_m);
     cfg.multipath.phase_amp_zen_m    = jval(s, "multipath.phase_amp_zen_m",    "", cfg.multipath.phase_amp_zen_m);
     cfg.multipath.tau_s              = jval(s, "multipath.tau_s",              "", cfg.multipath.tau_s);
     cfg.multipath.elev_factor_cap_deg= jval(s, "multipath.elev_factor_cap_deg","", cfg.multipath.elev_factor_cap_deg);
@@ -157,6 +159,7 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
     }
 
     cfg.biases.isb_gps_gal_m   = jval(s, "biases.isb_gps_gal_m",   "", cfg.biases.isb_gps_gal_m);
+    cfg.biases.isb_gps_bds_m   = jval(s, "biases.isb_gps_bds_m",   "", cfg.biases.isb_gps_bds_m);
     cfg.geometry.elevation_mask_deg = jval(s, "geometry.elevation_mask_deg", "", cfg.geometry.elevation_mask_deg);
 
     // --- Per-observable receiver biases (SPEC_synthetic_minimum_network.md §3). ---
@@ -234,6 +237,9 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
     // therefore every RNG draw, is byte-identical to the two-band fixture.
     cfg.signals.gps_l5      = jval(s, "signals.gps_l5",      "", cfg.signals.gps_l5);
     cfg.signals.galileo_e5b = jval(s, "signals.galileo_e5b", "", cfg.signals.galileo_e5b);
+    // BeiDou B1I/B3I opt-in.  Default false => no BeiDou plan and no
+    // draw from its streams: every existing fixture regenerates byte-identically.
+    cfg.signals.beidou      = jval(s, "signals.beidou",      "", cfg.signals.beidou);
     if (const nlohmann::json* so = resolvePath(s, "signals.synth_osb_amp_m")) {
         if (!so->is_object())
             return fail("sim config 'signals.synth_osb_amp_m' must be an object mapping "
@@ -579,9 +585,9 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
             return fail("sim config 'cycle_slips.scripted' has " + std::to_string(arr->size()) +
                         " events (> 64; paste-accident guard)");
 
-        // ^[GE]\d\d$ (system letter G or E + two digits).
-        auto validSat = [](const std::string& id) -> bool {
-            return id.size() == 3 && (id[0] == 'G' || id[0] == 'E') &&
+        // ^[GE]\d\d$ (system letter G or E + two digits), and C with signals.beidou.
+        auto validSat = [&cfg](const std::string& id) -> bool {
+            return id.size() == 3 && (id[0] == 'G' || id[0] == 'E' || (cfg.signals.beidou && id[0] == 'C')) &&
                    std::isdigit(static_cast<unsigned char>(id[1])) &&
                    std::isdigit(static_cast<unsigned char>(id[2]));
         };
@@ -596,6 +602,8 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
             if (sys == 'E')
                 return code == "L1C" || code == "L5Q" ||
                        (cfg.signals.galileo_e5b && code == "L7Q");
+            if (sys == 'C')
+                return cfg.signals.beidou && (code == "L2I" || code == "L6I");
             return false;
         };
         // Reads an int as either 20 or 20.0 (nlohmann get<int> throws on a float
@@ -623,7 +631,8 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
                 return fail(where + ".sat is required (string, e.g. \"G05\")");
             ev.sat = el["sat"].get<std::string>();
             if (!validSat(ev.sat))
-                return fail(where + ".sat '" + ev.sat + "' must match ^[GE][0-9][0-9]$");
+                return fail(where + ".sat '" + ev.sat + "' must match ^[GE][0-9][0-9]$"
+                            + std::string(cfg.signals.beidou ? " or ^C[0-9][0-9]$" : ""));
 
             // signal (required; a phase code of that system).
             if (!el.contains("signal") || !el["signal"].is_string())
@@ -634,6 +643,7 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
                             std::string(1, ev.sat[0]) +
                             " (GPS: L1C|L2W" + (cfg.signals.gps_l5 ? "|L5Q" : "") +
                             ", Galileo: L1C|L5Q" + (cfg.signals.galileo_e5b ? "|L7Q" : "") +
+                            (cfg.signals.beidou ? ", BeiDou: L2I|L6I" : "") +
                             "; a third-band code needs its signals.* switch armed)");
 
             // Trigger: exactly one of epoch (form A) / elev_deg (form B).
@@ -883,7 +893,8 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
             if (!el.contains("sat") || !el["sat"].is_string())
                 return fail(where + ".sat is required (string, e.g. \"G05\")");
             ev.sat = el["sat"].get<std::string>();
-            if (ev.sat.size() != 3 || (ev.sat[0] != 'G' && ev.sat[0] != 'E') ||
+            if (ev.sat.size() != 3
+                || (ev.sat[0] != 'G' && ev.sat[0] != 'E' && !(cfg.signals.beidou && ev.sat[0] == 'C')) ||
                 !std::isdigit(static_cast<unsigned char>(ev.sat[1])) ||
                 !std::isdigit(static_cast<unsigned char>(ev.sat[2])))
                 return fail(where + ".sat '" + ev.sat + "' must match ^[GE][0-9][0-9]$");

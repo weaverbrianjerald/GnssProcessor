@@ -48,8 +48,8 @@ namespace sim {
  * @c loadSimConfig; this struct is a plain resolved record.
  */
 struct ScriptedSlip {
-    std::string sat;            ///< "G05"; ^[GE]\\d\\d$, must be in the signal plan.
-    std::string signal;         ///< Phase code, e.g. "L2W": GPS L1C|L2W|L5Q, Galileo L1C|L5Q|L7Q (third band if enabled).
+    std::string sat;            ///< "G05"; ^[GE]\\d\\d$ (and ^C\\d\\d$ with signals.beidou), must be in the signal plan.
+    std::string signal;         ///< Phase code, e.g. "L2W": GPS L1C|L2W|L5Q, Galileo L1C|L5Q|L7Q (third band if enabled), BeiDou L2I|L6I (signals.beidou).
     int    epoch{ 0 };          ///< Form A: 1-based epoch; 0 = unset (use the elevation window).
     double elev_lo_deg{ -1.0 }; ///< Form B: window low bound (deg); <0 = unset.
     double elev_hi_deg{ -1.0 }; ///< Form B: window high bound (deg, exclusive); <0 = unset.
@@ -173,6 +173,8 @@ struct SimConfig {
         double code_amp_gal_e1_m{ 0.015 };  ///< Zenith code MP amplitude, Galileo E1 (m).
         double code_amp_gal_e5a_m{ 0.015 }; ///< Zenith code MP amplitude, Galileo E5a (m).
         double code_amp_gal_e5b_m{ 0.015 }; ///< Zenith code MP amplitude, Galileo E5b (m); inert unless @ref Signals::galileo_e5b.
+        double code_amp_bds_b1i_m{ 0.020 }; ///< Zenith code MP amplitude, BeiDou B1I (m); inert unless @ref Signals::beidou.
+        double code_amp_bds_b3i_m{ 0.015 }; ///< Zenith code MP amplitude, BeiDou B3I (m); inert unless @ref Signals::beidou.
         double phase_amp_zen_m{ 0.002 };    ///< Zenith phase MP amplitude, all bands (m).
         double tau_s{ 300.0 };              ///< Gauss-Markov correlation time (s).
         double elev_factor_cap_deg{ 20.0 }; ///< 1/sin(el) amplification is clamped below this.
@@ -245,6 +247,17 @@ struct SimConfig {
     struct Signals {
         bool gps_l5{ false };      ///< Add GPS C5Q/L5Q (L5, 1176.45 MHz) as a third GPS band.
         bool galileo_e5b{ false }; ///< Add Galileo C7Q/L7Q (E5b, 1207.14 MHz) as a third Galileo band.
+        /// Add BeiDou: B1I (C2I/L2I, 1561.098 MHz) and B3I (C6I/L6I, 1268.52 MHz) on every
+        /// BeiDou PRN the orbit and clock products carry (the GEO satellites are absent
+        /// from CODE's MGX products, so none is synthesized from them).  The BeiDou plan is
+        /// appended after GPS and Galileo and draws its white noise, multipath, slips and
+        /// coloured phase error from streams of its own, so with it on the GPS and Galileo
+        /// rows are those of the fixture without it; an epoch is written on the GPS +
+        /// Galileo count alone.  Truth: @c isb_gps_bds_m in truth_scalars.csv and a
+        /// "beidou" object in scenario_summary.json; the BeiDou rows join the per-signal
+        /// truth files.  B1I/B3I is the pair every BeiDou generation transmits and whose
+        /// broadcast group delay the D1/D2 records carry.
+        bool beidou{ false };
         /// Amplitude (m) of a synthetic satellite OSB, per RINEX code, added on top of
         /// whatever the product `.BIA` supplies.  The shipped COD0MGXFIN OSB product
         /// has no GPS band-5 rows (its GPS inventory is L1C/L1W/L1L/L1X,
@@ -337,6 +350,7 @@ struct SimConfig {
     /// Inter-system / receiver biases injected as truth states.
     struct Biases {
         double isb_gps_gal_m{ 8.0 }; ///< GPS->Galileo inter-system bias on Galileo rows (m).
+        double isb_gps_bds_m{ 12.0 }; ///< GPS->BeiDou inter-system bias on BeiDou rows (m); inert unless @ref Signals::beidou.
         /// Per-observable receiver code biases (m), added to the matching code
         /// observable at this station.  Empty (the default) = none, byte-identical.
         /// See @ref RxBias for why a network fixture cannot leave these at zero.
@@ -606,7 +620,7 @@ struct SimConfig {
      * @c step_m or @c ramp_mps; the loader rejects an event that injects nothing.
      */
     struct ScriptedSatClockStep {
-        std::string sat;         ///< "G05"; ^[GE]\\d\\d$.
+        std::string sat;         ///< "G05"; ^[GE]\\d\\d$ (and ^C\\d\\d$ with signals.beidou).
         int    epoch{ 0 };       ///< 1-based epoch index the step is applied from (inclusive); [1, n_epochs].
         double step_m{ 0.0 };    ///< Signed jump in metres of range.
         double ramp_mps{ 0.0 };  ///< Optional additional ramp (m/s) accumulating after @c epoch.
