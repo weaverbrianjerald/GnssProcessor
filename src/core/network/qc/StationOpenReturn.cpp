@@ -4,7 +4,6 @@
 #include "network/qc/StationOpenReturn.hpp"
 
 #include "filter/InnovationIdentification.hpp"   // chiSquareUpperQuantile
-#include "network/ar/RingFix.hpp"                // NetworkRingFix (the stop its test has answered)
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
@@ -13,6 +12,7 @@
 #include "network/qc/Congruence.hpp"             // CongruenceSolve, networkCongruenceSolveStation
 #include "network/qc/Raim.hpp"                   // stationMisfitLevel
 #include "network/slip/StationMove.hpp"          // stationMoveLevel
+#include "network/state/Entities.hpp"             // the station's position record
 #include "network/state/RunContext.hpp"
 #include "rinex/MultiRinexSync.hpp"              // SyncedEpoch (the event's time)
 
@@ -89,21 +89,11 @@ StationReturnDecision stationReturnDecide(const std::vector<StationReturnReading
     return out;
 }
 
-bool networkStationOpenAsksPosition(NetworkRun& run, const NetworkEpoch& ep) {
-    NetworkRunContext& ctx = run.ctx;
+bool networkStationOpenAsksPosition(const NetworkRun& run, const NetworkEpoch& ep) {
+    const NetworkRunContext& ctx = run.ctx;
     if (!ctx.knobs.station_open || !ctx.knobs.open_return) return false;
-    // ---- From the run and the epoch ----
-    const StopReturnState& walk = ctx.carry.stop_return;
-    const NetworkRingFix* rf = ctx.carry.ring_fix.get();
-    const double now_s = ep.clock.pl_now_s;
-    StationOpenCounters& c = ctx.carry.station_open.counters;   // written
-    // ---- End of the bindings ----
-    if (walk.last_stop_s < 0.0 || std::abs(walk.last_stop_s - now_s) > 1e-6) return false;
-    if (rf != nullptr && rf->stop.last_tested && std::abs(rf->stop.last_stop_s - now_s) <= 1e-6) {
-        ++c.r_stood_down;
-        return false;
-    }
-    return true;
+    const double last_stop_s = ctx.carry.stop_return.last_stop_s;
+    return last_stop_s >= 0.0 && std::abs(last_stop_s - ep.clock.pl_now_s) <= 1e-6;
 }
 
 StationReturnDecision networkStationOpenAtReturn(NetworkRun& run, const NetworkEpoch& ep, const std::vector<int>& est_index_of,
@@ -121,10 +111,18 @@ StationReturnDecision networkStationOpenAtReturn(NetworkRun& run, const NetworkE
     std::vector<StationReturnReading> readings;
     std::map<int, double> stat;
     Eigen::MatrixXd cov_free;
+    bool solved = true;   // the solve's covariance is at hand; without it no station can be asked
     try { cov_free = est.datumFrameSharedCov(shared_datum); }
-    catch (...) { cov_free.resize(0, 0); }
+    catch (...) { solved = false; }
+    int absent = 0;
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size() && i < est_index_of.size(); ++i) {
-        if (est_index_of[i] < 0 || cov_free.size() == 0) continue;
+        if (est_index_of[i] < 0) {
+            const net::StationPositionCarry* pc =
+                net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::pos);
+            if (pc != nullptr && pc->first_s >= 0.0) ++absent;   // held before the stop, and not in this epoch's solve
+            continue;
+        }
+        if (!solved) continue;
         const CongruenceSolve s = networkCongruenceSolveStation(est, static_cast<std::size_t>(est_index_of[i]), asm_res[i],
                                                                 x_s, cov_free);
         StationReturnReading r;
@@ -151,6 +149,7 @@ StationReturnDecision networkStationOpenAtReturn(NetworkRun& run, const NetworkE
     StationReturnDecision d =
         stationReturnDecide(readings, share, ctx.knobs.open_group_min, frame_n, ctx.knobs.open_frame_floor);
     c.r_asked += d.asked;
+    c.r_absent += absent;
     c.a_cold += d.open.cold;
     if (d.open.group) {
         if (d.alone) {
@@ -182,10 +181,20 @@ StationReturnDecision networkStationOpenAtReturn(NetworkRun& run, const NetworkE
     }
     run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_return", "", "", static_cast<double>(d.open.held_at_bar),
                          static_cast<double>(ctx.knobs.open_group_min), !d.open.group ? "none" : d.alone ? "alone" : "group",
-                         fmt::format("route=A;asked={};level_group={:.3g};level_alone={:.3g};"
+                         fmt::format("route=A;asked={};absent={};level_group={:.3g};level_alone={:.3g};"
                                      "statistic/directions/needed(offset_enu_m)={}",
-                                     d.asked, d.level_group, d.level_alone, listed));
+                                     d.asked, absent, d.level_group, d.level_alone, listed));
     return d;
+}
+
+void networkStationOpenReturnLost(NetworkRun& run, const NetworkEpoch& ep, const StationReturnDecision& d) {
+    ++run.ctx.carry.station_open.counters.r_lost;
+    std::string names;
+    for (const int s : d.open.open)
+        names += (names.empty() ? "" : "+") + run.setup.stations[static_cast<std::size_t>(s)].name;
+    run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_return", "", "", static_cast<double>(d.open.held_at_bar),
+                         static_cast<double>(run.ctx.knobs.open_group_min), "group_left",
+                         fmt::format("route=A;cause=solve_failed;stations={}", names));
 }
 
 }  // namespace GnssProcessor

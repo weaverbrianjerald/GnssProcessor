@@ -28,20 +28,31 @@
  * single station is over the second one no more often than the other half.  A group is opened together, and route B's
  * sweeps follow as after any group of route A.  Without a group a station over the second bar is opened by itself.
  *
- * ## Who asks
+ * ## One epoch, one chance
  *
- * One test asks the stations at an epoch, or the stated rate would not hold.  Where the test of the held integers has
- * answered the return (network/ar/RingFixStopTest.hpp), this one stands down and the epoch is read as any other.
+ * At other epochs route A can open a group an epoch later when the epoch's re-solves are spent.  Here there is no later
+ * epoch, so the opening has a re-solve of its own beyond that budget (@ref stationOpenMaySolve).  When it fails nobody is
+ * opened, and an event says so.
  *
  * The first epoch after a stop is the one the wind-up's walk marks (network/slip/StopReturn.hpp), so the key is refused
- * without @c network.stop_windup_walk.
+ * without @c network.stop_windup_walk.  It is refused beside the test of the held integers too
+ * (@c network.ring_fix.network_stop_test_level): that test asks whether arcs slipped and not whether a station moved, and
+ * it explains a move by slipped arcs before route A reads the solve.
  *
- * What it does not see: a move of less than about four stated sigmas of the position (6 to 8 cm after an hour's stop); a
- * station whose arcs the slip test has taken, as those of the largest moves are; and a region of which more than half
- * moves as one block, where the stations at rest stand out in place of the others.
+ * Route D reads the slip test's values at the same epoch with a share of the accepted rate of its own, so the chance of a
+ * false opening there is up to twice the epoch's part.
+ *
+ * ## What it does not see
+ *
+ *   - a move of less than about four stated sigmas of the position, 6 to 8 cm after an hour's stop;
+ *   - a station whose arcs the slip test has taken, as it takes those of the largest moves;
+ *   - a region of which more than half moves as one block: the stations at rest stand out in place of the others;
+ *   - a station that is not back at the first epoch, and any station when that epoch is skipped.  The held stations absent
+ *     from it are counted.
  *
  * Events: STATION_OPEN @c pos_open_return, one per epoch asked, with the largest statistics, each beside the value it had
- * to exceed; @c pos_open as at every opening of route A.  A run-end line.  Off (default): nothing is read or written.
+ * to exceed, and a second one (@c group_left) when the re-solve failed; @c pos_open as at every opening of route A.  A
+ * run-end line.  Off (default): nothing is read or written.
  */
 
 #include "network/qc/StationOpen.hpp"      // StationOpenDecision
@@ -105,15 +116,22 @@ StationReturnDecision stationReturnDecide(const std::vector<StationReturnReading
                                           int frame_stations, double frame_floor);
 
 /**
- * @brief Whether route A asks for positions at this epoch: the key is on, the epoch is the first after a stop of the
- *        network, and the test of the held integers has not answered it.
- *
- * Counts the return it stands down at.
- * @param run The run (the knobs, the wind-up's walk, the ring fix's stop; the response's counters: written).
+ * @brief Whether route A asks for positions at this epoch: the key is on, and the epoch is the first after a stop of the
+ *        network.
+ * @param run The run (the knobs, the wind-up's walk).
  * @param ep  The epoch (its clock).
  * @return True when it does.
  */
-bool networkStationOpenAsksPosition(NetworkRun& run, const NetworkEpoch& ep);
+bool networkStationOpenAsksPosition(const NetworkRun& run, const NetworkEpoch& ep);
+
+/**
+ * @brief Whether route A may solve the epoch again with its stations opened.
+ * @param solves    The epoch's re-solves so far.
+ * @param budget    The most an epoch may take.
+ * @param at_return The epoch is one at which the positions were asked for.
+ * @return Within the budget; at a return always, since no later epoch can open the stations.
+ */
+inline bool stationOpenMaySolve(int solves, int budget, bool at_return) { return at_return || solves < budget; }
 
 /**
  * @brief Route A's decision at a return: every held station's position read on the epoch's solve.
@@ -129,5 +147,14 @@ bool networkStationOpenAsksPosition(NetworkRun& run, const NetworkEpoch& ep);
  */
 StationReturnDecision networkStationOpenAtReturn(NetworkRun& run, const NetworkEpoch& ep, const std::vector<int>& est_index_of,
                                                  const Eigen::VectorXd& x_s, const NetworkEstimator::Datum& shared_datum);
+
+/**
+ * @brief The stations of a return's decision were not opened, since the epoch could not be solved again: the event
+ *        (@c pos_open_return, @c group_left) and its count.
+ * @param run The run (the counters, the traces: written).
+ * @param ep  The epoch (its time).
+ * @param d   The decision.
+ */
+void networkStationOpenReturnLost(NetworkRun& run, const NetworkEpoch& ep, const StationReturnDecision& d);
 
 }  // namespace GnssProcessor

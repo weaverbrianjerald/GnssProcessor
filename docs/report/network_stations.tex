@@ -502,7 +502,8 @@ Further settings are off by default:
       $\sum_k\lambda_k(\bm{v}_k^{\Tr}\hat{\bm\delta})^2$ runs over the directions with $\lambda_k^{-1/2}$ below the added
       deviation in east and north, and follows $\chi^2$ with as many degrees of freedom. It uses the stated noise and no
       variance factor of other epochs. Half of the false openings that the epoch may take sets the bound for a group, and
-      half the bound for a station that opens alone. The setting requires \texttt{network.stop\_windup\_walk}.
+      half the bound for a station that opens alone. The setting requires \texttt{network.stop\_windup\_walk} and
+      excludes \texttt{network.ring\_fix.network\_stop\_test\_level}.
 \item \texttt{network.station\_verdict\_extend\_s} prolongs a proof that lacks only the precision of the height.
 \item \texttt{network.station\_verdict\_commands} names a file with the commands of an operator. A command takes a
       station out or starts its proof, also at a new coordinate. The setting needs

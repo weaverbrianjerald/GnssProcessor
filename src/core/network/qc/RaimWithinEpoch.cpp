@@ -1743,7 +1743,7 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                 if (at_return) networkStationOpenRouteALanded(run, ep, d, back.stat, back.needed, /*window=*/!back.alone);
                 else           networkStationOpenRouteALanded(run, ep, d, prom);
             };
-            if (d.group && !d.open.empty() && n_adapt >= max_adapt_eff) {
+            if (d.group && !d.open.empty() && !stationOpenMaySolve(n_adapt, max_adapt_eff, at_return)) {
                 ++sos.counters.a_budget_left;
             } else if (d.group && !d.open.empty()) {
                 const std::set<std::string>                landed_sats     = drop_sats;
@@ -1765,6 +1765,7 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                 catch (const std::exception& ex) {
                     ws.we_culprits.pos_open = landed_open;   // the undo re-solves with the positions held
                     ++sos.counters.a_failed;
+                    if (at_return) networkStationOpenReturnLost(run, ep, back);
                     weUndo(run, ep, datum, ws, est_index_of, dd_build, st, we, x_s, ex, n_adapt,
                            landed_sats, landed_stations, landed_arcs, landed_dw, landed_detail,
                            landed_ci_sta_excl, landed_ci_sat_dw, sigma0, trig, adapt_detail,

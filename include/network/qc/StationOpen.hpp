@@ -227,7 +227,8 @@ struct StationOpenCounters {
     long long r_no_direction{0};    ///< Stations not asked: no direction in which the position is known well enough.
     long long r_groups{0};          ///< Groups that stood there.
     long long r_alone{0};           ///< Stations opened there by themselves, without a group.
-    long long r_stood_down{0};      ///< First epochs after a stop left to the test of the held integers.
+    long long r_absent{0};          ///< Stations held before the stop and not in that epoch's solve: never asked.
+    long long r_lost{0};            ///< Decisions there without an opening, since the epoch could not be solved again.
     long long b_sweeps{0};          ///< Epochs the screen was run in full on demand for route B.
     long long b_named{0};           ///< Stations beyond route A's group the on-demand screen named at the bar.
     long long c_sweeps{0};          ///< Sweeps route C read (outside route B's epochs).

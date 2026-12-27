@@ -67,7 +67,8 @@ namespace GnssProcessor {
         /// route A asks every held station for its position (network/qc/StationOpenReturn.hpp) in place of RAIM's ratio and
         /// the misfit of the stations it names.  Three stations over their bar are opened together, one far over it by
         /// itself; the bars follow from @ref move_false_per_day.  Refused without @c network.stop_windup_walk, which marks
-        /// that epoch, and where up is held for every station (@ref sigma_u_m 0).
+        /// that epoch, beside @c network.ring_fix.network_stop_test_level, which explains a move by slipped arcs, and where
+        /// up is held for every station (@ref sigma_u_m 0).
         bool return_position{ false };
         /// @c network.station_open_move (default false): route D.  A station whose displacement since the epoch before
         /// is read from the IF-TD slip test's values (network/slip/StationMove.hpp) is opened at that epoch, and its

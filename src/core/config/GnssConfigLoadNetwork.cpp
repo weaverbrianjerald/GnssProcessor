@@ -9511,9 +9511,7 @@ namespace GnssProcessor {
                                                  "of wind-up are missing from the phases there.");
                     log->info("Network: network.station_open_return_position ON: at the first epoch after a stop of the "
                               "whole network route A asks every held station for its position, in the directions known "
-                              "within {:g} m; {} or more over their bar are opened together, one far over it by itself.  "
-                              "Where the test of the held integers answers that epoch "
-                              "(network.ring_fix.network_stop_test_level) this one stands down.",
+                              "within {:g} m; {} or more over their bar are opened together, one far over it by itself.",
                               so.sigma_h_m, so.group_min);
                 }
                 if (so.move) {
@@ -13010,6 +13008,12 @@ namespace GnssProcessor {
                       "without network.phase_datum_eq34 (there is no chain to observe); "
                       "nothing is written.");
         // The joint test of the held integers after a stop of the network: what it cannot do without.
+        if (network_config_->ring_fix.network_stop_test_level > 0.0 && network_config_->station_open
+            && network_config_->station_open->return_position)
+            throw std::runtime_error("network.station_open_return_position does not run with "
+                                     "network.ring_fix.network_stop_test_level above 0: at the first epoch after a stop that "
+                                     "test explains a station's move by slipped arcs and asks no station whether it moved, "
+                                     "and what it leaves does not show the move any more.");
         if (network_config_->ring_fix.network_stop_test_level > 0.0) {
             if (!network_config_->stop_windup_walk || !accumulate_phase_windup_)
                 throw std::runtime_error(

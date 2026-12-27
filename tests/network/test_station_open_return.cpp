@@ -16,7 +16,6 @@
 #include "filter/InnovationIdentification.hpp"
 #include "logging/LogManager.hpp"
 #include "math/TimeUtils.hpp"
-#include "network/ar/RingFix.hpp"
 #include "network/assembly/Contributions.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/qc/Congruence.hpp"
@@ -317,9 +316,8 @@ TEST(StationOpenReturn, AloneOpensNoWindowAndAWeakPositionAsksNobody) {
     EXPECT_EQ(weak.count().r_no_direction, 6);
 }
 
-// It asks at the first epoch after a stop and at no other, with the key on, and stands down where the test of the held
-// integers has answered that epoch.
-TEST(StationOpenReturn, WhoAsksAndWhen) {
+// It asks at the first epoch after a stop and at no other, with the key on.
+TEST(StationOpenReturn, OnlyTheFirstEpochBackIsAsked) {
     const std::vector<Eigen::Vector3d> rest(4, Eigen::Vector3d::Zero());
     Net n(rest, 0.01);
     NetworkRunContext& ctx = n.fx->ctx();
@@ -329,21 +327,47 @@ TEST(StationOpenReturn, WhoAsksAndWhen) {
     EXPECT_FALSE(networkStationOpenAsksPosition(n.fx->run(), n.fx->ep())) << "the second epoch back";
     ctx.carry.stop_return.last_stop_s = -1.0;
     EXPECT_FALSE(networkStationOpenAsksPosition(n.fx->run(), n.fx->ep())) << "a run without a stop";
-    ctx.carry.stop_return.last_stop_s = now;
-    if (!ctx.carry.ring_fix) ctx.carry.ring_fix = std::make_unique<NetworkRingFix>();
-    ctx.carry.ring_fix->stop.last_stop_s = now;
-    EXPECT_TRUE(networkStationOpenAsksPosition(n.fx->run(), n.fx->ep())) << "the integers were released, not tested";
-    ctx.carry.ring_fix->stop.last_tested = true;
-    EXPECT_FALSE(networkStationOpenAsksPosition(n.fx->run(), n.fx->ep()));
-    EXPECT_EQ(n.count().r_stood_down, 1);
 
     Net off(rest, 0.01, [](nlohmann::json& j) { j.erase("station_open_return_position"); });
     EXPECT_FALSE(off.fx->ctx().knobs.open_return);
     EXPECT_FALSE(networkStationOpenAsksPosition(off.fx->run(), off.fx->ep()));
 }
 
+// A station that is not in the epoch's solve is not asked, whether it is not back yet or taken out: those that are in it
+// share the level, and the absent one is counted if its position was held before the stop.
+TEST(StationOpenReturn, AStationThatIsNotBackIsCounted) {
+    std::vector<Eigen::Vector3d> moved(8, Eigen::Vector3d::Zero());
+    moved[1] = moved[6] = {0.12, 0.05, 0.0};
+    Net n(moved, 0.01);
+    n.fx->ep().assembly.est_index_of[6] = -1;
+    n.fx->ep().assembly.est_index_of[7] = -1;
+    net::put(n.fx->ctx().entities.stations, StationId{7}, &net::StationState::pos).first_s = -1.0;   // never held
+    const StationReturnDecision d = n.ask();
+    EXPECT_EQ(d.asked, 6);
+    EXPECT_EQ(d.open.open, std::vector<int>{1});
+    EXPECT_EQ(d.stat.count(6), 0u);
+    EXPECT_EQ(n.count().r_absent, 1);
+}
+
+// No later epoch can open the stations, so a spent budget of re-solves does not stop the opening; a failed one does, and
+// the event says that the group was left.
+TEST(StationOpenReturn, TheReturnHasAReSolveOfItsOwn) {
+    EXPECT_TRUE(stationOpenMaySolve(4, 5, false));
+    EXPECT_FALSE(stationOpenMaySolve(5, 5, false));
+    EXPECT_TRUE(stationOpenMaySolve(5, 5, true));
+    std::vector<Eigen::Vector3d> moved(12, Eigen::Vector3d::Zero());
+    moved[2] = moved[5] = moved[9] = {0.12, 0.05, 0.0};
+    Net n(moved, 0.01);
+    const StationReturnDecision d = n.ask();
+    ASSERT_TRUE(d.open.group);
+    networkStationOpenReturnLost(n.fx->run(), n.fx->ep(), d);
+    EXPECT_EQ(n.count().r_lost, 1);
+    EXPECT_EQ(n.count().opened_a, 0);
+    EXPECT_FALSE(net::get(n.fx->ctx().entities.stations, StationId{2}, &net::StationState::pos)->opening.has_value());
+}
+
 TEST(StationOpenReturn, TheLoadersRefusals) {
-    GnssConfig ok, no_response, no_walk, up_held;
+    GnssConfig ok, no_response, no_walk, up_held, integers_alone, both;
     EXPECT_TRUE(load(ok, [](nlohmann::json&) {}));
     EXPECT_FALSE(load(no_response, [](nlohmann::json& j) { j["station_open_response"] = false; }));
     EXPECT_FALSE(load(no_walk, [](nlohmann::json& j) { j["stop_windup_walk"] = false; })) << "nothing marks the epoch";
@@ -351,4 +375,10 @@ TEST(StationOpenReturn, TheLoadersRefusals) {
         j["station_position_sigma_u_m"] = 0.0;
         j["station_open_sigma_u_m"]     = 0.0;
     }));
+    const auto test_on = [](nlohmann::json& j) {
+        j["ring_fix"]["network_stop_s"]          = 300.0;
+        j["ring_fix"]["network_stop_test_level"] = 0.001;
+    };
+    EXPECT_TRUE(load(integers_alone, [&](nlohmann::json& j) { test_on(j); j.erase("station_open_return_position"); }));
+    EXPECT_FALSE(load(both, test_on)) << "with both on nobody asks whether a station moved";
 }
