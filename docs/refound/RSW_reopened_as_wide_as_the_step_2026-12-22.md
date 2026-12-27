@@ -6,7 +6,7 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Opened 2026-12-22 on the managing session's order: after a slip the network must reopen the carried ambiguity as wide as the phase of that signal moved. In 24 networks it did not at 342 arcs, and in the Oregon network such an arc pulls its satellite at every other station: 35 pulls of 1 m and more in eight days, 16 wrong integers after them. One key, `network.amb_float_drop_jump_by_signal`, default off, with the doors as its cases: doors 1 and 2 here, doors 4 to 8 by the session regional-loss. All are written and in `int` since round 50h, key off. Proven on eight mornings, a network stop and planted returns (section 11); a second reader reads it before it is armed.
-- **source:** `D:/GnssProcessorSupport/gates/band_step_1222/` (count, forecasts, arms); reports slipmove-r50b 15 and 16, regional-loss 06, 08 and 09 and cards-census 01, 08 and 10 in `D:/GnssProcessorSupport/gates/week_1221/reports/`; card [BER](BER_bad_epoch_response_2026-11-15.md) (the drop that covers its step, section 6)
+- **source:** `D:/GnssProcessorSupport/gates/band_step_1222/` (count, forecasts, arms); reports slipmove-r50b 15 and 16, regional-loss 06, 08 and 09 and cards-census 01, 08 and 10 in `D:/GnssProcessorSupport/gates/week_1221/reports/`; card [BER](../record/refound/BER_bad_epoch_response_2026-11-15.md) (the drop that covers its step, section 6)
 
 **Outcome.** Open. The drop of card BER covers the step of a slipped band, but only a step that somebody recorded and handed to it. Where the record is missing, the arc is reopened to 0.3 to 1 m about its old level, tens or hundreds of metres away, and the network keeps the wrong value too firmly. The ways in which the record gets lost are the doors below. Doors 1 and 2 are written, with their unit cases. Doors 4 to 8 are written too (section 7), door 8 with a limit for a stop of the whole network (section 10). On the eight mornings every wrong old level is given up and no integer changes; the satellite clocks' steps lie in the runs without the key (section 11). The key waits for its second reader and for the Oregon bed's judge.
 
@@ -71,7 +71,7 @@ A carried arc that comes back after a break has two sound answers. Measured as c
 | door | the return | the old level before |
 |---|---|---|
 | 4 | one band before or after the gap, so that no pair spans it | kept, or the birth sigma where the receiver flags it |
-| 5 | a band that the admission screen (`network.adm_screen`) held back and lets in again | kept: the screen writes the pending-reseed mark alone, and the birth step clears it before the fold. The first open item of card [SCE](../cards/raim-qc/SCE-STATION-CODE-EVENT.md) |
+| 5 | a band that the admission screen (`network.adm_screen`) held back and lets in again | kept: the screen writes the pending-reseed mark alone, and the birth step clears it before the fold. The first open item of card [SCE](../record/cards/raim-qc/SCE-STATION-CODE-EVENT.md) |
 | 6 | flagged by the receiver, not measurable | the birth sigma |
 | 7 | neither flagged nor measurable | kept (`network.cycle_slip.gap_reentry_relevel_unmeasurable` off: missing evidence was not read as evidence of a slip) |
 | 8 | after more than the carry's 900 s, in the very epoch in which the arc passes them | the birth sigma |
@@ -108,10 +108,10 @@ Frozen 2026-12-22, 10:37, before any engine, with two dated addenda: `gates/regi
 
 | door | where | since |
 |---|---|---|
-| 1 and 6 | card [BER](BER_bad_epoch_response_2026-11-15.md), the description of `network.amb_float_drop_jump_k`: "a step formed across a signal-pair change, or not measured, gives nothing" | 2026-11-15 |
+| 1 and 6 | card [BER](../record/refound/BER_bad_epoch_response_2026-11-15.md), the description of `network.amb_float_drop_jump_k`: "a step formed across a signal-pair change, or not measured, gives nothing" | 2026-11-15 |
 | 2 | card BER, "Not covered: a slip on both bands at once" | 2026-11-15 |
 | 7 | the review of the branch before the adoption, [BRV](../record/refound/BRV_branch_since_main_review_2026-11-18.md), finding R2, ranked high; before it card [G](../record/cards/slip/CARD-G-GAP-REENTRY-RELEVEL.md), section 12.1, with 24 such returns in 12 hours | 2026-11-18; 2026-09-09 |
-| 5 | card [SCE](../cards/raim-qc/SCE-STATION-CODE-EVENT.md), section 10 | 2026-11-23 |
+| 5 | card [SCE](../record/cards/raim-qc/SCE-STATION-CODE-EVENT.md), section 10 | 2026-11-23 |
 
 R2 had two halves. The integer's half was answered on 2026-11-20: a held integer is given up at a return that nobody measured (`network.ring_fix.resume_response`). The carried level's half was not, and no register carried it. Door 7 is that half.
 

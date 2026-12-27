@@ -1,7 +1,7 @@
 /**
  * @file test_rt_state_snapshot_unrecorded.cpp
  * @brief Unit gates for the @c U record of the RT filter-state snapshot (card USC,
- *        docs/cards/user-ar/USC-USER-SATELLITE-WITHOUT-RECORD.md): the dropped set of the rule for
+ *        docs/record/cards/user-ar/USC-USER-SATELLITE-WITHOUT-RECORD.md): the dropped set of the rule for
  *        satellites without their stream records, with the drop times, and the satellites seen
  *        with their records round-trip; a file without the rule's content keeps its bytes; a
  *        malformed or duplicated @c U line fails the strict parse.

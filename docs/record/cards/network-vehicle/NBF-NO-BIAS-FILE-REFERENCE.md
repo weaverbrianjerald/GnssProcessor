@@ -4,7 +4,7 @@
 
 - **id:** NBF
 - **topic:** network-vehicle
-- **status:** open
+- **status:** closed
 - **summary:** Pre-registered 2026-11-23 on the author's ruling of that morning ("Yes, drop the CODE bias file from the reference"). The reference files apply no value of the CODE bias file (`model_corrections.enable_code_phase_bias` false), but PathResolver still finds the observation day's `.BIA` by a glob with no key to stop it, and its presence changes the run (clock reference observables, coverage, seeds). A key `files.use_bias_file` (default true, identical) stops PathResolver from returning any `.bia` or `.bsx`; the two reference files take it false with `model_corrections.bias_coverage_requires_apply` true. Readings fixed before any run (section 4). Step 2 (2026-11-23): identity at the default and equivalence with card BRP's data copy without the file both hold over 2 h; the two reference files take the keys in commit 16197c6. Step 4 (2026-11-23): every epoch emitted on four 6 h beds and 2026 day 145, the simulator 0 wrong held, integers identical in the cycle form except on day 130, where the reference without the file holds two wrong network integers (KOKV00USA G31, GAMB00PYF G08, one narrow-lane cycle each, to the end of the run); the 48 receiver replays within 10.3 mm.
 - **dates in the text:** 2026-11-23
 - **knobs / posture:** new key `files.use_bias_file` (default true: today's behaviour). Reference files `config/golden/golden_{field,sim}_refound.json`: `files.use_bias_file` false and `model_corrections.bias_coverage_requires_apply` true, through the manifest, the ledger and the generator; the frozen lineages `golden_{field,sim}_rf0hv18` and the BeiDou lineage unchanged.
@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_irm/_rap_nbf_*`; reports `D:/GnssProcessorSupport/gates/adopt_2026-11-23/`.
 - **source:** the author's ruling of 2026-11-23, relayed by the managing session (`D:/GnssProcessorSupport/gates/adopt_2026-11-23/manager_ORDER_2.md`); the evidence of card BRP (branch `card/brp-broadcast-poster`, not yet merged).
 
-**Outcome.** The key `files.use_bias_file` (89b5148) does what card BRP's arms did: identical to main's engine at its default, and false on the unchanged data tree identical to the run on card BRP's data copy without the file. The two reference files take it false with `model_corrections.bias_coverage_requires_apply` true (16197c6). Over 6 h the reference without the file emits every epoch on four beds and 2026 day 145, holds 0 wrong integers on the simulator and the control's integers on days 129, 132 and 145, cuts day 129's marks from 1,053 to 298, and leaves the built-in users and 48 receivers within about 1 cm. Day 130: two wrong network integers, one narrow-lane cycle each, held to the end of the run (open).
+**Outcome.** Closed 2026-12-27: the reference files run without the bias file; the last section says where each leftover stands. The key `files.use_bias_file` (89b5148) does what card BRP's arms did: identical to main's engine at its default, and false on the unchanged data tree identical to the run on card BRP's data copy without the file. The two reference files take it false with `model_corrections.bias_coverage_requires_apply` true (16197c6). Over 6 h the reference without the file emits every epoch on four beds and 2026 day 145, holds 0 wrong integers on the simulator and the control's integers on days 129, 132 and 145, cuts day 129's marks from 1,053 to 298, and leaves the built-in users and 48 receivers within about 1 cm. Day 130: two wrong network integers, one narrow-lane cycle each, held to the end of the run (open).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -125,3 +125,12 @@ the fraction and the stated sigma alone do not mark the two wrong holds. What se
 for 48 and 100 minutes and its later decision at a smaller fraction and sigma (0.164 and 0.075; 0.175 and 0.049). A
 measurement over all held links (the post-fit phase bias of a held link as a monitor) is the stochastic-table session's
 (`gates/held_link_audit/manager_ORDER.md`), reading these runs read-only.
+
+## 2026-12-27: closed; where each leftover stands
+
+The key is on in the reference files, so the card closes (small ruling 70 of the managing session, 2026-12-27).
+
+- **The two wrong integers of day 130** (KOKV00USA G31, GAMB00PYF G08): a steady offset of the post-fit phase names both after 33 and 56 minutes, and that release is on since 2026-12-06 (`network.ring_fix.sign_release`, cards HLA to HLA4). It ends such a hold and does not prevent the decision; the decision side stays with card HLA. Day 130 was not run again.
+- **The monitor of the post-fit phase** that this card handed on is that release.
+- **1.17 points fewer GPS holds in hour 6 of day 130 and three short holds on day 129:** not explained, and left: the runs are deleted and the 2024 days are closed since 2026-11-30.
+- The evidence on cards BRP and BRP2: line AR16 of [the register of armed rules](../../../status/OPEN_ITEMS_ARMED_RULES.md).

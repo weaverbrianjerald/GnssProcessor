@@ -4,7 +4,7 @@
 
 - **id:** CBG
 - **topic:** user-ar
-- **status:** open
+- **status:** closed
 - **summary:** Pre-registered 2026-11-21 by the author's order of that evening. While the network sends no code bias for a satellite's second signal (a code-bias column needs two stations; card CPW's hold keeps the value inside the network and sends none), the user applies that signal's code with a bias of zero; a fix made while the satellite's ambiguities are loose takes the neighbouring Galileo wide lane with the matching narrow lane, the step (3, 4), and nothing tests it again. Observed at ARHT00ATA: E18 on 26 May 2026 held (91, 99) where (94, 103) is right, E32 on 27 May held wide lane -3 where -4 is right. Response under test: key `network.closed_loop.code_bias_gap_response` (off, revalidate, full), default off. Result 2026-11-22 (section 6): with the key off the user takes the wrong hold on the simulator (with the network's phase-bias reset inside the gap) and in both observed cases; "revalidate" releases it after 20 epochs and refixes right; "full" never takes it; no right hold released, off byte-identical, position within 5 mm. Question 5 (section 7, read again 2026-12-08): 5 wrong Galileo holds in the day-long users (901 of 1.71 million held satellite-epochs), 2 of them from this defect, where the twin check counts none; no GPS hold shown wrong. Armed 2026-11-22 at `full` in the two reference files (the author's "Adopt all improvements"; ledger ARMED). Open since 2026-12-08: the test of a held wide lane leaves the antenna offsets out (heading of 15:45); the mend, key `network.closed_loop.code_bias_gap_antenna`, met all five bars in 40 user runs on 2026-12-16 and is armed since 2026-12-16 in the 14 reference files that arm the gap response, by the author's word (last two headings).
 - **dates:** 2026-11-21 (pre-registered, before any run of the response); 2026-11-22 (results, sections 6 and 7); 2026-12-08 (the antenna offsets); 2026-12-16 (the 40 runs of the antenna corrections: all five bars met); 2026-12-16 (the antenna corrections armed in the reference files, the author's word).
 - **knobs / posture:** `network.closed_loop.code_bias_gap_response` with `code_bias_gap_revalidate_ep` (20) and `code_bias_gap_window_ep` (120), derived into the consumer as `processing.ssr_code_bias_gap_response` and its two lengths; default "off", byte-identical. User replays only: the 24 h simulator network `runs_irm/_rap_irm_day24_s` with the SZZ000SIM user of `runs_nom/_rap_ufq_s129_f0`, and the poster's day-long ARHT users (`runs_nom/_rap_agu3_d10x_{146,147}_arht`) on their network products. Since 2026-12-16 also `network.closed_loop.code_bias_gap_antenna` true (derived into the consumer as `processing.ssr_code_bias_gap_antenna`), armed beside it; default false.
@@ -12,7 +12,7 @@
 - **run dirs:** `D:\GnssProcessorSupport\gates\e18_wide_lane\runs\cbg_*`; tools and reports in `D:\GnssProcessorSupport\gates\e18_wide_lane\` (`REPORT_1.md`, `REPORT_2.md`, `tools\`).
 - **source:** the author's order of 2026-11-21 (about 21:15), the managing session's brief `gates\e18_wide_lane\BRIEF.md`; `REPORT_1.md` (questions 1 to 3); card [CPW](../../refound/CPW_single_station_code_pin_2026-11-19.md).
 
-**Outcome.** The response passes every bar of section 4 on user replays. With the key off, the user holds the neighbouring Galileo wide lane in all three tests (simulator E14 with the network's phase-bias reset inside the gap, ARHT E18 on 26 May, ARHT E32 on 27 May); "revalidate" releases that hold 20 epochs after it is taken and the satellite is refixed right; "full" leaves the bias-less code out, bars the fix and takes the right integers. No right hold was released in 36 runs, off is byte-identical, the position moves at most 5 mm. The day-long users, read again on 2026-12-08: 5 wrong Galileo holds, 2 of them from this defect; no GPS hold shown wrong. Armed at "full" in the two reference files on 2026-11-22 (the author's "Adopt all improvements"; ledger ARMED). The test of a hold after the bias returns takes the antenna corrections of each band since 2026-12-16 (`network.closed_loop.code_bias_gap_antenna`), armed in the same reference files by the author's word after 40 user runs met all five bars.
+**Outcome.** Closed 2026-12-27: the response and its antenna corrections are armed; the last section says where each leftover stands. The response passes every bar of section 4 on user replays. With the key off, the user holds the neighbouring Galileo wide lane in all three tests (simulator E14 with the network's phase-bias reset inside the gap, ARHT E18 on 26 May, ARHT E32 on 27 May); "revalidate" releases that hold 20 epochs after it is taken and the satellite is refixed right; "full" leaves the bias-less code out, bars the fix and takes the right integers. No right hold was released in 36 runs, off is byte-identical, the position moves at most 5 mm. The day-long users, read again on 2026-12-08: 5 wrong Galileo holds, 2 of them from this defect; no GPS hold shown wrong. Armed at "full" in the two reference files on 2026-11-22 (the author's "Adopt all improvements"; ledger ARMED). The test of a hold after the bias returns takes the antenna corrections of each band since 2026-12-16 (`network.closed_loop.code_bias_gap_antenna`), armed in the same reference files by the author's word after 40 user runs met all five bars.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -298,3 +298,108 @@ position is shown: the wrong hold is worth millimetres.
 
 Verifies: `scripts/docs_record.py verify`, `scripts/make_golden_config.py --verify`, `tests/support/gen_config_dump.py --check` and
 `scripts/config_posture_check.py --verify-loader`.
+
+## 2026-12-27: closed; where each leftover stands
+
+The key is on in the reference files, so the card closes (small ruling 70 of the managing session, 2026-12-27).
+
+- **Sections 8 and 9 of 2026-11-23** had stayed on a side branch (`user/code-bias-gap-2026-11-21`, 3f64678 to bd247f8). They stand below as they were written. The section of 2026-12-08, 16:00, corrects them in two points: the E11 and E19 class was the judge's missing antenna offsets, and GPS can be graded.
+- **Three wrong Galileo holds at UTQI without a gap:** outside this response. Fixes taken after 16 to 28 epochs of a noisy code now meet the settle test and the odds with the receiver's own scale (cards WLN and WLRS, armed 2026-12-07). The three day-long users were not run again.
+- **Three GPS holds not settled and 280 not graded** (44 epochs, and 2.2 % of the epochs): runs of the user before the December keys; left.
+- The reference satellite without a code bias, the saved state, the kept code bias that is not sent, and the untried satellites and receivers of the antenna corrections: lines AR6, AR8, AR10 and AR13 of [the register of armed rules](../../../status/OPEN_ITEMS_ARMED_RULES.md).
+
+## Results, 2026-11-23 (brought over on 2026-12-27)
+
+### 8. The paired replay of the 105 day-long users (order 3 of 2026-11-22)
+
+Order: `gates\e18_wide_lane\manager_ORDER_3.md`, readings C1 to C6 fixed before the runs. Engine
+`gnss_processor_cbg1.exe` (sha256[:16] 01cede27227cca58); arms are copies of `_rap_agu3_d10x_<day>_<rcv>` (105) and
+of the four starts with a gap `_rap_agu3_rm10x_{143,146}_{arht,dav1}` with only the key changed; runs
+`gates\e18_wide_lane\runs\cbgd_*` and `cbgr_*`; grade `gates\e18_wide_lane\cbgd_grade.txt`
+(`tools\cbgd_grade.py --controls rerun`); settlement `c1_settlement.md`; full account `REPORT_3.md`.
+
+- **Exit codes.** 210 day-long runs (105 "full", 105 key off) and 8 starts: 218 of 218 exit 0.
+- **Controls.** The key-off reruns on the same engine are numerically identical to the poster's runs: satellite trace
+  byte-identical in 105 of 105 day-long users and 4 of 4 starts, epoch trace identical on the poster's 18 columns in
+  105 of 105 apart from the AR gate label (`ratio_high` / `ratio_low` for `mlambda_fail`) and 5 added columns. The
+  poster's numbers stand.
+- **C1 clause 1, the two ARHT wrong holds: met.** Day 146 E18: judge +1.000 and +0.891 (control) against +0.007 and
+  -0.034 ("full"); E18 minus E04 back on the pair held before the gap from 03:52:30 (190 epochs), where the control
+  holds 3 and 4 cycles lower from 03:46:30 (202 epochs). Day 147 E32: judge +0.87 to +0.94 (control) against -0.06 and
+  0.00 ("full"); the two lines are exactly 3 and 4 cycles apart to 15:00. E32 rose inside its gap, so on day 147 the
+  side that is right rests on the judge alone.
+- **C1 clause 2, no Galileo hold of 0.7 cycle or more: missed.** Control 26 of 10,880 graded segments (1,413 epochs),
+  "full" 21 of 10,878 (806 epochs); the 21 are identical in both arms and none is near a gap. Settled by pair
+  continuity against the satellite's neighbouring holds: 3 real wrong holds at UTQI (E34 day 143, E23 day 145 in two
+  segments, E04 day 146; 294 held epochs), each exactly (3, 4) from a neighbouring hold of the same arc graded right,
+  with no code bias missing; 8 the judge's scatter (same integers as an adjacent hold graded right); 7 the E11 / E19
+  class (frame -0.25 to -0.43, same integers as an adjacent hold inside the class); 2 not settled (WTZR E19 day 144,
+  UTQI E06 day 145).
+- **Correction to section 7.** The judge is unchanged; section 7's row "between 0.5 and 0.7 cycle" (106 segments,
+  7,741 epochs) held 85 segments in that class and the 21 segments of 0.7 or more above (806 epochs). The count
+  without the response is 5 wrong Galileo holds in the 105 (2 at ARHT from a missing code bias, 607 epochs; 3 at UTQI,
+  294 epochs), not 2; with the response, 3.
+- **C2: met.** Held satellite-epochs outside the gap windows 3,557,052 to 3,557,164 (+0.0031 %); 0 of 105 user-days
+  fall more than 0.5 % (largest fall -0.069 %, 143 and 145 ARHT). 2 of 23 gap windows change: 146 ARHT E18 147 to 135,
+  147 ARHT E32 138 to 78.
+- **C3: met.** 3D median over hours 3 to 24, "full" minus control: median +0.000 mm, largest 0.200 mm (146 ARHT), 1
+  of 105 user-days changed, 0 of 105 beyond 5 mm.
+- **C4: met.** Counters close in 13 of 13 day-long runs with a gap and 4 of 4 starts: windows 13 = validated 9 +
+  released 0 + expired 4 (day-long), 4 = 1 + 0 + 3 (starts). 0 releases, so no released hold to judge.
+- **C5: met.** Starts: 0 of 41 graded Galileo segments at 0.7 or more ("full"; 0 of 40 control), 0 of 4 falling more
+  than 0.5 % in held epochs, position over hours 2 and 3 at most 0.6 mm.
+- **C6: met.** HKSL graded (the judge now skips non-observation epoch records): 567 segments, 0 of 567 at 0.7 or more.
+
+Reading: the response turns both gap holds right and changes nothing else in 105 user-days and 4 starts; the clause
+"no hold of 0.7 or more" is missed by 3 wrong holds of the same kind without a gap, outside the response's reach.
+Open questions (not worked under this order): the UTQI holds and a test of a new fix against its own arc's earlier
+hold; the 2 unsettled segments; the E11 / E19 class; the GPS frame of +2 wide-lane cycles; option (c); the real-time
+snapshot.
+
+**Additions of the same day** (the managing session's three questions; `gates\e18_wide_lane\REPORT_3.md` section 6,
+`tools\why_utqi.py`, no engine run). Held totals: the 294 wrong held epochs at UTQI are of 56,798 Galileo held epochs at
+UTQI on days 143, 145 and 146 (0.52 %) and of 1,705,491 over the 105 day-long users (0.017 %); the control's 901 (with
+ARHT's 607 of 45,298) are 0.053 % of 1,705,453. The response's re-test, emulated from the traces with a window opened at
+the fix (the engine opens one only when a missing code bias returns, and no key changes that): E23 day 145 and E04 day
+146 released 9.5 minutes after the fix (means +0.88 and -1.03), E34 day 143 no verdict (17 epochs). Why UTQI: its code
+wide lane is 3 to 10 times noisier than other receivers' on every Galileo satellite in the same epochs (median spread
+0.44 to 0.53 cycle against 0.05 to 0.16), and the three fixes came after 16 to 28 float epochs where a Galileo fix of
+the day typically follows about 80; elevation 28 to 42 deg. Candidate, not built: the same re-test opened at every new
+Galileo fix behind a default-off key, after an emulation of its releases of right holds over the 105.
+
+### 9. The judge on the poster's 85 starts (order 4 of 2026-11-23, part A)
+
+Order: `gates\e18_wide_lane\manager_ORDER_4.md`; full account `gates\e18_wide_lane\REPORT_4.md` part A; tools
+`tools\grade_starts.py`, `tools\positive_control.py`, `tools\unjudged2.py`. Runs: the poster's fixing users
+`runs_nom\_rap_agu3_rm10x_<day>_<rcv>` at the 10 degree mask, 85 of 85 judged from their own traces, observation files
+and network products. Measurement only.
+
+- **The held rule in two forms.** At these differenced users a held satellite is in the tight form (both ambiguities
+  at a variance below 1e-6 m2 on whole cycles; the pivot at variance 0) or in the shared form (a group of satellites
+  with the same variance and the same fraction on both bands, differences whole cycles, the common fraction the
+  group's unresolved term). The judge of sections 7 and 8 took the tight form only; in about 30 of the 85 starts no
+  Galileo satellite other than the pivot reaches it. The judge now takes the shared form as an option, each group
+  against its own per-epoch median; with the option off it is byte-identical (2 of 2 starts compared).
+- **Positive control.** In copies of 6 starts at 6 receivers, (3, 4) cycles added to one Galileo hold (3 tight: BAKE
+  E18, CHTI E31, KOKB E07; 3 shared: DAV1 E07, ARHT E12, ASCG E23): 6 of 6 read at 0.7 cycle or more (-0.91 to -1.27);
+  no other hold changes class (largest change 0.034 cycle).
+- **Counts.** Galileo held satellite-epochs 118,526, of them the pivot 24,105 (the datum, not a fix). Judged: 937
+  holds with the per-epoch median (85,010 epochs; 0 at 0.7 cycle or more; 8 between 0.5 and 0.7, 358 epochs) and 42
+  more through a graded group-mate (1,647 epochs: 40 within 0.5, WUH2 E23 +0.51, SCRZ E33 day 145 +0.88 over 10
+  epochs, which holds the same integers as the following tight hold, judged 0.000: E33 minus E07 stays at (+19, +94)
+  cycles from about 95 minutes to the end of the start). Not judged: 7,764 epochs (holds in groups of 2 or 3
+  satellites, or shorter than 10 epochs). The tight-only count (70,139 held, 502 holds graded, 0 at 0.7 or more) is a
+  subset; its 138 "ungraded holds" were the pivot.
+- **The sentence** offered for the poster's integrity line: "Judged also by each receiver's own Melbourne-Wubbena wide
+  lane, corrected with the network's biases (a check that sees a hold one wide-lane cycle off, which the never-fixing
+  user cannot, and that found 6 of 6 holds planted one cycle off in a control), the 85 starts hold no wrong Galileo
+  integer: 86,657 of 94,421 Galileo held satellite-epochs were judged (979 holds); one hold of 10 epochs read +0.88
+  cycle and holds the same integers as the hold that follows it, judged at 0.00; 7,764 held epochs could not be judged
+  (holds of two or three satellites, or shorter than 10 epochs); GPS is not judged this way."
+
+Open question of the judge (GPS). Against the satellite's frame of the day (+2 on ten satellites, 0 on the others),
+58 GPS holds of the starts (5,901 epochs, tight form) sit about one wide-lane cycle off, all at ASCG, HARB, CIBG and
+QUIN: three receiver makes whose other receivers are clean, the same L1C/L2W pair everywhere, every satellite block.
+HARB G05 and G20 repeat at -0.8 and -0.95 on all five days (a pattern of the judge's code input); at ASCG and CIBG
+the holds come and go between mornings (CIBG: 8 satellites in one 21-minute window of day 143, ending together). None
+follows an earlier hold of its own arc, so the pair check cannot test them. No verdict from the judge alone.
