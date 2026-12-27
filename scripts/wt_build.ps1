@@ -32,8 +32,9 @@
   configures build\<Config>-plain with both off: the build that proves every
   source carries its own includes.  -TestFiles "tests/a.cpp;tests/b.cpp" sets
   GNSS_TEST_FILES on the chosen tree and builds gnss_tests_named (those test
-  files and gnss_core only) unless -Target names another target.  -Unity and
-  -Plain exclude each other; either combines with -Arch SSE2.
+  files and gnss_core only) unless -Target names another target; the tree keeps
+  the list until a call names another one.  -Unity and -Plain exclude each other;
+  either combines with -Arch SSE2.  A call configures at most once.
 #>
 [CmdletBinding()]
 param(
@@ -113,17 +114,26 @@ $needConfigure = -not (Test-Path "$buildRoot\CMakeCache.txt")
 # cmake.  Do NOT prepend to PATH inside the chain -- cmd expands %PATH% when it
 # parses the whole `a && b` line, i.e. BEFORE vcvars runs.
 $inner = @()
-$inner += "`"$vcvars`" -vcvars_ver=$msvcVer >nul"
-if ($needConfigure) {
-    $inner += "`"$cmakeEx`" -S `"$proj`" -B `"$buildRoot`" $($cfgArgs -join ' ')"
-}
-if ($Unity -and -not $needConfigure) {
-    # the sources that must stay out of the batches are found at configuration
-    $inner += "`"$cmakeEx`" -S `"$proj`" -B `"$buildRoot`""
-}
+# The environment: a kept copy of what vcvars64.bat sets, which takes the script minutes on a loaded machine.
+$inner += "$(& "$PSScriptRoot\vc_environment.ps1" -VsRoot $vsRoot -MsvcVer $msvcVer -Renew:$Reconfigure) >nul"
+# One configuration with everything this call sets.  A unity tree is configured on
+# every call: the sources that must stay out of the batches are found there.
+$cfg = @()
+if ($needConfigure) { $cfg += $cfgArgs }
 if ($TestFiles) {
-    # the list is a cache value: set on every call that names it, kept until changed
-    $inner += "`"$cmakeEx`" -S `"$proj`" -B `"$buildRoot`" `"-DGNSS_TEST_FILES=$TestFiles`""
+    $cfg += "`"-DGNSS_TEST_FILES=$TestFiles`""
+} elseif (-not $needConfigure) {
+    # A tree kept from another commit may hold a list with files this checkout
+    # does not have, and the configuration would stop at them.
+    $hit = Select-String -Path $cache -Pattern '^GNSS_TEST_FILES:\w+=(.+)$' | Select-Object -First 1
+    $gone = @(if ($hit) { $hit.Matches[0].Groups[1].Value -split ';' | Where-Object { $_ -and -not (Test-Path "$proj\$_") } })
+    if ($gone) {
+        Write-Host "The tree's list of test files is emptied: this checkout has no $($gone -join ', ')" -ForegroundColor Yellow
+        $cfg += '"-DGNSS_TEST_FILES="'
+    }
+}
+if ($Unity -or $cfg) {
+    $inner += "`"$cmakeEx`" -S `"$proj`" -B `"$buildRoot`" $($cfg -join ' ')"
 }
 if (-not $ConfigureOnly) {
     $buildCmd = "`"$cmakeEx`" --build `"$buildRoot`""
