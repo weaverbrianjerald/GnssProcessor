@@ -35,30 +35,12 @@ namespace GnssProcessor {
 
 namespace {
 
-/// The terms of the stations' carried positions on one satellite's clock: they are kept beside the carry's site list.
-/// @return The number of terms moved by minus @p step.
-long long movePositionTerms(net::NetworkEntities& entities, const std::string& sat, double step) {
-    long long moved = 0;
-    net::forEach(entities.stations, &net::StationState::pos, [&](const StationId&, auto& pos) {
-        for (std::optional<LocalCarry>& axis : pos.enu) {
-            if (!axis) continue;
-            for (CoupledShared& term : axis->coupling)
-                if (term.kind == SharedParamKind::Clock && term.id.satText() == sat) {
-                    term.s_prev -= step;
-                    ++moved;
-                }
-        }
-    });
-    return moved;
-}
-
 /// Every reference to one satellite's clock, moved by minus its step.
 /// @return The number of references moved; 0 when no clock of the satellite is kept yet.
 long long moveClock(NetworkCarryState& carry, net::NetworkEntities& entities, const std::string& sat, double step) {
     if (double* before = net::getSat(entities.sats, sat, &net::SatelliteState::clm_prev_clk))
         *before -= step;   // the level monitor's previous clock: the step is no innovation of its level
-    return ephCutoverShiftCarry(carry, entities, sat, step, /*cpl_cond=*/true, /*counts=*/nullptr, /*complete=*/true)
-         + movePositionTerms(entities, sat, step);
+    return ephCutoverShiftCarry(carry, entities, sat, step, /*cpl_cond=*/true, /*counts=*/nullptr, /*complete=*/true);
 }
 
 /// What one more reading asks of a pivot's pinned value.
