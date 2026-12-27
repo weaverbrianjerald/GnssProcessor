@@ -172,7 +172,6 @@
 namespace GnssProcessor {
 
 class NetworkNormalEquations;
-class NetworkEstimator;
 
 // ===========================================================================
 //  Conventions fixed as constants (SPEC §5 lists three knobs, none of them these)
@@ -260,7 +259,6 @@ struct CongruenceSolve {
     Eigen::Vector3d mdb =
         Eigen::Vector3d::Constant(std::numeric_limits<double>::infinity());
     Eigen::Vector3d eval = Eigen::Vector3d::Zero();   ///< eigenvalues of @f$M@f$, ascending (units 1/m²).
-    Eigen::Matrix3d evec = Eigen::Matrix3d::Identity();///< their directions (ENU), one column per eigenvalue.
     Eigen::Vector3d null_dir = Eigen::Vector3d::Zero();///< ENU components of the smallest-eigenvalue direction, i.e. the direction of the absorption.
 };
 
@@ -317,7 +315,6 @@ inline CongruenceSolve congruenceStatistic(
     if (es.info() != Eigen::Success) return out;
     out.eval = es.eigenvalues();                 // ascending (Eigen's contract)
     const Eigen::Matrix3d V = es.eigenvectors();
-    out.evec = V;
     const double lmax = out.eval(2);
     if (!(lmax > 0.0) || !std::isfinite(lmax)) return out;
     const double cut = eig_eps * lmax;
@@ -1003,23 +1000,6 @@ CongruenceCofactor networkCongruenceCofactor(const NetworkCongruence& acc,
                                              const std::vector<NetRowClass>& cls,
                                              const Eigen::VectorXd& resid,
                                              const Eigen::MatrixXd& cov_free);
-
-/**
- * @brief One station's coordinate-offset estimate on the solve that stands, outside the sweep: the screen's rows and its
- *        statistic (@ref congruenceStatistic), with no accumulator, no trace and no variance factor.
- *
- * For a reader inside the solve, before the census of the epoch has run (route A at a return, StationOpenReturn.cpp).
- * Reads only its arguments.  With a non-centrality of 1, @c mdb holds the stated sigma of the offset per axis.
- *
- * @param est      The estimator after the solve.
- * @param slot     The station's slot in it.
- * @param R        The station's assembly.
- * @param x_s      The shared solution.
- * @param cov_free Datum-frame shared covariance (@ref NetworkEstimator::datumFrameSharedCov).
- * @return The estimate; @c ok false when the station has no row with a geometry or its cofactor cannot be formed.
- */
-CongruenceSolve networkCongruenceSolveStation(const NetworkEstimator& est, std::size_t slot, const StationAssembly& R,
-                                              const Eigen::VectorXd& x_s, const Eigen::MatrixXd& cov_free);
 
 struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp

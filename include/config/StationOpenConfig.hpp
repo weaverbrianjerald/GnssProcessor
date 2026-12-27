@@ -63,13 +63,6 @@ namespace GnssProcessor {
         /// @c network.station_open_move: where most stations of a small network move the scale rises with the earthquake
         /// and route C stays quiet, and route D is what opens the stations there.
         bool route_c_scale{ false };
-        /// @c network.station_open_return_position (default false): at the first epoch after a stop of the whole network
-        /// route A asks every held station for its position (network/qc/StationOpenReturn.hpp) in place of RAIM's ratio and
-        /// the misfit of the stations it names.  Three stations over their bar are opened together, one far over it by
-        /// itself; the bars follow from @ref move_false_per_day.  Refused without @c network.stop_windup_walk, which marks
-        /// that epoch, beside @c network.ring_fix.network_stop_test_level, which explains a move by slipped arcs, and where
-        /// up is held for every station (@ref sigma_u_m 0).
-        bool return_position{ false };
         /// @c network.station_open_move (default false): route D.  A station whose displacement since the epoch before
         /// is read from the IF-TD slip test's values (network/slip/StationMove.hpp) is opened at that epoch, and its
         /// arcs are tested on what the move left: they keep their integers unless they slipped as well.  Needs
@@ -91,9 +84,9 @@ namespace GnssProcessor {
      *
      * Refused (thrown): a group under 2, a bar not above 0, route B's epochs under 1, an opened sigma not above 0
      * (up: below 0), a frame floor outside (0, 1), a route C form other than "restart" and "since_event", route D
-     * without the response, the position test at a return without the response or with up held, the false openings a
-     * day not above 0.  The interlocks with the position prior, the in-epoch re-solve, the congruence screen, the IF-TD
-     * slip test and the wind-up's walk are checked by the caller, which has them loaded.
+     * without the response, its false openings a day not above 0.  The interlocks with the position prior, the in-epoch
+     * re-solve, the congruence screen and
+     * the IF-TD slip test are checked by the caller, which has them loaded.
      *
      * @param json The whole configuration.
      * @return The settings (off without the keys); never null.

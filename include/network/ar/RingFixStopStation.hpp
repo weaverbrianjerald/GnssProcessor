@@ -29,9 +29,8 @@
  * The frame's floor holds: a station it refuses stays where it is held, and since the move is then not taken up, its links are
  * released and its tree edges are asked to leave the tree.
  *
- * Route A does not ask at an epoch at which this test asked a station (@ref networkRingFixStopAskedStations), nor does its
- * question at a return (@c network.station_open_return_position): one of them asks, or the stated rate would not hold.  Route D
- * asks at the same epoch with its own share of the rate.
+ * Route A does not ask at an epoch at which this test asked a station (@ref networkRingFixStopAskedStations): one of them asks,
+ * or the stated rate would not hold.  Route D asks at the same epoch with its own share of the rate.
  *
  * Not seen: a move under about four stated sigmas of the displacement (6 to 8 cm after an hour's stop); a region of which more
  * than half moves as one block, where the stations at rest are named in place of the others, since the satellites' clocks take

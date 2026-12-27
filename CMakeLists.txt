@@ -403,7 +403,6 @@ add_library(gnss_core STATIC
     src/core/network/qc/StationWayBack.cpp
     src/core/network/qc/StationCommands.cpp
     src/core/network/qc/StationOpen.cpp
-    src/core/network/qc/StationOpenReturn.cpp
     src/core/network/qc/CongruenceSetup.cpp
     src/core/network/qc/PriorResidual.cpp
     src/core/network/emit/SolPrep.cpp
@@ -1261,7 +1260,6 @@ add_executable(gnss_tests
     tests/network/test_station_open_response.cpp
     tests/network/test_station_open_misfit.cpp
     tests/network/test_station_open_route_c_scale.cpp
-    tests/network/test_station_open_return.cpp
     tests/network/test_station_open_since_event.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_station_signal_lines.cpp

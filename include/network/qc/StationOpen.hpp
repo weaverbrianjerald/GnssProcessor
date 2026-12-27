@@ -17,9 +17,6 @@
  * | B | route A opened a group: the congruence screen, run in full at route A's epoch and the next @c route_b_epochs - 1, names a station beyond A's group at @c screen_bar or more | opened from the next epoch | kept |
  * | C | outside route B's epochs, one sweep of the screen names a group at @c screen_bar or more, each member's horizontal offset past 2 cm | opened from the next epoch; at that epoch every arc of the station enters PASS A's free-epoch latch under its own cause (@c RelevelEpochState::kCauseStationOpen), the response a detected slip gets; a station of the same sweep at the bar under the horizontal floor is opened with them, its arcs not restarted | restarted (the members), kept (the rest) |
  *
- * At the first epoch after a stop of the whole network route A asks every held station for its position instead, with
- * @c network.station_open_return_position (off by default; network/qc/StationOpenReturn.hpp).
- *
  * Route D (@c network.station_open_move, off by default; @ref networkStationOpenRouteD) opens a station whose
  * displacement since the epoch before the slip test's values show (network/slip/StationMove.hpp).  It acts in PASS A,
  * before any arc is restarted: the opening is written at the epoch's time, so the epoch's own carry takes the variance
@@ -222,13 +219,6 @@ struct StationOpenCounters {
     long long a_rewhiten{0};        ///< Opened stations' blocks whitened again in route A's re-solves.
     long long a_rewhiten_fail{0};   ///< ... whose whitening failed (the block's rows were left out of the re-solve).
     long long a_budget_left{0};     ///< Route A groups not acted on: the in-epoch step's re-solve budget was spent.
-    long long r_epochs{0};          ///< First epochs after a stop of the network at which the positions were asked for.
-    long long r_asked{0};           ///< Their station readings.
-    long long r_no_direction{0};    ///< Stations not asked: no direction in which the position is known well enough.
-    long long r_groups{0};          ///< Groups that stood there.
-    long long r_alone{0};           ///< Stations opened there by themselves, without a group.
-    long long r_absent{0};          ///< Stations held before the stop and not in that epoch's solve: never asked.
-    long long r_lost{0};            ///< Decisions there without an opening, since the epoch could not be solved again.
     long long b_sweeps{0};          ///< Epochs the screen was run in full on demand for route B.
     long long b_named{0};           ///< Stations beyond route A's group the on-demand screen named at the bar.
     long long c_sweeps{0};          ///< Sweeps route C read (outside route B's epochs).
@@ -329,9 +319,9 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
  * @param run        The run (the station table, the traces, the state: written).
  * @param ep         The epoch (its clock and time, the slip test's latch for the events' counts).
  * @param d          Route A's decision.
- * @param stat       The statistic the decision read: RAIM's station prominence, or at a return the positions'.
- * @param needed     At a return: station index -> the value it had to exceed.  Empty: the prominence's bar.
- * @param window     Whether route B's window opens (a station opened by itself at a return is no group: false).
+ * @param stat       The statistic the decision read: RAIM's station prominence, or that of the test after a stop.
+ * @param needed     From that test: station index -> the value it had to exceed.  Empty: the prominence's bar.
+ * @param window     Whether route B's window opens (fewer than a group's stations opened by that test: false).
  */
 void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, const StationOpenDecision& d,
                                     const std::map<int, double>& stat, const std::map<int, double>& needed = {},

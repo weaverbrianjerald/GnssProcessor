@@ -2368,7 +2368,7 @@ namespace GnssProcessor {
         /// @c network.station_open_move_false_per_day shared by the held stations.  A station named is opened in the epoch's last
         /// solve as route A of the earthquake response opens one.  It keeps its integers, unless an arc of its own is named as
         /// well, and gives up those on which a slip could have been missed with the displacement unknown.  Route A does not ask
-        /// at such an epoch, nor does @c network.station_open_return_position.  No number of its own.  Needs
+        /// at such an epoch.  No number of its own.  Needs
         /// @c network_stop_test_level above 0, @c network.station_open_response and @c network.station_open_sigma_u_m above 0.
         /// Default false: byte-identical.
         bool network_stop_test_stations{ false };

@@ -27,7 +27,6 @@
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
 #include "network/qc/StationOpen.hpp"
-#include "network/qc/StationOpenReturn.hpp"
 #include "network/slip/StopReturn.hpp"
 #include "network/solve/ChainFrame.hpp"
 #include "network/solve/Estimator.hpp"
@@ -786,8 +785,8 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
               "earthquake response did not ask at 1 epoch(s).");
 }
 
-TEST(RingFixStopStationReport, WhatTheKeyNeedsAndWhatItLetsRunBesideIt) {
-    GnssConfig ok, off, no_level, no_response, up_held, beside, alone;
+TEST(RingFixStopStationReport, WhatTheKeyNeeds) {
+    GnssConfig ok, off, no_level, no_response, up_held;
     EXPECT_TRUE(load(ok, [](nlohmann::json&) {}));
     EXPECT_TRUE(ok.getNetworkConfig().ring_fix.network_stop_test_stations);
     EXPECT_TRUE(load(off, [](nlohmann::json& n) { n["ring_fix"].erase("network_stop_test_stations"); }));
@@ -797,11 +796,5 @@ TEST(RingFixStopStationReport, WhatTheKeyNeedsAndWhatItLetsRunBesideIt) {
     EXPECT_FALSE(load(up_held, [](nlohmann::json& n) {
         n["station_position_sigma_u_m"] = 0.0;
         n["station_open_sigma_u_m"]     = 0.0;
-    }));
-    // The position question at a return: refused beside the test of the integers alone, standing down beside this one.
-    EXPECT_TRUE(load(beside, [](nlohmann::json& n) { n["station_open_return_position"] = true; }));
-    EXPECT_FALSE(load(alone, [](nlohmann::json& n) {
-        n["station_open_return_position"] = true;
-        n["ring_fix"].erase("network_stop_test_stations");
     }));
 }

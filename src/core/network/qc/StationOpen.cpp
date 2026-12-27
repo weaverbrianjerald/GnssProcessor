@@ -692,13 +692,6 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                 best >= 0.0 ? fmt::format("{:.4f} m horizontal at {}", best, best_sta) : std::string("none"),
                 c.since_openings, c.since_arcs, c.since_holds,
                 c.prom_checks, c.prom_mismatch, c.prom_max_diff);
-    if (ctx.knobs.open_return)
-        v.log->info("Network (earthquake response, after a stop): the stations' positions asked for at {} first epoch(s) "
-                    "back from {} stop(s), {} station reading(s), {} station(s) without a direction known within {:g} m, "
-                    "{} held before the stop and not back at that epoch; {} group(s), {} station(s) over the bar of a "
-                    "station alone; {} time(s) nobody was opened because the epoch could not be solved again.",
-                    c.r_epochs, ctx.carry.stop_return.stops, c.r_asked, c.r_no_direction, ctx.knobs.open_sigma_h_m,
-                    c.r_absent, c.r_groups, c.r_alone, c.r_lost);
     if (ctx.knobs.open_c_scale)
         v.log->info("Network (earthquake response, route C's scale): {} group(s) at the bar read against the sweep's own "
                     "scale (the largest {:.2f}), {} of them did not stand and opened nobody.",
