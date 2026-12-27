@@ -2,15 +2,13 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 1 (oldest 4 days), with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 19 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 1 ready for over 2 days, 13 with the author for over 7 days, 16 in hand for over 3 days.
+As of 2026-12-27: **ready 0, with the author 22 (oldest 93 days), one run missing 10 (oldest 71 days), in hand 19 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 13 with the author for over 7 days, 16 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. A proven repair is switched on by the managing session; a new check and a feature are the author's decision. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
-## Ready (1)
+## Ready (0)
 
-| what | kind | its test | since | days | the proof: card and section | counted on the record's products | gate folders searched | read | card |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `network.gross_los_tested_edges` | repair | statistical | 2026-12-23 | 4 | Proof: card PSF2 and runs_fr/_rap_FC2n, _FC2e: in hour 6 no satellite further off by over 0.01 mm in clock less phase bias, 0 wrong integers. Passed its bar on 2026-12-23; the arming waits for the managing session. | 18 of 18 networks declare such an epoch (cards-census_03.md, section 6b) | 2026-12-26 | twice |  |
+None.
 
 ## With the author (22)
 
