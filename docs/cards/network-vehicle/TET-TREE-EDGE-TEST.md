@@ -382,3 +382,14 @@ Asked by the full-network program before any BeiDou integer is held on an observ
 - **What the plant cannot show:** it moves the integer at one epoch, and the post-fit test sees that jump at once. The link of 2024 day 130 was wrong from the start, without a jump. Whether today's tests find such a link is still open.
 
 The tree-edge test of this card was off in both runs.
+
+## 2026-12-27: a wrong edge without a jump, on an observed day, and what reads it
+
+SYOG00ATA G30, 2026 day 146, in the first run with BeiDou's integers (card [GCB part 3](GCB-GPS-BEIDOU-REFERENCE-part3.md)): decided one narrow-lane cycle off at 00:56, in the tree from 01:22 to the end of the run, never released. The sign test released the links that disagreed with it, and from 02:19 on all GPS links of the station lay one cycle lower together. Desk reading, page `gates/full_network_1227/beidou/treelink/WRONG_EDGE.md`.
+
+- **The armed sign test was eight minutes short.** It needs 34 minutes of holding; G30 entered the tree after 26, its statistic at 13 against the limit of 5, and a link in the tree is read by no armed test. On today's settings 30 to 39 % of the entries come before the 34 minutes.
+- **This card's test cannot see it:** a whole narrow-lane cycle moves no remainder.
+- **Asking the sign test at the entry** would have stopped G30 and 0 to 3 entries in each of ten field runs on today's settings (0 on the simulator, two systems and GPS alone). It cannot see MAJU00MHL G06 (day 147, GPS alone), which entered 30 seconds after its decision.
+- **Reading the edge after its entry** (third form of the branch `chain/tree-edge-phase-2026-11-24`, not built, limit 15) names G30, MAJU00MHL G06 and the planted S19000SIM G01, each 33 minutes after the entry, up to three further edges in a field run and none on the clean simulator. Its limit was chosen on cases.
+
+Nothing is built or ordered.
