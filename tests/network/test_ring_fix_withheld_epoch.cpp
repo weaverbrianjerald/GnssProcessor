@@ -1,6 +1,6 @@
 /**
  * @file test_ring_fix_withheld_epoch.cpp
- * @brief What the ring fix notes of an epoch that ends without a stored solution (card WEP, entry W3).
+ * @brief What the ring fix notes of an epoch that ends without a stored solution.
  *
  * The decision keeps for each link the time since which it has been a chord with a float, and a pause above
  * 45 s ends that run.  It does not run at an epoch that the rank gate or the sigma0 ceiling withholds, so at a
