@@ -170,9 +170,6 @@ $\mfw(\elev^\sat) - \mfw(\elev^{\piv{g}})$, taken at the rover, and the code row
 sigma of \SI{0.1}{m} (\texttt{baseline.differential\_tropo\_init\_std\_m}) and follows a random walk of
 $10^{-4}\,\mathrm{m}/\sqrt{\mathrm{s}}$
 (\texttt{baseline.differential\_tropo\_process\_noise\_m\_per\_sqrt\_s}).
-\deviation{The software leaves the value of $\brd{\zwd}$ out of the predicted phase. Every update therefore adds the same
-delay again, and the state drifts away. On a baseline of \SI{8.7}{km} it ended at \SI{-0.64}{m} with a sigma of
-\SI{1.9}{mm}.}
 \codenote{\texttt{BrsdTransform::apply} in \texttt{measurement/BrsdTransform.cpp},
 \texttt{BssdTransform::differenceBrsd} in \texttt{measurement/BssdTransform.cpp},
 \texttt{MeasurementModel::ddCollapseIonoFree}, \texttt{MeasurementModel::ddInnovations}, and
