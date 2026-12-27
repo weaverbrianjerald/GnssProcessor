@@ -23,9 +23,8 @@
  *     @c satellite): a value loses its satellite's part and gets its reference satellite's part back.  The station's
  *     part is NOT taken out: it can be that station's own slip of its reference, which the @c true form swallows.
  *   - **The release of the clock anchor** (@c network.clock_anchor_step_release): a satellite whose step about its
- *     constellation's median is beyond its bar goes into @c EpochEvents::Slip::sat_clock_step, the event the anchor
- *     already answers.  The bar is that of a step applied to the clock itself (below); in a run that does not apply
- *     steps, the larger of a floor and a multiple of the satellite's ordinary step.
+ *     constellation's median is beyond the larger of a floor and a multiple of its own ordinary step goes into
+ *     @c EpochEvents::Slip::sat_clock_step, the event the anchor already answers.
  *
  * ## A chain the reference gate has moved
  *
@@ -107,9 +106,7 @@ inline constexpr std::size_t kSatelliteStepMinHistory = 10;
 /// Least share of a satellite's readings that lie nearer to its step than to none, for the step to be its clock's.
 inline constexpr double kSatelliteStepShare = 0.75;
 
-/// False steps a day accepted over the network's pivots: one in a hundred days.  Each other clock that
-/// network.clock_anchor_step_release tests has the same share, one false step of some satellite in a few days, which costs
-/// that clock its hold for a few epochs.  A false
+/// False steps a day accepted over all the clocks that are tested, the network's pivots: one in a hundred days.  A false
 /// one moves a pivot's value by about a centimetre and has it followed for ten epochs, which no user sees.  A real one is
 /// found from this size on, with a precise a priori (the middle, and what 95 % of the readings need less than):
 /// 14 and 29 mm where ten stations and more see the satellite, 24 and 61 mm where seven to nine do, 40 and 159 mm where five

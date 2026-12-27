@@ -564,28 +564,6 @@ TEST(ClockStepTest, AChainWithOneSatelliteTellsNoError) {
     EXPECT_GT(satelliteStepReads(e).at("G05").se_m, 0.0001);
 }
 
-/// Where steps are applied to the clocks the release takes their test: 18 mm of a quiet clock is a step, 12 cm of one that
-/// jitters by 10 cm is none, whatever the floor says.
-TEST(SatelliteStepRelease, WhereStepsAreAppliedTheReleaseTakesTheirTest) {
-    Stage s("release_noise", kRelease + "    \"carry_conditional_coupling\": true,\n"
-                                        "    \"carry_coupling_time_update\": true,\n"
-                                        "    \"shared_carry_full_cov\": true,\n"
-                                        "    \"carry_coupling_exact_update\": true,\n");
-    ASSERT_TRUE(s.ctx.knobs.cta_step_move);
-    for (int k = 0; k < 14; ++k) s.epoch({ { "G06", (k % 2) ? 0.10 : -0.10 } });
-    ASSERT_TRUE(s.events.slip.sat_clock_step.empty());
-    s.epoch({ { "G04", 0.018 }, { "G06", 0.12 } });
-    ASSERT_EQ(s.events.slip.sat_clock_step.size(), 1u);
-    EXPECT_NEAR(s.events.slip.sat_clock_step.at("G04"), 0.018, kTol);
-    EXPECT_EQ(s.qc.counters.clock_step_released, 1);
-    std::map<std::pair<int, std::string>, double> moved;   // six of ten stations move together: let go, as before
-    for (int i = 4; i < 10; ++i) moved[{ i, "G05" }] = 0.12;
-    s.events.slip.sat_clock_step.clear();
-    s.epoch({}, moved);
-    EXPECT_EQ(s.events.slip.sat_clock_step.count("G05"), 1u);
-    EXPECT_TRUE(s.events.slip.sat_step_seen.at("G05").split);
-}
-
 /// The pooled clock event rule wrote the satellite's step first: its value stays.
 TEST(SatelliteStepRelease, AStepAlreadyDeclaredStays) {
     Stage s("declared");
