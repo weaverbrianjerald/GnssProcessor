@@ -186,7 +186,7 @@ TEST(NetworkContributionsTest, ChannelsStagesUnitsAndParametersAreDeclared) {
     EXPECT_EQ(paramKindSetText(0), "");
     // The unit follows the channel: rows of a block or a constraint fold, entries of a
     // diagonal station prior, keys handed to a shared prior (walks for the clone walks),
-    // and pins, gauges and DD blocks for their own channels.
+    // and pins and DD blocks for their own channels.
     for (const ContributionSpec& s : contributionSpecs()) {
         ContributionUnit want = ContributionUnit::Keys;
         switch (s.channel) {
@@ -195,7 +195,6 @@ TEST(NetworkContributionsTest, ChannelsStagesUnitsAndParametersAreDeclared) {
             case ContributionChannel::StationPriorPrePd:
             case ContributionChannel::StationPriorPostPd: want = ContributionUnit::Entries; break;
             case ContributionChannel::Pins:               want = ContributionUnit::Pins; break;
-            case ContributionChannel::Gauges:             want = ContributionUnit::Gauges; break;
             case ContributionChannel::DdBlocks:           want = ContributionUnit::Blocks; break;
             default: want = s.kind == CK::CloneWalk ? ContributionUnit::Walks
                                                     : ContributionUnit::Keys;

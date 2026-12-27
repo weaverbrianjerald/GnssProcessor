@@ -748,7 +748,6 @@ struct LevelHoldMemo {
     bool      held{false};        ///< A hold row was built last epoch.
     bool      tenure{false};      ///< The station anchored a family of the constellation last epoch.
     long long since_ep{0};        ///< The loop epoch the current hold started.
-    long long held_epochs{0};     ///< Epochs held over the run.
     double    level{0.0};         ///< The carried level the last row held (a_r^T x_prev, m).
 };
 
@@ -980,7 +979,6 @@ struct StationAbsentCarry {
     double    present_s{0.0};     ///< The last epoch the station was harvested (continuous GPS s): the horizon's origin.
     long long updates{0};         ///< Rows written by the update over the absence (exact and fallback).
     int       fallback_rows{0};   ///< Fallback writes over the absence, one per row and epoch (the coupling cleared).
-    bool      expired{false};     ///< The family horizon passed: the rows were handed back with their present time.
 };
 
 /// One station's carried state (step N4a).

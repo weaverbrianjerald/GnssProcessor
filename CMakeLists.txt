@@ -1093,6 +1093,7 @@ add_executable(gnss_tests
     tests/test_log_manager_init.cpp
     tests/test_gps_scale_stamp.cpp
     tests/test_product_cache_load_failure.cpp
+    tests/test_product_file_letter_case.cpp
     tests/test_product_disk_cache.cpp
     tests/test_product_disk_cache_bulk_read.cpp
     tests/test_product_disk_cache_loads.cpp

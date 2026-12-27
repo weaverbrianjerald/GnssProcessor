@@ -649,7 +649,6 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
     // attribution trace is open; with network.raim_attribution on it also drives the refloat in place of the
     // per-satellite consensus (bad sat → network-wide, isolated arc → that (station,sat) only).  A bad station is not
     // refloated: its prominence goes to the station verdict and the earthquake response.
-    bool attrib_acted = false;
     if (need_attrib && !cells.empty()) {
         constexpr double kAttribReportProm = 4.0;  // robust-z above which an entity is logged
 
@@ -1144,7 +1143,6 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
                           "ATTRIBUTION path (sigma0={:.3f}).",
                           se.time.tow, n_inj, modes, n_ref, sigma0);
             }
-            attrib_acted = true;
             if (raim_ci_on) raim_ci_tallies.arcs_flagged += static_cast<long long>(bad_arcs.size());
 
             std::string detail;
@@ -1386,7 +1384,6 @@ void networkPostFitRaim(NetworkRun& run, const NetworkEpoch& ep, NetworkPostFitH
                           fmt::format("sigma0={:.2f};min_sta={}", sigma0, raim_min_sta));
         }
     }
-    (void)attrib_acted;
 }
 
 // --- The station-residual trace row (declared in StationResidualTraceRow.hpp) ---

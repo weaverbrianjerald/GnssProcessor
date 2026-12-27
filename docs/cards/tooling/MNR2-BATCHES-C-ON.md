@@ -427,3 +427,25 @@ handover in `test_anchor_slip_handover.cpp`. **Not built, not run**; every chang
 
 **Of the other findings:** the table of time windows (six windows in epochs are not in it) goes with the plan for a variable rate; code that only tests use is a removal of its
 own; the two bounds for a satellite's position get one name with their folder; the sentence on observers in `docs/onboarding/where_new_code_goes.md` is mended with this card.
+
+## 2026-12-27: code that nothing reads, and four small mends found by the same reading
+
+Branches `refactor/unread-code-r51-2026-12-27` (offered to round 51) and `refactor/unread-code-2026-12-22` (the same with the second and third row of the table, which change numbers in the traces of every
+network run and wait for their exact list over the runs of the record). Forecast `unread_code/FORECAST.md`; second readings `r51/SECOND_READER_unread.md` (a subagent of the writing session) and `r51/SECOND_READING_vrs-rover.md`.
+
+| what | why | what it moves |
+|---|---|---|
+| the sum-to-zero phase gauges, fields that nobody reads and double includes go | no configuration reached the gauges and nothing read the fields | nothing |
+| the wire coverage counts ask a satellite for its own signals only (`wireCoverageTally`) | every satellite was asked for the signals of all constellations: on 2026 day 143 a third of the phase biases read as missing, and the 56 real gaps at C5Q were hidden among them | counts and lines: `_rap_brdc_rts` 168 compared and 56 in disagreement became 112 and 0 |
+| a prior parked at this epoch forms no innovation of the two monitors (`StashStatus.cpp`) | the stash keeps a parked entry at its old value, so carried less solved read as exactly zero | `network_carry_vce.csv`, `network_prior_residual.csv`, the PRIORRES rows of `network_events.csv`, and `prires_rows`, `prires_max_t`, `prires_n_reported`, `sigma0_global` of `network_epoch_status.csv` |
+| product file names are recognized in any letter case | the upper-case names of an archive were refused | nothing with the files at hand; of two antenna files in one list the first is taken now, whatever its letters |
+| the repair after a failed rank test anchors one phase bias for each open direction (`openDirectionColumns`) | it looked for a share above 0.3 in one eigenvector; a direction shared by twelve or more biases was never found and the epoch was withheld | nothing without a failed rank test; no run of the record has one |
+
+**The arms.** 29 set-up arms (33 runs) of the branch against round 50g and against the tip that round 50h took: every product and every trace equal to the byte, but for wall times, run identity and the coverage
+counts. The third row moves no arm, because none of them parks a code bias; it shows in the runs of the record.
+
+**The repair has no run.** Its evidence is three unit cases and a numeric check by the second reader (2,000 random systems: wherever each open direction got a bias, the rank after the repair was right).
+A direction in which no bias has a share above 0.001 still gets no anchor, and the epoch is withheld as before.
+
+**One unit case of the third row was wrong twice** before it was right: the parked entry's case left the epoch's time at zero, and then expected no row of the parked satellite where the monitor pools its rows by
+constellation. The code did not change for it.

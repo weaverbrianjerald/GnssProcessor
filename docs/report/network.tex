@@ -1031,14 +1031,17 @@ The event trace names the satellites of every completion and the epoch at which 
 \paragraph{Heal.}
 A station whose block fails its own rank test leaves the epoch with its datum pins (\Cref{sec:net-schur}). The phase
 biases that depend on these pins are then undetermined. The completion cannot separate such exact null directions from
-the clock directions, so the gate fails. The network makes one attempt to \emph{heal} the epoch. It looks for phase
-biases with a component above 0.3 in an eigenvector that the gate counts. For each it adds the soft row
-$\satbiasPB^\sat_\sigl = 0$ with a standard deviation of \SI{1}{m}, and it repeats the gate. The chain datum and the
-anchors have this step. When one station holds the whole phase datum (\Cref{sec:net-anchors}), the network withholds the
-epoch at once.
+the clock directions, so the gate fails. The network makes one attempt to \emph{heal} the epoch. It takes the
+eigenvectors that the gate counts and removes from their span the directions that the pinned clocks hold. For each
+direction left it chooses one phase bias. Each time it takes the bias with the largest share $s$ of what is left of the
+span, and removes the direction of that bias. It stops when no bias has a share above 0.001. A chosen bias gets the soft
+row $\satbiasPB^\sat_\sigl = 0$ with the weight $\max(1, 0.09/s)\,\si{\per\metre\squared}$, and the network repeats the
+gate. The choice does not depend on how the decomposition mixes directions with the same eigenvalue. The chain datum and
+the anchors have this step. When one station holds the whole phase datum (\Cref{sec:net-anchors}), the network withholds
+the epoch at once.
 
-The heal normally fails when the datum receiver of the chain has left. The null directions then spread over all phase
-biases of the component, and the search misses some of them.
+When the datum receiver of the chain has left, the null directions spread over all phase biases of the component. One
+bias for each direction then settles them, although its share is small.
 \codenote{\texttt{networkRankGate} in \texttt{network/solve/RankGate.cpp}, \texttt{NetworkSbasis::assertNullSpaceRank}
 and \texttt{NetworkSbasis::completeSbasisDimension} in \texttt{network/solve/Sbasis.cpp},
 \texttt{networkSbasisCompletion} in \texttt{network/solve/SbasisCompletion.cpp}, \texttt{healNearNullPhaseBias} in

@@ -93,7 +93,7 @@ struct HarvestColumnAhead {
 struct HarvestBorder {
     std::map<Eigen::Index, CoupledShared> col2desc;  ///< Shared column -> its identity (clock, phase bias, code bias, SH coefficient).
     std::vector<const CoupledShared*> desc_of_col;   ///< The same identities by shared column (null: not in the enumerated set); the row walk's constant-time lookup into @c col2desc.
-    Eigen::MatrixXd      cov_df;  ///< The shared covariance in the datum frame: datum-pinned and ensemble-gauge columns zeroed.
+    Eigen::MatrixXd      cov_df;  ///< The shared covariance in the datum frame: datum-pinned columns zeroed.
     ClockCloneHarvest    ccl_h;   ///< Clock clones: the clones' posterior regression on the rest of the border.
     SharedHistoryHarvest shx_h;   ///< Shared history: where each harvested row's entry was written.
     /// The columns computed ahead of the walk, by estimator slot then local column; empty unless

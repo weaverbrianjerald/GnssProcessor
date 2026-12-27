@@ -249,8 +249,6 @@ namespace GnssProcessor {
         // arc's next admitted re-entry or birth can report that its column was
         // re-created rather than carried.  Nothing in the solve reads them.
         bool      state_pruned{ false };            ///< pruned while this arc was in an admitted Gap inside phase_leveling_max_gap_s.
-        long long ep_state_pruned{ -1 };            ///< epoch of that prune.
-        long long n_state_pruned{ 0 };              ///< how often it has happened to this arc.
 
         /**
          * @brief Epochs the admitted side has missed as of @p ep.

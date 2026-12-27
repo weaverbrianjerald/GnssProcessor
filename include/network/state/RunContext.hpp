@@ -1199,7 +1199,6 @@ namespace GnssProcessor {
         int    prires_event_holdoff{};///< Per-cell PRIORRES event rate limit, in census epochs.
         // --- constraint-aware global σ̂₀
         bool   prires_s0g{};          ///< The global variance-component rider is armed (implies @ref prires_on).
-        bool   prires_s0g_redun{};    ///< A per-row Baarda r_i exists for the data side (`raim` and `raim_redundancy_normalize`).  False: the r ≡ 1 fallback, flagged per epoch.
         // --- BlockFormal LOS block census ---
         // `bb_on` is the one predicate for "does this run sweep blocks at all", read by the setup builder, the
         // predict half, the redundancy census's swept branch, the emission seam and the run-end report.  It

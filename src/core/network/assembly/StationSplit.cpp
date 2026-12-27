@@ -6,16 +6,16 @@
 #include "network/solve/StationEntry.hpp"   // networkSingleBandConstellations
 #include "network/assembly/StationSplit.hpp"
 #include "network/assembly/StationBuild.hpp"   // StationBuild, StationCarryFrame
-#include "network/driver/Epoch.hpp"
-#include "network/state/RunContext.hpp"
-#include "network/driver/SetupResult.hpp"
+#include "network/driver/Epoch.hpp"   // NetworkEpoch
+#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
+#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "network/solve/Estimator.hpp"
-#include "network/driver/RunTypes.hpp"
-#include "network/assembly/Contributions.hpp"
-#include "network/carry/Coupling.hpp"
-#include "network/assembly/ParamInventory.hpp"
+#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
+#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
+#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
+#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
 #include "network/assembly/LocalBirth.hpp"   // networkBirthLocalStates
 #include "network/assembly/StationRows.hpp"   // networkStationRows
 #include "network/state/Entities.hpp"       // net::satKey
@@ -31,8 +31,6 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include "rinex/MultiRinexSync.hpp"
-#include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR: ils::ilsFix
 #include "network/solve/Sbasis.hpp"
 #include "network/assembly/ExtraBandScope.hpp"  // the extra-band / primary-pair predicates
@@ -42,22 +40,14 @@
 #include "network/carry/CarryVce.hpp"        // LS-VCE carry-row variance-component monitor
 #include "network/carry/InvariantCarryDriver.hpp"  // DD cycle-basis invariant carry
 #include "network/ar/SdEwlAr.hpp"               // the shared EWL band table (sdEwlBands)
-#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
-#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
-#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
 #include "network/qc/PrefitCensus.hpp"   // structural fuse
 #include "network/diag/ShDevVtec.hpp"     // networkShDevCarryAge
-#include "network/assembly/StationBuild.hpp"  // networkAssemblyTally
 #include "network/solve/SolveStations.hpp" // the consume and the in-solve track
 #include "network/solve/ChainDatum.hpp"    // networkEq34PinAudit
 #include "network/ar/ArSuspect.hpp"      // arSuspectNote: the AR search's suspect-corner stamps
-#include "filter/StateKeySchema.hpp"
-#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
 #include "network/qc/RobustStats.hpp"   // median/MAD robust attribution helpers
 #include "logging/CsvRotator.hpp"     // size-based rotation of the unbounded service CSVs
 #include "network/diag/RunTraces.hpp" // trace-stream ownership + open logic + roster + FlagRate
-#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
-#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "slip/MwSlipDetector.hpp"      // phase-leveling slip repair
 #include "slip/TurboEditResolver.hpp"   // per-signal MW+GF integer repair
 #include "slip/IfPhaseSlipDetector.hpp" // IF-phase between-sat/between-epoch slip detection
@@ -68,28 +58,18 @@
 #include "common/PppUtils.hpp"        // signal wavelengths for the DD fractional-cycle diagnostic
 #include "math/TimeUtils.hpp"
 #include "math/Coordinates.hpp"
-#include <Eigen/Dense>
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads: Eigen is pinned to 1 thread inside the per-station OpenMP region, which avoids nested oversubscription and keeps the result deterministic
 #include <fmt/format.h>
-#include <algorithm>
-#include <cmath>
 #include <chrono>
 #include <ctime>
 #include <deque>
 #include <random>
-#include <limits>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <numeric>             // std::iota
 #include <optional>
-#include <set>
 #include <sstream>
 #include <stdexcept>
-#include <string>
-#include <tuple>
-#include <vector>
-#include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
 
 namespace GnssProcessor {
@@ -477,7 +457,6 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
     if (!st.tc_hold_phase_sigma_m.empty()) {
         const Eigen::Index mr = std::min<Eigen::Index>(
             m, static_cast<Eigen::Index>(rows.signal_types.size()));
-        long long n_held = 0;
         for (Eigen::Index r = 0; r < mr; ++r) {
             const std::string& sig = rows.signal_types[static_cast<std::size_t>(r)];
             if (obsTypeOf(sig) != ObsType::Phase) continue;
@@ -485,9 +464,7 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
             const auto hs = st.tc_hold_phase_sigma_m.find(rows.satellite_ids[static_cast<std::size_t>(r)] + "_" + sig);
             if (hs == st.tc_hold_phase_sigma_m.end() || !(hs->second > 0.0)) continue;
             w(r) = std::min(w(r), 1.0 / (hs->second * hs->second));
-            ++n_held;
         }
-        st.tc_rows_held += n_held;
     }
     // --- Gross line-of-sight code deweight ---------------------------
     // The code counterpart of the signal-integrity demotion above.  It bounds a gross code error on a single line

@@ -42,7 +42,6 @@
 #include "network/driver/Run.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
-#include "config/GnssConfig.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "logging/LogManager.hpp"
 #include "common/PppUtils.hpp"
