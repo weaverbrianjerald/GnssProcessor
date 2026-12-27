@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_alr`; forecast `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/arc_life/FORECAST.md`.
 - **source:** the documentation session's second list, point slip_ar-3 (`D:/GnssProcessorSupport/gates/latex_docs_1222/CODE_FINDINGS_2.md`); the managing session's order of 2026-12-22.
 
-**Outcome.** The pair of runs is as forecast: 133 satellite-epochs of 6 h are tested again, and no product, flag, held integer or user error moves (section of 2026-12-26). Off, ready for the arming question. The key gives the wide-lane test back 127 to 214 satellite-epochs of 6 h in the two-system files of the 2026 days (0.03 % of all samples), so little can move: a slip on such an epoch is seen one epoch earlier. At a station whose receiver flags such a signal most of the time the test is gone most of the time (MAC100AUS on 2024 day 129: 62 % of its Galileo samples).
+**Outcome.** The pair of runs is as forecast: 133 satellite-epochs of 6 h are tested again, and no product, flag, held integer or user error moves (section of 2026-12-26). Off. The pair shows no harm; it does not show the case mended, because no freeing changes on that day (section of 2026-12-27). The key gives the wide-lane test back 127 to 214 satellite-epochs of 6 h in the two-system files of the 2026 days (0.03 % of all samples), so little can move: a slip on such an epoch is seen one epoch earlier. At a station whose receiver flags such a signal most of the time the test is gone most of the time (MAC100AUS on 2024 day 129: 62 % of its Galileo samples).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -66,3 +66,15 @@ The key does what it says and nothing of the record moves by it on this day. Its
 read so far has one.
 
 Proven: mends its case, no harm measured: ready to be armed.
+
+## 2026-12-27: day 143 does not show the case mended; day 147 has one
+
+**Corrected.** The section above closes with "mends its case". It shows that the key does no harm: on day 143 no flag and no freed ambiguity changes, so nothing there was mended either.
+
+**A case is on 2026 day 147** (raw rows of the control `runs_r51rec/_rap_GE14_n147_6`). E36 at WARK00NZL slips at 277830: the wide lane moves by 64 m, the geometry-free by 22 m, and the receiver flags both
+modelled phases. At 277860 its digits stand on L6X and L7X only, and the wide-lane sample is withheld for them. At 277890 the wide-lane test meets the slip of 277830 and frees both bands a second time, 60 s
+after the slip. With the key the test should run at 277860.
+
+The pair with the key on, two systems and GPS alone, is queued (`runs_alr/_rap_llp147_on`, `_rap_llp147g_on`; forecast `arc_life/FORECAST.md`, section 6).
+
+**Missing for the arming:** that pair.
