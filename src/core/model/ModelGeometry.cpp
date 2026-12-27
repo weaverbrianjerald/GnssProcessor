@@ -44,8 +44,6 @@ namespace GnssProcessor {
             // table that loadData() builds for it, so the two cannot drift apart.
             constexpr size_t kSp3WindowPoints = 11;     // nodes in the interpolation window
             constexpr size_t kSp3MinPoints    = 9;      // fewest valid nodes for an SP3 fit
-            constexpr double kSp3MinPosNorm   = 1.9e7;  // ~19,000 km (lowest MEO orbit)
-            constexpr double kSp3MaxPosNorm   = 4.5e7;  // ~45,000 km (above BeiDou GEO ~42,164 km)
         }  // namespace
 
         // =================================================================
@@ -139,7 +137,7 @@ namespace GnssProcessor {
                 for (const OrbitData* o : sat_orbits) {
                     if (!o->position_valid || !o->position.allFinite()) continue;
                     double norm = o->position.norm();
-                    if (norm <= kSp3MinPosNorm || norm >= kSp3MaxPosNorm) continue;
+                    if (norm <= Constants::SATELLITE_RADIUS_MIN || norm >= Constants::SATELLITE_RADIUS_MAX) continue;
                     table.valid.push_back({ o, TimeUtils::continuousGpsSeconds(o->time) });
                 }
 
@@ -181,6 +179,9 @@ namespace GnssProcessor {
             orbit_table_ = sharedOrbitTable(orbits_);
 
             log_manager_.getLogger("geometry")->info("Built orbit index for {} satellites", orbit_table_->index.size());
+
+            // The solid tide's sign choice (default off: the original evaluation, bit for bit).
+            corrections_.setSolidEarthTideIers2007Sign(config_.getModelCorrections().solid_tide_iers_2007_sign);
 
             // Ocean tidal loading source precedence: SIF → BLQ → EOT20 grid → zero.
             //   1. If station info is enabled (or model_corrections.otl_from_sif is
@@ -365,7 +366,7 @@ namespace GnssProcessor {
             const Eigen::Vector3d& rx_pos, Eigen::Vector3d& sat_pos,
             Eigen::Vector3d& sat_vel, Eigen::Vector3d& sun_pos) const
         {
-            constexpr double kMinSatNorm = 1.9e7;   // as computeEmissionState
+            constexpr double kMinSatNorm = Constants::SATELLITE_RADIUS_MIN;   // as computeEmissionState
             const double c = Constants::SPEED_OF_LIGHT;
             const double omegaE = Constants::EARTH_ANGULAR_VELOCITY;
 
@@ -727,7 +728,7 @@ namespace GnssProcessor {
 
             // Step 4: Interpolate satellite orbit at corrected emission time
             auto [pos_em, vel_em] = getSatellitePV(obs.satellite, emission_time);
-            if (pos_em.norm() < 1.9e7 || !pos_em.allFinite()) {
+            if (pos_em.norm() < Constants::SATELLITE_RADIUS_MIN || !pos_em.allFinite()) {
                 log_manager_.getLogger("geometry")->warn(
                     "Invalid satellite position at emission time for {} at TOW {:.3f}: norm={:.3e} m",
                     obs.satellite, emission_time.tow, pos_em.norm());
@@ -875,10 +876,10 @@ namespace GnssProcessor {
 
             // --- Eclipse exclusion (seed) ---
             // Drop satellites in Earth's umbral shadow when
-            // processing.exclude_eclipsing_satellites is on.  Yaw attitude
-            // during eclipse and post-shadow recovery is block-specific and
-            // not modelled here; without yaw input the antenna PCO/PCV and
-            // phase wind-up are unreliable for these satellites.  The shadow
+            // processing.exclude_eclipsing_satellites is on.  The yaw in the
+            // shadow follows a law of the block; where none is in force
+            // (eclipseExclusionApplies) the antenna PCO/PCV and the phase
+            // wind-up are unreliable and the satellite is dropped.  The shadow
             // test is sensitive to sat_pos only at the sub-metre level, so
             // the seed-pass position suffices: the refinement shifts sat_pos
             // by about 100 μm, which cannot change the eclipse state.
@@ -1105,8 +1106,8 @@ namespace GnssProcessor {
         {
             constexpr size_t IGS_POINTS = kSp3WindowPoints;
             constexpr size_t MIN_POINTS = kSp3MinPoints;
-            constexpr double MIN_POS_NORM = kSp3MinPosNorm;
-            constexpr double MAX_POS_NORM = kSp3MaxPosNorm;
+            constexpr double MIN_POS_NORM = Constants::SATELLITE_RADIUS_MIN;
+            constexpr double MAX_POS_NORM = Constants::SATELLITE_RADIUS_MAX;
             constexpr double MAX_VEL_NORM = 5.0e3;    // ~5 km/s (GNSS satellites: ~3-4 km/s)
 
             const auto zero_result = std::make_pair(Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());

@@ -145,7 +145,7 @@ namespace GnssProcessor {
      * @brief Emit-site record of the realized clock pivots per constellation.
      *
      * Called at the single site where the handover baseline advances
-     * (NetworkSolPrep, immediately before @c prev_pivot is replaced), so a handover
+     * (@c networkSolPrep, immediately before @c prev_pivot is replaced), so a handover
      * is counted between emitted products as the consumer sees it, never on a
      * withheld epoch.  Returns on its first line unless @ref GnssProcessor::networkMultiGnssActive "networkMultiGnssActive".
      *
@@ -205,9 +205,9 @@ namespace GnssProcessor {
     struct MultiGnssCounters {
         /// The second-constellation telemetry (
         /// docs/record/refound/GAL_gps_galileo_dual_2026-09-22.md): inter-system bias, clock
-        /// S-basis per constellation, the station-epochs that are not GPS-only, and the
-        /// anchor per constellation.  Measure-only; stays empty unless a constellation
-        /// other than GPS is active on the network path.
+        /// S-basis per constellation, the station-epochs with a non-GPS row and no GPS row, and
+        /// the anchor per constellation.  Measure-only.  On a GPS-only run only the clock
+        /// anchor's three maps fill (network/solve/ClockAnchor.cpp), and nothing prints them.
         NetworkMultiGnssCounters mgnss;
     };
 

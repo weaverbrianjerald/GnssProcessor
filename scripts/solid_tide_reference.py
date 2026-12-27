@@ -12,10 +12,14 @@ Its job is twofold:
 
   1. Reproduce the official IERS dehanttideinel test vector (the same oracle
      the C++ unit test uses), confirming the algorithm end to end.
-  2. Provide a second, different-language transcription path: if the C++ and
-     this script agree with the official vector to the same ~6e-5 m, the small
-     residual is inherent to the IERS-2003-lineage (POINT) formulation rather
-     than a C++ transcription bug.
+  2. Provide a second, different-language transcription path.  Two ports of one
+     source share its errors, so the vector decides, not their agreement: until
+     2026-12-22 both the C++ and this script added the out-of-phase part of the
+     east component in the second step's diurnal band, as the IERS routine did
+     before its correction of 20 June 2007, and both missed the vector by
+     0.06 mm.  The routine subtracts it since; that sign meets the vector to
+     0.0002 mm.  The C++ takes it with
+     model_corrections.solid_tide_iers_2007_sign (default off).
 
 Usage:
     python scripts/solid_tide_reference.py
@@ -161,8 +165,9 @@ STEP2LON = [
 ]
 
 
-def st2_diurnal(fhr, jc, lon, cphi, sphi, cla, sla):
+def st2_diurnal(fhr, jc, lon, cphi, sphi, cla, sla, iers_2007_sign):
     a = angles(fhr, jc)
+    out = -1.0 if iers_2007_sign else 1.0  # of the east component's out-of-phase part
     c2phi = cphi * cphi - sphi * sphi
     dr = dn = de = 0.0
     for r in STEP2DIU:
@@ -171,7 +176,7 @@ def st2_diurnal(fhr, jc, lon, cphi, sphi, cla, sla):
         st, ct = math.sin(theta), math.cos(theta)
         dr += (r[5] * st + r[6] * ct) * 2.0 * sphi * cphi
         dn += (r[7] * st + r[8] * ct) * c2phi
-        de += (r[7] * ct + r[8] * st) * sphi
+        de += (r[7] * ct + out * r[8] * st) * sphi
     dr, dn, de = dr * 1e-3, dn * 1e-3, de * 1e-3
     return (dr * cla * cphi - de * sla - dn * sphi * cla,
             dr * sla * cphi + de * cla - dn * sphi * sla,
@@ -195,7 +200,7 @@ def st2_lon(fhr, jc, cphi, sphi, cla, sla):
             dr * sphi + dn * cphi)
 
 
-def solid_earth_tide_displacement(xsta, xsun, xmon, jc, fhr):
+def solid_earth_tide_displacement(xsta, xsun, xmon, jc, fhr, iers_2007_sign=True):
     """Mirror of GnssCorrections::computeSolidEarthTideDisplacement."""
     rsta = math.sqrt(sum(c * c for c in xsta))
     rsun = math.sqrt(sum(c * c for c in xsun))
@@ -239,7 +244,7 @@ def solid_earth_tide_displacement(xsta, xsun, xmon, jc, fhr):
     disp = _add(disp, st1_diurnal(xsun, xmon, fac2s, fac2m, cphi, sphi, cla, sla))
     disp = _add(disp, st1_semid(xsun, xmon, fac2s, fac2m, cphi, sphi, cla, sla))
     disp = _add(disp, st1_l1(xsun, xmon, fac2s, fac2m, cphi, sphi, cla, sla))
-    disp = _add(disp, st2_diurnal(fhr, jc, lon, cphi, sphi, cla, sla))
+    disp = _add(disp, st2_diurnal(fhr, jc, lon, cphi, sphi, cla, sla, iers_2007_sign))
     disp = _add(disp, st2_lon(fhr, jc, cphi, sphi, cla, sla))
     return disp
 
@@ -253,17 +258,20 @@ def main():
     fhr = 0.0
     expected = (0.07700420357108126, 0.06304056321824968, 0.05516568152597247)
 
-    got = solid_earth_tide_displacement(xsta, xsun, xmon, jc, fhr)
-    print("component        got                 expected            |diff| (m)")
-    worst = 0.0
-    for name, g, e in zip("xyz", got, expected):
-        d = abs(g - e)
-        worst = max(worst, d)
-        print(f"  d{name}   {g: .17f}  {e: .17f}  {d: .3e}")
-    print(f"\nmax |diff| = {worst:.3e} m "
-          f"({'PASS' if worst < 1e-4 else 'FAIL'} vs 1e-4 m gate; "
-          f"dehanttideinel routine accuracy is ~1e-4 m)")
-    return 0 if worst < 1e-4 else 1
+    worst = {}
+    for sign in (False, True):
+        got = solid_earth_tide_displacement(xsta, xsun, xmon, jc, fhr, sign)
+        print("with the IERS sign of 2007" if sign else "with the sign before 2007 (the C++ default)")
+        print("component        got                 expected            |diff| (m)")
+        worst[sign] = 0.0
+        for name, g, e in zip("xyz", got, expected):
+            d = abs(g - e)
+            worst[sign] = max(worst[sign], d)
+            print(f"  d{name}   {g: .17f}  {e: .17f}  {d: .3e}")
+        print(f"  max |diff| = {worst[sign]:.3e} m\n")
+    ok = worst[True] < 1e-6
+    print(f"{'PASS' if ok else 'FAIL'}: the sign of 2007 meets the vector to 1e-6 m")
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

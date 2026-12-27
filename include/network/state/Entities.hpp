@@ -15,8 +15,8 @@
  * **Presence.**  A field that was a map entry is a @c std::optional in the row, present
  * exactly when the old map held the key; a set membership is a @c bool.  A row is created
  * by the first write of any of its fields and is never erased (decision D8): erasing an
- * entry resets the field, and the row stays.  The free functions below are the only access
- * (no member behaviour): @c get and @ref GnssProcessor::net::put "put" replace @c find / @c operator[], @c drop
+ * entry resets the field, and the row stays.  Access is by the free functions below, with no member behaviour; several
+ * functions open rows in place.  @c get and @ref GnssProcessor::net::put "put" replace @c find / @c operator[], @c drop
  * and @ref GnssProcessor::net::dropAll "dropAll" replace @c erase / @c clear, @c present replaces @c size, and
  * @ref GnssProcessor::net::forEach "forEach" replaces a range loop.  A field keyed below the entity (a station's signals)
  * lives in a nested map of the row, with the same functions taking the sub-key.
@@ -25,8 +25,8 @@
  * and every identity's comparator reproduces the string order of the key it replaced
  * (tests/test_gnss_identity.cpp), so @ref GnssProcessor::net::forEach "forEach" visits the present rows of a field in the
  * order the old map did.  Constellations order by RINEX letter (@ref GnssProcessor::net::ByLetter "ByLetter").  A member
- * that was keyed by station NAME is iterated through @ref GnssProcessor::net::byStationName "byStationName", which visits rows
- * in name order; a member whose order no typed key reproduces keeps its old key inside the
+ * that was keyed by station NAME is walked in name order where the order matters (@ref GnssProcessor::net::byStationName
+ * "byStationName", or a name-keyed view); a member whose order no typed key reproduces keeps its old key inside the
  * row that owns it (O4).  No loop is fused across members (O7).
  *
  * **Persistence.**  Every moved field has one @ref GnssProcessor::net::FieldDecl "FieldDecl" row in its entity's field table
@@ -101,13 +101,13 @@ namespace GnssProcessor::net {
 enum class Persist : std::uint8_t {
     Record,           ///< Written to and restored from a snapshot record.
     ResumeSeeded,     ///< Not a record; seeded by the warm resume from other records.
-    ColdStart,        ///< Starts empty on every run, warm or cold.
-    Pending,          ///< A hand-off consumed within a few epochs of being set.
+    ColdStart,        ///< Starts empty, warm or cold, except what the chain, station or parked-carry restore puts back.
+    Pending,          ///< A hand-off kept until its consumer takes it (a mark waits for the satellite's next emission).
     RunConst,         ///< Set once at setup and read for the run.
     WriterTelemetry,  ///< The snapshot writer's own counters.
     Epoch,            ///< A per-epoch value: a member of EpochEvents (network/driver/Epoch.hpp), built with the epoch.
     Latch,            ///< Set at one epoch and consumed at the next.
-    ResumeHandoff,    ///< Set by the warm resume, consumed at the first leg epoch (step N4g).
+    ResumeHandoff,    ///< Set by the warm resume, consumed where the leg first reads it (resume.adm is never cleared).
     EngineEpoch,      ///< Rebuilt every epoch by its owner but kept in the run: the run end or a held pointer reads it.
 };
 
@@ -144,8 +144,8 @@ struct NetworkEntities;
  * other field has them null.  A @ref kRunFields row has every function null: a run record
  * keeps its copy block in the snapshot writer and reader, and the reach table samples the
  * entity tables only.  The fill functions take the run context because a record's copy reads
- * the knobs the old copy block read (the shared-history marginal variance of the Z rows,
- * the restored-entry convention of @c makeRestoredLocalCarry).
+ * the knobs the old copy block read (the shared-history marginal variance of the Z and L rows,
+ * the first-stash variance of the L rows).
  */
 struct FieldDecl {
     const char* name;          ///< The member, as spelled in the row struct.
@@ -157,7 +157,7 @@ struct FieldDecl {
     void (*to_snapshot)(const NetworkRunContext& ctx, NetworkStateSnapshot& snap);
     /// Fills the table from the record (Record only; the reader gates the call).
     void (*from_snapshot)(const NetworkStateSnapshot& snap, NetworkRunContext& ctx);
-    /// The number of rows where the field is present (the reach table).
+    /// The number of rows (of cells, for a member keyed below the row) where the field is present (the reach table).
     std::size_t (*rows)(const NetworkEntities& e);
 };
 
@@ -188,7 +188,7 @@ struct ByLetter {
  *        @ref GnssProcessor::net::SatelliteState::disc_pending "SatelliteState::disc_pending" per drain-on-emission queue.
  */
 enum class Disc : unsigned {
-    UraRetro    = 1u << 0,  ///< A post-emit QC tier's retro-bump (B1).  Record R.
+    UraRetro    = 1u << 0,  ///< Retro-bump (B1), gross-LOS mark, reference-path slip or anchor handover.  Record R.
     EphCutover  = 1u << 1,  ///< An ephemeris roll without its prior version.  Record X.
     CbExcursion = 1u << 2,  ///< A code-bias carry excursion (SPEC_day129_frame_guards 2.1).
     ClockAnchor = 1u << 3,  ///< A decoupled temporal clock anchor (Q3).
@@ -256,19 +256,19 @@ struct PivotLevel {
 /// by @c System in letter order (O5); a member keyed below the constellation keeps the string
 /// its old key carried after the constellation, in @ref ConstellationState::channels (O4).
 struct ConstellationState {
-    /// The clock pivot satellite of the constellation last epoch (handover detect).  Was
-    /// @c NetworkCarryState::prev_pivot.  Record V.
+    /// The clock pivot satellite of the constellation at the last emitted epoch, replaced wholesale at each
+    /// emission (handover detect).  Was @c NetworkCarryState::prev_pivot.  Record V.
     std::optional<std::string> prev_pivot;
-    /// Persistent last-ever pivot (A1).  Merge-updated, never overwritten wholesale, so a
-    /// constellation that vanishes for an epoch and returns with a different pivot still
-    /// raises datum_changed.  Read only when network.pivot_vanish_return_signal is on
-    /// (otherwise inert).  Was @c NetworkCarryState::last_pivot.  Record V.
+    /// Persistent last-ever pivot (A1).  Merge-updated at each emission, never overwritten wholesale: the incumbent of
+    /// the election with network.sticky_pivot and, with network.pivot_vanish_return_signal, the baseline by which a
+    /// constellation that vanishes for an epoch and returns with a different pivot raises datum_changed.
+    /// Was @c NetworkCarryState::last_pivot.  Record V (its lines in the snapshot file are tagged W).
     std::optional<std::string> last_pivot;
-    /// The pivot the coverage election (network.pivot_election) left in force at the latest
-    /// solved epoch.  An election runs when no incumbent (@c last_pivot, the pivot of the
-    /// last emitted product) is registered and healthy; epochs that are solved but not
+    /// The pivot the coverage election (network.pivot_election) left in force at the latest epoch whose clock
+    /// datum was built (before the rank gate and the solve).  An election runs when no incumbent (@c last_pivot, the
+    /// pivot of the last emitted product) is registered and healthy; epochs that are not
     /// emitted would otherwise elect again at every epoch, so the pick is held here and kept
-    /// while it stays registered and healthy.  Written every solved epoch under the knob,
+    /// while it stays registered and healthy.  Written at each such epoch under the knob,
     /// never read without it.  Starts empty on every run, warm or cold: a resumed run has
     /// @c last_pivot from the snapshot.  ColdStart.
     std::optional<std::string> elected_pivot;
@@ -281,8 +281,8 @@ struct ConstellationState {
     /// snapshot among them.  ColdStart.
     std::optional<PivotLevel> pivot_level;
     /// The clock pivot the stashed posterior was pinned on (the frame the carried
-    /// clocks are in).  Recorded at every stash and restored from the snapshot's pivots;
-    /// unread when network.clock_pivot_frame_q is off.  Was @c NetworkCarryState::pfq_pivot.
+    /// clocks are in).  Recorded at every stash and restored from the snapshot's pivots, both only with
+    /// network.clock_pivot_frame_q on (absent otherwise).  Was @c NetworkCarryState::pfq_pivot.
     /// ResumeSeeded.
     std::optional<std::string> pfq_pivot;
     /// M, the accumulated common clock step (m): the sum over emitted epochs of the
@@ -304,7 +304,7 @@ struct ConstellationState {
     /// tracks and DD identities, which the next search keeps its links from and maps its
     /// basis against.  Written and read at SB_NETAR only.  Empty and untouched unless
     /// network.ambiguity_resolution.cycle_basis.  Not snapshotted and not fingerprinted (the
-    /// search is log-only): a resumed leg rebuilds, counted.  Was
+    /// search by itself changes no product): a resumed leg rebuilds, counted.  Was
     /// @c NetworkCarryState::ar_basis.  ColdStart.
     std::map<ArFamilyKey, ArBasisMemory> ar_basis;
     /// The members keyed below the constellation.
@@ -325,8 +325,8 @@ struct SatelliteState {
     /// per-sat carried [offset,drift]+cov+t_last (P0-3: t_last drives per-sat prediction/drift-FD across gaps)
     /// Was @c NetworkCarryState::clock_osc.  Record K.
     std::optional<ClockOsc> clock_osc;
-    /// Per-satellite clock sanity monitor (network.clock_monitor): the previous emitted
-    /// clock value and the continuous-GPS second it was stashed, per satellite, for the
+    /// Per-satellite clock sanity monitor (network.clock_monitor): the previous epoch's solved clock (less its
+    /// constellation's median in the sum-to-zero mode) and the continuous-GPS second it was stashed, for the
     /// adjacent-epoch jump test.  Erased on refloat so the post-reinit clock re-baselines.
     /// sat -> {Δδtˢ (m), seen_s}
     /// Was @c NetworkCarryState::prev_clk.  Record J.
@@ -433,8 +433,8 @@ struct SatelliteState {
     /// network/solve/ClockStepMove.hpp): the next one is read from there.  Empty where steps are not applied to the
     /// clocks.  ColdStart.
     std::optional<double> clock_read_s;
-    /// The phase-visible frame hold: the satellite's phase-visible correction against the raw a
-    /// priori at the previous emitted epoch, holding only that epoch's satellites.  ColdStart.
+    /// The phase-visible frame hold: the satellite's phase-visible correction at the previous emitted epoch (against
+    /// the raw a priori, or in the hold's level when the frame votes in it), only that epoch's satellites.  ColdStart.
     std::optional<PhaseFrameSample> phase_frame_prev;
     /// The clock-monitor refloat flag at the last stash: hard-refloat mode skip-stashes the
     /// satellite, so the D2 stash cannot carry the flag.  Was
@@ -454,17 +454,17 @@ struct SatelliteState {
     /// not snapshotted.  Was @c NetworkCarryState::last_if_pin_holds.  ColdStart.
     std::optional<NetworkSbasis::PinPairHold> last_if_pin_hold;
     /// The satellite's open single-leg edge (network.code_pin_single_leg_hold): the pin pair
-    /// lost one leg and the surviving column is held at its pre-edge value until the parked
-    /// leg returns (NetworkSbasis::CodePinLegEdge).  Advanced on kept epochs only, by
-    /// networkCodePinLegKeptEpoch.  Not snapshotted: a warm resume starts with no edge open.
+    /// lost one leg and the surviving column is held at its pre-edge value until the parked leg returns, or the edge is
+    /// abandoned: the other leg leaves too, or another pair comes back (NetworkSbasis::CodePinLegEdge).  Advanced on
+    /// kept epochs only, by networkCodePinLegKeptEpoch.  Not snapshotted: a warm resume starts with no edge open.
     /// ColdStart.
     std::optional<NetworkSbasis::CodePinLegEdge> code_pin_leg_edge;
     /// The satellite participates in a datum direction constrained last epoch (the
     /// completion rows, standing invariant #7): present here but in no direction this epoch
     /// is the release edge.  Was @c NetworkCarryState::sbc_active_sats.  ColdStart.
     bool sbc_active{false};
-    /// The broadcast-ephemeris IODE the satellite's carried clock state is referenced to,
-    /// advanced at the eph-cutover re-level (before the solve, also on withheld epochs).
+    /// The broadcast-ephemeris IODE the satellite's carried clock state is referenced to, advanced at the eph-cutover
+    /// re-level (after the rank gate, before the solve: not on an epoch the gate withholds, but on one withheld later).
     /// Empty and inert unless brdc_rts.  Was @c NetworkCarryState::relevel_iode.  Record I.
     std::optional<int> relevel_iode;
     /// The IF-pin reference pair {sig1, sig2} that produced the code-bias datum's previous
@@ -516,13 +516,13 @@ struct PinBridge {
 
 /// One (satellite, signal) key's emit-side phase-bias hold state.
 struct PbHoldKey {
-    double        held_m{0.0};       ///< The value every emission of this generation writes.
+    double        held_m{0.0};       ///< The estimate at the generation's start; emissions write it plus any transfer.
     std::uint32_t generation{0};     ///< 1-based; 0 never appears on a live entry.
     double        last_emit_s{0.0};  ///< Product content time (s) of this key's last emission.
-    /// The level-aware hold (@c network.emit_pb_hold_phase_clock): the satellite's
-    /// common-removed emitted clock @f$\tilde c = c - M@f$ at this generation's
-    /// start.  The held emission is @c held_m + (c~(t) - frz_ref).  0 and unread
-    /// unless the mode is armed.
+    /// The level-aware hold (@c network.emit_pb_hold_phase_clock, and the bridge of @c network.emit_pb_hold_smoothed):
+    /// the satellite's common-removed emitted clock @f$\tilde c = c - M@f$ at this generation's start (moved when a
+    /// smoothed key leaves its clone).  The held emission is @c held_m + (c~(t) - frz_ref).  0 and unread
+    /// unless one of the two modes is armed.
     double        frz_ref{0.0};
     /// False when the generation started on an epoch without an emitted
     /// clock for the satellite (no reference; the key is held plainly).
@@ -559,14 +559,14 @@ struct SatSignalState {
     /// (kind, sat, signal) key below the satellite signal (O4), for multi-epoch-gap
     /// coverage.  An empty signal (the satellite-wide @c SignalId{}) is the wildcard: the clock-QC
     /// feeds (inflate_q stash marks, clock refloats) mark a whole satellite kind by
-    /// kind, while the reinit-sources realization-step feeds mark one (sat, signal) family,
+    /// kind, a datum-station slip marks the satellite's phase biases, other reinit sources one (sat, signal) family,
     /// because that is the granularity at which a phase-bias datum is re-referenced.
     /// buildCplRow probes the exact key, then the wildcard.
     /// Was @c NetworkCarryState::tu_reinit_hist.  ResumeSeeded.
     std::optional<std::map<SharedParamKind, double>> tu_reinit;
-    /// The sticky incumbent anchor station name of the (satellite, signal), read when
-    /// electing (kept while it still tracks the satellite), advanced at election
-    /// (network.phase_datum_prioritized; empty and unread on the legacy path).  Written to
+    /// The anchor station name of the (satellite, signal), read when electing and advanced at the election: the sticky
+    /// incumbent under network.phase_datum_prioritized (kept while it still tracks the satellite), the station of the
+    /// satellite's parent edge under network.phase_datum_eq34; empty and unread on the legacy path.  Written to
     /// the snapshot under network.state_snapshot_frame_capture and restored under
     /// network.resume_frame_restore.
     /// Was @c NetworkCarryState::anchor_incumbent.  Record PA.
@@ -618,8 +618,8 @@ struct SatSignalState {
     /// level-aware hold's transfer until the birth, the continuous switch of a clone's death.
     /// Was @c NetworkCarryState::smh_clone.  ColdStart.
     std::optional<PbHoldClone> smh_clone;
-    /// Hold keys whose generation started at this epoch's emit, born at
-    /// this epoch's stash (sat, signal and generation filled in).
+    /// The key's queued clone birth (sat, signal and generation filled in): at a generation's start, after the clock
+    /// anchor left its clone, or by the hold restore; it waits for the first stash at which the anchor holds the clock.
     /// Was @c NetworkCarryState::smh_pending.  Pending.
     std::optional<PbHoldClone> smh_pending;
     /// Hold key ("sat|signal") -> its block clone (a clock row and the
@@ -630,38 +630,38 @@ struct SatSignalState {
     /// Hold keys whose block clone waits for a birth (as @c smh_pending).
     /// Was @c NetworkCarryState::smh_block_pending.  Pending.
     std::optional<PbHoldClone> smh_block_pending;
-    /// The anchor station name of the last emitted product, advanced only at emit (mirrors
-    /// the pivots); a change against it drives the per-satellite handover discontinuity.
-    /// Never erased: a returning key is a first sighting, not a fault.  Was
+    /// The anchor station name of the last emitted product, advanced only at emit (as the last-ever pivot); a change
+    /// against it is traced as an event, and the consumer's discontinuity comes from the emitter's bias-jump test.
+    /// Never erased: a returning key is compared with the anchor of its last emission.  Was
     /// @c NetworkCarryState::emitted_anchor ("sat_signal"; step N4e2, re-placed from the
-    /// satellite rows).  ColdStart.
+    /// satellite rows).  ColdStart; the chain memory section carries it.
     std::optional<std::string> emitted_anchor;
     /// The continuous-GPS second at which the key's datum was last realized and emitted
     /// (eq34 reattach hygiene, warm conditioning): advanced at the emit site of
-    /// @ref emitted_anchor and read only by filter/NetworkAnchorHygiene.  Empty unless the
-    /// mechanism is armed; not snapshotted.  Was @c NetworkCarryState::emitted_anchor_s (step
+    /// @ref emitted_anchor and read by network/solve/AnchorHygiene.cpp.  Empty unless the mechanism is armed;
+    /// snapshotted in the chain memory section only.  Was @c NetworkCarryState::emitted_anchor_s (step
     /// N4e2, re-placed from the satellite rows).  ColdStart.
     std::optional<double> emitted_anchor_s;
-    /// The satellite signal's component datum receiver r1 last epoch: a root
-    /// change shifts the whole component frame, so it re-references every satellite even
-    /// where all tree edges survived.  Replaced wholesale per election.  Was
+    /// The satellite signal's component datum receiver r1 last epoch: a root change shifts the whole component frame,
+    /// so it re-references every satellite even where all tree edges survived, unless the root row of the event table
+    /// pins the new root at its carried bias.  Replaced wholesale per election.  Was
     /// @c NetworkCarryState::eq34_sat_root ("sat_signal"; step N4e2, re-placed from the
     /// satellite rows).  Record EQS.
     std::optional<std::string> eq34_sat_root;
     /// The key was a satellite of its band's eq34 chain tree at an earlier election: set at each
-    /// election for every satellite of the tree of the key's band, never cleared.  The returning
-    /// row of the chain's event table reads it to tell a satellite that rejoins the tree after an
-    /// absence from one it has never seen (a birth, which the row leaves alone).  Written only
-    /// with @c network.phase_datum_eq34_event_rows holding @c returning, so it is false on every
-    /// other run.  ColdStart: after a warm resume the first election's absent vertices are births.
+    /// election for every satellite of the tree of the key's band, never cleared.  The returning and the slip
+    /// row of the chain's event table read it to tell a satellite that rejoins the tree after an
+    /// absence from one it has never seen (a birth, which both rows leave alone).  Written only with
+    /// @c network.phase_datum_eq34_event_rows holding @c returning or @c slip, so it is false on every other run.
+    /// ColdStart: after a warm resume the absent vertices are births unless the chain memory section restores it.
     bool eq34_tree_seen{false};
     /// The datum receiver of the eq34 chain tree this key's satellite was a vertex of at the last
     /// election on the key's band.  Replaced wholesale at each election, so a satellite absent from the
     /// last election's trees has none (unlike @ref eq34_sat_root, the extend-only merge-back does not keep
     /// it).  The merge and split row of the chain's event table compares the two ends of a tree edge by
     /// it.  Written only with @c network.phase_datum_eq34_event_rows holding @c merge_split, so it is
-    /// absent on every other run.  ColdStart: not snapshotted (the loader drops the entry when a snapshot
-    /// is written).
+    /// absent on every other run.  ColdStart: only the chain memory section carries it, and the loader drops the entry
+    /// when a snapshot is written without that section (network.state_snapshot_chain_capture).
     std::optional<std::string> eq34_tree_root;
 };
 
@@ -680,8 +680,8 @@ struct GrossLosStationState {
 };
 
 /// The drift half of the carried (bias, drift) pair for RX-CLK-in-block, keyed like
-/// @c rx_clk_carry but populated only for the primary clock (kind ""); an ISB is a
-/// near-constant bias and takes a pure random walk.  Kept in its own map rather
+/// @ref StationSignalState::rx_clk but populated only for the primary clock (kind ""); an ISB is a
+/// near-constant bias and takes a pure random walk.  Kept in its own field rather
 /// than added to @c LocalCarry, because @c LocalCarry is shared machinery used by
 /// the other carries, none of which has a rate.
 ///
@@ -698,7 +698,7 @@ struct RxClkRate {
     double prev_abs{0.0};      ///< Previous harvested absolute clock (m): the increment's left end.
     double prev_s{-1.0};       ///< Its time (s).  < 0 = no previous sighting.
     double prev_var{0.0};      ///< Its harvested variance (m^2), for the increment's measurement noise.
-    long long n_incr{0};       ///< Increments folded.  0 = no rate yet, so the jump gate cannot fire (there is no prediction to test).
+    long long n_incr{0};       ///< Increments folded.  0 = no rate yet: the jump gate then tests with an uninformative rate prior.
 };
 
 /// One station's carried state below the station, in @ref GnssProcessor::net::StationState::signals "StationState::signals": each
@@ -724,9 +724,9 @@ struct StationSignalState {
     /// anti-correlated per-epoch wander into every individual ambiguity float of that
     /// (station, σ): DDs cancel it exactly, but the per-key phase-leveling carry does
     /// not, which damages the datum-invariant DD steps.  Read-only during the parallel
-    /// matrix build (fold), written at the serial post-solve stash, erased for dirty
-    /// receiver vertices at the election (their chain frame stepped), and pruned on gap
-    /// like local_carry.  Inert unless network.phase_datum_eq34 with
+    /// matrix build (fold), written at the serial post-solve stash, moved at the election with a known step of the
+    /// receiver's chain frame and erased when that step is unknown (any step with the carry shift off), and pruned on
+    /// gap like @ref ArcState::amb.  Inert unless network.phase_datum_eq34 with
     /// phase_datum_eq34_rpb_q_m2s > 0.  With network.phase_datum_eq34_rpb_in_block the same
     /// entry also holds the bias's regression on the border and its row of the station's
     /// harvest block, and folds as a column of the station's block instead of a diagonal
@@ -736,8 +736,8 @@ struct StationSignalState {
     /// @c NetworkCarryState::rpb_carry.  ColdStart.
     std::optional<LocalCarry> rpb;
     /// rx-CB carry: carried receiver code-bias posteriors, keyed (station index, CB
-    /// state key).  Harvested outside the carry_warm bracket, under its own gate, since
-    /// it must work on the carry_invariant / no-leveling lineage.  Inert unless
+    /// state key).  Harvested outside the carry_warm bracket, so that it works without phase leveling, except with
+    /// network.carry_rx_code_bias_in_block: then in the block harvest, inside the bracket.  Inert unless
     /// network.carry_rx_code_bias.
     /// Key: the code-bias state key.  Was @c NetworkCarryState::rx_cb_carry.  Record RC.
     std::optional<LocalCarry> rx_cb;
@@ -748,11 +748,11 @@ struct StationSignalState {
     std::optional<std::string> eq34_rx_parent;
     /// The receiver was a vertex of the eq34 chain tree of the signal family "<c>|<sigma>" (the
     /// key) at an earlier election, as a root or below one: set at each election for every
-    /// receiver of the tree of that family, never cleared.  The returning row of the chain's
-    /// event table reads it to tell a receiver that rejoins the tree after an absence from one it
-    /// has never seen (a birth, which the row leaves alone).  Written only with
-    /// @c network.phase_datum_eq34_event_rows holding @c returning, so it is false on every other
-    /// run.  ColdStart: after a warm resume the first election's absent vertices are births.
+    /// receiver of the tree of that family, never cleared.  The returning and the slip row of the chain's
+    /// event table read it to tell a receiver that rejoins the tree after an absence from one it
+    /// has never seen (a birth, which both rows leave alone).  Written only with
+    /// @c network.phase_datum_eq34_event_rows holding @c returning or @c slip, so it is false on every other
+    /// run.  ColdStart: after a warm resume the absent vertices are births unless the chain memory section restores it.
     bool eq34_tree_seen{false};
     /// The value (m) the eq34 chain pinned this receiver's phase bias at, for the signal family's
     /// receiver phase-bias key (the key, like @ref rpb), when the receiver is a component root and a
@@ -760,15 +760,15 @@ struct StationSignalState {
     /// the target while the receiver stays a root, so a pinned bias that the carry no longer
     /// refreshes keeps its frame.  Replaced wholesale at each election: a receiver that is no root
     /// now loses it.  Written only with @c network.phase_datum_eq34_event_rows holding @c root, so it
-    /// is absent on every other run.  ColdStart: not snapshotted (the loader drops the @c root entry
-    /// when a snapshot is written).
+    /// is absent on every other run.  ColdStart: only the chain memory section carries it, and the loader drops the
+    /// @c root entry when a snapshot is written without that section (network.state_snapshot_chain_capture).
     std::optional<double> eq34_root_rpb_target;
     /// The datum receiver of the eq34 chain tree this receiver was a vertex of at the last election on
     /// the signal family "<c>|<sigma>" (the key): the receiver itself when it was the root.  Replaced
     /// wholesale at each election, so a receiver absent from the last election's trees has none.  The
     /// merge and split row of the chain's event table compares the two ends of a tree edge by it.  Written
     /// only with @c network.phase_datum_eq34_event_rows holding @c merge_split, so it is absent on every
-    /// other run.  ColdStart: not snapshotted (the loader drops the entry when a snapshot is written).
+    /// other run.  ColdStart: only the chain memory section carries it (writing a snapshot without it drops the entry).
     std::optional<std::string> eq34_tree_root;
 };
 
@@ -801,7 +801,7 @@ struct BandIdentityMemo {
     long long fail_epochs{0};        ///< The failing epochs of that run.
     double    clean_from_s{-1.0};    ///< The first epoch of the unbroken run of clean epochs.
     double    parked_from_s{-1.0};   ///< The epoch the constellation was parked (-1: it is not).
-    std::set<std::string> failing;   ///< The satellites that failed when last judged (kept while not parked).
+    std::set<std::string> failing;   ///< The satellites that failed when last judged (trace on only; not while parked).
     ThirdBandStore third;            ///< The third-band trigger's stretches (empty unless it is on).
     bool third_firing{false};        ///< The third-band trigger fired, and has not passed since.
 };
@@ -811,7 +811,7 @@ using SdEwlFixes = std::map<char, std::map<std::string, SdEwlFix>>;
 
 /// The station verdict's states (network.station_verdict, network/qc/StationVerdict.hpp).
 enum class StationVerdictState : std::uint8_t {
-    In = 0,        ///< In the network, every role open.
+    In = 0,        ///< In the network, every role open (but the datum receiver's in its first hour after a return).
     Suspect = 1,   ///< Named by RAIM's attribution: barred as datum receiver and satellite host; its data kept.
     Out = 2,       ///< Confirmed (or planted): its observations withheld until its return (or to the end of the run).
 };
@@ -828,24 +828,24 @@ enum class StationVerdictFinal : std::uint8_t {
 };
 
 /// The way back of a station the verdict holds out for good (network.station_verdict_retry,
-/// network/qc/StationWayBack.hpp).  Written by its two steps and, @c proof_s, by the return; untouched with it off.
-/// In the snapshot but for @c proof_s (a proof starts again after a warm resume).  Clocks in continuous GPS seconds.
+/// network/qc/StationWayBack.hpp); untouched with it off, clocks in continuous GPS s.  Written by its two steps, by the
+/// return with its up check and by the operator's commands; snapshotted but for @c proof_s (a proof starts again).
 struct StationWayBack {
     double final_s{-1.0};        ///< The final edge being waited on (-1: not final, or not read yet).
     double next_retry_s{-1.0};   ///< When it is proven again (-1: no retry set, as when given up).
     int    failed{0};            ///< Failed retries in a row.
     bool   trying{false};        ///< In a retry: its proof, or its return less than a day ago.
-    std::array<double, 3> out_history_s{-1.0, -1.0, -1.0};   ///< Its last three out edges, the newest last (-1: none).
+    std::array<double, 3> out_history_s{-1.0, -1.0, -1.0};   ///< Last three out edges by a rule, newest last (-1 none).
     double proof_s{-1.0};        ///< Its station-user's start: the settle limit counts from it (-1: none started).
     bool   operator_coord{false};   ///< Its held coordinate was given by the operator (network.station_verdict_commands).
     bool   operator_check{false};   ///< The proof under way tests that coordinate: its settle says whether the data agree.
 };
 
-/// One station's verdict (network.station_verdict).  Written by networkStationVerdict after the FrameDiag
-/// observers; read at the next epoch by networkStationVerdictWithhold (Out) and the chain's election (not In).
-/// Carried across a warm resume in the station memory section (SV lines), but for the window fields of rule K, the
-/// pull and rule V (run state: a resumed run starts its windows again).  Every clock is in continuous GPS seconds (the week times
-/// 604,800 plus the time of week), so that the verdict's tests hold across the week's roll.
+/// One station's verdict (network.station_verdict).  Written by networkStationVerdict (after the FrameDiag observers),
+/// the return, the way back and the operator's commands; read at the next epoch by networkStationVerdictWithhold (Out)
+/// and the chain's election (not In).  Carried across a warm resume in the station memory section (SV lines), but for
+/// the windows of rule K, the pull and rule V (started again), the shield's flag, the gap time, the planted return time,
+/// adopted_* and return_sigma_enu.  Clocks: continuous GPS seconds, across the week's roll; *_max_tow: times of week.
 struct StationVerdictRecord {
     StationVerdictState state{StationVerdictState::In};   ///< The current state.
     double first_swept_s{-1.0};      ///< The station's first congruence sweep (its first minutes are not read).
@@ -858,19 +858,19 @@ struct StationVerdictRecord {
     /// stationOpenShields): the verdict read it, and its out edges but a plant's were withheld.
     bool   open_shielded{false};
     double out_s{-1.0};              ///< The epoch the station went out.
-    double out_t{0.0};               ///< The congruence t that confirmed it (0 when planted).
-    bool   planted{false};           ///< It went out on a planted verdict.
+    double out_t{0.0};               ///< The congruence t that confirmed it (rule F; 0 for every other out edge).
+    bool   planted{false};           ///< It went out on a planted verdict or by the operator's command.
     /// That planted verdict's return time (-1 none): with "STATION@out@back" the station is out by the operator's word
     /// until that epoch, with no station-user and no settle limit; its proof starts there.  A back time of week under
     /// the out time of week is in the next week.  Not in the snapshot: a warm resume reads it from the plants again.
     double planted_back_s{-1.0};
-    /// The network-wide gaps since the out edge (s): each a start for the verdict (stationVerdictRestartDue), not
-    /// counted by the settle limit.  Not in the snapshot.
+    /// The time the settle limit does not count (s): network-wide gaps (stationVerdictRestartDue) since the out edge,
+    /// with the way back since its station-user's start, and the time before a planted return.  Not in the snapshot.
     double gap_s{0.0};
-    // The return (network.station_verdict_return); untouched with it off.
-    int    out_edges{0};             ///< Out edges in the run (by the rule or planted); with the way back armed, in the last 7 days.
+    // The return (network.station_verdict_return); with it off the verdict still counts out_edges.
+    int    out_edges{0};             ///< Out edges in the run, planted too; with the way back armed, the rules' in the last 7 days.
     int    adoptions{0};             ///< Times its held coordinate was replaced by a settled position.
-    StationVerdictFinal final_out{StationVerdictFinal::None};   ///< Out to the end of the run, and why.
+    StationVerdictFinal final_out{StationVerdictFinal::None};   ///< Why a station stays out (None: a proof decides).
     bool   return_pending{false};    ///< Returned at the last epoch: the cold drop runs at this one.
     double returned_s{-1.0};         ///< The last return (continuous GPS seconds): no datum receiver for an hour.
     /// The last adoption (continuous GPS seconds; -1 none), written at the epoch of the move: a state about the
@@ -898,7 +898,7 @@ struct StationVerdictRecord {
     // The pull (network.station_verdict_pull); untouched with it off.  Not in the snapshot.
     double p_window_max{-1.0};       ///< Its largest pull in the open window (-1: none read).
     std::array<double, 3> p_window_enu{0.0, 0.0, 0.0};   ///< The carried offset at that pull (east, north, up; m).
-    int    p_over{0};                ///< Closed windows in a row whose largest pull was at or over the bar.
+    int    p_over{0};                ///< Closed windows in a row at or over the bar and past the return's moved floors.
     double p_max_signal{0.0};        ///< The largest pull read in a closed window (0 before one is read).
     double p_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
     // Rule V (network.station_verdict_variance); untouched with it off.  Not in the snapshot.
@@ -909,7 +909,7 @@ struct StationVerdictRecord {
     StationWayBack way;              ///< The way back from a final edge (network.station_verdict_retry).
 };
 
-/// A station's entry bookkeeping (network.station_local_null_pin, network.station_entry_cold):
+/// A station's entry bookkeeping (network.station_single_band_park, network.station_entry_cold):
 /// whether it has been in the solve, the current absence of a station that had data and was not
 /// admitted, and the current park episode.  Written by networkStationEntryTrack after the
 /// station loop; read by the cold entry at the next epoch's start.
@@ -950,16 +950,16 @@ struct StationPositionOpening {
     /// The opening was closed by the station verdict taking the station out after the shield's hour (@c joined_s is
     /// the close).
     bool   closed_by_verdict{false};
-    /// The event's epoch the opening dates the move from (continuous GPS seconds; routes B and C): route A's epoch
-    /// for route B, just after the last sweep that read the station under the bar for route C (at most 300 s
-    /// back).  -1: none (route A, whose opening acts inside the event's epoch).
+    /// The event's epoch the opening dates the move from (continuous GPS seconds; routes B and C): the epoch of route A
+    /// or D that opened route B's window, just after the last sweep that read the station under the bar for route C (at
+    /// most 300 s back).  -1: none (routes A and D, whose openings act inside the event's epoch).
     double event_s{-1.0};
     /// Routes B and C: the station's arcs born since @c event_s are to enter PASS A's free-epoch latch at the
     /// opening's first epoch (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.
     /// Not set with @c restart, which latches every arc.
     bool   since_event{false};
     char   route{'A'};        ///< The route that opened it: 'A', 'B', 'C' or 'D'.
-    int    group{0};          ///< The group's size (routes A, C and D); 0 for route B.
+    int    group{0};          ///< The group's size; for route B the stations at the bar outside route A's or D's group.
     double stat{0.0};         ///< RAIM's prominence (route A), the screen's statistic (routes B and C) or the move's (route D).
     int    count{0};          ///< Openings of the station in the run.
     /// The rejoin test: the end of the window being filled (continuous GPS seconds; -1: none yet).
@@ -991,7 +991,7 @@ struct StationPositionCarry {
     double reborn_s{-1.0};   ///< The last re-birth (continuous GPS seconds); -1: never re-born.
     int    reborns{0};       ///< Re-births in the run.
     /// The first harvest of the station's position (continuous GPS seconds): the earthquake response's guard counts
-    /// from it (and from the last re-birth).  -1 until the first harvest.
+    /// from it (and from the last re-birth).  -1 until then, and always with network.station_open_response off.
     double first_s{-1.0};
     /// The station's last opening by the earthquake response (the struct documents it); absent: never opened.
     std::optional<StationPositionOpening> opening{};
@@ -1009,7 +1009,7 @@ struct StationAbsentCarry {
     int       epochs{0};          ///< Consecutive absent epochs with the update run.
     double    present_s{0.0};     ///< The last epoch the station was harvested (continuous GPS s): the horizon's origin.
     long long updates{0};         ///< Rows written by the update over the absence (exact and fallback).
-    int       fallback_rows{0};   ///< Rows written by the fallback at least once in the absence (their coupling cleared).
+    int       fallback_rows{0};   ///< Fallback writes over the absence, one per row and epoch (the coupling cleared).
     bool      expired{false};     ///< The family horizon passed: the rows were handed back with their present time.
 };
 
@@ -1021,9 +1021,10 @@ struct StationAbsentCarry {
 /// NAME before N4a, are walked through @ref byStationName (O3).
 struct StationState {
     Lifecycle seen;  ///< Decision D4; Absent: no owner computes a station presence edge on every run yet.
-    /// The station's carried position offsets (network.station_position_prior; the struct
-    /// documents it).  Written by the leveling harvest (networkHarvestRxPosition), read by the
-    /// next epoch's block (networkStationPositionBlockCols), the birth step and the trace.
+    /// The station's carried position offsets (network.station_position_prior; the struct documents it).  Written by
+    /// networkHarvestRxPosition, networkStationPositionRebirth (a verdict's return) and the earthquake response, its
+    /// coupling terms also by the walks that move a carried reference (network/state/CarrySites.hpp);
+    /// read by it, by the next block (networkStationPositionBlockCols), its birth step, the verdict and the trace.
     /// ColdStart: a warm resume rebirths every station at its roster coordinate (the frame is
     /// unchanged, each learned offset is learned again); the snapshot fingerprint refuses a
     /// snapshot written without the prior.
@@ -1036,10 +1037,10 @@ struct StationState {
     /// Was @c NetworkCarryState::zwd_carry.  Record Z.
     std::optional<LocalCarry> zwd;
     /// The open edge of the station's carried wet delay under the float vehicle's event
-    /// response (network/carry/ZwdEdge.hpp): why the entry last stopped folding (a slip-latch,
-    /// RAIM per-arc or prior-channel erase, a gap prune, or the first sighting) and when, until
-    /// the first fold of the entry the harvest re-creates.  Measure-only: written while
-    /// NetworkKnobs::zwd_event_on is armed, read by the harvest's re-coupling count and its
+    /// response (network/carry/ZwdEdge.hpp): why the entry last stopped folding (a slip-latch, RAIM per-arc or
+    /// prior-channel response, which with network.zwd_event_inflate_m keeps the entry and widens it, a gap prune, or
+    /// the first sighting) and when, until the first fold of the entry the harvest re-creates.  Measure-only: written
+    /// while NetworkKnobs::zwd_event_on is armed, read by the harvest's re-coupling count and its
     /// identity rows and by the run-end report; nothing on the solve path reads it.  Not
     /// serialized: a warm resume restores the entries without their records, so a restored
     /// entry's first fold after the seam is a re-coupling of cause return_in_horizon.  New with
@@ -1049,7 +1050,7 @@ struct StationState {
     /// @c NetworkCarryState::gl_sta_state.  ColdStart.
     std::optional<GrossLosStationState> gross_los;
     /// The station's entry bookkeeping (the struct documents it).  Present only when
-    /// network.station_local_null_pin or network.station_entry_cold is armed.  ColdStart.
+    /// network.station_single_band_park or network.station_entry_cold is armed.  ColdStart.
     std::optional<StationEntryRecord> entry;
     /// The station verdict (network.station_verdict): in, suspect or out, and the evidence of its last edge.
     /// ColdStart in the generic snapshot; carried in the station memory section (SV lines).
@@ -1072,8 +1073,8 @@ struct StationState {
     /// The station is past the depart edge.  Was @c NetworkCarryState::staf_departed.
     /// ColdStart.
     bool staf_departed{false};
-    /// Last epoch's iono_sh_row count (INC-4); absent before the station's first sighting.
-    /// Was @c NetworkCarryState::topo_prev_tie.  ColdStart.
+    /// The last walked epoch's iono_sh_row count (INC-4), rebuilt at each: absent for a station outside that walk.
+    /// Was @c NetworkCarryState::topo_prev_tie.  ColdStart; the chain memory section carries it.
     std::optional<int> topo_prev_tie;
     /// The local-column keys currently flagged unobservable (the decoupling-edge set; an
     /// entry appearing is an event, an entry disappearing is a counted re-couple).  Was
@@ -1185,8 +1186,8 @@ struct LosEventState {
 /// and the event clocks) convert the name to its StationId (O3).
 struct LosState {
     /// Last epoch's arc elevation (deg), for the rising-vs-setting test that ranks new
-    /// spanning-tree edges by how long they will survive.  Rebuilt each epoch from sat_el;
-    /// empty and unread unless network.phase_datum_eq34_longevity_election.  Was
+    /// spanning-tree edges by how long they will survive.  Rebuilt each epoch from sat_el; empty and unread unless
+    /// network.phase_datum_eq34_longevity_election or network.ring_fix.held_first_by_life is on.  Was
     /// @c NetworkCarryState::eq34_prev_el.  Record EQE.
     std::optional<double> eq34_prev_el;
     /// The signal-integrity arc record (flicker/gap signal integrity).  Empty unless
@@ -1207,8 +1208,8 @@ struct LosState {
     /// The gross line-of-sight disposition (docs/record/SPEC_event_harness.md section
     /// 24.18): the streaks of every screened line of sight and the declared subset, pruned on
     /// the absent-satellite edge (network.gross_los_max_gap_s).  Empty unless knobs.gl_on.
-    /// Not snapshotted and not fingerprinted (two epochs of evidence, re-earned).  Was
-    /// @c NetworkCarryState::gl_state.  ColdStart.
+    /// No snapshot record of its own; the station memory section carries it (GL lines), and without the section two
+    /// epochs of evidence earn it again.  Was @c NetworkCarryState::gl_state.  ColdStart.
     std::optional<GrossLosState> gross_los;
     /// Last gross-LOS event sequence, for network.gross_los_event_holdoff_ep.
     /// Empty at the default holdoff 0.  Was @c NetworkCarryState::gl_event_last
@@ -1237,8 +1238,8 @@ struct LosState {
     /// @c NetworkCarryState::sd_ewl_prev (keyed (station, constellation, satellite); the
     /// constellation is the satellite's).  ColdStart.
     std::optional<std::pair<long long, std::size_t>> sd_ewl_prev;
-    /// Last epoch's data-class bitmask (band gained/lost, code-only <-> code+phase, INC-4).
-    /// Was @c NetworkCarryState::topo_prev_kind.  ColdStart.
+    /// The last walked epoch's data-class bitmask (INC-4), a bit each for code, phase, other and tie rows; no band.
+    /// Was @c NetworkCarryState::topo_prev_kind.  ColdStart; the chain memory section carries it.
     std::optional<unsigned> topo_prev_kind;
     /// Seen in the last epoch's prefit walk; absence on a present LOS is the birth (INC-3).
     /// Was @c NetworkCarryState::prefit_present_prev.  ColdStart.
@@ -1272,8 +1273,8 @@ struct ArcState {
     Lifecycle seen;
     /// The arc's lifecycle record: its raw and admitted states, gap
     /// lengths, generations and reason masks, advanced once per epoch by the ledger's
-    /// machine (@c ctx.arc_ledger, network/state/ArcLedger.hpp) and read by the roster's audit,
-    /// the re-entry response, the anchor hygiene and @c arcLifeStamp.  Present from the
+    /// machine (@c ctx.arc_ledger, network/state/ArcLedger.hpp) and read, among others, by the roster's audit, the
+    /// re-entry response, the anchor hygiene, the coverage gate, the ledger emit and @c arcLifeStamp.  Present from the
     /// first sighting until the forget window resets it.  Was the record map of
     /// @c ArcLedger (not a @c NetworkCarryState member).  ColdStart: not snapshotted.
     std::optional<ArcRecord> ledger;
@@ -1446,7 +1447,7 @@ std::optional<std::pair<System, std::string>> channelOfKey(const NetworkEntities
 
 /**
  * @brief A constellation-keyed string field as the one-letter-keyed map its readers take
- *        (the pivot maps: @c computeClockPivotPlan, the trace formatter), in letter order.
+ *        (the pivot maps: the clock datum's election, the handover test, the health row), in letter order.
  * @param t The constellation table.
  * @param f The field.
  * @return One-letter key -> value, for every row where the field is present.
@@ -1543,9 +1544,9 @@ std::optional<SatSignalId> satSignalKey(const std::string& key);
  *        ("G05|L1C|PB"), without counting: the text a border column's key and the
  *        second-phase scope's cells carry.
  *
- * The satellite and the signal read as the station parameter set's classifier reads them
- * (the satellite id, the signal of the satellite's constellation), so a key the set holds
- * converts to the identity it is stored under.
+ * The satellite part reads as a satellite id (@c SatId::parse), the signal part as a signal of the satellite's
+ * constellation (@c SignalId::fromObsCode), so the key of a phase bias the station parameter set holds converts to
+ * the identity it is stored under.
  *
  * @param key The key.
  * @return The satellite signal, or @c std::nullopt when the key has no "|PB" suffix or
@@ -2540,7 +2541,7 @@ inline bool arcOfLos(const ArcId& id, int station, const std::string& sat) {
     return id.station.index == station && satKey(id.sat) == sat;
 }
 
-/// @brief Field @p f as the old tuple-keyed map (its pure readers, the snapshot and the tests), in
+/// @brief Field @p f as the old tuple-keyed map (only the tests take it; the snapshot's record L walks the table), in
 /// id order, which is the old key order (O1).
 /// @tparam V Value type held by the field.
 /// @param t The arc table.
@@ -2611,7 +2612,7 @@ void assignArc(NetworkEntities& e, std::optional<V> ArcState::*f, const std::map
     for (const auto& [k, v] : m) putArc(e, k, f) = v;
 }
 
-/// @brief Field @p f as the old (station index, "sat_signal")-keyed map (the eq34 election's view).
+/// @brief Field @p f as the old (station index, "sat_signal")-keyed map (for record EQT and the chain memory section).
 /// @tparam V Value type held by the field.
 /// @param t The arc table.
 /// @param f Pointer to the optional field of the arc row.
@@ -2784,11 +2785,11 @@ extern const std::vector<FieldDecl> kLosFields;            ///< Step N4c.
 extern const std::vector<FieldDecl> kArcFields;            ///< Steps N4f1, N4f2.
 
 /**
- * @brief The run remainder's declarations (step N4g, src/core/network/state/RunFields.cpp): one
- *        row per member of @c NetworkCarryState left in the run state (per member of its
- *        @c ResumeHandoff group), and one per member step N4g moved to
- *        @c NetworkServiceCounters (decision D6).  @c name is the path from the run context
- *        ("carry.prev_carry", "carry.resume.adm", "counters.carry_born_total").  With the
+ * @brief The run remainder's declarations (step N4g, src/core/network/state/RunFields.cpp): one row per member of
+ *        @c NetworkCarryState left in the run state (per member of its @c ResumeHandoff group and of the ring fix's
+ *        state), one per member step N4g moved to @c NetworkServiceCounters (decision D6) and one per value moved to
+ *        @c EpochEvents.  @c name is the path from the run context ("carry.prev_carry", "carry.resume.adm",
+ *        "counters.carry_born_total") or, for the last, from the epoch ("events.slip.relevel").  With the
  *        entity tables, every former @c NetworkCarryState member has exactly one row (G1,
  *        scripts/nom_n4_verify.py --whole).  Not sampled by the reach table.
  */

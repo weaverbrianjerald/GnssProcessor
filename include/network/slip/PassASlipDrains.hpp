@@ -1,15 +1,15 @@
 #pragma once
 /**
  * @file PassASlipDrains.hpp
- * @brief The serial response drains of the PASS A slip scan as named stages: the MW refloat
- *        with the datum re-reference queues, the IF-phase driver, the arc-scoped GF jump,
- *        the wind-up restart, the gap re-entry pair, the injected free_epoch response and the earthquake
- *        response's two stages: a station's own move (route D) and the restart of a station (route C).
+ * @brief The serial slip tests and responses of PASS A as named stages: the MW refloat with the datum re-reference
+ *        queues, the IF-phase driver, the satellites' steps and the clock anchor's release, the arc-scoped GF jump,
+ *        the three-carrier test, the wind-up restart, the gap re-entry pair, the injected free_epoch response, the
+ *        earthquake response (a station's own move, the latch of routes B and C) and the simulation's slip mask.
  *
- * Each stage wraps one drain seam of SlipQc.hpp or GfArcJump.hpp with the explanation of
- * why it sits at its place in the epoch. The bridge pends, the re-level state pointer and
- * the common-band pointer are the values the drains share; they are explicit parameters.
- * Called in order by `Application::networkPassASlipScan_`.
+ * A stage calls its seam (SlipQc.hpp, GfArcJump.hpp, ThreeCarrier.hpp, SatelliteStep.hpp, StationMove.hpp; the slip
+ * mask and the station latch are written here) and says why it sits at its place in the epoch. The bridge pends, the
+ * re-level state pointer and the common-band pointer are the values the drains share; they are explicit parameters.
+ * Called by `Application::networkPassASlipScan_`, in the order of its body and not of this file.
  */
 
 #include "network/slip/PassASlipScan.hpp"
@@ -52,8 +52,8 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
 /**
  * @brief IF-phase triple-difference slip driver.
  *
- * @param v                The PASS A view of the epoch (stations, presence, slip-QC channel and
- *                         flag-rate counter are written through it).
+ * @param v                The PASS A view of the epoch (presence is read; the stations, the slip funnel, the slip-QC
+ *                         channel, the pair tally and the flag-rate counter are written through it).
  * @param relevel_ptr      The epoch's free-epoch latch, or nullptr when
  *                         @c network.cycle_slip.relevel_free_epoch is off.
  * @param relevel_pend     The epoch's bridge pends, updated in place: a flagged pair creates or
@@ -65,9 +65,9 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
  *                      @c EpochEvents::Slip::sat_clock_step and the run's slip-QC
  *                      counters), non-null only when
  *                      @c network.cycle_slip.if_phase_td_sat_clock_event is armed.
- * @param sat_centre_ptr The two-way centring sink (its minimum column size and the run's
- *                      slip-QC counters), non-null only when
- *                      @c network.cycle_slip.if_phase_td_sat_centre is armed.
+ * @param sat_centre_ptr The two-way centring sink (its minimum column size, the run's slip-QC counters, the epoch's
+ *                      columns for @c network.apriori_clock_track and the satellites' steps of the value
+ *                      @c "satellite"), non-null only when @c network.cycle_slip.if_phase_td_sat_centre is armed.
  * @param station_moves The stations' own moves (@ref passAStationMoveSettleStage), non-null only when
  *                      @c network.station_open_move is armed.
  */
@@ -95,11 +95,11 @@ StationMoveEpoch passAStationMoveReadStage(const PassAView& v);
  *
  * With the satellites' steps taken out of the slip test, the stations are read again on those values
  * (@ref stationMoveSettle).  A station read as moved is opened at this epoch (@ref networkStationOpenRouteD); at an opened station the
- * slip test then reads what the move left of every arc, and a reference the detector's gate fired on is not reset
- * unless the fit left it out.  A station that cannot be opened keeps the slip test's own answer, and so do three or more
- * arcs over their bars that no move explains; both are counted by cause.  Writes the openings, the reference resets, the
- * STATION_OPEN events @c station_move, @c station_move_refused and @c arcs_unexplained, and the run-end counters.  Sited
- * before the common-band verdict, whose preview reads the values.
+ * slip test then reads what the move left of every arc.  A reference the fit tested is reset only when the fit left it
+ * out, gate or no gate; one it did not test keeps the gate's reset.  A station that cannot be opened keeps the slip
+ * test's own answer, and so do three or more arcs over their bars that no move explains; both are counted by cause.
+ * Writes the openings, the reference resets, the STATION_OPEN events @c station_move, @c station_move_refused and
+ * @c arcs_unexplained, and the run-end counters.  Sited before the common-band verdict, whose preview reads the values.
  *
  * @param v     The PASS A view of the epoch.
  * @param steps The satellites' steps when the slip test takes them out, else nullptr.
@@ -111,10 +111,10 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
  * @brief Reads each satellite's own between-epoch step from the IF-TD pools as the slip test sees it, once per epoch: the
  *        common-band preview and the IF-TD driver take the same numbers.
  *
- * Gate: @c network.cycle_slip.if_phase_td_sat_centre is @c "satellite"; or @c network.clock_anchor_step_release is armed
- * in a run that does not apply measured steps to its clocks, whose release takes this reading
- * (@ref passAClockStepReadStage).  Sited before the common-band verdict, whose preview reads it (under the first gate
- * only).
+ * Gate: @c network.cycle_slip.if_phase_td is on, and either @c network.cycle_slip.if_phase_td_sat_centre is @c "satellite"
+ * or @c network.clock_anchor_step_release is armed in a run that does not apply measured steps to its clocks, whose release
+ * takes this reading (@ref passAClockStepReadStage).  Sited before the common-band verdict, whose preview reads it (under
+ * the first of the two only).
  *
  * @param v        The PASS A view of the epoch (the detectors' published jumps are read).
  * @param left_out Stations not read: the ones that moved (@ref passAStationMoveReadStage).
@@ -165,8 +165,8 @@ void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, 
  * @brief Arc-scoped GF jump trigger, then the AR search's suspect-corner stamps for every
  *        GF flag.
  *
- * @param v               The PASS A view of the epoch (stations, presence and slip-QC channel are
- *                        written through it).
+ * @param v               The PASS A view of the epoch (presence is read; the stations, the slip funnel, the slip-QC
+ *                        channel and the AR search's suspect-corner mask are written through it).
  * @param relevel_ptr     The epoch's free-epoch latch, or nullptr when
  *                        @c network.cycle_slip.relevel_free_epoch is off.
  * @param relevel_pend    The epoch's bridge pends, updated in place (a fresh free voids a stale
@@ -189,12 +189,12 @@ void passAThreeCarrierTestStage(const PassAView& v);
 
 /**
  * @brief The three-carrier slip test's response stage (network/slip/ThreeCarrier.hpp): the identification response
- *        of every link the test stage reported.  Sited after the GF jump trigger, whose flags and
- *        the earlier drains' frees it reads as the L1/L2 detectors' pattern.  No-op unless
- *        network.cycle_slip.three_carrier_m.
+ *        of every link the test stage reported.  Sited after the GF jump trigger: its L1/L2 detectors are the IF-TD
+ *        and loss-of-lock frees of the drains before it (not the MW frees, not the GF flags), and a band already
+ *        freed takes only the cause bit.  No-op unless network.cycle_slip.three_carrier_m.
  *
- * @param v               The PASS A view of the epoch (stations, presence and slip-QC channel are
- *                        written through it).
+ * @param v               The PASS A view of the epoch (the stations, the slip funnel and the slip-QC channel
+ *                        are written through it).
  * @param relevel_ptr     The epoch's free-epoch latch, or nullptr when
  *                        @c network.cycle_slip.relevel_free_epoch is off.
  * @param relevel_pend    The epoch's bridge pends, updated in place (a fresh free voids a stale
@@ -235,14 +235,14 @@ void passAGapReentryStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                           std::map<net::ArcTuple, RelevelPend>& relevel_pend);
 
 /**
- * @brief Injected free_epoch arc response of the event harness. Unreachable unless the
- *        injector staged a free_epoch directive.
+ * @fn void passAInjectedFreeStage(const PassAView&, RelevelEpochState*, std::map<net::ArcTuple, RelevelPend>&)
+ * @brief Injected free_epoch arc response of the event harness (the function is declared below, after
+ *        passASlipMaskApplyStage). Does nothing unless the injector staged a free_epoch directive.
  *
  * @param v            The PASS A view of the epoch (stations, presence and the slipped-ambiguity
  *                     set are used through it).
- * @param relevel_ptr  The epoch's free-epoch latch, or nullptr when
- *                     @c network.cycle_slip.relevel_free_epoch is off (the mark alone cannot then
- *                     deliver the free epoch).
+ * @param relevel_ptr  The epoch's free-epoch latch, or nullptr when @c network.cycle_slip.relevel_free_epoch
+ *                     is off (the mark alone cannot then deliver the free epoch).
  * @param relevel_pend The epoch's bridge pends, updated in place; left untouched when
  *                     @p relevel_ptr is null.
  */
@@ -272,14 +272,14 @@ SlipMaskSnapshot passASlipMaskSnapStage(const PassAView& v);
  * @brief Undo the epoch's slip response on the masked arc (simulation only), so that its phase
  *        steps under a hold with no latch.
  *
- * Restores the arc's carried entries to the snapshot and takes every phase signal of the arc out
- * of the free-epoch latch (with its cause), the slip funnel and the bridge pends; writes one
- * RINGFIX @c mask_slip event and the ring fix's mask counters.  The detectors' own traces and
- * counters keep what they saw.  A no-op when @p snap is inactive.
+ * Restores the arc's carried entries to the snapshot and takes every phase signal of the arc out of the free-epoch
+ * latch (with its cause) and the slip funnel; writes one RINGFIX @c mask_slip event and the ring fix's mask counters.
+ * The arc's pending-reseed marks stay, and so does a bridge pend (keyed by signal pair, erased by single signal).
+ * The detectors' own traces and counters keep what they saw.  A no-op when @p snap is inactive.
  *
  * @param v            The PASS A view of the epoch (the arc table, the slip funnel and the traces).
  * @param relevel_ptr  The epoch's free-epoch latch, or nullptr when the latch is off.
- * @param relevel_pend The epoch's bridge pends, updated in place.
+ * @param relevel_pend The epoch's bridge pends (the erase by single signal finds none of them).
  * @param snap         The snapshot taken before the drains.
  */
 void passASlipMaskApplyStage(const PassAView& v, RelevelEpochState* relevel_ptr,
@@ -293,8 +293,8 @@ void passAInjectedFreeStage(const PassAView& v, RelevelEpochState* relevel_ptr,
  *        after @p event_s: an arc born since the event, in the earthquake response's rule.
  * @param lc      The arc's carried entry.
  * @param event_s The event's epoch (continuous GPS seconds).
- * @return True when @c max(birth_s, relevel_s) is at or after @p event_s (a restored entry, birth_s -1 and relevel_s
- *         0, never is).
+ * @return True when @c max(birth_s, relevel_s) is at or after @p event_s.  A restored entry (birth_s -1, relevel_s 0)
+ *         never is, unless @c network.resume_chain_restore put its re-level time back.
  */
 bool passAArcBornSince(const LocalCarry& lc, double event_s);
 

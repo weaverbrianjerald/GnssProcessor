@@ -1,7 +1,7 @@
 /**
  * @file LevelingCarryRunEnd.cpp
- * @brief Run-end report of the phase-leveling carry: the retirement census and the local
- *        block line.
+ * @brief Run-end report of the phase-leveling carry: the retirement census, the local block
+ *        line and the wet delay's event response.
  *
  * The leveling carry is injected by the PASS B assembly and harvested by
  * networkHarvestLocalCarries (network/carry/LocalCarryHarvest.cpp).
@@ -29,11 +29,11 @@ namespace GnssProcessor {
 /**
  * @brief Run-end section: leveling-carry retirement census [B] and [A]; the local block.
  *
- * The leveling-carry retirement census, families [B] (the cliff) and [A] (departures),
- * on every run; then the local-block line under its knob. The first part of the census;
- * networkLevelingResponseRunEnd prints families [C] and [D] next.
+ * The leveling-carry retirement census, families [B] (the cliff) and [A] (departures), on every
+ * run; then the local-block line and the wet delay's event response, each under its knob. The
+ * first part of the census; networkLevelingResponseRunEnd prints families [C] and [D] next.
  *
- * Gate: the census always; the local-block line when `ctx.knobs.pl_local_block`.
+ * Gate: the census always; the local block `ctx.knobs.pl_local_block`; the wet delay `ctx.knobs.zwd_event_on`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -63,12 +63,16 @@ static int networkLevelingRetirementRunEnd(const NetworkRunEndView& v) {
     const bool pl_live    = config_.networkPhaseLeveling();
     const bool cliff_live = pl_live && !config_.networkCarryInvariant();
     log->info("Network (leveling-carry retirement census) [B] THE CLIFF{} — "
-              "inject-side stale skips: {} carried prior(s) NOT injected for "
-              "gap > {:.0f} s over {} epoch(s); worst epoch {} at week {} tow "
-              "{:.1f} across {} station(s).  Nothing is erased by this path — "
-              "the arc simply solves FREE and the harvest re-stashes it from "
-              "one epoch of code, which is why the post-harvest prune below "
-              "cannot see it.  A worst-epoch count near the carried fleet, on "
+              "inject-side stale priors: {} carried prior(s) last seen more than "
+              "{:.0f} s before the inject, over {} epoch(s); worst epoch {} at week {} tow "
+              "{:.1f} across {} station(s).  The inject erases nothing.  On the "
+              "leveling vehicle it skips such a prior: the arc solves free and the "
+              "harvest re-stashes it from one epoch of code.  On the float vehicle "
+              "the prior folds, at birth strength or weaker where its birth variance is "
+              "known (one from before a stop of the network whose held integers are "
+              "tested is skipped there too).  The harvest renews the entry, so the "
+              "post-harvest prune below cannot see it.  A worst-epoch count near the "
+              "carried fleet, on "
               "ONE epoch, spanning MANY stations, is the §1.3 mass re-level; "
               "the same count concentrated on one station index is that "
               "station dropping out, which is a different event entirely.",
@@ -187,13 +191,13 @@ static int networkLevelingRetirementRunEnd(const NetworkRunEndView& v) {
                                "not a quiet run."
                              : "")
                       : " (knob OFF — these are structurally 0)");
-    // The event response of the wet delay on the float vehicle (both edges, standing
-    // invariants 1 and 7).  Printed only when armed, so a run without the in-block wet-delay
-    // carry keeps its log.  Each decoupling feed is printed beside the re-couplings of its
-    // cause, the supersessions (a re-created entry removed again before its first fold) and
-    // the records still open at the run end, so every decoupling is accounted for; the first
-    // folds after a first sighting are printed apart (a birth, never a re-coupling).  The
-    // identities are the ZWD rows of network_events.csv.
+    // The event response of the wet delay on the float vehicle (both edges, standing invariants 1 and 7).  Printed
+    // only when armed, so a run without the in-block wet-delay carry keeps its log.  Each decoupling feed is printed
+    // beside the re-couplings of its cause, the supersessions (a re-created entry removed again before its first fold)
+    // and the records still open at the run end.  They add up only for erased entries: an entry that
+    // network.zwd_event_inflate_m keeps has no re-coupling, and a station's cold drop opens no record.  The first
+    // folds after a first sighting are printed apart (a birth, never a re-coupling).  The identities are the ZWD rows
+    // of network_events.csv.
     if (ctx.knobs.zwd_event_on) {
         const ZwdEdgeTally open_at_end = zwdEdgePendingByCause(ctx.entities.stations);
         const auto cell = [](const ZwdEdgeTally& t, ZwdEdgeCause c) {
@@ -204,10 +208,12 @@ static int networkLevelingRetirementRunEnd(const NetworkRunEndView& v) {
                                cell(C.n_zwd_recouple_by, c), cell(C.n_zwd_superseded_by, c),
                                cell(open_at_end, c));
         };
-        log->info("Network (ZWD event response, float vehicle): decoupling edges: {} slip-latch "
-                  "erase(s) (no prior that epoch) [{}]; {} RAIM per-arc erase(s) (no prior the "
-                  "next epoch) [{}]; {} prior-channel erase(s) of the wet delay's own row (no "
-                  "prior the next epoch) [{}]; {} gap prune(s) [{}].  Re-coupling folds: {} in "
+        log->info("Network (ZWD event response, float vehicle): decoupling edges: {} at a slip latch "
+                  "[{}]; {} at a RAIM flag on an arc [{}]; {} at a prior-channel flag on the wet "
+                  "delay's own row [{}]; {} gap prune(s) [{}].  A latch or a flag erases the carried "
+                  "value (no carried prior for one epoch) or, with network.zwd_event_inflate_m above "
+                  "0, keeps it with that sigma added; the folds of a value kept so close no edge.  A "
+                  "station has at most one open edge, its last.  Re-coupling folds: {} in "
                   "all, of which {} after an absence within the horizon.  First sightings: {} "
                   "first fold(s) [{} superseded, {} open at the end], not re-couplings.",
                   C.n_zwd_event_drop_slip, edge(ZwdEdgeCause::SlipLatch),

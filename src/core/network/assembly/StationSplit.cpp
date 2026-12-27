@@ -127,7 +127,7 @@ StationStep networkStationDataRows(StationBuild& build) {
     std::map<int, int>& h2local = R.h2local;
     std::vector<ParamDisposition> col_disp;
     // The split tags its data rows (kind, satellite, signal) in its own
-    // weight passes; every site below that appends rows appends their tags in
+    // weight passes; every later step that appends rows appends their tags in
     // lockstep (StationAssembly::row_tags).  Every reader that asks what a row is
     // reads its tag (network/assembly/RowClassify).
     networkSplitStation(config_, st, est, rows, ctx.param_inventory.rx_ifb,
@@ -143,11 +143,11 @@ StationStep networkStationDataRows(StationBuild& build) {
 }
 
 // The split of a station's data rows into the shared border A_s (clock, phase-bias and
-// code-bias columns) and the local nuisance block A_r (every slot except the 3 fixed-position
-// slots, the shared slots, and the receiver IFB and unobserved slots left out).  First, per
-// slot of the set, the disposition the split gives it (the parameter inventory records it;
-// each branch below sets one) and the slot -> A_r-column map (used for the pivot ambiguity
-// pins); then every Jacobian entry of the rows goes to its slot's border or local column.
+// code-bias columns) and the local nuisance block A_r (every slot except the held coordinates, the
+// shared slots, the receiver IFBs and receiver phase biases held at their seed, and the unobserved
+// slots).  First, per slot of the set, the disposition the split gives it (the parameter inventory
+// records it; each branch below sets one) and the slot -> A_r-column map (read by the later steps, the
+// harvest and the traces); then every Jacobian entry of the rows goes to its slot's border or local column.
 // No dense matrix of rows by slots is formed.  The receiver IFB drop reads the run's rule,
 // built once in NetworkRunContext.
 void networkSplitStation(const GnssConfig& config_, NetStation& st, const NetworkEstimator& est,
@@ -183,9 +183,9 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
         catch (...) { continue; }
         toBorder(kv.second, col);
     }
-    // Satellite code bias: each per-(sat,signal) satellite-bias slot goes to the shared
-    // border.  The set holds only the network-owned satellite code biases; GLONASS has none
-    // (code-only scope).
+    // Satellite code bias: each per-(sat,signal) slot with a registered column goes to the shared border (one the
+    // code-pair admission keeps out has none and stays a local column).  The set holds only the network-owned
+    // satellite code biases; GLONASS has none (code-only scope).
     for (const auto& kv : st.params.shared.sat_code_bias) {
         Eigen::Index col;
         try { col = est.codeBiasColumn(net::satKey(kv.first.sat), kv.first.signal.obsCode(ObsType::Code)); }
@@ -201,9 +201,9 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
     // different form, not governed by the rule) is untouched.
     //
     //  - Dropped (network.estimate_sat_code_bias on, the knob below off): the column is
-    //    left out of the local block and held at the value its birth seed gave it
-    //    on the station's first epoch, so it enters every extra-band code row as a
-    //    constant.  The station's geometry-free level direction (slant ionosphere level,
+    //    left out of the local block and held at the value its birth seed gave it on the station's first epoch (a
+    //    column born later, or born again after an epoch without its code, is held at 0), so it enters every
+    //    extra-band code row as a constant.  The station's geometry-free level direction (slant ionosphere level,
     //    receiver DCB and ambiguities moving together, which leaves every pair-band row
     //    unchanged) needs the extra-band delay to move with it, so the held value closes
     //    that direction with the extra-band code rows' information.  The drop was
@@ -324,8 +324,8 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
         // epoch).  The usual case is the Galileo inter-system-bias state of a
         // station that tracks no Galileo this epoch (the station's parameter set holds
         // an ISB per active non-GPS system regardless of per-station, per-epoch
-        // visibility); another is a stale ambiguity/iono column for a satellite
-        // the cross-station observability gate just removed.  A zero column makes
+        // visibility); another is the ambiguity or ionosphere of a satellite whose stored geometry the row
+        // loop refuses (the births have already pruned those of a satellite not observed).  A zero column makes
         // the local normal block N_rr singular, and the kernel then rejects the
         // whole station, including its valid GPS observations.  Excluding only
         // the zero column lets the station contribute every observable state it
@@ -349,18 +349,18 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
     }
     // --- Linearity invariant ------------------------------------------------
     // Every column retained in local_cols becomes a column of A_r, a parameter
-    // the Schur kernel treats as linear in the observations.  That holds because
-    // the receiver position is fixed at its known ECEF: the 3 position columns
+    // the Schur kernel treats as linear in the observations.  With every coordinate held
+    // (no network.station_position_prior) that holds because the 3 position columns
     // (pos..pos+2) are dropped above ("coords fixed"), so A_r contains only
-    // linear nuisances (rx clock, tropo ZWD, per-sat slant iono, ambiguities,
-    // code/phase biases, ISBs).  A position column is nonlinear in the geometry
-    // (its H entry is the line-of-sight unit vector, re-linearized each epoch
+    // linear nuisances (rx clock, tropo ZWD and gradients, per-sat slant iono and phase
+    // colour, ambiguities, code/phase biases, ISBs).  A position column is nonlinear in the
+    // geometry (its H entry is the line-of-sight unit vector, re-linearized each epoch
     // about a moving point) and must not enter A_r for a fixed-coordinate
     // station.  A float-coordinate (non-fiducial) station reaching this point
     // would violate the fixed-linear-block assumption and give a wrong estimate
-    // with no other symptom, so the scan throws instead.  On the current
-    // fixed-coordinate path the loop above already skips pos..pos+2, so the scan
-    // never fires and the output is byte-identical; the throw is caught by the
+    // with no other symptom, so the scan throws instead.  The loop above already
+    // skips every held coordinate, so the scan
+    // never fires and changes nothing; a throw is caught by the
     // produce-phase try/catch (per-station, thread-safe), which dispositions the
     // failed station.
     // With the position prior on, an east, north or up column is allowed here: it is
@@ -423,11 +423,11 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
     for (std::size_t r = 0; r < excluded_row.size(); ++r)
         if (excluded_row[r]) w(static_cast<Eigen::Index>(r)) = 0.0;
     // --- Flicker/gap signal integrity ---
-    // Down-weight the phase rows of every line of sight that is currently unvetted:
-    // one that re-entered, flickered a band, is degraded, or is new, i.e. one inside
-    // the structural window where no time-difference detector can operate (MW needs
-    // Welford history, IF-TD needs three consecutive epochs, LLI is at the
-    // receiver's discretion, GF is excluded by the detector doctrine at 30 s).
+    // Down-weight the phase rows of every line of sight the classifier marked: one that converged earlier in
+    // this run and is not yet re-vetted after a re-entry, a band change or a degraded spell (one that never
+    // converged is exempt, except during a resume warm-up), i.e. one inside the window where the time-difference
+    // detectors have no value yet or little history (MW needs Welford history, IF-TD the pair at the previous epoch
+    // too, the geometry-free arc trigger three consecutive epochs, LLI is at the receiver's discretion).
     // Across a loss of lock the slip magnitude is unbounded and unknown (a
     // proportional counter reset is invisible to both MW and GF), so the phase is
     // down-weighted until a detector can monitor it again.
@@ -438,11 +438,11 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
     //
     // This is the one site that needs it, and the cheapest: `rows.satellite_ids` /
     // `rows.signal_types` are row-aligned with the rows and R_v by construction, so
-    // phase-vs-code and the satellite are O(1) lookups with no matrix scan, whereas
-    // the post-assembly sites (the within-epoch code/ionosphere RAIM screen, the frame
-    // diagnostic) re-derive "is this a phase row"
-    // from the shared-column labels.  Everything folded later (the datum pins, the
-    // GLONASS anchors, the SH/GIM iono rows, the SD-EWL rows, the coupling
+    // phase-vs-code and the satellite are O(1) lookups with no matrix scan (the
+    // post-assembly sites, the within-epoch code/ionosphere RAIM screen and the
+    // frame diagnostic among them, read the rows' tags instead).
+    // Everything folded later (the datum pins, the anchor rows and priors, the
+    // SH/GIM iono rows, the SD-EWL rows, the coupling rows, the birth
     // rows) is appended, so rows [0, rows.rows()) are the data rows and nothing
     // else is scaled here.
     //
@@ -490,23 +490,23 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
         st.tc_rows_held += n_held;
     }
     // --- Gross line-of-sight code deweight ---------------------------
-    // The code counterpart of the block
-    // above, and the one actuator in this producer that can bound a gross code
-    // error on a single line of sight: the post-fit tiers screen only
-    // carried-ambiguity phase rows (the pool admission test |A_r(row, amb_col)| >
-    // 0.5 in Raim.cpp), so a code-only fault is out of their reach, not
-    // merely under-weighted.  A LOS that @ref networkGrossLosScreen declared gross
+    // The code counterpart of the signal-integrity demotion above.  It bounds a gross code error on a single line
+    // of sight that stays below the measurement admission's bound (network.adm_screen removes a band beyond it).
+    // The post-fit RAIM screens only carried-ambiguity phase rows (the pool admission test |A_r(row, amb_col)| >
+    // 0.5 in Raim.cpp), so a code-only fault is out of its reach, not merely under-weighted.  Inside an epoch,
+    // network.raim_we_code_iono and network.raim_postfit_code can test the code rows.
+    // A LOS that @ref networkGrossLosScreen declared gross
     // folds its code rows at σ × f.  The weight is capped, the row is not dropped
     // (prefer-fallback): the row keeps its sign and still re-anchors the float if
     // the LOS's phase rows disappear.
     //
     // Phase rows are left untouched here: the declaration already erased the
-    // LOS's carried levels and marked its ambiguities pending-reseed, which is the
-    // phase-side response, and down-weighting the phase rows as well would remove
-    // the information the refloat re-draws from.
+    // LOS's carried levels and marked its ambiguities pending-reseed (or, with
+    // network.gross_los_bound, froze them), which is the phase-side response, and down-weighting
+    // the phase rows as well would remove the information the refloat re-draws from.
     //
     // Same thread-safety contract as `phase_sigma_scale`: `gl_code_sigma_scale` is
-    // republished serially (at the end of the previous epoch's QC block) and only
+    // republished serially (after the previous epoch's solve, by the screen's decision half) and only
     // read (find) here.  Off byte-identity: the map is never populated when
     // network.gross_los_screen is off, so `w` keeps the exact cwiseInverse result
     // with no additional floating-point operations.
@@ -528,9 +528,9 @@ void networkSplitStation(const GnssConfig& config_, NetStation& st, const Networ
     }
     // --- Extra-band code deweight -----------------------------------
     // The code rows of a signal whose band is neither band of the constellation's
-    // ionosphere-free pin pair fold at σ × scale.  The row weight is formed only
-    // here, so the solve, the pre-fit census and every post-fit screen read the
-    // same number: they all read R.w, which is this vector.
+    // ionosphere-free pin pair fold at σ × scale.  The data rows' weights are formed in this function
+    // (the structural fuse, network.prefit_fuse_sigma, may lower them in place later), so the solve, the
+    // pre-fit census and every post-fit screen read the same number: they all read R.w, which is this vector.
     //
     // Why code only, and why here rather than in the station's row builder: this step
     // separates two effects that removing the band-5 code rows would remove

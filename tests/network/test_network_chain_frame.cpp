@@ -934,6 +934,11 @@ TEST(NetworkChainFrame, TheElectionRunEndReportsTheKeptRowOnlyWhenArmed) {
                                    "target the as-built rule would re-read differently counts at every election "
                                    "until the two agree")) << text;
         EXPECT_FALSE(contains(text, "held NO edge")) << text;
+        EXPECT_FALSE(contains(text, "a life counts from the return")) << text;   // named only when it was met
+        c.eq34_kept_from_return = 6;
+        const std::string met = r.runEnd(&networkChainDatumRunEnd);
+        EXPECT_TRUE(contains(met, "6 of the held were held although the ledger did not see the station in the epoch "
+                                  "after the arc's return")) << met;
     }
     {
         ChainObserverRun r("elect_none", /*armed=*/true);   // armed, and nothing held

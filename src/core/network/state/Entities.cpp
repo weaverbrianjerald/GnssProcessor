@@ -1,11 +1,11 @@
 /**
  * @file Entities.cpp
- * @brief The entity field tables, the snapshot record functions of the moved fields, the
- *        station-name converter and the reach table.
+ * @brief The entity field tables, the snapshot record functions of the moved fields, the identity
+ *        converters, the chain memory section's entity lines, the reach table and the table of writers.
  *
  * include/network/state/Entities.hpp states the model.  Each entity's field table lists its
- * moved fields in the order of the row struct; a Record row's two fill functions sit
- * above its table.
+ * fields, a row each (not in the order of the row struct; the discontinuity bits have a row each); a Record row's two
+ * fill functions sit above its table.
  */
 #include "network/state/Entities.hpp"
 
@@ -634,8 +634,8 @@ std::optional<SatSignalId> satSignalKey(const std::string& key) {
 
 namespace {
 
-/// A satellite and a signal of its constellation, as the station parameter set's classifier
-/// reads a border column's key parts.
+/// A satellite and a signal of its constellation, read from the two parts of a shared phase bias's key text
+/// (@c SatId::parse, @c SignalId::fromObsCode).
 std::optional<SatSignalId> satAndSignal(const std::string& sat, const std::string& signal) {
     const std::optional<SatId> s = SatId::parse(sat);
     if (!s) return std::nullopt;
@@ -794,7 +794,7 @@ using SS = StationSignalState;
 template <auto F>
 std::size_t stationRows(const NetworkEntities& e) { return present(e.stations, F); }
 
-/// The cells of a member keyed below the station by a string (O4): the old map's size().
+/// The cells of a member keyed below the station (O4): for a member that was a map, the old map's size().
 template <auto F>
 std::size_t stationCells(const NetworkEntities& e) {
     std::size_t n = 0;
@@ -842,8 +842,8 @@ void eqpFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) {
     NetworkEntities& e = ctx.entities;   // written: stations
     dropAll(e.stations, &S::signals, &SS::eq34_rx_parent);
     for (const auto& [rxkey, sat] : snap.eq34_rx_parent) {
-        // "<name>|<c>|<sigma>": the name is what precedes the last two separators, the
-        // parse the election's retain pass uses.
+        // "<name>|<c>|<sigma>": the name is what precedes the last two separators, and the rest
+        // is the band's text, the key of the station's cell.
         const auto p2 = rxkey.rfind('|');
         const auto p1 = (p2 == std::string::npos || p2 == 0) ? std::string::npos
                                                               : rxkey.rfind('|', p2 - 1);

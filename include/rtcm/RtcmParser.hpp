@@ -107,8 +107,8 @@ public:
      * @param len   Total frame length in bytes (header 3 + payload + CRC 3).
      * @return true if the frame was recognised and decoded; false on bad
      *         layout, unknown / unsupported message type, or decode error.
-     *         Unsupported message types are not errors at the framer level;
-     *         they are logged at @c trace and return false here.
+     *         An unsupported type is not an error at the framer level; it is logged at @c trace.  NavIC MSM4,
+     *         MSM5 and MSM7 and SSR message 1264 pass the type tests and are logged as a warning.
      */
     bool parseFrame(const uint8_t* frame, std::size_t len);
 

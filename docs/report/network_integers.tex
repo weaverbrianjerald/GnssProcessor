@@ -1,0 +1,614 @@
+\documentclass[main.tex]{subfiles}
+\begin{document}
+\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
+\section{Integer fixing in the network}\label{sec:net-ringfix}
+% ============================================================
+%  Integer fixing in the network: links and their integers, the
+%  floats, the gate, the hold, the releases, held links in the
+%  tree of the datum, and the flags that a user receives.  The
+%  last subsection covers the integer tools that are off in every
+%  generated configuration.
+%  The chain datum is in network.tex, the cycle space in
+%  network_carry.tex, the user's own integers in
+%  ambiguity_resolution.tex.
+% ============================================================
+
+The network fixes its carrier-phase ambiguities to integers for two reasons. A phase with a known integer acts as a range
+with millimeter noise. Fixed integers also make the differences between the satellites' phase biases precise. The phase
+datum of the network already gives a user integer ambiguities, and this precision lets the user find them. The code calls
+this mechanism the \emph{ring fix}
+(\texttt{network.ring\_fix.enable}, default off, on in the reference configurations).
+
+A \emph{link} is one station, one satellite, and a pair of phase signals on two bands. The ring fix reads the two
+\emph{floats} of a link, its real-valued ambiguities, and decides their integers. It then \emph{holds} the link: one
+stiff prior row per band keeps each ambiguity at its integer. The ring fix acts at three points of an epoch. The numbers in
+parentheses are the steps of \dcref{tab:net-epoch}{the table of one epoch}:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{Release} (step 5). Before the solve, the ring fix releases every held link whose integers an event has put in
+      doubt.
+\item \emph{Solve} (steps 6 and 7). The links that are still held add their prior rows, and the network solves the epoch.
+\item \emph{Decision} (step 8). After the solve, the ring fix tests the floats of the links that are not held. It holds a
+      decided link from the next epoch on.
+\end{itemize}
+
+The ring fix needs the chain datum, which pins the ambiguities along a tree of stations and satellites at whole cycles
+(\dcref{sec:net-phasedatum}{the section on the chain datum}). A link is therefore float, held, or an edge of this tree
+(\Cref{fig:net-ringfix-states}). The frozen float configurations and the BeiDou configuration use neither the chain datum
+nor the ring fix. \Cref{sec:net-ringfix-settings} lists the settings.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[lab/.style={font=\footnotesize, inner sep=2.5pt, align=center}]
+\node[proc, minimum width=36mm] (float) at (0,0) {\textbf{Float}\\ carried ambiguities};
+\node[proc, minimum width=36mm] (held) at (11.2,0) {\textbf{Held}\\ one prior row per band};
+\node[proc, minimum width=36mm] (tree) at (5.6,-2.7) {\textbf{Tree edge}\\ pins of the datum};
+\draw[flow] ([yshift=2mm]float.east) -- node[lab, above] {decision (\Cref{sec:net-ringfix-gate})} ([yshift=2mm]held.west);
+\draw[flow] ([yshift=-2mm]held.west) -- node[lab, below] {release (\Cref{sec:net-ringfix-release})} ([yshift=-2mm]float.east);
+\draw[flow] ([xshift=4mm]held.south) |- node[lab, below, pos=0.76] {enters the tree} ([yshift=-2mm]tree.east);
+\draw[flow] ([yshift=2mm]tree.east) -| node[lab, above, pos=0.24] {leaves the tree,\\ integers known} ([xshift=-4mm]held.south);
+\draw[flow] ([xshift=-4mm]float.south) |- node[lab, below, pos=0.76] {enters the tree} ([yshift=-2mm]tree.west);
+\draw[flow] ([yshift=2mm]tree.west) -| node[lab, above, pos=0.24] {leaves the tree,\\ integers in doubt} ([xshift=4mm]float.south);
+\end{tikzpicture}
+\caption{States of a link and the events that change them.}
+\label{fig:net-ringfix-states}
+\end{figure}
+
+\codenote{\texttt{networkRingFixHoldEpoch} (release), \texttt{networkRingFixPriors} (solve), and
+\texttt{networkRingFixDecide} (decision) in \texttt{network/ar/RingFixSeams.cpp}}
+
+\subsection{Links and their integers}\label{sec:ar-arcgraph}
+
+An \emph{arc} joins one station to one satellite that it tracks on one signal. The arcs of one constellation and signal
+form an observation graph, whose vertices are the stations and the satellites (\dcref{sec:net-carry-cycles}{the
+cycle-space section}). The chain datum pins the ambiguities of a spanning tree of this graph at whole cycles. In the
+reference configurations both signals of a link share one tree. The pins define the \emph{frame} of all phase biases and
+ambiguities.
+
+An arc outside the tree is a \emph{chord}. It closes a cycle with the tree path $\mathcal{T}$ between its two ends. The
+phase biases of the stations and satellites cancel around this cycle, so the ambiguity $n$ of the chord is an integer in
+the frame:
+\begin{equation}
+n = z - \sum_{e\in\mathcal{T}} \sigma_e\,k_e , \qquad
+z = N + \sum_{e\in\mathcal{T}} \sigma_e\,N_e .
+\label{eq:net-ringfix-chord}
+\end{equation}
+Here $N$ is the true integer of the chord, $N_e$ that of the tree edge $e$, and $k_e$ the pin of this edge in cycles. The
+signs $\sigma_e=\pm1$ alternate along the cycle, in which the chord has the sign $+1$. The cycle sum $z$ has the same
+value in every datum.
+
+Up to the known pins, the integer of a chord already is a double difference or the sum around a longer cycle, so the ring
+fix forms no differences. It decides each link by itself and needs no search over many ambiguities. Both arcs of the link
+must be chords, and the ring fix decides the two integers together. The reference configurations consider the links of Galileo E1/E5a and of GPS L1/L2.
+
+The tree affects a decided integer in two ways. A new pin on the path changes $n$ by whole cycles, so a held integer must
+follow the datum (\Cref{sec:net-ringfix-tree}). A slip on a tree edge changes $n$ for every chord whose cycle contains
+this edge.
+
+\paragraph{Life of an arc.}
+An arc keeps its integer until a slip or a gap breaks the phase, or until the network resets the float. The \emph{life
+stamp} of an arc records its birth and its returns after a gap. It also records each erase or drop of the carried
+ambiguity (\dcref{sec:net-carry-events}{the events of the carried values}). As long as the stamp stays the same, the
+network takes the integer as unchanged.
+
+At every epoch the chain datum compares the stamps of its tree edges with those of the last epoch. It keeps the pin of an
+edge whose arc lives on and did not slip at this epoch (\dcref{sec:net-chain-events}{the section on changes of the
+tree}). The comparison leaves out the carried ambiguity, because the network does not update it while the arc is pinned.
+
+\codenote{\texttt{arcgraph::fundamentalBasis} in \texttt{network/ar/ArcGraph.cpp}, \texttt{chainStationChordRows} in
+\texttt{network/solve/ChainChordTable.cpp}, \texttt{arcLifeStamp} and \texttt{arcPinnedLifeContinues} in
+\texttt{network/ar/ArcLife.cpp}}
+
+\subsection{Floats of a link}\label{sec:net-ringfix-float}
+
+The solve gives the two ambiguities of a link in meters. Each is the sum of its linearization point and the correction of
+\dcref{eq:net-backsub}{the back-substitution}. All ambiguities of the network correlate through the shared parameters,
+the clocks and biases of the satellites. Two ambiguities of one station also correlate through the other parameters of
+this station. Column $a$ of station $\rx$ and column $b$ of station $\rx'$ have the covariance
+\begin{equation}
+\operatorname{Cov}(x_a, x_b)
+  = \bm{m}_a^{\Tr}\,\bm{\Sigma}_{ss}\,\bm{m}_b
+  + \begin{cases} \bigl[\Nrr^{-1}\bigr]_{ab}, & \rx=\rx',\\ 0, & \rx\ne\rx', \end{cases}
+\qquad
+\bm{m}_a = \Nsr\,\Nrr^{-1}\,\bm{e}_a .
+\label{eq:ar-netcov}
+\end{equation}
+Here $\Nrr$ and $\Nsr$ are the blocks of the station's normal equations, and the unit vector $\bm{e}_a$ selects column
+$a$. $\bm{\Sigma}_{ss}$ is the covariance of the shared parameters in the datum frame, where a pinned clock has the
+variance zero (\dcref{sec:net-schur}{the Schur-reduction section}). The pins of the chain datum and the held integers are
+rows of the station blocks, so $\Nrr$ contains them.
+
+For each link the ring fix reads the $2\times2$ block of this covariance. Division by the wavelengths gives the floats
+$\hat N_1$ and $\hat N_2$ in cycles and the entries $q_{11}$, $q_{12}$, and $q_{22}$ of their covariance.
+
+An error of the slant ionosphere moves both floats. The ring fix therefore rounds two combinations in turn. The first is
+the wide lane $N_1-N_2$. The second is the ambiguity of the first band for a known wide lane, and the ionosphere cancels
+in it. With the wavelengths $\lambda_1$ and $\lambda_2$ the two floats and their formal variances are
+\begin{equation}
+\begin{aligned}
+\hat N_{\mathrm{WL}} &= \hat N_1-\hat N_2, &\qquad
+\sigma_{\mathrm{WL}}^2 &= q_{11}-2\,q_{12}+q_{22},\\
+\hat N_{1|\mathrm{WL}} &= \frac{\lambda_2\hat N_1-\lambda_1\,(\hat N_2+\check N_{\mathrm{WL}})}{\lambda_2-\lambda_1}, &\qquad
+\sigma_1^2 &= \frac{\lambda_2^2\,q_{11}-2\lambda_1\lambda_2\,q_{12}+\lambda_1^2\,q_{22}}{(\lambda_2-\lambda_1)^2} .
+\end{aligned}
+\label{eq:net-ringfix-float}
+\end{equation}
+Rounding gives the integers $\check N_{\mathrm{WL}}=\operatorname{round}(\hat N_{\mathrm{WL}})$ and
+$\check N_1=\operatorname{round}(\hat N_{1|\mathrm{WL}})$. The second band then has the integer
+$\check N_2=\check N_1-\check N_{\mathrm{WL}}$.
+
+The reference configurations put no prior on the slant ionosphere, so only the code measures the wide lane. A wide lane
+that is wrong by one cycle moves $\hat N_{1|\mathrm{WL}}$ by $\lambda_1/(\lambda_2-\lambda_1)$ cycles. On GPS this is 3.53
+cycles, which leaves the float 0.47 cycle from an integer and shows the error. On Galileo it is 2.95 cycles, and the float
+lies only 0.05 cycle from an integer. The wide lane therefore needs a test of its own.
+
+\codenote{\texttt{chainChordFloats} in \texttt{network/solve/ChainChordTable.cpp},
+\texttt{NetworkEstimator::blockConditionalCovariances} in \texttt{network/solve/Estimator.cpp}, \texttt{ringFixGate} in
+\texttt{network/ar/RingFix.cpp}}
+
+\subsection{Gate and decision}\label{sec:net-ringfix-gate}
+
+\paragraph{Odds gate.}
+Let $d_1=|\hat N_{1|\mathrm{WL}}-\check N_1|$ and $d_{\mathrm{WL}}=|\hat N_{\mathrm{WL}}-\check N_{\mathrm{WL}}|$ be
+the distances of the two floats from their integers. For a Gaussian float at the distance $d$ with the formal standard
+deviation $\sigma$, the log-odds of the nearest integer against the next one are
+\begin{equation}
+\ell(d,\sigma) = \frac{(1-d)^2-d^2}{2\,(s\sigma)^2} = \frac{1-2d}{2\,(s\sigma)^2} .
+\label{eq:net-ringfix-odds}
+\end{equation}
+The factor $s$ stretches the formal deviation and is 1 in the reference configurations. A link passes the \emph{odds
+gate} when
+\begin{empheq}[box=\fbox]{equation}
+d_1 \le d_{\max}, \qquad \ell(d_1,\sigma_1) \ge \ln 10^{6}, \qquad
+\ell(d_{\mathrm{WL}},\sigma_{\mathrm{WL}}) \ge \ln 10^{6} .
+\label{eq:net-ringfix-gate}
+\end{empheq}
+The bound $d_{\max}$ is 0.20 cycle. The odds require $\sigma\le0.190$ cycle for a float on an integer and
+$\sigma\le0.147$ cycle for a float at the bound. These are formal odds. The network counts the code errors of successive
+epochs as independent, but multipath lasts for minutes, so the true odds are lower.
+
+The loader default is the \emph{sigma gate}. It asks for $\sigma_1\le0.10$ cycle and $d_1\le d_{\max}$ and leaves the wide
+lane untested.
+
+\paragraph{Decision.}
+The ring fix decides a link that passes five tests:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item \emph{Quiet window.} For \SI{600}{s} both arcs have been chords with a float. In this time the link had no slip, no
+      reset of a carried ambiguity, and no release.
+\item \emph{Gate.} The floats pass \Cref{eq:net-ringfix-gate}.
+\item \emph{Veto.} Nothing bars the two integers. The sign test (\Cref{sec:net-ringfix-release}) bars integers for one hour
+      after it has released them. The ledger (\Cref{sec:ar-lattice}), off in the reference configurations, bars integers
+      that contradict its own.
+\item \emph{Persistence.} The first three tests pass at 10 epochs in a row with the same integers.
+\item \emph{Wide-lane bound.} The distance $d_{\mathrm{WL}}$ is at most 0.25 cycle. By default there is no such bound.
+\end{enumerate}
+At an epoch interval of \SI{30}{s} the hold of a decided link starts no earlier than 15 minutes after its arcs begin.
+
+\paragraph{Order of the decisions.}
+The setting \texttt{order} selects the candidates of an epoch. The default \texttt{ring} gives the mechanism its name,
+because it works outward from the datum receiver, the station where the tree starts. A link then waits until every arc
+from its nearer end toward that receiver is held or lies in the tree. With the reference value \texttt{certain} every link
+with a float is a candidate. A cap on the decisions per epoch (default 3, none in the reference configurations) then
+prefers the links with the largest $\ell(d_1,\sigma_1)$.
+
+The trace \texttt{network\_ring\_fix.csv} lists every link at every epoch, with its floats, its integers, and the test
+that refused it.
+
+\codenote{\texttt{ringFixGate}, \texttt{ringFixDecideStep}, and \texttt{ringFixRings} in \texttt{network/ar/RingFix.cpp}, the
+stages of the decision in \texttt{network/ar/RingFixDecide.cpp}}
+
+\subsection{Held integers in the solve}\label{sec:net-ringfix-hold}
+
+A held link adds one prior row per band to the block of its station. For band $j$ the row states that the ambiguity in
+column $c$ equals $\lambda_j\check N_j$, with a standard deviation of \SI{0.1}{mm}:
+\begin{equation}
+\Lambda_c = \sigma_h^{-2}, \qquad
+\eta_c = \sigma_h^{-2}\,\bigl(\lambda_j\,\check N_j - x^{\mathrm{lin}}_c\bigr), \qquad \sigma_h = \SI{0.1}{mm} .
+\label{eq:net-ringfix-hold}
+\end{equation}
+Here $\Lambda_c$ and $\eta_c$ are the weight and the right-hand side of \dcref{eq:carry-localprior}{the station prior in
+the carry chapter}, and $x^{\mathrm{lin}}_c$ is the linearization point in meters. The rows enter after the rank test of
+the station's block, so a hold cannot hide a rank defect (\dcref{sec:sta-block}{the section on the normal block of a
+station}).
+
+The ring fix adds these rows at every epoch of the hold. A link without data at an epoch keeps its integers and adds no
+row. An edge of the tree has no such row, because the datum already pins it. The network RAIM can solve an epoch again
+without the carried prior of a suspect ambiguity (\dcref{sec:stoch-net-raim}{the RAIM section}). The new solve then leaves
+out the hold of this ambiguity too.
+
+The network goes on carrying the ambiguities of a held link from epoch to epoch (\dcref{sec:net-vehicle}{the chapter on
+float ambiguities}). The carried values take over the precision of the hold, so a release must loosen them too.
+
+\codenote{\texttt{networkRingFixPriors} in \texttt{network/ar/RingFixSeams.cpp}, \texttt{networkRingFixHoldTable} in
+\texttt{network/ar/RingFixHold.cpp}}
+
+\subsection{Releases}\label{sec:net-ringfix-release}
+
+A wrong held integer shifts the satellite phase biases by a fraction of a cycle, and this error reaches every user
+(\dcref{sec:net-carry-example}{the worked example of the carry chapter}). The ring fix therefore checks every held link
+before the network builds its station blocks. \Cref{tab:net-ringfix-release} lists the causes of a release in the order of
+the checks, and the first one that applies counts. The last cause belongs to the earthquake response and acts after the
+solve.
+
+A release raises the variance of both carried ambiguities to at least \SI{1}{\metre\squared} and clears their
+correlations. The link is then float, and its quiet window starts again.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.10\linewidth}>{\raggedright\arraybackslash}p{0.85\linewidth}@{}}
+\toprule
+Cause & Condition \\
+\midrule
+\texttt{chain}   & The tree moved one end of the link by an unknown number of cycles, or a change of the datum receiver ended
+                   the hold (\Cref{sec:net-ringfix-tree}). \\ \addlinespace[2pt]
+\texttt{slip}    & A slip, a return after a gap, or a wind-up restart freed one of the two ambiguities at this epoch.
+                   \\ \addlinespace[2pt]
+\texttt{resume}  & The link returned after a tracking break, and the network found a shift of its phases or could not test
+                   for one (\dcref{sec:net-wire-gap}{the gap section}). A tested return without a shift keeps the hold.
+                   \\ \addlinespace[2pt]
+\texttt{refloat} & Another response has erased a carried ambiguity of the link or raised its variance. \\ \addlinespace[2pt]
+\texttt{monitor} & The link failed the residual test or the sign test at the last epoch. \\ \addlinespace[2pt]
+\texttt{gap}     & The link has been absent for more than \SI{900}{s} (\texttt{network.phase\_leveling\_max\_gap\_s}, default
+                   \SI{120}{s}). The same cause applies when the band-identity test takes the constellation out at the
+                   station (\dcref{sec:sta-band}{the section on band identity}). \\
+\midrule
+\texttt{opening} & Route B or C of the earthquake response opened the station and released the integers that it had gained
+                   since the move (\texttt{network.station\_open\_response}, default off, on in the reference
+                   configurations, \dcref{sec:sta-open}{the section on the earthquake response}). \\
+\bottomrule
+\end{tabular}
+\caption{Causes of a release.}
+\label{tab:net-ringfix-release}
+\end{table}
+
+\paragraph{Stop of the whole network.}
+The network recognizes a tracking break by the epochs that it has processed without the satellite. A stop of the whole
+network leaves no such epoch, so the held integers enter the first epoch back without a test. On an unbroken arc they are
+still right, because the model carries its wind-up through the stop (\dcref{sec:obsphys-windup}{the wind-up section}).
+After a stop of more than \SI{900}{s} the network also frees the carried ambiguities at this epoch
+(\dcref{sec:net-vehicle-drop}{the causes of a drop}). The cause \texttt{refloat} then releases their links at the second
+epoch back.
+
+\paragraph{Tests on the residuals.}
+Two tests watch the post-fit phase residuals $r_1$ and $r_2$ of a held link. With the ionosphere factor
+$\mu_2=(\lambda_2/\lambda_1)^2$ of the second band they form
+\begin{equation}
+r_{\mathrm{IF}} = \frac{\mu_2\,r_1-r_2}{\mu_2-1}, \qquad
+u = \frac{\mu_2\,(\mu_2\,r_1-r_2)}{\mu_2^2+1} .
+\label{eq:net-ringfix-monitor}
+\end{equation}
+The ionosphere-free residual $r_{\mathrm{IF}}$ does not depend on the slant ionosphere. The value $u$ is the same
+combination on the scale of the first band. It is the part of $r_1$ that remains after a least-squares fit of a slant
+ionosphere to the pair.
+
+The \emph{residual test} releases a link when $|r_{\mathrm{IF}}|$ exceeds \SI{30}{mm} at 4 epochs in a row. An error of
+one cycle on both bands moves $r_{\mathrm{IF}}$ by the narrow-lane wavelength $\lamnl$, about \SI{11}{cm}. The other
+parameters of the solve absorb part of this error, so a wrong hold can stay below the bound.
+
+The \emph{sign test} looks for a small residual that keeps its sign. It averages $u$ over the last 30 minutes of the hold.
+It then compares the mean $\bar u$ with the means $\bar u'$ of all other held links in the same range of elevation over the
+last hour:
+\begin{equation}
+\zeta = \frac{\bar u}{1.4826\,\operatorname{med}|\bar u'|} .
+\label{eq:net-ringfix-sign}
+\end{equation}
+The ranges of elevation meet at $20^\circ$, $35^\circ$, and $50^\circ$. The test releases a link when $|\zeta|$ exceeds 5
+at 20 epochs in a row, and it bars the released integers for one hour. If the next decision takes the same integers, the
+ring fix treats the offset as a physical effect. The test then leaves the link alone for the rest of its arc.
+
+\codenote{\texttt{networkRingFixHoldReleases} in \texttt{network/ar/RingFixHold.cpp}, \texttt{ringFixReleaseStep} and
+\texttt{ringFixResumeStep} in \texttt{network/ar/RingFix.cpp}, \texttt{ringFixSignStep} in
+\texttt{network/ar/RingFixWindow.cpp}}
+
+\subsection{Held links and the tree of the datum}\label{sec:net-ringfix-tree}
+
+Satellites rise and set, so the tree of the datum changes while the ring fix holds links. The rules of this section keep
+the held integers consistent with the pins of the tree.
+
+\paragraph{New edge on a held link.}
+When a vertex needs a new edge, the datum prefers a held link that has not slipped and has passed both tests on its
+residuals. If the vertex was in the tree at the last epoch, the datum can pin the new edge at the held integer. The frame
+then stands still, and all carried values and all other holds survive. The datum does this when the link passes the check
+at the entry described below and its carried ambiguity agrees with the integer to $10^{-4}$ cycle.
+
+\paragraph{Cuts.}
+Any other new edge of a vertex that was in the tree before is a \emph{cut}. An edge that has slipped and has no
+replacement is a cut as well. A cut changes the frame of the \emph{moved side} $M$, the vertex with everything behind it
+in the tree. The datum then erases the carried ambiguities and phase biases that touch $M$
+(\dcref{sec:net-chain-events}{the section on changes of the tree}).
+
+The held integers can survive a cut, because all of $M$ moves by one number of cycles $\Delta n$ per band. The phase
+biases of its satellites step by $\Delta n$ and those of its stations by $-\Delta n$. The step is known when the new edge
+$e$ is a held link that passes the check at the entry. Let $n_e$ be the held integer of this link and $k_e$ its new pin.
+The step and the new integer $n'$ of a held link with one end in $M$ are
+\begin{equation}
+\Delta n = \begin{cases} n_e-k_e, & \text{satellite of } e \text{ in } M,\\ k_e-n_e, & \text{station of } e \text{ in } M,\end{cases}
+\qquad n' = \begin{cases} n-\Delta n, & \text{satellite in } M,\\ n+\Delta n, & \text{station in } M.\end{cases}
+\label{eq:net-ringfix-shift}
+\end{equation}
+A held link with both ends in $M$ keeps its integers. The surviving holds tie $M$ to the rest of the network at the same
+epoch. After an unknown step, the ring fix releases every held link that has one end in $M$.
+
+\paragraph{Check at the entry.}
+A held link that becomes the new edge hands its integer to the whole moved side. The ring fix therefore first looks for
+two faults:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \emph{A break.} When the link or the moved side comes back after a break, the network must have measured both signals
+      of the link across the break without a shift.
+\item \emph{An error of $(3,4)$ cycles.} A link on Galileo E1/E5a must show no sign of an error of three cycles on E1 and
+      four on E5a.
+\end{itemize}
+After either fault the new edge is a cut, and its step counts as unknown.
+
+The phase residuals hardly show the second fault, because it moves $r_{\mathrm{IF}}$ by only \SI{5.6}{mm}. The slant
+ionosphere absorbs the rest of the error and thereby separates the code residuals of the two bands by
+$4\lambda_2-3\lambda_1=\SI{0.448}{m}$. The check reads a running mean of the code residuals over 60 epochs, centered on
+the medians of the satellite and of the station. The link fails when the means of the two bands differ by at least half
+of this separation while their ionosphere-free combination stays within \SI{0.30}{m}. A link held for fewer epochs has
+no such mean and passes.
+
+\paragraph{Holds and pins.}
+A held link that becomes an edge of the tree leaves the holds. It counts as \emph{certified} while it stays in the tree.
+In the other direction, an edge can become a chord without a slip. Its old pins, corrected by the known steps, are then its
+integers, and the ring fix holds the link at once, without a test. After an unknown step at one end the link becomes float.
+
+The holds survive a change of the datum receiver when the datum pins the phase bias of the new receiver at its carried
+value. Any other change of the datum receiver ends them, for example when one part of the network joins another.
+
+\codenote{\texttt{chainHeldStep} in \texttt{network/ar/ArcGraph.cpp}, \texttt{applyRehostRow} in
+\texttt{network/solve/ChainDatum.cpp}, \texttt{ringFixApplyCuts}, \texttt{ringFixEntryVerdict}, and
+\texttt{ringFixInherit} in \texttt{network/ar/RingFix.cpp}}
+
+\subsection{Flags for the user}\label{sec:net-ringfix-user}
+
+Held integers tie the phase biases of their satellites to each other, up to whole cycles and one common constant. The
+product tells the user which satellites are tied in this way.
+
+\paragraph{Settled set.}
+For each signal pair the ring fix builds a graph from the held links with data at this epoch, the links decided at this
+epoch, and the certified edges. The other edges of the tree stay out, because the datum chose their pins freely. The
+largest connected part with at least 4 satellites is the \emph{settled set}. Another part takes its place only when it
+contains at least 2 satellites more. The default rule \texttt{root} takes the satellites that this graph connects to their
+datum receiver.
+
+\paragraph{Flags and counters.}
+With the reference values four rules set the flags and counters of the phase biases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The integer flag of both signals rises at the eleventh consecutive emission of a satellite in the set. It falls when
+      the satellite leaves the set.
+\item The wide-lane flag of both signals of a listed pair is 1 at all times.
+\item While one of the two integer flags is 0, the network raises the discontinuity counters of both signals at every
+      emission. It raises them once more when the flags rise.
+\item All other signals carry 0 in both flags, and the network raises their counters at every emission. The records of
+      Galileo L1X and L5X are the exception. They repeat the flags and the counters of L1C and L5Q
+      (\dcref{sec:net-wire-pb}{the section on the emitted biases}).
+\end{itemize}
+While the integer flag of a phase bias is 0, the user keeps the ambiguity of that signal out of its integer search
+(\texttt{network.require\_signal\_integer\_for\_ar}, default off, on in the reference configurations).
+
+\codenote{\texttt{networkRingFixDecideSettled} in \texttt{network/ar/RingFixDecide.cpp}, \texttt{ringFixLargestSettledSet}
+and \texttt{ringFixStampSettledFlags} in \texttt{network/ar/RingFix.cpp}, \texttt{markUnsettledSteps\_} in
+\texttt{products/NetworkProductEmitterPrepass.cpp}, \texttt{phaseBiasCoveredForAr} in
+\texttt{measurement/MeasurementModelRow.cpp}}
+
+\subsection{Settings and extensions}\label{sec:net-ringfix-settings}
+
+\Cref{tab:net-ringfix-settings} lists the settings of the ring fix. When the list \texttt{pairs} is empty, the ring fix
+pairs each signal of band 1 with the signal of the lowest other band number. With \texttt{truth\_root} a run on simulated
+data compares every held integer with the true one. \texttt{network.parallel\_ring\_fix\_readings} (default off, on in the
+reference configurations) computes the floats of the stations in parallel and does not change them.
+
+\Cref{tab:net-ringfix-extensions} lists the main extensions. Every generated configuration leaves them off.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Setting & Default & Reference & Meaning \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Decision}} \\
+\texttt{pairs}                      & empty          & \texttt{E:L1C/L5Q}, \texttt{G:L1C/L2W} & signal pairs to decide \\
+\texttt{rule}                       & \texttt{gated} & \texttt{gated}   & \texttt{log} reports decisions and holds nothing \\
+\texttt{gate}                       & \texttt{sigma} & \texttt{odds}    & test of the floats \\
+\texttt{sigma\_scale}               & 1              & 1                & factor $s$ on the formal deviation \\
+\texttt{max\_frac\_cyc}             & 0.20           & 0.20             & bound $d_{\max}$ in cycles \\
+\texttt{wl\_frac\_max}              & 0 (none)       & 0.25             & bound on $d_{\mathrm{WL}}$ in cycles \\
+\texttt{event\_window\_s}           & 600            & 600              & quiet window in seconds \\
+\texttt{persist\_epochs}            & 10             & 10               & epochs with the same integers \\
+\texttt{order}                      & \texttt{ring}  & \texttt{certain} & candidates of an epoch \\
+\texttt{max\_decisions\_per\_epoch} & 3              & 0 (none)         & cap under \texttt{certain} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Release}} \\
+\texttt{resume\_response}           & \texttt{off}   & \texttt{release} & answer to a tracking break \\
+\texttt{sign\_release}              & off            & on               & sign test \\
+\texttt{sign\_release\_min\_frac}   & 0.10           & 0 (every hold)   & least $d_1$ of a hold that the sign test releases \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Tree of the datum}} \\
+\texttt{held\_first}                & off            & on               & new edges on held links first \\
+\texttt{rehost\_keep\_carry}        & off            & on               & a new edge on a held link keeps the frame \\
+\texttt{entry\_revalidate}          & off            & on               & check before a held link enters the tree \\
+\texttt{nn\_monitor}                & off            & on               & report of held links with signs of a $(3,4)$ error \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Flags for the user}} \\
+\texttt{settled\_flags}             & off            & on               & integer flags of the settled set \\
+\texttt{settled\_rule}              & \texttt{root}  & \texttt{largest} & choice of the settled set \\
+\texttt{settled\_wait\_emissions}   & 0              & 10               & emissions in the set before the flag \\
+\texttt{unsettled\_steps}           & off            & on               & counter steps of a pair without flags \\
+\texttt{unsettled\_steps\_unheld}   & off            & on               & counter steps of all other signals \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the ring fix, with the prefix \texttt{network.ring\_fix}.}
+\label{tab:net-ringfix-settings}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.71\linewidth}@{}}
+\toprule
+Setting & What it adds \\
+\midrule
+\texttt{cascade} & Decides a third signal on links with a held pair, from its float difference to the signal of the pair that
+  is nearest in frequency. \\ \addlinespace[2pt]
+\texttt{tree\_edge\_test} & Scores each edge of the tree with the float chords whose cycles contain it. It reports an edge on
+  which these chords agree on a fraction of 0.2 cycle or more, and it can take the edge out of the tree.
+  \\ \addlinespace[2pt]
+\texttt{network\_stop\_s} & Treats a stop of the whole network longer than this time as a tracking break of every held link.
+  \\ \addlinespace[2pt]
+\texttt{network\_stop\_test\_level} & Keeps the integers through such a stop and tests them together at the first epoch
+  back. It needs \texttt{network.stop\_windup\_walk} (default off, on in the reference configurations). \\ \addlinespace[2pt]
+\texttt{wl\_window\_test} & Takes the variance of the wide lane from the scatter of five windows of the link's own data, in
+  place of the formal one. It counts or refuses the decisions that fail. \\ \addlinespace[2pt]
+\texttt{window\_monitor} & Reports slow drifts in the residuals of held links and releases nothing. \\ \addlinespace[2pt]
+\texttt{postfit\_monitor} & Replaces the bound of \SI{30}{mm} by robust tests against the other held links of the epoch.
+  \\ \addlinespace[2pt]
+\texttt{link\_iono\_screen} & Compares the slant ionosphere of a link with that of neighboring links. It refuses or releases
+  a pair of integers when the difference fits a wrong pair. It is on in the reference configurations. \\
+\bottomrule
+\end{tabular}
+\caption{Extensions of the ring fix, all off by default.}
+\label{tab:net-ringfix-extensions}
+\end{table}
+
+\codenote{\texttt{NetworkRingFixConfig} in \texttt{config/NetworkConfigTypes.hpp}, \texttt{networkRingFixArm} in
+\texttt{network/ar/RingFixSeams.cpp}}
+
+\subsection{Further integer tools}\label{sec:ar-network}
+
+The folder \texttt{network/ar} contains four more tools. All of them are off by default and in every generated
+configuration. The settings of the first three have the prefix \texttt{network.ambiguity\_resolution}.
+
+\subsubsection{Integer search}\label{sec:ar-netsearch}
+
+The search (\texttt{enable}) reports how many double differences of the network's floats could be fixed. By itself it
+changes no estimate. The double difference of satellite $\sat$ and a reference satellite $\piv{g}$ between two stations is
+\begin{equation}
+\dd N^{\sat,\piv{g}}_{\rx_1\rx_2,\sigl}
+\;=\;
+\bsd N^{\sat,\piv{g}}_{\rx_1,\sigl} - \bsd N^{\sat,\piv{g}}_{\rx_2,\sigl} .
+\label{eq:net-dd-invariant}
+\end{equation}
+All phase biases cancel in it, so it does not depend on the datum. The search takes GPS and Galileo. The frequency
+channels of GLONASS would leave a receiver term in the difference.
+
+The search forms an independent set of these differences and takes their covariance from \Cref{eq:ar-netcov}. It then uses
+the integer routines of the user (\dcref{sec:ar-lambda}{the integer-search section}). It asks for a success rate of 0.9999,
+a ratio of at least 3, and residuals of at most 0.10 cycle. Three kinds of set are available:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The default is a star around one station and one satellite.
+\item \texttt{tree\_basis} joins the stations into a tree of baselines.
+\item \texttt{cycle\_basis} closes every chord of the observation graph that a double difference can close. It keeps its
+      baselines from one search to the next.
+\end{itemize}
+
+\paragraph{Decorrelated partial fix.}
+With a free slant ionosphere a single L1 or L2 difference is imprecise, while combinations of the two bands are precise.
+The setting \texttt{decorrelated\_partial} therefore fixes the largest set $F$ of decorrelated ambiguities
+$\bar{\bm{z}}=\Zmat^{\Tr}\ambfloat$ that passes the success rate and the ratio test. It then conditions the floats on the
+integers $\check{\bm{z}}_F$ of this set:
+\begin{equation}
+\hat{\bm{N}}_{|F} = \ambfloat - \bm{Q}_{NF}\bm{Q}_{FF}^{-1}\bigl(\bar{\bm{z}}_F - \check{\bm{z}}_F\bigr),
+\qquad
+\bm{Q}_{N|F} = \ambcov - \bm{Q}_{NF}\bm{Q}_{FF}^{-1}\bm{Q}_{FN} .
+\label{eq:ar-cond}
+\end{equation}
+Here $\bm{Q}_{FF}$ is the covariance of $\bar{\bm{z}}_F$ and $\bm{Q}_{NF}$ that of the floats with $\bar{\bm{z}}_F$. An
+ambiguity counts as fixed when its conditional deviation is at most 0.05 cycle and its conditional value lies within
+0.10 cycle of an integer. With \texttt{block\_search} each baseline is a block of its own, so a weak baseline does not
+refuse the others.
+
+The trace of the chain datum (\texttt{network.trace\_chain\_datum}, default off, on in the reference configurations)
+applies the same fix to each link, with the covariance multiplied by 9. No estimate reads its integers.
+
+\paragraph{Suspect mask.}
+A slip without a response leaves a wrong float with a small formal deviation, and the search would accept a wrong integer.
+The slip and residual tests can still show signs of it, at once or a few epochs later. After a slip flag, a drop of the
+carried ambiguity, or a RAIM flag, the mask keeps the line of sight out of the search. It lasts for
+\texttt{suspect\_epochs} epochs (default 0, reference value 10). The reference value has no effect while the search is
+off.
+
+\codenote{\texttt{networkProducerAr} in \texttt{network/ar/ProducerAr.cpp}, \texttt{ils::ilsFixDecorrelatedPartial} in
+\texttt{filter/IlsCore.cpp}, \texttt{arCycleBuild} in \texttt{network/ar/ArCycleBasis.cpp}, \texttt{arSuspectFoldEpoch} in
+\texttt{network/ar/ArSuspect.cpp}}
+
+\subsubsection{Ledger of fixed cycles}\label{sec:ar-lattice}
+
+The ledger (\texttt{trace\_lattice}) collects the cycles that the search fixes on \texttt{cycle\_basis}. It stores them as
+a matrix in reduced echelon form, so each row has one arc with the coefficient $+1$ that no other row contains. The
+coefficients of a further cycle at these arcs are the factors with which the rows add up to it. The ledger therefore
+implies the integer of every cycle in the span of its rows.
+
+A cycle enters after 10 epochs with the same integer (\texttt{fixed\_cycles.persist\_ep}). The ledger releases an arc
+when its life ends (\Cref{sec:ar-arcgraph}), and all arcs of a cycle when a new fix contradicts its implied integer. A
+released arc leaves every row, because a row that contains the arc depends on its old integer. This costs one row per
+arc. When the ring fix and the ledger both run, the ring fix refuses a decision that contradicts an implied integer.
+
+\codenote{\texttt{arLatticeBegin}, \texttt{arLatticeRelease}, and \texttt{arLatticeAdmit} in
+\texttt{network/ar/ArLattice.cpp}, \texttt{arcgraph::latticeOffer} and \texttt{arcgraph::latticeEliminateArc} in
+\texttt{network/ar/ArcGraph.cpp}}
+
+\subsubsection{Held solve of fixed cycles}\label{sec:ar-fixedcycles}
+
+The held solve (\texttt{fixed\_cycles.fold}, default \texttt{off}) estimates the shared parameters a second time and holds
+the fixed integers. It works on a copy of the reduced normal equations, so the float solution does not change. The value
+\texttt{observe} reports the second estimate, and \texttt{emit} puts it into the product. The loader refuses both values
+together with the chain datum. It accepts \texttt{emit} only for simulated stations.
+
+A \emph{unit} is a double difference with integers in both bands. Let $\bm{v}$ be its two floats less the integers and
+$\bm{\Sigma}_{\mathrm{pair}}$ the covariance of the floats. The first test reads the statistic
+\begin{equation}
+T = \bm{v}^{\Tr}\bm{\Sigma}_{\mathrm{pair}}^{-1}\bm{v} \;\sim\; \chi^2_2
+\quad\text{under right integers.}
+\label{eq:fc-unit}
+\end{equation}
+A unit stays out when $T$ exceeds the quantile of $1-10^{-6}$. Each remaining unit gives one prior row per band with a
+standard deviation of 0.003 cycle. The rows connect several stations, and \dcref{sec:net-carry-fold}{the folding section
+of the carry chapter} gives their correction to the reduced system.
+
+A second test at the level $10^{-4}$ covers all rows of a group of connected stations. A group that fails drops its unit
+of largest $T$, up to three times, and then stays float. Both tests find a wrong integer only where the float disagrees
+with it.
+
+\codenote{\texttt{fcyc::foldUnits} in \texttt{network/ar/FixedCycles.cpp}, \texttt{NetworkEstimator::solveHeldDetached} in
+\texttt{network/solve/Estimator.cpp}}
+
+\subsubsection{Extra-wide-lane rows}\label{sec:ar-sdewl}
+
+These rows (\texttt{network.sd\_ewl.enable}) add the Melbourne--W\"ubbena combination of two close bands to the
+station blocks. The pairs are GPS L2/L5 with $\lamewl=\SI{5.86}{m}$ and Galileo E5b/E5a with \SI{9.77}{m}. The
+reference configurations read neither pair. A row takes the mean $\overline{\mwc}$ over an arc and subtracts the mean of
+the satellite $\piv{g}$ with the longest arc:
+\begin{equation}
+\overline{\mwc}^{\sat}_{\rx} - \overline{\mwc}^{\piv{g}}_{\rx}
+= \lamewl\bigl[N^{\sat}_{\rx,\mathrm{EWL}} - N^{\piv{g}}_{\rx,\mathrm{EWL}}\bigr]
++ \bigl[B^{\sat}_{\mathrm{EWL}} - B^{\piv{g}}_{\mathrm{EWL}}\bigr] .
+\label{eq:sdewl-row}
+\end{equation}
+The bias of the receiver cancels. $B^\sat_{\mathrm{EWL}}$ is the same combination of the satellite's phase and code
+biases. All rows of a constellation at a station share the noise of the arc of $\piv{g}$, and the network whitens them
+with the Cholesky factor of their covariance. The combination repeats observations of the epoch, so a row adds information
+only when its integer is known.
+
+\texttt{network.sd\_ewl.fix\_enable} decides this integer. To round a single row, the network would need the satellite
+biases, which it estimates itself. They cancel in the difference between two stations that track the same signals:
+\begin{equation}
+\bigl(\overline{\mwc}^\sat_{\rx_1} - \overline{\mwc}^{\piv{g}}_{\rx_1}\bigr)
+- \bigl(\overline{\mwc}^\sat_{\rx_2} - \overline{\mwc}^{\piv{g}}_{\rx_2}\bigr)
+\;=\;
+\lamewl\,\dd N^{\sat,\piv{g}}_{\rx_1\rx_2,\mathrm{EWL}}
+\;+\; \dd{\varepsilon^{\mwc}} .
+\label{eq:sdewl-routeb}
+\end{equation}
+The rounding needs a residual of at most 0.15 cycle and a success rate of 0.999 (\dcref{eq:ffr}{the bootstrapped success
+rate}). In each constellation one reference station defines its integers as zero, and a tree of baselines carries the
+rounded differences to the other stations. The integer of a row is then the true one less that of the reference station.
+The satellite biases absorb this constant, as in the usual definition of wide-lane
+biases~\cite{laurichesse2009integer,geng2013triple}. When the integer of an unbroken arc changes from one epoch to the
+next, the network withholds it, because the satellite biases would follow the step.
+
+\codenote{\texttt{networkSdEwlAr} and \texttt{sdEwlPropagate} in \texttt{network/ar/SdEwlAr.cpp}, \texttt{sdEwlEmitGroup} in
+\texttt{network/ar/SdEwlRows.cpp}}
+
+\ifSubfilesClassLoaded{\printbibliography}{}
+\end{document}

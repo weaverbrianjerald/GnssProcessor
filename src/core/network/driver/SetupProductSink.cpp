@@ -290,6 +290,9 @@ static void contractStreamContents(const NetworkSetupEnv& env, const NetworkSetu
     // consumer on another mode is caught by checkContract instead of absorbing
     // the whole-cycle frame difference into its ambiguities.
     pending_contract.windup_mode = windUpModeOf(config_);
+    // The azimuth at which this run reads the satellite PCV tables (satpcvaz=), so a consumer on the other reading is
+    // caught by checkContract.
+    pending_contract.sat_pcv_azimuth_from_y = satellitePcvAzimuthFromY(config_);
     // The product carries the network's slant ionosphere (liono=1, the K and L records).
     pending_contract.link_iono = nc.emit_link_iono;
     // The product carries the station wet delays (zwd=1, the K and W records) and the troposphere posture they

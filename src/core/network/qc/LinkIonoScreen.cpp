@@ -19,8 +19,8 @@ namespace GnssProcessor {
 
 namespace {
 
-/// A link's share of its own value in the fit, below which the fit is made of the link alone (a rounding bound, not a
-/// choice: the share is 0 for such a link and the ridge leaves it near 1e-9).
+/// 1 less a link's share h of its own value in the fit, its redundancy: below this the fit is made of the link alone (a
+/// rounding bound, not a choice: it is 0 for such a link and the ridge leaves it near 1e-9).
 constexpr double kNoRedundancy = 1e-6;
 /// The ridge over the mean diagonal of the normal equations.
 constexpr double kRidge = 1e-9;

@@ -45,6 +45,16 @@ namespace GnssProcessor {
         /** @brief Earth's radius (meters). Used for fallback approx. position. */
         constexpr double EARTH_RADIUS = 6371230.0; // Earth's radius (meters)
 
+        /** @brief Smallest distance from the geocentre (m) of a believable satellite position: well below the lowest
+         *  navigation satellite (Galileo's E14 and E18 at perigee, 2.32e7 m), so only an empty or broken position
+         *  falls under it. */
+        constexpr double SATELLITE_RADIUS_MIN = 1.9e7;
+
+        /** @brief Largest distance from the geocentre (m) of a believable satellite position: above the geostationary
+         *  and the inclined geosynchronous BeiDou satellites (4.24e7 m). A QZSS satellite around its apogee
+         *  (4.54e7 m) lies outside, so its positions there are refused. */
+        constexpr double SATELLITE_RADIUS_MAX = 4.5e7;
+
         // ---------------------------------------------------------------------
         // Reference ellipsoids
         // ---------------------------------------------------------------------

@@ -20,7 +20,7 @@
  *                                          (network.inject ring_fix_plant mode to_tree, simulation only)
  *   networkRingFixHoldToTree            3. a held link that became a tree edge leaves the held set
  *   networkRingFixHoldRoots             4. a held link kept through a root handover the root row pinned
- *   networkRingFixHoldReleases          5. the release step
+ *   networkRingFixHoldReleases          5. the response to a tracking break of a link's own, then the release step
  *   networkRingFixHoldTreeEdgeCuts      5b. the cuts of the tree-edge test this election read: their outcome, the
  *                                          link's carried entries re-opened, its integers barred
  *   networkRingFixHoldCascadeReleases   6. the cascades' releases
@@ -120,8 +120,8 @@ void networkRingFixHoldTruth(NetworkRun& run, const NetworkEpoch& ep);
  * band: a release nested below another lists only its own part, and a link from the nested part to
  * outside the outer side crosses both cuts (the steps add).  The step of a moved side is known where
  * its released edge was a usable held link; whether that held integer is the known step is
- * @ref chainEntryStep's (with network.ring_fix.entry_revalidate the entry's gap re-entry and its
- * near-null signature are asked too, and each refused entry is reported once per epoch).
+ * @ref chainEntryStep's (with network.ring_fix.entry_revalidate or a resume_response the entry's gap re-entry is asked
+ * too, with the first its near-null signature as well, and each refused entry is reported once per epoch).
  *
  * @param run     The run. Written: the ring fix's counters (nested cuts, entry checks), run.traces
  *                (RINGFIX entry_refused events). Read: run.setup.stations, run.engines.slip_qc (the gap
@@ -140,13 +140,13 @@ std::vector<RingFixCut> networkRingFixHoldCuts(NetworkRun& run, const NetworkEpo
  * their carried entries re-opened as at a release, so that the hold rows at their new integers
  * re-level them, and their re-base flag set.  Then @ref ringFixApplyCuts re-expresses the held links
  * crossing a known cut and releases those crossing an unknown one; each released link's carried
- * entries are re-opened and an event names it.  Last, one re-attachment row per entry the walk took
- * through a held link first (network.ring_fix.held_first), naming the link and the held links whose
- * integers crossed its cuts unchanged.
+ * entries are re-opened and an event names it; a suspension a cut separates ends (resume_clear).  Last, one
+ * re-attachment row per entry the walk took through a held link first (network.ring_fix.held_first), naming the link
+ * and the number of held links kept across its cuts.
  *
  * @param run     The run. Written: the ring fix's links, re-opens and counters, the released links'
- *                carried entries (@ref networkRingFixReopenCarry), run.traces (RINGFIX release,
- *                reexpress and reattach events). Read: run.setup.stations.
+ *                carried entries (@ref networkRingFixReopenCarry), run.traces (RINGFIX release, reexpress,
+ *                reattach and resume_clear events). Read: run.setup.stations.
  * @param ep      The epoch: ep.se.time, ep.clock.pl_now_s.
  * @param latched This epoch's latched arcs.
  * @param cuts    This epoch's cuts (stage 1).
@@ -206,33 +206,33 @@ void networkRingFixHoldPlantToTree(NetworkRun& run, const NetworkEpoch& ep, cons
 void networkRingFixHoldRoots(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts);
 
 /**
- * @brief Stage 5: the release step (@ref ringFixReleaseStep) over every held link's reading.
+ * @brief Stage 5: the response to a tracking break of a link's own (@ref ringFixResumeStep), then the release step
+ *        (@ref ringFixReleaseStep), over every held link's reading.
  *
- * Every cause re-opens the released link's carried entries: a slip's and a refloat's drop already
- * ran (the floor still binds where it left the entry tighter); the other causes re-open them here,
- * unless something re-levelled them since the decision.
+ * Both re-open a released link's carried entries, unless something re-levelled them since the decision.  A refloat's
+ * drop already ran (the floor still binds where it left the entry tighter); a slip's own drop follows this stage, in
+ * the vehicle's drop pass (networkAmbFloatDropEpoch).
  *
- * @param run     The run. Written: the ring fix's links and counters, the released links' carried
- *                entries, run.traces (RINGFIX release events). Read: run.setup.stations, the arcs'
- *                carried entries.
+ * @param run     The run. Written: the ring fix's links and counters, the links' carried entries, run.traces (RINGFIX
+ *                release and resume_* events). Read: run.setup.stations, the carried entries, the gap resumptions.
  * @param ep      The epoch: ep.se.time, ep.clock.pl_now_s.
- * @param facts   The chain record's facts (chords and roots).
+ * @param facts   The chain record's facts (chords and roots; for a suspended link its tree arcs).
  * @param latched This epoch's latched arcs.
  */
 void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts,
                                 const std::set<net::ArcTuple>& latched);
 
 /**
- * @brief Stage 5b: the cuts of the tree-edge test (network.ring_fix.tree_edge_test "cut") that this election read.
+ * @brief Stage 5b: the tree-edge cuts this election read (chainArcCut), requests of network.ring_fix.tree_edge_test
+ *        ("cut"), of network.ring_fix.link_iono_screen and of the test after a stop (network/ar/RingFixStopTest.hpp).
  *
- * Each pending request (made at the last sampled decision, read by the election through chainArcCut) takes its
- * outcome from the chain record: released in place when the slip row released the edge for the cut, de-seated when
- * the edge lost its seat, gone when neither (the edge had left the tree by itself).  In every outcome the link's two
- * carried entries re-open (as a release's do) and, when the request read both pins, their integers are barred on the
- * link for @ref kRingFixTreeEdgeBarS; a TREE_EDGE cut event names the edge, the score at the request, the outcome
- * and the bar.  The request moves to the cut records, which the decision seam follows to the link's return as a
- * chord and its next decision.  A request of the link ionosphere screen (network.ring_fix.link_iono_screen) takes the same
- * path without a bar, and its outcome is counted in the screen's own counters.  No-op without a pending request.
+ * Each takes its outcome from the chain record: released in place when the slip row released the edge for the cut,
+ * de-seated when the edge lost its seat, gone when neither (the edge had left the tree by itself).  A request of the
+ * test after a stop gets that answer and nothing more (networkRingFixStopEdgeAnswered).  For the others the link's two
+ * carried entries re-open (as a release's do) and, when the request read both pins (the screen's does not), their
+ * integers are barred for @ref kRingFixTreeEdgeBarS; a TREE_EDGE cut event names the edge, the score, the outcome and
+ * the bar.  The request moves to the cut records, followed under "cut" to the link's return as a chord and its next
+ * decision; the screen's are counted in its own counters as well.  No-op without a pending request.
  *
  * @param run   The run. Written: the ring fix's tree-edge state and counters, the links' bars, the carried entries
  *              (networkRingFixReopenCarry), run.traces (TREE_EDGE cut events). Read: run.setup.stations.
@@ -245,9 +245,9 @@ void networkRingFixHoldTreeEdgeCuts(NetworkRun& run, const NetworkEpoch& ep, con
  * @brief Stage 6b: a wrong hold planted by the event injector (network.inject kind ring_fix_plant;
  *        simulation only, the loader requires network.ring_fix.truth_root).
  *
- * Each staged plant fires at the first epoch at which the ring fix holds a link of its station and
- * satellite (the first such link in the links' order): both bands' held integers are shifted by
- * the plant's delta, and the hold stays at the shifted integers until a release.  With mode "chord"
+ * Each staged plant (mode to_tree apart, which is stage 3a's) fires at the first epoch at which the ring fix holds a
+ * link of its station and satellite (the first such link in the links' order): both bands' held integers are shifted
+ * by the plant's delta, and the hold stays at the shifted integers until a release.  With mode "chord"
  * both bands' carried entries move with them (delta times each band's wavelength), so the carry
  * does not contradict the wrong hold.  A plant whose link is not held stays staged for the next
  * epoch; one that never fires fails the run at its end (the injector's rule).  With no plant
@@ -263,15 +263,15 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep);
 /**
  * @brief Stage 6: the cascades' releases (network.ring_fix.cascade).
  *
- * A held cascade link whose third-signal arc is a tree edge of its band this epoch moves to the tree: cause
- * to_tree, the carried entry kept (the tree edge pins it at the held integer) and, under the settled flags, the
- * edge certified, as the pair's links move to the tree (@ref networkRingFixHoldToTree).  Otherwise it is released
- * with its pair, at a slip of its third signal, by its monitor, after a gap, or across a cut of the third band
- * (the first cause that applies); each such release re-opens the third signal's carried entry.
+ * A held cascade link whose third-signal arc is a tree edge of its band this epoch moves to the tree: counted as
+ * to_tree, the carried entry kept (the tree edge pins it at the held integer) and, under the settled flags, the edge
+ * certified, as the pair's links move to the tree (@ref networkRingFixHoldToTree).  Otherwise it is released with its
+ * pair, at a slip of its third signal, when its satellite's band-5 phase bias starts to drift, by its monitor, after a
+ * gap, or across a cut of the third band (the first cause that applies); each such release re-opens its carried entry.
  *
- * @param run     The run. Written: the ring fix's cascade links and cascade counters, the third
- *                signals' carried entries, run.traces (RINGFIX cascade_release events). Read:
- *                run.setup.stations.
+ * @param run     The run. Written: the ring fix's cascade links and counters, certified edges and cut candidates, the
+ *                third signals' carried entries, run.traces (RINGFIX cascade_release and cascade_to_tree events).
+ *                Read: run.setup.stations.
  * @param ep      The epoch: ep.se.time, ep.clock.pl_now_s.
  * @param facts   This epoch's chain facts (its tree edges).
  * @param latched This epoch's latched arcs.
@@ -318,14 +318,14 @@ void networkRingFixHoldTargets(NetworkRun& run, const NetworkEpoch& ep);
 void networkRingFixHoldTable(NetworkRun& run);
 
 /**
- * @brief Re-opens the carried entry of one signal of a released link.
+ * @brief networkRingFixReopenCarry (below the next function): re-opens the carried entry of one signal of a link.
  *
  * The entry is re-opened when nothing re-levelled it since @p stamp, and also, on the float vehicle,
- * when what did (the vehicle's drop at a slip or a refloat) left it tighter than the release floor
+ * when what did (a refloat's drop) left it tighter than the release floor
  * (@ref kRingFixReleaseFloorM2): an entry born under the hold (held from its first stash, or
  * re-created after a cut erased it) has the hold's own variance as its birth variance, which a drop
- * restores.  On the float vehicle the entry takes the vehicle's bounded drop to at least the release
- * floor; on the leveling vehicle a stale entry is erased.  Called by stages 2, 5 and 6.
+ * restores.  On the float vehicle the entry takes the vehicle's bounded drop to at least the release floor; on the
+ * leveling vehicle a stale entry is erased.  Called by stages 2, 5, 5b and 6, the network stop and the station release.
  *
  * @param run   The run. Written: the link's carried entry, the ring fix's re-open counters, the carry-state
  *              trace (network.trace_amb_state). Read: the float vehicle's knobs, run.config (the code

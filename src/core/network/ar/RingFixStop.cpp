@@ -156,7 +156,7 @@ void networkRingFixNetworkStop(NetworkRun& run, const NetworkEpoch& ep) {
         RingFixHoldObs o;
         const LocalCarry* c1 = net::getArc(arc_rows, net::ArcTuple{id.station, id.sat, id.sig1}, &net::ArcState::amb);
         const LocalCarry* c2 = net::getArc(arc_rows, net::ArcTuple{id.station, id.sat, id.sig2}, &net::ArcState::amb);
-        // A carried entry older than the leveling carry's horizon ends in this epoch's PASS B: the link starts fresh.
+        // An entry past the leveling carry's horizon counts as missing: it folds at its birth variance or not at all.
         const auto lives = [&rf, now_s](const LocalCarry* c) {
             return c != nullptr && now_s - c->last_seen_s <= rf.max_gap_s;
         };

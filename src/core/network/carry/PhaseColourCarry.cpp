@@ -251,7 +251,7 @@ void networkHarvestPhaseColourStation(NetworkRun& run, const NetworkEpoch& ep,
     // conditional variance, its border regression) and its row of the station's
     // harvest block, so the next epoch folds it jointly with the ambiguities it
     // shares the phase rows with.  The loader requires the coupling carry; a column
-    // whose regression fails is not stashed and is born again next epoch (counted).
+    // whose regression fails is not stashed (counted): an older entry stays and ages.
     if (!(pc_in_cols && carry_cpl_cond)) return;
     const double t_week_pc = std::floor(pl_now_s / 604800.0);
     const double t_tow_pc  = pl_now_s - 604800.0 * t_week_pc;

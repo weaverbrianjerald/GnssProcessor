@@ -414,6 +414,9 @@ The causes of the latch, their number and their words have one home, `network/as
 marker, so a new bit stops the compile until it is counted and named; the first form of the check, against the ninth bit, would have let a tenth pass. The contract test holds
 the form of every function the epoch's spine calls with the epoch.
 
+*2026-12-22: the marker is gone. A cause is a row of the table in `LatchCauses.hpp` and its bit is the row's place there; a unit case (`test_run_end_counts.cpp`) refuses a cause
+whose bit is not taken from the table. The functions of the slip funnel that hand a cause on held it in eight bits, which would have cut a tenth cause to none: sixteen now.*
+
 **What moves in the runs at hand:** the first two lines, once in `main_log.log` and once in `stdout.txt` of every network run on the chain datum: 6 of the round's 50 runs, 10 of the 29 arms.
 The other three lines stand in none of these 79 runs: the second phase channel's key is in no reference file, the handover's is switched off by the loader under the chain, and the held basis
 belongs to the frozen files and the BeiDou file, where its line goes from error to information. No estimate, product, trace, event row, manifest record or snapshot moves.

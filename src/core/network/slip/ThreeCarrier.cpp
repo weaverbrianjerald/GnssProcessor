@@ -1,6 +1,6 @@
 /**
  * @file ThreeCarrier.cpp
- * @brief The three-carrier slip test (card L5T): the combination, the identification rule, the PASS-A test and
+ * @brief The three-carrier slip test: the combination, the identification rule, the PASS-A test and
  *        response stages and the run-end report.  The design is in the header's file banner,
  *        include/network/slip/ThreeCarrier.hpp.
  */
@@ -14,6 +14,7 @@
 #include "network/state/StationParams.hpp"    // the station's parameter set: the ambiguities of the bands
 #include "rinex/MultiRinexSync.hpp"           // SyncedEpoch
 #include "network/slip/SlipQc.hpp"            // NetStation, RelevelEpochState, RelevelPend, SlipQcChannel, commonBandMayFree
+#include "network/slip/LossOfLock.hpp"
 #include "network/slip/GfArcJump.hpp"         // gfArcJumpLooCentreScale, gfArcJumpMedian (the hybrid form's estimators)
 #include "math/StudentT.hpp"                  // Student t tails and quantiles
 #include "network/qc/CrossSectionTest.hpp"    // the cold fit (one owner with the jump trigger and the post-fit monitor)
@@ -225,8 +226,9 @@ void networkSlipTestThreeCarrier(SlipQcChannel& qc, std::vector<NetStation>& sta
             st.d_m = threeCarrierCombination(o[0]->phase_m, o[1]->phase_m, o[2]->phase_m, f[0], f[1], f[2]);
             ThreeCarrierArc& arc = h.tc_arcs[row.satellite];
             st.arc = &arc;
-            const bool lli = ((o[0]->lli | o[1]->lli | o[2]->lli) & 1) != 0;
-            st.out.lli5 = (o[2]->lli & 1) != 0;
+            const int  bits = qc.params.lli_bits;
+            const bool lli = lossOfLock(o[0]->lli | o[1]->lli | o[2]->lli, bits);
+            st.out.lli5 = lossOfLock(o[2]->lli, bits);
             st.adjacent = arc.last_epoch >= 0 && arc.last_epoch == qc.epoch_idx - 1 && arc.sig1 == st.out.sig[0]
                        && arc.sig2 == st.out.sig[1] && arc.sig5 == st.out.sig[2] && !lli && std::isfinite(st.d_m);
             if (st.adjacent) {

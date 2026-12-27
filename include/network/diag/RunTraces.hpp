@@ -88,13 +88,13 @@ namespace GnssProcessor {
     /// trajectory of the LASER 5-95 variance factor rather than an hourly digest.
     /// Acceptance is graded on this file.
     ///
-    /// `sigma_hat_post` = target/alpha2 is LASER's sigma-hat-i-squared: the variance
-    /// of unit weight of that group under the weights the solve used.  It is the
+    /// `sigma_hat_post` = target/alpha2 is LASER's sigma-hat-i-squared, formed on the
+    /// factor after this epoch's step, the one the next epoch's folds use.  It is the
     /// convergence readout LASER 5-95 prescribes and goes to 1 when the factor has
-    /// reached its target.  `target` = robust_floor/hand_fold_var is the value alpha2
-    /// tracks.  It does not depend on alpha2 (both terms come from the monitor
-    /// unscaled), so the loop cannot oscillate; see CarryVceApply.hpp, "Why
-    /// the target is lag-free".
+    /// reached its target.  `target` = robust_var_r/hand_fold_var_r (two of the last four
+    /// columns) is the value alpha2 tracks.  It depends on alpha2 only through the
+    /// redundancy, which the monitor reads at the weights used; see CarryVceApply.hpp,
+    /// "Why the loop is stable".
     ///
     /// `frozen` holds the freeze reason (warmup, epoch_dirty or no_target; empty when
     /// not frozen) rather than a bare flag, because the reasons differ: groups that
@@ -179,9 +179,9 @@ namespace GnssProcessor {
     /// (docs/record/SPEC_carry_aware_covariance.md §4), one of the two confounds the design
     /// note asks a grader to record.
     ///
-    /// `in_subset` = 1 when the DD entered the `ils_max_dim` lowest-σ search subset
-    /// (always 1 when uncapped); `kept` = 1 when the ILS returned it.  `fixed_int` is
-    /// its integer when `kept` = 1 and 0 otherwise, so read it through `kept`.
+    /// `in_subset` = 1 when the DD entered the `ils_max_dim` lowest-σ search subset (uncapped:
+    /// every DD the suspect mask leaves in); `kept` = 1 when the ILS returned it.  `fixed_int`
+    /// is its integer when `kept` = 1 and 0 otherwise, so read it through `kept`.
     /// `fix.kept` indexes the capped, σ-permuted search vector, not the basis; the
     /// mapping back is @ref GnssProcessor::netar::mapFixToBasis "netar::mapFixToBasis", unit-tested in
     /// tests/network/test_producer_ar_trace.cpp because an error there would mislabel which
@@ -194,13 +194,13 @@ namespace GnssProcessor {
     /// rejection, and those zeros carry no information).  `n_fixed` is the
     /// discriminator: split on it before pooling either column.
     ///
-    /// The DD basis is a star against one reference satellite and one reference
-    /// station per (constellation, signal), both elected every epoch (the satellite
-    /// tracked at the most stations; the station that tracks it and the most
-    /// satellites).  Every row inherits that pair's own error, so a grade built on
-    /// this file reports the reference's share or differences it away
-    /// (SPEC_amb_iono_split_overcount §6.12); `ref_sat` / `ref_sta` are in every row
-    /// for that purpose.
+    /// By default the DD basis is a star against one reference satellite and one reference
+    /// station per (constellation, signal), both elected every epoch (the satellite tracked at
+    /// the most stations; the station that tracks it and the most satellites).  Every row then
+    /// inherits that pair's own error, so a grade built on this file reports the reference's
+    /// share or differences it away (SPEC_amb_iono_split_overcount §6.12).  Under tree_basis or
+    /// cycle_basis the reference satellite and station can change from row to row.  Either way
+    /// `ref_sat` / `ref_sta` name them in every row.
     inline constexpr const char* kProducerArHeader =
         "week,tow,cons,signal,sat_j,ref_sat,sta_r,ref_sta,lambda_m,float_cyc,"
         "sigma_cyc,in_subset,fixed_int,kept,ratio,p_succ,n_dd,n_search,n_fixed\n";
@@ -253,7 +253,7 @@ namespace GnssProcessor {
     /// acceptance; rel_degenerate, a unit in a block the kernel refused; rel_seam_gap, a skipped
     /// epoch; their sum is released).  released_touching: those that found rows.  dims_lost: the
     /// rows dropped (an arc release costs one when a row holds the arc at +-1, every row
-    /// through it otherwise, counted by no_unit; a support release costs its rows).  max_len /
+    /// through it otherwise, counted by no_unit; a cycle release the sum over its arcs, a seam gap all).  max_len /
     /// mean_len: the longest and the mean row (arcs) after the epoch.  units / units_failed:
     /// the L1/L2 units the lattice implied and those that failed their float test (the fold,
     /// source lattice).  The evidence is valid only while no hold pulls the floats the search
@@ -284,10 +284,10 @@ namespace GnssProcessor {
         "week,tow,event,cons,signal,sat_j,ref_sat,sta_r,ref_sta,value,implied,len,cause,"
         "rows_touched,rows_dropped,change_bits,free_cause\n";
     /// network_fixed_cycles.csv header (network/ar/FixedCycles.hpp;
-    /// network.ambiguity_resolution.fixed_cycles.trace).  One row per unit-epoch: a DD
-    /// identity (cons, sat_j, ref_sat, sta_r, ref_sta) the search determined in both bands
-    /// (sig1 the shorter wavelength), with its integers n1 / n2, its floats y1_cyc / y2_cyc,
-    /// their sigmas sd1_cyc / sd2_cyc and correlation rho from the search's readback, the unit
+    /// network.ambiguity_resolution.fixed_cycles.trace).  One row per unit-epoch: a DD identity
+    /// (cons, sat_j, ref_sat, sta_r, ref_sta) the search determined in both bands or, under source lattice,
+    /// the ledger implies in both (sig1 the shorter wavelength), with its integers n1 / n2, its floats y1_cyc /
+    /// y2_cyc, their sigmas sd1_cyc / sd2_cyc and correlation rho from the search's readback, the unit
     /// statistic t_unit = v' Sigma^-1 v (v = y - n, chi-square with 2 dof under right
     /// integers), and its fate: the block it was placed in at the deciding pass (-1 when never
     /// placed), that block's rows block_k, its own statistic block_chi2, the statistic's mean
@@ -302,17 +302,17 @@ namespace GnssProcessor {
     /// epoch with an accepted held solve: kind clock (signal empty), code_bias, phase_bias or
     /// phase_visible (the phase bias minus the clock, the phase side a consumer applies), its
     /// value from the float shared estimate (float_m), from the held one (held_m) and their
-    /// difference delta_m = held_m - float_m, in metres, before any emission filter or hold.
+    /// difference delta_m = held_m - float_m, in metres, before any re-base, hold or wire step of the emission.
     inline constexpr const char* kFixedCycleShiftHeader =
         "week,tow,sat,kind,signal,float_m,held_m,delta_m\n";
     /// network_fixed_cycle_events.csv header (source lattice; written under
     /// fixed_cycles.trace).  One row per edge of a folded unit: `onset` (the unit folded at this
-    /// epoch and not at the step before, or folded again with other integers), `offset` (folded
-    /// at the step before and not now; `cause` is its fate now: a unit action such as
-    /// unit_refused, released, lapsed, dropped or left_float, else the release cause that took
-    /// one of its arcs, else not_implied or out_of_basis), and `late_t3t4` (an arc of a unit folded at
-    /// the step before whose life stamp now carries a post-fit flag: RAIM T3 / T4 or the
-    /// gross-LOS Act acted after the emission of that step; the arc in `detail`).  The unit is
+    /// epoch and not at the step before, or folded again with other integers), `offset` (its run ended;
+    /// `cause`: seam_gap when an epoch was skipped, else integers_changed when it folded with others, else a
+    /// unit action such as unit_refused, released, lapsed, dropped or left_float, else the release cause that
+    /// took one of its arcs, else not_implied or out_of_basis), and `late_t3t4` (an arc of a unit folded at
+    /// the step before whose life stamp now carries RAIM's post-fit flag: T3 / T4 acted after the emission
+    /// of that step; the gross-LOS Act sets no flag; the arc in `detail`).  The unit is
     /// its DD identity (cons, sig1 / sig2, sat_j, ref_sat, sta_r, ref_sta) with its integers
     /// n1 / n2; run_ep is the length of the folded run that ended (offset) or 0.
     inline constexpr const char* kFixedCycleEventsHeader =
@@ -327,9 +327,9 @@ namespace GnssProcessor {
     /// file's |t| is in sigma units, so the two occupancy columns measure different
     /// quantities and are not comparable.
     ///
-    /// `n_uncheckable` counts blocks whose residual cofactor was singular or
-    /// non-finite: they are counted with their identity and never inverted through (a
-    /// pseudo-inverted T_B has an unknown effective dof).  `n_block_only` (INC-3)
+    /// `n_uncheckable` counts blocks whose residual cofactor was singular or non-finite (under
+    /// network.block_baarda_estimable: non-finite, or with no direction above its floor): counted, their identity
+    /// not kept, never inverted through (a pseudo-inverted T_B has an unknown effective dof).  `n_block_only` (INC-3)
     /// counts blocks that cleared the threshold while each of their rows sat below it,
     /// the population no row-level tier can see.  The `c_*` columns are the INC-2
     /// contingency table (hi = above the report threshold, lo = at or below), all zero
@@ -350,7 +350,7 @@ namespace GnssProcessor {
     /// One row per swept station per epoch, not a ladder as in the two censuses
     /// above: SPEC §7.2 grades a per-station run-median of `d_e` and §7.3's MDB table
     /// is a per-station, per-direction quantity, and neither survives aggregation.
-    /// The ladders are a run-end readout instead.
+    /// The ladder counts are written to no file and no log line.
     ///
     /// `d_e/d_n/d_u` (metres, ENU) is the error of the held coordinate, not a
     /// correction: +East means the held mark sits that far East of where the data puts
@@ -358,15 +358,15 @@ namespace GnssProcessor {
     /// perturbation injected into a held coordinate reads `d_e = +0.05`.
     ///
     /// The unit of `t` is a variance ratio, not a sigma.  `T_raw` carries the 1/q, so
-    /// E[t] = 1 under H0 for every observable dimension.  The run-end ladder shares
-    /// its rungs with network_prior_residual.csv and network_block_baarda.csv so one
-    /// reader handles all three, but the prior-residual |t| is in sigma units and its
-    /// occupancies are not comparable with these.
+    /// E[t] = 1 under H0 for every observable dimension.  The run end prints its
+    /// calibration indicator geo(t) and the count over the report threshold, no ladder.
+    /// The prior-residual |t| is in sigma units, so a value of t here is not comparable
+    /// with one there.
     ///
     /// `q` is the number of ENU directions that carried information; `q < 3` means the
     /// station clock and ZWD absorbed a direction, and `null_geom = 1` means none was
-    /// observable (counted, never inverted through).  `mdb_*` are formal (delta_0 /
-    /// sqrt of the pseudo-inverse diagonal, metres) and `mdb_s_*` are those times the
+    /// observable (counted, never inverted through).  `mdb_*` are formal (delta_0 times the
+    /// square root of the pseudo-inverse diagonal, metres) and `mdb_s_*` are those times the
     /// empirical sigma0: the formal/scaled split the MDB census uses, which keeps the
     /// formal model's optimism visible.  Both are written as the literal `inf` when the
     /// direction is not estimable; `inf` marks a category, not a large number to act
@@ -418,8 +418,8 @@ namespace GnssProcessor {
     /// constellation.
     ///
     /// `obs_src` labels the right-hand side of the join.  `sbc` = the directions carry
-    /// (sat, family) identities (network.sbasis_complete armed); `count` = the spectrum
-    /// reported extras but no identities, so only `obs_extras` is meaningful and every
+    /// (sat, family) identities, or the S-basis completion found none (network.sbasis_complete armed);
+    /// `count` = a count without identities, so only `obs_extras` is meaningful (0 without extras) and every
     /// prediction lands in `predicted only` for lack of anything to match against;
     /// `absent` = the epoch never reached a rank evaluation.  A coverage number read
     /// off a `count` epoch is meaningless.
@@ -510,9 +510,9 @@ namespace GnssProcessor {
      * @brief The trace streams of one network run, each with its on-disk path, and the writers that format them.
      *
      * @internal Owns every trace stream of one runNetwork() invocation plus its
-     * on-disk path.  Member names match the former runNetwork() locals, so the run
-     * loop binds `auto& X = traces.X;` references and every writer use-site stays
-     * textually unchanged (the INC-3 migration mechanic).  network_trace.csv and
+     * on-disk path.  A member that was a runNetwork() local keeps that name.  The seams that
+     * write the rows, not the run loop, bind `auto& X = traces.X;` or spell the member
+     * (the INC-3 migration mechanic).  network_trace.csv and
      * network_solution.csv always open; every other stream opens in openAll() only when
      * its arming toggle is set, and a toggle left off opens nothing and writes nothing
      * (byte-identical when off).
@@ -597,14 +597,14 @@ namespace GnssProcessor {
         /// IF-phase pre-detector's per-(station, sat, pair) ΔΔφ_IF with its full
         /// threshold decision each epoch (network_if_slip.csv); RAIM's per-(sat,
         /// station) post-fit standardized residual and cross-station consensus
-        /// (network_raim.csv); and the log-only RAIM prominence attribution
-        /// (network_raim_attrib.csv).  Together they show why an IF slip called for a
+        /// (network_raim.csv); and the RAIM prominence attribution, which drives the refloat under
+        /// network.raim_attribution (network_raim_attrib.csv).  Together they show why an IF slip called for a
         /// reset and why RAIM tripped.
         std::ofstream if_slip_trace;
         const std::filesystem::path if_slip_trace_path;   ///< path of network_if_slip.csv
         std::ofstream raim_trace;                         ///< RAIM per-(sat, station) standardized residual and consensus rows
         const std::filesystem::path raim_trace_path;      ///< path of network_raim.csv
-        std::ofstream raim_attrib_trace;                  ///< log-only RAIM prominence attribution rows
+        std::ofstream raim_attrib_trace;                  ///< RAIM prominence attribution rows
         const std::filesystem::path raim_attrib_trace_path;   ///< path of network_raim_attrib.csv
         /// Per-satellite clock-monitor diagnostics (network.trace_slip_events with
         /// network.clock_monitor or network.clock_model): one row per satellite near or
@@ -642,7 +642,7 @@ namespace GnssProcessor {
         /// network.ambiguity_resolution.trace_lattice with .enable): one row per search epoch
         /// (@ref kArLatticeHeader) and one per release or non-confirming offer
         /// (@ref kArLatticeEventsHeader).  Written by network/ar/ArLattice.cpp.
-        /// Measure-only: the emitted product is byte-identical with it on or off.
+        /// No product moves with the ring fix off; with it on, a decision the lattice contradicts is refused.
         std::ofstream ar_lattice_trace;
         const std::filesystem::path ar_lattice_trace_path;   ///< path of network_ar_lattice.csv
         std::ofstream ar_lattice_events_trace;               ///< one row per release or non-confirming offer (@c kArLatticeEventsHeader)
@@ -679,10 +679,10 @@ namespace GnssProcessor {
         /// monitored without waiting for the exit summary.  The name says
         /// "service_health" because the pyviz viewer named network_health reads
         /// network_trace.csv, a different surface (per-epoch estimability, not service
-        /// liveness).  sigma0_ewma reports −1 ("unavailable") unless its feeding tiers
-        /// (emit_ura, raim and phase_leveling) are all armed: the EWMA updates only
-        /// inside the warm post-fit RAIM block, so without them it would stay at its
-        /// 1.0 initial value.  Off by default (byte-identical when off: no file opened,
+        /// liveness).  sigma0_ewma reports −1 ("unavailable") unless emit_ura, raim and phase_leveling are all
+        /// armed.  The post-fit RAIM pass feeds the EWMA (the code scale under network.vcf_apply, else σ̂0); under
+        /// network.raim_carry_invariant it does so without phase_leveling too, and the column still reads −1.
+        /// Off by default (byte-identical when off: no file opened,
         /// no rows written).  Column semantics: docs/rt_service_operations.md.
         std::ofstream health_trace;
         const std::filesystem::path health_trace_path;   ///< path of network_service_health.csv
@@ -691,12 +691,12 @@ namespace GnssProcessor {
         /// scraping the spdlog text.  Off by default (byte-identical when off).
         std::ofstream events_trace;
         const std::filesystem::path events_trace_path;   ///< path of network_events.csv
-        /// The live monitor's record (network.trace_live_record, network_live.jsonl): one
-        /// JSON line per processed epoch, flushed at each line.  Opened, with its header,
-        /// by networkLiveRecordOpen (it needs the station roster, which openAll lacks);
-        /// emitEpochStatus and emitEvent note into it, the observer networkLiveRecord writes
-        /// each line, closeAll writes a pending line and closes it.  Off by default: no
-        /// file, and every note returns at once (network/diag/LiveRecord.hpp).
+        /// The live monitor's record (network.trace_live_record, network_live.jsonl): one JSON line per
+        /// processed epoch, flushed at each line.  Opened, with its header, by networkLiveRecordOpen (it needs the
+        /// station roster, which openAll lacks).  emitEpochStatus, emitEvent, the ring fix (its links) and the
+        /// emit/store seam (the built-in user's error) note into it.  The observer networkLiveRecord writes a kept
+        /// epoch's line; a skipped epoch's is written at the next epoch's first note, or by closeAll.  Off by
+        /// default: no file, and every note returns at once (network/diag/LiveRecord.hpp).
         NetworkLiveRecord live_record;
         /// Per-station ZWD trace (L7; network.trace_zwd): estimated ZWD, datum-conditioned
         /// formal σ and the carried flag, per present station each emitted epoch (the V7
@@ -716,10 +716,10 @@ namespace GnssProcessor {
         std::ofstream sat_bias_states_trace;
         const std::filesystem::path sat_bias_states_trace_path;   ///< path of network_sat_bias_states.csv
         /// Per-station receiver states (L14b; network.trace_rx_states): the receiver
-        /// clock and every receiver code-bias (DCB/IFB) state with its datum-conditioned
-        /// formal σ, on the zwd_trace pattern.  The receiver half of §4.8: the W6 slice
-        /// force-arms estimate_ifb, and those columns are not exported as estimates
-        /// anywhere else.
+        /// clock, every receiver code-bias (DCB/IFB) state and every inter-system bias, each
+        /// with its datum-conditioned formal σ, on the zwd_trace pattern.  The receiver half of
+        /// §4.8: the W6 slice force-arms estimate_ifb, and those columns are not exported as
+        /// estimates anywhere else.
         std::ofstream rx_states_trace;
         const std::filesystem::path rx_states_trace_path;   ///< path of network_rx_states.csv
         /// The eq34 chain-frame observatory (network.trace_chain_datum;
@@ -729,8 +729,8 @@ namespace GnssProcessor {
         const std::filesystem::path chain_edges_trace_path;   ///< path of network_chain_edges.csv
         std::ofstream chain_frame_trace;                      ///< the chord table each epoch
         const std::filesystem::path chain_frame_trace_path;   ///< path of network_chain_frame.csv
-        /// The ring fix's decisions, holds and audit, one row per pair-family chord each epoch
-        /// (network.ring_fix.enable, network/ar/RingFix.hpp).
+        /// The ring fix's decisions, holds and audit, one row per pair-family chord each epoch, and one per
+        /// cascade link under network.ring_fix.cascade (network.ring_fix.enable, network/ar/RingFix.hpp).
         std::ofstream ring_fix_trace;
         const std::filesystem::path ring_fix_trace_path;      ///< path of network_ring_fix.csv
         /// The windowed residual monitor's statistics, one row per held link-epoch
@@ -752,34 +752,34 @@ namespace GnssProcessor {
         /// every anchor epoch (network.trace_windup_arcs; network/diag/WindupArcs.hpp).
         std::ofstream windup_arcs_trace;
         const std::filesystem::path windup_arcs_trace_path;  ///< path of network_windup_arcs.csv
-        /// Per-station residual field (L13; network.trace_station_residuals): every
-        /// post-fit RAIM cell (non-pivot station x sat) with s_raw, s_norm and σ̂0.
-        /// A heavy, opt-in trace.
+        /// Per-station residual field (L13; network.trace_station_residuals): every post-fit
+        /// RAIM cell (station x sat; the pivot station is left out only under the legacy single-pivot
+        /// phase datum) with s_raw, s_norm and σ̂0.  A heavy, opt-in trace.
         std::ofstream station_res_trace;
         const std::filesystem::path station_res_trace_path;   ///< path of network_station_residuals.csv
         /// Per-row Baarda redundancy census (network.trace_raim_redundancy;
-        /// SPEC_t3_null_derivation §7.1): one row per post-fit RAIM phase row, keyed
-        /// (station x sat x signal x row), with w, r_i, the raw residual and both
-        /// standardizations.  The RAIM cell is a maximum over signals, so
-        /// `station_res_trace` cannot separate L1C from L2W/L5Q; this trace can.
-        /// Solve-neutral: r_i is computed for the trace and never used.  A heavy,
-        /// opt-in trace.
+        /// SPEC_t3_null_derivation §7.1): one row per row of the post-fit RAIM pools (the phase rows; without
+        /// network.raim_pool_data_rows_only or raim_prior_channel the carried-prior and SD-EWL rows too), keyed
+        /// (station x sat x signal x row), with w, r_i, the raw residual and both standardizations.  The
+        /// RAIM cell is a maximum over signals, so `station_res_trace` cannot separate L1C from L2W/L5Q; this
+        /// trace can.  Solve-neutral: the trace only reads the solve (raim_redundancy_normalize and the station
+        /// factor use the same r_i, each under its own key).  A heavy, opt-in trace.
         std::ofstream raim_redun_trace;
         const std::filesystem::path raim_redun_trace_path;   ///< path of network_raim_redundancy.csv
         /// The declared per-station variance factor (network.raim_station_factor;
-        /// QUEUE item 4 R2): one row per (emitted epoch × present non-pivot station)
-        /// with the per-epoch factor, its EWMA, the ratio to the network median of
-        /// EWMAs, and the trim census.  Light (≤ n_sta rows per epoch).
+        /// QUEUE item 4 R2): one row per (emitted epoch × present station; the pivot station is
+        /// left out only under the legacy phase datum) with the per-epoch factor, its EWMA, the ratio
+        /// to the network median of EWMAs, and the trim census.  Light (≤ n_sta rows per epoch).
         std::ofstream station_factor_trace;
         const std::filesystem::path station_factor_trace_path;   ///< path of network_station_factor.csv
-        /// The internal level-authority census (LV-6; network.level_authority_csgf):
-        /// one FLEET row per epoch (L_cs, MAD, counts, and a00 when the SH channel
-        /// exists) and one STA row per qualifying station (the tier-1 mean: the
-        /// d_r,GF-class diagnostic and the sampling-matched grading population).
+        /// The internal level-authority census (network.level_authority_csgf):
+        /// one FLEET row per epoch (L_cs, MAD, counts, and an a00 column that holds a constant
+        /// 0.0000 with the SH channel and is blank without) and one STA row per qualifying station (the
+        /// tier-1 mean: the d_r,GF-class diagnostic and the sampling-matched grading population).
         /// Light (≤ 1 + n_sta rows per epoch).
         std::ofstream level_authority_trace;
         const std::filesystem::path level_authority_trace_path;   ///< path of network_level_authority.csv
-        /// The level-authority census's own per-LOS pierce points (LV-6 G2), in a
+        /// The level-authority census's own per-LOS pierce points, in a
         /// separate file so the census CSV stays byte-identical; opened only inside the
         /// census's own gate.  @see GnssConfig::networkLevelAuthorityLosDump
         std::ofstream level_authority_los_trace;
@@ -795,8 +795,8 @@ namespace GnssProcessor {
         const std::filesystem::path carry_vce_trace_path;   ///< path of network_carry_vce.csv
         /// The LASER 5-95 variance-factor trajectory (M2 v2;
         /// docs/record/SPEC_carry_vce_apply.md): one row per (family, constellation) per
-        /// emitted epoch with α², its target, the σ̂²-under-used-weights convergence
-        /// readout, and the clamp and freeze state.  Per-epoch because the hourly
+        /// emitted epoch with α², its target, the convergence readout target/α² (α² after
+        /// the epoch's step), and the clamp and freeze state.  Per-epoch because the hourly
         /// monitor digest beside it cannot show a slew ramp or a clamp excursion, and
         /// the acceptance is argued on those.  Opened only when
         /// @c network.carry_vce_apply is armed (byte-identical otherwise: no file, no
@@ -841,7 +841,7 @@ namespace GnssProcessor {
         /// per (epoch × constellation) with the tier-1 component multiplicity and its
         /// roster, the tier-2 channel-family predictions, and the predicted-vs-observed
         /// contingency against the epoch's spectral near-null count.  The null-space
-        /// gate and SBC report how many null directions there are; this census says
+        /// gate and the S-basis completion report how many null directions there are; this census says
         /// why, in station and satellite identities, before the gate trips.  Off by
         /// default (byte-identical when off: no file opened, no rows written).
         std::ofstream datum_graph_trace;
@@ -877,8 +877,8 @@ namespace GnssProcessor {
         const std::filesystem::path sh_spectrum_trace_path;   ///< path of network_sh_spectrum.csv
         /// Detail file for P1-3, written every @c network.trace_sh_spectrum_stride
         /// traced epochs (opened only when that stride is > 0): the heaviest per-column
-        /// participations of the smallest mode, so a spanning direction can be named and
-        /// not only weighed.
+        /// participations of the three smallest modes (mode_rank 0 to 2), so a spanning direction
+        /// can be named and not only weighed.
         std::ofstream sh_spectrum_mode_trace;
         const std::filesystem::path sh_spectrum_mode_trace_path;   ///< path of network_sh_spectrum_mode.csv
         /// Keyed robust post-fit pools from the P1-4 residual pass
@@ -908,17 +908,17 @@ namespace GnssProcessor {
         /// (0 when none), @c n_code_ep the epochs of code information in I_L.
         std::ofstream level_bound_trace;
         const std::filesystem::path level_bound_trace_path;   ///< path of network_level_bound.csv
-        /// The level innovation instrument of the monitor: one row per
-        /// satellite per epoch.  @c z_m the post-fit two-way effect (constellation
+        /// The Q3 guard's two statistics side by side (
+        /// @c network.clock_anchor_guard_space not @c clock, with @c network.trace_events): one row
+        /// per tested satellite per pass-0 epoch.  The decision column reads @c trip (an anchored row over
+        /// a bar), @c out (a LOOSE row over a bar), @c ok, or @c withheld (a phase trip the clock-share requirement
+        /// @c network.clock_anchor_clock_k withheld); a satellite clock event reads @c trip or @c out too.
+        /// (The stream after this one, level_innov_trace, is the level innovation instrument of the
+        /// monitor, one row per satellite per epoch: @c z_m the post-fit two-way effect (constellation
         /// contrast), @c dclk_m the contrast of this epoch's clock update, @c nu_m their
         /// difference (the prefit innovation of the level), @c r_m2 the fit's variance of the
         /// effect, @c p_prior_m2 the prior clock contrast variance, @c s0sq the fit's unit
-        /// variance, @c nis = nu^2 / (P + R).
-        /// The Q3 guard's two statistics side by side (
-        /// @c network.clock_anchor_guard_space not @c clock): one row per tested satellite
-        /// per pass-0 epoch.  The decision column reads @c trip, @c out (a LOOSE row over
-        /// the bar), @c ok, or @c withheld (a phase trip the clock-share requirement
-        /// @c network.clock_anchor_clock_k withheld).
+        /// variance, @c nis = nu^2 / (P + R).)
         std::ofstream anchor_guard_trace;
         const std::filesystem::path anchor_guard_trace_path;   ///< path of network_anchor_guard.csv
         std::ofstream level_innov_trace;                       ///< the level innovation instrument: one row per satellite per epoch
@@ -942,9 +942,9 @@ namespace GnssProcessor {
         const std::filesystem::path covariance_identity_trace_path;   ///< path of network_covariance_identity.csv
         /// The native broadcast clock a priori's wire stamp (
         /// @c network.apriori_source @c sp3_brdc_clock): one row per clock record per
-        /// emitted epoch.  @c iode the stamped record (-1: none selectable), @c c_est_m the
-        /// estimate, @c offset_m the offset O of the stamped record, @c c_wire_m the value
-        /// on the wire (c_est_m + offset_m), @c brdc_m c * brdc_k(t), @c held whether the
+        /// emitted epoch.  @c iode the stamped record (-1: none selectable), @c c_est_m the estimate, @c offset_m
+        /// the offset O of the stamped record (plus the satellite's track U under network.apriori_clock_track),
+        /// @c c_wire_m the value on the wire (c_est_m + offset_m), @c brdc_m c * brdc_k(t), @c held whether the
         /// store held the record at consume, @c switched whether the stamp changed since
         /// the satellite's previous emission.  A grader reading the wire's C forms
         /// C - O (= c_est_m) or brdc_m + c_wire_m (= the a priori plus the estimate).
@@ -966,10 +966,10 @@ namespace GnssProcessor {
         /// float-ambiguity datum and are not G3's prediction inputs;
         /// empty on a pinned clock).  @c phi_m, @c w_m2, @c vpost_m2, @c var_m2 and @c r are the
         /// writing member's: @c member is always @c clk (the clock clone writes; the
-        /// column stays for the trace format).  The @c b_* columns are the key's block clone
-        /// when it is live, on its own birth: its age, its clock row's Phi_c, Phi_D,
-        /// the level part Phi_c - Phi_D, the fold inflation along D, the posterior variance of
-        /// the D increment, r_D = Phi_D^2 / (W_D - V_D) and the band pair ("L1C+L2W").
+        /// column stays for the trace format).  The @c b_* columns are the key's block clone when it is live, on
+        /// its own birth: its age, its clock row's Phi_c, Phi_D, the level part Phi_c - Phi_D, the fold inflation
+        /// along D, the posterior variance of the D increment, r_D = Phi_D^2 / (W_D - V_D), the band pair ("L1C+L2W"),
+        /// D's revision and summed steps, Var D(t0) now and at birth, D's filtered variance and this epoch's inflation.
         std::ofstream pb_hold_clone_trace;
         const std::filesystem::path pb_hold_clone_trace_path;   ///< path of network_pb_hold_clone.csv
         /// Per-station local-block audit (@c network.trace_station_block;
@@ -986,15 +986,15 @@ namespace GnssProcessor {
         /// block is ill-conditioned.
         std::ofstream station_block_trace;
         const std::filesystem::path station_block_trace_path;   ///< path of network_station_block.csv
-        /// Per-arc ambiguity carry-state trace (@c network.trace_amb_state; RF-1 §7.4):
+        /// Per-arc ambiguity carry-state trace (@c network.trace_amb_state):
         /// one row per carried (station, satellite, signal) per traced epoch with what
         /// was carried (@c value_abs / @c var / @c var_first / @c var_birth), what was
-        /// folded (@c fold_var, @c folded, @c route) and the arc's events (birth / drop /
-        /// erase / stransform), plus an @c erase: row captured at each of the four erase
-        /// sites immediately before the entry is deleted.  It traces the carry itself:
-        /// the per-LOS code residual is only a proxy for the level, and the
-        /// prior-residual census aggregates per (family, label) per epoch, so neither
-        /// gives a per-arc trajectory.  Written by @ref GnssProcessor::networkAmbStateTrace
+        /// folded (@c fold_var, @c folded, @c route) and the arc's events (birth / drop / erase).  An @c erase: row
+        /// is captured just before the entry is deleted at four sites (the gap prune, RAIM's two refloats, the
+        /// anchor re-reference); the other deletions (such as a chain re-reference or a gross line of sight) write
+        /// no row.  It traces the carry itself: the per-LOS code residual is only a proxy for the level, and the
+        /// prior-residual census aggregates per (family, label) per epoch, so neither gives a per-arc
+        /// trajectory.  Written by @ref GnssProcessor::networkAmbStateTrace
         /// from rows buffered in @c NetworkCarryState::amb_state_rows.  Columns:
         /// @ref GnssProcessor::kAmbStateHeader, after a leading `#` provenance line;
         /// reader: scripts/amb_state_read.py.  Measure-only and off by default (no file,
@@ -1006,15 +1006,15 @@ namespace GnssProcessor {
         /// harvested (station, satellite) per epoch, `week,tow,station,sat,elev_deg,x_m,
         /// sd_m,carried`, where @c x_m is the posterior estimate, @c sd_m the square root
         /// of its harvested conditional variance and @c carried 1 when a carried prior
-        /// folded this epoch (0: the birth row).  Written by the driver from rows
-        /// buffered in @c NetworkCarryState::pc_trace_rows.  Gate G1's instrument against
+        /// folded this epoch (0: the birth row).  Written by @c networkBufferedTraceDrains from rows
+        /// buffered in @c EpochEvents::Harvest::pc_trace_rows.  Gate G1's instrument against
         /// the sim fixture's @c truth_phase_colour.csv.  Off by default (no file).
         std::ofstream phase_colour_trace;
         const std::filesystem::path phase_colour_trace_path;   ///< path of network_phase_colour.csv
         /// The satellite phase biases' stated variance, opened with the phase-colour trace
         /// (@c network.trace_phase_colour with @c network.phase_colour_state): one row per
         /// emitted (satellite, phase signal) per emitted epoch, `week,tow,sat,signal,bias_m,
-        /// var_m2,pinned`, where @c bias_m is the emitted value and @c var_m2 the diagonal
+        /// var_m2,pinned`, where @c bias_m is the value before the emission's re-base and holds, @c var_m2 the diagonal
         /// of the shared covariance after the solve for the bias's column (unscaled, no
         /// gauge nulled: the variance the border stash carries to the next epoch, to which
         /// the next fold adds its rate times the epoch gap).  A key's first row after an
@@ -1033,14 +1033,14 @@ namespace GnssProcessor {
         /// sight.  All conditional on the border.
         std::ofstream amb_if_trace;
         const std::filesystem::path amb_if_trace_path;   ///< path of network_amb_if.csv
-        /// One row per gauge-pinned ambiguity per processed epoch (S1;
+        /// One row per gauge-pinned ambiguity per kept epoch (S1; none on a skipped epoch;
         /// @c network.trace_phase_anchor): @c week,tow,cons,signal,sat,anchor_sta.  It is
         /// the (constellation, signal, satellite) -> anchoring station map that realizes
-        /// the phase datum, which the lane-ladder spectrometer's anchor partition needs
-        /// and no other artifact carries (@c network_anchor_info.csv is the a-priori
-        /// clock anchor, with no signal and no station, and the DD-fractional trace skips
-        /// pinned ambiguities by construction).  Log-only: it reads the election that
-        /// already ran, so the solve is identical with it armed.
+        /// the phase datum, which the lane-ladder spectrometer's anchor partition needs.  On an
+        /// eq34 run network_chain_edges.csv (network.trace_chain_datum) names the same arcs;
+        /// @c network_anchor_info.csv is the a-priori clock anchor, with no signal and no station, and
+        /// the DD-fractional trace skips pinned ambiguities by construction.  Log-only: it reads the
+        /// election that already ran, so the solve is identical with it armed.
         std::ofstream phase_anchor_trace;
         const std::filesystem::path phase_anchor_trace_path;   ///< path of network_phase_anchor.csv
         /// One row per (station, epoch, satellite) visit of the SD pre-reduce EWL
@@ -1055,13 +1055,13 @@ namespace GnssProcessor {
         /// B's serial consume, so the file order does not depend on the thread count.
         std::ofstream sd_ewl_trace;
         const std::filesystem::path sd_ewl_trace_path;   ///< path of network_sd_ewl.csv
-        /// One row per (station, satellite) the Route-B integer decision considered
+        /// One row per (station, satellite) of the Route-B integer decision's graph
         /// (increment 2a; @c network.sd_ewl.trace and @c network.sd_ewl.fix_enable): the
         /// elected network-common channel pair, the component reference station r0, the
-        /// spanning-tree parent and link satellite, the DD it rounded with that DD's
-        /// fractional residue, sigma and FFR, the resulting frame integer, and a
-        /// @c status naming the outcome.  It is the only place the DD arithmetic behind a
-        /// fixed row is visible; the run-end tallies only aggregate it.  Armed only with
+        /// fractional residue and FFR of the DD it rounded, the resulting frame integer, the
+        /// previous one, and a @c status naming the outcome.  The columns of the tree's parent, its link
+        /// satellite, the DD and its sigma hold nothing (empty or 0), so the file does not show the whole
+        /// arithmetic behind a fixed row; the run-end tallies aggregate the rejections.  Armed only with
         /// the integer path, so an increment-1 artifact set is unchanged.  Written in
         /// place from a serial seam, so no per-station buffering is needed.
         std::ofstream sd_ewl_ar_trace;
@@ -1113,8 +1113,8 @@ namespace GnssProcessor {
         /// Whether the four within-epoch-tier observability columns (sigma0_first,
         /// n_we_refloat_sats, we_clk_move_max_m, we_clk_move_max_sat) are part of this
         /// run's epoch-status schema (L1 / R0; docs/record/SPEC_pivot_visibility_gauge_defect.md
-        /// §5.07.5).  Present iff network.raim_within_epoch is armed after loading (the
-        /// loader also enables the tier when network.raim_withhold_sigma0 > 0).  This
+        /// §5.07.5).  Present iff network.raim_within_epoch is armed after loading (the loader also
+        /// enables the tier for raim_withhold_sigma0 > 0, for raim_we_code_iono and under service_mode).  This
         /// follows the adm/prires precedent (a run with the tier off keeps structural
         /// byte-identity), and the columns mean nothing without the tier (σ̂₀_first is
         /// that tier's own first-assess statistic).
@@ -1129,12 +1129,12 @@ namespace GnssProcessor {
          *
          * Creates @c log_dir_ first (the L15 manifest writer downstream relies on
          * this).  network_trace.csv and network_solution.csv always open; every other
-         * stream opens only when its arming toggle is set.  An open failure logs a
-         * warning and leaves the stream closed, so its writers do nothing.  Also
-         * captures the epoch-status schema flags (the es_*_columns_ members) and the
-         * L1 config echoes.  The B5 and raw-slip PppUtils wavelength providers are not
-         * built here: they need the LogManager, which this unit does not hold, so the
-         * caller builds them right after, gated on the streams this call opened.
+         * stream opens only when its arming toggle is set.  An open failure leaves the stream closed, so
+         * its writers do nothing, and logs a warning (none for the anchor-guard and the two level-innovation
+         * traces).  Also captures the epoch-status schema flags (the es_*_columns_ members) and the L1 config
+         * echoes.  The raw-slip PppUtils wavelength provider is not built here: it needs the LogManager, which
+         * this unit does not hold, so the caller builds it after this call (networkSlipQcArmWavelengthProvider),
+         * when the raw-slip trace or another raw-slip consumer is armed.
          *
          * @param config_        Full config (getter-level toggle reads; the parameter
          *                       keeps the name of the member it aliased so the
@@ -1156,10 +1156,10 @@ namespace GnssProcessor {
         /**
          * @brief Write the one-shot station-roster CSV (network_stations.csv).
          *
-         * A tiny static CSV of the stations that actually loaded (id, role, ECEF)
-         * so the pyviz worldmap reflects the real run, not just the config.  The
-         * held-out closed-loop consumer (if any) is listed with role "held_out".
-         * Verbatim relocation of the runNetwork() roster block; the caller keeps
+         * A tiny static CSV of the stations that actually loaded (id, role, ECEF, and with
+         * network.phase_families each receiver's tracking signals) so the pyviz worldmap
+         * reflects the real run, not just the config.  The held-out closed-loop consumer (if
+         * any) is listed with role "held_out".  Relocated from runNetwork(); the caller keeps
          * the @c nc.trace_stations gate.
          *
          * @param log_dir  The run's log directory.
@@ -1187,7 +1187,7 @@ namespace GnssProcessor {
         ///                     its config-extends chain).
         /// @param nc           Network config section (the manifest switch and echoed settings).
         /// @param knobs        The run's loaded knobs (the armed switches and levels echoed).
-        /// @param config_path_ Path of the configuration file; recorded, and read to embed its text.
+        /// @param config_path_ Path of the configuration file; recorded, and read for the hash of its bytes.
         /// @param n_stations   Number of stations the run loaded.
         /// @param n_threads    Worker thread count the run resolved.
         /// @param log          main_log logger for an open-failure warning.
@@ -1197,9 +1197,9 @@ namespace GnssProcessor {
                                      std::size_t n_stations, int n_threads,
                                      const std::shared_ptr<spdlog::logger>& log);
 
-        /// @brief One extra manifest record (JSONL, appended after the startup record):
-        /// the @c param_model, the parameter registry as armed.  No-op unless
-        /// nc.write_run_manifest.
+        /// @brief One extra manifest record (JSONL, appended after the startup record): the @c param_model at
+        /// run start, and later the tables other subsystems append (parameters, contributions, responses, signals
+        /// as planned, carry dispositions and sites).  No-op unless nc.write_run_manifest.
         /// @param nc    The network config (the manifest switch).
         /// @param json  One complete JSON object, without a trailing newline.
         void appendRunManifestRecord(const NetworkConfig& nc, const std::string& json);
@@ -1211,7 +1211,7 @@ namespace GnssProcessor {
         ///                roster and marker census fields are read.
         /// @param n_synced Number of synchronized epochs the run was given (fast-forwarded
         ///                 epochs included).
-        /// @param loop_ms  Wall time of the epoch loop (ms).
+        /// @param loop_ms  Wall time from the estimator's configuration to the end of the epoch loop (ms).
         /// @param extra_member Optional JSON member ("key":{...}) written before
         ///        `loop_ms`; empty (the default) writes nothing, so the
         ///        record of a caller that passes none is unchanged.
@@ -1238,7 +1238,7 @@ namespace GnssProcessor {
         /// @param nc             Network config section (health_interval_s, in s of content time).
         /// @param[in,out] counters Run-scope counters; the cumulative totals are read and the
         ///                       heartbeat anchors are advanced when a row is written.
-        /// @param t_loop_begin   Steady-clock instant the epoch loop began (wall time base).
+        /// @param t_loop_begin   Steady-clock instant just before the estimator is configured (wall time base).
         /// @param ura_on         emit_ura is armed (with the next two, makes the sigma0 EWMA available).
         /// @param raim_on        RAIM is armed.
         /// @param pl_on          Phase leveling is armed.
@@ -1248,7 +1248,7 @@ namespace GnssProcessor {
         ///                       product (empty before the first emission).
         /// @param grade_metric_s Seconds of product time from the first emission to the quality
         ///                       ramp lift; negative (row carries -1) before the lift or when the
-        ///                       ramp is off, 0 on a warm resume.
+        ///                       ramp is off, 0 on a warm resume of a run whose ramp had lifted.
         void writeHealthRow(const GnssTime& t, const NetworkConfig& nc,
                             NetworkServiceCounters& counters,
                             const std::chrono::steady_clock::time_point& t_loop_begin,
@@ -1257,7 +1257,7 @@ namespace GnssProcessor {
                             const std::map<std::string, std::string>& last_pivot,
                             double grade_metric_s);
 
-        /// @brief One network_epoch_status.csv row (L1; no-op when the trace is off).
+        /// @brief One network_epoch_status.csv row (L1; none with the trace off), and the live record's status note.
         /// @param t           Epoch time (week / tow of the row).
         /// @param disposition Short label of what became of the epoch (for example "emitted"
         ///                    or "sync_skip"); written verbatim, so it must contain no comma.
@@ -1299,8 +1299,8 @@ namespace GnssProcessor {
          * @param t     Epoch time stamped on every row.
          * @param epoch The consumer's search output for this epoch.
          * @param err   ENU errors of the conditioned and the float position.
-         * @return Fix rows written (0 when the streams are closed or the epoch has none); the
-         *         caller folds it into the run-end counters (invariant #4).
+         * @return Fix rows written (0 when the streams are closed or the epoch has none).  The
+         *         caller drops it: the run-end totals are the engine's own counters.
          */
         std::size_t writeConsumerArObserve(const GnssTime& t, const ArObserveEpoch& epoch,
                                            const ArEpochErrors& err);
@@ -1332,7 +1332,7 @@ namespace GnssProcessor {
                                const char* side, const char* adm_state,
                                long long adm_gap_ep);
 
-        /// @brief One network_events.csv row for a discrete QC action (L2; no-op when off).
+        /// @brief One network_events.csv row for a discrete QC action (L2; none when off), and the live record's note.
         /// Commas in @p detail become semicolons, so it stays one CSV field.
         /// @param t         Epoch time (week / tow of the row).
         /// @param tier      QC tier that acted (for example "GATE" or "D2_DENSE"); not sanitized.
@@ -1421,8 +1421,8 @@ namespace GnssProcessor {
         /// @param n_stations     Roster size (stations loaded).
         /// @param n_threads      Worker thread count the run resolved.
         /// @param parallel_on    Whether the parallel stages ran.
-        /// @param loop_ms        Wall time of the epoch loop (ms); the run summary divides it by
-        ///                       the loop-epoch count.
+        /// @param loop_ms        Wall time from the estimator's configuration to the end of the epoch
+        ///                       loop (ms); the run summary divides it by the loop-epoch count.
         /// @param log            main_log logger for the summary lines and open-failure warnings.
         void writeFlagRateAndRunSummary(const GnssConfig& config_, const NetworkKnobs& knobs,
                                         const NetworkServiceCounters& counters,
@@ -1474,7 +1474,7 @@ void networkRunManifestStartup(NetworkRun& run, const std::filesystem::path& con
         // run-summary report (networkRunSummaryRunEnd), which hands it to the writer.
         FlagRate fr_we_trigger; ///< tier T2: per warm within-epoch epoch, σ̂0_first > trig, k=sigma0_trigger
         FlagRate fr_raim_cell;  ///< tier T3: per (sat,station) standardized residual, k=raim_k
-        FlagRate fr_raim_sat;   ///< tier T3 consensus: per spiked sat (>=min_sta), k=raim_k
+        FlagRate fr_raim_sat;   ///< tier T3c: per spiked sat (raim_rate_hygiene: per testable sat), >=min_sta, k=raim_k
         FlagRate fr_attrib;     ///< tier T4: per median-polish sat column, eff/σ̂0 > k and σ̂0 > trigger (B8/P1-4)
         FlagRate fr_attrib_arc; ///< tier T4: per median-polish arc interaction, inter/σ̂0 > k (the acting sub-path's criterion, before the persistence/maturity gates; without this line the tier reads 0 flags while it refloats arcs, §9.7.10)
         FlagRate fr_clk_model;  ///< tier T5: per sat clock-model NIS (own, !ext), k=clock_model_k

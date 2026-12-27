@@ -38,8 +38,8 @@
  * `network.clock_disc_jump_m` (default 1.5 m, about 16 σ of the measured per-epoch
  * walk step, about 7 marks/h on the reference lineage) is reported for a
  * @ref GnssProcessor::NetworkProductEmitter::markSatDiscontinuity "NetworkProductEmitter::markSatDiscontinuity" retro-bump, the existing R-record
- * chain (the per-satellite phase, code and clock counters step; the consumer resets
- * that satellite's ambiguities at the event epoch).  The emitter itself is unchanged,
+ * chain (the satellite's phase, code and clock counters step, under network.disc_mark_scope "channel" the clock
+ * counter alone; a phase step resets its ambiguities at the consumer).  The emitter itself is unchanged,
  * and the rule of no magnitude test inside the clock counter still holds: the test
  * lives at the emission-prep tier and drives the forced path, which a replay reproduces
  * from the serialized R/E records without a re-run.  Stage 2b

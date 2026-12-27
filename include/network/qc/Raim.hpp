@@ -10,15 +10,15 @@
  *  - Consensus: a satellite whose normalized residual spikes at
  *    @c network.raim_min_stations or more stations has a slip leaking into its shared
  *    clock.  Its carried ambiguities are refloated network-wide.
- *  - Attribution (@c network.raim_attribution): a robust two-way median polish of the
- *    (station x satellite) residual table assigns the misfit to a bad satellite (column
- *    effect), a bad station (row effect, never acted on; see Raim.cpp) or an isolated
- *    arc (interaction).  When on, the attribution drives the refloat instead of the
- *    consensus.
+ *  - Attribution (@c network.raim_attribution): a robust two-way median polish of the (station x satellite)
+ *    residual table assigns the misfit to a bad satellite (column effect), a bad station (row effect) or an isolated
+ *    arc (interaction).  When on, the attribution drives the refloat instead of the consensus.  A bad station is never
+ *    refloated here: its prominence goes to the station verdict (@c network.station_verdict) and to the earthquake
+ *    response (@c network.station_open_response).
  *
- * σ̂0 is also folded into an exponentially weighted moving average (EWMA) that scales
- * the per-satellite URA (user range accuracy) quality channel.  The satellites the
- * screens flag feed the retro-bump, when armed (the consumer resets the ambiguity that
+ * With @c network.emit_ura, σ̂0 (under @c network.vcf_apply the calibrated code scale in its place) is folded into an
+ * exponentially weighted moving average (EWMA) that scales the per-satellite URA (user range accuracy) quality channel.
+ * The satellites the screens flag feed the retro-bump, when armed (the consumer resets the ambiguity that
  * integrated the contaminated epoch), and, with
  * @c network.clock_monitor_couple_raim, the clock refloat.
  *
@@ -28,21 +28,21 @@
  * object is a reference into the run's NetworkRunContext.
  *
  * Ordering contract.  networkPostFitRaim mutates persistent and per-epoch state:
- *  - It erases entries of @c ctx.entities.arcs and marks the matching parameter-set
- *    ambiguities pending-reseed, for every refloated (station, satellite, signal).
- *  - It inserts consensus and whole-satellite culprits into @c clock_refloat_sats and
- *    @c retro_flag_sats of the post-fit hand-off.
- *  - It folds σ̂0 into @c ctx.carry.ura_sigma0_ewma (read one epoch later at the emit
- *    site) and advances @c net::LosState::arc_spike_streak and @c n_arc_refloat_epoch.
- *  - With @c network.raim_refloat_maturity_gate on it writes the gate's run-scope telemetry
- *    (@c ctx.counters.maturity_gate, the RAIM_MATURITY event rows and the lift line), which
- *    nothing in the solve reads.
- *  - With @c network.raim_prior_channel on (network/qc/RaimPriorChannel.hpp) the carried-prior
- *    rows leave the pools and are tested on their own channel: a line-of-sight flag takes the
- *    arc refloat above, and a receiver code-bias flag erases that carried code bias
- *    (@c net::StationSignalState::rx_cb of @c ctx.entities.stations), so the next epoch folds
- *    the column without its carry.  The tally (@c ctx.counters.prior_channel) and the
- *    @c T4_prior event rows are telemetry.
+ *  - For every refloated (station, satellite, signal) it marks the ambiguity pending-reseed and erases its entry of
+ *    @c ctx.entities.arcs, or drops it to its birth variance on the float vehicle (@c network.ambiguity_vehicle).
+ *    An attribution refloat also erases the line of sight's carried slant ionosphere and phase colour, and a per-arc
+ *    one runs the event response of the station's carried wet delay (network/carry/ZwdCarry.hpp).
+ *  - It hands on consensus and whole-satellite culprits (@c clock_refloat_sats, @c retro_flag_sats), the stations'
+ *    prominences (@c station_prominence) and @c n_arc_refloat_epoch in the post-fit hand-off.
+ *  - It folds σ̂0, or the code scale, into @c ctx.carry.ura_sigma0_ewma (read one epoch later at the emit site),
+ *    advances @c net::LosState::arc_spike_streak and stamps refloated arcs for the datum election and the AR search.
+ *  - With @c network.raim_refloat_maturity_gate on it writes the gate's run-scope telemetry, which nothing in the solve
+ *    reads (@c ctx.counters.maturity_gate, the RAIM_MATURITY event rows and the lift line).
+ *  - With @c network.raim_prior_channel on (network/qc/RaimPriorChannel.hpp) the carried-prior rows leave the pools and
+ *    are tested on their own channel: a line-of-sight flag takes the arc refloat above, a receiver code-bias flag
+ *    erases that carried code bias (@c net::StationSignalState::rx_cb), so the next epoch folds the column without it,
+ *    and a flag on the wet delay's block row takes the wet delay's event response.  The tally
+ *    (@c ctx.counters.prior_channel) and the @c T4_prior event rows are telemetry.
  *
  * It therefore runs:
  *  - after the joint solve and the carry harvest: it operates on the post-fit @c x_s
@@ -60,7 +60,7 @@
 #include "network/qc/PriorResidual.hpp"  // NetworkPriorResidual, the data-side feed of the global σ̂0
 #include "network/driver/RunTypes.hpp"       // NetStation / StationAssembly
 #include "filter/BaardaReliability.hpp"       // kBaardaRedundancyFloor (raimStandardizeRow)
-#include "rinex/MultiRinexSync.hpp"         // MultiRinexSync::SyncedEpoch
+#include "rinex/MultiRinexSync.hpp"         // SyncedEpoch
 
 #include <Eigen/Core>
 
@@ -131,10 +131,10 @@ struct NetworkRaimCiTallies {
  * sample twice.
  *  - @c visits counts every admitted (row, column) pair.
  *  - @c rows counts each admitted row once per station-epoch walk.
- *  - @c refused counts the (row, column) visits whose coefficient cleared 0.5 but whose
- *    kind the rule does not admit, by kind (@c Unset in the last slot).  Zero is
- *    expected.  A non-zero count is a row that the coefficient test alone would have
- *    admitted.
+ *  - @c refused counts the (row, column) visits whose coefficient cleared 0.5 but which the rule does not admit, by
+ *    kind (@c Unset in the last slot).  With the data-rows-only pool off, zero is expected.  With it on
+ *    (@c network.raim_pool_data_rows_only, or @c network.raim_prior_channel, which implies it) these are the
+ *    carried-prior and SD-EWL rows the rule keeps out, and a non-zero count is expected.
  */
 struct RaimPoolAdmissionTally {
     long long walks{0};  ///< Pool walks: post-fit epochs, or within-epoch assess calls.
@@ -277,8 +277,8 @@ struct RaimScanStamp {
  *  - decoupling: each held flag is an arc-epoch on which T4 would have dropped a carry and
  *    did not (@c held, on @c held_epochs epochs; the identities are the RAIM_MATURITY
  *    @c arc_held rows of network_events.csv);
- *  - re-coupling: the lift, the first scan with the gate open (@c lifted and the @c lift_*
- *    stamp; one RAIM_MATURITY @c lift event row).  From the lift T4 acts on every flag again,
+ *  - re-coupling: the lift, the first scan with the gate open (@c lifted and the stamp
+ *    @c lift; one RAIM_MATURITY @c lift event row).  From the lift T4 acts on every flag again,
  *    so a persistent misfit is refloated there and a warm-up transient is not.
  *
  * The denominators tell apart the outcomes that otherwise read alike:
@@ -286,7 +286,7 @@ struct RaimScanStamp {
  *    the action, or the cell table was empty throughout);
  *  - @c scans > 0 and @c lifted false: the run ended inside the horizon, so every flag of the
  *    run (@c flags) was held;
- *  - @c lifted with @c held == 0 and @c lift_epoch equal to the first scan: the gate was open
+ *  - @c lifted with @c held == 0 and @c lift.epoch equal to @c first_scan_epoch: the gate was open
  *    from the start and changed nothing;
  *  - @c flags == 0: the gate had no opportunity.
  *
@@ -350,7 +350,7 @@ struct RaimPriorChannelTally {
     long long rxcb_no_entry{0};        ///< Receiver code-bias flags whose carry held no entry to erase.
     long long unwired{0};              ///< Flags on an unwired subject: counted and written, no response.
     long long zwd_flags{0};            ///< Flags on the station wet delay's block row that took the wet delay's event response (0 unless it is armed).
-    long long zwd_erases{0};           ///< ...of those, carried wet delays erased.
+    long long zwd_erases{0};           ///< ...of those, wet delays erased, or loosened (network.zwd_event_inflate_m).
     long long zwd_no_entry{0};         ///< ...of those, stations that carried no wet delay to erase.
     double      max_statistic{0.0};    ///< The largest row statistic of the run.
     double      max_tow{-1.0};         ///< Its epoch (GPS TOW, s); < 0 = never set.
@@ -387,8 +387,8 @@ struct NetworkPostFitHandoff;   // network/solve/SolveGlue.hpp
  * The ordering contract is in the file header.
  *
  * @param run The run (network/driver/Run.hpp).
- *            Written: @c run.ctx (carry, counters and entity tables; knobs are read),
- *            @c run.traces (RAIM, attribution, station-residual and event traces),
+ *            Written: @c run.ctx (carry, counters and entity tables; knobs are read), @c run.traces (the RAIM,
+ *            attribution, station-residual, station-factor, redundancy and event traces),
  *            @c run.setup.stations (the parameter set's pending-reseed mark on a
  *            refloat) and @c run.engines.prires (see below).
  *            Read: @c run.config (the RAIM getters, among them
@@ -410,13 +410,13 @@ struct NetworkPostFitHandoff;   // network/solve/SolveGlue.hpp
  *           - @c solve.retro_feed, whether the retro-bump path is armed
  *             (@c ura_retro_bump or @c ura_refloat_inflate > 1).
  * @param handoff [in/out] The post-fit hand-off (@c ep.solve.handoff):
- *            - @c clock_refloat_sats, consensus and whole-satellite culprits whose
- *              shared clock also refloats (consumed by networkClockQc and the epoch
- *              stash);
- *            - @c retro_flag_sats, culprits whose emitted correction was contaminated
- *              (the retro-bump feed, consumed by networkClockQc);
- *            - @c n_arc_refloat_epoch, this epoch's isolated-arc refloat count (read
- *              later in the epoch by networkStashStatus for the epoch-status row).
+ *            - @c clock_refloat_sats, consensus and whole-satellite culprits whose shared clock also refloats
+ *              (consumed by networkClockQc and the epoch stash);
+ *            - @c retro_flag_sats, culprits whose emitted correction was contaminated (the retro-bump feed, consumed
+ *              by networkClockQc);
+ *            - @c n_arc_refloat_epoch, this epoch's isolated-arc refloat count (read later in the epoch by
+ *              networkStashStatus for the epoch-status row);
+ *            - @c station_prominence, every station's prominence, for the station verdict and the earthquake response.
  *
  * The prior-residual census accumulator (@c run.engines.prires) is used here only as the
  * data-side feed of the constraint-aware global variance component
@@ -457,12 +457,12 @@ inline bool raimStandardizeRow(double& r, bool redun, bool has_ri, double ri, do
  *        effect in the median polish of the (station x satellite) table of standardized post-fit phase
  *        residuals, the number the post-fit pass hands the station verdict (@c handoff.station_prominence).
  *
- * The same walk as the post-fit pass's first pass without its riders: each station in the solve (the pivot
- * skipped unless @c network.phase_datum_prioritized), each ambiguity column of its pool (@c qc_amb, else
- * @c pl_amb), each row the pool's admission rule admits, standardized by @ref raimStandardizeRow; a cell is the
- * largest over a satellite's signals.  Reads only: no counter, trace or state is written.  Called by the
- * earthquake response (route A, network/qc/StationOpen.hpp) on the first solve of the epoch, before the
- * post-fit pass has run.
+ * The same walk as the post-fit pass's first pass without its riders: each station in the solve (the pivot skipped
+ * unless @c network.phase_datum_prioritized or the chain, @c network.phase_datum_eq34, is on), each ambiguity column of
+ * its pool (@c qc_amb, else @c pl_amb), each row the pool's admission rule admits, standardized by
+ * @ref raimStandardizeRow; a cell is the largest over a satellite's signals.  Reads only: no counter, trace or state is
+ * written.  Called for the earthquake response (route A, network/qc/StationOpen.hpp) inside the within-epoch tier, on
+ * the solve that stands after the sigma0 and code classes, before the post-fit pass has run.
  * @param run          The run (the estimator, the knobs, the stations, the phase scale).
  * @param ep           The epoch (the stations' assemblies).
  * @param est_index_of Each station's slot in the solve (-1: not in it).
@@ -508,9 +508,9 @@ struct NetworkRunEndView;
  * @brief Run-end report for RAIM.
  *
  * The subsystem's row of kNetworkRunEndReports.  Its sections, defined beside it in
- * Raim.cpp, print in this order, each gated on its own knob:
- *   - networkRaimPoolRunEnd: the admissions of the carried-phase RAIM pools and the
- *     pool re-host readout.
+ * Raim.cpp, print in this order, each block on its own knob unless said otherwise:
+ *   - networkRaimPoolRunEnd: the admissions of the carried-phase RAIM pools (no knob: printed for
+ *     every pool that walked) and the pool re-host readout.
  *   - networkRaimWithholdRunEnd: the withhold-era release policy, the per-station
  *     variance factor (@c network.raim_station_factor) and the flag-rate hygiene
  *     (@c network.raim_rate_hygiene).
@@ -612,22 +612,22 @@ struct RaimCounters {
     /// n_raim_pool_zwd_rows for why block rows enter the pool.
     long long n_raim_pool_rxclk_rows = 0;
     /// Post-fit RAIM pool admissions (station-epochs) whose admitted row is the ZWD
-    /// (zenith wet delay) whitened block row.  The pool admits a row whose coefficient on
-    /// the ambiguity column exceeds 0.5 and whose kind @c raimPoolAdmitsKind accepts
+    /// (zenith wet delay) whitened block row.  With the data-rows-only pool off, the pool admits a row
+    /// whose coefficient on the ambiguity column exceeds 0.5 and whose kind @c raimPoolAdmitsKind accepts
     /// (network/assembly/RowClassify.hpp).  A block row is a row of L⁻¹ (L Lᵀ = the
     /// block's prior covariance).  It is lower-triangular, so it carries coefficients on
     /// the ambiguity columns pushed before its own column and can clear 0.5 on them.
-    /// Ambiguity columns are pushed first, so a ZWD block row (a carried-prior kind the
-    /// rule admits) reaches them.
-    /// Counted only; the pool rule is unchanged.
+    /// Ambiguity columns are pushed first, so a ZWD block row reaches them.  With the data-rows-only pool on
+    /// (network.raim_pool_data_rows_only, or network.raim_prior_channel, which implies it) no block row
+    /// enters, and this count, n_raim_pool_iono_rows and n_raim_pool_rxclk_rows stay 0.
     long long n_raim_pool_zwd_rows  = 0;
-    /// The carried-phase RAIM pools' admissions per contribution kind (see
-    /// @c raimPoolAdmitsKind in network/assembly/RowClassify.hpp): the post-fit pool
-    /// (Raim.cpp, one walk per epoch it runs) and the within-epoch assess pool
-    /// (RaimWithinEpoch.cpp, one walk per assess call, the first and each replay's).
-    /// Read at run end.  The declared rule admits the observation phase rows, the
-    /// coupling and block carried-prior rows and the SD-EWL (single-difference
-    /// extra-wide-lane) constraint rows, so the non-data rows' share is on record.
+    /// The carried-phase RAIM pools' admissions per contribution kind (see @c raimPoolAdmitsRow in
+    /// network/assembly/RowClassify.hpp): the post-fit pool (Raim.cpp, one walk per epoch it runs) and the
+    /// within-epoch assess pool (RaimWithinEpoch.cpp, one walk per assess call, the first and each replay's).
+    /// Read at run end.  With the data-rows-only pool off the rule admits the observation phase rows, the coupling and
+    /// block carried-prior rows and the SD-EWL (single-difference extra-wide-lane) constraint rows.  With it on
+    /// (network.raim_pool_data_rows_only, or network.raim_prior_channel, which implies it) it admits the
+    /// observation phase rows only, and the others are counted as refused.
     RaimPoolAdmissionTally raim_pool_postfit;
     RaimPoolAdmissionTally raim_pool_within;   ///< As @c raim_pool_postfit, for the within-epoch assess pool.
 

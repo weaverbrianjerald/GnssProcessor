@@ -177,7 +177,7 @@ void reinflateResetSatStates(const KalmanFilter& kalman_filter,
     for (const auto& kv : kalman_filter.getLastResetSignals())
         per_signal_sats.insert(kv.first);
 
-    // BSSD pivots carry frozen (0, 0) rows; reinflating them is a StateManager-
+    // BSSD pivots carry frozen rows (variance 0); reinflating them is a StateManager-
     // guarded no-op, but skipping here avoids a per-pivot warn line.
     const std::map<std::string, std::string>* pivots =
         config.enableBetweenSatelliteSd() ? &meas_model.getBssdPivotSatellites()

@@ -26,12 +26,12 @@
  * gap prune of networkHarvestRxPhaseBias.  The pinned bias of a datum receiver is in neither
  * route: it is not recorded in StationAssembly::pl_rpb.
  *
- * Event responses of the carried column, each counted (network/assembly/Responses.hpp):
+ * Event responses of the carried column (each rpb_ name is its count in network/assembly/Responses.hpp):
  *   - the chain's unknown step or cut release erases the entry (rpb_eq34_erase);
  *   - a known frame shift moves the value and the regression's terms (eq34ShiftCarry);
- *   - an entry past the gap horizon is not folded (rpb_gap_skip) and is pruned (rpb_gap_prune);
- *   - a step between two harvested values beyond rxPbStepExceeds erases the entry
- *     (rpb_step_erase, this route only).
+ *   - past the gap horizon the entry is not folded (rpb_gap_skip) and is pruned (rpb_gap_prune);
+ *   - a step beyond rxPbStepExceeds between two harvests erases it (rpb_step_erase, this route only);
+ *   - a station's cold drop or its return from a single-band park erases it (network/solve/StationEntry.cpp).
  */
 
 #include <Eigen/Core>
@@ -154,7 +154,7 @@ struct RxPhaseBiasCarryCounters {
     long long n_pl_blk_rxpb_missing_cross = 0;  ///< (receiver phase-bias, other) pairs zeroed for a missing harvest cross term
     long long n_rxpb_blk_no_block_skip = 0;     ///< carried entries left out of the block for want of a shared harvest-block row
     // The harvest's side.
-    long long n_rxpb_blk_harvested = 0;         ///< entries stashed with a border regression and a harvest-block row
+    long long n_rxpb_blk_harvested = 0;         ///< entries stashed with a border regression, block row or none
     long long n_rxpb_blk_harvest_fail = 0;      ///< columns whose coupling harvest failed (not stashed; an existing entry is left as it is)
     long long n_rxpb_blk_no_block = 0;          ///< entries stashed without a harvest-block row (left out of the block next epoch)
     long long n_rxpb_blk_step_reset = 0;        ///< entries erased by the step test (the event response to a jump in the carried value)

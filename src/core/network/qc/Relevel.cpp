@@ -1,10 +1,10 @@
 /**
  * @file Relevel.cpp
- * @brief Implementation of @ref networkEphCutoverRelevel, the ephemeris-cutover re-level
- *        block moved out of @ref networkSolveGlue (SolveGlue.cpp) at the
- *        relevel decomposition.  The block body is copied unchanged (dedent 0); the only
- *        added code is the alias preamble, which copies the SolveGlue carry aliases and
- *        the emitEvent forwarder so the body reads the original names.
+ * @brief Implementation of @ref networkEphCutoverRelevel, the ephemeris-cutover re-level, and of
+ *        @ref ephCutoverShiftCarry, its walk over the carried references.  The block was cut out of
+ *        @ref networkSolveGlue, whose stage 10 (networkPostGatePriors, SolveGlue.cpp) calls it; since the cut
+ *        the walk has replaced its hand-written shifts.  The preamble binds the names the
+ *        body reads.
  */
 
 #include "network/qc/Relevel.hpp"
@@ -40,8 +40,8 @@ long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& e
                     break;
                 case CarrySite::AmbiguityCoupling:
                 case CarrySite::ZwdCoupling:
-                // network.carry_rebase_complete: every other coupling map's
-                // clock terms, on the same gate.
+                // network.carry_rebase_complete: the clock terms of the other coupling
+                // sites, on the same gate.
                 case CarrySite::IonoBlockCoupling:
                 case CarrySite::HoldAmbiguityCoupling:
                 case CarrySite::HoldIonoBlockCoupling:
@@ -49,6 +49,7 @@ long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& e
                 case CarrySite::RxPhaseBiasCoupling:
                 case CarrySite::RxCodeBiasCoupling:
                 case CarrySite::PhaseColourCoupling:
+                case CarrySite::RxPositionCoupling:
                     if (!cpl_cond) return false;      // the coupling stash
                     break;
                 default:   // the D2 clock carry, the jump baseline; under the knob the stash's
@@ -92,7 +93,7 @@ void networkEphCutoverRelevel(NetworkRunContext& ctx,
 // reconstruction (the consumer forms brdc(new_iode)+C0), with no
 // discontinuity bump.
 //
-// Ordering: the re-base precedes the prior injection (below) and the solve.  This
+// Ordering: the re-base precedes the prior injection (later in networkPostGatePriors) and the solve.  This
 // deviates from the plan, which placed it after the solve and before the C1 pass, where
 // the emit step stamps clock_iode (after toSolutionEpoch).  After the solve, x_s has been
 // estimated against the old-frame prior, so a post-hoc x_s shift is exact only when a
@@ -130,16 +131,16 @@ if (brdc_rts) {
             // Re-base the carried clock state by −Δ_eph.  Only the offset / level term
             // moves; the drift (c1) and the 2×2 covariance are frame-invariant.
             const double d = *shift;
-            // Every carried reference of the satellite's clock through the one traversal
-            // of carried references: the oscillator's offset (clock_model), the D2 clock carry,
-            // the clock-monitor jump baseline, and under the conditional coupling the s_prev of
-            // the clock terms.  The coupling rows reference this clock through those
-            // terms, and a row's functional u = r + Mᵀs is frame-consistent only when all
-            // carried references move together.  The cut-over epoch's own rows were built in
-            // PASS B, before this point, on the references before the shift (the structure
-            // docs/record/refound/PRM_parameter_registry_2026-09-29.md section 15.3 records for the handover); every later epoch reads them
-            // moved.  The sites the re-level does not move are declared in the mechanism table
-            // (docs/record/refound/CLV_clock_level_2026-09-22.md section 6.4 item 6).
+            // The satellite's carried clock references through the one traversal of carried references:
+            // the oscillator's offset (clock_model), the D2 clock carry, the clock-monitor jump baseline, and
+            // under the conditional coupling the s_prev of the clock terms of the ambiguity and wet-delay
+            // carries; with network.carry_rebase_complete also the sites the mechanism table exempts as owed.
+            // The coupling rows reference this clock through those terms, and a row's functional u = r + Mᵀs
+            // is frame-consistent only when all carried references move together.  The cut-over epoch's own
+            // rows were built in PASS B, before this point, on the references before the shift (the structure
+            // docs/record/refound/PRM_parameter_registry_2026-09-29.md section 15.3 records for the handover);
+            // every later epoch reads them moved.  The sites not moved without that key are declared in the
+            // mechanism table (docs/record/refound/CLV_clock_level_2026-09-22.md section 6.4 item 6).
             CarrySiteCounts prm_cc;
             ephCutoverShiftCarry(ctx.carry, entities, sat, d, carry_cpl_cond, &prm_cc,
                                  ctx.knobs.rebase_complete);

@@ -416,7 +416,7 @@ Eigen::VectorXd NetworkEstimator::solve(const Datum& datum) {
                 "phase-bias ensemble gauge are mutually exclusive (both are post-reduce "
                 "Woodbury folds on the same local block; composing them is inexact). Under "
                 "carry_invariant the ensemble datum is superseded — realize the phase datum "
-                "with the pre-reduce tree pins (addStationPrior) instead.");
+                "with the pre-reduce tree pins (rows of the station blocks, networkPhaseDatumPinRows) instead.");
         }
         // network.parallel_carry: run the fold serially over blocks (block_threads=1)
         // with per-station threading inside each block (station_threads).  The fold's

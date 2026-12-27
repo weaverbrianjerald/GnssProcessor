@@ -7,8 +7,8 @@
  *
  * The rows were written by scripts/nom_td_cut.py (TD1b) and regrouped by subsystem by
  * scripts/nom_td2_cut.py (TD2, proved by scripts/nom_td2_verify.py); since TD2 the table is
- * edited by hand under the rules of the header.  Each row's report is declared in the header
- * of its home file.
+ * edited by hand under the rules of the header.  Each row's report is declared in the header of its home file, except
+ * three: RingFix.hpp (RingFixSeams.cpp), SignalRoster.hpp (SignalRosterSites.cpp), SetupResult.hpp (SetupStations.cpp).
  */
 
 #include "network/runend/RunEnd.hpp"
@@ -133,7 +133,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/runend/RunArtifactsRunEnd.cpp", networkTraceCloseRunEnd},
     {"run timing: the epoch-loop wall, the D0 and D0b section timers",
      "network/runend/RunTimingRunEnd.cpp", networkRunTimingRunEnd},
-    {"the emit store: epochs emitted, skipped and withheld; heartbeats of a writer that never opened; the product contract round trip (B6)",
+    {"the emit store: epochs emitted, skipped and withheld; heartbeats of a writer that never opened; "
+     "the product contract round trip (B6); the steps the emitter declared, its continuity guard and its wander term",
      "network/emit/EmitStore.cpp", networkEmitStoreRunEnd},
     {"the link-ionosphere records: stations, epochs, links and the integer share by source (card NIW)",
      "network/emit/LinkIono.cpp", networkLinkIonoRunEnd},
@@ -281,7 +282,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/solve/HandoverStransform.cpp", networkHandoverStransformRunEnd},
     {"the Q3 guarded temporal anchor of the clock level",
      "network/solve/ClockAnchor.cpp", networkClockAnchorRunEnd},
-    {"solution prep: the clock-runaway quarantine (RT0-5), the per-constellation sigma0 carve-out (RTA-10)",
+    {"solution prep: the clock-runaway quarantine (RT0-5), the per-constellation sigma0 carve-out (RTA-10)"
+     ", the per-signal wire fill",
      "network/emit/SolPrep.cpp", networkSolPrepRunEnd},
     {"the coupling carry, reinit sources (1g) and gauge projection (1f)",
      "network/carry/Coupling.cpp", networkCouplingRunEnd},
@@ -303,7 +305,7 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/driver/SetupStations.cpp", networkStationSetupRunEnd},
     {"the parameter model as armed",
      "network/assembly/ParamRegistry.cpp", networkParamModelRunEnd},
-    {"the receiver extra-band code delay and parameters as armed (NOM N1)",
+    {"the receiver extra-band code delay, the troposphere gradients and parameters as armed (NOM N1)",
      "network/assembly/ParamInventory.cpp", networkParamInventoryRunEnd},
     {"contributions as armed (NOM N2a)",
      "network/assembly/Contributions.cpp", networkContributionsRunEnd},

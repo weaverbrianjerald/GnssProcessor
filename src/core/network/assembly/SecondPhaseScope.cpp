@@ -55,7 +55,7 @@ std::vector<std::string> secondPhaseCompanions(
     std::vector<std::string> out;
     // With no latched phase this epoch the band has no canonical row, so there is
     // nothing for a phase to be second to.  An allow-listed phase that arrives is the
-    // fallback case, which the caller counts and does not add.
+    // fallback case: it is not added, and the PASS A slip scan counts it.
     if (selected_phase.empty()) return out;
     for (const std::string& sig : allow_list) {
         if (sig == selected_phase) continue;                  // the canonical phase itself
@@ -140,10 +140,10 @@ int networkSecondPhaseScopeRunEnd(const NetworkRunEndView& v) {
     const std::vector<NetStation>& stations = v.setup.stations;
 
     // ---- Second phase channel (network.second_phase_channel) ------
-    // Run-end line, printed only when armed, for the same reason as the second code
-    // channel's: a second-phase row looks like the latched one in every trace and on
-    // the wire, and the effect is which satellite families reach the registration bar,
-    // so the run states it here.  The row count accumulates inside the parallel produce
+    // Run-end line, printed only when armed.  The contributions table counts the
+    // second-phase rows (data_phase_second) and the events trace names each cell's edges (tier
+    // SPC); how many satellite columns reach the registration bar only through them is
+    // stated here alone.  The row count accumulates inside the parallel produce
     // phase and is kept per station; it is summed here, before the block reads it.
     if (!config_.networkSecondPhaseRowsActive()) return 0;
     auto C = ctx.counters.second_phase;   // a local copy: the row sum below is this report's own
@@ -162,14 +162,14 @@ int networkSecondPhaseScopeRunEnd(const NetworkRunEndView& v) {
         log->info("Network (SECOND PHASE CHANNEL): {} second-phase "
                   "cell-epoch(s) over {} opening(s) and {} closing(s) (standing "
                   "invariant #7's two edges) at {} distinct arc(s), folding {} phase "
-                  "row(s) at sigma x {:.3f}; peak {} cell(s) alive at {} station(s) in "
-                  "one epoch.  {} row(s) took the FALLBACK path (an allow-listed "
+                  "row(s) at sigma x {:.3f}; in one epoch at most {} cell(s) alive and "
+                  "at most {} station(s).  {} row(s) took the FALLBACK path (an allow-listed "
                   "band-1 phase reported with no latched phase of that band beside it "
                   "— NOT added, and a finding about the latch rather than about this "
-                  "channel).  {} (satellite, signal) column-epoch(s) reached the "
-                  "two-station registration bar ONLY through second phases: that "
-                  "number is the channel's thesis, and a zero means the channel added "
-                  "rows without ever widening a family's roster.  Phase-datum anchor "
+                  "channel).  {} (satellite, signal) column-epoch(s) had two or more "
+                  "stations ONLY through second phases: that number is the channel's "
+                  "thesis, and a zero means the second phases lifted no column to two "
+                  "stations.  Phase-datum anchor "
                   "incumbency-epochs seated ON a second-phase arc: {}.",
                   C.cells, C.cell_open, C.cell_close, C.arcs_born, C.rows,
                   config_.networkSecondPhaseSigmaScale(), C.arcs_live_max,

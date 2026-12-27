@@ -9,10 +9,10 @@
  * forwarded to this free function, so the initial DD build and the within-epoch RAIM
  * re-solve (`resolve_dropping`) kept byte-identical capture semantics; the epoch
  * function and the solve's replay now call it directly over the run and the epoch.  The function owns no
- * state; the carry switches are read from NetworkKnobs.  One input
- * carries state across epochs or passes and needs care: carry_slipped_ambs, the
- * driver's per-epoch slip funnel, read through the epoch.  Every
- * other argument keeps the name of the former runNetwork() capture.
+ * state; the carry switches are read from NetworkKnobs, but network.carry_invariant_innov_retap_only and
+ * network.state_snapshot_carry_lin from the configuration.  Two inputs need care: carry_slipped_ambs, the epoch's
+ * slip funnel (which also holds the previous epoch's innovation flags), and we_culprits, which a within-epoch
+ * re-solve fills.  Each binding keeps the name of the former runNetwork() capture.
  */
 
 #include "network/solve/Estimator.hpp"          // NetworkEstimator
@@ -54,8 +54,8 @@ struct EpochDdBuild;            // network/driver/Epoch.hpp
  * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.assembly.asm_res
  *           (asm_res), ep.assembly.est_index_of (est_index_of), ep.pass_a.shared_phase_keys
  *           (shared_phase_keys), ep.funnel.carry_slipped_ambs (carry_slipped_ambs),
- *           ep.funnel.carry_slipped_raw (carry_slipped_raw), ep.ws.we_culprits (we_culprits).
- *           The funnel is read only (it has no writable parameter).
+ *           ep.funnel.carry_slipped_raw (carry_slipped_raw), ep.ws.we_culprits (we_culprits),
+ *           ep.events.slip.carry_innov_flat_now (carry_innov_flat_now). The funnel has no writable parameter.
  * @param dd_build [in/out] The DD build's reverse map (ep.dd_build), written:
  *     dd_build.carry_arc_amb_key (carry_arc_amb_key).
  *
@@ -72,9 +72,9 @@ struct EpochDdBuild;            // network/driver/Epoch.hpp
  *   - @p carry_arc_amb_key = dd_build.carry_arc_amb_key.
  *   - @p carry_slipped_ambs = ep.funnel.carry_slipped_ambs.
  *   - @p carry_slipped_raw = ep.funnel.carry_slipped_raw: The raw-detector subset of this
- *     epoch's slip funnel. Every raw-observable inserter writes both sets
- *     (NetworkSlipQc via the PASS-A binding, networkSignalIntegrity,
- *     networkMeasurementAdmission), so the complement `carry_slipped_ambs \ carry_slipped_raw`
+ *     epoch's slip funnel. The PASS-A detectors insert into it alone and networkSlipFunnelUnionRaw then joins it
+ *     to the funnel; networkSignalIntegrity and networkMeasurementAdmission insert into both sets. So
+ *     the complement `carry_slipped_ambs \ carry_slipped_raw`
  *     holds the estimation-side entries: the D5 innovation drain. The Iono-2 v3k erase-policy
  *     split uses the same idiom. Read only under network.carry_invariant_innov_retap_only.
  *   - @p we_culprits = ep.ws.we_culprits: The within-epoch RAIM tier's culprit sets:
@@ -101,14 +101,14 @@ void networkCarryDriverBeginEpoch(NetworkRun& run, const NetworkEpoch& ep);
 /// @brief Run-scope counters of DdPriorBuild, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct DdPriorBuildCounters {
 
-    // Invariant-carry driver counters (decomposition INC-4), mirrored from
-    // carry_driver.counters() at the install; the one-time GLONASS warn latch.
+    // The one-time GLONASS warn latch.  The carry driver's own counters, copied from carry_driver.counters(),
+    // are InvariantCarryDriverCounters (network/carry/InvariantCarryDriver.hpp).
     bool carry_glonass_warned = false;   ///< one-time WARN when a GLONASS ambiguity is excluded (FDMA)
     // Carry arcs whose membership kill was suppressed by the D5 v4 flat set
-    // (NetworkCarryState::carry_innov_pending_flat).  The tripwire of
-    // invariant #4 for the knob: 0 with it armed means nothing reached it.  Counted per
-    // arc per buildCarryDdPriors call, so a within-epoch RAIM re-solve counts its arcs
-    // twice (the same convention as the driver's chords_born / slip_kills).  Only an
+    // (EpochEvents::Slip::carry_innov_flat_now, drained from the previous epoch's
+    // carry_innov_pending_flat).  The tripwire of invariant #4 for the knob: 0 with it armed means
+    // nothing reached it.  Counted per arc per networkBuildCarryDdPriors call, so a within-epoch RAIM
+    // re-solve counts its arcs twice (the same convention as the driver's chords_born / slip_kills).  Only an
     // arc that survives the call counts: one a T2 culprit kills in the re-solve does
     // not (it is counted in we_culprit_withhold.ambs).
     long long carry_innov_kill_suppressed = 0;   ///< carry arcs whose membership kill the D5 flat set suppressed (run total)

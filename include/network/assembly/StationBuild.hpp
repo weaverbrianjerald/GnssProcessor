@@ -47,14 +47,14 @@ class GlobalIonosphereMap;
  *        station order.
  *
  * The free-epoch skips, the parameter inventory drain, the response table, the oracle pin, the
- * inject-side stale skips, the local-block telemetry and its non-SPD warning, the phase-colour
- * edges, the coupling-term census with the resume seam, the exact coupling update and the
- * SD-EWL trace.  Each is a call to the tally function of its family
- * (networkAmbiguityFreeEpochTally, networkParamInventoryDrain, networkResponsesStationTally,
- * networkOraclePinStationTally, networkAmbiguityStaleSkipTally, networkLocalBlockTally,
- * networkPhaseColourTally, networkCouplingTermTally, networkCouplingExactTally,
- * networkSdEwlTraceDrain), in the order listed here; the non-SPD warning stays here because
- * it names stations in the serial scatter.  Called by networkPassB_ after the parallel produce.
+ * ring fix's hold rows, the inject-side stale skips, the local-block telemetry and its non-SPD
+ * warning, the phase-colour edges, the wet-delay birth rows, the station position rows, the
+ * coupling-term census with the resume seam, the exact coupling update, the SD-EWL trace, the
+ * anchor-level hold and the receiver geometry-free datum.  Each is a call to the tally function
+ * of its family, in the order listed here (networkAmbiguityFreeEpochTally first,
+ * networkRxGfDatumTally last; the body names every one); the non-SPD warning stays here because
+ * it names stations in the serial scatter, and it stands before the local-block tally.
+ * Called by networkPassB_ after the parallel produce.
  *
  * @param run The run (network/driver/Run.hpp). Bindings: run.ctx (ctx), run.config (config_),
  *            run.log (log), run.setup (setup), run.traces (traces), run.engines.est (est).
@@ -79,28 +79,28 @@ void networkAssemblyTally(NetworkRun& run, const NetworkEpoch& ep,
 // per family of the station's contributions, walked in table order for one station.  The
 // carried-prior family is itself a table, kStationCarrySteps, walked over one StationCarryFrame.
 //
-// The parallel contract, as a type.  A step receives its station writable (NetStation: the
-// measurement pre-pass seeds new states; StationAssembly: the station's own slot) and
+// The parallel contract, as a type.  A step receives its station writable (NetStation: its births
+// write its parameter set, the split its row counters; StationAssembly: the station's own slot) and
 // everything else through const references: the run context (knobs, carry maps, counters),
 // the configuration, the estimator's column layout, the setup, the epoch, every other station.
 // A write to shared state does not compile, except through a pointer member, where const
-// stops: each station's params, model, rows, mw_slip, iono_var, turbo_edit and if_slip (reached
-// through setup.stations), the setup's sync, brdc_apriori, sh_model, sh_model2,
-// product_writer and consumer, and ctx.carry.slip_oracle, oracle_pin and rhs_prev_frame.
+// stops: among them each station's model, rows, mw_slip, turbo_edit and if_slip (reached through
+// setup.stations), the setup's sync, brdc_apriori, pivot_coverage, sh_model, sh_model2, product_writer and
+// consumer, ctx.carry.slip_oracle, oracle_pin, ring_fix and rhs_prev_frame, and events.phase_datum.chain.
 //
 // The orders a step may not change, because the normal equations sum in them:
 //   - rows: data, phase-datum pins, anchor-level hold rows, GLONASS anchors, zero-ionosphere
 //     rows, troposphere-gradient priors, ionosphere ties, SD-EWL, the coupling region,
-//     phase-colour rows (the table's first-appearance order);
-//   - diagonal priors (StationCarryFrame::inj): ambiguity, oracle pin, wet delay, receiver
-//     code bias, sorted by column with std::sort (not stable), so duplicates coalesce in
-//     insertion order;
-//   - local-block columns: ambiguity, wet delay, ionosphere, receiver clock, receiver code
-//     bias, phase colour (declared as spans in Contributions.cpp kBlk*);
-//   - pending coupling rows (CouplingRowBuilder::crows): the ambiguity rows on the inline
-//     route (no block); or, when the station's block fails to factor, the phase-colour
-//     fallback rows and then the ambiguity fallback rows (both built by local_block, in that
-//     order); then the wet-delay row.
+//     phase-colour rows, wet-delay birth rows, station position rows (the table's first-appearance order);
+//   - diagonal priors (StationCarryFrame::inj): ambiguity, oracle pin, ring-fix hold, wet delay, receiver
+//     code bias, sorted by column with std::sort, which is not stable: which of two duplicates comes
+//     first, and so the order of the sum and the tag kept, follows from the whole insertion order;
+//   - local-block columns: ambiguity, wet delay, ionosphere, receiver clock, receiver code bias, receiver
+//     phase bias, phase colour, station position (declared as spans in Contributions.cpp kBlk*);
+//   - pending coupling rows (CouplingRowBuilder::crows): the ambiguity rows on the inline route (no block), or
+//     the block's whitened rows, or, when the block fails to factor, the phase-colour, the station position
+//     and then the ambiguity fallback rows (all built by local_block, in that order); then the wet-delay row,
+//     when the wet delay is not a column of the block.
 // tests/network/test_network_station_build.cpp pins the table orders.
 //
 // Adding a station contribution: a new step (or an existing family's step) in the family's
@@ -133,17 +133,17 @@ struct StationBuild {
     StationAssembly& R;   ///< Its slot, asm_res[i].
     // ---- what one step hands a later one ----
     StationDataRows  rows;  ///< The data rows (data_rows writes; the split and congruence_geometry read).
-    Eigen::VectorXd  post_state;                ///< The station's state vector after the update (postUpdateState).
+    Eigen::VectorXd  post_state;                ///< The linearization points of the station's set (postUpdateState).
     bool             post_state_ready{false};   ///< True once post_state holds that copy.
 
     /**
-     * @brief The station's state vector after the measurement update, copied once per station
-     *        and epoch.
+     * @brief The linearization points of the station's parameter set, one per slot, copied once
+     *        per station and epoch.
      *
-     * The data rows step seeds any new states while it computes the update, so a copy taken
-     * before it (the update's own argument) is shorter than this one. Every later step reads
-     * the same vector: no step writes the station's parameter set, so the first caller's copy
-     * is the copy each of them would have made. Call only after the data rows step.
+     * The data rows step births the epoch's new parameters and prunes the ones no longer observed
+     * before it builds the rows, so a copy taken before that step need not match the set's slots.
+     * Every later step reads the same vector: none of them writes a slot of the set, so the first
+     * caller's copy is the copy each of them would have made. Call only after the data rows step.
      *
      * @return The copy, valid for the rest of this station's build.
      */
@@ -167,7 +167,7 @@ using StationBuildSteps = std::array<StationBuildStep, kStationBuildStepCount>;
 extern const StationBuildSteps kStationBuildSteps;
 
 /// An ambiguity column waiting for the station's local block (or its per-column fallback):
-/// written by the ambiguity step, read by the local-block step.
+/// written by the ambiguity step, read by the rx_pb_block and local_block steps.
 struct PlPend {
     Eigen::Index col;         ///< The ambiguity's column in the station's local block.
     int amb_idx;              ///< The ambiguity's slot in the station's parameter set (the index into its linearization point).
@@ -179,8 +179,8 @@ struct PlPend {
 };
 
 /// The carried-prior section of one station: the values its steps hand each other.  Built by
-/// networkStationCarriedPriors on its own stack when the station carries anything this epoch;
-/// never copied.
+/// networkStationCarriedPriors on its own stack when its gate passes (a warm leveling carry, or the receiver
+/// code-bias carry, its datum or an oracle pin armed), with or without a carried entry at the station; never copied.
 struct StationCarryFrame {
     StationBuild&            build;                ///< The station and the const view.
     const bool               legacy_local_inject;  ///< The leveling carry injects here.
@@ -219,8 +219,8 @@ extern const std::array<StationCarryStep, kStationCarryStepCount> kStationCarryS
  * @brief Appends @p n zero rows to a station's block: the shared and local design matrices and
  *        the weight and innovation vectors.
  *
- * Every step that adds rows (the pins, the anchors, the ionosphere ties, the coupling rows,
- * the phase-colour rows) grows the block this way and then writes its rows from the old row
+ * Every step that adds rows grows the block this way, but for the SD-EWL builder, which has the same
+ * lines of its own (ar/SdEwlRows.cpp), and then writes its rows from the old row
  * count, which the caller reads first. The design rows are zeroed; the new weight and
  * innovation entries are left uninitialised, so the caller writes every one of them.
  *
@@ -269,13 +269,13 @@ bool networkStationBuild(StationBuild& build, const StationBuildSteps& steps = k
 /**
  * @brief One station's turn of the produce loop: builds its block and records a throw in its slot.
  *
- * The walk (networkStationBuild) sets @c R.ok when the block is complete.  A throw is caught
- * here: @c R.threw and @c R.err say that the station has no usable block this epoch (the solve
- * drops it with a warning).  The station's births write its set as they go, so the set is as the
- * births left it on every exit, and the readers that run before the station's next split (the
+ * @c R.ok is set here, when the walk (networkStationBuild) ends with a complete block.  A throw is
+ * caught here too: @c R.threw and @c R.err say that the station has no usable block this epoch (the
+ * consume drops it with a warning).  The station's births write its set as they go, so the set is as
+ * the births left it on every exit, and the readers that run before the station's next split (the
  * slip drains, the admissions, the election) find those columns.
  *
- * Writes only the station's own state: its slot and its set.
+ * Writes only the station's own state: its slot, its set, and the row counters and split records of its NetStation.
  *
  * @param build One station's build.
  * @param steps The steps (kStationBuildSteps in a run; a unit test passes its own).
@@ -306,20 +306,20 @@ void networkAssemblyProduce(NetworkRun& run, const NetworkEpoch& ep,
 /// @brief Run-scope counters of StationBuild, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct StationBuildCounters {
 
-    // The cliff: the inject-side stale skip.  The carried prior is not injected because its
-    //     gap exceeded the horizon, so the arc solves free and is then re-stashed from one
-    //     epoch of code.  The entry is never erased, which is why the gap prune cannot
-    //     see it.  Counted at the inject predicate itself.
-    long long n_cr_inject_stale       = 0;  ///< carried priors skipped for gap > pl_max_gap_s (the mass re-level)
-    long long n_cr_inject_stale_epochs= 0;  ///< epochs on which at least one prior was skipped stale
+    // The cliff: a carried prior whose gap exceeded the horizon at the inject.  The leveling
+    //     vehicle does not inject it, so the arc solves free and is then re-stashed from one epoch of
+    //     code; the float vehicle folds it at birth strength (but for an entry from before a tested stop).
+    //     The inject erases nothing and the harvest renews the entry, so the gap prune cannot see it.
+    long long n_cr_inject_stale       = 0;  ///< carried priors past pl_max_gap_s at the inject (the mass re-level)
+    long long n_cr_inject_stale_epochs= 0;  ///< epochs with at least one such prior
     long long n_cr_inject_stale_max   = 0;  ///< largest single-epoch stale-skip count
     long long n_cr_inject_stale_max_week = 0; ///< GPS week of that epoch
     double    cr_inject_stale_max_tow = 0.0;  ///< TOW (s) of that epoch: the attribution handle for a cliff
     long long n_cr_inject_stale_max_sta  = 0; ///< distinct stations in that epoch's stale set (separates a fleet-wide era from one station dropping out)
     long long n_amb_block_fallback    = 0;  ///< station-epochs whose joint block fell back to per-column rows under the float_kf vehicle: a vehicle change on one station-epoch, so it is counted rather than noted.  The run-end bar (on n_pl_blk_fallback) fails a run whose fallback rate exceeds 1 % of attempted station-epochs.
 
-    // On-path telemetry of the station-wide jointly whitened leveling-carry block
-    //     (network.phase_leveling_local_block).  Counted per station in the parallel produce
+    // On-path telemetry of the station-wide jointly whitened leveling-carry block (the float vehicle's, or
+    //     that of network.phase_leveling_local_block).  Counted per station in the parallel produce
     //     phase (StationAssembly) and folded here serially; the two refloat counters
     //     (network/qc/RaimWithinEpoch.hpp) are written directly by the
     //     serial within-epoch RAIM re-solve.  Armed with blocks = 0 means the inject never
@@ -329,8 +329,8 @@ struct StationBuildCounters {
     //     one-epoch degradation (the harvest block is not snapshotted); a steady non-zero
     //     rate afterwards means columns re-harvested at different epochs (satellites
     //     dropping in and out).  marg_cols is the decoupling edge: every
-    //     carried entry not admitted to its station's block this epoch (departed, stale,
-    //     freed, reseed); the block omits it and never conditions on it.
+    //     carried entry not admitted to its station's block this epoch (departed or marked for a re-seed; on
+    //     the leveling vehicle also stale or freed); the block omits it and never conditions on it.
     long long n_pl_blk_blocks       = 0;             ///< blocks whitened (station-epochs)
     long long n_pl_blk_rows         = 0;             ///< whitened rows emitted
     long long n_pl_blk_marg_cols    = 0;             ///< carried entries not injected (marginalized out of their station's block)
@@ -342,9 +342,9 @@ struct StationBuildCounters {
     // Telemetry of the in-block ZWD carry (network.carry_zwd_in_block).  A run with
     // the knob armed and n_pl_blk_zwd_cols == 0 is unwired, not clean; a large
     // n_pl_blk_zwd_fallback_diag says most station-epochs degraded, without a signal,
-    // to the diagonal ZWD row that the in-block carry replaces.
-    long long n_pl_blk_zwd_cols     = 0;             ///< ZWD columns admitted into a block build (station-epochs; a block that then failed to factorize still counts, and n_pl_blk_zwd_fallback_diag says how many of those ended up on the diagonal row instead)
-    long long n_pl_blk_zwd_fallback_diag = 0;        ///< station-epochs whose ZWD fell back to the diagonal ZWD row (no block for the station this epoch, or the block's factorization failed)
+    // to the scalar ZWD row (a coupling row of its own) that the in-block carry replaces.
+    long long n_pl_blk_zwd_cols     = 0;             ///< ZWD columns admitted into a block build (station-epochs; a block that then failed to factorize still counts, and n_pl_blk_zwd_fallback_diag says how many of those ended up on the scalar row instead)
+    long long n_pl_blk_zwd_fallback_diag = 0;        ///< station-epochs whose ZWD fell back to the scalar ZWD row (no block for the station this epoch, or the block's factorization failed)
     long long n_pl_blk_zwd_missing_cross = 0;        ///< (ambiguity, ZWD) pairs zeroed because the harvest cross term was missing (harvest-stamp mismatch / ZWD stashed without a block); a subset of n_pl_blk_pair_missing
     // Telemetry of the in-block slant-ionosphere carry (network.carry_iono_in_block), with the
     // discipline of the ZWD split above.  An armed run with n_pl_blk_iono_cols == 0 is
@@ -362,7 +362,7 @@ struct StationBuildCounters {
     // that falsified the diagonal ZWD carry), so those columns carried nothing that
     // station-epoch.
     long long n_pl_blk_rxclk_cols   = 0;             ///< receiver-clock-family columns admitted into a block build (a block that then failed to factorize still counts; n_pl_blk_rxclk_not_folded says how many did not act)
-    long long n_pl_blk_rxclk_isb_cols = 0;           ///< …of which are ISB columns.  0 is not an alarm (a GPS-only / BSSD posture allocates no per-system time-offset state).
+    long long n_pl_blk_rxclk_isb_cols = 0;           ///< …of which are ISB columns.  0 is not an alarm (a GPS-only network, or network.carry_rx_clock_isb off).
     long long n_pl_blk_rxclk_not_folded = 0;         ///< clock-family columns pushed but not folded (non-SPD block): their carry did not act, and there is no diagonal fallback, on purpose
     long long n_pl_blk_rxclk_missing_cross = 0;      ///< (clock-family, other) pairs zeroed because the harvest cross term was missing (harvest-stamp mismatch / entry stashed without a block); a subset of n_pl_blk_pair_missing
     // Telemetry of the in-block receiver code-bias carry (network.carry_rx_code_bias_in_block).
@@ -382,14 +382,14 @@ struct StationBuildCounters {
     long long n_cpl_readmit_diverted  = 0;  ///< coupling terms diverted to the departed route by a re-admission window
     // The responses of the carried instances, per site of the
     // declared table (network/assembly/Responses.hpp; the sites whose count source is
-    // Increment), and the free-epoch latch per cause (keys latched with the bit set; of
-    // those, keys with a carried entry at the response), the unique latched keys, the
-    // keys with more than one cause, and the ambiguities the gap prune erased in the
-    // epoch the stale-gap drop dropped them.
+    // Increment).  The counts that go with them stand elsewhere: the free-epoch latch per cause,
+    // the unique latched keys and the keys with more than one cause in ResponsesCounters
+    // (network/assembly/Responses.hpp), the ambiguities the gap prune erased in the epoch the
+    // stale-gap drop dropped them in LevelingCarryCounters (prm_pruned_after_drop, network/carry/LevelingCarry.hpp).
     long long prm_resp[kResponseSites]{};  ///< Responses counted per site of the declared table (indexed by @c ResponseSite).
-    /// Run total of inject-site free-epoch skips (relevel_free_epoch).  Armed with this
-    /// at 0 on a slip-bearing run is a miswire: the drains latched but the inject never consulted, or no
-    /// marked arc ever had a live carry.
+    /// Run total of the latched arcs the inject met (relevel_free_epoch): the leveling vehicle skips them, the
+    /// float vehicle folds them at the dropped variance.  0 on an armed, slip-bearing run is a miswire: the drains
+    /// latched but the inject never looked.  Counted with or without a carried entry, on unpinned arcs with a row.
     long long n_relevel_free_skips = 0;
     int n_cpl_row_dump = 12;   ///< debug budget of the time update: one-shot assembled coupling-row dump
 };

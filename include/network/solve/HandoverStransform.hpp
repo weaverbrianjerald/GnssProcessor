@@ -51,11 +51,11 @@
  *     Only the constellation's satellite-clock columns have a nonzero component, so the
  *     code-bias and phase-bias carries are not transformed.  They are still released
  *     (see below), which is where most of the measured benefit comes from.
- *  2. **Dropping the cross term is conservative.**  The exact variance of
- *     @f$x_i - v_i c_0@f$ is @f$\mathrm{var}_i + v_i^2\mathrm{var}_q -
- *     2 v_i \mathrm{cov}(i,q)@f$.  Clocks are positively correlated in the dominant
- *     common-mode case, so omitting the cross term overstates the variance.  The
- *     diagonal kernel (@ref GnssProcessor::applyClockStransform "applyClockStransform") omits it.  The dense build
+ *  2. **The diagonal kernel drops the cross term.**  The exact variance of @f$x_i - v_i c_0@f$ is
+ *     @f$\mathrm{var}_i + v_i^2\mathrm{var}_q - 2 v_i \mathrm{cov}(i,q)@f$.  The kernel
+ *     (@ref GnssProcessor::applyClockStransform "applyClockStransform") leaves out the last term.  That overstates the
+ *     variance of a clock positively correlated with q.  It is not conservative for the common level of the clocks or
+ *     for the phase bias of q: no covariance is re-expressed, so both can come out too tight.  The dense build
  *     (@c network.handover_stransform_dense, default off) is the full transform:
  *     @ref GnssProcessor::applyClockStransformDense "applyClockStransformDense" re-expresses the values and the dense covariance
  *     block together by @f$S P S^\top@f$, with the diagonal kernel as its fallback.

@@ -9,7 +9,7 @@
 #include "network/ar/ArLattice.hpp"
 #include "network/driver/Epoch.hpp"   // EpochEvents
 
-#include "network/state/RunContext.hpp"     // ctx.carry.ar_lattice, gl_act_*, ctx.counters.netar_lattice
+#include "network/state/RunContext.hpp"     // ctx.carry.ar_lattice, knobs.gl_emit_exclude, counters.netar_lattice
 #include "config/GnssConfig.hpp"         // network.ambiguity_resolution.trace_lattice, fixed_cycles.*
 #include "config/NetworkConfigTypes.hpp"
 #include "network/assembly/Responses.hpp"   // latchCauseName: the free-epoch latch's cause names
@@ -289,9 +289,9 @@ ArLatticeEvidence networkArLatticeEvidence(const NetworkRunContext& ctx, const W
     for (const auto& [station, sats] : we.arcs)
         for (const std::string& sat : sats) addLos(ev.replay, station, sat);
     for (int station : we.stations) ev.replay.stations.insert(StationId{station});
-    // The gross-LOS lists are this epoch's only when the screen's Decide half ran before this
-    // seam (network.gross_los_emit_exclude); otherwise they hold the last epoch's, already
-    // acted on and read through the life stamp.
+    // The gross-LOS lists are filled by now only when the screen's Decide half ran before this
+    // seam (network.gross_los_emit_exclude); otherwise they are still empty (events of this epoch):
+    // the whole screen runs after the emission, and its erases are read through the life stamp.
     if (ctx.knobs.gl_emit_exclude) {
         for (const auto& [station, sat] : events.gross.gl_act_declare) addLos(ev.gross, station, sat);
         for (const auto& [station, declared] : events.gross.gl_act_station)

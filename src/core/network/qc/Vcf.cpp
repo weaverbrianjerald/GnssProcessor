@@ -3,8 +3,8 @@
  * @brief The per-class variance factor; see Vcf.hpp for the statistics and the classes.
  *
  * Measure-only with network.vcf alone: nothing here writes a weight, a state the solve reads,
- * or a decision.  The EWMAs this file keeps are read by the three stage-2 readers only under
- * network.vcf_apply (@ref networkVcfApplyScale).
+ * or a decision.  Outside this file its EWMAs are read only under network.vcf_apply (@ref networkVcfApplyScale):
+ * by the URA's scale, the two RAIM pools and RAIM's station prominence for the earthquake response.
  */
 
 #include "network/qc/Vcf.hpp"

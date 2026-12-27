@@ -646,9 +646,9 @@ public:
      * because each fold sees the base @f$N_{rr}@f$, not the other's augmentation.
      * The two are therefore mutually exclusive: under @c carry_invariant the DD
      * priors replace the sum-to-zero phase-bias ensemble datum, and the per-epoch
-     * phase datum comes from the pre-reduce tree pins (@ref addStationPrior).  The
-     * pins fold into @f$N_{rr}@f$ before the reduce, so they compose exactly with
-     * this post-reduce fold, which reads the already pinned factor.
+     * phase datum comes from the pre-reduce tree pins (rows of the station blocks,
+     * @c networkPhaseDatumPinRows).  The pins are in @f$N_{rr}@f$ before the reduce, so they
+     * compose exactly with this post-reduce fold, which reads the already pinned factor.
      * @ref NetworkEstimator::solve throws if both are set.  A block whose
      * @f$P^z+B@f$ fails the positive-definiteness screen folds inertly
      * (@f$M=0@f$, an index-stable no-op) instead of being dropped, so the

@@ -24,7 +24,7 @@
  *  - The rejoin: six earlier window ends within max(sigma, 1 mm) of the estimate now on every estimated axis.
  *  - The limit: an opening the stability test has not ended in 2 hours is closed, counted apart.
  *  - The week roll: the guard, the limit and the shield count continuous seconds across second 604,800.
- *  - The shield: while the response's opening stands and for the hour after it ends no rule of the verdict takes the
+ *  - The shield: for an hour from the start of the response's opening, open or not, no rule of the verdict takes the
  *    station out; an opening by configuration shields nothing.  Rule F's out edge is withheld and the station stays
  *    suspect (its bar goes on); run through the verdict, a shielded suspect station stays suspect, its shield counted
  *    once.  A plant outranks the shield: the station goes out and its opening is closed (cause plant), counted.

@@ -86,7 +86,7 @@ int otherEnd(const ArcGraph& g, int arc, int vertex) {
     return vertex == sv ? kv : sv;
 }
 
-/// One popcount of a 64-bit word, as the ARL Prim counts.
+/// The number of set bits of a 64-bit word; BitRows::common sums them to count the satellites two stations share.
 int popcount64(std::uint64_t w) { return static_cast<int>(std::bitset<64>(w).count()); }
 
 /// Satellite bitmasks of a set of stations (64 satellites per word).
@@ -1372,7 +1372,7 @@ void closeSharedChords(ShortBasisBuild& w, bool full_coverage) {
             for (int j = 0; j < static_cast<int>(w.g.sats.size()); ++j) {
                 const int a_rj = w.arc(r, j), a_pj = w.arc(p, j);
                 if (j == k || !w.isChordShared(a_rj) || !w.shared(a_pj)) continue;
-                // ParentOnly is ARL tree_basis verbatim; Full also checks that every other term
+                // ParentOnly is the tree_basis verbatim; Full also checks that every other term
                 // is a tree arc or an earlier pivot (it always is for a baseline-rule forest).
                 if (full_coverage && !(ok(a_pj) && ok(w.arc(p, k)) && ok(w.arc(r, k)))) continue;
                 w.emitDd(r, p, j, k, CycleKind::PartnerDd, /*band_only=*/false, all_bands);

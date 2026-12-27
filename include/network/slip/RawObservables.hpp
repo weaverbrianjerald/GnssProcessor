@@ -3,22 +3,22 @@
  * @file RawObservables.hpp
  * @brief Shared per-epoch raw cycle-slip observables (Melbourne-Wübbena,
  *        geometry-free, phase-minus-code, RINEX LLI) for the network run loop,
- *        and the empirical qualification pass whose verdicts the LLI
- *        corroboration and the gap-coincident instrumentation decide on.
+ *        and the empirical qualification pass whose verdicts and gap resumptions
+ *        the slip responses and the later readers of the evidence use.
  *
  * ## Why this seam exists
  *
  * The raw MW/GF arithmetic has one definition, computed here once per epoch
  * whenever any consumer needs it.  The consumers are the `network.trace_slip_raw`
- * writer (`ApplicationNetworkAssembly.cpp`) and the decision instruments that use the
- * raw step as evidence rather than as a trace, among them the LLI-corroboration
- * gate and the arc-resumption instrument;
- * @ref GnssProcessor::SlipQcParams::anyConsumer "SlipQcParams::anyConsumer" lists them all.  Computed inside the trace
+ * writer (`ApplicationNetworkAssembly.cpp`) and the decision instruments that use the raw step as evidence;
+ * @ref GnssProcessor::SlipQcParams::anyConsumer "SlipQcParams::anyConsumer" lists those that arm the computation.
+ * Others read what is there: the innovation gate's corroboration, the prior-residual and block-Baarda censuses, the
+ * signal roster's audit, the ring fix (the resumptions), the float vehicle's drop.  Computed inside the trace
  * writer, the numbers would be unavailable to every decision path and absent
  * whenever the trace is off; a copy in each drain would give several independent
  * definitions of "the raw step".  The trace writer is a pure consumer: when it is
- * the only consumer, its rows are byte-identical to those of the former inline
- * computation (docs/record/SPEC_slip_qc_hardening.md).
+ * the only consumer, and no key changes the signals read (tracker_modeled_first, roster_tracker, phase_families),
+ * its rows are byte-identical to those of the former inline computation (docs/record/SPEC_slip_qc_hardening.md).
  *
  * ## Threading contract
  *
@@ -44,6 +44,7 @@
 #include "network/slip/GfArcJump.hpp"   // GfArcJumpParams / GfArcJumpArc / GfArcJumpCounters
 #include "network/slip/ThreeCarrier.hpp"   // ThreeCarrierParams / ThreeCarrierArc / ThreeCarrierCounters
 #include "network/slip/BandBreak.hpp"   // BandBreak (the measured break of a band, read by the drop)
+#include "network/slip/LossOfLock.hpp"  // lossOfLockBits
 #include "network/assembly/PhaseFamily.hpp"   // PhaseFamilyTable (the receiver's own code of a family phase)
 
 #include <array>
@@ -58,15 +59,15 @@
 namespace GnssProcessor {
 
 /**
- * @brief The phase signal that station @p station latched on a (system, band digit)
- *        cell, as @c PppModel::latchedCanonicalPhaseOnBandDigit returns it.
+ * @brief The phase signal that stands for a (system, band digit) cell of station @p station: the signal roster's
+ *        modelled phase, or, where the roster has none, @c PppModel::latchedCanonicalPhaseOnBandDigit.
  *
  * The latch lives on each station's own @c PppModel and is locked for the run, so a
- * callable is used instead of a copied table: the call site binds one lambda over
- * the station vector, and the compute pass has no dependency on the model.  Under
- * @c network.roster_tracker the call site binds the signal
- * roster's modelled phase instead, falling back to the station's latch where the
- * roster has no answer.  An empty return means the lookup does not know the cell:
+ * callable is used instead of a copied table: the call site (passARawObservables) binds one lambda over the roster
+ * and the station vector, and the compute pass has no dependency on the model.  Under
+ * @c network.roster_tracker, which arms the selection by itself, it binds a second lambda with the
+ * same answer, which counts where the answer came from (roster, latch or neither).
+ * An empty return means the lookup does not know the cell:
  * the tracker then keeps its lexical pick, and the mismatch counter has no cell to
  * count.
  */
@@ -81,14 +82,14 @@ using TrackerLatchLookup =
  * needs the others: when a receiver loses lock on the semi-codeless L1/L2 phases
  * while the civil L5 keeps tracking, the satellite's row survives the dropout,
  * built on different signals, so the row-level tier sees no gap.  Filled only when
- * @c SlipQcParams::gap_reentry_per_signal is armed; with it off, nothing is
- * allocated or read.
+ * a reader is armed (@c SlipQcParams::gap_reentry_per_signal, the three-carrier test or
+ * @c SlipQcParams::band_step_by_signal); with none, nothing is allocated or read.
  */
 struct RawSigObs {
     std::string sig;        ///< Phase signal name ("L1C", "L5Q").
     double      phase_m{0.0}; ///< Phase in metres (cycles × the satellite-aware wavelength).
     double      code_m{0.0};  ///< The matching code observable "C"+tail (m).
-    int         lli{0};       ///< RINEX LLI byte for @ref sig (bit 0 = loss of lock).
+    int         lli{0};       ///< RINEX loss-of-lock digit of @ref sig, as written (read by @c lossOfLock).
 };
 
 /**
@@ -98,10 +99,10 @@ struct RawSigObs {
  * writes.  @ref networkQualifyRawObservables forms the epoch-to-epoch step against
  * the previous epoch's row for the same (station, satellite).
  *
- * The primary pair is the two lowest distinct bands whose phase and matching code
- * ("C" + signal tail) are both present.  When no distinct second band exists, or
- * its wavelength does not resolve, @ref dual is false and, of the combinations,
- * only @ref l1_c1_m is meaningful.
+ * The primary pair is the two lowest distinct bands whose phase and matching code are both present ("C" + signal
+ * tail, or the member's code of a family phase, network.phase_families).  When no distinct second band exists, its
+ * wavelength does not resolve, or its latched signal is missing under network.n3c_band_signal, @ref dual is false
+ * and, of the combinations, only @ref l1_c1_m is meaningful.
  */
 struct RawSlipObs {
     std::string satellite;        ///< Satellite id ("G10").
@@ -111,30 +112,30 @@ struct RawSlipObs {
     bool   dual{false};           ///< A valid distinct second band with a finite wavelength.
     double mw_m{0.0};             ///< Melbourne-Wübbena combination (m); 0 when !dual.
     double gf_m{0.0};             ///< Geometry-free L1−L2 phase (m); 0 when !dual.
-    double gf_code_m{0.0};        ///< Geometry-free P1−P2 code (m); 0 when !dual.  (CS-GF authority input; not traced.)
+    double gf_code_m{0.0};        ///< Geometry-free P1−P2 code (m); 0 when !dual (for CS-GF, band steps; not traced).
     /// γ−1 = (λ2/λ1)²−1, the dispersive scale of the pair; 0 when !dual.  Positive
     /// when sig1 is the higher-frequency band (every GPS pair); the CS-GF advance
     /// skips a row where it is not.
     double gf_denom{0.0};
-    /// Wavelength of sig1 (m), set on every row, dual or not.  The LV-6 census
-    /// converts to TECU with this per-pair value, since an assumed-L1 constant
+    /// Wavelength of sig1 (m), set on every row, dual or not.  The level-authority census (carry/LevelAuthority.hpp)
+    /// converts to TECU with this per-pair value (@ref IonoCsState::lam1_m), since an assumed-L1 constant
     /// mis-scales the (L2, L5) fallback pair by 65 %.  Not traced.
     double lam1_m{0.0};
     double l1_c1_m{0.0};          ///< sig1 phase-minus-code (m); always meaningful.
     double lambda_wl_m{0.0};      ///< Wide-lane wavelength |1/(1/λ1 − 1/λ2)| (m); 0 when !dual.
-    int    lli1{0};               ///< RINEX LLI byte for sig1 (bit 0 = loss of lock).
-    int    lli2{0};               ///< RINEX LLI byte for sig2 (0 when !dual).
+    int    lli1{0};               ///< RINEX loss-of-lock digit of sig1, as written.
+    int    lli2{0};               ///< RINEX loss-of-lock digit of sig2 (0 when !dual).
     std::string code1;            ///< The code paired with sig1 (its own: C1X for a family phase read in as L1C). Not traced.
     std::string code2;            ///< The code paired with sig2; empty when !dual.  Not traced.
     /// Every phase signal with a matching code and a resolvable wavelength, in the
-    /// lowest-band-first order the pair is picked from.  Empty unless
-    /// @c SlipQcParams::gap_reentry_per_signal is armed.
+    /// lowest-band-first order the pair is picked from.  Empty unless @c SlipQcParams::gap_reentry_per_signal
+    /// or the three-carrier test (@c SlipQcParams::three_carrier) is armed.
     std::vector<RawSigObs> sigs;
 };
 
 /**
  * @brief Carrier-smoothed GF-code slant-iono authority (CS-GF) for one line of
- *        sight (successor to QUEUE 8b; docs/record/SPEC_iono_carry_8b.md §6.2).
+ *        sight (successor of the retired per-line-of-sight slant-iono carry; docs/record/SPEC_iono_carry_8b.md §6.2).
  *
  * A Hatch-class recursive estimate of the slant ionosphere, in metres at the
  * primary band and in the code channel's realization ι̃ = ι + d_r,GF − d^s_GF.
@@ -146,17 +147,17 @@ struct RawSlipObs {
  * accumulates the level-locked displacement (i1, §6.1), whereas this state
  * accumulates the code evidence without which the displacement never drains.  The
  * state resets when the qualify pass's empirical step gates trip (slip) and when
- * adjacency is lost (gap).  It recovers on its own after a reset and is not
- * snapshotted (the same exemption as @ref RawSlipHistory).
+ * adjacency is lost (gap).  It recovers on its own after a reset and is not in
+ * the state snapshot (net::LosState::iono_cs, ColdStart): a resumed run starts it cold.
  */
 struct IonoCsState {
     double val{0.0};   ///< Smoothed slant iono (m, primary band, code realization).
     /// Variance of @ref val (m²).  Formal: code multipath correlation makes it
-    /// optimistic, and the inject floor covers the difference.
+    /// optimistic.  Nothing injects the state; the level-authority census weights it by this variance.
     double var{0.0};
     int    n{0};       ///< Samples since the last reset (0 = not initialized).
-    /// The pair's primary-band wavelength (m), stamped at the advance.  The LV-6
-    /// census converts @ref val with this pair's frequency, never an assumed L1.
+    /// The pair's primary-band wavelength (m), stamped at the advance.  The level-authority census
+    /// (carry/LevelAuthority.hpp) converts @ref val with this pair's frequency, never an assumed L1.
     double lam1_m{0.0};
 };
 
@@ -230,15 +231,15 @@ struct GapResumption {
     std::string sig1,             ///< First signal of the primary pair at re-entry.
                 sig2;             ///< Second signal of that pair (empty when !dual).
     long long   gap_epochs{0};    ///< Processed epochs missed (≥ 1).
-    bool        measurable{false};///< The pre-gap row and the return row both have a dual pair (a level shift could be seen).
+    bool        measurable{false};///< The pre-gap row and the return row both have a dual pair, under SlipQcParams::unmeasured_return_free the same one (a level shift could be seen).
     bool        shifted{false};   ///< |ΔMW| or |ΔGF| across the break exceeded the empirical gate.
     double      d_mw{0.0};        ///< MW level change across the break (m).
     double      d_gf{0.0};        ///< GF level change across the break (m).
-    /// RINEX LLI byte for @ref sig1 on the return epoch (bit 0 = loss of lock).
+    /// RINEX loss-of-lock digit of @ref sig1 on the return epoch, as written.
     ///
-    /// The receiver's own verdict about the break, and the only evidence a
-    /// resumption has when @ref measurable is false (no dual-band level on both
-    /// sides to difference).  Carried here rather than looked up again at the
+    /// The receiver's own verdict about the break, and the only evidence the slip verdict
+    /// reads when @ref measurable is false (no dual-band level on both sides to difference;
+    /// @ref lmc_step_m serves the float vehicle's drop alone).  Carried here rather than looked up again at the
     /// response site: the resumption was built from this raw row, and a second
     /// lookup in `modeled` would be a second definition of "the LLI of this arc at
     /// re-entry".  A slipped return can carry LLI on both bands while no MW or IF
@@ -259,9 +260,9 @@ struct GapResumption {
  * The satellite-level @ref GapResumption cannot see this population: it keys on
  * the row, the row is rebuilt from whichever phases have a matching code, and a
  * satellite that keeps one signal through the dropout keeps its row.  The return
- * epoch then has an adjacent predecessor, no time-difference detector covers it
- * (MW needs an adjacent predecessor of the same pair, IF-TD three consecutive
- * epochs), and the carried ambiguity of the returning phase is folded across the
+ * epoch then has an adjacent predecessor; the IF-TD test has no value for the pair (it needs the pair at the
+ * previous epoch), an MW flag (its arc outlives a gap of up to 120 s) finds no ambiguity column to free, and
+ * the carried ambiguity of the returning phase is folded across the
  * break.  Standing invariant #1 requires a response to that case.
  *
  * The level evidence is a geometry-free phase difference against a partner signal,
@@ -295,12 +296,12 @@ struct SigResumption {
  *
  * One entry per app station, sized once at run start.  The serial qualification
  * pass mutates it; the per-station LLI accounting fields are incremented by the
- * MW drain's LLI qualification in SlipQc.cpp.  Not part of the RTB-7(a)
- * state snapshot: this is slip-QC scratch state that recovers within a few epochs
- * (the EWMAs re-converge, and `prev` refills on the next epoch), and a warm resume
- * that rebuilt it exactly would still see a one-epoch unmeasurable gap at the
- * resume boundary.  The exemption is recorded here rather than in
- * NetworkCarryState, so the snapshot's three-place rule stays intact.
+ * MW drain's LLI qualification in SlipQc.cpp, and the GF and three-carrier tests advance their own arcs.
+ * The state snapshot holds it only in its station memory section (network/state/StationMemory.hpp,
+ * network.state_snapshot_station_memory_capture): the step scales, the LLI credibility, `prev`,
+ * `sig_prev` and the GF arcs, with the processed-epoch index.  Without that section and
+ * network.resume_station_memory_restore a resumed run starts it cold: the EWMAs re-converge
+ * within a few epochs, and `prev` refills on the next epoch.
  */
 struct RawSlipHistory {
     /// The previous row for a satellite plus the processed-epoch index it came from.
@@ -313,7 +314,7 @@ struct RawSlipHistory {
     /**
      * @brief One signal's continuity record, per (satellite, signal).
      *
-     * Each field answers one question of the test:
+     * Three fields each answer one question of the level test (phase_m, code_m: the signal's step; no test reads lli):
      *  - @c last_epoch: did this signal miss an epoch?  The row's own adjacency
      *    cannot answer that, because the row survives on another pair;
      *  - @ref GnssProcessor::RawSlipHistory::SigPrev::run_start "run_start": did this partner track through the gap?  This is the
@@ -351,9 +352,9 @@ struct RawSlipHistory {
     double gf_step_scale{0.0};      ///< EWMA of 1.4826·median(|ΔGF|) over clean satellites.
     long   gf_step_count{0};        ///< Clean samples folded.
 
-    // --- Per-station LLI accounting for the top-offenders line ---
+    // --- Per-station LLI accounting (of these the top-offenders line prints lli_asserted and lli_suppressed) ---
     long long lli_asserted{0};      ///< (satellite, epoch) LLI assertions seen.
-    long long lli_acted{0};         ///< Assertions that drove a refloat / C3c funnel insert.
+    long long lli_acted{0};         ///< Assertions allowed to act (not suppressed), an ambiguity freed or not.
     long long lli_suppressed{0};    ///< Assertions suppressed as uncorroborated at a non-credible station.
     long long lli_corr_mw{0};       ///< Assertions corroborated by an MW step.
     long long lli_corr_gf{0};       ///< Assertions corroborated by a GF step (and not MW).
@@ -361,8 +362,8 @@ struct RawSlipHistory {
     long long lli_offpair{0};       ///< Assertions whose LLI'd band sits outside the primary pair (unwitnessable by MW/GF).
 
     // --- Arc-scoped GF jump trigger (network.cycle_slip.gf_arc_jump) ---
-    /// satellite → that arc's state.  Mutated only by @c networkSlipDrainGfArcJump;
-    /// empty and untouched while the trigger is off.
+    /// satellite → that arc's state.  Advanced only by @c networkSlipDrainGfArcJump (a resume with the station memory,
+    /// network/state/StationMemory.hpp, puts it back); empty and untouched while the trigger is off.
     std::map<std::string, GfArcJumpArc> gf_arcs;
     long long gf_jump_tests{0};     ///< Steps this station tested (the run-end per-station rate's denominator).
     long long gf_jump_flags{0};     ///< ...of those, flagged.
@@ -372,11 +373,24 @@ struct RawSlipHistory {
     /// station memory.
     std::deque<double> gf_joint_sta_scales;
     // --- Three-carrier slip test (network.cycle_slip.three_carrier_m) ---
-    /// satellite -> that arc's state.  Mutated only by @c networkSlipDrainThreeCarrier; empty and untouched while
-    /// the test is off.
+    /// satellite -> that arc's state.  Advanced by @c networkSlipTestThreeCarrier; @c networkSlipDrainThreeCarrier
+    /// closes the holds another detector overtook.  Empty and untouched while the test is off.
     std::map<std::string, ThreeCarrierArc> tc_arcs;
     long long tc_tests{0};          ///< Steps this station tested (the run-end per-station rate's denominator).
     long long tc_flags{0};          ///< ...of those, flagged.
+};
+
+/**
+ * @brief The phase-minus-code step of one signal between two epochs in a row, measured on the signal alone.
+ *
+ * The pair of a @ref RawSlipObs gives a step only when both epochs hold the same two signals.  This is the step of a
+ * signal it leaves out: its partner changed, is missing, or the signal is not one of the pair.
+ */
+struct SignalStep {
+    int         station{-1};     ///< App station index.
+    std::string satellite;       ///< Satellite id.
+    std::string signal;          ///< The phase signal ("L1C").
+    double      step_m{0.0};     ///< Phase minus code, this epoch less the one before (m, signed).
 };
 
 /**
@@ -393,7 +407,7 @@ struct RawSlipEpoch {
     /// Per station, the credibility verdict used for this epoch's decisions;
     /// 1 = credible.  char rather than bool to avoid std::vector<bool>.
     std::vector<char> lli_credible;
-    /// Per station, this epoch's raw LLI-set fraction (telemetry / log only).
+    /// Per station, this epoch's raw LLI-set fraction (read by the unit tests alone; the run keeps its EWMA).
     std::vector<double> lli_frac;
     /// Arcs that reappeared after ≥ 1 missed processed epoch.
     std::vector<GapResumption> resumptions;
@@ -402,8 +416,12 @@ struct RawSlipEpoch {
     /// construction: a satellite that produced a row-level resumption this epoch
     /// contributes nothing here, so no break is counted twice.
     std::vector<SigResumption> sig_resumptions;
-    /// (station index, satellite) pairs whose raw level stepped this epoch: the
-    /// cheap membership test the D5 attribution site needs.
+    /// The steps the rows' pairs cannot give: signals reported at this epoch and the one before it whose row changed its
+    /// pair, held one band, or carries them outside the pair.  Disjoint from the pairs' steps.  Filled only when
+    /// @c SlipQcParams::band_step_by_signal is on.
+    std::vector<SignalStep> signal_steps;
+    /// (station index, satellite) pairs whose raw level stepped this epoch: the cheap membership test
+    /// of the D5 gate's corroboration, its flat set and its attribution (carry/InstallCarry.cpp).
     std::set<std::pair<int, std::string>> stepped;
     /// The lines of sight the arc GF jump trigger flagged this epoch, whatever its
     /// action (refloat, coincident, cb_kept, no_arc, diagnostic, pivot).  Filled by
@@ -438,6 +456,7 @@ struct RawSlipEpoch {
         lli_frac.assign(n_sta, 0.0);
         resumptions.clear();
         sig_resumptions.clear();
+        signal_steps.clear();
         stepped.clear();
         gf_jump_flagged.clear();
         three_carrier.clear();
@@ -459,6 +478,8 @@ struct RawSlipEpoch {
  */
 struct SlipQcParams {
     // --- LLI corroboration (network.cycle_slip.mw_lli_*) ---
+    /// The bits of a loss-of-lock digit that count, at every place that reads one (network/slip/LossOfLock.hpp).
+    int    lli_bits{lossOfLockBits(3)};
     bool   lli_corroborate{false};  ///< Master arm for the LLI qualification.
     double chatter_frac_hi{0.6};    ///< LLI-set fraction EWMA above which a station is demoted.
     double chatter_frac_lo{0.3};    ///< …and below which it is promoted back (hysteresis).
@@ -487,8 +508,8 @@ struct SlipQcParams {
     /// Sub-gate: a resumption whose return epoch asserts RINEX LLI on either band
     /// of the primary pair counts as slipped even when the raw MW/GF level did not
     /// clear the empirical gate.  On by default: LLI is the receiver's own
-    /// loss-of-lock verdict, it is the only evidence an unmeasurable resumption can
-    /// carry, and the field worked case (@ref GapResumption::lli1) asserts it with
+    /// loss-of-lock verdict, the only evidence the response reads of an unmeasurable
+    /// resumption, and the field worked case (@ref GapResumption::lli1) asserts it with
     /// no MW or IF detection.
     bool   gap_reentry_lli{true};
     /// Sub-gate: treat an unmeasurable resumption (no dual-band level on both
@@ -496,7 +517,7 @@ struct SlipQcParams {
     /// Off by default: absence of evidence is not evidence of a slip, and on the
     /// field chain the unmeasurable-and-bridged population is the smaller one (24
     /// arcs, against 88 shifted-and-bridged).  Arming it is the conservative-reset
-    /// posture.
+    /// posture.  @ref unmeasured_return_free implies it.
     bool   gap_reentry_unmeasurable{false};
 
     /// @brief True when the row-level resumption list (@ref RawSlipEpoch::resumptions) is
@@ -507,6 +528,16 @@ struct SlipQcParams {
     /// list), and by the epoch driver's arc-resumption bridge census.
     /// @return True when @c gap_instrument or @c gap_reentry is set; false when neither is.
     bool collectsResumptions() const { return gap_instrument || gap_reentry; }
+
+    /// Measure the step of a signal whose partner changed or is missing (network.amb_float_drop_jump_by_signal): fills
+    /// @ref RawSlipEpoch::signal_steps from the rows' per-signal lists.  Off by default; it arms no pass of its own.
+    bool   band_step_by_signal{false};
+
+    /// Give up the old level at a return whose break nobody measured (network.amb_float_drop_jump_by_signal): the
+    /// gap re-entry response latches it as unmeasured (@ref RelevelEpochState::latchReturn).  Without it such a return
+    /// is reopened to its arc's birth variance about the old level, or, unflagged, not at all.  A pair that changed
+    /// across the gap does not measure it either.  Off by default.
+    bool   unmeasured_return_free{false};
 
     // --- Per-signal gap re-entry (network.cycle_slip.gap_reentry_per_signal) ---
     /// Rider of @c gap_reentry: key the re-entry on the signal as well as on the
@@ -521,7 +552,7 @@ struct SlipQcParams {
     /// Sub-gate: treat a per-signal re-entry with no usable partner (nothing to
     /// difference the level against on both sides of the break) as slipped.  On by
     /// default, unlike the row-level @c gap_reentry_unmeasurable: a partial
-    /// dropout with no witness is the measured slip case (AB2 §10 to §12), and an
+    /// dropout with no witness is the measured slip case, and an
     /// arc whose satellite stayed present is the one whose carry survives the gap
     /// to be folded.
     bool   gap_reentry_per_signal_unmeasurable{true};
@@ -550,9 +581,9 @@ struct SlipQcParams {
     // --- Latched tracker signal (network.cycle_slip.tracker_modeled_first) ---
     /// Choose the arc-level tracker's signal on each band from the station's
     /// canonical phase latch (@ref TrackerLatchLookup) instead of lexically from
-    /// @c raw_observed.  A band keeps the lexical pick when the latch has no entry
-    /// for it, or when its latched signal lacks a raw phase and matching raw code
-    /// this epoch.  Off by default; with it off, the pair, the trace rows and every
+    /// @c raw_observed.  A band keeps the lexical pick when the latch has no entry for it, or when its latched signal
+    /// lacks a raw phase and matching raw code this epoch (under @c network.n3c_band_signal it then leaves the pair).
+    /// Off by default; with it and @c network.roster_tracker off, the pair, the trace rows and every
     /// detection are byte-identical.  Armed, the tracker's key matches the carried
     /// ambiguity key, so the gap re-entry response reaches the arc instead of
     /// counting @c gap_reentry_no_carry.  The per-signal tier is
@@ -658,7 +689,7 @@ struct GapReentryLedger {
     long long pivot_skipped{0}; ///< Resumptions at a gauge-pinned station index < i_lo.
     long long arcs{0};          ///< Arcs with a protectable carry (the closure denominator).
     long long no_carry{0};      ///< Arcs with no carry to protect (outside the closure).
-    long long state_absent{0};  ///< Arcs freed on a synthesised key while the column did not exist yet.
+    long long state_absent{0};  ///< Arcs reached, freed or not, while their column did not exist yet (synthesised key).
     long long freed_shifted{0}; ///< Arcs freed, primary cause = raw level shift across the break.
     long long freed_lli{0};     ///< Arcs freed, primary cause = RINEX LLI on the return epoch.
     long long freed_unmeas{0};  ///< Arcs freed, primary cause = unmeasurable re-entry.
@@ -677,8 +708,8 @@ struct GapReentryLedger {
  * A shared signal that reaches the responder is also counted in the tier's own
  * @ref GapReentryLedger (`verdicts`, `arcs` and the bucket its response landed in),
  * so the tier's closure is unchanged; the buckets below are the share's sub-counts
- * of those, one for one, so the GRS line can be reconciled from the run end alone:
- * GRS `freed_shifted` = the tier's own shifted frees + @ref freed_shifted here, and
+ * of those, one for one, so the tier's line can be reconciled from the run end alone:
+ * its `freed_shifted` = the tier's own shifted frees + @ref freed_shifted here, and
  * likewise for `freed_lli`, `freed_unmeas`, `cold_skipped`, `no_relevel`, `dd_only`
  * and `no_carry`.  Closure, in signals:
  *
@@ -686,10 +717,10 @@ struct GapReentryLedger {
  *              + freed_unmeas + cold_skipped + no_relevel + dd_only
  *
  * The freed buckets are split by the TRIGGER's primary cause: a shared signal's own
- * test read clean, so the cause is the sibling's.  @ref already_freed and
- * @ref skipped are outside the tier's `verdicts`/`arcs` (an already-freed signal is
- * given no verdict; a skipped one is given a verdict and no response, as the tier's
- * own skips are).
+ * test read clean, so the cause is the sibling's.  @ref already_freed is outside the
+ * tier's `verdicts` and `arcs` (such a signal is given no verdict); @ref skipped is
+ * inside `verdicts` and outside `arcs` (it is given a verdict and no response, as the
+ * tier's own skips are).
  *
  * Invariant #4: armed, @ref los_coresumed above 0 with @ref signals at 0 says that
  * every co-resumed group was uniformly clean or uniformly judged, a statement about
@@ -867,13 +898,13 @@ struct SlipQcCounters {
     ///    would be scored against the modelled same-band carry that tracked through
     ///    the break.
     ///
-    /// The presence test reads the raw row's per-signal list, which exists only
-    /// under @c gap_reentry_per_signal.  Without the list the responder receives no
+    /// The presence test reads the raw row's per-signal list, which exists only under @c gap_reentry_per_signal or
+    /// the three-carrier test.  Without the list the responder receives no
     /// signal set, and the counter keeps the broader definition (a carry on the
     /// same band, inside the window) rather than reading a silent zero.
     long long gap_reentry_unreachable{0};
-    /// Extra-channel arcs the row-level gap re-entry tier responded to beyond the
-    /// tracker's one phase per band, summed over the run.
+    /// Extra-channel arcs the row-level gap re-entry tier handed to its responder beyond the
+    /// tracker's one phase per band (with a carry to protect or not), summed over the run.
     /// The tier keys on the satellite and frees the tracker's two signals; under
     /// `processing.channel_mode: all` the station also carries every other admitted
     /// phase attribute of those bands, and a whole-row gap interrupts them too.  The
@@ -971,9 +1002,9 @@ struct SlipQcCounters {
     /// the share is active.
     long long ledger_reentry_v_shared{0};
     long long ledger_reentry_no_verdict{0};   ///< …that no raw tier saw this epoch (raw Tracking while the admitted side gapped).
-    long long ledger_reentry_freed{0};        ///< Arcs the response actually reached (a carry existed and the mark landed).
-    long long ledger_reentry_bridged{0};      ///< Arcs deliberately left to the PASS-B inject (clean verdict, or no verdict under `bridge`).
-    long long ledger_reentry_no_carry{0};     ///< Arcs with a verdict and a response, but nothing to protect.
+    long long ledger_reentry_freed{0};        ///< Arcs the response reached (a carry existed), whether freed or not.
+    long long ledger_reentry_bridged{0};      ///< Arcs left to the PASS-B inject: a clean verdict, or none unless `refloat` acts on it.
+    long long ledger_reentry_no_carry{0};     ///< Arcs the response was asked about, with nothing to protect.
     long long ledger_reentry_outside_horizon{0}; ///< Admitted returns past phase_leveling_max_gap_s, outside the population.
     /// Admitted phase rows whose signal the roster does not call Modelled; never
     /// offered to the population.  Dominated by the first epoch of each
@@ -994,19 +1025,19 @@ struct SlipQcCounters {
     /// decoupling.
     std::vector<long long> ledger_reentry_nv_reason;
     long long ledger_reentry_nv_no_mask{0};  ///< Returns of that population whose gap carries no reason mask.
-    /// Flag rows of the D5 innovation gate seen at the attribution site, one per
-    /// resolved flag (a flag whose chord does not resolve to an ambiguity in the
-    /// reverse map is skipped here; the producer warns once).  The number of arcs the
+    /// Flag rows of the D5 innovation gate seen at the attribution site, counted only with the gap instrument armed:
+    /// one per resolved flag the post-resume warm-up did not suppress (a flag whose chord does not resolve to an
+    /// ambiguity in the reverse map is skipped here; the producer warns once).  The number of arcs the
     /// C3c funnel actually re-taps is @ref d5_retap_ambs.  The counter stays
     /// row-based for continuity with the headline of the hardening report
     /// (docs/record/SPEC_slip_qc_hardening.md §8); the grader and the run-end line state
     /// both.
     long long d5_retaps{0};
     long long d5_retaps_stepped{0};     ///< …flag rows coincident with a raw step at the same (station, satellite, epoch); the same evidence the v3 corroboration gate reads.
-    /// Distinct (station, ambiguity) pairs inserted into the C3c funnel at each
-    /// epoch, summed over the run: the true re-tap count (one per arc that will
-    /// re-tap fresh), de-duplicated per (station, ambiguity) and epoch.  Taken from the
-    /// funnel set's own insert result, so it cannot drift from what the funnel does.
+    /// Distinct (station, ambiguity) pairs put into NetworkCarryState::carry_innov_pending at each epoch, summed over
+    /// the run; the next epoch's networkSlipFunnelOpen folds them into the C3c funnel, so this is the true re-tap count
+    /// (one per arc that will re-tap fresh; network.carry_invariant_innov_retap_only spares some).  Taken from that
+    /// set's own insert result.
     long long d5_retap_ambs{0};
     long long d5_retap_ambs_stepped{0}; ///< …of those, coincident with a raw step at the same (station, satellite, epoch).
 
@@ -1031,22 +1062,22 @@ struct SlipQcCounters {
     long long wu_restart_stale{0};         ///< ...ledger entry from an earlier epoch (the station was absent at its restart): refused, since a response must not act on history.
     long long wu_restart_arcs{0};          ///< individual ambiguities refloated across all responses.
     long long wu_restart_carry_arcs{0};    ///< ...of those, arcs reached through the leveling carry (a re-entering arc with no live column).
-    long long relevel_free_skips{0};       ///< Inject-site skips actually taken (arc had a live carry).
+    long long relevel_free_skips{0};       ///< Not raised: StationBuildCounters::n_relevel_free_skips counts the skips.
     /// Leveling-carry entries erased by the datum-slip re-reference inside the MW
     /// refloat drain: the frame moved under the arc, so the carried value is stale
     /// in the old gauge (SPEC_withhold_era_release §8, family D).  Counted here
     /// rather than on NetworkServiceCounters because the drain already takes
     /// SlipQcCounters by reference; reading this counter at teardown is simpler
-    /// than threading an eighth optional sink through the drain.
+    /// than threading one more optional sink through the drain.
     long long datum_slip_carry_erases{0};
     long long bridge_pairs_applied{0};     ///< Delta-bridged (station, sat, pair) applications.
-    long long bridge_joint{0};             ///< …with a same-epoch MW integer + IF-TD delta (the full 2×2).
-    long long bridge_if_clean{0};          ///< …IF-TD flag + affirmatively-clean MW arc (ΔN_WL = 0 branch).
-    long long bridge_mw_only{0};           ///< …MW integer + unflagged IF-TD delta (the IF-blind-ratio case).
+    long long bridge_joint{0};             ///< Pends created with the same epoch's MW integer (the full 2×2).
+    long long bridge_if_clean{0};          ///< Not raised by any code (was: IF-TD flag and a clean MW arc, ΔN_WL = 0).
+    long long bridge_mw_only{0};           ///< Not raised by any code (was: MW integer and an unflagged IF-TD delta).
     long long bridge_fallback_no_carry{0}; ///< Fallbacks: a band had no live carry entry (cold / pinned arc).
     long long bridge_fallback_reject{0};   ///< Fallbacks: kernel reject (magnitude / sigma / degenerate).
     long long bridge_fallback_refsat{0};   ///< Fallbacks: station's IF-TD refsat rebased this epoch (frame invalid).
-    long long bridge_fallback_unpaired{0}; ///< Fallbacks: MW candidate never met an IF-TD delta.
+    long long bridge_fallback_unpaired{0}; ///< Fallbacks: MW candidates not taken up by an IF-TD flag of their pair.
     double    bridge_max_abs_dn_cyc{0};    ///< Largest |ΔN_band| ever applied (cycles).
     // Bridge v2 (pend-and-replace, SPEC_slip_relevel_walk §8.2):
     long long bridge_pends_created{0};        ///< Pends created at T1 flags (pre-slip capture + δIF).
@@ -1098,13 +1129,13 @@ struct SlipQcCounters {
 };
 
 /**
- * @brief The run-scope slip-QC hardening channel: one instance per
- *        runNetwork() invocation, passed by reference to the PASS-A slip seam,
- *        the assembly pre-filter (trace) and the run-end summary.
+ * @brief The run-scope slip-QC hardening channel: one instance per run, NetworkRunEngines::slip_qc
+ *        (network/driver/RunGroups.hpp), filled by the PASS-A slip stages and read there by them, the assembly
+ *        pre-filter (trace), the run-end reports and the later readers of the epoch's evidence.
  *
- * Five parts travel together, so every seam signature carries all of them: the
- * knobs, the cross-epoch state they drive, this epoch's evidence, the wavelength
- * provider the evidence needs, and the counters that show any of it ran.  A value
+ * Its parts are kept together: the knobs, the cross-epoch state they drive, this
+ * epoch's evidence, the wavelength provider the evidence needs, the counters that
+ * show any of it ran, and the processed-epoch index.  A value
  * copy anywhere on this path would silently reset the per-station EWMAs every
  * epoch, so the struct is non-copyable: the unique_ptr member makes a copy a
  * compile error rather than a silent regression.
@@ -1147,7 +1178,7 @@ struct SlipQcChannel {
  * @param present      Per-station PASS-A presence (absent stations produce no rows).
  * @param n_sta_total  Station count (the pivot is included, for parity with the
  *                     original trace).
- * @param utils        Wavelength provider (non-const: PppUtils caches internally).
+ * @param utils        Wavelength provider (its lookups are const, and it caches nothing).
  * @param[out] out     Reset by the caller first (@ref GnssProcessor::RawSlipEpoch::reset "RawSlipEpoch::reset"); rows are
  *                     appended to `out.rows[i]` in `modeled[i]` order, and
  *                     `out.computed` is set.
@@ -1187,7 +1218,7 @@ struct SlipQcChannel {
  * @param families     The run's phase-family table (network.phase_families): a phase read under its family
  *                     identity's name (Galileo L1C at a receiver that tracks L1X) whose same-name code the
  *                     receiver does not report pairs with the code of the family member it does report (C1X),
- *                     its own code (card NRF section 109.1, point 2).  Null or empty (the default): the
+ *                     its own code.  Null or empty (the default): the
  *                     same-name code only, byte-identical.
  */
 void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>& modeled,
@@ -1203,8 +1234,8 @@ void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>
                                   const PhaseFamilyTable* families = nullptr);
 
 /**
- * @brief Adjudicate this epoch's raw steps, update the per-station empirical
- *        scales and the credibility state, and collect gap arc
+ * @brief Of networkQualifyRawObservables, declared further below: adjudicate this epoch's
+ *        raw steps, update the per-station empirical scales and the credibility state, and collect gap arc
  *        resumptions.  Serial and station-ordered, so deterministic.
  *
  * Does nothing unless `ep.computed` is set.  Order of operations per station (the
@@ -1236,9 +1267,10 @@ void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>
  * @param p           Knob snapshot.
  * @param hist        Per-station cross-epoch state; mutated (resized when it has
  *                    fewer entries than `ep.rows`).
- * @param[in,out] ep  This epoch's buffer: `rows` and `computed` read, everything
- *                    else filled.
+ * @param[in,out] ep  This epoch's buffer: `rows` and `computed` read; `verdict`, `lli_credible`, `lli_frac`,
+ *                    `stepped`, `resumptions` and `sig_resumptions` filled (the other parts have their own writers).
  * @param cnt         Run-end counters; accumulated into.
+ * @param scopes      The phases whose loss-of-lock digit is asked, by station; a station without an entry: every phase.
  */
 /**
  * @brief The phase-minus-code step of each band of one raw row across the epoch (m, absolute values).
@@ -1254,9 +1286,12 @@ std::pair<double, double> rawSlipBandJumps(const RawSlipObs& r, const RawSlipVer
 
 /**
  * @brief Records the phase-minus-code step of each band of every row with a measured step between adjacent
- *        epochs (@ref rawSlipBandJumps) as a BandBreakKind::Adjacent break, keyed (station index,
- *        "<satellite>_<signal>") like the free-epoch latch.
- * @param ep  The epoch's raw rows and verdicts.
+ *        epochs on an unchanged pair (@ref rawSlipBandJumps) as a BandBreakKind::Adjacent break, keyed
+ *        (station index, "<satellite>_<signal>") like the free-epoch latch.
+ *
+ * A row whose pair changed gives no step by its pair.  The steps of its signals, when they were measured one by one
+ * (@ref RawSlipEpoch::signal_steps), are recorded as breaks marked @c by_signal.
+ * @param ep  The epoch's raw rows, verdicts and single-signal steps.
  * @param out The breaks (written; existing keys overwritten).
  */
 void networkRawSlipBandJumps(const RawSlipEpoch& ep, std::map<std::pair<int, std::string>, BandBreak>& out);
@@ -1281,7 +1316,8 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
                                   const SlipQcParams& p,
                                   std::vector<RawSlipHistory>& hist,
                                   RawSlipEpoch& ep,
-                                  SlipQcCounters& cnt);
+                                  SlipQcCounters& cnt,
+                                  const std::vector<LossOfLockScope>& scopes = {});
 
 /**
  * @brief Robust scale of a sample of absolute steps: 1.4826·median(|x|).
@@ -1290,7 +1326,7 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
  * empty sample (the caller treats 0 as "no empirical information yet" and
  * falls back to the physical floor).
  *
- * @param[in,out] abs_steps Absolute step sizes of one sample (MW in cycles or GF in metres, the
+ * @param[in,out] abs_steps Absolute step sizes of one sample (MW or GF, both in metres here: the
  *                          unit of the result); reordered in place by the median selection.
  * @return 1.4826 times the upper median of @p abs_steps, in the unit of the sample; 0 for an empty
  *         sample.

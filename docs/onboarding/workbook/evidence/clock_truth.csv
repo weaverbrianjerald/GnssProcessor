@@ -1,0 +1,37 @@
+configuration,systems,data_set,start,hour,clock_level_rms_m,user_3d_median_m,satellite_mean_rms_m
+reference,GPS+Galileo,quiet,00:31:00,1,0.0809,0.6471,0.0158
+reference,GPS+Galileo,quiet,00:31:00,2,0.0292,0.0364,0.0158
+reference,GPS+Galileo,quiet,00:31:00,3,0.0212,0.0137,0.0158
+reference,GPS+Galileo,quiet,00:31:00,4,0.0169,0.0365,0.0158
+reference,GPS+Galileo,quiet,00:31:00,5,0.0162,0.0211,0.0158
+reference,GPS+Galileo,quiet,00:31:00,6,0.0154,0.0124,0.0158
+float with hold,GPS+Galileo,quiet,00:00:30,1,0.709,0.137,0.318
+float with hold,GPS+Galileo,quiet,00:00:30,2,0.349,0.072,0.318
+float with hold,GPS+Galileo,quiet,00:00:30,3,0.33,0.031,0.318
+float with hold,GPS+Galileo,quiet,00:00:30,4,0.316,0.024,0.318
+float with hold,GPS+Galileo,quiet,00:00:30,5,0.31,0.026,0.318
+float with hold,GPS+Galileo,quiet,00:00:30,6,0.311,0.018,0.318
+float with hold,GPS+Galileo,quiet,00:31:00,1,0.081,0.099,0.019
+float with hold,GPS+Galileo,quiet,00:31:00,2,0.029,0.033,0.019
+float with hold,GPS+Galileo,quiet,00:31:00,3,0.023,0.04,0.019
+float with hold,GPS+Galileo,quiet,00:31:00,4,0.02,0.016,0.019
+float with hold,GPS+Galileo,quiet,00:31:00,5,0.019,0.018,0.019
+float with hold,GPS+Galileo,quiet,00:31:00,6,0.018,0.015,0.019
+float with hold,GPS+Galileo,clock error,00:31:00,1,0.081,0.198,0.043
+float with hold,GPS+Galileo,clock error,00:31:00,2,0.033,0.201,0.043
+float with hold,GPS+Galileo,clock error,00:31:00,3,0.042,0.319,0.043
+float with hold,GPS+Galileo,clock error,00:31:00,4,0.055,0.214,0.043
+float with hold,GPS+Galileo,clock error,00:31:00,5,0.056,0.237,0.043
+float with hold,GPS+Galileo,clock error,00:31:00,6,0.053,0.338,0.043
+loose anchor,GPS,quiet,00:31:00,1,0.077,0.231,0.021
+loose anchor,GPS,quiet,00:31:00,2,0.027,0.131,0.021
+loose anchor,GPS,quiet,00:31:00,3,0.025,0.102,0.021
+loose anchor,GPS,quiet,00:31:00,4,0.024,0.022,0.021
+loose anchor,GPS,quiet,00:31:00,5,0.022,0.032,0.021
+loose anchor,GPS,quiet,00:31:00,6,0.023,0.027,0.021
+loose anchor,GPS,clock error,00:31:00,1,0.077,0.229,0.021
+loose anchor,GPS,clock error,00:31:00,2,0.027,0.13,0.021
+loose anchor,GPS,clock error,00:31:00,3,0.025,0.1,0.021
+loose anchor,GPS,clock error,00:31:00,4,0.024,0.021,0.021
+loose anchor,GPS,clock error,00:31:00,5,0.022,0.031,0.021
+loose anchor,GPS,clock error,00:31:00,6,0.023,0.026,0.021

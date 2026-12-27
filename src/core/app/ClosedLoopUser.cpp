@@ -175,11 +175,15 @@ bool closedLoopUserCheckContract(const GnssConfig& file, const SbasisContract& f
     // float ambiguities absorb with no residual trace.  The consumer's mode is read from its own configuration; the
     // closed-loop derivation copies that configuration, so the derived consumer runs the same mode.  A wire written
     // before the product declared its mode cannot be verified and is reported as such, not refused.
+    //
+    // The azimuth at which the satellite PCV tables are read is pinned to this consumer's own reading.  A file without
+    // the token was made with the mirror image, so a mismatch is seen in both directions.
     if (file_contract.present) {
         SbasisContract replay_expectation = file_contract;
         replay_expectation.decl.clock_pivot_sat.clear();   // pivots evolve
         replay_expectation.decl.windup_yaw_model_id = kWindUpYawModelId;
         replay_expectation.windup_mode = windUpModeOf(file);
+        replay_expectation.sat_pcv_azimuth_from_y = satellitePcvAzimuthFromY(file);
         std::vector<std::string> mismatches;
         if (NetworkProductReader::checkContract(file_contract, replay_expectation, &mismatches)) {
             log.info("{}: S-basis contract verified (windup model '{}', wind-up mode {}).", who,

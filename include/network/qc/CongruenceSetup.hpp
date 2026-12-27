@@ -13,8 +13,8 @@ struct NetworkRun;
 /**
  * @brief Seats the station congruence census when it is armed.
  *
- * A census arm.  An unarmed run keeps the default-constructed unarmed instance.  Setup builder
- *: called once from Application::runNetwork, in the order
+ * A census arm.  An unarmed run keeps the default-constructed unarmed instance.  Setup
+ * builder: called once from Application::runNetwork, in the order
  * scripts/nom3_designs/EP4_design.md section 2 states.
  *
  * @param run The network run; fills run.ctx.carry.cg.

@@ -4,8 +4,8 @@
  *
  * What the culprit sets are, who writes and reads them and which defect the counters
  * expose are in the header's file banner, include/network/qc/WithinEpochCulprits.hpp.
- * The writer's count is taken in the T2 block of networkSolveGlue
- * (network/solve/SolveGlue.cpp), the reader's in networkBuildCarryDdPriors
+ * The writer's count is taken in the T2 block's replay (weReplay,
+ * network/qc/RaimWithinEpoch.cpp), the reader's in networkBuildCarryDdPriors
  * (network/carry/DdPriorBuild.cpp).
  */
 

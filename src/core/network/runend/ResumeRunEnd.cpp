@@ -167,8 +167,9 @@ static int networkResumeRestoreRunEnd(const NetworkRunEndView& v) {
         const std::string cta_note =
             ctx.knobs.cta_on
                 ? std::string{}
-                : std::string("  (network.clock_anchor is OFF on this lineage — that 0 "
-                              "is structural, not a health signal.)");
+                : std::string("  (The clock anchor is not in effect: "
+                              "network.clock_temporal_anchor is off, or network.clock_model "
+                              "is on.  That 0 is structural, not a health signal.)");
         if (config_.networkResumeBorderRestore())
             log->info("Network (RS-7 border restore, dense border): {} dense-carry key(s) "
                       "restored from the snapshot's QK/QP records ({} dropped: no "
@@ -203,26 +204,26 @@ static int networkResumeRestoreRunEnd(const NetworkRunEndView& v) {
 /**
  * @brief Run-end section: resume and snapshot: resume event, snapshot write, per-layer restores, coupling capture.
  *
- * The resume and state-snapshot events: the resume event, the snapshot write, the
- * linearization-frame carry, the datum, chain memory, emit, station, canonical-signal and
- * code-bias restores, the phase-bias seam mark and the coupling capture. The
- * canonical-signal audit is summed into locals.
+ * The resume and state-snapshot events: the resume event, the snapshot write, the linearization-frame carry, the datum,
+ * chain memory, station memory (with a resume refused whole for it), parked-carry, emit, phase-bias hold, station,
+ * canonical-signal and code-bias restores, the phase-bias seam mark and the coupling capture. The canonical-signal
+ * audit is summed into locals.
  *
- * Gate: each line under its own condition: `carry_invariant &&
- * !config_.getNetworkConfig().state_snapshot_path.empty()`;
- * `config_.getNetworkConfig().state_snapshot_datum_capture ||
- * config_.networkResumeDatumRestore()`;
- * `config_.getNetworkConfig().state_snapshot_chain_capture ||
- * config_.networkResumeChainRestore()`;
- * `config_.getNetworkConfig().state_snapshot_emit_capture ||
- * config_.networkResumeEmitRestore()`;
- * `config_.getNetworkConfig().state_snapshot_station_capture ||
- * config_.networkResumeStationRestore()`;
- * `config_.getNetworkConfig().state_snapshot_signal_capture ||
- * config_.networkResumeSignalCanonRestore()`;
- * `config_.getNetworkConfig().state_snapshot_rxcb_lin_capture ||
- * config_.networkResumeRxCbLinRestore()`; `config_.networkResumePbSeamMark()`;
+ * Gate: one condition a line: `carry_invariant && !config_.getNetworkConfig().state_snapshot_path.empty()`;
+ * `config_.getNetworkConfig().state_snapshot_datum_capture || config_.networkResumeDatumRestore()`;
+ * `config_.getNetworkConfig().state_snapshot_chain_capture || config_.networkResumeChainRestore()`;
+ * `config_.networkStateSnapshotStationMemoryCapture() || config_.networkResumeStationMemoryRestore()`;
+ * `ctx.counters.station_memory_cold_starts > 0`;
+ * `config_.networkStateSnapshotParkCapture() || config_.networkResumeParkRestore()`;
+ * `config_.getNetworkConfig().state_snapshot_emit_capture || config_.networkResumeEmitRestore()`;
+ * `config_.getNetworkConfig().state_snapshot_hold_capture || config_.networkResumeHoldRestore()`;
+ * `config_.getNetworkConfig().state_snapshot_station_capture || config_.networkResumeStationRestore()`;
+ * `config_.getNetworkConfig().state_snapshot_signal_capture || config_.networkResumeSignalCanonRestore()`;
+ * `config_.getNetworkConfig().state_snapshot_rxcb_lin_capture || config_.networkResumeRxCbLinRestore()`;
+ * `config_.networkResumePbSeamMark()`;
  * `config_.getNetworkConfig().state_snapshot_coupling_capture`.
+ * Under the first condition the snapshot-write line also needs `state_snapshot_carry` and the linearization line
+ * `state_snapshot_carry_lin`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -414,7 +415,7 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
                         "log for the RS-5 line."
                       : "");
     }
-    // The emit-side phase-bias hold across the seam (card CRS2), beside the emit line for
+    // The emit-side phase-bias hold across the seam, beside the emit line for
     // the same reason.  Printed whenever either half is armed; 0 restored under an armed
     // read is the inert case the resume log names.
     if (config_.getNetworkConfig().state_snapshot_hold_capture

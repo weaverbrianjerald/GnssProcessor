@@ -28,25 +28,25 @@
  * each visitor moved per site, and the run-end table states it.
  *
  * The table changed no number when it was made: every mechanism keeps the set of references it moved
- * before, written as its site set plus declared exemptions.  The exemptions are the
- * gaps the hand lists left, now named, and a site added to the carried state is added
- * here or the unit test that scans the carry state's declaration fails.  One default-off knob,
- * @c network.carry_rebase_complete, closes the owed gaps:
+ * before, written as its site set plus declared exemptions.  The exemptions are the gaps the hand lists left, now
+ * named, and those of a carry that came after the lists (the station position's).  The unit test that scans the
+ * declarations fails for a @c LocalCarry field without a site, one in an array or in a field's struct included.  One
+ * default-off knob, @c network.carry_rebase_complete, closes the owed gaps:
  * with it, each mechanism's walk also moves the sites its row exempts as owed
  * (@ref GnssProcessor::carryMechanismOwedSites "carryMechanismOwedSites"); the by-design exemptions and the phase hold's held
  * value stay where they are.
  *
  * Containers that hold a border-frame quantity and are deliberately not sites (each
  * either rebuilt every epoch, cleared at a datum change, re-based by its own mechanism,
- * or holding no value): the per-epoch scratch (@c cxu_epoch, @c readmit_seed_check,
- * @c sts_c0, @c sts_dense, @c oracle_pin), the smoothed hold's clones
- * (@c smh_clone, @c smh_block and their pending maps: their own re-base,
- * @c pbHoldCloneRebase, every epoch), the phase-clock hold's per-constellation state
- * (@c pb_hold_frz_M, @c pb_hold_frz_prev_clk), the clock-level monitor's previous
- * epoch (@c clm_prev_clk, cleared at a datum change), the anchor's one-epoch record
- * (@c clk_anchor), the phase-datum elections' own targets and ledgers (@c phase_basis,
- * @c eq34_prev_target, the handover ledger, rebuilt by their elections), the one- to
- * two-epoch local copies (@c relevel_pend), the receiver-side rate memory
+ * or holding no value), among them: the per-epoch scratch (@c cxu_epoch and its copy on the clock
+ * clones, @c ccl; @c readmit_seed_check, @c sts_c0, @c sts_dense, @c oracle_pin), the handover preview's
+ * record (@c sts_carry_pivot, cleared by the stash), the smoothed hold's clones (@c smh_clone,
+ * @c smh_block and their pending maps: their own re-base, @c pbHoldCloneRebase, every epoch), the
+ * phase-clock hold's state (@c pb_hold_frz_M per constellation, @c pb_hold_frz_prev_clk per satellite),
+ * the clock-level monitor's previous epoch (@c clm_prev_clk, cleared at a datum change), the anchor's
+ * one-epoch record (@c clk_anchor), the phase-datum elections' own targets and ledgers (@c phase_basis,
+ * @c anchor_pin_target, @c eq34_prev_target, @c eq34_root_rpb_target, the handover ledger, kept by their
+ * elections), the one- to two-epoch local copies (@c relevel_pend), the receiver-side rate memory
  * (@c rx_clk_rate), and the SH field's deviation carry (no mechanism moves an SH
  * coefficient's frame).
  */
@@ -63,8 +63,8 @@ struct NetworkCarryState;   // network/state/RunContext.hpp, included in the .cp
 namespace net { struct NetworkEntities; }   // network/state/Entities.hpp
 
 /**
- * @brief One container (and reference role) of @c NetworkCarryState that holds a
- *        reference of a border parameter.
+ * @brief One container (and reference role) of the carried state that holds a reference of a border
+ *        parameter: @c NetworkCarryState::prev_carry, or a field of an entity table (Entities.hpp).
  *
  * The roles: a carried border value (with its variance where it has one), a regression
  * term on a border column (@ref GnssProcessor::CoupledShared "CoupledShared": @c s_prev with @c p_prev), a baseline (a
@@ -84,25 +84,26 @@ enum class CarrySite : int {
     PbLevelPrev,           ///< @c pb_level_prev: the last solved phase bias ("SAT_SIGNAL")
     PinBridge,             ///< @c pin_bridge: an open pin bridge's held phase bias ("SAT_SIGNAL")
     PbHold,                ///< @c pb_hold: the phase hold's held value ("SAT|SIGNAL", emit frame)
-    CodeBiasPrev,          ///< @c code_bias_prev_: the time-linked code-bias datum reference
-    AmbiguityValue,        ///< @c local_carry value_abs: the ambiguity, in its phase bias's frame
-    AmbiguityCoupling,     ///< @c local_carry coupling: the ambiguity's regression on the border
-    ZwdCoupling,           ///< @c zwd_carry coupling
-    IonoBlockCoupling,     ///< @c iono_blk_carry coupling
-    HoldAmbiguityValue,    ///< @c gl_hold_amb value_abs: the gross screen's held ambiguity
+    CodeBiasPrev,          ///< @c code_bias_prev (channel): the time-linked code-bias datum reference
+    AmbiguityValue,        ///< @c amb value_abs (arc): the ambiguity, in its phase bias's frame
+    AmbiguityCoupling,     ///< @c amb coupling: the ambiguity's regression on the border
+    ZwdCoupling,           ///< @c zwd coupling (station)
+    IonoBlockCoupling,     ///< @c iono_blk coupling (line of sight)
+    HoldAmbiguityValue,    ///< @c gl_hold_amb value_abs (arc): the gross screen's held ambiguity
     HoldAmbiguityCoupling, ///< @c gl_hold_amb coupling (cleared at the declaration)
-    HoldIonoBlockCoupling, ///< @c gl_hold_iono_blk coupling (cleared at the declaration)
-    RxClockValue,          ///< @c rx_clk_carry value_abs: the receiver clock, in the clock datum's frame
-    RxClockCoupling,       ///< @c rx_clk_carry coupling
-    RxPhaseBiasValue,      ///< @c rpb_carry value_abs: the eq34 chain's receiver phase bias
-    RxPhaseBiasCoupling,   ///< @c rpb_carry coupling (empty by construction)
-    RxCodeBiasValue,       ///< @c rx_cb_carry value_abs: the receiver code bias, in the code-bias datum's frame
-    RxCodeBiasCoupling,    ///< @c rx_cb_carry coupling
-    PhaseColourCoupling,   ///< @c pc_carry coupling
+    HoldIonoBlockCoupling, ///< @c gl_hold_iono_blk coupling (line of sight; cleared at the declaration)
+    RxClockValue,          ///< @c rx_clk value_abs (station signal): the receiver clock, in the clock datum's frame
+    RxClockCoupling,       ///< @c rx_clk coupling
+    RxPhaseBiasValue,      ///< @c rpb value_abs (station signal): the eq34 chain's receiver phase bias
+    RxPhaseBiasCoupling,   ///< @c rpb coupling (the in-block route's regression; none on the diagonal route)
+    RxCodeBiasValue,       ///< @c rx_cb value_abs (station signal): the receiver code bias, in its datum's frame
+    RxCodeBiasCoupling,    ///< @c rx_cb coupling
+    PhaseColourCoupling,   ///< @c pc coupling (line of sight)
+    RxPositionCoupling,    ///< @c pos coupling (station): the position's offsets, one entry an axis
 };
 
 /// Number of @ref CarrySite values (array sizing).
-inline constexpr int kCarrySites = 24;
+inline constexpr int kCarrySites = 25;
 
 /// The reference role of a site (see @ref GnssProcessor::CarrySite "CarrySite").
 enum class CarryRefRole : int {
@@ -125,7 +126,7 @@ enum class CarryRefRole : int {
 struct CarrySiteSpec {
     CarrySite    site;            ///< the site this row declares
     const char*  name;            ///< short name (the run-end table, the manifest)
-    const char*  container;       ///< the @c NetworkCarryState member
+    const char*  container;       ///< the @c NetworkCarryState member it is or was; a later carry's entity field
     const char*  key;             ///< the container's key form
     CarryRefRole role;            ///< the reference role of the site (value, regression term, baseline, held, pin target or local value)
     const char*  holds;         ///< what the reference is
@@ -160,13 +161,13 @@ inline constexpr std::uint32_t kAllCarrySites = (std::uint32_t{1} << kCarrySites
  *
  * Each is a caller of @ref GnssProcessor::forEachCarriedReference "forEachCarriedReference" with its own site set
  * (@ref GnssProcessor::carryMechanismSites "carryMechanismSites").  @c HandoverBeforeRows is the clock-pivot handover's
- * S-transform when it runs before the coupling rows are built: the same transform over a
- * wider site set (declared here with the kernel; the seam that runs it before PASS B is
- * a separate step).
+ * S-transform when it runs before the coupling rows are built: the same transform over a wider site set, run
+ * by @c networkHandoverStransformBeforeRows under @c network.handover_stransform_before_rows (off by default),
+ * which also undoes it after a skipped epoch when the next election picks another pivot.
  */
 enum class CarryMechanism : int {
     EphRelevel = 0,       ///< the ephemeris cut-over re-level (@c networkEphCutoverRelevel): one clock by -Δ_eph
-    Handover,             ///< the clock-pivot handover S-transform after PASS B (@c applyClockStransform)
+    Handover,             ///< the handover S-transform after PASS B (@c applyClockStransform, or its dense form)
     HandoverBeforeRows,   ///< the same transform before PASS B, over every clock reference of the constellation
     Eq34Shift,            ///< the eq34 chain datum's D4 carry shift (@c eq34ShiftCarry): phase biases and receiver phase biases (also for the seed-round re-host's edges)
     DeclaredHandover,     ///< the float vehicle's declared anchor handover (@c networkAmbFloatDeclaredHandover)
@@ -207,7 +208,7 @@ std::uint32_t carryMechanismSites(CarryMechanism m);
  *        @c network.carry_rebase_complete moves.
  *
  * A site is owed when its exemption's reason is one of the owed reasons (a gap of the hand
- * list this table replaced).  Never in the set: a site
+ * list this table replaced, or a carry added after the lists).  Never in the set: a site
  * the mechanism already moves, a site outside its direction (no reason), a by-design
  * exemption (the D4 shift's bridged root, the handover's reasons, the receiver clock under
  * the handover included), and @c PbHold for every mechanism: the phase hold's held value
@@ -280,9 +281,9 @@ struct CarrySiteCounts {
 };
 
 /**
- * @brief The run-scope moved tallies: per [site][mechanism], and the @c PrevCarry moves per
- *        [@c SharedParamKind][mechanism] (the Stransform responses of the border kinds,
- *        see @c network/assembly/Responses.hpp).
+ * @brief The run-scope moved tallies: per [site][mechanism], and the carried border values moved
+ *        (@c PrevCarry and the clock oscillator) per [@c SharedParamKind][mechanism] (the Stransform
+ *        responses of the border kinds, see @c network/assembly/Responses.hpp).
  */
 struct CarryMovedTally {
     long long site[kCarrySites][kCarryMechanisms]{};   ///< references moved, indexed by [CarrySite][CarryMechanism]
@@ -300,8 +301,8 @@ struct CarryMovedTally {
  * de-duplicating containers.  The walk itself writes
  * nothing, creates no container entry and reads no value.
  *
- * @param carry  the run's carried state.
- * @param entities the run's entity tables (the station carries).
+ * @param carry  the run's carried state (the site @c PrevCarry).
+ * @param entities the run's entity tables (every other site).
  * @param sites  the site mask (@ref GnssProcessor::carrySiteBit "carrySiteBit", @ref GnssProcessor::carryMechanismSites "carryMechanismSites").
  * @param visit  the visitor.
  * @param counts optional out: per-site visited and moved tallies (accumulated, not reset).
@@ -323,8 +324,8 @@ inline void carryTallyMoved(CarryMovedTally& moved, CarryMechanism m, const Carr
 
 /**
  * @brief The number of references each site holds (a walk with a counting visitor).
- * @param carry the run's carried state (not modified).
- * @param entities the run's entity tables (the station carries).
+ * @param carry the run's carried state, the site @c PrevCarry (not modified).
+ * @param entities the run's entity tables, every other site (not modified).
  * @param held  out: references per site.
  */
 void carrySiteHeld(const NetworkCarryState& carry, const net::NetworkEntities& entities,
@@ -351,8 +352,8 @@ int networkCarrySitesRunEnd(const NetworkRunEndView& v);
 
 /// @brief Run-scope counters of CarrySites, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct CarrySitesCounters {
-    // The carried references each mechanism moved, per site, through
-    // forEachCarriedReference (filter/NetworkCarrySites), and the mechanism's calls.
+    // The carried references each mechanism moved, per site, through forEachCarriedReference.  The
+    // mechanism's calls are counted in HandoverStransformCounters::prm_ref_calls.
     CarryMovedTally prm_ref_moved{};   ///< references moved per site and mechanism over the run
 };
 

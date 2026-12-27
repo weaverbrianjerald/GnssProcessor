@@ -17,9 +17,9 @@
  *     I = (L1 - L3) / (g3 - 1)          the ionosphere, from bands 1 and 3
  *     e = (L2 - L1) + (g2 - 1) I        band 2 less what bands 1 and 3 say it should be
  *
- * Geometry, clocks and wind-up are in neither.  For a sound column e is constant, whatever the ionosphere does.  When
- * the column carries another signal, e follows the ionosphere: the slope d of -e on I is that signal's g less the
- * column's (E6 in the E5a column: -0.275).
+ * Geometry and clocks are in neither.  A cycle of wind-up, whose length differs by band, moves I by 82 mm and e by
+ * 0.5 mm (E1, E5a, E5), so a sound column's e is steady, whatever the ionosphere does.  When the column carries another
+ * signal, e follows the ionosphere: the slope d of -e on I is that signal's g less the column's (E6 in E5a: -0.275).
  *
  * A line of sight's values are kept as one unbroken stretch (@ref thirdBandAdd), and d is fitted over its last half
  * hour (@ref thirdBandSlope).  A satellite is judged when the stretch is ten minutes long and the fit is good enough.
@@ -34,8 +34,8 @@
  * A fault that spoils the code and leaves the phase; the first ten minutes of a station, and of a resumed run; a column
  * that carries E5, whose frequency is too close; a line of sight whose ionosphere hardly changes.
  *
- * The numbers are constants of @ref NetworkBandIdentityConfig, the bound is a key.  The third phase is read here alone,
- * from the epoch's records: nothing is written into them, and no model sees it.
+ * The numbers are constants of @ref NetworkBandIdentityConfig, the bound is a key.  The third phase is read from the
+ * epoch's records: nothing is written into them, and no model row uses it (the slip layer's raw tiers read it too).
  */
 
 #include <deque>

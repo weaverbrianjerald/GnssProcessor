@@ -16,7 +16,7 @@
  * the CODE clock and not in the broadcast one).  Each epoch the solve corrects only part of that
  * prior bias, and the remainder accumulates in the phase-visible clock the smoothed hold passes to
  * a user: against CODE it changes by 4.6 / 8.5 / 13.7 / 22.6 mm over 1 / 10 / 40 / 120 epochs,
- * where the same estimator on the CODE a priori reads 2.0 / 3.9 / 5.2 / 6.7 mm (card BRD).
+ * where the same estimator on the CODE a priori reads 2.0 / 3.9 / 5.2 / 6.7 mm.
  *
  * ## The mechanism
  *

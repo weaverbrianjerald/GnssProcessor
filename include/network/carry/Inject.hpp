@@ -17,8 +17,8 @@
  * ### Where each kind acts
  *
  * Fifteen kinds exist; @c sat_health, @c station_step, @c code_step, @c doppler_scale, @c noise,
- * @c antenna_move and the outage scopes are described in the section "Scenario kinds" below.  Of the first
- * eight, four are corruptions of the producer's input (@c slip,
+ * @c antenna_move and the outage scopes are described in the section "Scenario kinds" below.  Of the other
+ * nine, four are corruptions of the producer's input (@c slip,
  * @c outage, @c sat_clock_step, @c rx_clock_step) and are applied to a per-epoch
  * mutable copy of the @c SyncedEpoch at the top of the epoch body: before
  * @c computeModels, every slip detector, the raw-observable pass and assembly.  One
@@ -48,7 +48,7 @@
  * Applying them here keeps the injector out of @c ModelGeometry, which has no
  * access to the run context.
  *
- * Three kinds are not observation faults: they force a decision the producer
+ * Four kinds are not observation faults: they force a decision the producer
  * would otherwise make on the data, or plant a state the producer would otherwise
  * hold, so they are staged here and consumed by the seam that owns it:
  *
@@ -58,22 +58,22 @@
  *   * @c fixed_cycle_plant -> the fixed-cycle seam's ledger (network/ar/FixedCycles.hpp):
  *                             a wrong integer planted on one arc
  *   * @c ring_fix_plant    -> the ring fix's hold epoch (network/ar/RingFixHold.hpp): a wrong
- *                             hold planted on one held link, both bands (simulation only)
+ *                             hold planted on one held link, both bands or band 1 alone (simulation only)
  *
- * The eighth, @c oracle_pin (simulation only), is not handled by this seam
+ * The ninth, @c oracle_pin (simulation only), is not handled by this seam
  * beyond the arming summary: network/slip/OraclePin.hpp reads it from the config
  * and feeds @c NetworkInjectState::n_applied itself.
  *
  * ### Scenario kinds: scoped outages, a health flip, a coordinate step
  *
- * Three more shapes complete the fault matrix of card SMX
+ * Three more shapes complete the fault matrix
  * (docs/refound/SMX_scenario_matrix_2026-10-24.md):
  *
  *   * @c outage takes two scopes beyond one satellite at one station.  A
  *     @c signal list ("L1C;L2W") drops only those signals (each phase code with
  *     the code, Doppler and strength observables of its band and tracking
  *     attribute) while the satellite's other signals track through: the
- *     single-signal loss of lock of card L5B's MAJU00MHL event.  @c sat "all"
+ *     loss of lock on a single signal, as seen at MAJU00MHL.  @c sat "all"
  *     drops every satellite of the station (a whole-station outage).  An optional
  *     @c delta_cycles is added to every dropped phase observable from the end of
  *     the window on (the re-acquisition's new integer), and @c flag_lli raises
@@ -91,14 +91,14 @@
  *   * @c station_step moves one roster station's held coordinate by
  *     (@c east_m, @c north_m, @c up_m) in its local frame at the first epoch at or
  *     after @c tow, and moves it back after @c duration_s when that is positive.
- *     The held coordinate is pinned in the solve (@c StationSplit), so the step
- *     reaches the rows through @c NetStation::ecef, @c PppState::position (read
- *     by @c computeModels) and the position slots' linearization points, all
+ *     The rows are linearized at the held coordinate (network.station_position_prior estimates an offset
+ *     about it, else the solve pins it), so the step reaches them through @c NetStation::ecef,
+ *     @c PppState::position (read by @c computeModels) and the position slots' linearization points, all
  *     three written together here, before the epoch's models are computed.  The
  *     observations are unchanged, so a step of +d is the antenna moving by -d;
- *     card PLANT's planted offsets are the same fault from the first epoch.
+ *     a wrong held coordinate in the station list is the same fault from the first epoch.
  *
- *   * @c code_step (card GLM) adds @c step_m metres to every code observable of one
+ *   * @c code_step adds @c step_m metres to every code observable of one
  *     satellite at one station inside its window, phase untouched: a gross code error on one
  *     line of sight, the input of the gross line-of-sight screen.  It acts on the same site.
  *     With @c sat "all" or a constellation's letter ("G"), @c signal one code ("C1C") and
@@ -108,8 +108,8 @@
  *     (@c sat "E") at one station by @c factor inside its window: a band whose columns hold another
  *     band's measurements, as the band identity check sees it (Galileo E6 in the E5a columns:
  *     1.08696).  The code and the phase are untouched, so the arm shows the check's response and
- *     its two edges, not the damage.  The Doppler is read only with the check armed: without it the
- *     event never fires.
+ *     its two edges, not the damage.  The Doppler is in the record only when the armed check reads it
+ *     (network.band_identity.doppler) or processing.rinex_types names D: otherwise the event never fires.
  *   * @c noise adds white Gaussian noise to the code (@c code_sigma_m metres) and the phase
  *     (@c phase_sigma_m metres, as cycles of the wavelength) of one station's observables, every
  *     satellite or one (@c sat as for @c code_step) and every signal or one, drawn afresh at every
@@ -139,14 +139,14 @@
  *
  * With @c network.inject absent, @c enable false or an empty event list,
  * @c NetworkInjectState::armed stays false.  @c networkInjectEpoch then returns
- * a reference to the caller's own @c SyncedEpoch (no copy, no counter moved),
- * and every consumer sees a null directive pointer.  The manifest carries the
+ * a reference to the caller's own @c SyncedEpoch (no copy, no counter moved), and no scripted directive is staged
+ * (the anchor election may still read those of the production anchor-slip handover).  The manifest carries the
  * inject keys only when @c network.inject.enable is set (as for @c mdb), so a
  * run without @c network.inject has unchanged manifest bytes.
  *
  * ### An event that never fires is a hard error
  *
- * Same rule as the simulator's scripted slips (@c ScriptedSlips::unfinished,
+ * Same rule as the simulator's scripted slips (@c ScriptedSlipSchedule::unfinished,
  * @c src/sim/main.cpp): an armed event that never fired fails the run at run
  * end, by name.  Otherwise a leg whose fixture silently did not take effect
  * would be graded as a null and reported as "the event had no effect".
@@ -179,12 +179,12 @@ namespace GnssProcessor {
     struct SyncedEpoch;            // rinex/MultiRinexSync.hpp, namespace scope
 
     /**
-     * @brief A staged @c anchor_handover directive, consumed by the anchor election.
+     * @brief A staged anchor handover (scripted or production), consumed by the anchor election.
      *
-     * Filled by @c networkInjectEpoch on the epoch the event fires and cleared at
-     * the top of the next epoch, so it lives for exactly one epoch.  The election
-     * reads it through a @c const pointer that is @c nullptr on every unarmed run
-     * and on every epoch the event is not due.
+     * Filled by @c networkInjectEpoch at every epoch from the event's tow until it fires, or by
+     * @ref networkStageAnchorSlipHandovers on a slip response, and cleared at the top of the next epoch, so
+     * it lives for exactly one epoch.  The election reads it through a @c const pointer that is @c nullptr
+     * on every epoch on which neither staged one.
      */
     struct InjectAnchorDirective {
         std::string sat;            ///< Satellite whose phase-anchor families are forced.
@@ -201,14 +201,14 @@ namespace GnssProcessor {
             return signal.empty() || signal == "all"
                    || amb.compare(sat.size() + 1, std::string::npos, signal) == 0;
         }
-        // --- filled in by the election, read back by the injector for its event row ---
+        // --- filled in by the election, read back by networkPhaseAnchorEpoch for the event rows ---
         mutable std::vector<std::string> retired;  ///< Incumbent station names retired this epoch.
         mutable std::vector<std::string> elected;  ///< Successor station names elected this epoch.
         mutable int n_families{ 0 };               ///< Families the directive actually touched.
         mutable int n_forced_cold{ 0 };            ///< Families whose continuous branch was refused.
-        /// Families that took the cold pin although the directive did not ask for
-        /// it: the successor had no ledger entry, or one too poorly determined to
-        /// serve as a datum.  A cold outcome is a real gauge re-realization, so it
+        /// Families whose successor took the cold pin: it had no ledger entry, or one too poorly determined
+        /// to serve as a datum, or the directive forced the cold branch (@c n_forced_cold counts those
+        /// too).  A cold outcome is a real gauge re-realization, so it
         /// is counted here and never added to the continuous total.
         mutable int n_cold_fallback{ 0 };
         /// Families for which the ban left no usable candidate, so the election
@@ -255,12 +255,12 @@ namespace GnssProcessor {
      *   |-------------------|-------------------|----------------|----------------|------------------|
      *   | @c erase (default)| erased or dropped | co-erased      | marked         | no               |
      *   | @c erase_no_reseed| erased or dropped | co-erased      | not marked     | no               |
-     *   | @c free_epoch     | kept              | kept           | marked         | yes              |
+     *   | @c free_epoch     | kept (*)          | kept           | marked         | yes              |
      *
-     * @c erase_keep_iono and @c erase_no_funnel are still accepted but act as
-     * @c erase: the diagonal slant ionosphere carry the first kept and the refloat
-     * queue the second withheld no longer exist, and the in-block iono carry, when
-     * armed, is co-erased in every erase mode.
+     * (*) On the float vehicle the latch puts the entry back to birth strength in the same epoch, its value
+     * kept (@c networkAmbFloatDropEpoch).  @c erase_keep_iono and @c erase_no_funnel are still accepted but act
+     * as @c erase: the diagonal slant ionosphere carry the first kept and the refloat queue the second withheld
+     * no longer exist, and the in-block iono carry, when armed, is co-erased in every erase mode.
      *
      * Harness only: the mode changes what the injected erase does.  A real
      * attribution is unchanged on every path, and an unarmed run cannot reach
@@ -343,22 +343,22 @@ namespace GnssProcessor {
         std::vector<NetworkInjectEvent> events;         ///< The schedule (config copy).
         std::vector<long long> n_applied;               ///< Per event: epochs it acted on.
         std::vector<bool>      onset_logged;            ///< Per event: onset row already emitted.
-        /// Per event: the closing-edge row already emitted (an outage's return, a health
-        /// flag's clear, a coordinate's return).
+        /// Per event: the closing-edge row already emitted, for the kinds with a closing edge (outage, sat_health,
+        /// station_step, code_step, noise, doppler_scale, antenna_move).
         std::vector<bool>      release_logged;
-        std::vector<long long> n_window;                ///< Per event: outage epochs that dropped something.
+        std::vector<long long> n_window;                ///< Per event: epochs of its window that touched an observable.
         /// Per event: the outage's signal scope (phase codes); empty = the whole record.
         std::vector<std::set<std::string>> signal_scope;
         std::map<std::string, long long> fired_by_kind; ///< kind -> events that fired at least once.
 
-        /// The run's setup (non-owning; it outlives the epoch loop), for the two kinds
-        /// that act on it: @c station_step moves a roster station's held coordinate and
-        /// @c sat_health writes the broadcast health series.  Null when the caller passed
-        /// none (a unit test of the other kinds).
+        /// The run's setup (non-owning; it outlives the epoch loop), for the three kinds that use it:
+        /// @c station_step moves a roster station's held coordinate, @c sat_health writes the broadcast health
+        /// series, @c antenna_move reads the station's coordinate at arm time and its model's orbits at every
+        /// epoch.  Null when the caller passed none (a unit test).
         NetworkSetupResult* setup{ nullptr };
-        /// Per event: the station_step's roster index (-1 until it fires), the ECEF shift
-        /// it applied (m), and the coordinate and position linearization points it found
-        /// (x, y, z each), which the closing edge restores to the bit.
+        /// Per event: the station_step's roster index (-1 until it fires).  The ECEF shift it applied is in
+        /// @c station_shift; the coordinate and position linearization points it found, which the closing
+        /// edge restores to the bit, are in @c station_orig.
         std::vector<int> station_index;
         /// Per event (@c antenna_move): the station's coordinate as found at arm time (ECEF, m), the point the
         /// antenna moves from, and the rotation from its local East, North, Up to ECEF (row-major).  Both are
@@ -391,8 +391,8 @@ namespace GnssProcessor {
         long long n_outage_station_recs{ 0 };  ///< Records dropped by whole-station outages.
         long long n_outage_return_obs{ 0 };    ///< Returned phase observables shifted or flagged.
         long long n_noise_obs{ 0 };            ///< Observables moved by a @c noise draw, summed over epochs.
-        /// Wavelength source for the clock-step and noise kinds (phase observables are in
-        /// cycles).  Built once at arm time; null on every unarmed run.
+        /// Wavelength source for the kinds that move a phase by metres: the clock steps, noise and antenna_move
+        /// (phase observables are in cycles).  Built once at arm time; null on every unarmed run.
         std::shared_ptr<PppUtils> utils;
 
         /// This epoch's staged directives (cleared at the top of every epoch).
@@ -450,11 +450,11 @@ namespace GnssProcessor {
      *
      * @param ctx      Run context; @c ctx.inject is filled in.
      * @param config_      The run's config (reads @c network.inject).
-     * @param log_manager  Owner of the @c PppUtils the wavelength lookup needs.
+     * @param log_manager  Passed to the @c PppUtils built here for the wavelength lookup (@c ctx.inject owns it).
      * @param log          Logger for the arming summary.
-     * @param setup        The run's setup, kept for @c station_step (the roster) and
-     *                     @c sat_health (the health series, into which each flip's span
-     *                     is written here); null when the schedule has neither kind.
+     * @param setup        The run's setup: the roster (@c station_step, @c antenna_move) and the health series,
+     *                     into which a @c sat_health span that something reads is written here.  The run always passes
+     *                     it; without it (a unit test) the first two cannot fire as armed and no span is written.
      *
      * Absent, disabled or empty => @c ctx.inject.armed stays false and nothing
      * else in the harness is reachable.
@@ -553,14 +553,14 @@ namespace GnssProcessor {
     /**
      * @brief Run-end report: the event harness (fault injection).
      *
-     * The table's row for the event harness: its clause, and the hard error for a schedule
+     * The table's row for the event harness: its clause, and the hard error for every armed event
      * that never fired; it calls the overload above, which a unit test calls directly.
      *
      * Gate: none of its own: the row calls the report above on every run, and that report
      * applies its own.
      *
      * @param v The run at its end (network/runend/RunEnd.hpp).
-     * @return the injection verdict: non-zero when an armed schedule never fired, else 0.
+     * @return the injection verdict: 1 when at least one armed event never fired, else 0.
      */
     int networkInjectRunEnd(const NetworkRunEndView& v);
 

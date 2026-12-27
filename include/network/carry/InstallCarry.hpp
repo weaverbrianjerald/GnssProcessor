@@ -6,14 +6,14 @@
  *
  * Runs on the final accepted x_s and datum, after acceptance and outside the
  * within-epoch RAIM block, so a withheld or contaminated epoch never enters the carry.
- * No-op and byte-identical when carry_invariant is off (the caller keeps the enclosing
- * `if (carry_invariant)` gate and the networkSubBegin/End(SB_INSTALL) brackets).  It runs
+ * No-op and byte-identical when carry_invariant is off: the function returns right after its bindings (the caller
+ * has no gate of its own, only the networkSubBegin/End(SB_INSTALL) brackets).  It runs
  * carry_driver.installPosterior (the DD posterior mean and covariance read back into the
  * carry), the PD-safe fold telemetry, and the D5 innovation-flag drain into the next
  * epoch's slip funnel.
  *
- * Owns no state: every carry object is an explicit reference into the caller's
- * NetworkRunContext.  The D5 gate switch (carry_innov_gate) is read from NetworkKnobs
+ * Owns no state: the carry driver is an engine of the run (run.engines.carry_driver), the counters and the pending
+ * flags are members of run.ctx.  The D5 gate switch (carry_innov_gate) is read from NetworkKnobs.
  */
 
 #include "network/solve/Estimator.hpp"          // NetworkEstimator
@@ -85,7 +85,7 @@ void networkInstallCarry(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& e
 
 /// @brief Run-scope counters of InstallCarry, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct InstallCarryCounters {
-    long long n_resume_d5_warmup_epochs = 0;   ///< epochs the D5 innovation gate ran diagnostic-only post-resume (RS-2b)
+    long long n_resume_d5_warmup_epochs = 0;   ///< epochs the D5 innovation gate ran diagnostic-only post-resume
 
     // --- Run tallies of the PD-safe invariant-DD fold.
     // Always on (INC-0) and solve-neutral: the counters are pure reads of a

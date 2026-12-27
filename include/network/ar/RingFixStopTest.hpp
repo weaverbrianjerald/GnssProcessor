@@ -57,8 +57,8 @@
  * the event says so.  An epoch withheld or skipped before the test is done leaves it to the next epoch.
  *
  * Events: RINGFIX @c stop_test (one per test: the links, the accepted, the released, the unproven, those still waiting),
- * RINGFIX @c stop_test_released (one per released link: the statistic, its bound and the arc, action @c test; or the power, the
- * power asked for and the arc, action @c unproven) beside the release's own row (cause resume); RINGFIX @c stop_unproven (one per
+ * RINGFIX @c stop_test_released (one per released link: statistic, bound and arc, action @c test; power, power asked for and
+ * arc, action @c unproven; the ended arc, @c arc_ended) beside its release (cause resume); RINGFIX @c stop_unproven (one per
  * unproven arc that stays: the power, the power asked for, @c link or @c edge); RINGFIX @c stop_edge_named (one per named tree edge: the statistic, its bound, the pair, @c unseat or
  * @c links_released), @c stop_edge_unseated (the election's answer: @c deseated, @c in_place or @c gone), @c stop_edge_returned
  * (the arc seen again as an ordinary link) and @c stop_edge_decided (held again through the ring fix's gate, at the old integers or
@@ -172,8 +172,8 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in);
 /**
  * @brief The stage of the solve that suspends, tests and takes back the held integers after a stop.
  *
- * After the primary solve and before the clock anchor's guard, so every later stage reads the solution with the accepted
- * integers.  Gate: the ring fix's state, @c network.ring_fix.network_stop_test_level above 0 and a link waiting.
+ * After the primary solve, before the clock anchor's guard: later stages read the solution of the accepted integers.
+ * Gate: the ring fix's state and the level above 0; the test needs a link waiting, following unseated edges does not.
  *
  * @param run          The run. Written: the estimator (rebuilt by the replays), the ring fix's links, waiting set and
  *                     counters, the released links' carried entries, the named tree edges with their requests to the next

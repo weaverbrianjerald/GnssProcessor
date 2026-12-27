@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file ThreeCarrier.hpp
- * @brief The three-carrier slip test (card L5T): the epoch step of the GPS phase combination free of geometry and of
+ * @brief The three-carrier slip test: the epoch step of the GPS phase combination free of geometry and of
  *        the first-order ionosphere, D = IF(L1,L2) - IF(L1,L5), per (station, satellite) arc with code and phase on
  *        bands 1, 2 and 5, drained in PASS A after the geometry-free jump trigger.
  *
@@ -15,7 +15,7 @@
  * a1 lambda1 n1 + a2 lambda2 n2 + a5 lambda5 n5: 54 mm for (1,0,0), -378 mm for (0,1,0), 321 mm for (0,0,1), and
  * -2.0 mm for (1,1,1): an equal slip on the three carriers is invisible to D (the response below covers it).
  *
- * ## The test (card L5T, section B2 and its addenda)
+ * ## The test
  *
  * Per tested arc, y = D(t) - D(t-1) on adjacent processed epochs, and v = y - med, med the station's leave-one-out
  * median of the other tested arcs' steps at this epoch (at least @ref GnssProcessor::kThreeCarrierMinOthers
@@ -28,36 +28,36 @@
  *     times sqrt(1 + pi / (2n)), Student t with nu and scale factor k fitted to the network's pool of these values at
  *     the epoch (network/qc/CrossSectionTest, the 95 % point over the median).  The raw cross-section, not a
  *     standardized one: on the arcs' first steps (rising satellites at low elevation) it catches more than the forms
- *     standardized by elevation or by signal strength (card L5T, addendum 1).
+ *     standardized by elevation or by signal strength.
  * A flag is p < @ref GnssProcessor::kThreeCarrierAlpha "kThreeCarrierAlpha".  A flagged value never enters the own
- * history.  m is the key's value; derived on 2026 day 144 (card L5T): m = 4 is the smallest m that detects (1,0,0)
+ * history.  m is the key's value; derived on 2026 day 144: m = 4 is the smallest m that detects (1,0,0)
  * at power 0.8 with the one-epoch spike rate's interval reaching alpha.
  *
  * A satellite-wide move of D (the Block IIF L5 bias, largest in the Earth's shadow hour) is common to every station
  * of the satellite and is not removed by the station centre.  It stays under the test: its largest 30 s change was
  * 7 mm against a smallest detectable step of 45 mm, it enters the arc's own variance over the last m values, and
- * the flag rate on the eclipsing IIF links in the shadow window was 2.06 per 1,000 against 1.72 outside (card L5T,
- * 2026-12-02, sat_wide).
+ * the flag rate on the eclipsing IIF links in the shadow window was 2.06 per 1,000 against 1.72 outside
+ * (measured 2026-12-02).
  *
- * ## The response: identification, then a spike is not a step (card L5T, items 1 and 2)
+ * ## The response: identification, then a spike is not a step
  *
  * D says that the arc moved, not which carrier.  The rule is a lookup of which detectors fired on the arc this
  * epoch.  MW carries code; D and IF-TD are phase only:
  *
- *   - **Code outlier** (common-band scope, network/slip/CommonBandScope.hpp): an MW pair flagged and no phase-only
- *     test confirms (no D flag or resolved step, no IF-TD flag on the arc, no loss of lock).  No phase band is
+ *   - **Code outlier** (common-band scope, network/slip/CommonBandScope.hpp): D tested the arc's step this epoch, an MW
+ *     pair flagged and no phase-only test confirms (no D flag, no IF-TD flag, no loss of lock).  No phase band is
  *     implicated, so no drain refloats the arc; the code signal common to the flagged pairs is named (MW(1,2) and
  *     MW(1,5): C1; MW(1,2) and MW(2,5): C2; MW(1,5) and MW(2,5): C5; one pair or all three: undecided).  The verdict
  *     means no phase refloat and nothing else: the code row keeps its weight and the existing code screens deal with
  *     a real outlier (leaving the code rows out failed at ignition, where the ambiguities carry no information yet:
- *     17 station blocks rejected at the second epoch of the simulator run, card L5T).
- *   - **L1/L2 detector free of the ionosphere** (IF-TD on L1/L2 or loss of lock: an L1/L2 signal of the arc freed
- *     this epoch with that cause).  The geometry-free trigger is not one: on three carriers its flag with D quiet is
+ *     17 station blocks rejected at the second epoch of the simulator run).
+ *   - **L1/L2 detector free of the ionosphere** (loss of lock, or IF-TD on any pair with an L1 or L2 signal: such a
+ *     signal freed this epoch with that cause).  The geometry-free trigger is not one: its flag with D quiet is
  *     what an ionospheric change looks like ((1,1,1), the lattice point nearest the ionosphere's direction, is the
  *     one D cannot see), and after it the L5 follow-up refloated L5 at every one of the armed trigger's flags (440 in
  *     two field hours on the first run, the held L1/L2 share down 4.4 points).  A GF flag with a D flag is a D flag:
  *     held and decided like D alone.
- *       with a D flag (or a held step): refloat L1, L2 and L5 now                 pattern "D+L12";
+ *       with a D flag (or a held step, or an unresolved hold): refloat L1, L2 and L5 now   pattern "D+L12";
  *       without: refloat L5 now (an equal slip on the three carriers is invisible to D)   pattern "L12".
  *   - **Loss of lock on the band-5 signal** with no L1/L2 phase detector: an L5 detector fired, so L5 alone is
  *     refloated now (pattern "D", edge lli5).  With an L1/L2 phase detector the row above applies (L5 is refloated
@@ -101,8 +101,8 @@
  * row weights), run counters @c SlipQcCounters::three_carrier.  Two serial stages in station order (deterministic):
  * the test (@ref GnssProcessor::networkSlipTestThreeCarrier "networkSlipTestThreeCarrier", before the common-band
  * verdict) and the response (@ref GnssProcessor::networkSlipDrainThreeCarrier "networkSlipDrainThreeCarrier", after
- * the GF jump trigger).  Not snapshotted, like the rest of
- * @c RawSlipHistory: a resumed run starts every arc cold.  Off (m = 0, the default) the drain returns at once and
+ * the GF jump trigger).  Not snapshotted (the snapshot's station memory section leaves
+ * @c tc_arcs out): a resumed run starts every arc cold.  Off (m = 0, the default) the drain returns at once and
  * nothing is formed: byte-identical.
  */
 
@@ -131,11 +131,11 @@ struct CommonBandEpoch;
 struct SlipQcChannel;
 struct NetworkRunEndView;
 
-/// Significance level per tested step: the false-trip rate stated for the slip tests (card GFI, ruling 2 of stage 2:
-/// 1 per 1,000 link-epochs).
+/// Significance level per tested step: the false-trip rate stated for the slip tests
+/// (1 per 1,000 link-epochs).
 inline constexpr double kThreeCarrierAlpha = 1e-3;
 /// Other tested arcs of the station a centre and a cold scale need: the smallest set whose MAD still tolerates one
-/// other slipped arc (the jump trigger's hybrid form, card GFI2).
+/// other slipped arc (as in the jump trigger's hybrid form).
 inline constexpr std::size_t kThreeCarrierMinOthers = 3;
 /// Two-sided tail probability of the cold fit's quantile point (the 95 % point over the median; the shared routine's
 /// fit point, network/qc/CrossSectionTest).
@@ -187,9 +187,9 @@ struct ThreeCarrierLinkEpoch {
 
 /// The response classes of the identification table (file banner, "The response").
 enum class ThreeCarrierPattern : int {
-    DAndL12 = 0,   ///< D flagged and an L1/L2 detector fired: L1, L2 and L5.
+    DAndL12 = 0,   ///< D flagged, or a hold ended as a step or unresolved, and an L1/L2 detector fired: L1, L2 and L5.
     L12Only = 1,   ///< An L1/L2 detector fired, D did not: L5 (the equal-slip family).
-    DOnly   = 2,   ///< D flagged alone: L5 only.
+    DOnly   = 2,   ///< No L1/L2 detector: a hold ended as a step or unresolved, or band 5 lost lock: L5 only.
     kCount  = 3
 };
 
@@ -222,7 +222,7 @@ struct ThreeCarrierCounters {
     long long arcs_seen{0};        ///< Rows with a band-1/band-2 primary pair and a band-5 phase (opportunities).
     long long steps{0};            ///< Steps formed on adjacent epochs with the same signals.
     long long restarts{0};         ///< Arcs restarted (gap, signal change, loss of lock).
-    long long untested{0};         ///< Steps with fewer than kThreeCarrierMinOthers others at the station.
+    long long untested{0};         ///< Steps with fewer than kThreeCarrierMinOthers others at the station, or no scale.
     long long tests{0};            ///< Steps tested.
     long long tests_warm{0};       ///< ...in the arc's own variance.
     long long tests_cold{0};       ///< ...in the station's cross-section.
@@ -243,10 +243,10 @@ struct ThreeCarrierCounters {
     long long unresolved{0};       ///< Holds without a step to decide on (L5 refloated).
     long long holds_overtaken{0};  ///< Holds closed by an immediate D+L12 response.
     long long lli5_refloats{0};    ///< L5 refloated for loss of lock on the band-5 signal alone (no L1/L2 phase detector).
-    long long code_outliers{0};    ///< Common-band verdicts that named a code outlier (no phase band refloated).
+    long long code_outliers{0};    ///< Common-band verdicts that named a code outlier (acting under common_band_scope).
     std::map<std::string, long long> code_outlier_by_signal;  ///< ...by the named code signal ("C1C", "undecided").
     double      max_abs_z{0.0};    ///< The largest |standardized step| tested.
-    std::string max_abs_z_id;      ///< Its identity ("STATION|SAT@tow|el=").
+    std::string max_abs_z_id;      ///< Its identity ("STATION|SAT@<processed-epoch index>|el=").
 };
 
 /**
@@ -273,8 +273,8 @@ void networkSlipTestThreeCarrier(SlipQcChannel& qc, std::vector<NetStation>& sta
 /**
  * @brief PASS A response stage of the three-carrier test (file banner): the identification response of every link
  *        the test stage reported.  No-op unless @c qc.params.three_carrier is armed.
- * @param qc                 The slip-QC channel (this epoch's results, per-arc state, counters, the GF trigger's
- *                           flagged set).
+ * @param qc                 The slip-QC channel (this epoch's results, per-arc state, counters).  The jump trigger's
+ *                           flagged set is not read: its flag is no L1/L2 detector here.
  * @param stations           Network stations (ambiguities of the freed bands are marked pending-reseed).
  * @param present            Per-station presence this epoch.
  * @param i_lo               First station index whose ambiguities may be refloated (lower ones are gauge-pinned).
