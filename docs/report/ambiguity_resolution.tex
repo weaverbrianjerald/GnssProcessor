@@ -397,7 +397,8 @@ with a younger arc gets no floor, because after a slip its fraction may belong t
 
 \paragraph{Conditions on new pairs.}
 A pair is \emph{new} while $\sigma_k$ exceeds 0.01 cycle. The write-back brings a fixed pair below this bound, to at
-most 0.0088 cycle on GPS L1/L2. A \emph{group} is the set of pairs with the same reference satellite and the same two
+most 0.0088 cycle on GPS L1/L2. When the reference satellite changes, the difference of two held pairs can exceed the
+bound (0.0123 cycle on GPS L1/L2). With \texttt{nl\_pair\_held\_through\_reference} such a pair is not new. A \emph{group} is the set of pairs with the same reference satellite and the same two
 signals. Each of the following conditions can refuse the set:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
 \item \textbf{Settled.} The float $\tilde n_k$ of each of the $m$ new pairs must satisfy $u \le z_{0.005/m}$ by
@@ -660,6 +661,7 @@ Key & Default & Reference & Role \\
 \texttt{nl\_pair\_small\_call\_odds} & off & on & condition \eqref{eq:ar-odds} \\
 \texttt{nl\_pair\_small\_call\_scope} & \texttt{group} & \texttt{conditional} & odds given the other groups \eqref{eq:ar-given} \\
 \texttt{nl\_pair\_small\_call\_given\_max\_sigma} & 0 & 3.3 & bound on $|r_{k|o}|/\sigma_{k|o}$, 0 for none \\
+\texttt{nl\_pair\_held\_through\_reference} & off & on & a held pair is not new after a change of reference \\
 \midrule
 \texttt{hold\_variance} & \SI{1e-3}{m^2} & \SI{1e-7}{m^2} & $\sigma^2_{\mathrm{hold}}$ in \eqref{eq:pseudo} \\
 \texttt{hold\_release\_cyc} & 0 & 0.25 & misfit that releases a hold, 0 for none \\
