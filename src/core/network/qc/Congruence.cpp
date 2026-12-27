@@ -134,6 +134,41 @@ CongruenceCofactor networkCongruenceCofactor(const NetworkCongruence& acc,
     return c;
 }
 
+CongruenceSolve networkCongruenceSolveStation(const NetworkEstimator& est, std::size_t slot, const StationAssembly& R,
+                                              const Eigen::VectorXd& x_s, const Eigen::MatrixXd& cov_free) {
+    const Eigen::Index m = R.y.size();
+    if (!R.ok || m <= 0 || R.A_s.cols() != x_s.size()) return {};
+    try {
+        const Eigen::VectorXd x_r = est.reconstructStation(slot, x_s);
+        if (x_r.size() != R.A_r.cols()) return {};
+        const Eigen::VectorXd resid = R.y - R.A_s * x_s - R.A_r * x_r;
+        std::vector<NetRowClass> cls(static_cast<std::size_t>(m));
+        for (Eigen::Index row = 0; row < m; ++row) {
+            std::string sat;
+            cls[static_cast<std::size_t>(row)] = classifyRow(R, row, &sat);
+        }
+        int n_code = 0, n_phase = 0;
+        long long dropped_geom = 0;
+        const std::vector<Eigen::Index> rows = congruenceRows(R, cls, resid, m, n_code, n_phase, dropped_geom);
+        if (rows.empty()) return {};
+        const Eigen::Index b = static_cast<Eigen::Index>(rows.size());
+        Eigen::MatrixXd Bs(b, R.A_s.cols()), Br(b, R.A_r.cols()), Hd(b, 3);
+        Eigen::VectorXd bw(b), be(b);
+        for (Eigen::Index i = 0; i < b; ++i) {
+            const Eigen::Index row = rows[static_cast<std::size_t>(i)];
+            Bs.row(i) = R.A_s.row(row);
+            Br.row(i) = R.A_r.row(row);
+            bw(i)     = R.w(row);
+            be(i)     = resid(row);
+            Hd.row(i) = -R.row_pos_enu.row(row);   // the error in the held coordinate, as in the sweep
+        }
+        return congruenceStatistic(Hd, bw, est.normals().blockResidualCofactor(slot, Bs, Br, bw, cov_free), be,
+                                   /*delta_0=*/1.0);
+    } catch (...) {
+        return {};
+    }
+}
+
 void networkCongruenceSweepStation(NetworkCongruence& acc,
                                    const NetworkNormalEquations& kernel,
                                    std::size_t slot, int station_index,

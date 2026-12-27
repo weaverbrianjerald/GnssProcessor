@@ -496,6 +496,13 @@ Further settings are off by default:
 \item \texttt{network.station\_open\_route\_c\_scale} multiplies the bound of route C by the scale of $t_\rx$ over the stations
       that do not stand out. The scale is large in the first test after a stop of the network.
       The setting requires route D (\texttt{network.station\_open\_move}).
+\item \texttt{network.station\_open\_return\_position} gives route A another test in the first epoch after a stop of the
+      whole network. The congruence test then estimates the offset $\hat{\bm\delta}$ of every held station and its
+      information $\bm{M}$, with eigenvalues $\lambda_k$ and directions $\bm{v}_k$. The statistic
+      $\sum_k\lambda_k(\bm{v}_k^{\Tr}\hat{\bm\delta})^2$ runs over the directions with $\lambda_k^{-1/2}$ below the added
+      deviation in east and north, and follows $\chi^2$ with as many degrees of freedom. It uses the stated noise and no
+      variance factor of other epochs. Half of the false openings that the epoch may take sets the bound for a group, and
+      half the bound for a station that opens alone. The setting requires \texttt{network.stop\_windup\_walk}.
 \item \texttt{network.station\_verdict\_extend\_s} prolongs a proof that lacks only the precision of the height.
 \item \texttt{network.station\_verdict\_commands} names a file with the commands of an operator. A command takes a
       station out or starts its proof, also at a new coordinate. The setting needs

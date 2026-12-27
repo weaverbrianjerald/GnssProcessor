@@ -17,6 +17,9 @@
  * | B | route A opened a group: the congruence screen, run in full at route A's epoch and the next @c route_b_epochs - 1, names a station beyond A's group at @c screen_bar or more | opened from the next epoch | kept |
  * | C | outside route B's epochs, one sweep of the screen names a group at @c screen_bar or more, each member's horizontal offset past 2 cm | opened from the next epoch; at that epoch every arc of the station enters PASS A's free-epoch latch under its own cause (@c RelevelEpochState::kCauseStationOpen), the response a detected slip gets; a station of the same sweep at the bar under the horizontal floor is opened with them, its arcs not restarted | restarted (the members), kept (the rest) |
  *
+ * At the first epoch after a stop of the whole network route A asks every held station for its position instead, with
+ * @c network.station_open_return_position (off by default; network/qc/StationOpenReturn.hpp).
+ *
  * Route D (@c network.station_open_move, off by default; @ref networkStationOpenRouteD) opens a station whose
  * displacement since the epoch before the slip test's values show (network/slip/StationMove.hpp).  It acts in PASS A,
  * before any arc is restarted: the opening is written at the epoch's time, so the epoch's own carry takes the variance
@@ -176,6 +179,21 @@ StationOpenDecision stationOpenDecide(std::vector<StationOpenCandidate> cands, d
                                       int frame_stations, double frame_floor);
 
 /**
+ * @brief The stations of one reading at a bar, with what the guards need to know of them.
+ * @param ctx            The run context (the station table, the knobs).
+ * @param stations       The roster.
+ * @param stat           Station index -> its statistic.
+ * @param bar            The statistic at or over which a station is listed.
+ * @param now_s          The epoch (continuous GPS seconds).
+ * @param frame_stations Written: the stations in the frame set (0 when none is listed).
+ * @param counts         The stations that count toward a group; null: all.
+ * @return One candidate per station at the bar.
+ */
+std::vector<StationOpenCandidate> stationOpenCandidates(const NetworkRunContext& ctx, const std::vector<NetStation>& stations,
+                                                        const std::map<int, double>& stat, double bar, double now_s,
+                                                        int& frame_stations, const std::set<int>* counts = nullptr);
+
+/**
  * @brief The rejoin's stability test at one window end.
  * @param marks     The estimates at the earlier window ends (east, north, up; m), the most recent last.
  * @param now       The estimate now.
@@ -204,6 +222,12 @@ struct StationOpenCounters {
     long long a_rewhiten{0};        ///< Opened stations' blocks whitened again in route A's re-solves.
     long long a_rewhiten_fail{0};   ///< ... whose whitening failed (the block's rows were left out of the re-solve).
     long long a_budget_left{0};     ///< Route A groups not acted on: the in-epoch step's re-solve budget was spent.
+    long long r_epochs{0};          ///< First epochs after a stop of the network at which the positions were asked for.
+    long long r_asked{0};           ///< Their station readings.
+    long long r_no_direction{0};    ///< Stations not asked: no direction in which the position is known well enough.
+    long long r_groups{0};          ///< Groups that stood there.
+    long long r_alone{0};           ///< Stations opened there by themselves, without a group.
+    long long r_stood_down{0};      ///< First epochs after a stop left to the test of the held integers.
     long long b_sweeps{0};          ///< Epochs the screen was run in full on demand for route B.
     long long b_named{0};           ///< Stations beyond route A's group the on-demand screen named at the bar.
     long long c_sweeps{0};          ///< Sweeps route C read (outside route B's epochs).
@@ -304,10 +328,13 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
  * @param run        The run (the station table, the traces, the state: written).
  * @param ep         The epoch (its clock and time, the slip test's latch for the events' counts).
  * @param d          Route A's decision.
- * @param prominence RAIM's station prominence the decision read.
+ * @param stat       The statistic the decision read: RAIM's station prominence, or at a return the positions'.
+ * @param needed     At a return: station index -> the value it had to exceed.  Empty: the prominence's bar.
+ * @param window     Whether route B's window opens (a station opened by itself at a return is no group: false).
  */
 void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, const StationOpenDecision& d,
-                                    const std::map<int, double>& prominence);
+                                    const std::map<int, double>& stat, const std::map<int, double>& needed = {},
+                                    bool window = true);
 
 /**
  * @brief Route D: the stations the slip test's values show to have moved since the epoch before are opened at this

@@ -29,6 +29,7 @@
 #include "network/qc/PostFitCode.hpp"    // the post-fit code test (network.raim_postfit_code)
 #include "network/qc/GrossLos.hpp"       // the gross line-of-sight screen's declaring epoch (network.gross_los_tested_edges)
 #include "network/qc/StationOpen.hpp"    // the earthquake response's route A (network.station_open_response)
+#include "network/qc/StationOpenReturn.hpp"   // ... at the first epoch after a stop (network.station_open_return_position)
 #include "network/carry/StationPositionPrior.hpp"   // stationPositionOpenEdit (route A's rows)
 #include "network/state/Entities.hpp"    // the station's position record (route A's opening)
 #include "network/ar/RingFix.hpp"        // NetworkRingFix (the post-fit flag reads which links are held)
@@ -1730,9 +1731,18 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
             sos.a_prom = prom;
             sos.a_prom_ep = static_cast<long long>(ctx.counters.n_loop_epochs);
             sos.a_prom_x = x_s;
-            const StationOpenDecision d = networkStationOpenRouteA(run, ep, prom, [&](int s) {
+            // At the first epoch after a stop the stations are asked for their positions; else RAIM's ratio names them.
+            const bool at_return = networkStationOpenAsksPosition(run, ep);
+            const StationReturnDecision back =
+                at_return ? networkStationOpenAtReturn(run, ep, est_index_of, x_s, datum.plan.shared_datum)
+                          : StationReturnDecision{};
+            const StationOpenDecision d = at_return ? back.open : networkStationOpenRouteA(run, ep, prom, [&](int s) {
                 return networkRaimStationMisfit(run, ep, est_index_of, x_s, datum.plan.shared_datum, s);
             });
+            const auto landRouteA = [&] {
+                if (at_return) networkStationOpenRouteALanded(run, ep, d, back.stat, back.needed, /*window=*/!back.alone);
+                else           networkStationOpenRouteALanded(run, ep, d, prom);
+            };
             if (d.group && !d.open.empty() && n_adapt >= max_adapt_eff) {
                 ++sos.counters.a_budget_left;
             } else if (d.group && !d.open.empty()) {
@@ -1766,10 +1776,10 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
                     ++n_adapt;
                     ++sos.counters.a_resolves;
                     assess(x_s, sigma0, sat_eff, sta_eff, arc_eff);
-                    networkStationOpenRouteALanded(run, ep, d, prom);
+                    landRouteA();
                 }
             } else if (d.group) {
-                networkStationOpenRouteALanded(run, ep, d, prom);   // every station at the bar refused: the events
+                landRouteA();   // every station at the bar refused: the events
             }
         }
         // --- The post-fit slip flag (network.raim_postfit_slip; network/qc/PostFitSlip.hpp) -------

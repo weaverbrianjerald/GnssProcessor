@@ -530,6 +530,9 @@ namespace GnssProcessor {
         /// born since the event (false: "restart", every arc).
         bool   open_c_since_event{false};
         bool   open_c_scale{false};   ///< network.station_open_route_c_scale: route C's group against the sweep's own scale.
+        /// network.station_open_return_position: at the first epoch after a stop route A asks for the stations' positions
+        /// (network/qc/StationOpenReturn.hpp).
+        bool   open_return{false};
         /// network.station_open_move: route D, a station's own move read from the slip test (network/slip/StationMove.hpp).
         bool   open_move{false};
         /// network.station_open_move_false_per_day: route D's one number, and the level of the misfit test

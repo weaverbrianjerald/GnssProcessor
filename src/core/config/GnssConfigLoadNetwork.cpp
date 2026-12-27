@@ -699,6 +699,8 @@ namespace GnssProcessor {
         p->route_c_since_event = c_form == "since_event";
         p->route_c_scale =
             jval<bool>(json, "network.station_open_route_c_scale", "station_open_route_c_scale", false);
+        p->return_position =
+            jval<bool>(json, "network.station_open_return_position", "station_open_return_position", false);
         p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
         p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
                                              "station_open_move_false_per_day", 0.0288);
@@ -716,6 +718,11 @@ namespace GnssProcessor {
         need(c_form == "restart" || c_form == "since_event",
              "route_c_form must be \"restart\" or \"since_event\" (got \"" + c_form + "\")");
         need(!p->move || p->response, "move requires network.station_open_response: it opens the station");
+        need(!p->return_position || p->response,
+             "return_position requires network.station_open_response: it is that response's route A after a stop");
+        need(!p->return_position || p->sigma_u_m > 0.0,
+             "return_position requires network.station_open_sigma_u_m above 0: it reads the offset in every direction, and "
+             "a station with its up held could not take up what is read there");
         need(!p->route_c_scale || p->response,
              "route_c_scale requires network.station_open_response: it reads that response's route C");
         need(!p->route_c_scale || p->move,
@@ -9497,6 +9504,18 @@ namespace GnssProcessor {
                               "more of its members are at {:g} times the sweep's own scale, the median statistic of the "
                               "stations that do not stand out over the one chi-square gives.",
                               so.group_min, so.screen_bar);
+                if (so.return_position) {
+                    if (!vnc.stop_windup_walk)
+                        throw std::runtime_error("network.station_open_return_position requires network.stop_windup_walk: "
+                                                 "the walk marks the first epoch after a stop, and without it whole cycles "
+                                                 "of wind-up are missing from the phases there.");
+                    log->info("Network: network.station_open_return_position ON: at the first epoch after a stop of the "
+                              "whole network route A asks every held station for its position, in the directions known "
+                              "within {:g} m; {} or more over their bar are opened together, one far over it by itself.  "
+                              "Where the test of the held integers answers that epoch "
+                              "(network.ring_fix.network_stop_test_level) this one stands down.",
+                              so.sigma_h_m, so.group_min);
+                }
                 if (so.move) {
                     if (!networkCycleSlipIfPhaseTd())
                         throw std::runtime_error("network.station_open_move requires network.cycle_slip.if_phase_td: it "
