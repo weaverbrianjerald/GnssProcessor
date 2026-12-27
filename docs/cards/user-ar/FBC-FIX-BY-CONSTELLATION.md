@@ -494,3 +494,22 @@ Network `runs_gec/_rap_E2_n146_3` (regional-loss, 00:00 to 03:00): rerun G's set
 - **The other four** do not see either satellite. WUH2 has the most refusals of all, by those same conditions.
 
 So a mark on the two satellites at the receiver would help a receiver like WTZZ, and the key covers the rest.
+
+## 2026-12-27, 15:20: the twelve common starts (three hours from 03:00)
+
+buildtime's common list (`D:/GnssProcessorSupport/gates/warm_library/twelve.json`) on rerun G's arms, engine `gnss_processor_user53d_eq.exe`; control rerun G's own start or a twin with the key off. Forecast `fbc/FORECAST_twelve.md`, reader `fbc/read_twelve.py`, runs `runs_uszs/_rap_FC1_*` and `_rap_FC0_*`.
+
+| two systems | first lasting hold, min | epochs without a fix after it | last hour, mm |
+|---|---|---|---|
+| simulator S36, S54 | 37.0, 26.0: the same | 6 to 0, 3 to 0 | 26.6, 21.6: the same |
+| day 143 POHN, CEDU | 16.0, 11.0: the same | 1 to 0, 4 to 0 | 24.9, 8.8: the same |
+| day 143 WUH2 | 18.5: the same | 194 to 83 | 41.8 to 41.7 |
+| day 146 DAV1 | 8.5: the same | 6 to 0 | 8.2: the same |
+| day 146 UTQI | 31.5 to **25.0** | 20 to 14 | 36.0 to 36.1 |
+
+- **GPS alone, five starts:** positions, held pairs and stated errors the same digits; POHN still never fixes.
+- **Integers:** 0 GPS or Galileo integers different at the seven. **Stated error:** the same minutes over three stated sigmas at all twelve.
+- **Every line of the forecast met.** No line of harm.
+- The minutes without a fix after the hold are not minutes without held integers: the hold goes on and new pairs wait.
+
+**Missing before the offer:** the record's 434 two-system starts once, at 05 after round 52's bars (the managing session, 2026-12-27).
