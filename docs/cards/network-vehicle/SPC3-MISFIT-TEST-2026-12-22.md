@@ -170,3 +170,18 @@ stations and ten go out by the pull. So the walk is needed at such a stop, for r
 
 On day 155 the pair holds less than today's files. The loss is one station: BOGT, opened by route C at the return, goes out at 04:20:00 by the pull (offset over birth sigma 49.1 against 5), comes back at 05:43:00 after 82.5 minutes, and holds 222 link-epochs after the stop against 3,517. All other stations together hold 2,044 more. The managing session had let the pair ride only
 if this day held no fewer links; so it waits. Day 155 with WROC, KIT3 and BOGT is the first test case of route C's guard: it must open none of the three and leave BOGT in.
+
+**2026-12-27, a cost the proof had not measured: the two mends lose an earthquake inside a stop. They are not ready.** The proof had stops without an earthquake and an earthquake without a stop, never both. Simulator, 20 of 60 stations moved in the middle of an hour's stop, counted after the return (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/read_stop.txt`; engines c599b7f0c1d6f51a and 964257d5c35fbc2c):
+
+| | moved / at rest opened | wrong held link-epochs | held |
+|---|---|---|---|
+| up to 50 cm, without the mends | 11 of 20 / 10 | 468 on 9 links | 201,925 |
+| up to 50 cm, both mends | **0 / 0** | **11,111 on 106 links** | 212,242 |
+| both mends and the test of the held integers (`network.ring_fix.network_stop_test_level` 0.001) | 0 / 0 | 7,438 on 139 links | 223,052 |
+| up to 12.5 cm, without the mends | 6 of 20 / 11 | 0 | 239,610 |
+| up to 12.5 cm, both mends | **0 / 0** | 184 on 2 links | 230,038 |
+
+At the first epoch back RAIM's ratio names 14 stations in each case, 5 and 3 of them moved. One epoch's phases hardly show the move: S430, moved by 12.3 cm, has a misfit of 12.3 where 17.6 is needed. So the test lets moved stations off with the healthy ones, and rule K takes nine of them out only three hours later.
+
+**What shows the move there: the integers held from before the stop.** The test of the held integers names 27 arcs in the 50 cm case, at S480, S400, S560, S350 and S530, 4 to 8 of each station's 8 to 12; all five moved, by 14 to 50 cm. In the hour-long stops of 2026 days 146, 147, 154 and 155 without an earthquake, one, none, two and no station have four or more (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/named_stop.txt`). The seven stations
+that moved by 4.9 to 12.3 cm are not named. An idea for route A at a return, not a design: no bound for the number of arcs has been derived.
