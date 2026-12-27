@@ -77,3 +77,19 @@ Four runs of 2026-12-22 (`runs_wep`): 2026 day 143 (3.5 h) and the simulator (6 
 
 **W4 is behind a key now** (`network.clock_anchor_age_from_stash`, default false; the managing session's ruling of 2026-12-26). One receiver is too few for a response that marks every clock. Next: two
 planted stretches on day 143 and on the simulator with 17 and 61 receivers, key off and on (`w4key/FORECAST.md`). A receiver that loses more than 1 cm makes it the author's question.
+
+## 2026-12-27: two second readings, and three more mends of the same class
+
+Two readers went through the commits: a subagent of the session that wrote them (`r51/SECOND_READER_withheld.md`) and the session vrs-rover (`r51/SECOND_READING_vrs-rover.md`). Both agree on W3; W5 and W6
+were incomplete:
+
+| | What was left | Mend |
+|---|---|---|
+| W5 | The guard runs above the sigma0 ceiling too. A clock it lets go at the first epoch of a stretch was held again after four in-band epochs of that stretch, on the value from before the step, because no epoch there stores anything. The next accepted epoch then folds the old value stiff. In the simulator's planted run all 53 clocks let go at 268380 were held again at 268470. | An epoch without a stored solution does not count for the re-validation: what it counted is taken back (event `cta_recouple_undone`). A decoupling and a failed test stand. |
+| W5 | An owed step was lost when the next epoch ended before the solve (too few common satellites, or a station refused). | Those two exits hand it on as well. |
+| W6 | With `network.handover_stransform_dense` (in no configuration) each record holds the whole joint block; two constellations at one epoch were put back in the order they were made, which left the first one's transform in the block. | They are put back last one first. |
+
+W9 made the first case reach further: a loose clock's bar grows with the true age of its value (1.02 m at 30 s, 2.28 m at 150 s), so a step between the two counted as in band.
+
+Unit cases: `ARecouplingOfAnEpochWithoutAStoredSolutionIsTakenBack`, `AnEventOfAnEpochThatEndedBeforeTheGuardIsOwedToTheNext`, `TwoConstellationsOfOneWithheldEpochAreTakenBack`. A planted pair for the first
+case is forecast in `w4key/FORECAST_2.md`, part A.
