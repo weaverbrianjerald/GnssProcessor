@@ -232,3 +232,20 @@ Reader slipmove-r50b (`D:/GnssProcessorSupport/gates/clock_follow_1228/SECOND_RE
 - Links held and the millimeters to solve 10 were read again from the products by a script of this card (`quake_check.py`): the same.
 - **The bar gets three cases with an event:** a pair of quiet runs has nothing in the values that only an event fills.
 - The admission screen's flag of the epoch before, the phase biases' level for the S-basis completion and the contract's datum receiver act on the solve or the product. They stood as "traces only".
+
+## 2026-12-28, 12:50: the warm-up is left out where the state holds the slip tests' memory
+
+Order of the managing session: first mend of the table, decided by what the state holds, no setting; slips planted inside the stop have to be answered as without a stop. Code f13df56 (`networkStationMemoryRestore`), forecast and runs in `D:/GnssProcessorSupport/gates/clock_follow_1228/slips/` and `warmup/`, page `OFFER_r56_warmup.md`.
+
+| simulator, slips 60 s into the stop | 150 s: slipped links at a wrong integer, epoch 1 / all epochs | first solve, mm | 510 s: epoch 1 / all epochs | first solve, mm |
+|---|---:|---:|---:|---:|
+| **one process that waits** | 2 / 8 | 2.7 | 0 / 0 | 2.8 |
+| **the mend: state with the slip memory, no warm-up** | **2 / 8** | **2.9** | **0 / 0** | **3.1** |
+| state with the memory, warm-up (today) | 2 / 8 | 19.7 | 2 / 8 | 3.1 |
+| older state, warm-up (today and with the mend) | 12 / 48 | 21.6 | 8 / 32 | 14.1 |
+| older state, no warm-up | 12 / 37 | 21.0 | 0 / 0 | 2.8 |
+
+- The restart is the waiting process for each of the twenty slipped links at each epoch, and no other link holds a wrong integer.
+- Two Galileo links with one cycle on both bands are missed at 150 s, by the waiting process too: the slip test's bar is one narrow-lane wavelength, the size of just that slip (`network.cycle_slip.if_phase_td_floor_frac` 1.0). In four networks of the record 11 to 16 of 282,000 differences lie between 0.75 of the bar and the bar. A finding for a card of its own.
+- The warm-up weakened the stop unit's test: two wrong links for four epochs with it after 510 s, none without.
+- The mended engine gives the bytes of the runs with the setting off, and for an older state those with it on.

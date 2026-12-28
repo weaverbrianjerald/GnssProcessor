@@ -368,8 +368,8 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
         const auto& C = ctx.counters;
         log->info("Network (station memory): write {} / read {}; last snapshot carried {} wind-up record(s); at the "
                   "resume: restored {}, refused {}, absent {}; {} record(s) put back, refused {} for a station not in "
-                  "this run, {} malformed, {} at a station without an accumulator; the signal check's warm-up left out {} time(s), for the "
-                  "slip tests had their memory back.",
+                  "this run, {} malformed, {} at a station without an accumulator; the signal check's warm-up left out {} time(s) (it is where the "
+                  "slip tests have their memory back).",
                   config_.networkStateSnapshotStationMemoryCapture() ? "ARMED" : "off",
                   config_.networkResumeStationMemoryRestore() ? "ARMED" : "off", C.snap_station_memory_records_last,
                   C.station_memory_restored, C.station_memory_refused, C.station_memory_absent,
