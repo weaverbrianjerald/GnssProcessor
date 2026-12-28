@@ -161,3 +161,21 @@ Neither reaches the 36,444 that I had set for going on to six hours. The values 
 ## 8. What a live network still needs
 
 A run that saves its state cannot use the key: the saved state has no place for the value that a reference clock was moved to, nor for the readings of the last half hour, and a run with both is refused at its start. A live network saves its state. So before it may carry this key, both have to go into the saved state, beside what card SVM puts there.
+
+## 9. 2026-12-28, 06:27: the phase biases' marks decide between the forms (`pbmarks.py`, asked by newuser-fixes)
+
+A receiver restarts or tests a satellite's integer when the counter of its phase bias moves. Share of satellite-epochs with a moved counter, restless GPS satellites:
+
+| | the last ten minutes | the last 40 |
+|---|---:|---:|
+| the file knows the clocks | 0 % | 20 % |
+| today's tie | 8 | 47 |
+| list of satellites and the reference's walk (C2P) | 25 | 38 |
+| let go by the measured step, quiet reference (S10E) | 36 | 46 |
+| `own` | 24 | 39 |
+| **`step`**, with G01 as reference and with a quiet one | **1; 0** | **26; 26** |
+| day 146 beside the ignorant file: today's tie, `own`, **`step`** | 16; 29; **8** | 34; 33; **14** |
+| day 146 beside its own file | 0 | 10 |
+
+- **Only `step` keeps the phase biases still.** The other forms free the clock and leave the emitter to see its motion as a step of the biases. `step` tells it of every move (`record_step_m`).
+- So `step` is better than the settings that hold more links (S10E 39,144, C2E 37,157), and the comparison by links alone was not the right one. The six hours read this share as well, and the receivers how often they lose a restless satellite's integer.
