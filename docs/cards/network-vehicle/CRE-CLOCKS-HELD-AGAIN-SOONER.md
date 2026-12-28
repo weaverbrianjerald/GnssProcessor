@@ -37,3 +37,17 @@ The error of what a receiver applies does not move (0.8 mm on restless GPS in th
 ## 3. What a run would have to show
 
 The start alone is the case with a gain, so a form for the first holding after a cold start is the one to try; the wait after a release would stay at four. Before any run the forecast is frozen here. Bars: 0 wrong on the simulator with its real start, held links of hours 2 to 6 not lower, on observed days no integer that contradicts its connected group, and the receivers that start in the network's first two hours no worse.
+
+## 2026-12-28: after a stop of the network one epoch does not help (newuser-fixes, `D:/GnssProcessorSupport/gates/one_product_bars_1228/CAUSES.md`)
+
+After a stop of over 120 s every satellite clock is let go (`network.clock_anchor_max_gap_s`), and the first three solves are off in what a receiver applies. Simulator, clocks that follow their file, stop of 150 s, mm off the run without a stop:
+
+| | solve 1 | 2 | 3 | 4 |
+|---|---:|---:|---:|---:|
+| four epochs, today | 18.8 | 18.6 | 14.8 | 3.3 |
+| **one epoch** | 18.9 | 15.1 | 11.2 | 3.6 |
+| the ties kept through the stop (`network.clock_anchor_max_gap_s` 900) | 0.3 | 0.4 | 0.4 | 1.5 |
+
+The error enters with the first solve on free clocks and leaves with the fourth, held again or not. One more reason for the form of section 3: the first holding after a cold start alone.
+
+**For card CFS:** keeping today's tie through a stop would hold back a clock that moves beside its file. A tie of the clock's own motion over the length of the stop would fit, and `network.clock_anchor_follow` knows that motion. Proposed to the managing session, not decided and not built.
