@@ -78,8 +78,8 @@ void RealTimeEngine::refreshLatchBiasCoverage_(const std::vector<RinexObservatio
                 has = gate ? ssr.hasCodeBias(o.satellite, sig, o.time, max_age)
                            : ssr.hasCodeBias(o.satellite, sig);
             else if (type == ObsType::Phase)
-                has = (gate ? ssr.getPhaseBias(o.satellite, sig, o.time, max_age)
-                            : ssr.getPhaseBias(o.satellite, sig)).has_value();
+                has = gate ? ssr.hasPhaseBias(o.satellite, sig, o.time, max_age)
+                           : ssr.hasPhaseBias(o.satellite, sig);
             if (has) pairs.emplace(o.satellite, sig);
         }
     }

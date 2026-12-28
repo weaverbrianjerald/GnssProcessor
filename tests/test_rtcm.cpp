@@ -495,6 +495,30 @@ TEST(SsrBiasAttrMismatchTest, FallbackOffCoverageExactAndStaleNotCounted) {
     EXPECT_TRUE(store.biasAttributeMismatchCounts().empty());
 }
 
+// The presence check of phases agrees with getPhaseBias at every lookup and counts nothing: a receiver asks it for
+// every phase it tracks when it chooses its signals, also for those it then does not use.
+TEST(SsrBiasAttrMismatchTest, ThePhasePresenceCheckAgreesWithTheLookupAndCountsNothing) {
+    SsrCorrectionStore store;
+    const GnssTime t{2300, 100.0};
+    const GnssTime stale_q{2300, 100.0 + 3600.0};
+    pushAttrFixture(store, t);
+
+    EXPECT_TRUE(store.hasPhaseBias("G01", "L5Q"));
+    EXPECT_TRUE(store.hasPhaseBias("G01", "L5Q", t, 30.0));
+    EXPECT_FALSE(store.hasPhaseBias("G01", "L5Q", stale_q, 30.0));
+    EXPECT_FALSE(store.hasPhaseBias("G01", "L5X"));           // a sibling is no phase bias
+    EXPECT_FALSE(store.hasPhaseBias("G01", "L5X", t, 30.0));
+    EXPECT_FALSE(store.hasPhaseBias("E11", "L5Q"));
+    EXPECT_TRUE(store.biasAttributeMismatchCounts().empty());
+
+    for (const char* sat : { "G01", "E11" })
+        for (const char* sig : { "L5Q", "L5X", "L1C" }) {
+            EXPECT_EQ(store.hasPhaseBias(sat, sig), store.getPhaseBias(sat, sig).has_value()) << sat << sig;
+            for (const GnssTime& q : { t, stale_q })
+                EXPECT_EQ(store.hasPhaseBias(sat, sig, q, 30.0), store.getPhaseBias(sat, sig, q, 30.0).has_value()) << sat << sig;
+        }
+}
+
 // A combined iono-free key ("C1W_C5X") must not band-fall-back to a raw
 // single-signal sibling ("C1C").  Its first two chars ("C1") match, but a combined
 // observable's DCB is not a single-band bias: returning C1C's bias would corrupt
