@@ -521,14 +521,15 @@ int networkStationAskRunEnd(const NetworkRunEndView& v) {
                 "question, {} not opened at a station the "
                 "earthquake response had opened.  Answers: {} moved (out), {} not moved, {} none within {:.0f} min (out); {} "
                 "ended by another out edge, {} by an opening, {} by a network-wide gap; {} stand at the end{}{}.  {} "
-                "receiver epoch(s), {} receiver(s) failed to start.  {} integer(s) given up at the questions; {} wrong first "
+                "receiver epoch(s), {} receiver(s) failed to start.  {} integer(s) given up at the questions, {} link(s) that "
+                "left the tree while one stood kept none; {} wrong first "
                 "link(s) opened after \"not moved\".  Rule K's own bar named {} time(s) and took nobody out.  0 read is "
                 "inert wiring.",
                 ctx.knobs.station_ask == StationAskForm::BySystem ? "by_system" : "links", n.windows, n.read, n.under,
                 StationAskRule::kAskLevel, n.smallest_p, n.smallest_at.empty() ? "" : ", " + n.smallest_at, n.opened,
                 n.asked_again, n.repeated, n.not_asked_shield, n.moved, n.not_moved, n.no_answer, StationAskRule::kLimitS / 60.0,
                 n.overtaken, n.ended_opening, n.ended_gap, standing, names.empty() ? "" : ": ", names, n.receiver_epochs,
-                n.receivers_failed, n.given_up, n.first_links, n.k_not_acting);
+                n.receivers_failed, n.given_up, n.not_inherited, n.first_links, n.k_not_acting);
     return 0;
 }
 

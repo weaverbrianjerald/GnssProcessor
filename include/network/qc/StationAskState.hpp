@@ -79,6 +79,7 @@ struct StationAskCounters {
     long long repeated = 0;            ///< Station-windows under the level while a question stood or within the wait after one.
     long long asked_again = 0;         ///< Questions opened within the wait, at a less probable count.
     long long given_up = 0;            ///< Integers given up at a question: decided since the station's last ordinary window.
+    long long not_inherited = 0;       ///< Links that left the tree while a question stood and kept no integer.
     long long first_links = 0;         ///< Wrong first links opened after "not moved".
     long long k_not_acting = 0;        ///< Namings by rule K's own bar, which took nobody out.
     long long not_asked_shield = 0;    ///< Station-windows under the level at a station whose earthquake opening stands.

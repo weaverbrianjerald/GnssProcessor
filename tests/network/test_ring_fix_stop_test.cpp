@@ -907,6 +907,43 @@ TEST(RingFixStopTestStage, AnEdgeOfOneBandKeepsTheEdgesNamedWithIt) {
     EXPECT_EQ(r.events({",stop_edge_named,", ",links_released,"}), 2);
 }
 
+// Two tree edges of last epoch are chords now.  Each is held at its old pins, but not at a station with an open question
+// (network.station_verdict_ask): there the link keeps no integer and its float is opened.
+TEST(RingFixStopTestStage, AnOldHostKeepsNoIntegerWhileItsStationIsAsked) {
+    TestRun r("asked");
+    for (int station : {0, 1}) {
+        r.rf().links.erase(link(station, "G07"));
+        for (const std::string& sig : kSigs) {
+            r.rf().prev_targets[{station, "G07", sig}] = 4.0;
+            LocalCarry lc;
+            lc.value_abs = 1.0;
+            lc.var = 1e-8;   // as a pinned edge leaves it
+            lc.var_first = lc.var_birth = 1.0;
+            lc.last_seen_s = r.t0_s;
+            net::put(r.fx->ctx().entities.arcs, arcId(station, "G07", sig), &net::ArcState::amb) = lc;
+        }
+    }
+    net::put(r.fx->ctx().entities.stations, StationId{0}, &net::StationState::verdict).ask.open_s = r.t0_s;
+    NetworkEpoch& e = r.epoch(30.0, 30.0);
+    auto chain = std::make_shared<ChainEpochObs>();
+    chain->armed = true;
+    e.events.phase_datum.chain = chain;
+    RingFixChainFacts facts;
+    for (int station : {0, 1})
+        for (const std::string& sig : kSigs) facts.chords.insert({station, "G07", sig});
+    networkRingFixHoldInherit(r.fx->run(), e, facts, {}, {});
+    EXPECT_EQ(r.rf().links.count(link(0, "G07")), 0u);
+    EXPECT_TRUE(r.held(1, "G07"));   // the station beside it is not asked
+    EXPECT_EQ(r.fx->ctx().counters.ask.not_inherited, 1);
+    EXPECT_EQ(r.rf().counters.inherited, 1);
+    EXPECT_EQ(r.rf().counters.carry_reopened, 2);
+    for (const std::string& sig : kSigs) {
+        const LocalCarry* lc = net::getArc(r.fx->ctx().entities.arcs, arcId(0, "G07", sig), &net::ArcState::amb);
+        EXPECT_TRUE(lc == nullptr || lc->var >= 0.01) << sig;   // no longer at the pin
+    }
+    EXPECT_EQ(r.events({",not_inherited,", "AAAA00SIM", "k1=4.000"}), 1);
+}
+
 // The next election unseats the edge: its child hangs on another arc.  The hold step counts the answer, leaves the arc out of
 // the links it holds at their old pins, and bars nothing.  Seen again as a chord it has returned; held again by a decision of
 // the ring fix after that, its story ends.
