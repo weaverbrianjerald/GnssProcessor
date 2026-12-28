@@ -351,15 +351,17 @@ namespace GnssProcessor {
         /// into the consumer engine as @c processing.ssr_code_bias_gap_antenna.
         bool          code_bias_gap_antenna{ false };
         /**
-         * @brief The consumer's code latch counted on the stream's code biases (key
+         * @brief The consumer's signal latch counted on the stream's biases (key
          *        @c network.closed_loop.code_latch_bias_coverage, default false and byte-identical).
          *
-         * At a constellation's first epoch the consumer decides each band's code signal by count
-         * (@c PppModel::decideConstellationCanonicals).  With this key, a code candidate counts only
-         * the satellites whose code bias for that code is on the stream at that epoch, so a band
-         * whose most-tracked code the stream does not correct (C2L where the stream carries C2W)
-         * latches the corrected one; a band where no code candidate has a stream code bias keeps
-         * today's counts.  Read by the consumer engine from this struct
+         * At a constellation's first epoch the consumer decides each band's code and phase signal by
+         * count (@c PppModel::decideConstellationCanonicals).  With this key, a candidate counts only
+         * the satellites whose bias for that signal is on the stream at that epoch, so a band
+         * whose most-tracked signal the stream does not correct (C2L or L2S where the stream carries
+         * C2W and L2W) latches the corrected one; a band's code, or its phase, for which no candidate has
+         * a stream bias keeps today's counts.  The phase matters as much as the code: with
+         * @c drop_unrecorded_phase_bias every satellite of a constellation that latched a phase
+         * without a stream bias is left out for the whole run.  Read by the consumer engine from this struct
          * (@c RealTimeEngine::refreshLatchBiasCoverage_); it never reaches the producer's solve or
          * its resume fingerprint.
          */
