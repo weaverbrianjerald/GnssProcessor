@@ -15,6 +15,8 @@
  * here is intended for use outside these config loaders.
  */
 
+#include "config/KnownConfigKeys.hpp"   // noteShortConfigName (an old short name was read)
+
 #include <algorithm>
 #include <cctype>
 #include <map>
@@ -151,8 +153,10 @@ T jval(const nlohmann::json& root, const std::string& newPath,
        const std::string& legacyKey, const T& defaultVal) {
     if (auto* p = resolvePath(root, newPath))
         return p->get<T>();
-    if (!legacyKey.empty() && root.contains(legacyKey))
+    if (!legacyKey.empty() && root.contains(legacyKey)) {
+        noteShortConfigName(newPath, legacyKey);
         return root[legacyKey].get<T>();
+    }
     return defaultVal;
 }
 
@@ -189,8 +193,10 @@ inline const nlohmann::json& jsection(const nlohmann::json& root,
                                       const std::string& legacyKey = "") {
     if (auto* p = resolvePath(root, newPath))
         return *p;
-    if (!legacyKey.empty() && root.contains(legacyKey))
+    if (!legacyKey.empty() && root.contains(legacyKey)) {
+        noteShortConfigName(newPath, legacyKey);
         return root[legacyKey];
+    }
     static const nlohmann::json empty = nlohmann::json::object();
     return empty;
 }

@@ -2027,7 +2027,8 @@ void networkCodeDatumFamilyKeptEpoch(
  * registered set entirely) is declared "abandon" with the reason "departed".  The held
  * satellite-epochs are counted in @c ctx.counters.cb_pin_leg.
  *
- * The re-coupling test is data-driven, not a fixed distance.  The returning column is
+ * The re-coupling test is a note: its verdict goes into the event, the counters and the run-end line, and
+ * no step of the solve reads it.  It is data-driven, not a fixed distance.  The returning column is
  * folded with its parked value as prior (the READMIT seed), and the prior-residual census
  * standardizes that prior's residual by its dispersion and the family's empirical sigma0
  * (@c NetworkPriorResidual, family "cb"); the census reports the row when |t| exceeds its

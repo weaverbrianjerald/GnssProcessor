@@ -652,6 +652,8 @@ AmbiguityResolution AmbiguityResolver::resolve(
     const std::map<std::string, double>& wl_fractions,
     const std::map<std::string, WlArcQuality>& wl_quality) {
 
+    countPairCall_();
+
     AmbiguityResolution result = resolveCore_(state_manager, observations, wl_ambiguities,
                                               wl_fractions, wl_quality);
     ++fix_quality_.endings[static_cast<std::size_t>(result.ending)];
@@ -2073,10 +2075,16 @@ bool AmbiguityResolver::candidateHeld_(const NlCandidate& candidate, const std::
     return ddPairHeld_(pairs[candidate.dd_idx_1], P) && ddPairHeld_(pairs[candidate.dd_idx_2], P);
 }
 
+void AmbiguityResolver::countPairCall_() {
+    if (!config_.nl_pair_sigma_test || !config_.nl_pair_settle_test) return;
+    ++pair_runs_.calls;
+    if (config_.wl_admit_rounding_test && config_.wl_rounding_adds) ++pair_runs_by_rule_.calls;
+}
+
 void AmbiguityResolver::stepPairRuns_(PairRuns& history, NlSearchProblem& problem,
                                       const std::vector<DdPair>& pairs) const {
     if (!config_.nl_pair_sigma_test || !config_.nl_pair_settle_test) return;
-    const long long call = ++history.calls;
+    const long long call = history.calls;
     const std::size_t n = problem.candidates.size();
     problem.y0.assign(n, 0.0);
     problem.q0.assign(n, 0.0);
