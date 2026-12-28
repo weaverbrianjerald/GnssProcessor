@@ -412,6 +412,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/StationAsk.cpp
     src/core/network/qc/StationReturn.cpp
     src/core/network/qc/StationReturnChecks.cpp
+    src/core/network/qc/StationPlaceTest.cpp
     src/core/network/qc/StationWayBack.cpp
     src/core/network/qc/StationCommands.cpp
     src/core/network/qc/StationOpen.cpp
@@ -1290,6 +1291,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_return.cpp
     tests/network/test_network_station_return_variance.cpp
     tests/network/test_network_station_return_checks.cpp
+    tests/network/test_network_station_place_test.cpp
     tests/network/test_network_station_ask.cpp
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp

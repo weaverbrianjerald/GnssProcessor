@@ -370,6 +370,20 @@ settled position, height included, then becomes the held coordinate. In every ot
 coordinate. Height is the weak component of the proof, so the network only reports an offset of more than \SI{4}{cm} in
 height alone.
 
+\paragraph{Place test.}
+The stated standard deviations of the proof treat its epochs as independent, so they are far too small to separate a move
+from an error that lasts. With \texttt{network.station\_verdict\_place\_test} (default off) the network therefore asks one
+epoch before it takes a new coordinate. It uses the ionosphere-free phases of the $n$ satellites with fixed ambiguities on two
+bands. Let $S_0$ be their weighted sum of squared residuals at the held coordinate, and $S_1$ the sum with east and north
+free. Both solutions also estimate one receiver clock for each constellation, the zenith wet delay, its two horizontal gradients,
+and the height, which leaves $\nu$ degrees of freedom in the second one. When the station stands at its held
+coordinate, the probability of a larger gain is the tail of $F(2,\nu)$,
+\begin{equation}\label{eq:sta-place}
+  p = \left(\frac{S_1}{S_0}\right)^{\nu/2}.
+\end{equation}
+The size of the phase errors cancels in \eqref{eq:sta-place}, only the ratios of the stated variances matter. The network takes the settled position
+when $p<10^{-3}$. Otherwise the proof continues, and the network repeats the test after 60 epochs.
+
 \paragraph{Fresh start.}
 A returning station starts without memory. The network erases its carried states and removes its edges from the tree of
 the chain datum. The position offset starts at zero again, with the standard deviations that the proof stated. For one hour the
@@ -456,7 +470,7 @@ lacks these:
 \item The verdict needs the network RAIM, its attribution, and the congruence test.
 \item The three window rules need the return of a station. The pull also needs the position offset.
 \item The position offset needs the joint block of the station.
-\item The retry needs the return of a station.
+\item The retry and the place test need the return of a station.
 \item The earthquake response needs the position offset, the adaptation within the epoch, and the congruence test. Route D
       also needs the ionosphere-free slip test.
 \end{itemize}
@@ -506,6 +520,7 @@ Setting & Default & Reference & Meaning \\
 \texttt{station\_verdict\_ask}               & off & off & question in place of the rule on refused integers \\
 \texttt{station\_verdict\_pull}              & off & on & rule on the pull \\
 \texttt{station\_verdict\_return}            & off & on & proof and return of a station \\
+\texttt{station\_verdict\_place\_test}       & off & off & \Cref{eq:sta-place} before a new coordinate \\
 \texttt{station\_verdict\_retry}             & off & on & new proofs after a final exit \\
 \texttt{station\_verdict\_retry\_s}          & 86400 & 7200 & wait before the first retry, in seconds \\
 \texttt{station\_verdict\_retry\_every\_s}   & 0, off & 0, off & interval of further tries, in seconds \\

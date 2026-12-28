@@ -1,8 +1,8 @@
 #pragma once
 /**
  * @file StationReturnChecks.hpp
- * @brief Two additions to the return of a station the verdict took out (network/qc/StationReturn.hpp): the up check
- *        of a settled proof, and the proof that goes on once past its settle limit.
+ * @brief Three additions to the return of a station the verdict took out (network/qc/StationReturn.hpp): the up check
+ *        of a settled proof, the proof that goes on once past its settle limit, and the place test of an adoption.
  *
  * **The up check** (@c network.station_verdict_up_check).  An up-only offset is never adopted: the station-user's up is
  * its weak component.  The station then comes back at a height its own data contradict.  With the check on, a proof
@@ -27,6 +27,17 @@
  * The extension belongs to the station-user, which is run state: a proof that starts again after a warm resume has its
  * own.
  *
+ * **The place test** (@c network.station_verdict_place_test).  A settled proof past the floors of "moved" is adopted by
+ * its size alone: the station-user's stated 2 mm take its epochs for independent, so every offset over 2 cm passes
+ * three of its sigmas.  On 2026 day 145 SOLO00SLB was moved 22 mm on six satellites, on day 154 DJIG00DJI 22 mm in an
+ * air that calmed down within the hour; both held coordinates were right to a few millimetres.  With the test on, such a
+ * proof is adopted only when one epoch's own phases say "moved" at a stated level (network/qc/StationPlaceTest.hpp).
+ * Until then it goes on (the bar "place" fails): the test is read again after @ref kStationPlaceEveryEpochs epochs, the
+ * span of the settle test's windows, so that each reading has data of its own; a proof whose offset comes back under the
+ * floors returns the station at its held coordinate as ever, and one that does neither ends unsettled at the settle
+ * limit.  At most five readings fit between the earliest settle and that limit, so a station at rest whose proof
+ * stands past the floors all that time is moved with a chance of at most half a percent.  Event @c sta_place_test.
+ *
  * Default off: the return to the byte.
  */
 
@@ -40,11 +51,15 @@ namespace GnssProcessor {
 struct GnssTime;
 struct NetworkRunEndView;
 struct NetworkRunTraces;
+struct ConsumerSatRow;   // realtime/ConsumerSatTrace.hpp
 struct StationUser;
 struct StationUserProof;
 namespace net { struct StationVerdictRecord; }   // network/state/Entities.hpp
 
-/// Run-end tallies of the return's two additions (a base of @c NetworkServiceCounters).
+/// Epochs from one reading of the place test to the next: the span of the settle test's windows (30 minutes at 30 s).
+inline constexpr long long kStationPlaceEveryEpochs = 60;
+
+/// Run-end tallies of the return's three additions (a base of @c NetworkServiceCounters).
 struct StationReturnCheckCounters {
     long long rc_up_read = 0;           ///< Settled proofs with no horizontal move, read by the up check.
     long long rc_up_reported = 0;       ///< Of them, over the bar at the station's own or a confirmed coordinate: reported.
@@ -52,9 +67,13 @@ struct StationReturnCheckCounters {
     long long rc_operator_confirmed = 0;   ///< Refused coordinates the operator confirmed (network/qc/StationCommands.hpp).
     long long rc_at_limit = 0;          ///< Proofs at the settle limit, read for the extension.
     long long rc_extended = 0;          ///< Of them, gone on.
+    long long rc_place_read = 0;        ///< Place tests read at a settled proof past the floors of "moved".
+    long long rc_place_moved = 0;       ///< Of them, "moved": adopted.
+    long long rc_place_unread = 0;      ///< Epochs of such a proof with too few held satellites to read the test.
+    long long rc_place_waited = 0;      ///< Epochs such a proof went on for want of the test's word.
 };
 
-/// What the two additions write to, and when.
+/// What the three additions write to, and when.
 struct StationReturnCheckSinks {
     StationReturnCheckCounters& counters;   ///< Written.
     std::vector<std::string>&   report;     ///< Written: one line per edge, in the verdict's own run-end report (@c sv_report).
@@ -113,7 +132,19 @@ bool stationProofExtend(const StationReturnCheckSinks& sinks, const std::string&
                         double extend_s);
 
 /**
- * @brief Run-end readout of the return's two additions (standing invariant 4).
+ * @brief The place test of a settled proof past the floors of "moved" (the file comment).
+ * @param sinks The counters, the traces and the epoch.
+ * @param name  The station.
+ * @param user  Its station-user, settled at this epoch (written: its place readings; not proven, the proof is no longer
+ *              settled and its bar "place" fails).
+ * @param rows  The engine's rows of the epoch (@c RealTimeEngine::consumerSatRows).
+ * @return True when the epoch's own phases say "moved": the settled position is adopted.
+ */
+bool stationPlaceProven(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& user,
+                        const std::vector<ConsumerSatRow>& rows);
+
+/**
+ * @brief Run-end readout of the return's three additions (standing invariant 4).
  * @param v The run-end view.
  * @return 0.
  */

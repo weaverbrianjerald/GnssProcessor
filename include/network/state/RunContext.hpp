@@ -521,6 +521,7 @@ namespace GnssProcessor {
         bool   station_up_check{};       ///< The up check of a settled proof (network.station_verdict_up_check).
         double station_up_bar_m{0.050};  ///< Its bar on the absolute up difference (m; network.station_verdict_up_bar_m).
         double proof_extend_s{0.0};      ///< A proof at its limit on the up sigma alone goes on for this long, once (s; network.station_verdict_extend_s; 0: off).
+        bool   station_place_test{};     ///< A settled proof is adopted elsewhere only on one epoch's own word (network.station_verdict_place_test).
         /// The earthquake response (network.station_open_response, config/StationOpenConfig.hpp) with the position
         /// prior on: a group of stations that moved together is opened (network/qc/StationOpen.hpp).
         bool station_open{};

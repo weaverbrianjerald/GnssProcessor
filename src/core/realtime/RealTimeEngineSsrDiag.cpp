@@ -9,10 +9,13 @@
  */
 
 #include "realtime/RealTimeEngine.hpp"
+#include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
+#include "filter/AmbiguityResolverStages.hpp"   // isHeldDdVariance
 #include "filter/KalmanFilter.hpp"     // KalmanFilter::covAudit (processing.cov_audit)
 #include "filter/StateKeySchema.hpp"   // StateKeys::makeAmbiguityKey
 #include "math/TimeUtils.hpp"
+#include "measurement/ObservationEquation.hpp"   // kSatBiasSign
 #include "products/SsrCorrectionStore.hpp"
 #include <algorithm>
 #include <cmath>
@@ -258,6 +261,13 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
         return true;
     };
 
+    // The phase against the model at the final state (ConsumerSatRow::PhaseMisfit), a differenced consumer's alone.
+    const auto& references = meas_model_->getBssdPivotSatellites();
+    const bool phase_misfit = ctx.update_applied && !sd_of.empty();
+    const bool apply_bias = config_.getProcessingMode() != ProcessingMode::PPP_RTK_Network;
+    const Eigen::Vector3d final_position = getPosition();
+    const double colour_zen_m = config_.userPhaseColourState() ? config_.userColourSigmaZenM() : 0.0;
+
     for (const auto& obs : modeled_obs) {
         const std::string& sat = obs.satellite;
         if (sat.empty()) continue;
@@ -383,6 +393,28 @@ void RealTimeEngine::traceConsumerSat_(RtEpochContext& ctx) {
                                      StateKeys::makeAmbiguityKey(sat, sig)),
                                  r.amb_m, r.amb_var);
             r.have_iono = have_iono; r.iono_m = iono_v; r.iono_var = iono_var;
+
+            if (phase_misfit && r.have_amb && (pb || !apply_bias)) {
+                const auto ref = references.find(systemName(obs.system));
+                const auto observed = obs.observed.find(sig);
+                const auto variance = obs.variances.find(sig);
+                ConsumerSatRow::PhaseMisfit& m = r.omc;
+                m.reference = ref != references.end() && ref->second == sat;
+                m.system = obs.system;
+                m.freq_hz = nominalCarrierFrequencyOfDigitHz(obs.system, sig[1]);
+                m.usable = m.freq_hz > 0.0 && observed != obs.observed.end() && variance != obs.variances.end()
+                           && (m.reference
+                               || (r.have_sd_phase && isHeldDdVariance(r.amb_var, config_.getArHoldVariance())));
+                if (m.usable) {
+                    m.value_m = observed->second - kv.second - (apply_bias ? kSatBiasSign * r.pb_m : 0.0) - r.amb_m
+                                + obs.los.dot(final_position - obs.rx_pos_linearization);
+                    m.var_m2 = variance->second;
+                    const double e = std::max(obs.elevation, config_.userColourElevFloorDeg()) * Constants::PI / 180.0;
+                    m.colour_var_m2 = colour_zen_m > 0.0 ? std::pow(colour_zen_m / std::sin(e), 2) : 0.0;
+                    m.azim_deg = obs.azimuth;
+                    m.mf_wet = obs.mf_w;
+                }
+            }
 
             consumer_trace_.rows.push_back(std::move(r));
         }

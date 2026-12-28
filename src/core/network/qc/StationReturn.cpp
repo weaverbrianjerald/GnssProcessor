@@ -15,7 +15,7 @@
 #include "network/driver/Run.hpp"          // NetworkRun
 #include "network/driver/RunTypes.hpp"     // NetStation, moveStationHeldCoordinate
 #include "network/driver/SetupResult.hpp"
-#include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend
+#include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend, stationPlaceProven
 #include "network/qc/StationVerdict.hpp"   // stationVerdictReturned, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/StationEntry.hpp"  // networkStationColdDrop
@@ -49,7 +49,7 @@ std::string stationUserBarsText(std::uint32_t fail) {
     static const std::pair<std::uint32_t, const char*> kNames[] = {
         {kStationUserBarHold, "hold"},         {kStationUserBarSigma, "sigma"},
         {kStationUserBarSteady, "steady"},     {kStationUserBarIntegers, "integers"},
-        {kStationUserBarVariance, "variance"},
+        {kStationUserBarVariance, "variance"}, {kStationUserBarPlace, "place"},
     };
     std::string s;
     for (const auto& [bit, name] : kNames) {
@@ -417,10 +417,14 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         }
         if (!settled) continue;
         // Settled: the station returns, at the settled position when it moved.
-        ++c.sv_settled;
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double minutes = (now_s - u.start_s) / 60.0;
         const StationUserMove move = stationUserMoveOf(off, sig);
+        // The place test (network.station_verdict_place_test): without the epoch's own word the proof goes on.
+        if (ctx.knobs.station_place_test && move.adopt
+            && !stationPlaceProven(checks, sta.name, u, u.engine->consumerSatRows()))
+            continue;
+        ++c.sv_settled;
         // The up check (network.station_verdict_up_check): the operator's coordinate refused, the station stays out.
         if (ctx.knobs.station_up_check
             && stationReturnUpCheck(checks, sta.name, u, ctx.knobs.station_up_bar_m, n_out, rec)) {
@@ -440,6 +444,8 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             rec.way.operator_check = false;
         }
         if (move.adopt) {
+            if (ctx.knobs.station_place_test)
+                on_operator += fmt::format(";place_chance={:.2e};place_tests={}", u.place_chance, u.place_tests);
             const Eigen::Vector3d old_ecef = sta.ecef;
             // The learned position becomes the held one: the move is taken against the held coordinate as it stands
             // now (an injected step during the proof moves it), so the station is held where its user settled.

@@ -187,7 +187,7 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/qc/StationAsk.cpp", networkStationAskRunEnd},
     {"the station verdict's return: station-users, settled, adopted, returned, unsettled, unstable, cold entries",
      "network/qc/StationReturn.cpp", networkStationReturnRunEnd},
-    {"the return's two additions: up differences reported, operator's coordinates refused, proofs extended",
+    {"the return's three additions: up differences reported, operator's coordinates refused, proofs extended, place tests",
      "network/qc/StationReturnChecks.cpp", networkStationReturnChecksRunEnd},
     {"the way back of a station out for good: final edges, waits, retries, proven and abandoned stations",
      "network/qc/StationWayBack.cpp", networkStationWayBackRunEnd},

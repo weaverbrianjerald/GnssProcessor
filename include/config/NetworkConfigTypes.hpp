@@ -27,7 +27,7 @@ namespace GnssProcessor {
     struct NetworkPaceConfig;   // config/PaceConfig.hpp (network.pace.*)
     struct NetworkStationOpenConfig;   // config/StationOpenConfig.hpp (network.station_open_*)
     struct NetworkStationWayBackConfig;   // config/StationWayBackConfig.hpp (network.station_verdict_retry*)
-    struct NetworkStationReturnConfig;   // config/StationReturnConfig.hpp (network.station_verdict_up_check, network.station_verdict_extend_s)
+    struct NetworkStationReturnConfig;   // config/StationReturnConfig.hpp (network.station_verdict_up_check, network.station_verdict_extend_s, network.station_verdict_place_test)
 
     /// The virtual reference station (@c network.closed_loop.virtual_station).
     struct VirtualStationConfig {
@@ -4798,9 +4798,9 @@ namespace GnssProcessor {
         /// and their defaults are in config/StationWayBackConfig.hpp).  Null outside the network mode; off by
         /// default: a final station stays out to the end of the run, byte-identical.
         std::shared_ptr<const NetworkStationWayBackConfig> station_way_back;
-        /// Two additions to the return of a station out (@c network.station_verdict_up_check,
-        /// @c network.station_verdict_extend_s; the fields and their defaults are in
-        /// config/StationReturnConfig.hpp).  Null outside the network mode; off by default, byte-identical.
+        /// Three additions to the return of a station out (@c network.station_verdict_up_check,
+        /// @c network.station_verdict_extend_s, @c network.station_verdict_place_test; the fields and their defaults
+        /// are in config/StationReturnConfig.hpp).  Null outside the network mode; off by default, byte-identical.
         std::shared_ptr<const NetworkStationReturnConfig> station_return;
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not

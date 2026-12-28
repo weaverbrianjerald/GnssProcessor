@@ -1,9 +1,9 @@
 #pragma once
 /**
  * @file StationReturnConfig.hpp
- * @brief Two additions to the return of a station the verdict took out: their keys
+ * @brief Three additions to the return of a station the verdict took out: their keys
  *        (@c network.station_verdict_up_check, @c network.station_verdict_up_bar_m,
- *        @c network.station_verdict_extend_s).
+ *        @c network.station_verdict_extend_s, @c network.station_verdict_place_test).
  *
  * The rules are in network/qc/StationReturnChecks.hpp.  Held in its own header, behind a pointer in
  * @c NetworkConfig, so that a change to these keys recompiles the loader, the return and its tests, not every reader
@@ -16,7 +16,7 @@
 namespace GnssProcessor {
 
     /**
-     * @brief Settings of the return's two additions.
+     * @brief Settings of the return's three additions.
      *
      * Off by default: nothing is read or written, and every output is unchanged to the byte.
      */
@@ -34,13 +34,18 @@ namespace GnssProcessor {
         /// its stated up sigma alone goes on for this long more, once (s).  Needs
         /// @c network.station_verdict_return.
         double extend_s{ 0.0 };
+        /// @c network.station_verdict_place_test (default false): a settled proof that stands past the floors of
+        /// "moved" is adopted only when one epoch's own phases say so at their stated level
+        /// (network/qc/StationPlaceTest.hpp); until then the proof goes on.  Needs
+        /// @c network.station_verdict_return and a differenced user.
+        bool place_test{ false };
 
-        /// @return True when either is armed.
-        bool armed() const { return up_check || extend_s > 0.0; }
+        /// @return True when any is armed.
+        bool armed() const { return up_check || extend_s > 0.0 || place_test; }
     };
 
     /**
-     * @brief Parse the return's three keys.
+     * @brief Parse the return's four keys.
      *
      * Refused (thrown): a bar that is not above 0, a negative extension, either not finite.  The interlock with the verdict's return is checked by
      * the caller, which has it loaded.

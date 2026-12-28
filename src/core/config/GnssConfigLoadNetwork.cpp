@@ -58,6 +58,7 @@
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
 #include "network/qc/StationAsk.hpp"      // stationAskFormOf
+#include "network/qc/StationPlaceTest.hpp"   // kStationPlaceLevel
 #include "network/carry/CarryVce.hpp"       // parseComponents (prior-residual census family list)
 #include "network/carry/CarryVceApply.hpp"  // familySlot (M2 v2 apply-family validation)
 #include "network/slip/OraclePinScope.hpp" // oraclePinParseScope (the one grammar for the oracle_pin scope)
@@ -694,14 +695,15 @@ namespace GnssProcessor {
         return p;
     }
 
-    // The return's two additions (network.station_verdict_up_check with its bar network.station_verdict_up_bar_m,
-    // network.station_verdict_extend_s); the interlock with the verdict's return is checked by the network section,
+    // The return's three additions (network.station_verdict_up_check with its bar network.station_verdict_up_bar_m,
+    // network.station_verdict_extend_s, network.station_verdict_place_test); the interlock with the verdict's return is checked by the network section,
     // after that key's parse.
     std::shared_ptr<const NetworkStationReturnConfig> loadNetworkStationReturnConfig(const nlohmann::json& json) {
         auto p = std::make_shared<NetworkStationReturnConfig>();
         p->up_check = jval<bool>(json, "network.station_verdict_up_check", "station_verdict_up_check", false);
         p->up_bar_m = jval<double>(json, "network.station_verdict_up_bar_m", "station_verdict_up_bar_m", p->up_bar_m);
         p->extend_s = jval<double>(json, "network.station_verdict_extend_s", "station_verdict_extend_s", 0.0);
+        p->place_test = jval<bool>(json, "network.station_verdict_place_test", "station_verdict_place_test", false);
         if (!std::isfinite(p->up_bar_m) || p->up_bar_m <= 0.0)
             throw std::runtime_error("network.station_verdict_up_bar_m must be a positive number (m): the up "
                                      "difference between a settled proof and the held height that the up check "
@@ -9576,13 +9578,17 @@ namespace GnssProcessor {
                     log->info("Network: network.station_verdict_commands '{}': the operator's out and return commands, "
                               "read while the network runs.", vnc.station_way_back->commands);
             }
-            // The return's two additions (network/qc/StationReturnChecks.hpp): they read its proof.
+            // The return's three additions (network/qc/StationReturnChecks.hpp): they read its proof.
             vnc.station_return = loadNetworkStationReturnConfig(json);
             if (vnc.station_return->armed()) {
                 if (!vnc.station_verdict || !vnc.station_verdict_return)
-                    throw std::runtime_error("network.station_verdict_up_check and network.station_verdict_extend_s "
-                                             "require network.station_verdict and network.station_verdict_return: they "
-                                             "read the return's proof.");
+                    throw std::runtime_error("network.station_verdict_up_check, network.station_verdict_extend_s and "
+                                             "network.station_verdict_place_test require network.station_verdict and "
+                                             "network.station_verdict_return: they read the return's proof.");
+                if (vnc.station_return->place_test && vnc.closed_loop.consumer_undifferenced)
+                    throw std::runtime_error("network.station_verdict_place_test needs a differenced user "
+                                             "(network.closed_loop.consumer_undifferenced false): it reads the phases "
+                                             "held to each constellation's reference satellite.");
                 if (vnc.station_return->up_check)
                     log->info("Network: network.station_verdict_up_check ON (the up check): a proof that settles with "
                               "no horizontal move and more than {:g} m (network.station_verdict_up_bar_m) from the "
@@ -9593,6 +9599,10 @@ namespace GnssProcessor {
                     log->info("Network: network.station_verdict_extend_s {:g}: a proof at its settle limit that fails "
                               "on its stated up sigma alone goes on for this long more, once.",
                               vnc.station_return->extend_s);
+                if (vnc.station_return->place_test)
+                    log->info("Network: network.station_verdict_place_test ON (the place test): a settled proof past the "
+                              "floors of moved is adopted only when one epoch's own phases say so at {:g}; until then "
+                              "it goes on.", kStationPlaceLevel);
             }
             // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
             // the in-epoch step and reads the congruence screen, so it is refused without any of the three.
