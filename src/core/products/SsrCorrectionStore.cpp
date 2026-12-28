@@ -349,6 +349,13 @@ SsrCorrectionStore::getClockDiscontinuity(const std::string& sat) const {
     return it->second.clock->disc_counter;   // 0 for RTCM-decoded / toggle-off clocks
 }
 
+std::optional<SsrClockCorrection> SsrCorrectionStore::getClockRecord(const std::string& sat) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = by_sat_.find(sat);
+    if (it == by_sat_.end() || it->second.combined || it->second.hrclock) return std::nullopt;
+    return it->second.clock;
+}
+
 double SsrCorrectionStore::getClockWander(const std::string& sat) const {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto it = by_sat_.find(sat);

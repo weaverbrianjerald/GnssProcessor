@@ -108,6 +108,10 @@ void RealTimeEngine::initCarry_() {
         cadence_.config->network_interval_s, cadence_.config->residual_k, cadence_.config->outage_after_s,
         joined(cadence_.config->gf_max_m, "/"), cadence_.config->gap_bridge_max_s, cadence_.config->gf_bridge_factor,
         cadence_.config->trace_spans ? "; spans traced" : "");
+    if (cadence_.config->clock_each_second)
+        log_manager_.getLogger("rt_engine")->info(
+            "User carry: the satellite clocks of every second (network.closed_loop.carry.clock_each_second): within one "
+            "network solve the carry follows each clock's motion since the anchor, a whole system or none.");
 }
 
 bool RealTimeEngine::cadenceAtNetworkEpochs() const {
@@ -342,6 +346,34 @@ bool RealTimeEngine::carryModel_(const RinexObservation& o, const CarryPair& p, 
 // One carried position from an anchor
 // ---------------------------------------------------------------------------
 
+std::map<std::string, double> RealTimeEngine::carryClocks_(CarryAnchor& a,
+                                                           const std::map<std::string, const RinexObservation*>& now,
+                                                           std::map<std::string, CarryModelValue>& at_anchor, bool counted) {
+    std::map<std::string, char> letters;
+    std::map<std::string, CarryClock> clocks;
+    for (const auto& [sat, value] : at_anchor) {
+        letters[sat] = systemLetter(now.at(sat)->system);
+        if (const auto rec = ssrStore().getClockRecord(sat)) clocks[sat] = carryClockOf(*rec);
+    }
+    const CarryClockMoves moves = carryClockMoves(a.clocks, clocks, letters, a.t_s);
+    // The model holds the second's correction with a minus sign: with the shift it holds the anchor's.
+    for (const auto& [sat, shift] : moves.shift_m) at_anchor.at(sat).m_m += shift;
+    if (counted) {
+        CarryCounters& c = carry_.counters;
+        for (const auto& [sat, letter] : letters) {
+            const bool own = moves.own.count(sat) != 0;
+            ++(own ? c.clock_own : moves.shift_m.count(sat) ? c.clock_common : c.clock_default);
+            const auto before = a.own_clock.find(sat);
+            if (before != a.own_clock.end() && before->second != own) ++(own ? c.clock_back : c.clock_lost);
+            a.own_clock[sat] = own;
+        }
+        c.clock_max_m = std::max(c.clock_max_m, moves.largest_m);
+    }
+    std::map<std::string, double> record_s;
+    for (const std::string& sat : moves.own) record_s[sat] = clocks.at(sat).record_s;
+    return record_s;
+}
+
 CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<RinexObservation>& obs, Eigen::Vector3d& x,
                                          int& model_failed, std::vector<std::string>* exited) {
     const UserCarryConfig& cfg = *cadence_.config;
@@ -364,6 +396,8 @@ CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<Rinex
         if (!carryModel_(a.obs.at(sat), a.pairs.at(sat), st, mv)) { ++model_failed; continue; }
         at_anchor[sat] = mv;
     }
+    std::map<std::string, double> own_clock_s;   // a satellite whose clock is the second's own: its record's epoch
+    if (cfg.clock_each_second) own_clock_s = carryClocks_(a, now, at_anchor, /*counted=*/exited != nullptr);
 
     // The wire's wander term of each satellite (network.closed_loop.carry.wander_term), from the store as it stands
     // now, as the model above reads it.  Off: never read.
@@ -397,7 +431,10 @@ CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<Rinex
             if (cfg.wander_term) {
                 const auto w = wander.find(sat);
                 const double wnd = w == wander.end() ? 0.0 : w->second;
-                r.var_m2 += carryWanderVariance(cfg, wnd, dt);
+                // The wander runs from the clock record in use: the anchor's, or the second's own.
+                const auto own = own_clock_s.find(sat);
+                const double span = own == own_clock_s.end() ? dt : std::min(dt, std::max(0.0, t_s - own->second));
+                r.var_m2 += carryWanderVariance(cfg, wnd, span);
                 if (it == 0) {
                     if (wnd > 0.0) {
                         ++carry_.counters.wander_rows;
@@ -455,6 +492,14 @@ void RealTimeEngine::carryAnchor_(const std::vector<RinexObservation>& obs) {
                                                               carrySsrWindow());
     PppState st = ppp_state_;
     st.position = a.x;
+    if (cadence_.config->clock_each_second) {   // the corrections the update has just used, within the filter's window
+        const double window = SsrCorrectionStore::clockHoldWindow(config_.getSsrMaxAge(), config_.getSsrClockStaleHoldFactor());
+        for (const auto& o : obs)
+            if (const auto rec = ssrStore().getClockRecord(o.satellite)) {
+                const CarryClock clock = carryClockOf(*rec);
+                if (std::abs(a.t_s - clock.record_s) <= window) a.clocks[o.satellite] = clock;
+            }
+    }
     const PppUtils& u = ppp_model_->pppUtils();
     for (const auto& o : obs) {
         const auto [c1, c2] = carryPairCodes(o);
@@ -705,6 +750,11 @@ void RealTimeEngine::logCarrySummary(const char* tag) const {
                   "median {:.2f} mm, {} above the floor of {:.1f} mm",
                   tag, last.size(), 1e3 * last_med, above, 1e3 * floor_m);
     }
+    if (cadence_.config->clock_each_second)
+        log->info("[{}] user carry, the clocks of every second: {} rows took their satellite's own motion since the anchor, {} their "
+                  "system's common part, {} as by default; within a span {} satellite(s) left their own motion and {} came back to "
+                  "it; largest motion less the common part {:.1f} mm",
+                  tag, c.clock_own, c.clock_common, c.clock_default, c.clock_lost, c.clock_back, 1e3 * c.clock_max_m);
 }
 
 }  // namespace GnssProcessor

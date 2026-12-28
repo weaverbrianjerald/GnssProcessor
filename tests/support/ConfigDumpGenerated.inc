@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 664 public const getters without arguments; 1733 dump statements.
+// 664 public const getters without arguments; 1734 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1153,6 +1153,7 @@ if (cfg.getNetworkConfig().closed_loop.carry != nullptr) {
     add("getNetworkConfig.closed_loop.carry.trace_spans", (*cfg.getNetworkConfig().closed_loop.carry).trace_spans);
     add("getNetworkConfig.closed_loop.carry.wander_term", (*cfg.getNetworkConfig().closed_loop.carry).wander_term);
     add("getNetworkConfig.closed_loop.carry.wander_floor_m", (*cfg.getNetworkConfig().closed_loop.carry).wander_floor_m);
+    add("getNetworkConfig.closed_loop.carry.clock_each_second", (*cfg.getNetworkConfig().closed_loop.carry).clock_each_second);
 }
 add("getNetworkConfig.closed_loop.ar_observe", cfg.getNetworkConfig().closed_loop.ar_observe);
 add("getNetworkConfig.closed_loop.ar_search", cfg.getNetworkConfig().closed_loop.ar_search);

@@ -117,6 +117,15 @@ namespace GnssProcessor {
         /// network's own step noise, which the white terms and the growth already carry.  The network writes the
         /// bare rms, so this floor changes without a new product.  0 or positive.
         double wander_floor_m{ 0.002 };
+        /// @c network.closed_loop.carry.clock_each_second (default false): for a product that brings the satellite
+        /// clocks every second (the one product of the slow and the fast network process,
+        /// @c network.fast_engine.slow_product).  The anchor's end of the carry then takes the clock correction that
+        /// the anchor's update used and not the second's, within one network solve and for a whole system or none
+        /// (realtime/CarryClock.hpp), so the carry follows the clock's motion since the anchor.  On a product whose
+        /// every epoch is a solve of its own nothing changes.  The update has to read the record of its own second:
+        /// @c network.closed_loop.epoch_wait_s must cover the product's delay, or the anchor holds the solve before
+        /// and its whole span is carried as by default.
+        bool clock_each_second{ false };
 
         /// @brief True under the cadence "network_epochs".
         bool atNetworkEpochs() const { return cadence == "network_epochs"; }

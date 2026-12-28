@@ -529,6 +529,7 @@ void NetworkProductEmitter::emitClock_(Emission& e, const NetworkSatSolution& s,
     // The wander token as the wire carries it (a replay); the producer stamps it after this emission
     // (stampWanderTerm).  0 without the token, so the store is otherwise byte-identical.
     rec.wander_m              = s.wander_m;
+    rec.solve_time            = sol.solve_time;   // {0,0} but in a product whose clocks are solved between two solves
 
     // Clock discontinuity bookkeeping (A2): step the counter on a datum
     // change scoped to this satellite's constellation (a clock-pivot

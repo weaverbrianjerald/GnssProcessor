@@ -14,7 +14,8 @@
  * satellite clock with the network's correction as it stands in the store, relativity, troposphere with the anchor's
  * wet delay, tides and loading, antenna offsets and variations, wind-up), x0 the linearization point and dT_sys one
  * receiver clock change per system.  The ambiguity and every constant bias cancel in the difference; the model is
- * evaluated at both ends with the store as it stands now, so a correction that changed between them cancels too.
+ * evaluated at both ends with the store as it stands now, so a correction that changed between them cancels too
+ * (but for the satellite clocks of a product that brings them every second, CarryClock.hpp).
  * The carry is anchored, never chained from second to second, and never feeds the filter.
  *
  * This header holds the parts that need no engine: the rows and the weighted least-squares solve with its residual
@@ -24,6 +25,7 @@
 
 #include "common/GnssTypes.hpp"
 #include "config/UserCarryConfig.hpp"
+#include "realtime/CarryClock.hpp"
 #include "realtime/ObsEpochBuffer.hpp"
 #include "rinex/RinexParser.hpp"
 
@@ -235,6 +237,8 @@ namespace GnssProcessor {
         Eigen::Vector3d last_x{ Eigen::Vector3d::Zero() };      ///< The last carried position (the next linearization).
         bool            has_last{ false };
         bool            held{ false };                          ///< The update's integer fix succeeded.
+        std::map<std::string, CarryClock> clocks;               ///< The clock corrections the update used (carry.clock_each_second).
+        std::map<std::string, bool>       own_clock;            ///< Per satellite: its last second took its own clock's motion.
     };
 
     /// The output of one second: an update, a carried position, or none.
@@ -316,6 +320,13 @@ namespace GnssProcessor {
         long long wander_rows{ 0 }, wander_rows_above{ 0 }, wander_rows_none{ 0 };
         double    wander_max_m{ 0.0 };
         std::map<std::string, double> wander_last_m;
+        /// The clocks of every second (network.closed_loop.carry.clock_each_second), over the carried seconds: rows that
+        /// took their satellite's own motion, rows with their system's common part, rows as by default; the changes of a
+        /// satellite from its own motion to either of the others and back within an anchor's span; and the largest motion
+        /// of a satellite less its system's common part (m).
+        long long clock_own{ 0 }, clock_common{ 0 }, clock_default{ 0 };
+        long long clock_lost{ 0 }, clock_back{ 0 };
+        double    clock_max_m{ 0.0 };
     };
 
     /// The carry's run state in the engine (network.closed_loop.cadence "network_epochs").

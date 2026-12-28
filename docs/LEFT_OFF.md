@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-28: **ready 2 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 15 (oldest 72 days), in hand 15 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 2 in hand for over 3 days.
+As of 2026-12-28: **ready 2 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 15 (oldest 72 days), in hand 16 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 2 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -39,7 +39,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.sat_health` | new check | none | 2026-12-27 | 1 | Nobody has it. 2026 day 155, two systems, 09:00 to 15:00, exclude against the armed file, 17 receivers from 10:00; bar the adoption rule. It shows what leaving out E14, E18, E32 and G13 costs, and G17's change at 12:00. No harm from keeping them is known, so its first line is open too. | twice | [HLT](record/refound/HLT_broadcast_health_2026-09-25.md) |
 | `network.station_verdict_up_check` | new check | fixed size | 2026-12-27 | 1 | verdict-up: the two-system simulator and 2026 day 147 with the key on, against rerun F. Bar: products equal (the record's one settled proof, +1.6 cm, is under the 5 cm). Proven on its case: a height 8 cm too high is refused. 5 cm is a level of 1 % (card SVD3). Of use once operator commands are used. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 
-## In hand (15)
+## In hand (16)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -48,6 +48,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 2 | verdict-up: the pair of 84 hours, in the gate after the cleanup; no longer behind the rejoin (card SRJ, section 6). Then the adoption rule. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 | `estimation.cycle_slip.gf_jump_witness` | repair | fixed size | 2026-12-27 | 1 | The managing session's, by the adoption rule: arm it with one known cost, or wait? Of eighteen starts UTQI gets a hold and BAKE's error falls from 120 to 27 cm, but BAKE is then 19 minutes over three stated errors, not 1: its L2W steps. userside: wait for a response to those steps. | twice | [GJW-GEOMETRY-FREE-JUMP-WITNESS](cards/slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) |
 | `filter.measurement_noise.third_signal_phase_sigma_scale` |  |  | 2026-12-27 | 1 | cards-census: the record's 68 starts at 3; then the arming beside L5's 25 settings |  | [GL5C](refound/GL5C_gps_l5_cascade_2026-12-02_part3.md) |
+| `network.closed_loop.carry.clock_each_second` |  |  | 2026-12-27 | 1 | buildtime, branch user/carry-clock-of-the-second-2026-12-27: unit cases and the second reading by the receiver side, then receivers at 1 s on the simulator's set with moving clocks. |  | [TWP-ONE-PRODUCT-OF-TWO-ENGINES](cards/perf/TWP-ONE-PRODUCT-OF-TWO-ENGINES.md) |
 | `network.closed_loop.virtual_station.output` | feature | fixed size | 2026-12-27 | 1 | Bars V3 and V4 of card VRS: a held-out Oregon receiver fixed by the project's baseline engine against the virtual station 5 km away, and against a real station at 25 to 40 km, on days 316 and 318. | once | [VRS-VIRTUAL-STATION-GENERATOR](cards/realtime/VRS-VIRTUAL-STATION-GENERATOR.md) |
 | `network.extra_band_phase_sigma_scale` |  |  | 2026-12-27 | 1 | cards-census: 3, with the GPS L5 set (row network.ring_fix.cascade). L5's phase has a standing error of 1.6 mm a link; stated as 2 mm it costs the pair 16 right holds on day 144, at 3 times that 3, against 2 without L5 (card GL5C part 3). | once | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part10.md) |
 | `network.fast_engine.hand_over_dir` |  |  | 2026-12-27 | 1 | newuser-fixes, branch net/fast-engine-2026-12-27: the short runs of piece 3 (between satellites at most 5 mm against the network at 30 and 60 s), then the way in for the fast engine's own slips, then the wire. |  | [TWE-TWO-ENGINES](cards/perf/TWE-TWO-ENGINES.md) |

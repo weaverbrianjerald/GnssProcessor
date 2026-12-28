@@ -300,6 +300,7 @@ namespace GnssProcessor {
             u->trace_spans         = c.value("trace_spans", u->trace_spans);
             u->wander_term         = c.value("wander_term", u->wander_term);
             u->wander_floor_m      = c.value("wander_floor_m", u->wander_floor_m);
+            u->clock_each_second   = c.value("clock_each_second", u->clock_each_second);
             const auto refuse = [](const std::string& why) {
                 throw std::runtime_error("network.closed_loop: " + why);
             };

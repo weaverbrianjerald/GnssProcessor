@@ -1300,6 +1300,7 @@ constexpr ReadName kReadNames[] = {   // the function's index above, and a name 
     {24, "zwd_prior_source"},
     {25, "cadence"},
     {25, "carry"},
+    {25, "clock_each_second"},
     {25, "clock_interp_interval_s"},
     {25, "clock_interp_mid_gal_m"},
     {25, "clock_interp_mid_gps_m"},
