@@ -6,13 +6,13 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). The carry's cross key, run the same day with either tree, settles all nine beds sooner and is stopped by wrong integers at SGOC00LKA on day 154. The first floats are poor mainly by each station's wet delay, which starts with no value (no build). The network's elevation mask at 10 degrees is stopped by wrong integers at COCO00AUS on days 153 and 155 and stays at 15. Without the station BOR100POL, whose GPS phase is a quarter of a cycle off on a third of its passes, nothing stops the GPS-only network and by the lines it is not sooner; the two-system network is stopped by the letter, by one epoch of a wrong hold that both runs make, with no integer different and no cost to Galileo. Nothing armed.
-- **dates:** 2026-12-08
+- **dates:** 2026-12-08; 2026-12-27 (section 12: with BeiDou's integers)
 - **knobs / posture:** new key `network.phase_datum_eq34_highest_first` (ledger UNVALIDATED); read beside it, `network.carry_coupling_exact_cross` (section 7), `processing.elevation_mask_deg` (section 9), and `network.stations` and `network.phase_datum_eq34_receiver` (sections 10 and 11); nothing armed.
 - **code:** branch `chain/highest-link-tree-2026-12-08` from `int/2026-12-01` (`3024eb3`): `arcgraph::growChainForest` (`src/core/network/ar/ArcGraph.cpp`), `src/core/network/solve/ChainDatum.cpp`; unit cases `tests/network/test_chain_forest_highest.cpp`.
-- **run dirs:** `D:/GnssProcessorSupport/runs_hft`; tools, lines and outputs `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_hft`; tools, lines and outputs `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/`; section 12: `D:/GnssProcessorSupport/runs_gec/_rap_H1_*`, `D:/GnssProcessorSupport/gates/full_network_1227/beidou/hightree/`.
 - **source:** the managing session's order of 2026-12-08 on the author's word.
 
-**Outcome.** Built, default off, armed nowhere; the lines stop it. The rule mends day 146 (2 satellites unsettled at minute 60 instead of 15), brings nothing on good days, and holds one wrong integer (MAJU00MHL to G30, day 147). The tree matters because the carry loosens every link but the pinned ones (section 6). Stopped too, by wrong integers: the carry's cross key (section 7) and a mask of 10 degrees (section 9). The first floats are poor mainly by the wet delays' start (section 8). Without BOR100POL: GPS-only not stopped, not sooner; two systems stopped by one epoch (sections 10, 11).
+**Outcome.** Built, default off, armed nowhere; the lines stop it. The rule mends day 146 (2 satellites unsettled at minute 60 instead of 15), brings nothing on good days, and holds one wrong integer (MAJU00MHL to G30, day 147). The tree matters because the carry loosens every link but the pinned ones (section 6). Stopped too, by wrong integers: the carry's cross key (section 7) and a mask of 10 degrees (section 9). The first floats are poor mainly by the wet delays' start (section 8). Without BOR100POL: GPS-only not stopped, not sooner; two systems stopped by one epoch (sections 10, 11). With BeiDou's integers (section 12) it frees four satellites that were off for every station and changes no integer, but misses its bar on one line.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -351,3 +351,33 @@ goes to the author as it is.
   is poorer, and G07 and G09 hang below G14.
 - **What this does not say.** The first GPS trees are those of section 10's arm N on days 143 to 147, with the same link to G10 under
   nearly half the network; the five days are not five trials. The user starts on these networks follow.
+
+## 12. With BeiDou's integers, 2026-12-27
+
+**Why again.** On four of five mornings with BeiDou's integers one or two satellites are off the integers by the same fraction at
+every station for hours (card [GCB part 3](GCB-GPS-BEIDOU-REFERENCE-part3.md)). Each hung at first on a low tree link. The key alone on
+step E's settings, cold: 2026 days 144 and 146 from 00:00 to 02:30, and two hours of the new simulator set. Forecast and bar frozen
+before the runs (`FORECAST_H.md`), results `RESULT_H.md`, both in `gates/full_network_1227/beidou/hightree/`.
+
+**The bar is missed on one line: BeiDou gains 3.15 points in hour 2 of day 146, where 5 were asked. Nothing is armed.**
+
+| | bar | day 144 | day 146 | simulator |
+|---|---|---|---|---|
+| GPS and Galileo integers that differ | none the phase contradicts | 0 of 132,841 | 0 of 124,454 | 0 wrong of 170,964 |
+| GPS held share, hour 2 | not lower by over 0.5 point | -0.04 | +2.29 | +0.20 |
+| Galileo held share, hour 2 | the same | -0.38 | +0.44 | +0.74 |
+| BeiDou held share, hour 2 | +5 on both days | +5.06 | **+3.15** | +0.01 |
+| first hour, BeiDou, Galileo, GPS | none | +11.2, +10.1, +10.5 | +1.7, +14.5, +6.8 | +7.1, +7.3, +12.2 |
+| built-in user, hour 2 | none (10 mm forecast) | -1.8 mm | +0.7 mm | -2.4 mm |
+
+The counts of integers include BeiDou's.
+
+- **The stuck satellites are free.** In hour 2 C23 on day 144 is held at 89 % of its links, and on day 146 C24 at 89 %, G04 at 85 % and
+  C25 at 51 %. All four were at 0 %.
+- **Why day 146 gains less:** C11, C41, C28, C13, C23, C34 and C38 settle late. All hang behind one station, URUM00CHN (as 11 of
+  BeiDou's 30 satellites do), in a tree up to 27 links deep. The stations on each side of it agree among themselves and stand about a third of a cycle apart across it, until 01:20
+  to 01:40. Its two tree links stand at 71 and 78 degrees, so height does not find a bad station. With the old tree URUM00CHN holds
+  44 % of its BeiDou links over five days, the fewest of 49 stations.
+- This is the price named in section 1: a long chain puts one bad link above many satellites.
+- **Not read yet:** the wrong integer of section 5 (MAJU00MHL to G30, day 147) on today's engine. It has to be read before the key is
+  offered for anything.
