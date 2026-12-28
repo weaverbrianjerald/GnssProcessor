@@ -264,3 +264,30 @@ For comparison, the count by groups beside the ignorant file on day 146: today's
 **Bars (no harm):** 0 wrong on the simulator, no integer that contradicts its group, no network over 0.5 point fewer links held, no receiver start more over 100 mm.
 
 **What would speak against `step`:** the storm days of May 2024. There the phases of many stations are noisy at once, and a reading's noise could pass for a clock's own motion.
+
+## 14. 2026-12-28: beside the fast engine; the setting of the slip test is withdrawn
+
+**With the clocks and biases of a second engine at 1 s** (newuser-fixes, card TWE2 sections 10 and 11; simulator, last ten minutes, restless GPS, clock and biases together, rms mm):
+
+| | the file knows | today's tie, ignorant file | `step`, ignorant file |
+|---|---:|---:|---:|
+| fast product, every 1 s | 1.7 | 9.1 | **2.0** |
+| fast product, every 5 s | 2.9 | 9.3 | **3.5** |
+| fast product, every 5 s, 2 s late | 3.9 | 9.7 | 5.1 |
+| jump of the error at a new solve | 0.9 | 3.5 | 1.0 |
+
+Every line of its forecast is met. With the key off this engine gives its earlier run to the byte.
+
+**G24, a quiet satellite, has a moved bias counter at all 20 of the last epochs** with `step` and with today's tie, and none beside the file that knows. It comes from the restless reference clock G01: with a quiet reference (`network.pivot_election` = `coverage`, run `moving_step.E`) no quiet GPS satellite's counter moves in the last ten minutes.
+
+**The setting of section 12, `if_phase_td_sat_centre` = `satellite`, is no candidate any more.** The last sentence of that section is taken back. netstop-next named a reason that no ledger row holds: with the setting on, the armed jump test no longer reads a link's own step but the centered one, so a satellite's or station's common part stands in it. The runs show it:
+
+| flags of the arc jump test | in both | without the setting only | with it only |
+|---|---:|---:|---:|
+| simulator, clocks move | 0 | 0 | **22** |
+| day 146, ignorant file | 43 | 10 | 22 |
+| day 146, today's file | 45 | 8 | 7 |
+
+The simulator's set holds no slip at all, so its 22 flags are all false (`false_jumps.py`); most are of quiet satellites. I had looked at the ionosphere-free test alone and not at the jump test. A second reason: the earthquake response reads its level from the same samples, and its known weak case is an epoch in which every satellite steps (card SPC2, section 9, point 7).
+
+**The better way, netstop-next's proposal, not built:** the reference files arm `if_phase_td_sat_clock_event`, which keeps the arcs of a satellite that is flagged with one common step at most of its stations. A 12 cm step passes the test's bar (10.7 cm and more) at some stations only, so the rule does not speak. If it asked for the satellite's own step with its stated error, which this card already forms at every epoch, in place of the share of flagged stations, G05 would keep its arcs and no other test's value would move.
