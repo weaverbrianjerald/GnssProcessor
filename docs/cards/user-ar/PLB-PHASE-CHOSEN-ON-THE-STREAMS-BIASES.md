@@ -198,3 +198,25 @@ without L2W and point 3 of its list describe that branch.
 
 **What stays open for such receivers:** they lose their GPS satellites for the run, as before. First the filter with GPS on one band
 beside held Galileo integers has to be mended; S27's traces of both engines are in the gate folder.
+
+## 2026-12-28, 09:21: 2e6c101 on the cluster, and the second reading
+
+**On 2e6c101,** against 95f6162 built the same way (HPC session): the 868 standard starts and the 434 without L2W are the same bytes in
+every table, S27 among them; the 28 faulty starts on both cut streams are the same bytes as with 331c8f5. Unit suite with GCC: 7,666 cases,
+7,608 passed, 57 skipped, 1 failed, the same one as on 95f6162 (a file path of the author's computer). The sets with BeiDou, the nine
+receivers of the first section and its 107 cases ran on 331c8f5, whose two remaining rules are the same.
+
+**Second reader (session `userside`): agrees to both rules** (`gates/userside_1221/second_latchgaps/READING.md`, code read, nothing run).
+The open test and the rule that leaves satellites out ask the same store with the same call, age limit and time, so nothing starts on an
+open choice. From that reading:
+
+- **Rule 1 also acts without the rule that leaves satellites out:** on a product with code biases alone L2S gives way to L2W.
+- **A thin start is as before:** one satellite with a bias rules a band, and one satellite with a phase bias closes an open choice.
+- **A priority list without the phase that the stream corrects** keeps the choice open to the end; its satellites are left out either way.
+- `exportCanonicalSignals` would write an open choice as a decided one. Only the network's models use it, and they never have one.
+- **The first item under "Left open" above speaks of the third rule.** Without it, a receiver that gets L2W only seconds after its first
+  epoch locks the other phase and loses its GPS satellites, as before.
+- **For the next step:** a band without a phase could be filled at the first epoch at which a satellite has a phase that the stream
+  corrects, because no ambiguity or detector has begun on it. That would close the receiver whose L2W comes late and a band without any
+  candidate at the first epoch.
+
