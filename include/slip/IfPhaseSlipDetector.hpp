@@ -690,7 +690,8 @@ namespace GnssProcessor {
          * The stored gradients are dated by it (@ref IfJumpInfo::since_s).  The stations of one network epoch
          * differ in their own time tags; dated by the driver, two stations whose differences run from the same
          * epoch say so exactly.  In the detector it is read by the wet delay alone (@ref setWetDelay), which asks whether a
-         * difference spans missed epochs: more than one and a half times the shortest step between two calls so far.
+         * difference spans missed epochs: more than one and a half times the shortest step between two calls so far.  The
+         * driver's epochs are taken to be regular: after one short irregular step every later one would count as missed.
          * @param seconds Continuous GPS seconds; 0 until the first call.
          */
         void setEpochStamp(double seconds) {
@@ -735,16 +736,25 @@ namespace GnssProcessor {
             if (carried) wet_delay_ = *carried;
         }
 
-        /// @brief The largest change taken out of one difference, less its reference's share.
+        /// @brief The largest change taken out of one difference, less its reference's share, and how often there was one.
         struct WetDelayLargest {
-            double change_m{ 0.0 };   ///< The change (m).
-            double over_s{ 0.0 };     ///< The time between the difference's two epochs (s).
+            double change_m{ 0.0 };     ///< The change (m).
+            double over_s{ 0.0 };       ///< The time between the difference's two epochs (s).
+            long long spans{ 0 };       ///< Epochs of a chain whose differences spanned missed epochs.
+            long long corrected{ 0 };   ///< Of those, the ones in which a change was taken out.
         };
-        /// @brief The largest change so far, of this detector and of those folded in.
+        /// @brief The largest change and the counts so far, of this detector and of those folded in.
         const WetDelayLargest& wetDelayLargest() const { return wet_delay_largest_; }
         /// @brief Take in what a copy of this detector found (route D reads a stop on copies).
         void foldWetDelayLargest(const IfPhaseSlipDetector& copy) {
-            if (copy.wet_delay_largest_.change_m > wet_delay_largest_.change_m) wet_delay_largest_ = copy.wet_delay_largest_;
+            WetDelayLargest& own = wet_delay_largest_;
+            const WetDelayLargest& other = copy.wet_delay_largest_;
+            own.spans += other.spans;
+            own.corrected += other.corrected;
+            if (other.change_m > own.change_m) {
+                own.change_m = other.change_m;
+                own.over_s = other.over_s;
+            }
         }
 
     private:

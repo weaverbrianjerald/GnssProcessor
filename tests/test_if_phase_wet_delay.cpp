@@ -131,11 +131,14 @@ TEST(IfPhaseWetDelay, NeighbouringEpochsAreLeftAsTheyAre) {
         }
     }
     EXPECT_EQ(with.det.wetDelayLargest().change_m, 0.0);
+    EXPECT_EQ(with.det.wetDelayLargest().spans, 0);
 
     both(kStop + 22 * kStepS, kAfter);   // one epoch missed
     EXPECT_GT(without.largest(), 0.107);
     EXPECT_LT(with.largest(), 1e-9);
     EXPECT_EQ(with.det.wetDelayLargest().over_s, 2.0 * kStepS);
+    EXPECT_EQ(with.det.wetDelayLargest().spans, 1);
+    EXPECT_EQ(with.det.wetDelayLargest().corrected, 1);
 }
 
 // What is not known of the wet delay is published with every value, by the change of its mapping function.
@@ -190,6 +193,8 @@ TEST(IfPhaseWetDelay, ACopyReportsBack) {
     own.foldWetDelayLargest(b.det);
     EXPECT_EQ(own.wetDelayLargest().change_m, b.det.wetDelayLargest().change_m);
     EXPECT_EQ(own.wetDelayLargest().over_s, 3600.0);
+    EXPECT_EQ(own.wetDelayLargest().spans, 1);
+    EXPECT_EQ(own.wetDelayLargest().corrected, 1);
 }
 
 // One sigma of a value: without a share of the wet delay the scale times the map to the bit, with one their root sum of squares.
@@ -240,6 +245,8 @@ TEST(IfPhaseWetDelay, AnUnknownValueTakesNothingOut) {
     unknown.step(kBack, kAfter, kUnknown);
     for (const auto& [sat, e] : kAfter)
         if (std::isfinite(plain.value(sat))) EXPECT_EQ(unknown.value(sat), plain.value(sat)) << sat;
+    EXPECT_EQ(unknown.det.wetDelayLargest().spans, 1);
+    EXPECT_EQ(unknown.det.wetDelayLargest().corrected, 0) << "a gap was there and nothing could be taken out";
     later.before(kUnknown);   // none was ever given
     later.step(kBack, kAfter, kZenithM);
     EXPECT_LT(later.largest(), 1e-9) << "the mapping functions of the epoch before were kept";
