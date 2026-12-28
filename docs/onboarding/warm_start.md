@@ -27,7 +27,7 @@ What it does, in order:
 | C1 | the leg exited 0 and resumed warm (a "warm resume restored" line, no refusal, no cold start) |
 | C2 | every saved section the leg arms was restored and none refused or absent: the chain memory, the station memory, the built-in user's filter where the leg arms it |
 | C3 | at the leg's first epoch the held links equal the seed's at the same epoch, with the same integers |
-| C4 | at the leg's first epoch no topology event that the seed does not have: a station or satellite seen before the seam reads as present, never as a first sighting |
+| C4 | at the leg's first epoch no topology event that the seed does not have: a station or satellite seen before the seam reads as present, never as a first sighting. The notes a resume writes about itself are left out: `verdict_windows_restarted`, and `sta_user_started` of a station that was out before the start, whose proof of return begins again |
 | C5 | reported: over the seed's margin, the between-satellite differences of clocks, code biases and phase biases (wrapped to the wavelength) against the seed, median and largest |
 
 ## What crosses the seam
@@ -59,5 +59,7 @@ A seed belongs to the engine that wrote it: the station memory section carries i
 - A user, an ionosphere file or a comparison stays inside one seed and its legs: a leg's products are never mixed with those of a run of another length (its user state, ionosphere corrections or code biases).
 - A leg compared with a long run is read in clocks as they are, and in code and phase biases only with each key's constant removed.
 
+
+**On the simulator, neither truth audit can judge a leg.** The engine's run-end line and `audit_free_of_frames.py` count whole turns of wind-up from an arc's first epoch in the run, and in a leg that epoch lies before the start. A leg of 30 minutes on 2026-12-27 read 9,587 link-epochs WRONG while all 38,059 integers it shared with its seed's continued run were equal and that run's own audit read 0 WRONG. The integers of a leg are compared with the seed's margin, or with a second leg.
 
 A leg is not the uninterrupted run (card WRS measures how far it is and for how long). Compare a leg with the keys under test against a leg without them from the same seed (two legs from one seed are repeatable: identical products and traces, card NRF section 125.5, B4), and read the hours that matter to the test after the seam's transient.
