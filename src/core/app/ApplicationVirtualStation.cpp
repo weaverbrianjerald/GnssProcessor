@@ -33,6 +33,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -77,13 +78,19 @@ std::vector<RinexObservation> wantedOf(const NetworkSolutionEpoch& epoch) {
     return out;
 }
 
-/// The remarks of the file's header: what it is, and whether its network looked for wrong ionospheres.
+/// The remarks of the file's header; a RINEX comment has 60 columns.
+constexpr std::string_view kRemarkOrigin = "COMPUTED FROM A NETWORK'S CORRECTIONS, NOT OBSERVED";
+constexpr std::string_view kRemarkScreenOn = "NETWORK'S LINK IONOSPHERE SCREEN: ON";
+constexpr std::string_view kRemarkScreenOff = "NETWORK'S LINK IONOSPHERE SCREEN: OFF (ERRORS OF 0.5 M)";
+constexpr std::string_view kRemarkScreenUnknown = "NETWORK'S LINK IONOSPHERE SCREEN: NOT KNOWN";
+static_assert(kRemarkOrigin.size() <= 60 && kRemarkScreenOn.size() <= 60 && kRemarkScreenOff.size() <= 60
+              && kRemarkScreenUnknown.size() <= 60);
+
+/// What the file is, and whether its network looked for wrong ionospheres.
 std::vector<std::string> remarksOf(const std::string& network_logs) {
     const std::optional<bool> screened = networkRanLinkIonoScreen(network_logs);
-    return { "COMPUTED FROM A NETWORK'S CORRECTIONS, NOT OBSERVED",
-             !screened  ? "NETWORK'S LINK IONOSPHERE SCREEN: NOT KNOWN"
-             : *screened ? "NETWORK'S LINK IONOSPHERE SCREEN: ON"
-                         : "NETWORK'S LINK IONOSPHERE SCREEN: OFF, ERRORS OF 0.5 M GET IN" };
+    const std::string_view screen = !screened ? kRemarkScreenUnknown : *screened ? kRemarkScreenOn : kRemarkScreenOff;
+    return { std::string(kRemarkOrigin), std::string(screen) };
 }
 
 /// Whether the prediction gives code and phase on both bands of the pair.
