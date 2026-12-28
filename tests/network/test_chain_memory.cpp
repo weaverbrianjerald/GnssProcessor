@@ -9,6 +9,8 @@
  */
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 #include <fmt/format.h>
 #include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
@@ -460,6 +462,32 @@ TEST(ChainMemoryFingerprint, FollowsTheKeysThatShapeTheMemory) {
     EXPECT_EQ(networkChainMemoryFingerprint(other.config), networkChainMemoryFingerprint(base.config));
     const std::vector<std::string> step_tokens = networkChainMemoryFingerprintTokens(steps.config);
     EXPECT_EQ(step_tokens.back(), "step_pair=G:L1C/L2W");
+}
+
+// A family listed for the near-null signature judges held links at the entry re-validation, so it is part of the
+// section's identity; without one the tokens are those of a section written before the key existed.
+TEST(ChainMemoryFingerprint, AListedNearNullFamilyIsPartOfIt) {
+    const LoadedConfig base = loadNetworkConfigCapturing("cmfp_nn0", "");
+    const LoadedConfig nn   = loadNetworkConfigCapturing(
+        "cmfp_nn1", "    \"ring_fix\": { \"nn_families\": [ \"C:L2I/L6I\" ] },\n");
+    ASSERT_TRUE(base.ok) << base.text;
+    ASSERT_TRUE(nn.ok) << nn.text;
+    std::vector<std::string> with = networkChainMemoryFingerprintTokens(nn.config);
+    const auto it = std::find(with.begin(), with.end(), "rf_nn_family=C:L2I/L6I");
+    ASSERT_NE(it, with.end());
+    with.erase(it);
+    EXPECT_EQ(with, networkChainMemoryFingerprintTokens(base.config));
+    EXPECT_NE(networkChainMemoryFingerprint(nn.config), networkChainMemoryFingerprint(base.config));
+}
+
+// BeiDou's group-delay pin moves the level of the carried code biases: a snapshot does not resume across the flip.
+TEST(ChainMemoryFingerprint, TheBeiDouGroupDelayPinIsPartOfTheSnapshots) {
+    const LoadedConfig off = loadNetworkConfigCapturing("cmfp_gd0", floatChain(kSnapshotKeys));
+    const LoadedConfig on  = loadNetworkConfigCapturing(
+        "cmfp_gd1", floatChain(std::string(kSnapshotKeys) + "    \"sat_gf_bds_tgd1\": true,\n"));
+    ASSERT_TRUE(off.ok) << off.text;
+    ASSERT_TRUE(on.ok) << on.text;
+    EXPECT_NE(resumeFingerprint(on.config), resumeFingerprint(off.config));
 }
 
 TEST(ChainMemoryFingerprint, TheCaptureAndTheRestoreLeaveTheSnapshotFingerprint) {

@@ -369,7 +369,7 @@ public:
     ZwdSeedDecision decide(double gps_seconds, double state_sd, double birth_sd);
 
     /**
-     * @brief The network's wet delay at the user's place at any epoch, for a caller without a state to seed (card VRS).
+     * @brief The network's wet delay at the user's place at any epoch, for a caller without a state to seed.
      *
      * The interpolation of @ref decide from the nearest stations whose own residual passes, without its seed state, its
      * return rule and its counters.

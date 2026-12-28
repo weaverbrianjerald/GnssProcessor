@@ -128,9 +128,13 @@ void networkStopReturn(NetworkRun& run, const NetworkEpoch& ep) {
 
     // ---- The slip detectors' fresh start, with the test of the held integers ----
     long long cleared = 0;
+    const bool moves_read = rf != nullptr && rf->network_stop_test_stations;
+    S.detectors_before.clear();
     if (rf != nullptr && rf->network_stop_test_level > 0.0 && gap_s > std::max(rf->network_stop_s, rf->max_gap_s))
         for (std::size_t i = 0; i < stations.size(); ++i) {
             if (!stations[i].if_slip) continue;
+            if (moves_read)
+                S.detectors_before[static_cast<int>(i)] = std::make_shared<IfPhaseSlipDetector>(*stations[i].if_slip);
             for (const GnssCorrections::WindUpRecord& r : records[i]) stations[i].if_slip->resetSatellite(r.sat);
             ++cleared;
         }

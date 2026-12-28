@@ -186,7 +186,7 @@ TEST(NetworkContributionsTest, ChannelsStagesUnitsAndParametersAreDeclared) {
     EXPECT_EQ(paramKindSetText(0), "");
     // The unit follows the channel: rows of a block or a constraint fold, entries of a
     // diagonal station prior, keys handed to a shared prior (walks for the clone walks),
-    // and pins, gauges and DD blocks for their own channels.
+    // and pins and DD blocks for their own channels.
     for (const ContributionSpec& s : contributionSpecs()) {
         ContributionUnit want = ContributionUnit::Keys;
         switch (s.channel) {
@@ -195,7 +195,6 @@ TEST(NetworkContributionsTest, ChannelsStagesUnitsAndParametersAreDeclared) {
             case ContributionChannel::StationPriorPrePd:
             case ContributionChannel::StationPriorPostPd: want = ContributionUnit::Entries; break;
             case ContributionChannel::Pins:               want = ContributionUnit::Pins; break;
-            case ContributionChannel::Gauges:             want = ContributionUnit::Gauges; break;
             case ContributionChannel::DdBlocks:           want = ContributionUnit::Blocks; break;
             default: want = s.kind == CK::CloneWalk ? ContributionUnit::Walks
                                                     : ContributionUnit::Keys;
@@ -304,30 +303,42 @@ TEST(NetworkContributionsTest, BlockRowKindFollowsTheColumnFamilyFlags) {
     EXPECT_EQ(localBlockColKind(c), CK::BlockRxPositionCarry);
 }
 
-// The scalar path appends one tag per row after the rows already in the block: the scalar
-// coupling row with its column's identity, then a whitened block row with its own tag.
+// The append writes one tag per row after the rows already there: the scalar coupling row with its
+// column's identity, the whitened block's rows with theirs, then the scalar rows pending since the block.
 TEST(NetworkContributionsTest, AppendCouplingRowsTagsTheScalarPath) {
     BuilderFixture f(/*data_rows=*/2);
     const LocalCarry lc = f.carryOnClock();
     auto cb = f.builder();
     cb.buildCplRow(/*col=*/0, /*x_lin_val=*/0.5, lc, /*var_eff=*/0.04, /*gap=*/30.0,
                    sat("G07"), sigOf(System::GPS, "L1C"));
-    PendCplRow blk;   // a whitened block row (non-empty local), as buildLocalBlock buffers it
-    blk.local_col = 3;
-    blk.local = {{3, 2.0}};
-    blk.w = 1.0;
-    blk.tag = RowTag{CK::BlockZwdCarry, {}, {}};
-    cb.crows.push_back(blk);
+    CplRowRaw wet;   // a whitened block of one row behind the scalar one, as buildLocalBlock leaves it
+    wet.local_col = 3;
+    wet.tag = RowTag{CK::BlockZwdCarry, {}, {}};
+    f.R.pl_blk.rows = {wet};
+    f.R.pl_blk.row0 = 1;
+    cb.block.Hr = Eigen::MatrixXd::Zero(1, f.R.A_r.cols());
+    cb.block.Hr(0, 3) = 2.0;
+    cb.block.Hs = Eigen::MatrixXd::Zero(1, f.R.A_s.cols());
+    cb.block.z = Eigen::VectorXd::Constant(1, 0.25);
+    cb.buildCplRow(/*col=*/1, /*x_lin_val=*/0.5, lc, /*var_eff=*/0.04, /*gap=*/30.0,
+                   sat("G09"), sigOf(System::GPS, "L1C"));   // pending after the block: appended behind it
     cb.appendCouplingRows();
 
-    ASSERT_EQ(f.R.A_r.rows(), 4);
-    ASSERT_EQ(f.R.row_tags.size(), 4u);
+    ASSERT_EQ(f.R.A_r.rows(), 5);
+    ASSERT_EQ(f.R.row_tags.size(), 5u);
     EXPECT_EQ(f.R.cpl_row_start, 2);
+    EXPECT_EQ(f.R.cpl_row_local_cols, (std::vector<Eigen::Index>{0, 3, 1}));
+    EXPECT_EQ(f.R.A_r(2, 0), 1.0);
+    EXPECT_EQ(f.R.A_r(3, 3), 2.0);
+    EXPECT_EQ(f.R.A_r(4, 1), 1.0);
+    EXPECT_EQ(f.R.w(3), 1.0);
+    EXPECT_EQ(f.R.y(3), 0.25);
     EXPECT_EQ(f.R.row_tags[0].kind, CK::DataPhase);
     EXPECT_EQ(f.R.row_tags[2].kind, CK::CouplingScalar);
     EXPECT_EQ(f.R.row_tags[2].sat.str(), "G07");
     EXPECT_EQ(f.R.row_tags[2].signal, sigOf(System::GPS, "L1C"));
     EXPECT_EQ(f.R.row_tags[3].kind, CK::BlockZwdCarry);
+    EXPECT_EQ(f.R.row_tags[4].sat.str(), "G09");
     // The scalar row's own kind is set by the builder, whatever the caller passed.
     EXPECT_EQ(cb.crows[0].tag.kind, CK::CouplingScalar);
 }

@@ -181,3 +181,7 @@ A fit test at a level the field's tail actually holds does not stop the G04 even
 - **The guard (this card).** The satellite-common check is the guard: it refuses, and marks the event, when a satellite's chords share a common fraction. It is written on the shared cross-section routine (`network/qc/CrossSectionTest`, `math/StudentT`, merged with the held-link monitor).
 - **The response (not this card).** Moving the satellite's edge to the coherent lattice is the existing re-attachment. Its re-arming, the ledger's own to-do for it (the pin at the candidates' median, the dwell counted from when the stations agree) and its fixed constants go to the author with this evidence.
 - `network.ring_fix.reattach` is neither armed nor changed here.
+
+## 2026-12-22: a correction, what a long episode costs
+
+The scan's section above gives the cost of the episodes as "0.07 to 0.39 point a day". The numbers are something else: the share of a satellite's links that were held during its episodes (last column of the scan's table 2). The cost of a long episode is larger. In the Oregon network with GPS and Galileo on 2026 day 317, E33 stood about 0.3 cycle off from 07:16 to 14:30. The links it left unheld are 3.9 points of the day's Galileo link-epochs (25,666 of 664,717; `D:/GnssProcessorSupport/runs_rl/_rap_LCK_n317_24`, `gates/regional_loss_1221/share/e33_cost.py`).

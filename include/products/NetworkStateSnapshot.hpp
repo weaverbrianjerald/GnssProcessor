@@ -389,7 +389,7 @@ struct NetworkStateSnapshot {
     /// without the coefficient, with @c SharedParamKind and the SH trig char stored as
     /// their integer values, as in @ref SharedCarry.
     ///
-    /// @note @c p_prev == 0 carries meaning: a datum-pinned or ensemble-gauge column is
+    /// @note @c p_prev == 0 carries meaning: a datum-pinned column is
     ///       "exactly known" (networkHarvestColumn, the former harvest lambda,
     ///       src/core/network/carry/LocalCarryHarvest.cpp).  A reader must not treat it as
     ///       absent or re-derive it: the κ shrink is guarded on @c p_prev > 0 (the

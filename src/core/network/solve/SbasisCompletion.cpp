@@ -59,51 +59,58 @@
 namespace GnssProcessor {
 
 // ---- Solve stages ----
-/// The carried shared state mapped into this epoch's columns (zero on a datum re-reference) (Doxygen at the declaration).
+/// The carried shared state mapped into this epoch's columns (zero for the clocks of a constellation whose pivot changed) (Doxygen at the declaration).
 Eigen::VectorXd networkSbcContinuityTargets(const NetworkRunContext& ctx, const NetworkEstimator& est,
-                                            bool datum_changed) {
+                                            const std::set<char>& changed_consts) {
     // ---- From the run (no bindings: the parameters are used directly) ----
 
     // ---- End of the bindings ----
     // Continuity targets: the carried shared state mapped into this epoch's
     // columns.  Phase biases come from pb_level_prev (prev_carry omits them under
     // carry_invariant, the same gap the pin bridge meets); code biases take
-    // the time-linked kept-epoch map where it has a value.  On a datum re-reference the
-    // carried values belong to the retired frame, so the targets re-seed at 0, like
-    // every other re-referenced quantity.
+    // the time-linked kept-epoch map where it has a value.  At a change of a clock pivot the
+    // carried clocks of that constellation stand against the former one, so theirs re-seed at 0.
+    const auto former = [&changed_consts](const std::string& sat) { return !sat.empty() && changed_consts.count(sat[0]) > 0; };
     Eigen::VectorXd sbc_x_prev = Eigen::VectorXd::Zero(est.numShared());
-    if (!datum_changed) {
-        for (const auto& cp : ctx.carry.prev_carry) {
-            try {
-                switch (cp.kind) {
-                case SharedParamKind::Clock:
-                    sbc_x_prev(est.clockColumn(cp.sat)) = cp.value; break;
-                case SharedParamKind::CodeBias:
-                    sbc_x_prev(est.codeBiasColumn(cp.sat, cp.signal)) = cp.value; break;
-                case SharedParamKind::PhaseBias:
-                    sbc_x_prev(est.phaseBiasColumn(cp.sat, cp.signal)) = cp.value; break;
-                case SharedParamKind::VtecSh:
-                    sbc_x_prev(est.vtecCoeffColumn(cp.sh_n, cp.sh_m, cp.sh_trig,
-                                                   cp.sh_layer)) = cp.value; break;
-                }
-            } catch (...) { /* departed key: no target */ }
-        }
-        net::forEach(ctx.entities.sat_signals, &net::SatSignalState::pb_level_prev,
-                     [&](const SatSignalId& id, double v) {
-            if (id.sat == SatId{} || id.signal == SignalId{} || !std::isfinite(v)) return;
-            try {
-                sbc_x_prev(est.phaseBiasColumn(net::satKey(id.sat), net::signalKey(id.signal))) = v;
-            } catch (...) {}
-        });
-        net::forEach(ctx.entities.constellations, &net::ConstellationState::channels,
-                     &net::ChannelState::code_bias_prev,
-                     [&](System, const std::string& sig, const std::map<std::string, double>& sats) {
-                         for (const auto& [sat, v] : sats) {
-                             if (!std::isfinite(v)) continue;
-                             try { sbc_x_prev(est.codeBiasColumn(sat, sig)) = v; } catch (...) {}
-                         }
-                     });
+    for (const auto& cp : ctx.carry.prev_carry) {
+        try {
+            switch (cp.kind) {
+            case SharedParamKind::Clock:
+                if (!former(cp.sat)) sbc_x_prev(est.clockColumn(cp.sat)) = cp.value;
+                break;
+            case SharedParamKind::CodeBias:
+                sbc_x_prev(est.codeBiasColumn(cp.sat, cp.signal)) = cp.value; break;
+            case SharedParamKind::PhaseBias:
+                sbc_x_prev(est.phaseBiasColumn(cp.sat, cp.signal)) = cp.value; break;
+            case SharedParamKind::VtecSh:
+                sbc_x_prev(est.vtecCoeffColumn(cp.sh_n, cp.sh_m, cp.sh_trig,
+                                               cp.sh_layer)) = cp.value; break;
+            }
+        } catch (...) { /* departed key: no target */ }
     }
+    // A clock pivot is pinned and not carried: its target is the value it is pinned at, which a step of
+    // its clock can have moved from 0.
+    if (ctx.knobs.cta_step_move)
+        net::forEach(ctx.entities.constellations, &net::ConstellationState::cxu_pivot,
+                     [&](System, const std::pair<std::string, double>& pinned) {
+            if (former(pinned.first)) return;
+            try { sbc_x_prev(est.clockColumn(pinned.first)) = pinned.second; } catch (...) {}
+        });
+    net::forEach(ctx.entities.sat_signals, &net::SatSignalState::pb_level_prev,
+                 [&](const SatSignalId& id, double v) {
+        if (id.sat == SatId{} || id.signal == SignalId{} || !std::isfinite(v)) return;
+        try {
+            sbc_x_prev(est.phaseBiasColumn(net::satKey(id.sat), net::signalKey(id.signal))) = v;
+        } catch (...) {}
+    });
+    net::forEach(ctx.entities.constellations, &net::ConstellationState::channels,
+                 &net::ChannelState::code_bias_prev,
+                 [&](System, const std::string& sig, const std::map<std::string, double>& sats) {
+                     for (const auto& [sat, v] : sats) {
+                         if (!std::isfinite(v)) continue;
+                         try { sbc_x_prev(est.codeBiasColumn(sat, sig)) = v; } catch (...) {}
+                     }
+                 });
     return sbc_x_prev;
 }
 
@@ -127,7 +134,6 @@ void networkSbasisCompletion(NetworkRun& run, const NetworkEpoch& ep, const Solv
     auto& cap_sbc_H = ws.cap_sbc_H;
     auto& cap_sbc_z = ws.cap_sbc_z;
     const NetworkSbasis::Plan& plan = datum.plan;
-    const bool& datum_changed = datum.datum_changed;
     NetworkSbasis sb;
     // ---- End of the bindings ----
     net::NetworkEntities& entities = ctx.entities;   // written: sats
@@ -144,7 +150,7 @@ void networkSbasisCompletion(NetworkRun& run, const NetworkEpoch& ep, const Solv
     // A refusal (cap, marginal weight) folds nothing and falls through to the unchanged
     // gate, which withholds; the armed backstop stays in force.
     if (ctx.knobs.sbasis_complete_on) {
-        Eigen::VectorXd sbc_x_prev = networkSbcContinuityTargets(ctx, est, datum_changed);
+        Eigen::VectorXd sbc_x_prev = networkSbcContinuityTargets(ctx, est, datum.changed_consts);
         // With clock clones registered, the completion judges the border with the
         // clones marginalized (network/carry/ClockClone); the non-clone columns keep their
         // indices, so the targets are the leading part and the rows are padded below.  Off,

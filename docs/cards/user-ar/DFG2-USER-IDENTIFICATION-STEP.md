@@ -686,3 +686,20 @@ decision's 120 s, the pair settle window of 20 calls) start 5 min later.
 
 **The managing session's ruling:** the count stays at 10. At 1 s data the count lasts 10 s.
 The user's counted constants at 1 s are listed in `gates/ge_port_2026-12-06/AT_ONE_SECOND.md`.
+
+## 2026-12-26: `nl_pair_held_through_reference` run on the record's 788 receiver starts: ready to be armed
+
+Engine m1222r50f, the starts of row GE11/BA11 with the key alone added; forecast `gates/userside_1221/FORECAST_refill_night.md`. 781 are the same bytes.
+
+| start that moves | held satellite-epochs, at the end | last hour |
+|---|---|---|
+| 146_ascg, GPS alone (the case) | 855 to 1,414, 2 to 6 | 16.7 to 15.2 mm |
+| 154_wtzz, GPS alone, 3 h | 1,117 to 1,904, 1 to 6 | 44.5 to 16.4 mm |
+| 143_wuh2, two systems | 2,452 to 2,498, 10 to 10 | equal; 11.6 mm at most in between |
+| 145_arht, 155_dav1, s02, s54 | equal | equal; 0.6 mm at most |
+
+143_bake and 147_bake of the table of 2026-12-06 no longer meet it. Missed in the forecast: 1 mm for WUH2. State: proven, no harm measured. The network of day 147, whose returning station is tested by a receiver with these settings, is the same in all 43 files (engine m1223r50h).
+
+## 2026-12-27: `nl_pair_held_through_reference` armed in the 14 reference files
+
+On the word of the managing session as a proven defect fix. Second reader vrs-rover: agree, with the seven starts that move run again on today's files (0 held integers differ from the control). To do: the record's rerun on the files of the day, with the 80 regional starts that the 788 do not hold; a start that holds fewer satellites at its end, or whose last hour is worse by more than 5 mm, counts against it.

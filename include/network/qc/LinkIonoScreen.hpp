@@ -86,6 +86,10 @@ struct LinkIonoReading {
     double        off_m{0.0};     ///< Its distance to the surface of the other links (m).
     double        sigma_m{0.0};   ///< The sigma of that distance (m), from this epoch's own scatter.
     double        step_m{0.0};    ///< Named: the whole step nearest to @c off_m (m, signed); else 0.
+    /// WideScale only: zero is refused all the same, this whole step (m, signed) is not, and what else a named link has
+    /// to pass holds as well.  The link is off, by a step the scatter cannot set apart from half of one.  Else 0.
+    /// Counted with the named links of its station and satellite: 0 where as many are off as stand (Split).
+    double        wide_step_m{0.0};
 };
 
 /// One epoch and system read.

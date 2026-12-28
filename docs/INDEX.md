@@ -10,7 +10,8 @@ references an active file cites. Closed material is in [the record](record/INDEX
   network re-founding (2026-09-14), the program every network card belongs to. The posture,
   the goldens and the baseline pair are in `CLAUDE.md` (section "Network runs: start from a
   golden").
-- [refound/CARDS.md](refound/CARDS.md): every open, parked and reference card of the working
+- [refound/CARDS.md](refound/CARDS.md) and its second page
+  [refound/CARDS_users_tools.md](refound/CARDS_users_tools.md): every open, parked and reference card of the working
   set, one line each, in reading order (the network's integer program first).
 - `config/golden/` and `python scripts/make_golden_config.py --verify`: the armed set as
   configurations.
@@ -21,6 +22,9 @@ references an active file cites. Closed material is in [the record](record/INDEX
 | --- | --- |
 | [status/OPEN_ITEMS.md](status/OPEN_ITEMS.md) | What is owed, by area |
 | [status/OPEN_ITEMS_CODE_DEFECTS.md](status/OPEN_ITEMS_CODE_DEFECTS.md) | Defects found in the code, fixed or owed |
+| [status/OPEN_ITEMS_ARMED_RULES.md](status/OPEN_ITEMS_ARMED_RULES.md) | What closed cards left open on rules that are switched on |
+| [status/OPEN_ITEMS_REFERENCE_AUDIT.md](status/OPEN_ITEMS_REFERENCE_AUDIT.md) | Code findings of the audit of the mathematical reference (2026-12-22), by when each comes due |
+| [LEFT_OFF.md](LEFT_OFF.md) | What was built and is not switched on, by what it waits for; generated from the ledger |
 | [status/OPEN_ITEMS_BUILT_OFF.md](status/OPEN_ITEMS_BUILT_OFF.md) | Keys built and left off, and what each waits on |
 | [status/OPEN_ITEMS_CONSUMER_REALTIME.md](status/OPEN_ITEMS_CONSUMER_REALTIME.md) | The consumer and the real-time engine |
 
@@ -88,7 +92,7 @@ in the layout `docs/` had before the move of 2026-11-10. An old path is looked u
 ## The rules
 
 1. **One card = one file.** A card of the network program is pre-registered as a file in
-   `docs/refound/`, with its entry in [refound/CARDS.md](refound/CARDS.md); any other card goes
+   `docs/refound/`, with its entry in the list of open cards ([refound/CARDS.md](refound/CARDS.md) says on which of its two pages); any other card goes
    in `docs/cards/<topic>/`.
 2. **Results are appended to the card's own file**, below its text, under a dated heading. A
    closed card in the record still takes appended results.

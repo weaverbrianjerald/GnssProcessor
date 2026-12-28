@@ -325,9 +325,11 @@ after $\wireRdHorizon$.
 The clock anchor of the reference configurations tests a clock together with its carried phase biases. A returning
 satellite has none, so only the absolute bound of the anchor, \SI{2}{m}, tests the start value of its clock. The network
 also records each start value that lies more than six standard deviations from the solved one.
-\deviation{A change of the clock pivot does not move a parked clock. The satellite then returns with a start value that
-is wrong by the carried clock $x_q$ of the new pivot (\dcref{eq:net-handover-s}{the pivot change}). The anchor can find
-this error only above \SI{2}{m}.}
+
+Unless \texttt{network.handover\_stransform\_dense} (default off, on in the reference configurations) is on, a change of
+the clock pivot does not move a parked clock. The satellite then returns with a start value that is wrong by the carried
+clock $x_q$ of the new pivot (\dcref{eq:net-handover-s}{the pivot change}). The anchor can find this error only above
+\SI{2}{m}.
 
 The two monitors of the carried priors also read each code bias that starts from a parked entry
 (\dcref{sec:stoch-carry-vce}{the checks of the carried priors}). The setting \texttt{readmit\_seed\_mirrors} controls this
@@ -425,7 +427,8 @@ the end of the declaration, and the line of sight returns with a fresh one.
 
 \paragraph{Satellites left out or marked.}
 With \texttt{gross\_los\_emit\_exclude} the screen decides before the emission, so a declaration reaches the product of
-its own epoch. The solve of that epoch still contains the faulty rows, and the network cannot take one station out of the
+its own epoch. Without \texttt{gross\_los\_tested\_edges} the solve of that epoch still contains the faulty rows, and the
+network cannot take one station out of the
 emitted clock and biases without a second solve. It therefore leaves the satellite out of the product or marks it.
 
 Let $n_\sat$ be the number of stations with code from satellite $\sat$ in the epoch, and $e_\sat$ the number of them with a
@@ -448,9 +451,12 @@ A declaration that continues brings no further mark. Its release brings one only
 of sight. Without the setting, the network marks the satellite at every epoch of a declaration.
 
 \paragraph{Extensions.}
-Four more settings are default off:
+Four more settings are default off. The first one is on in the reference configurations:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
-\item \texttt{gross\_los\_tested\_edges} solves the declaring epoch again without the faulty code rows.
+\item \texttt{gross\_los\_tested\_edges} solves the declaring epoch again without the faulty code rows, so its product and
+      its stored states do not contain them. The start of a declaration then brings no mark, except under the cold bound.
+      A release counts only epochs with code on two bands and a residual above \SI{1}{mm}. A line of sight that is
+      declared again within \SI{1800}{s} of its release needs twice as many of these epochs each time, at most 16.
 \item \texttt{gross\_los\_station\_tier} declares a whole station when the second guard acts.
 \item \texttt{gross\_los\_sat\_standdown} leaves out a satellite that is over the threshold at $N_{\min}$ or more
       stations.

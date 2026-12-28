@@ -302,7 +302,10 @@ Two settings refine the rule for a single receiver:
 \item \texttt{lli\_one\_band\_reset} (default off, on in the reference configurations) also acts at an epoch without a
   wide-lane pair. A counted bit on an observed phase then resets the ambiguities of all observed phases of the satellite.
 \end{itemize}
-In the network the detector only leaves out the samples. The network responds to a reported loss with a rule of its own
+In the network the detector only leaves out the samples. With
+\texttt{network.cycle\_slip.lli\_modelled\_signals\_only} (default off, on in the reference configurations) a bit counts
+there only on a phase that the model of the station has taken on this satellite, the present epoch included. The same
+phases then serve as evidence for the bands of a slip. The network responds to a reported loss with a rule of its own
 (\Cref{sec:slip-network-qc}).
 
 \codenote{\texttt{phaseLockLossCounts\_} in \texttt{slip/MwSlipDetectorPairs.cpp}, \texttt{preserveArcsOnLli\_} and
@@ -748,6 +751,10 @@ $r_{\min}$ (\texttt{gf\_arc\_jump\_m}, default \SI{0.04}{m}) lies below the step
 multiplier $k_{\mathrm{jump}}$ is \texttt{gf\_arc\_jump\_k} (default 0, reference value 6). At the reference value a
 spread above \SI{9}{mm} puts the gate above \SI{5.4}{cm}, and the test then misses that slip on GPS.
 
+The reference configurations decide with the joint statistic instead (\texttt{gf\_arc\_jump\_hybrid\_m}, default 0,
+reference value 4; \dcref{sec:slip-net-settings}{the section on optional tests}). The network then reads neither
+$r_{\min}$ nor $k_{\mathrm{jump}}$.
+
 \paragraph{Reference step.}
 A flagged step never becomes the reference $d(t_c)$. A slip that repeats at the next epoch therefore still differs from
 the reference, and an isolated slip flags only once. After two flags in a row the next step becomes the reference, so a
@@ -801,7 +808,8 @@ The optional carry of double differences (\texttt{network.carry\_invariant}, def
 \Cref{tab:slip-settings} lists the switches of the network's slip handling. The switches of the tests themselves are in
 \Cref{tab:slip-tests}.
 
-Further mechanisms are off by default, among them:
+Further mechanisms are off by default, among them the following. The joint statistic is on in the reference
+configurations.
 \begin{itemize}[leftmargin=*, itemsep=0pt]
 \item \emph{Three carriers} (\texttt{three\_carrier\_m}). The difference between the ionosphere-free phases of GPS L1/L2
   and L1/L5 contains neither geometry nor first-order ionosphere. One cycle moves it by \SI{54}{mm} on L1,
@@ -811,8 +819,9 @@ Further mechanisms are off by default, among them:
   each satellite out of the IF values. A large satellite step can also release the temporal anchor of that satellite's
   clock (\texttt{network.clock\_anchor\_step\_release}).
 \item \emph{Joint statistic} (\texttt{gf\_arc\_jump\_hybrid\_m}). The GF test of the network then decides with the
-  statistic of \Cref{eq:gfu-stat}, extended by the IF step. The statistic contains the wavelengths of GPS L1/L2, and the
-  network applies them to Galileo too.
+  statistic of \Cref{eq:gfu-stat}, extended by the IF step of the link itself. The steps of the satellite clocks are out of
+  that step, and so is the median step of the station's other satellites of the constellation. The whole-cycle steps of
+  the statistic are those of the pair of carriers under test.
 \end{itemize}
 
 \begin{table}[htbp]

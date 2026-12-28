@@ -51,6 +51,7 @@
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 #include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
+#include "../support/PendingCouplingRows.hpp"
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -202,13 +203,13 @@ TEST(CarryIonoInBlockTest, IonoColumnsJoinTheWhitenedBlockAndCarryTheirHarvested
     ASSERT_TRUE(cb.buildLocalBlock(bc));
 
     // k + m + 1 = 6 whitened rows, one per column, all unit weight.
-    ASSERT_EQ(cb.crows.size(), 6u);
-    for (const PendCplRow& row : cb.crows) {
+    ASSERT_EQ(pendingRows(cb).size(), 6u);
+    for (const PendingRow& row : pendingRows(cb)) {
         EXPECT_DOUBLE_EQ(row.w, 1.0);
         EXPECT_FALSE(row.local.empty());   // a block row (dense L⁻¹), not a scalar +1 row
     }
-    EXPECT_EQ(cb.crows[3].local_col, 3);   // each iono row's primary column is its own
-    EXPECT_EQ(cb.crows[4].local_col, 4);
+    EXPECT_EQ(pendingRows(cb)[3].local_col, 3);   // each iono row's primary column is its own
+    EXPECT_EQ(pendingRows(cb)[4].local_col, 4);
 
     const Eigen::MatrixXd& S = f.R.pl_blk.Sigma;
     ASSERT_EQ(S.rows(), 6);
@@ -237,10 +238,11 @@ TEST(CarryIonoInBlockTest, IonoColumnsJoinTheWhitenedBlockAndCarryTheirHarvested
     Eigen::MatrixXd Hr = Eigen::MatrixXd::Zero(6, f.R.A_r.cols());
     Eigen::MatrixXd Hs = Eigen::MatrixXd::Zero(6, f.R.A_s.cols());
     Eigen::VectorXd z(6);
+    const std::vector<PendingRow> pending = pendingRows(cb);
     for (int k = 0; k < 6; ++k) {
-        for (const auto& lc : cb.crows[static_cast<std::size_t>(k)].local) Hr(k, lc.first) = lc.second;
-        for (const auto& sc : cb.crows[static_cast<std::size_t>(k)].shared) Hs(k, sc.first) = sc.second;
-        z(k) = cb.crows[static_cast<std::size_t>(k)].y;
+        for (const auto& lc : pending[static_cast<std::size_t>(k)].local) Hr(k, lc.first) = lc.second;
+        for (const auto& sc : pending[static_cast<std::size_t>(k)].shared) Hs(k, sc.first) = sc.second;
+        z(k) = pending[static_cast<std::size_t>(k)].y;
     }
     Eigen::MatrixXd Hr_raw = Eigen::MatrixXd::Zero(6, f.R.A_r.cols());
     Eigen::MatrixXd Hs_raw = Eigen::MatrixXd::Zero(6, f.R.A_s.cols());
@@ -275,15 +277,15 @@ TEST(CarryIonoInBlockTest, IsIonoFlagChangesTelemetryOnlyNotTheAlgebra) {
     ASSERT_TRUE(noflag.buildLocalBlock({LocalBlockCol{0, 0.5,  &a0, cdiag[0], 30.0, 1.0},
                                         LocalBlockCol{1, 3.05, &i0, cdiag[1], 30.0, 1.0,
                                                       false, false}}));
-    ASSERT_EQ(flag.crows.size(), noflag.crows.size());
-    for (std::size_t k = 0; k < flag.crows.size(); ++k) {
-        EXPECT_EQ(flag.crows[k].w, noflag.crows[k].w);
-        EXPECT_EQ(flag.crows[k].y, noflag.crows[k].y);
-        EXPECT_EQ(flag.crows[k].local_col, noflag.crows[k].local_col);
-        ASSERT_EQ(flag.crows[k].local.size(), noflag.crows[k].local.size());
-        for (std::size_t j = 0; j < flag.crows[k].local.size(); ++j) {
-            EXPECT_EQ(flag.crows[k].local[j].first, noflag.crows[k].local[j].first);
-            EXPECT_EQ(flag.crows[k].local[j].second, noflag.crows[k].local[j].second);
+    ASSERT_EQ(pendingRows(flag).size(), pendingRows(noflag).size());
+    for (std::size_t k = 0; k < pendingRows(flag).size(); ++k) {
+        EXPECT_EQ(pendingRows(flag)[k].w, pendingRows(noflag)[k].w);
+        EXPECT_EQ(pendingRows(flag)[k].y, pendingRows(noflag)[k].y);
+        EXPECT_EQ(pendingRows(flag)[k].local_col, pendingRows(noflag)[k].local_col);
+        ASSERT_EQ(pendingRows(flag)[k].local.size(), pendingRows(noflag)[k].local.size());
+        for (std::size_t j = 0; j < pendingRows(flag)[k].local.size(); ++j) {
+            EXPECT_EQ(pendingRows(flag)[k].local[j].first, pendingRows(noflag)[k].local[j].first);
+            EXPECT_EQ(pendingRows(flag)[k].local[j].second, pendingRows(noflag)[k].local[j].second);
         }
     }
     EXPECT_EQ(flag_f.R.pl_blk_iono_cols, 1);     // the only difference
@@ -306,7 +308,7 @@ TEST(CarryIonoInBlockTest, KnobOffLeavesKBlockRowsAndNoIonoColumnAtAll) {
     ASSERT_TRUE(cb.buildLocalBlock({LocalBlockCol{0, 0.5,   &a0, cdiag[0], 30.0, 1.0},
                                     LocalBlockCol{1, -0.25, &a1, cdiag[1], 30.0, 1.0},
                                     LocalBlockCol{2, 1.0,   &a2, cdiag[2], 30.0, 1.0}}));
-    ASSERT_EQ(cb.crows.size(), 3u);                 // k rows, not k+m
+    ASSERT_EQ(pendingRows(cb).size(), 3u);                 // k rows, not k+m
     EXPECT_EQ(f.R.pl_blk.Sigma.rows(), 3);
     EXPECT_EQ(f.R.pl_blk_iono_cols, 0);
     EXPECT_EQ(f.R.pl_blk_iono_missing_cross, 0);
@@ -422,8 +424,8 @@ TEST(CarryIonoInBlockTest, CarriedIonoValueIsAbsoluteSoEtaTracksAMovedXLin) {
         const Eigen::MatrixXd L =
             Eigen::LLT<Eigen::MatrixXd>(fx->R.pl_blk.Sigma).matrixL();
         Eigen::VectorXd z(2);
-        z(0) = cb.crows[0].y;
-        z(1) = cb.crows[1].y;
+        z(0) = pendingRows(cb)[0].y;
+        z(1) = pendingRows(cb)[1].y;
         const Eigen::VectorXd raw = L * z;
         return raw(1);
     };
@@ -455,7 +457,7 @@ TEST(CarryIonoInBlockTest, NonSpdBlockBuffersNothingAndTheIonoSimplyDoesNotFold)
                                         LocalBlockCol{1, 3.05, &i0, cdiag[1], 30.0, 1.0,
                                                       false, true}});
     EXPECT_FALSE(ok);                      // driver: ++R.pl_blk_fallback, iono not folded
-    EXPECT_TRUE(cb.crows.empty());         // nothing buffered ⇒ no double inject
+    EXPECT_TRUE(pendingRows(cb).empty());         // nothing buffered ⇒ no double inject
     EXPECT_EQ(f.R.pl_blk_blocks, 0);
     EXPECT_EQ(f.R.pl_blk_rows, 0);
     // The iono column was admitted (it passed the scalar screen) even though the
@@ -490,7 +492,7 @@ TEST(CarryIonoInBlockTest, IonoWithoutAHarvestBlockZeroesItsPairsAndIsCountedSep
                                     LocalBlockCol{2, 1.0,   &a2, cdiag[2], 30.0, 1.0},
                                     LocalBlockCol{3, 3.05,  &i0, 0.0120,   30.0, 1.0,
                                                   false, true}}));
-    ASSERT_EQ(cb.crows.size(), 4u);              // the block still builds: 4 rows
+    ASSERT_EQ(pendingRows(cb).size(), 4u);              // the block still builds: 4 rows
     EXPECT_EQ(f.R.pl_blk_iono_cols, 1);
     EXPECT_EQ(f.R.pl_blk_iono_missing_cross, 3); // iono ↔ each of the 3 ambiguities
     EXPECT_EQ(f.R.pl_blk_pair_missing, 3);

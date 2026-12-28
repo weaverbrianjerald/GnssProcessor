@@ -65,9 +65,6 @@ struct WithinEpochCulprits {
     std::set<std::string>                sats;      ///< Satellites refloated at every station.
     std::map<int, std::set<std::string>> arcs;      ///< Station to the satellites refloated at that station only.
     std::set<int>                        stations;  ///< Stations excluded from the re-solve.
-    /// Station to the satellites whose ring-fix hold rows the re-solve would withhold too.  Nothing fills it: the
-    /// post-fit slip flag (network.raim_postfit_slip) acts only on links without a hold.
-    std::map<int, std::set<std::string>> hold_release;
     /// Station to the satellites whose code rows the re-solve leaves out (their phase stays): the post-fit code test's
     /// culprits (network.raim_postfit_code) and the gross line-of-sight screen's (network.gross_los_tested_edges).
     std::map<int, std::set<std::string>> code_los;
@@ -118,7 +115,6 @@ struct WithinEpochCulprits {
         sats.clear();
         arcs.clear();
         stations.clear();
-        hold_release.clear();
         code_los.clear();
         pos_open.clear();
     }

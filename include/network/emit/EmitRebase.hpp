@@ -162,10 +162,6 @@ public:
      */
     void restoreState(const std::map<std::string, double>& st) { last_emit_ = st; }
 
-    /// @brief Drop the emission-frame memory (the counters are kept; next epoch every key
-    /// has no baseline, a first sighting).
-    void reset();
-
     /// @brief The last re-based emitted value for (sat,signal) (test seam); false if the
     /// key has no emission-frame memory yet.
     /// @param sat RINEX satellite id ("G01").

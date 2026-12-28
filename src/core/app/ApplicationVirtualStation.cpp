@@ -1,6 +1,6 @@
 /**
  * @file ApplicationVirtualStation.cpp
- * @brief The virtual reference station (@c network.closed_loop.virtual_station, card VRS): the observations of a base
+ * @brief The virtual reference station (@c network.closed_loop.virtual_station): the observations of a base
  *        station at a chosen place, written as RINEX from a finished run of the network.
  *
  * An RTK rover cannot read the network's corrections.  It reads a base station near it.  This driver is the consumer

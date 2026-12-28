@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file VirtualStationRules.hpp
- * @brief Which satellites a virtual station writes, and what it does when the corrections step (card VRS).
+ * @brief Which satellites a virtual station writes, and what it does when the corrections step.
  *
  * A virtual station turns the network's corrections into the observations of a base station at a chosen place, for an
  * RTK rover that cannot read the corrections.  Such a rover keeps its integers from epoch to epoch and knows nothing of
@@ -36,7 +36,7 @@
 
 namespace GnssProcessor {
 
-/// The numbers of the publication rule (card VRS, section 3).
+/// The numbers of the publication rule.
 struct VirtualStationRule {
     double wait_s{ 780.0 };        ///< Time both phases must have been marked as integers without a break (s).
     double max_leverage{ 0.2 };    ///< Largest leverage of the ionosphere surface at the place.

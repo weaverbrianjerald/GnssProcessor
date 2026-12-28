@@ -6,7 +6,7 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-02 on the author's words of that day ("I don't mind taking some time to optimize our processing and analysis when possible."), relayed by the managing session with its reading of the run gate: on 2026-12-02 up to 16:30, 66 builds held 42 of the 74 slot-hours used and 631 data runs held 26; a median build takes 17 to 23 min of wall time against 52 s for a median run. Step 0 measures where a compile spends its time and how far the configuration and network driver headers fan out; step 1 builds a precompiled header of third-party and standard headers behind a CMake option; step 2 measures the debug-information format, the link and a test target of named files; steps 3 and 4 are proposals.
-- **dates:** 2026-12-02 (pre-registered; step 0; step 1, the precompiled header on by default; step 2 and the unity trial, unity batches on by default; step 3 prepared; step 4); 2026-12-04 (the unity batch spread dropped; the Release default of a clone proposed; run gate version 5 built beside the live gate, not switched); 2026-12-21 (where round 50's build time went; the unity configuration leaves the colliding sources out by itself); 2026-12-22 (the unity Debug build and the suite in ten processes timed; the section limit of the object files)
+- **dates:** 2026-12-02 (pre-registered; step 0; step 1, the precompiled header on by default; step 2 and the unity trial, unity batches on by default; step 3 prepared; step 4); 2026-12-04 (the unity batch spread dropped; the Release default of a clone proposed; run gate version 5 built beside the live gate, not switched); 2026-12-21 (where round 50's build time went; the unity configuration leaves the colliding sources out by itself); 2026-12-22 (the unity Debug build and the suite in ten processes timed; the section limit of the object files); 2026-12-26 (the start of a build: the kept compiler environment, one configuration a call); 2026-12-27 (the test files in batches)
 - **knobs / posture:** no configuration key, no generated golden file and no output changes. CMake options: `GNSS_PCH` (on by default since `b72a1cb`), `GNSS_UNITY` with `GNSS_UNITY_BATCH_SIZE` 16 (off by default; `scripts/wt_build.ps1 -Unity`), `GNSS_TEST_FILES` (empty: no target); `GNSS_DEBUG_INFO` and `GNSS_FASTLINK` were measured and removed.
 - **code:** branch `build/compile-time-2026-12-02` from `int/2026-12-01` at `abd4b5a`, worktree `D:/GnssProcessorSupport/worktrees/bld`; the unity trial on `build/unity-2026-12-02` (worktree `bld_unity`, cherry-picked); proposal 1 of step 3 applied for review on `build/netcfg-split-2026-12-02` (worktree `bld_netcfg`); the Release default of a clone proposed on `build/unity-batch-2026-12-04` (worktree `bld_batch`, `7880c6a`); the scan at configuration on `build/faster-rounds-2026-12-21` (worktree `buildtime`, `023edf6`); `/bigobj` for the test programs and the library's plain build on `build/tests-bigobj-2026-12-22` (`e9121ff`, `78d6e19`).
 - **run dirs:** scripts, logs and readings in `D:/GnssProcessorSupport/gates/bld_2026-12-02/`; from 2026-12-21 in `D:/GnssProcessorSupport/gates/buildtime_1221/`.
@@ -378,3 +378,27 @@ The open point above was decided the same night: `gnss_core` takes `/bigobj` in 
 - **Compiled later the same morning** (`bigobj/lib/rest.log`): `CovarianceIdentity.cpp` with the flag (63,588 sections), and `rtcm_diag.cpp`, a tool that takes the library's precompiled header without having the flag itself. Both compile. The other 124 sources were not compiled with the flag here.
 - **The library's compile time under the flag:** about 4,700 s of summed step time at three jobs, an estimate: 2,455 s for the 325 sources, which are 0.52 of the library's time in round 50e's Debug build (`bigobj/lib/library_time.txt`).
 - **Counting a target's work before a build:** in these trees `ninja -n` stops after the check of the globbed sources and lists no compile. `ninja -t commands <target>` lists every command behind a target, finished ones included: 695 for the object of `rtcm_diag.cpp`, because it waits for the finished library, and 2 for that of `CovarianceIdentity.cpp`.
+
+## 2026-12-26: the start of a build (`2aa846a`, `8335cac` on b306dd8)
+
+**What it cost.** On the loaded machine of 2026-12-22 six build calls held the build turn for 81 min, 26 of them before the first compile step: `vcvars64.bat` 100 to 217 s a call (6 to 10 s at night), then one or two configurations of 40 to 160 s (`turn/startup.txt`; paths in `gates/buildtime_1221/`).
+
+**The change.** `scripts/vc_environment.ps1` keeps what `vcvars64.bat` sets as a batch file in the temporary folder, tied to the compiler version, x64, the installation and the dates of its files; each build prints which one it took. `wt_build.ps1` puts everything a call sets into one configuration, so a list of test files from another commit no longer stops a reused tree.
+
+**The engine is the same.** One folder, one commit, three unity Release builds: original script, kept environment, original script again. Ninja files and CMake caches are byte-identical. The kept environment's engine equals the third build's in every byte but the link's time and marks and the compile time (60 bytes in 7 places). The first build's engine differs from both in 4,493 bytes of one function.
+
+**That function: the compiler is not repeatable.** In `Meas3Decoder::decode` one of 1,767 instructions differs, `mov rax,rcx` against `mov eax,ecx`; the next one, `and eax,8`, makes both the same. The other bytes are the padding and the jump distances behind it (`env_cache/engine/disasm.txt`). The rounds' engines from 2026-12-21 to 2026-12-23 all hold the second form. So two builds of one commit can differ in code bytes without any change of the sources or the environment, and equality of engines is judged by their output.
+
+## 2026-12-27: the test files in batches (`0e057f4`, `b0c5862`, `6b18a69` on b306dd8)
+
+**The change.** A unity Debug tree compiles the test files in batches too (`GNSS_UNITY_TESTS`): 651 files in 141 compilations, 105 batches and 36 files alone. `scripts/unity_tests.py` chooses them so that no file meets a name of its neighbours. The scans read again only the files that changed.
+
+**The proof build** (`tests_batch/round/`, paths in `gates/buildtime_1221/`; seven jobs on two slots, beside other runs): every batch compiles; the suite's 7,257 cases each have the result of round 50h's plain build, 0 failed; the self-test passes 99 of 99; the 180 files changed since `1cec964` compile alone without the precompiled header. The first trial, on 2026-12-22, had one batch that did not compile: its file now stands in `ALONE`.
+
+**The time.** Build 13.1 min (forecast 10 to 17), against 21.3 min for round 50h's plain Debug build with ten jobs on three slots. Build, suite, self-test and plain check together: 26 min on two slots against 29.5 min on three. At equal load the steps take 0.42 of round 50e's plain build, the library 0.23, the test program 0.49 (`tests_batch/proof_1227.txt`).
+
+**What a batch hides** is a missing include, so a batched round also compiles its changed files alone (`round_scripts/plain_changed.py`).
+
+## 2026-12-27: continued in card BLD2
+
+Later results are in card [BLD2](../../record/cards/perf/BLD2-BUILD-TIME-CONTINUED.md), as this file approaches the 60 KB bar.

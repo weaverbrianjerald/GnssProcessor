@@ -1,6 +1,6 @@
 /**
  * @file test_virtual_station_rules.cpp
- * @brief The publication rule of a virtual station (realtime/VirtualStationRules.hpp, card VRS).
+ * @brief The publication rule of a virtual station (realtime/VirtualStationRules.hpp).
  *
  * Suite names @c VirtualStationRules and @c VirtualStationConfig are owned solely by this file.
  */

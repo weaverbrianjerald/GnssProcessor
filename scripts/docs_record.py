@@ -31,7 +31,15 @@ Commands::
 
 ``apply`` is re-runnable: on the old layout it performs the whole move and writes the new
 index; on a tree already split it moves whatever has closed since (new cards, merged
-branches) and leaves the rest alone.  ``close`` is ``apply`` restricted to one card.
+branches) and leaves the rest alone.  ``close`` is ``apply`` restricted to one card, named
+by its id, its file name or its path.
+
+A card's STATUS is the one above its first section (``## ``): a draft card quoted further
+down says nothing about the file.  A new document that is not staged yet is read and its
+links are re-pointed like any other, but it is not staged for the caller, and it cannot be
+the card that moves (``git mv`` needs it in the index); both are printed.
+
+Tests:  python scripts/test_docs_record.py
 
 What ``apply`` edits, and what it never edits:
 
@@ -80,6 +88,9 @@ STAY_FILES = {
     'docs/INDEX.md': 'the entry point (rewritten to the active set)',
     'docs/CONFIG_promotion_ledger.json': 'the config ledger',
     'docs/CONFIG_promotion_ledger.md': 'the ledger view generated from the JSON',
+    'docs/LEFT_OFF.md': 'what was built and is not switched on, generated from the ledger',
+    'docs/branches_left.json': 'the unmerged branches of that page, read by scripts/ledger_render.py',
+    'docs/faults_left.json': 'the unmended faults of that page, read by scripts/ledger_render.py',
     'docs/topics/config-ledger.md': 'the ledger\'s own page',
     'docs/rt_seam_manifest.json': 'read by scripts/rt_seamcut.py',
     'docs/refound/NETWORK_REFOUNDING_2026-09-14.md': 'the current program',
@@ -88,6 +99,11 @@ STAY_FILES = {
 #: The program's card lists.  On the first apply both move to the record holding their
 #: closed entries, and a new docs/refound/CARDS.md holds the open and parked entries.
 ACTIVE_LIST = 'docs/refound/CARDS.md'
+#: The list's second page, and the folders of docs/cards/ whose cards stand on it.  Every other card (docs/refound/ and
+#: the network's folders of docs/cards/) stands on the first.  Both pages lie in one folder, so an entry's link is the
+#: same on either.
+SECOND_PAGE = 'docs/refound/CARDS_users_tools.md'
+SECOND_PAGE_TOPICS = ('filter', 'harness', 'perf', 'realtime', 'slip', 'tooling', 'tools', 'user-ar')
 OLD_LISTS = ('docs/refound/CARDS.md', 'docs/refound/CARDS_part2.md')
 RECORD_LIST_TAIL = 'docs/record/refound/CARDS_part2.md'
 
@@ -128,6 +144,7 @@ RE_PATH = re.compile(r'(?<![\w.\-])docs/[\w.\-/]+')
 #: The same in a .tex file, where LaTeX writes an underscore as ``\_``.
 RE_PATH_TEX = re.compile(r'(?<![\w.\-])docs/(?:[\w.\-/]|\\_)+')
 RE_STATUS = re.compile(r'^- \*\*status:\*\*\s*[`*]*([A-Za-z]+)', re.M)
+RE_ID = re.compile(r'^- \*\*id:\*\*\s*(\S+)', re.M)
 RE_ENTRY_LINK = re.compile(r'^- \[[^\]]*\]\(([^)#\s]+)')
 
 
@@ -141,7 +158,8 @@ def run(cmd, check=True):
 
 
 _INDEX = None          # path -> blob sha of the index (git ls-files -s)
-_DIRTY = None          # paths whose working-tree content differs from the index
+_DIRTY = None          # paths whose working-tree content differs from the index, new documents included
+_NEW = frozenset()     # documents that are in no index yet (never staged, not ignored)
 _BLOBS = {}            # blob sha -> bytes, filled in one git cat-file --batch call
 
 
@@ -149,7 +167,7 @@ def _load_index():
     """The index and the dirty set.  Content is read from the object store, not from the
     working tree: the worktree may sit on a slow USB disk shared with data runs, and one
     cat-file call reads every blob from the pack in a single process."""
-    global _INDEX, _DIRTY
+    global _INDEX, _DIRTY, _NEW
     if _INDEX is not None:
         return
     out = subprocess.run(['git', 'ls-files', '-s', '-z'], cwd=ROOT, capture_output=True).stdout
@@ -162,6 +180,12 @@ def _load_index():
         _INDEX[path.decode('utf-8')] = sha.decode()
     d = subprocess.run(['git', 'diff', '--name-only', '-z'], cwd=ROOT, capture_output=True).stdout
     _DIRTY = {p.decode('utf-8') for p in d.split(b'\0') if p}
+    new = subprocess.run(['git', 'ls-files', '--others', '--exclude-standard', '-z', '--', 'docs/'], cwd=ROOT,
+                         capture_output=True).stdout
+    _NEW = frozenset(p.decode('utf-8') for p in new.split(b'\0') if p)
+    for p in _NEW:
+        _INDEX[p] = None
+    _DIRTY |= _NEW
 
 
 def _prefetch(paths):
@@ -183,8 +207,8 @@ def _prefetch(paths):
 
 
 def _reset_cache():
-    global _INDEX, _DIRTY
-    _INDEX, _DIRTY = None, None
+    global _INDEX, _DIRTY, _NEW
+    _INDEX, _DIRTY, _NEW = None, None, frozenset()
     _BLOBS.clear()
 
 
@@ -194,6 +218,12 @@ def tracked(prefixes=None):
     if prefixes:
         files = [f for f in files if f.startswith(prefixes) or f in prefixes]
     return sorted(files)
+
+
+def new_documents():
+    """Documents that were never staged: read like the others, never staged or moved for the caller."""
+    _load_index()
+    return _NEW
 
 
 def read(path):
@@ -222,8 +252,8 @@ def write(path, text):
         r = subprocess.run(['git', 'config', '--get', 'core.autocrlf'], cwd=ROOT,
                            capture_output=True, text=True)
         _AUTOCRLF = r.stdout.strip().lower() == 'true'
-    if _AUTOCRLF and '\r\n' not in text and not path.startswith('.githooks/'):
-        text = text.replace('\n', '\r\n')
+    if _AUTOCRLF and not path.startswith('.githooks/'):      # one ending, also where lines were added to a CRLF text
+        text = text.replace('\r\n', '\n').replace('\n', '\r\n')
     full = os.path.join(ROOT, path)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     with open(full, 'wb') as fh:
@@ -246,8 +276,18 @@ def head_tail(text):
     return (text, '') if not m else (text[:m.start()], text[m.start():])
 
 
+RE_SECTION = re.compile(r'^## ', re.M)
+
+
+def header_of(text):
+    """What stands above the first section: the title, the STATUS block and the Outcome."""
+    head = head_tail(text)[0]
+    m = RE_SECTION.search(head)
+    return head if not m else head[:m.start()]
+
+
 def status_of(text):
-    head = head_tail(text)[0][:30000]
+    head = header_of(text)
     if '**STATUS**' not in head:
         return None
     m = RE_STATUS.search(head)
@@ -391,6 +431,9 @@ def classify(only=None):
                 it.action, it.new = 'move', to_record(p)
                 it.reason = 'card list: moves with its closed entries; open entries go to ' \
                             'a new refound/CARDS.md'
+            continue
+        if p == SECOND_PAGE:
+            it.action, it.reason = 'stay', 'the second page of the list of open and parked cards'
             continue
         if p in STAY_FILES:
             it.action, it.reason = 'stay', STAY_FILES[p]
@@ -545,7 +588,7 @@ def rewrite(path, newpath, text, pmap, dmap, exists, strings):
 def parse_entries(text):
     """Split a card list into (preamble lines, [entry blocks]); an entry is a ``- [`` line
     plus its indented continuation lines."""
-    lines = text.splitlines(keepends=True)
+    lines = re.findall(r'[^\n]*\n|[^\n]+$', text)      # not splitlines: a stray CR in a stored list ends no line
     pre, entries, cur = [], [], None
     for ln in lines:
         if ln.startswith('- ['):
@@ -582,11 +625,48 @@ and [record/refound/CARDS_part2.md](../record/refound/CARDS_part2.md).
 """
 
 
+def card_list():
+    """scripts/card_list.py, which writes the active list from the cards' headers (it imports this module)."""
+    import card_list as module
+    return module
+
+
+def list_page_of(card):
+    """The page of the list of open cards on which the card at this path has its entry."""
+    m = re.match(r'docs/cards/([^/]+)/', card or '')
+    return SECOND_PAGE if m and m.group(1) in SECOND_PAGE_TOPICS else ACTIVE_LIST
+
+
+def active_pages(texts=None):
+    """The pages of the list of open cards that exist: the first, and the second once the list is split."""
+    there = (lambda p: p in texts) if texts is not None else (lambda p: os.path.exists(os.path.join(ROOT, p)))
+    return [ACTIVE_LIST] + ([SECOND_PAGE] if there(SECOND_PAGE) else [])
+
+
+def list_problems(entries_of):
+    """An entry on the wrong page, or a card with two entries; nothing while the list is one page.
+    @p entries_of: page -> its entry blocks."""
+    bad, seen = [], {}
+    for page, entries in entries_of.items():
+        for e in entries:
+            card = entry_card(page, e)
+            if card in seen:
+                bad.append(f'{card} has two entries ({seen[card]}, {page})')
+            seen[card] = page
+            if len(entries_of) > 1 and list_page_of(card) != page:
+                bad.append(f'{card} belongs on {list_page_of(card)}, its entry is on {page}')
+    return bad
+
+
+def list_is_generated(text):
+    return text.startswith(card_list().GENERATED)
+
+
 def split_lists(items, texts, rec_pmap, dmap, exists):
     """The card lists.  First apply: each old list moves to the record keeping its closed
     entries (links re-pointed), and the open and parked entries of both, verbatim and in
     order, form the new docs/refound/CARDS.md.  Later runs: the entries of cards that move
-    leave docs/refound/CARDS.md for the end of the record's part 2.  -> {path: text}"""
+    leave their page of the list (list_page_of) for the end of the record's part 2.  -> {path: text}"""
     writes = {}
     if not os.path.isdir(os.path.join(ROOT, REC)):
         active = []
@@ -606,17 +686,22 @@ def split_lists(items, texts, rec_pmap, dmap, exists):
                                   False)[0] + ''.join(closed)
         writes[ACTIVE_LIST] = ACTIVE_CARDS_HEAD + ''.join(active)
     else:
-        pre, entries = parse_entries(texts[ACTIVE_LIST])
-        stay_e, move_e = [], []
-        for e in entries:
-            card = entry_card(ACTIVE_LIST, e)
-            if card in rec_pmap:
-                move_e.append(rewrite(ACTIVE_LIST, RECORD_LIST_TAIL, e, rec_pmap, dmap,
-                                      exists, False)[0])
-            else:
-                stay_e.append(e)
+        generated = list_is_generated(texts[ACTIVE_LIST])
+        move_e = []
+        for page in active_pages(texts):
+            pre, entries = parse_entries(texts[page])
+            stay_e = []
+            for e in entries:
+                card = entry_card(page, e)
+                if card not in rec_pmap:
+                    stay_e.append(e)
+                    continue
+                if generated:                  # the card's own line, with the status it closes with
+                    e = card_list().line_of(card, header_of(texts[card].replace('\r\n', '\n'))) + '\n'
+                move_e.append(rewrite(page, RECORD_LIST_TAIL, e, rec_pmap, dmap, exists, False)[0])
+            if len(stay_e) < len(entries) and not generated:   # else do_apply writes it from the headers after the move
+                writes[page] = ''.join(pre) + ''.join(stay_e)
         if move_e:
-            writes[ACTIVE_LIST] = ''.join(pre) + ''.join(stay_e)
             tail = read(RECORD_LIST_TAIL)
             nl = '\r\n' if '\r\n' in tail else '\n'
             if not tail.endswith('\n'):
@@ -785,6 +870,13 @@ def do_apply(only=None, code=True, date=None):
     date = date or _dt.date.today().isoformat()
     first = not os.path.isdir(os.path.join(ROOT, REC))
     items, texts = classify(only)
+    waiting = sorted(p for p, it in items.items() if it.action == 'move' and p in new_documents())
+    if waiting:
+        raise SystemExit('apply: not staged, so git cannot move them; git add them first: ' + ', '.join(waiting))
+    unstaged = sorted(new_documents())
+    if unstaged:
+        print(f'{len(unstaged)} new document(s) are not staged; their links are re-pointed, staging them is the '
+              f'caller\'s: ' + ', '.join(unstaged))
     moves = {p: it.new for p, it in items.items() if it.action == 'move'}
     if not moves:
         print('nothing to move')
@@ -811,7 +903,7 @@ def do_apply(only=None, code=True, date=None):
     for f, t in texts.items():
         if f in SELF_FILES or f.startswith('scripts/docs_map/') or f.startswith(COUNT_ONLY_DIRS):
             continue
-        if f in OLD_LISTS and (first or f == ACTIVE_LIST):
+        if f == SECOND_PAGE or (f in OLD_LISTS and (first or f == ACTIVE_LIST)):
             continue                           # the lists are split in step 2
         if f == 'docs/INDEX.md' and first:
             continue                           # replaced in step 2
@@ -853,12 +945,21 @@ def do_apply(only=None, code=True, date=None):
     # 4. the rewritten texts
     for p, t in sorted(new_text.items()):
         write(p, t)
-    run(['git', 'add', '--'] + sorted(new_text))
+    staged = sorted(p for p in new_text if p not in unstaged)
+    if staged:
+        run(['git', 'add', '--'] + staged)
     # 5. the split maps, the ledger view, the path map and the inventory
     changed = update_split_maps(moves)
     if changed:
         run(['git', 'add', '--'] + changed)
-    run([sys.executable, os.path.join(HERE, 'ledger_render.py')])
+    # A key without its state stops the render's second view, not the move: verify reports it.
+    run([sys.executable, os.path.join(HERE, 'ledger_render.py')], check=False)
+    if list_is_generated(texts[ACTIVE_LIST]):
+        _reset_cache()
+        module = card_list()
+        module.dr._reset_cache()
+        write(ACTIVE_LIST, module.render())
+        run(['git', 'add', '--', ACTIVE_LIST])
     pm = load_path_map()
     pm.update(moves)
     for k in list(pm):                      # a chain old -> mid -> new collapses
@@ -870,6 +971,7 @@ def do_apply(only=None, code=True, date=None):
     if first:
         write_inventory(items, INVENTORY)
     run(['git', 'add', '--', PATH_MAP, 'docs/CONFIG_promotion_ledger.md'] +
+        (['docs/LEFT_OFF.md'] if os.path.exists(os.path.join(ROOT, 'docs', 'LEFT_OFF.md')) else []) +
         ([INVENTORY] if first else []))
     _reset_cache()
     print(f'moved {len(moves)} files; re-pointed {n_l} links and {n_p} path strings in '
@@ -882,20 +984,36 @@ def cmd_apply(a):
     return rc or cmd_verify(a)
 
 
+def id_of(text):
+    m = RE_ID.search(header_of(text))
+    return m.group(1) if m else None
+
+
+def find_card(name):
+    """The one card outside the record that ``name`` means: its path, its file name, its id, or the id a file
+    name starts with (``GLM_gross_los...md``, ``SEN-STATION-ENTRY.md``).  Parts of a card stand behind the card."""
+    name = name.replace('\\', '/')
+    if name.startswith('docs/'):
+        return name
+    files = [f for f in tracked(('docs/',)) if not in_record(f) and f.endswith('.md')]
+    base = posixpath.basename
+    hits = [f for f in files if base(f) in (name, name + '.md')] \
+        or [f for f in files if base(f).startswith((name + '_', name + '-'))]
+    hits = [f for f in hits if not re.search(r'_part\d+\.md$', f)] or hits
+    if len(hits) > 1:                          # GL5_..., GL5-...: the header knows its own id
+        hits = [f for f in hits if id_of(read(f)) == name] or hits
+    if len(hits) != 1:
+        raise SystemExit(f'close: "{name}" matches {len(hits)} files: {hits}')
+    return hits[0]
+
+
 def cmd_close(a):
     if not os.path.isdir(os.path.join(ROOT, REC)):
         raise SystemExit('close: docs/record/ does not exist yet; the first move is '
                          '"python scripts/docs_record.py apply"')
-    card = a.card.replace('\\', '/')
-    if not card.startswith('docs/'):
-        hits = [f for f in tracked(('docs/',)) if not in_record(f) and f.endswith('.md')
-                and (posixpath.basename(f).startswith(card + '_') or posixpath.basename(f) == card
-                     or posixpath.basename(f) == card + '.md')]
-        if len(hits) > 1:                  # a card and its companions: name the card
-            hits = [f for f in hits if not re.search(r'_part\d+\.md$', f)] or hits
-        if len(hits) != 1:
-            raise SystemExit(f'close: "{a.card}" matches {len(hits)} files: {hits}')
-        card = hits[0]
+    card = find_card(a.card)
+    if card in new_documents():
+        raise SystemExit(f'close: {card} is not staged: git add it first')
     st = status_of(read(card))
     if st not in ('closed', 'superseded'):
         raise SystemExit(f'close: {card} has STATUS "{st}"; set it to closed or superseded first')
@@ -925,12 +1043,16 @@ def cmd_verify(a):
         for old, new in pm.items():
             if not os.path.exists(os.path.join(ROOT, new)):
                 bad.append(f'PATHMAP   {old} -> {new}: target missing')
+        if list_is_generated(read(ACTIVE_LIST)):
+            bad += ['CARDS     ' + p for p in card_list().problems()]
         # an open or parked program card is listed in the active card list
-        listed = {entry_card(ACTIVE_LIST, e) for e in parse_entries(read(ACTIVE_LIST))[1]}
+        entries_of = {page: parse_entries(read(page))[1] for page in active_pages()}
+        bad += ['CARDS     ' + p for p in list_problems(entries_of)]
+        listed = {entry_card(page, e) for page, entries in entries_of.items() for e in entries}
         for p, it in sorted(items.items()):
             if (p.startswith('docs/refound/') and it.status in ('open', 'parked')
                     and not re.search(r'_part\d+\.md$', p) and p not in listed):
-                print(f'  WARN      {p} is {it.status} but has no entry in {ACTIVE_LIST}')
+                print(f'  WARN      {p} is {it.status} but has no entry in {list_page_of(p)}')
     for cmd in (['docs_index_check.py'], ['docs_split.py', '--verify'],
                 ['ledger_render.py', '--check'], ['make_golden_config.py', '--verify']):
         r = run([sys.executable, os.path.join(HERE, cmd[0])] + cmd[1:], check=False)

@@ -2,7 +2,7 @@
 /**
  * @file VirtualObservation.hpp
  * @brief What the user engine predicts for a receiver at its place that has no clock error, no bias and no noise
- *        (@c RealTimeEngine::predictObservations, card VRS).
+ *        (@c RealTimeEngine::predictObservations).
  */
 
 #include <map>

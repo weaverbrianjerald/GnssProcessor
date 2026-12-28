@@ -77,6 +77,8 @@ add_library(gnss_core STATIC
     src/core/config/GnssConfigLoad.cpp
     src/core/config/GnssConfigLoadNetwork.cpp
     src/core/config/GnssConfigNetworkPosture.cpp
+    src/core/config/GnssConfigCombinations.cpp
+    src/core/config/KnownConfigKeys.cpp
     src/core/config/RetiredConfigKeys.cpp
     src/core/logging/LogManager.cpp
     src/core/logging/GatedSink.cpp
@@ -383,6 +385,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/ClockQc.cpp
     src/core/network/solve/ClockAnchor.cpp
     src/core/network/solve/ClockAnchorQClass.cpp
+    src/core/network/solve/ClockStepMove.cpp
     src/core/network/state/CarryDisposition.cpp
     src/core/network/state/CarrySites.cpp
     src/core/network/assembly/Responses.cpp
@@ -453,6 +456,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixScreen.cpp
     src/core/network/ar/RingFixStop.cpp
     src/core/network/ar/RingFixStopTest.cpp
+    src/core/network/ar/RingFixStopStation.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
     src/core/network/ar/RingFixWideLaneWindows.cpp
@@ -638,7 +642,7 @@ set(GNSS_UNITY_EXCLUDE
 if(GNSS_UNITY)
     execute_process(
         COMMAND ${Python_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/scripts/unity_scan.py
-                --root ${CMAKE_SOURCE_DIR} --batch ${GNSS_UNITY_BATCH_SIZE} --cmake
+                --root ${CMAKE_SOURCE_DIR} --batch ${GNSS_UNITY_BATCH_SIZE} --cmake --cache ${CMAKE_BINARY_DIR}/unity_scan.cache
         OUTPUT_VARIABLE GNSS_UNITY_FOUND OUTPUT_STRIP_TRAILING_WHITESPACE
         RESULT_VARIABLE GNSS_UNITY_SCAN_RC)
     if(NOT GNSS_UNITY_SCAN_RC EQUAL 0)
@@ -771,6 +775,7 @@ add_executable(gnss_tests
     tests/network/test_network_conditional_variance_frame.cpp
     tests/network/test_neq_parallel_stages.cpp
     tests/network/test_harvest_coupling_parallel.cpp
+    tests/network/test_sbasis_bds_tgd1.cpp
     tests/network/test_sbasis_values_first.cpp
     tests/network/test_pd_safe_fold.cpp
     tests/network/test_carry_aware_covariance.cpp
@@ -862,6 +867,9 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_week_roll.cpp
     tests/network/test_network_station_position_pull.cpp
     tests/network/test_clock_anchor_slip_clk.cpp
+    tests/network/test_clock_step_move.cpp
+    tests/network/test_clock_step_reading.cpp
+    tests/network/test_sbasis_targets.cpp
     tests/network/test_clock_anchor_stop.cpp
     tests/network/test_clock_anchor_clock_share.cpp
     tests/network/test_clock_anchor_coupled_resolve.cpp
@@ -883,7 +891,10 @@ add_executable(gnss_tests
     tests/network/test_station_factor_config.cpp
     tests/network/test_level_authority.cpp
     tests/test_config_extends.cpp
+    tests/test_config_combinations.cpp
+    tests/test_known_config_keys.cpp
     tests/test_config_member_dump.cpp
+    tests/test_config_signal_priorities.cpp
     tests/test_ambiguity_initial_std.cpp
     tests/test_retired_config_keys.cpp
     tests/test_sd_ewl_prereduce.cpp
@@ -950,6 +961,7 @@ add_executable(gnss_tests
     tests/test_network_product_reader_fields.cpp
     tests/test_consumer_trace.cpp
     tests/test_transforms.cpp
+    tests/test_pivot_avoided_satellites.cpp
     tests/test_pivot_column_resolver.cpp
     tests/test_pivot_needs_state.cpp
     tests/test_filter_core.cpp
@@ -995,6 +1007,7 @@ add_executable(gnss_tests
     tests/test_user_phase_colour.cpp
     tests/test_user_colour_column_gate.cpp
     tests/test_user_colour_dose.cpp
+    tests/test_epoch_update_support.cpp
     tests/test_iono_pierce_point.cpp
     tests/test_iono_pivot_anchor.cpp
     tests/test_receiver_bias_stand_in.cpp
@@ -1027,6 +1040,8 @@ add_executable(gnss_tests
     tests/test_ar_stage_held_pairs_wide_lane.cpp
     tests/test_ar_fix_quality.cpp
     tests/test_ar_unheld_search.cpp
+    tests/test_ar_fix_by_constellation.cpp
+    tests/test_fixing_readout.cpp
     tests/test_float_phase_scale.cpp
     tests/test_network_iono_file.cpp
     tests/test_network_iono_file_read_edges.cpp
@@ -1061,6 +1076,7 @@ add_executable(gnss_tests
     tests/test_geometry_orbit_table_shared.cpp
     tests/test_stochastic_model.cpp
     tests/test_dd_innovation_state.cpp
+    tests/test_dd_wet_delay_state.cpp
     tests/test_turbo_edit_resolver.cpp
     tests/test_soft_lli_bridge.cpp
     tests/test_cycle_slip_counters.cpp
@@ -1097,6 +1113,7 @@ add_executable(gnss_tests
     tests/test_log_manager_init.cpp
     tests/test_gps_scale_stamp.cpp
     tests/test_product_cache_load_failure.cpp
+    tests/test_product_file_letter_case.cpp
     tests/test_product_disk_cache.cpp
     tests/test_product_disk_cache_bulk_read.cpp
     tests/test_product_disk_cache_loads.cpp
@@ -1129,6 +1146,7 @@ add_executable(gnss_tests
     tests/network/test_service_mode_clock_refusals.cpp
     tests/network/test_loader_message_conditions.cpp
     tests/network/test_posture_user_colour_state.cpp
+    tests/network/test_posture_phase_families.cpp
     tests/network/test_config_asked_vs_in_effect_network.cpp
     tests/network/test_config_asked_vs_in_effect_derived.cpp
     tests/network/test_run_manifest_toggles.cpp
@@ -1207,6 +1225,7 @@ add_executable(gnss_tests
     tests/network/test_network_run_end.cpp
     tests/network/test_network_entities_records.cpp
     tests/network/test_network_epoch_observers.cpp
+    tests/network/test_slip_after_restart.cpp
     tests/network/test_network_live_record.cpp
     tests/network/test_network_sat_clock_event.cpp
     tests/network/test_network_iftd_sat_centre.cpp
@@ -1250,10 +1269,14 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp
     tests/network/test_network_station_verdict_restart.cpp
+    tests/network/test_network_station_verdict_misfit.cpp
     tests/network/test_network_station_verdict_variance.cpp
     tests/network/test_network_station_way_back.cpp
     tests/network/test_network_station_commands.cpp
+    tests/network/test_network_station_misfit.cpp
     tests/network/test_station_open_response.cpp
+    tests/network/test_station_open_misfit.cpp
+    tests/network/test_station_open_route_c_scale.cpp
     tests/network/test_station_open_since_event.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_station_signal_lines.cpp
@@ -1266,6 +1289,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_resume.cpp
     tests/network/test_ring_fix_armed_line.cpp
     tests/network/test_ring_fix_hold_stages.cpp
+    tests/network/test_ring_fix_nn_families.cpp
     tests/network/test_ring_fix_plant.cpp
     tests/network/test_ring_fix_sign_release.cpp
     tests/network/test_ring_fix_sign_class.cpp
@@ -1275,8 +1299,10 @@ add_executable(gnss_tests
     tests/network/test_network_ring_fix_stop.cpp
     tests/network/test_network_stop_return.cpp
     tests/network/test_ring_fix_stop_test.cpp
+    tests/network/test_ring_fix_stop_station.cpp
     tests/network/test_ring_fix_tree_edge.cpp
     tests/network/test_ring_fix_time_keys.cpp
+    tests/network/test_ring_fix_withheld_epoch.cpp
     tests/network/test_held_first_by_life.cpp
     tests/network/test_phase_family_codes.cpp
     tests/network/test_phase_family_v2.cpp
@@ -1303,6 +1329,8 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_joint.cpp
     tests/network/test_network_gf_arc_jump_hybrid.cpp
     tests/network/test_network_gf_arc_jump_exact.cpp
+    tests/network/test_network_gf_slip_steps.cpp
+    tests/network/test_network_gf_jump_satellite_step.cpp
     tests/network/test_gf_exact_norm_identity.cpp
     tests/network/test_network_three_carrier.cpp
     tests/network/test_network_postfit_slip.cpp
@@ -1360,10 +1388,12 @@ add_executable(gnss_tests
     tests/network/test_coupling_snapshot_term.cpp
     tests/network/test_estimator_typed_column.cpp
     tests/network/test_coupling_exact_row_scratch.cpp
+    tests/network/test_coupling_exact_rows_together.cpp
     tests/network/test_coupling_long_horizon.cpp
     tests/network/test_carry_recursion_oracle.cpp
     tests/network/test_network_clock_clone.cpp
     tests/network/test_network_shared_history.cpp
+    tests/network/test_shared_history_refusal.cpp
     tests/network/test_network_column_family.cpp
     tests/network/test_ctu_level_guard.cpp
     tests/test_owd_wire_contract.cpp
@@ -1387,6 +1417,27 @@ target_link_libraries(gnss_tests PRIVATE GTest::GTest GTest::Main gnss_core)
 if(MSVC)
     target_compile_options(gnss_tests PRIVATE /bigobj)
 endif()
+# The test files in batches, each compiled as one translation unit (GNSS_UNITY_TESTS, on in a Debug tree with GNSS_UNITY,
+# the one that builds the tests; OFF in place of ON below switches it off everywhere).  scripts/unity_tests.py chooses
+# the batches, so that no file meets a name of its neighbours; a file it gives no batch compiles on its own.  Most
+# batches need /bigobj.
+set(GNSS_UNITY_TESTS_DEFAULT OFF)
+if(GNSS_UNITY AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(GNSS_UNITY_TESTS_DEFAULT ON)
+endif()
+option(GNSS_UNITY_TESTS "Compile the test files of gnss_tests in batches" ${GNSS_UNITY_TESTS_DEFAULT})
+if(GNSS_UNITY_TESTS)
+    execute_process(COMMAND ${Python_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/scripts/unity_tests.py --cmake
+            --cache ${CMAKE_BINARY_DIR}/unity_tests.cache
+        OUTPUT_VARIABLE GNSS_TEST_BATCHES OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    foreach(test_batch IN LISTS GNSS_TEST_BATCHES)
+        string(REPLACE "|" ";" test_batch "${test_batch}")
+        list(POP_FRONT test_batch test_batch_name)
+        set_source_files_properties(${test_batch} PROPERTIES UNITY_GROUP ${test_batch_name})
+    endforeach()
+    set_target_properties(gnss_tests PROPERTIES UNITY_BUILD ON UNITY_BUILD_MODE GROUP)
+endif()
+message(STATUS "GNSS_UNITY_TESTS: ${GNSS_UNITY_TESTS}")
 # Inject the absolute path to the data/ tree so fixture-backed tests can
 # locate real product files (SP3, RINEX, etc.) without hard-coded paths.
 target_compile_definitions(gnss_tests PRIVATE
@@ -1400,6 +1451,8 @@ add_executable(gnss_simulator_selftest
     tests/sim/test_sim_network_fixture.cpp
     tests/sim/test_sim_ambiguity_regime.cpp
     tests/sim/test_sim_phase_colour.cpp
+    tests/sim/test_sim_beidou.cpp
+    tests/sim/test_sim_extra_signals.cpp
     src/sim/IonoDisturbance.cpp
     src/sim/SimConfig.cpp
     src/sim/SatClockError.cpp

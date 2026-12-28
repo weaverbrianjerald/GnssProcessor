@@ -767,6 +767,9 @@ void networkSlipDrainT0Repairs(const PassABuffers& pa, const GnssConfig& config_
  *                      reached and the drain is byte-identical).
  * @param common_band   Common-band scope verdicts for this epoch, or nullptr (scope off): every
  *                      signal may then be freed.
+ * @param lli_carry_warm Whether the receiver's own loss-of-lock flag may refloat the carry; unset: as @p carry_warm.  The
+ *                      wide-lane test needs a reference of its own and waits after a warm resume
+ *                      (@c network.resume_slip_warmup_ep); the receiver's flag needs none and is answered at once.
  */
 void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_,
                                std::vector<NetStation>& stations,
@@ -793,7 +796,8 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                                /// Null (the knob off): @c commonBandMayFree answers
                                /// true for every signal and the drain is byte-identical.
                                const CommonBandEpoch* common_band = nullptr,
-                               const net::ArcTable* reflag_arcs = nullptr);
+                               const net::ArcTable* reflag_arcs = nullptr,
+                               std::optional<bool> lli_carry_warm = std::nullopt);
 
 /**
  * @brief The arcs a wind-up accumulator restart of (station @p i, satellite
@@ -1524,6 +1528,11 @@ BridgeReplaceOutcome networkSlipBridgeV3Replace(
  *                           move left of its value (network/slip/StationMove.hpp), and everything below
  *                           reads that; the trace row keeps the raw double difference and writes the
  *                           effective centre.
+ * @param jump_steps         The satellites' own steps of the epoch (@ref GnssProcessor::satelliteStepEpoch "satelliteStepEpoch"):
+ *                           with them @p if_td_sample is given each link's own step
+ *                           (@ref GnssProcessor::satelliteStepLinkOwn "satelliteStepLinkOwn"), the reference satellites'
+ *                           included; nothing else reads them.  nullptr, or a value that @p sat_centre or
+ *                           @p station_moves replaced: the value about the pool's median, none for a reference.
  */
 void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            std::vector<NetStation>& stations,
@@ -1563,12 +1572,13 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            /// (network.cycle_slip.gf_arc_jump_witness_k).  Null (the rule
                            /// off): nothing recorded.
                            std::map<std::pair<int, std::string>, double>* if_td_ratio = nullptr,
-                           /// (station index, satellite, pair) -> the IF-TD centred sample and its scale,
+                           /// (station index, satellite, pair) -> the link's own IF step and its scale,
                            /// the GF trigger's joint or hybrid form (gf_arc_jump_joint_bar, gf_arc_jump_hybrid_m).  Null
                            /// (the form off): nothing recorded.
                            std::map<std::tuple<int, std::string, std::string>,
                                     std::pair<double, double>>* if_td_sample = nullptr,
-                           const StationMoveEpoch* station_moves = nullptr);
+                           const StationMoveEpoch* station_moves = nullptr,
+                           const SatelliteStepEpoch* jump_steps = nullptr);
 
 /**
  * @brief Injected @c free_epoch arc response (event harness, Study 1).

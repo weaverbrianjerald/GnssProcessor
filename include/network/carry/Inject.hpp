@@ -16,9 +16,9 @@
  *
  * ### Where each kind acts
  *
- * Fifteen kinds exist; @c sat_health, @c station_step, @c code_step, @c doppler_scale, @c noise,
- * @c antenna_move and the outage scopes are described in the section "Scenario kinds" below.  Of the other
- * nine, four are corruptions of the producer's input (@c slip,
+ * @c sat_health, @c station_step, @c code_step, @c doppler_scale, @c noise,
+ * @c antenna_move and the outage scopes are described in the section "Scenario kinds" below.  Of the
+ * others, four are corruptions of the producer's input (@c slip,
  * @c outage, @c sat_clock_step, @c rx_clock_step) and are applied to a per-epoch
  * mutable copy of the @c SyncedEpoch at the top of the epoch body: before
  * @c computeModels, every slip detector, the raw-observable pass and assembly.  One
@@ -48,7 +48,7 @@
  * Applying them here keeps the injector out of @c ModelGeometry, which has no
  * access to the run context.
  *
- * Four kinds are not observation faults: they force a decision the producer
+ * These kinds are not observation faults: they force a decision the producer
  * would otherwise make on the data, or plant a state the producer would otherwise
  * hold, so they are staged here and consumed by the seam that owns it:
  *
@@ -59,8 +59,11 @@
  *                             a wrong integer planted on one arc
  *   * @c ring_fix_plant    -> the ring fix's hold epoch (network/ar/RingFixHold.hpp): a wrong
  *                             hold planted on one held link, both bands or band 1 alone (simulation only)
+ *   * @c withhold          -> @c networkSolveGlue (network/solve/SolveGlue.hpp): the epoch ends through
+ *                             the named exit, after the stages before it have run and without the
+ *                             harvest, the stash and the emission (@ref networkInjectWithhold)
  *
- * The ninth, @c oracle_pin (simulation only), is not handled by this seam
+ * @c oracle_pin (simulation only) is not handled by this seam
  * beyond the arming summary: network/slip/OraclePin.hpp reads it from the config
  * and feeds @c NetworkInjectState::n_applied itself.
  *
@@ -131,7 +134,7 @@
  *     see the antenna move.  The Doppler is left alone; a satellite without a position at the
  *     epoch is left unshifted and counted.  Two events at one station add.
  *
- * Each of the seven is an event at both edges: an @c INJECT row at onset and a
+ * Each of these is an event at both edges: an @c INJECT row at onset and a
  * @c released row at the closing edge (the outage's return, the flag's clear,
  * the coordinate's return, the antenna put back), and the run-end clause counts both.
  *
@@ -310,6 +313,8 @@ namespace GnssProcessor {
         bool        to_tree{ false };
         /// Mode "chord": at a held link, both bands' held integers and carried entries (stage networkRingFixHoldPlant).
         bool        chord{ false };
+        /// Band 2's shift when non-zero (a pair the ionosphere-free phase hardly sees); 0: @c delta, both bands alike.
+        long long   delta2{ 0 };
     };
 
     /**
@@ -344,7 +349,7 @@ namespace GnssProcessor {
         std::vector<long long> n_applied;               ///< Per event: epochs it acted on.
         std::vector<bool>      onset_logged;            ///< Per event: onset row already emitted.
         /// Per event: the closing-edge row already emitted, for the kinds with a closing edge (outage, sat_health,
-        /// station_step, code_step, noise, doppler_scale, antenna_move).
+        /// station_step, code_step, noise, doppler_scale, antenna_move, withhold).
         std::vector<bool>      release_logged;
         std::vector<long long> n_window;                ///< Per event: epochs of its window that touched an observable.
         /// Per event: the outage's signal scope (phase codes); empty = the whole record.
@@ -391,6 +396,7 @@ namespace GnssProcessor {
         long long n_outage_station_recs{ 0 };  ///< Records dropped by whole-station outages.
         long long n_outage_return_obs{ 0 };    ///< Returned phase observables shifted or flagged.
         long long n_noise_obs{ 0 };            ///< Observables moved by a @c noise draw, summed over epochs.
+        long long n_withheld_epochs{ 0 };      ///< Epochs a @c withhold event ended.
         /// Wavelength source for the kinds that move a phase by metres: the clock steps, noise and antenna_move
         /// (phase observables are in cycles).  Built once at arm time; null on every unarmed run.
         std::shared_ptr<PppUtils> utils;
@@ -531,6 +537,23 @@ namespace GnssProcessor {
      */
     double networkInjectRangeChange(const std::array<double, 3>& sat, const std::array<double, 3>& rx,
                                     const std::array<double, 3>& d_ecef);
+
+    /**
+     * @brief Whether a planted @c withhold event ends this epoch at an exit of the solve.
+     *
+     * Asked by the solve behind the stage that owns the exit, so the stages up to it have written what they write.
+     *
+     * @param ctx    Run context (schedule and ledger).
+     * @param log    Logger (the first epoch of an event).
+     * @param traces Trace bundle; one @c network_events.csv row at the onset (the closing edge's is
+     *               @ref networkInjectEpoch 's).
+     * @param time   The epoch.
+     * @param exit   The exit's disposition (@c SolveSkipRow::disposition), compared with the event's mode.
+     * @return True when an event of that mode holds at this epoch: the caller ends the epoch through the exit.
+     *         False on an unarmed run, with nothing touched.
+     */
+    bool networkInjectWithhold(NetworkRunContext& ctx, const std::shared_ptr<spdlog::logger>& log,
+                               NetworkRunTraces& traces, const GnssTime& time, const char* exit);
 
     /**
      * @brief Run-end summary and the never-fired hard error.

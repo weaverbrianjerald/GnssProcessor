@@ -15,9 +15,11 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/Congruence.hpp"  // CongruenceHit
+#include "network/qc/Raim.hpp"        // networkRaimStationMisfit, stationMisfitStands (rule F)
 #include "network/qc/StationOpen.hpp"  // stationOpenShields, stationOpenCloseByVerdict (the earthquake response)
 #include "network/qc/StationReturn.hpp"  // StationUserRule (the return's limit on out edges)
 #include "network/runend/RunEnd.hpp"
+#include "network/slip/StationMove.hpp"  // stationMoveLevel (the level of rule F's misfit test)
 #include "network/solve/SolveGlue.hpp"  // NetworkPostFitHandoff
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
@@ -451,6 +453,11 @@ void stationVerdictVarianceRestartReference(StationVerdictCounters& c, net::Stat
     s.closed_now = false;
 }
 
+bool stationVerdictReads(const net::StationVerdictRecord& r, const StationVerdictInput& in) {
+    return r.state != net::StationVerdictState::Out && (r.calibrated || (in.swept && in.calibrated)) && r.first_swept_s >= 0.0
+        && in.now_s >= r.first_swept_s + StationVerdictRule::kStationGuardS;
+}
+
 StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const StationVerdictInput& in) {
     using S = net::StationVerdictState;
     using R = StationVerdictRule;
@@ -472,7 +479,7 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& r, const Stati
         return e;
     }
     // The guard: nothing is read before the screen is calibrated for the station, nor in its first sweeps.
-    const bool readable = r.calibrated && r.first_swept_s >= 0.0 && in.now_s >= r.first_swept_s + R::kStationGuardS;
+    const bool readable = stationVerdictReads(r, in);
     const bool named = in.prominence && *in.prominence > R::kSuspectProminence;
     const bool over_t = in.swept && in.calibrated && in.t > R::kOutT;
     if (!readable) {
@@ -696,6 +703,10 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     NetworkRunTraces& traces = run.traces;
     const SyncedEpoch& se = ep.se;
     const std::vector<std::pair<int, double>>& prominence = ep.solve.handoff.station_prominence;
+    const std::vector<int>& est_index_of = ep.assembly.est_index_of;
+    const Eigen::VectorXd& x_s = ep.solve.x_s;
+    const NetworkEstimator::Datum& shared_datum = ep.solve.plan.shared_datum;
+    const double dt_s = ep.clock.dt;
     const std::vector<CongruenceHit>& cg_hits = ep.events.census.cg_hits;
     const NetworkConfig& nc = run.config.getNetworkConfig();
     const double pl_now_s = ep.clock.pl_now_s;   // continuous GPS seconds: the position prior's clock (the pull)
@@ -704,7 +715,6 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
     const double tow = se.time.tow;
     const double now_s = TimeUtils::continuousGpsSeconds(se.time);   // the verdict's clock
     const bool topo = nc.trace_topology;
-    if (c.sv_first_tow < 0.0) c.sv_first_tow = tow;
     // The first epoch after a warm resume that put the verdict's states back: the windows of rule K, the pull and rule V
     // are run state, so their evidence starts again here and the first windows are not read.  Said once and counted.
     if (c.sv_last_s < 0.0 && ctx.counters.station_memory_verdicts_restored > 0) {
@@ -790,6 +800,22 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         if (in.planted)
             in.planted_back_s = stationVerdictPlantedBackOf(nc.station_verdict_plant, name, now_s);
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
+        // Over the bar a station stands far from the others.  With the misfit test it is named only if its phases misfit beyond
+        // their stated noise.
+        if (ctx.knobs.station_misfit_test && in.prominence && *in.prominence > StationVerdictRule::kSuspectProminence && stationVerdictReads(rec, in)) {
+            const StationPhaseMisfit m = networkRaimStationMisfit(run, ep, est_index_of, x_s, shared_datum, si);
+            const double level = stationMisfitLevel(stationMoveLevel(ctx.knobs.open_move_false_per_day, dt_s, /*readings=*/1),
+                                                    static_cast<int>(prominence.size()), /*group_min=*/1);
+            double needed = 0.0;
+            if (!stationMisfitStands(m, level, &needed)) {
+                ++c.sv_fit;
+                if (topo)
+                    traces.emitEvent(se.time, "TOPOLOGY", "sta_fits", "", name, m.misfit, needed, "none",
+                                     fmt::format("prominence={:.1f};redundancy={:.3g};level={:.3g}", *in.prominence,
+                                                 m.redundancy, level));
+                in.prominence.reset();
+            }
+        }
         const StationVerdictEdges e = stationVerdictStep(rec, in);
         if (e.guarded) ++c.sv_guarded;
         if (e.out_withheld) {
@@ -940,9 +966,12 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     ? "The return is armed (network.station_verdict_return): its line follows."
                     : "The return is not armed (network.station_verdict_return): a station out stays out to the "
                       "end of the run.");
+    if (ctx.knobs.station_misfit_test)
+        v.log->info("Network (station verdict, rule F's misfit test): {} station-epoch(s) over the prominence bar were not "
+                    "named: their phases fit their own stated noise.", c.sv_fit);
     if (ctx.knobs.station_open)
-        v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) shielded while "
-                    "the response's opening of the station stood or in the hour after it ended, in {} shield(s), "
+        v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) shielded in the "
+                    "hour from the response's opening of the station, in {} shield(s), "
                     "read as any other; out edges withheld: rule F {}, rule K {}, the pull {}, rule V {}; {} planted "
                     "out edge(s) through a shield (the opening closed).",
                     c.sv_open_shielded, c.sv_open_shield_starts, c.sv_open_withheld_f, c.sv_open_withheld_k,

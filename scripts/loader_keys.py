@@ -67,7 +67,19 @@ CONFIG_HEADERS = [ROOT + "/include/config/GnssConfigTypes.hpp",
 NAME_TABLES = {"network.process_noise": "kNetworkQClassTable"}
 
 # Tables of names the caller chooses: any name below the path is read once the path is.
-FREE_FORM_TABLES = ("logging.levels",)
+FREE_FORM_TABLES = ("logging.levels", "processing.signal_priorities",
+                    "estimation.ambiguity_resolution.nl_sigma_scale_by_receiver_class",
+                    "estimation.ambiguity_resolution.wl_sigma_scale_by_receiver_class",
+                    "estimation.ambiguity_resolution.primary_bands",
+                    "filter.satellite_block.freq_band_scale", "filter.satellite_block.tracking_attr_scale",
+                    "filter.satellite_block.code.freq_band_scale", "filter.satellite_block.code.tracking_attr_scale",
+                    "filter.satellite_block.phase.freq_band_scale", "filter.satellite_block.phase.tracking_attr_scale",
+                    "network.closed_loop.iono_file_sigma_m_by_system",
+                    # the same tables under their old short names
+                    "ar_nl_sigma_scale_by_receiver_class", "ar_wl_sigma_scale_by_receiver_class", "ar_primary_bands",
+                    "satellite_block.freq_band_scale", "satellite_block.tracking_attr_scale",
+                    "satellite_block.code.freq_band_scale", "satellite_block.code.tracking_attr_scale",
+                    "satellite_block.phase.freq_band_scale", "satellite_block.phase.tracking_attr_scale")
 
 # The head of a loader function: `[return type] GnssConfig::name(` at the start of a line.
 _DEF = re.compile(r'^[ \t]*(?:[\w:<>,&*]+[ \t]+)+GnssConfig::(\w+)[ \t]*\(', re.M)

@@ -460,7 +460,7 @@ namespace GnssProcessor {
          * @brief One code or phase row's prediction on parameters of the caller's choice.
          *
          * The observation equation with this model's inputs (configuration, tables, SSR store), for a caller that
-         * has no filter behind it: the network's own values at a place stand in for the states (card VRS).
+         * has no filter behind it: the network's own values at a place stand in for the states.
          *
          * @param obs     The satellite's modeled observation.
          * @param signal  The signal (a RINEX code).
@@ -1169,15 +1169,24 @@ namespace GnssProcessor {
         /**
          * @brief State write 3 of 3 (not code_only): a DD ambiguity state for each
          *        phase row without one, seeded with the row's pre-ambiguity
-         *        innovation, its variance filter.initial_std.ambiguity squared
-         *        (1e8 when not positive); records each row's state column.
+         *        innovation less the differential wet delay's part, its variance
+         *        filter.initial_std.ambiguity squared (1e8 when not positive);
+         *        records each row's state column.
          * @param dd The working value (row columns filled).
          */
         void ddEnsureAmbiguities(DdBuild& dd);
 
         /**
-         * @brief Each row's innovation (a phase row minus its ambiguity) and the
-         *        rows kept for the update.
+         * @brief The column of the differential zenith wet delay (rover minus
+         *        reference) in the state.
+         * @return The column, or -1 when the state is not estimated
+         *         (baseline.estimate_differential_tropo off).
+         */
+        Eigen::Index ddWetDelayColumn() const;
+
+        /**
+         * @brief Each row's innovation (a phase row minus its ambiguity and the
+         *        differential wet delay's part) and the rows kept for the update.
          *
          * The ambiguity is read from the state after the three state writes,
          * which each row's state column indexes and the KalmanFilter updates.

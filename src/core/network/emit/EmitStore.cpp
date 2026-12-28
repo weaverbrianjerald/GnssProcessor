@@ -287,6 +287,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             e.sat    = s.sat;
             e.c0_m   = s.clock_c0_m;
             e.forced = clkForced(s.sat);
+            if (ctx.knobs.cta_step_move) e.known_step_m = s.record_step_m;
             ce.push_back(std::move(e));
         }
         if (!ce.empty()) {
@@ -887,7 +888,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             const double err3d = d.norm();
             traces.live_record.noteUser(se.time, err3d, enu);   // the live record's note (no-op off)
 
-            const bool ar_ran = consumer->lastArRan();
+            const bool ar_ran = consumer->arRanThisEpoch();
             const AmbiguityResolution& ar = consumer->lastArResult();
             const bool fixed = ar_ran && ar.success;
             if (ar_ran) ++cl_ar_ran;
@@ -917,6 +918,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                 row.sig_enu_m = enuSigmaFromEcefCovariance(pos_cov, cl_truth_llh);
                 row.sig_3d_m  = sigma3dFromCovariance(pos_cov);
                 fillConsumerTraceAr(row, ar_ran, ar);
+                row.by_constellation = config_.getArFixByConstellation();   // the derived consumer's value
                 // An epoch the rule for satellites without their stream records left without a corrected
                 // solution (below the solvable floor) is marked; never set unless that rule is armed.
                 if (consumer->lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";
@@ -1265,13 +1267,14 @@ static int networkPhaseVisibleStepRunEnd(const NetworkRunEndView& v) {
  */
 static int networkStepClassRunEnd(const NetworkRunEndView& v) {
     if (!v.setup.emitter) return 0;
-    // The broadcast record changes the continuity tests read across (NetworkSatSolution::record_step_m).  Written
-    // only when a record changed, so a run on the precise a priori logs nothing new.
+    // The steps of the emitted clocks that the continuity tests read across (NetworkSatSolution::record_step_m):
+    // broadcast record changes, and measured clock steps the producer follows (network/solve/ClockStepMove.hpp).
+    // Written only when there was one.
     if (v.setup.emitter->recordStepRebases() > 0 || v.setup.emitter->recordChangesUnstepped() > 0)
-        v.log->info("Network (broadcast record changes): {} satellite emission(s) re-based the continuity tests' "
-                    "clock baselines by the record step (largest |step| {:.4f} m); each test compared the level "
-                    "a user reads, the stamped record's clock plus the correction.  {} record change(s) "
-                    "without a known step were read as before.",
+        v.log->info("Network (known clock steps): {} satellite emission(s) re-based the continuity tests' clock "
+                    "baselines by a step the producer knows, a broadcast record's change or a measured step of the "
+                    "clock itself (largest |step| {:.4f} m); each test compared the level a user reads.  {} record "
+                    "change(s) without a known step were read as before.",
                     v.setup.emitter->recordStepRebases(), v.setup.emitter->recordStepMaxAbsM(),
                     v.setup.emitter->recordChangesUnstepped());
     if (!v.setup.emitter->stepClassArmed()) return 0;

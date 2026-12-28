@@ -30,7 +30,6 @@
 #include <string>
 #include <system_error>
 #include "network/driver/Run.hpp"
-#include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
 
 namespace GnssProcessor {
@@ -209,8 +208,9 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             // The schema (ConsumerTrace.hpp) is shared with the consumer replay.  p_succ
             // is the only confidence number on the WL-only paths: their `ratio` holds
             // the "+inf = no LAMBDA ran" sentinel, which reads as a perfect ratio.  The
-            // formal position sigma columns follow p_succ.
-            cl_trace << kConsumerTraceHeader;
+            // formal position sigma columns follow p_succ.  The column of the search per
+            // constellation is appended only with that key on (consumerTraceHeader).
+            cl_trace << consumerTraceHeader(config_.getArFixByConstellation());
         else
             log->warn("Network: failed to open closed-loop trace {}", cl_path.string());
         // Per-satellite companion of the trace above (network.trace_consumer_sat).

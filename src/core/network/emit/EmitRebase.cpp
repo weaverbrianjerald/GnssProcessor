@@ -19,12 +19,6 @@
 
 namespace GnssProcessor {
 
-void NetworkEmitRebase::reset() {
-    last_emit_.clear();
-    // Counters accumulate over the whole run (like the carry driver's): dropping the frame is a
-    // cold start, not a counter reset, so counters_ is left intact.  Nothing calls reset() today.
-}
-
 bool NetworkEmitRebase::lastEmittedForTest(const std::string& sat,
                                            const std::string& signal,
                                            double& value) const {

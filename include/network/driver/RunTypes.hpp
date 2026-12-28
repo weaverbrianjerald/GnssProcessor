@@ -262,9 +262,6 @@ struct NetStation {
     /// ambiguity is kept.  Rebuilt serially by @c networkSlipTestThreeCarrier before the parallel produce reads it
     /// (station-local, so thread-safe); never populated while the test is off, so the split stays byte-identical.
     std::map<std::string, double> tc_hold_phase_sigma_m;
-    /// Phase rows this station folded at a three-carrier hold sigma over the run, accumulated in the parallel
-    /// produce.  No report sums it: the test's run-end line prints its own counters.
-    long long tc_rows_held{ 0 };
     /// Code rows of an extra-band signal (one whose band is neither band of the
     /// constellation's ionosphere-free pin pair) that this station folded at the scaled
     /// sigma over the run (`network.extra_band_code_sigma_scale`).
@@ -642,13 +639,12 @@ inline constexpr double kCouplingSparsifyRelThresh = 1e-8;
 /// Pre-whitening ingredients of one conditional coupling row: one column of a station's
 /// whitened local block (F3; @ref PlBlockRaw), retained so that the block can be
 /// re-whitened if a within-epoch RAIM refloat later drops some of its columns.
-/// @c shared holds the present shared terms, kept as ordinary @f$A_s@f$ coefficients as
-/// in the scalar coupling row; the departed terms are already marginalized into @c var_eff.
+/// The row's present shared terms are a column of @c PlBlockRaw::shared; the departed terms are already
+/// marginalized into @c var_eff.
 struct CplRowRaw {
-    Eigen::Index local_col{0};                            ///< carried local (A_r) column this row targets (+1).
-    std::vector<std::pair<Eigen::Index, double>> shared;  ///< present shared terms: (shared col, M_rj).
-    double rhs{0.0};                                      ///< (r̂_prev − r_lin) + Σ_present M_rj·ŝ_prev,j.
-    double var_eff{0.0};                                  ///< pure conditional variance (plus process noise); this row's own diagonal.
+    Eigen::Index local_col{0};  ///< carried local (A_r) column this row targets (+1).
+    double rhs{0.0};            ///< (r̂_prev − r_lin) + Σ_present M_rj·ŝ_prev,j.
+    double var_eff{0.0};        ///< pure conditional variance (plus process noise); this row's own diagonal.
     /// The row's contribution tag: its kind and the identity of its local
     /// column, carried with the ingredients so that a re-whiten keeps the tags aligned.
     /// Default @c Unset (caught by the tag check).
@@ -697,6 +693,9 @@ inline double rowVarSigma2(double var_eff, const RowVarParts& p) {
 /// float vehicle (network.ambiguity_vehicle) built a block for this station this epoch.
 struct PlBlockRaw {
     std::vector<CplRowRaw> rows;    ///< per-column ingredients (the departed terms are already folded into @c var_eff)
+    /// The rows' present shared terms @f$M@f$, as ordinary @f$A_s@f$ coefficients: one matrix column per entry of
+    /// @c rows, one matrix row per shared column of the epoch.  Exactly 0 where a row has no term.
+    Eigen::MatrixXd        shared;
     Eigen::MatrixXd        Sigma;   ///< n×n joint prior covariance (m²)
     Eigen::Index           row0{0}; ///< offset of the block's first row within the coupling block
 };
@@ -1100,9 +1099,6 @@ struct RelevelEpochState {
     std::map<std::pair<int, std::string>, std::uint16_t> free_cause;
     /// Deferred MW candidates for the IF-TD-driver delta bridge.
     std::vector<MwBridgeCand> mw_cands;
-    /// For the harvest-side guard: the arcs whose carry was delta-bridged this epoch (station, sat, signal).  Nothing
-    /// fills it since the pend-and-replace bridge, so no arc is left out of LS-VCE or relabelled in prires by it.
-    std::set<std::tuple<int, std::string, std::string>> bridged;
     /// The measured break of each band this epoch, by (station idx, amb key) like @ref free_ambs: the size the
     /// detector measured, read by the float vehicle's drop of a latched arc (network/ar/AmbFloat.hpp).  Filled
     /// in PASS A: steps between adjacent epochs under network.amb_float_drop_jump_k, returns after a gap
@@ -1132,7 +1128,7 @@ struct RelevelEpochState {
 
     /// @brief Empties every set and map (the unit tests reuse one object; a run's epoch starts with a fresh one).
     void clear() {
-        free_ambs.clear(); free_cause.clear(); mw_cands.clear(); bridged.clear(); band_break.clear();
+        free_ambs.clear(); free_cause.clear(); mw_cands.clear(); band_break.clear();
     }
 };
 
@@ -1219,9 +1215,6 @@ struct AnchorHandoverLedger {
         double var_first{0.0};  ///< the arc's first-stash conditional variance (m²; 0 = unknown, which the ratio ceiling refuses); the denominator of network.phase_datum_handover_max_var_ratio.
     };
     std::map<std::pair<int, std::string>, Entry> value_abs;  ///< Previous epoch's estimates by (station index, "sat_signal" ambiguity key); see @c Entry.
-    /// True once a harvest has run.  Nothing in the producer reads it: the election looks its
-    /// successors up in @ref value_abs, which is empty until the first harvest (or a resume) fills it.
-    bool primed{false};
 };
 
 /// One entry of the held S-basis (network.phase_datum_held_basis): which station's ambiguity realizes a
@@ -1819,7 +1812,8 @@ struct StationAssembly {
 /// (m×nshared, L⁻¹ times the per-column present-shared regressor rows) and @p z (L⁻¹y).
 /// @p kept receives the indices into @c blk.rows of the surviving rows, in order (output
 /// row k belongs to @c blk.rows[kept[k]]).
-/// Returns false when @c blk.Sigma is not n×n or the factor is non-SPD after the retry
+/// Returns false when @c blk.Sigma is not n×n, @c blk.shared has not n columns, or the factor is non-SPD after
+/// the retry
 /// (the caller falls back to per-column rows, or drops the block for a refloat
 /// re-solve); m = 0 returns true with empty outputs.  Header-inline because its two
 /// callers (the builder's primary build and the within-epoch tier's re-whiten, RaimWithinEpoch.cpp) must share
@@ -1834,8 +1828,8 @@ struct StationAssembly {
 /// @param[out] Hs Whitened shared-column rows (m x @p nshared), resized and overwritten.
 /// @param[out] z  Whitened right-hand side (length m), resized and overwritten.
 /// @param[out] kept Indices into @c blk.rows of the surviving rows, in output-row order.
-/// @return True on success, including an empty kept set; false when @c blk.Sigma is not n x n or the
-///         factor is non-SPD after the ridge retry.
+/// @return True on success, including an empty kept set; false when @c blk.Sigma is not n x n,
+///         @c blk.shared has not n columns, or the factor is non-SPD after the ridge retry.
 inline bool whitenLocalBlock(const PlBlockRaw& blk,
                              const std::set<Eigen::Index>& skip,
                              Eigen::Index ncol_r, Eigen::Index nshared,
@@ -1851,7 +1845,8 @@ inline bool whitenLocalBlock(const PlBlockRaw& blk,
     Hs = Eigen::MatrixXd::Zero(m, nshared);
     z.resize(m);
     if (m == 0) return true;
-    if (blk.Sigma.rows() != n || blk.Sigma.cols() != n) return false;
+    if (blk.Sigma.rows() != n || blk.Sigma.cols() != n || blk.shared.cols() != n) return false;
+    const Eigen::Index n_terms = std::min(nshared, blk.shared.rows());
     Eigen::MatrixXd S(m, m);
     for (Eigen::Index a = 0; a < m; ++a)
         for (Eigen::Index b = 0; b < m; ++b)
@@ -1860,10 +1855,13 @@ inline bool whitenLocalBlock(const PlBlockRaw& blk,
     for (Eigen::Index k = 0; k < m; ++k) {
         const CplRowRaw& r = blk.rows[static_cast<std::size_t>(kept[static_cast<std::size_t>(k)])];
         if (r.local_col >= 0 && r.local_col < ncol_r) Hr(k, r.local_col) = 1.0;
-        for (const auto& sc : r.shared)
-            if (sc.first >= 0 && sc.first < nshared) Hs(k, sc.first) = sc.second;
         z(k) = r.rhs;
     }
+    if (m == n)
+        Hs.leftCols(n_terms) = blk.shared.topRows(n_terms).transpose();
+    else
+        for (Eigen::Index k = 0; k < m; ++k)
+            Hs.row(k).head(n_terms) = blk.shared.col(kept[static_cast<std::size_t>(k)]).head(n_terms).transpose();
     S = (0.5 * (S + S.transpose())).eval();   // clean numerical asymmetry before LLT
     Eigen::LLT<Eigen::MatrixXd> llt(S);
     if (llt.info() != Eigen::Success) {
@@ -1920,6 +1918,9 @@ struct ClockOscPred {
 /// re-validation of invariant #7.  Every transition is an event with an identity.
 struct ClockAnchorSat {
     double t_last{0.0};        ///< continuous-GPS seconds of this satellite's last fold (0 = never).  The anchor inflates over `pl_now_s − t_last`, never over the global epoch dt: every skip path (gate withhold, σ̂₀ withhold, solve failure) advances prev_tow while the carry survives, so the global dt understates a stale carry's age without bound.  The same rule as the clock model's P0-3 / R11 handling.
+    /// @c t_last before this epoch's fold (0 = none).  With @c network.clock_anchor_age_from_stash an epoch that ends
+    /// without a stored solution takes its fold back out: the carried value is as old as it was.
+    double t_before{0.0};
     double last_value{0.0};    ///< prior mean folded this epoch (the guard's μ)
     double last_var_eff{0.0};  ///< prior variance folded this epoch (the guard's P⁻; marginal, so it is identical on the diagonal and dense D2 branches)
     int    in_band{0};         ///< consecutive in-band epochs accumulated while LOOSE
@@ -1931,6 +1932,16 @@ struct ClockAnchorSat {
     bool   slip_clk_pending{false}; ///< the fold took an ANCHORED satellite LOOSE on a satellite clock event (network.cycle_slip.if_phase_td_sat_clock_event, network.clock_anchor_step_release); the guard owns the state transition, event, wire mark and trip record, as for stale_pending
     double gap_from_s{0.0};         ///< the last fold before the gap that set @c stale_pending (continuous-GPS seconds)
     bool   by_stop{false};          ///< let go by a stop of the whole network alone, its held integers tested (ringFixStopReleasedClock): one in-band epoch re-couples it.  Cleared by the re-coupling, by a failed test and by every other decoupling
+    /// The re-validation of a LOOSE clock as it stood before an epoch counted for it.
+    struct Revalidation {
+        double at_s{0.0};             ///< the epoch that counted (continuous-GPS seconds)
+        int    in_band{0};            ///< @ref ClockAnchorSat::in_band before it
+        bool   by_stop{false};        ///< @ref ClockAnchorSat::by_stop before it
+        bool   ever_anchored{false};  ///< @ref ClockAnchorSat::ever_anchored before it
+    };
+    /// Set by an in-band epoch, cleared by a failed test and by every decoupling.  An epoch that ends without a stored
+    /// solution takes it back (clockAnchorWithheldEpoch): the clock it compared with stays the carried one.
+    std::optional<Revalidation> before_in_band;
     int    phi_withheld_run{0};     ///< consecutive guard epochs up to the last one whose phase trip the clock-share requirement withheld (network.clock_anchor_clock_k); > 0 = a withhold episode is open, and the first epoch without a withhold closes it with an event.  0 with the knob off
 };
 
@@ -1961,6 +1972,10 @@ struct ClockAnchorState {
     /// under @c network.emit_pb_hold_trip_generation (on a clock event only, with
     /// @c network.emit_pb_hold_trip_generation_trigger = clock_event).
     std::map<std::string, ClockStepCause> stepped;
+    /// Satellite clock events (satellite -> step, m) read at an epoch that ended before the guard declared them
+    /// (clockAnchorOweSteps): the next epoch takes them as its own (clockAnchorTakeOwedSteps).  Empty after every
+    /// epoch that stored its solution.
+    std::map<std::string, double> owed_steps;
 };
 
 /// Per-satellite window sums of the level innovation instrument,
@@ -2462,6 +2477,10 @@ struct EpochWorkspace {
     /// The tree edges whose pins are loosened for the rest of this epoch, by the same identity, written and read as
     /// @ref hold_rows_out: the edges the same test named and the next election unseats.
     std::set<std::tuple<int, std::string, std::string>> pins_loosened;
+    /// The stations opened for the rest of this epoch, (roster index -> the opened sigmas, horizontal and up, m), written and
+    /// read as @ref hold_rows_out: those the same test named as moved.  Apart from @ref WithinEpochCulprits::pos_open, which
+    /// the T2 block empties when it starts.
+    std::map<int, std::array<double, 2>> positions_opened;
 };
 
 /**

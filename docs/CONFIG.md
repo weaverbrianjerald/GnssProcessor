@@ -88,7 +88,8 @@ two shared bands are dropped in this mode.
 Adds a single Δzwd state (= ZWD_rover − ZWD_reference) to the baseline filter. Wet delay is
 otherwise unmodeled at both stations and only cancels in BRSD when both stations see nearly
 identical wet path delay — typically violated above ~10 km of baseline, especially with
-altitude differences. H column for phase DDs becomes `(mf_w_i − mf_w_p)`. Single-state model
+altitude differences. H column for phase DDs becomes `(mf_w_i − mf_w_p)`, and the innovation of a
+phase DD takes the state's value out with the same factor. Single-state model
 adequate up to ~100 km; beyond that you'd want separate ZWDs per station.
 
 ### `baseline.enable_pivot_handover`

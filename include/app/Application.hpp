@@ -1258,7 +1258,7 @@ private:
     int runConsumerReplay();
 
     /**
-     * @brief The virtual reference station (@c network.closed_loop.virtual_station, card VRS): the replay's product
+     * @brief The virtual reference station (@c network.closed_loop.virtual_station): the replay's product
      *        file and user engine, without the filter; writes the observations of a base station at the user's place.
      *
      * Called by @ref runConsumerReplay once the product file is read and its contract checked.  Implemented in

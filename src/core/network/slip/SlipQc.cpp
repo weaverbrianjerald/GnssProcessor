@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -42,7 +43,6 @@
 #include "network/driver/Run.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
-#include "config/GnssConfig.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "logging/LogManager.hpp"
 #include "common/PppUtils.hpp"
@@ -323,7 +323,9 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                                net::ArcTable* bridge_arcs,
                                NetworkSlipOracle* oracle,
                                const CommonBandEpoch* common_band,
-                               const net::ArcTable* reflag_arcs) {
+                               const net::ArcTable* reflag_arcs,
+                               std::optional<bool> lli_carry_warm) {
+    const bool lli_warm = lli_carry_warm.value_or(carry_warm);
     // Alias block (INC-6 migration mechanic).
     const auto& sta_mw_refloat = pa.sta_mw_refloat;
     // Sim-only oracle: this epoch's continuous GPS seconds, the time frame the
@@ -373,9 +375,10 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
         // `cause` is the freeing-cause bit, §7.6(c)
         // (RelevelEpochState::kCauseMw / kCauseLli): a classification tag, OR-merged
         // so that a key freed twice keeps both bits.
+        // `warm`: the answer may refloat the carry (the wide-lane test's or the receiver's flag's permission).
         auto refloat_signal = [&](int i, const std::string& sat,
                                   const std::string& signal,
-                                  std::uint16_t cause) -> SignalAction {
+                                  std::uint16_t cause, bool warm) -> SignalAction {
             SignalAction act;
             StationParams& params = stations[i].params;
             for (const auto& [arc, slot] : params.amb) {
@@ -410,7 +413,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                     // birth step consumes and clears the mark before the fold.
                     if (carry_invariant) carry_slipped_ambs.insert({i, amb_key});
                     // Legacy phase-leveling refloat: only meaningful once warm.
-                    if (carry_warm) { markPendingReseed(params, amb_key); act.refloated = true;
+                    if (warm) { markPendingReseed(params, amb_key); act.refloated = true;
                         // The mark alone does not deliver the free epoch, because
                         // PASS B consumes it before the inject; also latch the set
                         // the inject site reads (SPEC_slip_relevel_walk).
@@ -737,10 +740,10 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                 const ReflagSkip rf = rit->second;
                 const auto a = (!cb1 || rf.sig1) ? SignalAction{}
                              : refloat_signal(i, sat, sig1,
-                                              RelevelEpochState::kCauseMw);
+                                              RelevelEpochState::kCauseMw, carry_warm);
                 const auto b = (!cb2 || rf.sig2) ? SignalAction{}
                              : refloat_signal(i, sat, sig2,
-                                              RelevelEpochState::kCauseMw);
+                                              RelevelEpochState::kCauseMw, carry_warm);
                 // Bridge v2: a same-epoch candidate (MW and T1 firing together) is
                 // deferred to the IF-TD driver, which stores the integer in the
                 // pend it creates this epoch; the replace then runs at the next
@@ -914,7 +917,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                     }
                 for (const std::string& code : to_free) {
                     const auto sa = refloat_signal(i, obs.satellite, code,
-                                                   RelevelEpochState::kCauseLli);
+                                                   RelevelEpochState::kCauseLli, lli_warm);
                     if (sa.matched)   matched   = true;
                     if (sa.refloated) refloated = true;
                     // Sim-only oracle: an LLI can be asserted on several bands of
@@ -950,7 +953,7 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
         if (n_mw > 0 || n_lli > 0 || n_lli_supp > 0)
             log->info("Network[MW detect]: TOW {:.1f} {} {} wide-lane slip(s){} + "
                       "{} LLI loss-of-lock(s){}", se.time.tow,
-                      carry_warm ? "refloated" : "detected (carry cold; diagnostic)",
+                      carry_warm || (n_mw == 0 && lli_warm) ? "refloated" : "detected (carry cold; diagnostic)",
                       n_mw,
                       mw_detail.empty() ? std::string{} : (" [" + mw_detail + "]"), n_lli,
                       n_lli_supp > 0
@@ -1118,7 +1121,8 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                            std::map<std::pair<int, std::string>, double>* if_td_ratio,
                            std::map<std::tuple<int, std::string, std::string>,
                                     std::pair<double, double>>* if_td_sample,
-                           const StationMoveEpoch* station_moves) {
+                           const StationMoveEpoch* station_moves,
+                           const SatelliteStepEpoch* jump_steps) {
     // Alias block (INC-6 migration mechanic).
     const auto& sta_if_resets   = pa.sta_if_resets;
     auto&       if_slip_trace   = traces.if_slip_trace;
@@ -1305,10 +1309,11 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
         // flag; always false with the re-seed off).
         // `dd_raw` is set only under the two-way centring and the stations' moves, which
         // replace `dd`; the trace row reads it there.  `on_move`: `dd` is what the
-        // station's move left.
+        // station's move left.  `jump_m`: what the jump test reads, set only while
+        // `if_td_sample` asks for it.
         struct PairSample { int sta; std::string sat, sig1, sig2; double dd, el, lambda;
                             bool is_ref; std::string state_key; bool after_reseed;
-                            double dd_raw{ 0.0 }; bool on_move{ false }; };
+                            double dd_raw{ 0.0 }; bool on_move{ false }; double jump_m{ 0.0 }; };
         std::map<std::string, std::vector<PairSample>> by_pair;
         for (int i = i_lo; i < n_sta_total; ++i) {
             if (!present[i] || !stations[i].if_slip) continue;
@@ -1480,6 +1485,25 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
             const double s_pool = pstat.s_pool;
             if (static_cast<int>(samples.size()) < min_pool) ++n_sparse;
 
+            // The jump test's reading: the link's own step, the reference satellite's included.  A satellite's clock
+            // step reaches every station alike and is a slip at none of them; a slip of the station's reference is no
+            // slip of its other satellites.  A value the two-way centring or the station's move replaced is read as it
+            // stands, about the pool's median, and the reference has none there.
+            if (if_td_sample) {
+                std::vector<double> own;
+                if (jump_steps && !sat_centre) {
+                    std::vector<IfTdCentreSample> value;
+                    value.reserve(samples.size());
+                    for (const auto& s : samples) value.push_back({ s.sta, s.sat, s.dd, s.is_ref });
+                    own = satelliteStepLinkOwn(jump_steps->pair.at(pair), value);
+                }
+                for (std::size_t k = 0; k < samples.size(); ++k) {
+                    PairSample& s = samples[k];
+                    if (!own.empty() && !s.on_move) s.jump_m = own[k];
+                    else s.jump_m = s.is_ref ? std::numeric_limits<double>::quiet_NaN() : s.dd - med;
+                }
+            }
+
             // Satellite clock event rule.  A satellite clock step reaches the double
             // difference of the satellite at every station where it is not the chain's
             // reference, with one magnitude, so a satellite flagged at most of its stations
@@ -1572,8 +1596,8 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                         double& ratio = (*if_td_ratio)[{sp->sta, sp->sat}];
                         ratio = std::max(ratio, abs_dev / thr);
                     }
-                    if (if_td_sample && !sp->is_ref)
-                        (*if_td_sample)[{sp->sta, sp->sat, pair}] = {sp->dd - med, s_eff * emap};
+                    if (if_td_sample && std::isfinite(sp->jump_m))
+                        (*if_td_sample)[{sp->sta, sp->sat, pair}] = {sp->jump_m, s_eff * emap};
                     if (sat_centre && !sp->is_ref && !sp->on_move) {
                         // The same threshold against the one-way centre of the raw values.
                         const bool raw_flag =

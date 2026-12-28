@@ -747,6 +747,119 @@ TEST(LinkIonoScreenRunEnd, TheCountsAndTheNamesArePrinted) {
     EXPECT_NE(out[4].find("candidate: ONAB"), std::string::npos);
 }
 
+// ---- A decision refused as soon as zero is refused ----
+
+/// The noise at which half a Galileo step cannot be told and zero can still be refused.  In the desk's twin 98.5 % of 200
+/// networks read the planted step so, none names it, and none without a wrong link shows a step.
+constexpr double kHidingNoise = 0.050;
+
+TEST(LinkIonoScreenAtZero, AStepTheScatterHidesIsNotedAndNotNamed) {
+    int noted = 0;
+    for (unsigned seed = 1; seed <= 20; ++seed) {
+        Planted p = plant(6, 4, 8, 90.0, kHidingNoise, kE5a, seed);
+        for (const LinkIonoReading& r : p.read().links) EXPECT_EQ(r.wide_step_m, 0.0) << seed;
+        p.at(9, 3).iono_m += p.steps[0][0];
+        const LinkIonoScreen s = p.read();
+        const LinkIonoReading& r = p.of(s, 9, 3);
+        EXPECT_NE(r.state, LinkIonoState::Named) << seed;
+        EXPECT_EQ(r.step_m, 0.0) << seed;
+        if (r.wide_step_m == 0.0) continue;
+        ++noted;
+        EXPECT_EQ(r.state, LinkIonoState::WideScale) << seed;   // the state and its count are what they were
+        EXPECT_DOUBLE_EQ(r.wide_step_m, p.steps[0][0]) << seed;
+    }
+    EXPECT_GE(noted, 17);
+    // Where half a step can be told the link is named, and nothing is noted beside it.
+    Planted q = plant(6, 4, 8, 90.0, 0.010, kE5a);
+    q.at(9, 3).iono_m += q.steps[0][0];
+    const LinkIonoScreen t = q.read();
+    EXPECT_EQ(q.of(t, 9, 3).state, LinkIonoState::Named);
+    EXPECT_EQ(q.of(t, 9, 3).wide_step_m, 0.0);
+}
+
+TEST(LinkIonoScreenAtZero, AsManyOfAStationsLinksOffAsStandRefuseNothing) {
+    // Half of a station's links a hidden step off: which half is right is not known.  The noted links are counted with
+    // the named ones, and as many as stand refuse nothing: never four of the eight.  A link that the scatter hides
+    // altogether is not counted, as for the named ones, so three of a half can be noted.  In the desk's twin four are
+    // noted in one network of five without the count, and in none with it.
+    for (unsigned seed = 1; seed <= 60; ++seed) {
+        Planted p = plant(6, 4, 8, 90.0, kHidingNoise, kE5a, seed);
+        for (const int sat : {0, 2, 4, 6}) p.at(9, sat).iono_m += p.steps[0][0];
+        const LinkIonoScreen s = p.read();
+        int off = 0;
+        for (int sat = 0; sat < 8; ++sat) {
+            const LinkIonoReading& r = p.of(s, 9, sat);
+            off += r.state == LinkIonoState::Named || r.wide_step_m != 0.0;
+        }
+        EXPECT_LT(off, 4) << seed;
+    }
+}
+
+TEST(LinkIonoScreenAtZero, OnlyADecisionIsRefusedAndOnlyWithTheSetting) {
+    Planted p = plant(6, 4, 8, 90.0, kHidingNoise, kE5a);
+    const std::size_t i = indexOf(p, 9, 3);
+    p.at(9, 3).iono_m -= linkIonoPairMove(kL1, kE5a, kL1, 3.0, 4.0);
+    ASSERT_NE(p.of(p.read(), 9, 3).wide_step_m, 0.0);
+    // About to be decided at the wrong pair: taken without the setting, refused with it.
+    for (const bool at_zero : {false, true}) {
+        Decision d = decisionOf(p, {i});
+        d.links[i].f1 = 3.02;
+        d.links[i].f2 = 4.02;
+        std::vector<RingFixEvent> ev;
+        for (int k = 0; k < 3; ++k) {
+            d.open(p);
+            d.epoch.refuse_at_zero = at_zero;
+            ev = ringFixDecideStep(d.rf, d.links, 10000.0 + 30.0 * k, nullptr, &d.epoch);
+        }
+        ASSERT_EQ(ev.size(), 1u);
+        EXPECT_EQ(d.rf.links.at(d.links[i].id).held, !at_zero);
+        EXPECT_EQ(d.rf.counters.refused[static_cast<std::size_t>(RingFixRefuse::Neighbours)], at_zero ? 1 : 0);
+        const auto l = std::find_if(d.epoch.links.begin(), d.epoch.links.end(), [](const RingFixScreenLink& x) {
+            return x.role == RingFixScreenRole::Candidate;
+        });
+        ASSERT_NE(l, d.epoch.links.end());
+        EXPECT_EQ(l->at_zero, at_zero);
+        EXPECT_EQ(l->reading.state, at_zero ? LinkIonoState::Named : LinkIonoState::WideScale);
+        EXPECT_EQ(l->reading.step_m != 0.0, at_zero);
+    }
+    // Held at it: left alone in both, since a release opens a link that may be right.
+    for (const bool at_zero : {false, true}) {
+        Decision d = decisionOf(p, {});
+        d.open(p);
+        d.epoch.refuse_at_zero = at_zero;
+        ringFixDecideStep(d.rf, d.links, 10000.0, nullptr, &d.epoch);
+        EXPECT_FALSE(d.rf.links.at(d.links[i].id).monitor_trip);
+        for (const RingFixScreenLink& l : d.epoch.links) EXPECT_FALSE(l.at_zero);
+    }
+}
+
+TEST(LinkIonoScreenAtZero, TheSettingIsArmedAndItsCountPrinted) {
+    std::ostringstream oss;
+    const auto log = captured(oss);
+    NetworkConfig nc;
+    nc.ring_fix.link_iono_screen = true;
+    nc.ring_fix.rule = "gated";
+    nc.ring_fix.order = "certain";
+    NetworkRingFix rf;
+    ringFixArmLinkIonoScreen(rf, nc, true, 45, log);
+    EXPECT_FALSE(rf.link_iono_screen_refuse_at_zero);
+    EXPECT_EQ(oss.str().find("as soon as zero is refused"), std::string::npos);
+    nc.ring_fix.link_iono_screen_refuse_at_zero = true;
+    ringFixArmLinkIonoScreen(rf, nc, true, 45, log);
+    EXPECT_TRUE(rf.link_iono_screen_refuse_at_zero);
+    EXPECT_NE(oss.str().find("as soon as zero is refused"), std::string::npos);
+
+    RingFixScreenTally t;
+    t.stations_tested = {0};
+    const std::size_t lines = ringFixScreenRunEndText(t, {"ONAB"}).size();
+    t.named_at_zero = 2;
+    const std::vector<std::string> out = ringFixScreenRunEndText(t, {"ONAB"});
+    EXPECT_EQ(out.size(), lines + 1);
+    EXPECT_EQ(std::count_if(out.begin(), out.end(), [](const std::string& s) {
+                  return s.find("Of the decisions refused, 2 because zero is refused") != std::string::npos;
+              }), 1);
+}
+
 // ---- The keys ----
 
 /// Loads a network configuration of two stations with @p ring_fix as its ring_fix block; false when it is refused.
@@ -778,10 +891,15 @@ TEST(LinkIonoScreenKeys, OffByDefaultAndTheRateAboveZero) {
     ASSERT_TRUE(load("off", "\"enable\": false", off));
     EXPECT_FALSE(off.getNetworkConfig().ring_fix.link_iono_screen);
     EXPECT_DOUBLE_EQ(off.getNetworkConfig().ring_fix.link_iono_screen_false_per_day, 1.6);
+    EXPECT_FALSE(off.getNetworkConfig().ring_fix.link_iono_screen_refuse_at_zero);
     GnssConfig on;
     ASSERT_TRUE(load("on", "\"link_iono_screen\": true, \"link_iono_screen_false_per_day\": 0.5", on));
     EXPECT_TRUE(on.getNetworkConfig().ring_fix.link_iono_screen);
     EXPECT_DOUBLE_EQ(on.getNetworkConfig().ring_fix.link_iono_screen_false_per_day, 0.5);
+    EXPECT_FALSE(on.getNetworkConfig().ring_fix.link_iono_screen_refuse_at_zero);
+    GnssConfig zero;
+    ASSERT_TRUE(load("at_zero", "\"link_iono_screen\": true, \"link_iono_screen_refuse_at_zero\": true", zero));
+    EXPECT_TRUE(zero.getNetworkConfig().ring_fix.link_iono_screen_refuse_at_zero);
     GnssConfig bad;
     EXPECT_FALSE(load("zero", "\"link_iono_screen_false_per_day\": 0.0", bad));
     EXPECT_FALSE(load("negative", "\"link_iono_screen_false_per_day\": -1.0", bad));

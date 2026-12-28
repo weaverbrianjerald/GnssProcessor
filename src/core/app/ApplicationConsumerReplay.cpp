@@ -270,7 +270,7 @@ int Application::runConsumerReplay() {
                       LiveEphemerisStore::galileoSourceName(LiveEphemerisStore::getInstance().galileoSource()));
     }
 
-    // A virtual station has no observations of its own: the user engine predicts them (card VRS).
+    // A virtual station has no observations of its own: the user engine predicts them.
     if (cl.virtual_station) {
         ClosedLoopUserWire station_wire;
         station_wire.contract = file_contract;

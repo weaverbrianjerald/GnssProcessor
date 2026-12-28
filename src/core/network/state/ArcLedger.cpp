@@ -487,9 +487,7 @@ namespace GnssProcessor {
         ArcRecord* const found = net::getArc(ents_->arcs, key, &net::ArcState::ledger);
         if (found == nullptr) return false;
         ArcRecord& a = *found;
-        a.state_pruned    = true;
-        a.ep_state_pruned = epoch_idx_;
-        ++a.n_state_pruned;
+        a.state_pruned = true;
         return true;
     }
 

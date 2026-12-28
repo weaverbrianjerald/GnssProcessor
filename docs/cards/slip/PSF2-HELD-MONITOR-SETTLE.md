@@ -6,7 +6,7 @@
 - **topic:** slip
 - **status:** open
 - **summary:** The continuation of card PSF (its file reached the 60 KB bar). E1's second round (`network.ring_fix.postfit_monitor`, off): the degrees of freedom pooled over the last 10 epochs, and a level shared by a station named a station event. Built `4372e6d`; its six checks read on 2026-12-02: identical when off, ladder and clean simulator clean, GUAM G09 unchanged, day 145's false level-tier release gone. Day 147's MAJU00MHL G30 is still released by the level tier and re-decided one cycle off, so round 2 alone does not fix day 147. Item (a), the settle test before a decision (`network.ring_fix.settle_test`, off), is built and replayed: it holds that wrong re-decision.
-- **dates in the text:** 2026-12-02; 2026-12-22 (one scale for both systems, read and kept)
+- **dates in the text:** 2026-12-02; 2026-12-22 (one scale for both systems, read and kept); 2026-12-23 (both keys on both file sets)
 - **knobs / posture:** `network.ring_fix.postfit_monitor`, `network.ring_fix.settle_test`; both default off, nothing armed.
 - **code:** branch `qc/gf-burst-2026-12-01`: `4372e6d` (E1 round 2); the settle test after it.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_e1b_*` (E1 round 2's checks); scripts and outputs `D:/GnssProcessorSupport/gates/gf_burst/e12/` (`cs_replay11.py`, `cs_replay12.py`, `grade_e1b.py`).
@@ -272,3 +272,36 @@ mornings 8 releases against 6; today's fixed 30 mm makes 25. The run lengths of 
 
 **State, 2026-12-22: runs missing.** In the run gate's line with a forecast frozen (`gates/forgotten_1222/FORECAST_BC_FROZEN_20261222_150805.md`): nine networks on two systems, nine on GPS alone, twelve planted wrong holds with their own
 controls, stations that creep without being opened, the network's stop of day 154. The two keys are read together, never one alone. It is a new test: the author arms it or not.
+
+## 2026-12-23: both keys on two systems, on GPS alone, on planted holds, at creeping stations and at a stop
+
+Engine m1222r50f; forecast `gates/forgotten_1222/FORECAST_BC_FROZEN_20261222_163417.md`; controls the record of round 50f and runs of their own for the planted cases. Read by one reader.
+
+| read | result | forecast |
+|---|---|---|
+| eleven planted wrong holds, two systems | nine released as soon as by the fixed rule (2.0 minutes); **S08 E07 after 7.5 and S12 G11 after 6.0 minutes**, the fixed rule after 2.0 each. All decided again rightly, no other link wrong | **missed** (within 4 minutes) |
+| planted hold D, GPS alone | released after 2.0 minutes, 4 wrong link-epochs. The fixed rule: 33.5 minutes, 8,071 wrong link-epochs on 68 links | better than forecast |
+| clean simulator | 0 wrong; one right hold released on each set (S29 G27; S27 G15) | two systems missed (none) |
+| the eight days | releases by the monitor on two systems 0, 0, 1, 1, 5, 0, 0, 3, on GPS alone 0, 0, 0, 0, 2, 0, 0, 1; the fixed rule 25 and 16 | the first of each met, four more than forecast |
+| held share; contradicted holds | within 0.19 point; two systems 126 against 131, GPS alone 52 against 51 | met |
+| held integers unlike the record's | two systems 0; GPS alone 5 and 54 link-epochs on one link each (days 147, 155) | met |
+| three stations that creep (40 mm up, 25 mm east, 20 mm down in half an hour to an hour) | no right hold released, 0 wrong; the station verdict acts at none of them | missed, on the good side |
+| the stop of day 154 | nothing unlike the control | met |
+| 120 receivers on each set | middle of the changes 0.00 mm, none worse by over 5 mm | met |
+
+**What speaks against an arming, by the frozen forecast:** two planted holds stand four and five and a half minutes longer than today. **What speaks for it:** plant D, which ruins the network for two hours under the fixed rule.
+
+**State, 2026-12-26: with the author.** The two belong on one page: whether a rule that waits for its own statistics in two of twelve cases is worth the one case the fixed rule cannot see.
+
+## 2026-12-27: read by the author's adoption rule: not as it is, proposed beside the fixed rule
+
+The rule of 2026-12-27: a key is adopted when it addresses a problem and does not overall harm the network at a few millimetres; a wrong held integer is harm. Read from the kept outputs of 2026-12-23 and on rerun F (`gates/forgotten_1222/TEST_B_by_the_new_rule.md`, `sgoc.py`, `releases_worth.py`; read once).
+
+- **It addresses a problem:** planted hold D (section above).
+- **It fails the second line on day 155 with GPS alone.** The 54 link-epochs of the table above are SGOC00LKA G24, 04:57:30 to 05:24:00, and the record is right: the fixed rule lets the hold (170, 46) go at 04:41, its residual at 84 mm; the link is fixed again at 04:57 at (171, 47), fraction 0.002 to 0.003, in reruns B, E and F alike; no slip lies between, and the phase contradicts the old hold in both runs. With the test the old integer stays to the end of the pass at 05:24.
+- **What the fixed rule is worth on rerun F:** 42 releases on thirteen of the sixteen field networks; 29 links not held again, 10 again at the same integer, 3 at another one: SGOC G24, MAJU00MHL G01 (day 147, one cycle, 15 minutes later) and SGOC E23 (day 146, an hour later, a new arc). At MAJU00MHL G01 no integer differs with the test.
+- **Not named in the section above:** POHN on day 146 with two systems, a receiver listed apart, goes from 63 to 80 mm with the test. The cause was not looked at. MAJU00MHL G30, 5 link-epochs on day 147, is not judged.
+
+**Proposed, not built:** the test beside the fixed 30 mm rule, either lets a hold go. In `ringFixDecideStep` the fixed rule stands as the test's fallback already. It would keep the needed releases and 2.0 minutes on all eleven planted holds, and gain planted hold D; at most 54 releases in sixteen networks in place of 41. Runs: the planted holds and D with and without, the record's 18 networks, the receivers.
+
+**State, 2026-12-27: in hand, not to be armed as it is.** The runs `_rap_FB*` were deleted on 2026-12-27 with the author's word on the cleanup; their arm files are in `gates/week_1221/cleanup_1227/kept_arms/netstop-next/`.

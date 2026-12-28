@@ -63,7 +63,7 @@ std::map<std::string, double> WanderTerm::update(double t_s, const std::vector<W
         if (s.marks != prev.marks) { ++counters_.marks; continue; }
         const bool record_changed = s.record != prev.record;
         if (record_changed && s.record_step_m == 0.0) { ++counters_.record_unknown; continue; }
-        const double step = (s.level_m - prev.level_m) - (record_changed ? s.record_step_m : 0.0);
+        const double step = (s.level_m - prev.level_m) - s.record_step_m;   // 0 without a record change or a known clock step
         if (!std::isfinite(step)) { ++counters_.marks; continue; }
         by_cons[s.sat.empty() ? '?' : s.sat[0]].push_back(Step{ s.sat, step, record_changed });
     }

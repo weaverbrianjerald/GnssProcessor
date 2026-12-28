@@ -4,7 +4,7 @@
 
 - **id:** SEN
 - **topic:** network-vehicle
-- **status:** open
+- **status:** closed
 - **summary:** Pre-registered 2026-11-22 on the author's order of that day ("Yes, build it"). On the broadcast clock, day 129 of 2024, PALM00ATA is refused for its first 25 epochs because one local column, the receiver phase bias of E5a, has no row (its two or three E5a satellites have no broadcast clock yet). It then enters a converged network with a wet delay of -23.4 m at 0.19 m, which halves the network's held share for an hour. Two defects, two keys, both default off: (A) the refusal of a whole station for one rowless local column; (B) the return of a refused station as a confident first sighting instead of a re-coupling.
 - **dates in the text:** 2026-11-22; 2026-11-23; 2026-12-22 (switch B goes on the removal list)
 - **knobs / posture:** new, default off: `network.station_single_band_park` (A; first named `station_rowless_column_park`, then `station_local_null_pin`, no run used either), `network.station_entry_cold` (B). No reference file armed.
@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_nom/_rap_sen_*`; report `D:/GnssProcessorSupport/gates/station_entry/REPORT.md`.
 - **source:** the order `D:/GnssProcessorSupport/gates/station_entry/ORDER.md` (the author's words relayed by the managing session); the managing session's scans in `D:/GnssProcessorSupport/gates/broadcast_reference/manager_check/`; runs `runs_nom/_rap_brp_f129_{c1,a1,a3}_2` (engine `gnss_processor_int1120a.exe`).
 
-**Outcome.** Results 2026-11-23, engine `gnss_processor_sen6.exe` (commit `dca1ad9`). A, as built in its third form, holds the receiver phase bias of a constellation with no dual-band phase line of sight at the station at its seed of 0 (its carried value is not read); on day 129 under the broadcast clock it keeps PALM00ATA from epoch 0 (wet delay 0.03 sigma from the control, position check 0.028 m, 'pb' above 4 sigma 16.9 to 4.1 %, the built-in user's hour 2 0.127 to 0.078 m). Both keys off are identical to the base engine on four lineages; where nothing is refused, both on are identical in products. B is exercised by the added arm S3 (PALM00ATA refused at epoch 0 and returning at 12.5 min as a cold entry; met); S2s never made its station dual-band. The GPS held-share gap of the nine-station cluster follows PALM's presence on that broadcast root, not A (arm `sen_s3_g`). Switch A (`network.station_single_band_park`) is armed in the two reference files since 2026-11-23 (the author's "Yes, arm all four"); B (`network.station_entry_cold`) stays off (UNVALIDATED).
+**Outcome.** Closed 2026-12-27: switch A is armed, switch B goes with the removals; the last section says where each leftover stands. Results 2026-11-23, engine `gnss_processor_sen6.exe` (commit `dca1ad9`). A, as built in its third form, holds the receiver phase bias of a constellation with no dual-band phase line of sight at the station at its seed of 0 (its carried value is not read); on day 129 under the broadcast clock it keeps PALM00ATA from epoch 0 (wet delay 0.03 sigma from the control, position check 0.028 m, 'pb' above 4 sigma 16.9 to 4.1 %, the built-in user's hour 2 0.127 to 0.078 m). Both keys off are identical to the base engine on four lineages; where nothing is refused, both on are identical in products. B is exercised by the added arm S3 (PALM00ATA refused at epoch 0 and returning at 12.5 min as a cold entry; met); S2s never made its station dual-band. The GPS held-share gap of the nine-station cluster follows PALM's presence on that broadcast root, not A (arm `sen_s3_g`). Switch A (`network.station_single_band_park`) is armed in the two reference files since 2026-11-23 (the author's "Yes, arm all four"); B (`network.station_entry_cold`) stays off (UNVALIDATED).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -155,7 +155,36 @@ because the record answers the question (`gates/week_1221/reports/cards-census_1
 
 - HKSL comes back at 02:39:30 and its first links are decided at 02:54:00: the earliest epoch the ring fix allows (its window of 600 s, then ten epochs in a row). URUM the same, at 03:31:30. The key cannot make them earlier.
 - The old memory is right in both cases: HKSL's wet delay is 0.335 m before the gap and 0.336 m after it. The key would throw it away.
-- Three rules armed since answer the case it was built for: the single-band rule (switch A), the rank floor (`network.station_pd_rank_floor`, card [ESU](ESU-EPOCH-SCHEDULE-UNION.md)) and the update for an absent station
+- Three rules armed since answer the case it was built for: the single-band rule (switch A), the rank floor (`network.station_pd_rank_floor`, card [ESU](../../../cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md)) and the update for an absent station
   (`network.coupling_absent_update`).
 
 **State: remove.** The function that drops a station's memory (`networkStationColdDrop`) stays: a park by the band test and a station's return after a fault use it.
+
+## 2026-12-26: a datum receiver whose block is refused costs nothing of its own (finding net_core-4, no mend)
+
+**The finding** (`D:/GnssProcessorSupport/gates/latex_docs_1222/CODE_FINDINGS_2.md`): the chain's election does not know that the datum receiver's block was refused, takes it again at the next epoch, and the epoch is withheld as long as the block stays singular. The code reads as it says, and two readers confirmed it. **On the reference files the epochs are not withheld.**
+
+Two runs of 2.5 hours, 2026 day 146, two systems, engine m1222r50f; forecasts and readers in `gates/root_refused_1222/`. MBAR00UGA is the Galileo datum receiver, with eight satellites hanging directly on it. From 02:00:00 to 02:09:30:
+
+| | its GPS rows cut: refused at 20 epochs in a row | all its rows cut: it is gone |
+|---|---|---|
+| epochs sent | 300 of 300 (forecast: 15 to 20 withheld) | 300 of 300 |
+| Galileo datum receiver | MBAR00UGA throughout | COCO00AUS from 02:00:00 |
+| Galileo phase biases against the record at 02:09:30: largest spread about their median | 8.6 mm | 6.9 mm |
+| Galileo clocks, the same | 2.6 mm | 2.5 mm |
+| Galileo links held (record 298) | 297 | 289 |
+| built-in receiver | as the record to 1 mm | the same |
+
+**Why.** The satellites' phase biases are carried from epoch to epoch and hold the datum by themselves, so the rank test passes without the receiver's pins. What the products move by is the loss of a station, and it is the same with the datum elsewhere.
+**Decision** (the forecast's rule: within a factor of 1.5 no mend): none is built. The branch `fix/refused-datum-receiver-2026-12-22` (ae9aef3, not compiled) stays unmerged. What would reopen it: an epoch withheld with a refused datum receiver, for example in the first epochs of a run, when nothing is carried yet, or on files without the phase biases' carry.
+
+## 2026-12-27: closed; where each leftover stands
+
+The key is on in the reference files, so the card closes (small ruling 70 of the managing session, 2026-12-27).
+
+- **Switch B and its owed tests:** B is on the removal list (section of 2026-12-22), so nothing is left to test.
+- **A station that starts with one band missing stays on one band for the whole run:** a fault of its own on [LEFT_OFF.md](../../../LEFT_OFF.md) (L-models_est-2), with its mend and proof named.
+- **PALM00ATA's wet delay of -23.4 m:** the arm S3 with B alone separates the two candidates. With only the chain's memory forgotten it came out at -0.418 m, so the kept chain edges made it.
+- **The nine European stations without GPS on the broadcast clock** and the remaining loss put down to an orbit step at midnight: card TET read the run and found no wrong edge, and card BRP (3d929fb, not merged) finds that neither PALM nor the orbit step is the cause. The 2024 days are closed since 2026-11-30.
+- **Slip tests on a refused station's data:** they are right to go on. A slip during the refusal is seen and answered (URUM00CHN, day 155: five held links released for it).
+- **A wet delay 3 stated sigmas off after five epochs on one band:** among 60 stations such a value is expected in about 12 of 100 epochs.

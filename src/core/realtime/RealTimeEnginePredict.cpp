@@ -1,6 +1,6 @@
 /**
  * @file RealTimeEnginePredict.cpp
- * @brief The prediction of a noise-free receiver at the engine's place (card VRS): the observation equation of the
+ * @brief The prediction of a noise-free receiver at the engine's place: the observation equation of the
  *        filter's rows, evaluated without the filter.
  *
  * The path is the epoch of @c RealTimeEngine::processEpoch up to its rows: the same modeled values, the same signals,

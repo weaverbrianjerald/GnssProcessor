@@ -26,6 +26,7 @@
 #include "products/NetworkStateSnapshot.hpp"   // atomic state snapshot + warm resume (RTB-7)
 #include "products/LiveEphemerisStore.hpp"     // broadcast a-priori store for brdc_rts (RTF-1)
 #include "products/RinexNavParser.hpp"         // RINEX-nav → LiveEphemerisStore loader (RTF-1)
+#include "network/solve/ClockAnchor.hpp"   // clockAnchorTakeOwedSteps, clockAnchorOweSteps
 #include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR (Phase 2+): ils::ilsFix
 #include "network/solve/Sbasis.hpp"
@@ -317,14 +318,19 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     bool mw_carry_warm = carry_warm;
     passAResumeSlipWarmup(v, mw_carry_warm);
     passAThreeCarrierTestStage(v);  // the three-carrier test: read by the verdict's code-outlier rule
+    // The first epoch after a stop whose held integers are tested: the moves over the stop.
+    passAStopMoveStage(v);
     // The stations' own moves since the epoch before (network.station_open_move), read first: a moved
     // station is left out of the satellites' steps.
     StationMoveEpoch moves = passAStationMoveReadStage(v);
     // The satellites' own between-epoch steps, read once: the preview inside the common-band
-    // verdict, the IF-TD driver and the clock anchor's release take the same numbers.  Null for the
-    // slip test unless network.cycle_slip.if_phase_td_sat_centre is "satellite".
+    // verdict, the IF-TD driver and the jump test take the same numbers.  Null for the slip test unless
+    // network.cycle_slip.if_phase_td_sat_centre is "satellite".  The clocks and the release of the clock
+    // anchor have a reading of their own, over the span each clock's value stands for.
     const SlipQcConfig& sq_centre = config_.getNetworkConfig().slip_qc;
     const SatelliteStepEpoch satellite_steps = passASatelliteStepStage(v, moves.displaced);
+    const std::map<std::string, SatelliteStepRead> clock_steps =
+        passAClockStepReadStage(v, satellite_steps, moves.displaced);
     const SatelliteStepEpoch* slip_test_steps =
         sq_centre.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite ? &satellite_steps
                                                                                 : nullptr;
@@ -332,6 +338,9 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     // moves left of their arcs' values.
     passAStationMoveSettleStage(v, slip_test_steps, moves);
     const StationMoveEpoch* station_moves = moves.armed ? &moves : nullptr;
+    // The first scan after a warm resume: the four slip answers below, and the verdict that scopes them, find their arcs in
+    // the stations' live columns, and there are none yet.
+    const int lent = passALendResumedArcs(ctx, stations);
     CommonBandEpoch common_band;
     passACommonBandVerdict(v, common_band, slip_test_steps, station_moves);
     const CommonBandEpoch* common_band_ptr = common_band.armed ? &common_band : nullptr;
@@ -353,16 +362,20 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
         sq_centre.if_phase_td_sat_centre != SlipQcConfig::IfTdCentre::None ? &sat_centre_sink
                                                                            : nullptr;
     passAIfTdStage(v, relevel_ptr, relevel_pend, common_band_ptr, sat_clock_ptr, sat_centre_ptr,
-                   station_moves);
-    passAClockStepReleaseStage(v, satellite_steps);   // after the driver: see the stage
+                   station_moves, &satellite_steps);
+    passAClockStepReleaseStage(v, clock_steps);   // after the driver: see the stage
     passAGfArcJumpStage(v, relevel_ptr, relevel_pend, common_band_ptr);
     passAThreeCarrierStage(v, relevel_ptr, relevel_pend, common_band_ptr);
+    if (lent > 0) passATakeBackResumedArcs(stations);
     passAWindupRestartStage(v, relevel_ptr, relevel_pend);
     passAGapReentryStage(v, relevel_ptr, relevel_pend);
     passAInjectedFreeStage(v, relevel_ptr, relevel_pend);
     passAStationOpenRestartStage(v, relevel_ptr, relevel_pend);   // the earthquake response's restarts (routes B and C)
     passASlipMaskApplyStage(v, relevel_ptr, relevel_pend, slip_mask);
     net::assignRelevelPend(entities, relevel_pend);
+    // The clock events of an epoch that ended before the anchor's guard, for the fold and the guard.  After the slip
+    // stages: the IF-TD driver keeps the arcs of a reference satellite that is in this map, a real slip included.
+    clockAnchorTakeOwedSteps(ctx, slip_ev.sat_clock_step);
 }
 
 void Application::networkAssemblyPrefilter_(NetworkRun& run, const NetworkEpoch& ep,
@@ -826,10 +839,12 @@ EpochAction Application::networkAssemblyRegisterColumns_(NetworkRun& run, const 
                 col_desc[static_cast<size_t>(ctx.carry.shx.col[j])] = "HIST|" + std::to_string(j);
     }
 
-    if (est.numShared() == 0)
+    if (est.numShared() == 0) {
+        clockAnchorOweSteps(ctx, events.slip.sat_clock_step);
         return networkSkipPassBEpoch(traces, se, n_skipped, prev_week, prev_tow,
                                      n_present, n_clock, /*trace_n_clock=*/0, /*trace_n_pb=*/0,
                                      /*trace_total_pins=*/0);
+    }
 
     est.beginEpoch();
     return EpochAction::Proceed;
@@ -852,6 +867,7 @@ EpochAction Application::networkPassB_(NetworkRun& run, const NetworkEpoch& ep, 
     int& total_pins = assembly.total_pins;  // written
     double& sec_asm_ms_epoch = assembly.sec_asm_ms_epoch;  // written
     double& sec_asm_wall_ms = run.timing.asm_wall_ms;
+    const std::map<std::string, double>& sat_clock_step = ep.events.slip.sat_clock_step;
     // ---- End of the bindings ----
     const bool sec_timers_on = ctx.knobs.sec_timers_on;
     auto& n_skipped = ctx.counters.n_skipped;
@@ -904,9 +920,11 @@ EpochAction Application::networkPassB_(NetworkRun& run, const NetworkEpoch& ep, 
     networkContributionsStationDrain(ctx.contributions, asm_res, est_index_of,
                                      se.time.week, se.time.tow);
 
-    if (!epoch_ok || est.numShared() == 0)
+    if (!epoch_ok || est.numShared() == 0) {
+        clockAnchorOweSteps(ctx, sat_clock_step);
         return networkSkipPassBEpoch(traces, se, n_skipped, prev_week, prev_tow,
                                      n_present, n_clock, n_clock, n_pb, total_pins);
+    }
 
     return EpochAction::Proceed;
 }

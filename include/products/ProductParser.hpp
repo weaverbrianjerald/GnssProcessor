@@ -54,14 +54,14 @@ namespace GnssProcessor {
 
         /**
          * @brief Get the configured orbit product file paths.
-         * @return Configured product paths with extension ".SP3" (case-sensitive) that
+         * @return Configured product paths with extension ".SP3" (any letter case) that
          *         exist on disk.
          */
         std::vector<std::filesystem::path> getOrbitPaths() const;
 
         /**
          * @brief Get the configured clock product file paths.
-         * @return Configured product paths with extension ".CLK" (case-sensitive) that
+         * @return Configured product paths with extension ".CLK" (any letter case) that
          *         exist on disk.
          */
         std::vector<std::filesystem::path> getClockPaths() const;

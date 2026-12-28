@@ -16,7 +16,7 @@
 **Outcome.** Default off and armed nowhere; in the integration line since 2026-12-07. Both forms are refuted in GPS-only. The first,
 which reads the flagged step alone, took 145_bake from 120 to 24 cm but 146_ascg from 20 to 77; two systems gained nothing. The
 second reads the compared step too: 145_bake goes from 120 to 27 cm and 153_utqi holds, but at 146_ascg and 145_bake it states too
-small an error. The ionosphere states are not why: at 145_bake it is the receiver's L2W tracking, and at 146_ascg the base has the
+small an error. On the reference files of 2026-12-27 it is refuted by 145_bake alone (last section). The ionosphere states are not why: at 145_bake it is the receiver's L2W tracking, and at 146_ascg the base has the
 same error, from a network not yet settled and a rough ionosphere. No third form is proposed; the full arm and two systems are not
 run.
 
@@ -246,3 +246,30 @@ satellites; the other five days have none. *(Corrected at the end of this sectio
   below it (card [TET](../network-vehicle/TET-TREE-EDGE-TEST.md), its last section).
 - **Without day 146's starts at 5 h** the witness's second form would still be refuted, by 145_bake alone (`E26_DAY146_ROWS.md`: a
   what-if, no new verdict).
+
+## 2026-12-27: the second form on today's reference files, eighteen starts
+
+Networks and controls of rerun F (int 5479a8b, engine m1227r51), the key the one difference. The starts, the forecast and the readers are in `D:/GnssProcessorSupport/gates/userside_1221/adopt/`
+(`FORECAST_adopt.md`, sections GW; `read_short.py`, `ints2.py`, `honest.py`). Six were chosen where the test acts, twelve to find harm. The simulator's
+two were run on rerun E's network, because rerun F's product file was damaged while they ran.
+
+**Positions, holds and integers: better, and no harm.**
+
+- **BAKE, day 145, GPS alone, 5 h:** the largest error after its first lasting hold goes from 120 to 27 cm, and the hold comes 5 minutes sooner. The 3 h start holds 19.5 minutes sooner and the one with
+  two systems 4, both with a largest error after it that is larger (4.8 to 8.7 cm, 3.4 to 4.8).
+- **UTQI:** a first lasting hold where there was none, with GPS alone on day 145 (3 h: last hour 28.0 to 21.2 mm) and on day 153 (5 h: 94.2 to 20.9 mm).
+- **ASCG, day 146,** which refuted the key in December, is no longer worse (0.1 to 0.3 mm). The network it reads has changed since.
+- **The most a start loses:** 5.7 mm from minute 60 on (UTQI, day 145, two systems), 0.1 mm better in its last hour. The simulator: the same bytes. No held integer differs.
+
+**The stated error: refuted at one start,** by reading 7 with amendment A5 of the specification:
+
+| start | minutes over three stated sigmas, without and with the key | error there | stated error there |
+|---|---|---|---|
+| BAKE, day 145, GPS alone, 5 h | 1.0 and **19.0** | 13.4 and 18.0 cm | 18.3 and 5.0 cm |
+| each of the other seventeen | at most 2.5 more | | |
+
+It also spends 3.5 minutes over 10 cm and four stated errors, where 2 are allowed. The cause is the one found on 2026-12-07: the receiver's L2W steps while L1C and L2C stay
+whole. The key keeps those satellites, and the receiver then trusts them.
+
+**Verdict.** The key helps where the ionosphere is rough, and it harms at a receiver whose L2W tracking is bad. It is not ready to be armed. What is missing is a response to L2W's own steps.
+The forecast of that day did not name the stated error; it was read after the positions.

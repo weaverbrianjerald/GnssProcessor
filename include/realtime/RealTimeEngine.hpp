@@ -82,7 +82,7 @@
 #include "realtime/RtcmIngest.hpp"           // The RTCM input: parser, lock times, the epoch being put together
 #include "realtime/FloatPhaseScale.hpp"      // The receiver's own phase factor on float satellites' phase rows
 #include "realtime/NetworkIonoConstraint.hpp" // The network's slant ionosphere read from a network run's traces (iono_file)
-#include "realtime/VirtualObservation.hpp"    // What a receiver without errors would observe (card VRS)
+#include "realtime/VirtualObservation.hpp"    // What a receiver without errors would observe
 #include "realtime/NetworkRegionalWire.hpp"   // The regional pair from the wire, the wet-delay seed
 #include <Eigen/Dense>
 #include <chrono>
@@ -445,7 +445,7 @@ public:
 
     /**
      * @brief What a receiver without clock error, bias and noise would observe at the engine's a priori position
-     *        (RealTimeEnginePredict.cpp, card VRS).
+     *        (RealTimeEnginePredict.cpp).
      *
      * Uses the correction store as it stands, the network's slant ionosphere (@c network.closed_loop.iono_file) and its
      * wet delay (@c network.closed_loop.zwd_prior); both must be on.  The filter does not run and is not changed.
@@ -623,6 +623,18 @@ public:
      *         epoch, so @ref lastArResult describes it; false otherwise.
      */
     bool lastArRan() const { return last_ar_ran_; }
+
+    /**
+     * @brief Whether AR ran at the epoch the engine was given last: @ref lastArRan, and false at an epoch that ended
+     *        ahead of the fixing step.
+     *
+     * A user's trace and its counts ask this one, so that an epoch turned away does not show the fix of an earlier
+     * epoch again.  @ref lastArRan and @ref lastArResult keep the last fixing step's result across such an epoch,
+     * because the next epoch's own tests read it.
+     *
+     * @return True when @ref lastArResult belongs to that epoch.
+     */
+    bool arRanThisEpoch() const { return fixing_step_reached_ && last_ar_ran_; }
 
     /**
      * @brief Whether the most recent epoch that reached the measurement-set conditioning had no
@@ -1212,6 +1224,7 @@ private:
     friend struct StepTestsTestAccess;  ///< Drives the step tests of a datum change, a mark and an unsettled satellite.
     friend struct WindUpRestartTestAccess;  ///< Drives the wind-up restart response on a hand-filled ledger.
     friend struct RecordSwitchTestAccess;  ///< Drives the same step tests across a change of the stamped broadcast record.
+    friend struct FixingReadoutTestAccess;  ///< Fills a fixing step's result and rows ahead of an epoch that is turned away.
     friend struct CodeBiasGapAntennaTestAccess;  ///< Drives the code-bias gap's two seams on hand-built observations and holds.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
@@ -1390,6 +1403,8 @@ private:
                              const std::set<std::string>& abstaining, const std::vector<std::string>& action);
     /// WLS clock seed; runs only with a receiver clock state (not BSSD; see regaugeBssd).
     void seedClockFromWls(RtEpochContext& ctx);
+    /// State the third signals' phases less accurate (filter.measurement_noise.third_signal_phase_sigma_scale; inert at 1).
+    void weakenThirdSignalPhases(RtEpochContext& ctx);
     /// BSSD code/phase re-gauge; BSSD only, so mutually exclusive with the above.
     void regaugeBssd(RtEpochContext& ctx);
 
@@ -1920,6 +1935,10 @@ private:
     /// Most recent epoch's AR result + whether AR ran (closed-loop metrics).
     AmbiguityResolution last_ar_result_{};
     bool last_ar_ran_{ false };
+    /// Whether the epoch the engine was given last reached the fixing step (@ref clearFixingReadout_ clears it).
+    bool fixing_step_reached_{ false };
+    /// Start of an epoch: no fixing step reached and no rows of the held set's test yet; the last step's result stays.
+    void clearFixingReadout_() { fixing_step_reached_ = false; held_.test_rows.clear(); }
     /// When true, AR ignores the MW WL feed and runs pure MLAMBDA on the KF float
     /// (closed-loop network-phase-bias validation; see setArIgnoreMwWl).
     bool ar_ignore_mw_wl_{ false };
