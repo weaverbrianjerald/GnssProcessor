@@ -2911,8 +2911,14 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
     // Refused: the largest set of fewer constellations that passes.  It is the last: those left over were searched on
     // the same float, so their integers could contradict the position the set has given, and nothing would tell.  One
     // constellation alone is not tried: its few pairs pass the tests on a position that is still decimeters off, and
-    // the refusal by the other constellation is then the only sign of it.
+    // the refusal by the other constellation is then the only sign of it.  The same holds for the second search of such
+    // a set: where the rule's own lanes in it are all of one constellation, there is none.
     constexpr std::size_t kFewestTogether = 2;
+    const auto systemsIn = [&pairs](const NlSearchProblem& problem) {
+        std::set<char> systems;
+        for (const NlCandidate& c : problem.candidates) systems.insert(letterOfSat(pairs[c.dd_idx_1].sat_i));
+        return systems.size();
+    };
     for (std::size_t size = letters.size() - 1; !whole.result.success && size >= kFewestTogether; --size) {
         std::optional<WlcSearch> best;
         std::set<char> best_set;
@@ -2924,7 +2930,7 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
             if (set.size() != size) continue;
             const NlSearchProblem part = partOfSystems_(all, pairs, set);
             const NlSearchProblem part_rule = by_rule ? partOfSystems_(*by_rule, pairs, set) : NlSearchProblem{};
-            WlcSearch s = search(set, part, &part_rule);
+            WlcSearch s = search(set, part, systemsIn(part_rule) >= kFewestTogether ? &part_rule : nullptr);
             const int n = static_cast<int>(part.candidates.size());
             if (s.result.success && n > n_best) {   // on a tie the first in letter order
                 n_best   = n;

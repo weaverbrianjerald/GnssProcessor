@@ -720,9 +720,10 @@ struct AmbiguityResolverConfig {
      * The whole set comes first because each constellation's floats sharpen the others': GPS and Galileo pass together
      * minutes before either passes alone.
      *
-     * No smaller set of one constellation is searched.  With two constellations the integers are therefore those with
-     * the key off.  (The second search over the rule's own lanes can still accept lanes of one constellation alone, with
-     * this on or off.)  At receivers with GPS and Galileo a first fix by one of them, against the refusal of both together,
+     * No smaller set of one constellation is searched, and a smaller set whose rule's own lanes are all of one
+     * constellation gets no second search.  With two constellations the integers are therefore those with the key off.
+     * (The second search over the rule's own lanes of the whole set can still accept lanes of one constellation alone,
+     * with this on or off.)  At receivers with GPS and Galileo a first fix by one of them, against the refusal of both together,
      * was wrong far more often than the common one that comes minutes later, and it stayed held a quarter of a meter off.
      *
      * The call ends @c fixed when every constellation was fixed, @c fixed_split when some were, and otherwise as the
@@ -2680,7 +2681,8 @@ private:
 
     /**
      * @brief The search per constellation (@ref AmbiguityResolverConfig::fix_by_constellation): @ref searchWithFallback_
-     *        on the whole set and, when that is refused, on the largest set of two or more constellations that passes.
+     *        on the whole set and, when that is refused, on the largest set of two or more constellations that passes
+     *        (such a set's second search needs lanes of two constellations as well).
      * @param ep           The epoch (time and logger).
      * @param all          The problem of every lane let in, not empty.
      * @param by_rule      The problem of the rule's own lanes; nullptr for none.

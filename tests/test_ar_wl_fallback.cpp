@@ -210,6 +210,49 @@ TEST(ArWlFallback, AConstellationWithNoLaneOfTheRuleIsNotNamedFixed) {
     EXPECT_EQ(on.resolver->splitCounters().at('E').fixed, 0);
 }
 
+TEST(ArWlFallback, ASmallerSetWithRuleLanesOfOneConstellationGetsNoSecondSearch) {
+    // The rule's lanes are GPS's three good ones and a BeiDou one off its integer; Galileo's only lane is the rounding
+    // test's and off as well.  Every set of two is refused.  Of GPS with Galileo the rule's lanes are GPS's alone: they
+    // would pass by themselves and must not.
+    std::vector<Lane> lanes = with(kRuleLanes, { "C30", kOnRule, 0.45, 0.15 });
+    lanes = with(lanes, { "E20", kOffRule, 0.45, 0.15 });
+    AmbiguityResolverConfig by_constellation = addsConfig();
+    by_constellation.fix_by_constellation    = true;
+    ArStageRig off(addsConfig()), on(by_constellation), alone(addsConfig());
+    for (double tow = 1000.0; tow < 1120.0; tow += 30.0) {   // every epoch before is refused: nothing held yet
+        step(off, tow, lanes);
+        step(on, tow, lanes);
+        step(alone, tow, kRuleLanes);
+    }
+    ASSERT_TRUE(step(alone, 1120.0, kRuleLanes).result.success);   // GPS by itself passes every test
+    const Said today = step(off, 1120.0, lanes), said = step(on, 1120.0, lanes);
+    EXPECT_FALSE(today.result.success);
+    EXPECT_FALSE(said.result.success);
+    EXPECT_TRUE(heldBy(said.result).empty());
+    EXPECT_TRUE(said.result.fixed_dd_rows.empty());
+    EXPECT_EQ(said.result.ending, today.result.ending);
+    ASSERT_EQ(said.result.split_endings.size(), 3u);
+    for (const ConstellationEnding& e : said.result.split_endings) EXPECT_NE(e.ending, ArEnding::Fixed) << e.system;
+}
+
+TEST(ArWlFallback, ASmallerSetWithRuleLanesOfTwoConstellationsKeepsItsSecondSearch) {
+    // As above with a good Galileo lane of the rule beside the bad one: GPS and Galileo are fixed over the rule's lanes.
+    std::vector<Lane> lanes = with(kRuleLanes, { "C30", kOnRule, 0.45, 0.15 });
+    lanes = with(with(lanes, { "E11", kOnRule }), { "E20", kOffRule, 0.45, 0.15 });
+    AmbiguityResolverConfig by_constellation = addsConfig();
+    by_constellation.fix_by_constellation    = true;
+    ArStageRig off(addsConfig()), on(by_constellation);
+    for (double tow = 1000.0; tow < 1120.0; tow += 30.0) {
+        step(off, tow, lanes);
+        step(on, tow, lanes);
+    }
+    EXPECT_FALSE(step(off, 1120.0, lanes).result.success);
+    const Said said = step(on, 1120.0, lanes);
+    ASSERT_TRUE(said.result.success);
+    EXPECT_EQ(said.result.ending, ArEnding::FixedSplit);
+    EXPECT_EQ(heldBy(said.result), (std::set<std::string>{ "E11", "G02", "G05", "G07" }));
+}
+
 TEST(ArWlFallback, AnAcceptedSearchIsNot) {
     const std::vector<Lane> lanes = with(kRuleLanes, { "G20", kOffRule });
     ArStageRig rig(addsConfig());
