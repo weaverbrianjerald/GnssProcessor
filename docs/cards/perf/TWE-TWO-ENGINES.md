@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
 
-**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time; its own answer to slips and second codes leaves 0.2 % of the data rows out. Next: the first runs on 1 s and 5 s data, which also decide whether the fast process's slips need a way to the slow engine. Piece 4, the one product, is designed.
+**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time; its own answer to slips and second codes leaves 0.2 % of the data rows out. On 1 s and 5 s data of the simulator they differ by 3.2 mm one hour after a cold start. At 1 s the wide-lane slip test needs `mw_detect_reference` `time_difference`, or it cuts falsely; with it, and at 5 s, the fast process's slips need no way to the slow engine. Open: data with slips at 1 s. Piece 4, the one product, is card TWP.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -560,3 +560,19 @@ The roof receiver's code lasts longer than 10 s on some signals, so observed 1 s
 
 **The mend to try, frozen before its run:** `mw_detect_reference` `time_difference`, which is in the code: the step from one sample to the next against its own spread. Forecast at 1 s: arcs cut alone in the last ten minutes 0 (0 to 16); data rows left out 2.1 % (1.5 to 3); reading 1 3.17 mm (3.0 to 3.35). The bar in metres stays the
 same, 8 times the same spread, but a slip is met once, at its own epoch, and not again at each later one; what that costs has to be read on data with slips.
+
+## 2026-12-27, 23:28: the wide-lane test on time differences read: the false cuts are gone
+
+Run `runs_fast/evleg_1s_fast1s_age30_td`, the engine and the data of the 1 s run before, one setting changed, exit 0, table `gates/full_network_1227/fast/one/RESULT_td.txt`.
+
+| at 1 s | running mean (as today) | time differences | forecast | at 5 s, as today |
+|---|---:|---:|---|---:|
+| arcs cut alone in the last ten minutes | 464 | 2 | 0 (0 to 16) | 2 |
+| data rows left out, the whole run | 7.7 % | 2.1 % | 2.1 (1.5 to 3) | 2.1 % |
+| reading 1, at the network's epochs | 3.30 mm | 3.17 mm | 3.17 (3.0 to 3.35) | 3.17 mm |
+| reading 2, between them | 3.82 mm | 3.67 mm | none was frozen | 3.65 mm |
+| stations a satellite (in the solve 15.7) | 13.3 | 15.6 | none was frozen | 15.6 |
+
+- **The way in for the fast process's slips can wait** at 1 s too: 2 arcs in ten minutes against the bar of 17, on this set.
+- **What is left out now** (2.1 %) is nearly all from the first minute: phases tracked only since this process began, until a solve from after its start is in use.
+- **Not shown:** that the test still finds a slip. The set has none. A slip is met once now, at its own epoch. At 1 s the tests on phase alone (geometry-free, ionosphere-free) are the sharper ones; planted slips have to show it.
