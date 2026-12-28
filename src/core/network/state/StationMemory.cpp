@@ -562,6 +562,12 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
     // differences run from the epoch before, so without them no satellite has one in a resumed run's first epoch.
     for (const NetStation& st : stations) {
         if (!st.if_slip) continue;
+        // Its own noise scale of each signal pair (IP), from which the test's bar comes.  Begun anew, the bar leans on the network's scale
+        // for the first ten minutes, which is too low for a noisy station.
+        for (const auto& [pair, s] : st.if_pair_scale) {
+            os << fmt::format("IP,{},{},{},{}\n", st.name, pair, s.count, s.ewma_scale);
+            ++n_records;
+        }
         const IfPhaseSlipDetector::Memory m = st.if_slip->memory();
         os << detectorLine(st.name, m);
         ++n_records;
@@ -780,6 +786,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     std::map<std::string, std::vector<GnssCorrections::WindUpRecord>> by_station;
     std::map<std::string, std::map<std::string, GfArcJumpArc>> gf_by_station;
     std::map<std::string, IfDetectorMemory> if_by_station;
+    std::map<std::string, std::map<std::string, NetStation::IfPairScale>> pair_scale_by_station;
     std::map<std::string, std::vector<double>> step_sizes_by_sat;
     bool slip_memory_ours = false;       // the slip tests' lines were written under this run's settings (IM)
     double saved_step_s = 0.0;           // the writer's epoch interval, the last value of that line
@@ -846,8 +853,18 @@ void networkStationMemoryRestore(NetworkRun& run) {
             slip_memory_ours = networkSlipMemoryFits(line.size() > 3 ? line.substr(3) : std::string{}, slipMemorySettings(config), runEpochStepS(run));
             continue;
         }
-        if (!f.empty() && (f[0] == "GH" || f[0] == "IE" || f[0] == "IC" || f[0] == "CS") && !slip_memory_ours) {
+        if (!f.empty() && (f[0] == "GH" || f[0] == "IE" || f[0] == "IC" || f[0] == "IP" || f[0] == "CS") && !slip_memory_ours) {
             ++n_other_settings;
+            continue;
+        }
+        if (!f.empty() && f[0] == "IP") {
+            FieldReader r(f, 1);
+            const std::string sta = r.text(), pair = r.text();
+            NetStation::IfPairScale s;
+            s.count      = static_cast<long>(r.whole());
+            s.ewma_scale = r.number();
+            if (r.atEnd() && !sta.empty() && !pair.empty() && s.count >= 0) pair_scale_by_station[sta][pair] = s;
+            else if (n_malformed++ == 0) first_malformed = line;
             continue;
         }
         if (isClockStepLine(f)) {
@@ -1137,6 +1154,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
     }
     // The ionosphere-free slip detectors: each station's chains, where this run has a detector there.
     long long n_if = 0;
+    for (NetStation& st : stations)
+        if (const auto it = pair_scale_by_station.find(st.name); it != pair_scale_by_station.end() && st.if_slip) st.if_pair_scale = std::move(it->second);
     for (NetStation& st : stations) {
         const auto it = if_by_station.find(st.name);
         if (it == if_by_station.end()) continue;

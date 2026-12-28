@@ -695,6 +695,37 @@ TEST(StationMemoryRestore, TheDetectorsWetDelayCrossesTheSeam) {
     EXPECT_EQ(r->getLastIfJumps().at("G07").delta_grad_m, w->getLastIfJumps().at("G07").delta_grad_m);
 }
 
+// A station's own noise scale of the ionosphere-free test, from which its bar comes, crosses the seam with its count, under the same settings.
+TEST(StationMemoryRestore, TheStationsNoiseScaleOfThePhaseTestCrossesTheSeam) {
+    const Loaded cfg = loadConfig("res_ip", kBothKeys, kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    LogManager lm;
+    const auto withDetector = [&](StationRun& run) { for (NetStation& st : run.fx->setup().stations) st.if_slip = std::make_unique<IfPhaseSlipDetector>(cfg.config, lm); };
+    StationRun writer("w_ip", cfg.config, { "AAAA", "BBBB" }, true);
+    withDetector(writer);
+    writer.fx->setup().stations[0].if_pair_scale = { { "L1C_L2W", { 1.0 / 300.0, 1088 } }, { "L1C_L5Q", { 0.004, 7 } } };
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(writer.fx->run(), n);
+    StationRun leg("r_ip", cfg.config, { "BBBB", "AAAA" }, true);
+    withDetector(leg);
+    leg.fx->ctx().carry.resume.station_memory = text;
+    networkStationMemoryRestore(leg.fx->run());
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0) << leg.text.str();
+    const auto& got = leg.fx->setup().stations[1].if_pair_scale;
+    ASSERT_EQ(got.size(), 2u);
+    EXPECT_EQ(got.at("L1C_L2W").ewma_scale, 1.0 / 300.0);
+    EXPECT_EQ(got.at("L1C_L2W").count, 1088);
+    EXPECT_EQ(got.at("L1C_L5Q").count, 7);
+    EXPECT_TRUE(leg.fx->setup().stations[0].if_pair_scale.empty());
+    StationRun other("o_ip", cfg.config, { "AAAA" }, true);   // written under other settings: the scale begins anew
+    withDetector(other);
+    std::string foreign = text;
+    foreign.replace(foreign.find("IM,"), 3, "IM,9");
+    other.fx->ctx().carry.resume.station_memory = foreign;
+    networkStationMemoryRestore(other.fx->run());
+    EXPECT_TRUE(other.fx->setup().stations[0].if_pair_scale.empty());
+}
+
 // Lines written under other settings, and chains whose detector's line is damaged, are not taken; the rest of the section is.
 TEST(StationMemoryRestore, SlipLinesOfOtherSettingsAreLeft) {
     const std::string armed = std::string(kBothKeys) + "    \"cycle_slip\": { \"gf_arc_jump\": true },\n";
