@@ -137,6 +137,16 @@ struct FastProductEpoch {
 FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::map<SatId, FastClockMove>& clocks, const GnssTime& now,
                                   double age_s, const FastProductMarks* marks, const std::map<std::string, double>& owed_level_m = {});
 
+/**
+ * @brief Whether two runs stand on one a priori clock product.  A run names the files in force in its own time window, so two runs
+ *        on the same products differ in their lists when their windows meet different days.  They agree when a clock file is in
+ *        both, or any file when one of them names no clock file.
+ * @param a One run's list, its files joined by "+" (SbasisContract::apriori_product_id).
+ * @param b The other's.
+ * @return True when they agree.
+ */
+bool fastProductSameApriori(const std::string& a, const std::string& b);
+
 /// @brief Whether the slow product has said anything about an epoch.
 enum class FastProductState {
     NotYet,      ///< Not there, and nothing later either.
@@ -166,9 +176,9 @@ void networkFastProductArm(NetworkRun& run);
 
 /**
  * @brief Seam: reads what the slow process has written since the last epoch.  Before @ref networkFastEngineTake, which asks for it.
- *        With the first contract it refuses a slow run on another a priori product (a clock record is a correction to it).
+ *        With the first contract it refuses a slow run on another a priori clock product (a clock record is a correction to it).
  * @param run The run (written: the run state).
- * @throws std::runtime_error When the two runs do not stand on one a priori product.
+ * @throws std::runtime_error When the two runs do not stand on one a priori clock product.
  */
 void networkFastProductRead(NetworkRun& run);
 

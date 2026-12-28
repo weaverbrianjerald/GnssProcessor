@@ -21,8 +21,10 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 
 namespace GnssProcessor {
@@ -148,6 +150,26 @@ FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::
     return out;
 }
 
+bool fastProductSameApriori(const std::string& a, const std::string& b) {
+    struct Files { std::set<std::string> all, clocks; };
+    const auto files = [](const std::string& list) {
+        Files out;
+        std::istringstream in(list);
+        for (std::string name; std::getline(in, name, '+');) {
+            std::string end = name.size() > 4 ? name.substr(name.size() - 4) : std::string{};
+            std::transform(end.begin(), end.end(), end.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            out.all.insert(name);
+            if (end == ".CLK") out.clocks.insert(name);
+        }
+        return out;
+    };
+    const Files fa = files(a), fb = files(b);
+    const bool by_clock = !fa.clocks.empty() && !fb.clocks.empty();
+    const std::set<std::string>& sa = by_clock ? fa.clocks : fa.all;
+    const std::set<std::string>& sb = by_clock ? fb.clocks : fb.all;
+    return std::any_of(sa.begin(), sa.end(), [&](const std::string& name) { return sb.count(name) != 0; });
+}
+
 FastProductState fastProductState(const NetworkFastProduct& product, double t_s) {
     const long long t = secondOf(t_s);
     if (product.solves.count(t) != 0) return FastProductState::Written;
@@ -179,10 +201,13 @@ void networkFastProductRead(NetworkRun& run) {
     if (product->compared || !contract.present) return;
     product->compared = true;
     const std::string& own = run.setup.pending_contract.apriori_product_id;
-    if (!own.empty() && own != contract.apriori_product_id)
-        throw std::runtime_error(fmt::format("network.fast_engine.slow_product: the slow run stands on the a priori product {}, this one on {}.  A clock record "
-                                             "is a correction to it, so the clocks would be wrong by the difference",
+    if (!own.empty() && !fastProductSameApriori(own, contract.apriori_product_id))
+        throw std::runtime_error(fmt::format("network.fast_engine.slow_product: the slow run stands on the a priori product {}, this one on {}: no clock file "
+                                             "is in both.  A clock record is a correction to it, so the clocks would be wrong by the difference",
                                              contract.apriori_product_id, own));
+    if (!own.empty() && own != contract.apriori_product_id)
+        run.log->warn("Network (fast product): the slow run names the a priori files {}, this one {}: one clock file at least is in both, as it is when "
+                      "the two runs meet different days.", contract.apriori_product_id, own);
     if (!contract.epoch_end)
         run.log->warn("Network (fast product): the slow product has no mark at the end of an epoch (network.emit_epoch_end, with "
                       "network.product_flush_per_epoch).  On a finished file nothing is lost.  Beside a running one a solve is taken up only when the "
@@ -244,6 +269,9 @@ void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const Fast
         if (s.has_clock) product->owed_level_m.erase(s.sat);
         else if (s.level_step_m != 0.0) product->owed_level_m[s.sat] = s.level_step_m;
     }
+    for (const auto& [sat, step] : said.level_step_m)      // nor is there a record of a satellite missing in the solve
+        if (std::none_of(fast.epoch.sats.begin(), fast.epoch.sats.end(), [&, &name = sat](const NetworkSatSolution& s) { return s.sat == name; }))
+            product->owed_level_m[sat] += step;
     if (takes_up) {
         out.writeLinkIono(said.sites, solve->second.link_iono);
         out.writeZwd(solve->second.zwd);
