@@ -590,3 +590,21 @@ network's own run without slips, so each cut is the fast process's own. Two runs
 
 **Forecast,** both runs: cut at their own epoch 118 of 120 (112 to 120), by the tests on phase alone; the wide-lane test finds only GPS's 9 and 7 at once (two wide lanes, 1.72 m, against a bar near 1.3 m). Clocks with time differences 3.2 mm (3.1 to 3.6). **Bar:** at most 2 of the 30 of any kind never cut. More than that, and the fast process
 is not fit for 1 s data, whatever the wide-lane setting.
+
+## 2026-12-27, 23:46: the planted slips read: 120 of 120 at their own epoch, with either wide-lane setting
+
+Runs `runs_fast/evleg_1s_slips_{td,mean}`, exit 0, table `gates/full_network_1227/fast/one/RESULT_slips.txt`.
+
+| | time differences | running mean, as today |
+|---|---:|---:|
+| slips cut at their own epoch, first / second / both / 9 and 7 or 4 and 3 | 30 / 30 / 30 / 30 | 30 / 30 / 30 / 30 |
+| of them seen by the wide-lane test at all | 2 | 13 |
+| arcs cut falsely in the last ten minutes | 2 | 444 |
+| clocks at the network's epochs | 3.25 mm | 3.37 mm |
+
+- **The wide-lane test adds nothing here.** Every slip was found by the joint jump test (`network.cycle_slip.gf_arc_jump`, armed in the reference files), most by the ionosphere-free step test too. The joint test weighs the geometry-free, the ionosphere-free and the wide-lane step together and named the planted pairs; so the fourth kind is not
+  invisible to it, as the design said, only to the geometry-free step alone.
+- **What it does not show:** this ionosphere is quiet. On observed data at 1 s the steps are larger.
+
+**So the test can stay silent at 1 s, without the setting the ledger warns of.** `network.fast_engine.mw_wait_s` already holds it back after the start; with a time longer than the run it only notes. **Forecast,** the same files, `mw_wait_s` 100000, frozen before the run: 120 of 120 (118 to 120), arcs cut falsely 0 (0 to 2), clocks 3.25 mm
+(3.15 to 3.35).
