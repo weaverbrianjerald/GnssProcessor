@@ -211,4 +211,5 @@ In a settled network that is some 10 links for some minutes. In a network of one
 
 - The restart is as good as the process that waits, and with the stop unit the step at the fourth solve goes.
 - **Without the warm-up the stop unit makes the solves after a stop worse, not better:** 2.7 to 3.7 mm with it, 1.5 to 1.9 without, at 510 s. What it was seen to mend, the first solves of a restart, was the warm-up. What it does for the integers through a stop is not touched by this.
+  **Corrected by netstop-next the same day: that is one satellite, E14,** which had no held integer at any station and stands 16 to 26 mm off. The unit leaves out carried phase biases and old floats at a stop, for the held integers bring the levels back; for a satellite without one nothing does. Without E14 the unit is the better of the two: 1.7 falling to 1.2 mm against 1.8 to 1.5.
 - One line of the forecast is missed: with the unit after 330 s the first solve is 4.0 mm, 2 to 3.5 was expected.
