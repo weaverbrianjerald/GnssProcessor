@@ -478,9 +478,10 @@ std::string PivotManager::pivotKeepingHeldPairs(
     const auto chosen = sat_info.find(choice);
     if (choice == present || chosen == sat_info.end() || !(chosen->second.rounds_pairs_of > 0.0)) return choice;
 
+    // A pivot without one of the signals would leave the whole constellation without it, which is worse than rounding.
     std::set<std::string> barred = exclude_sats;
     for (const auto& [sat, si] : sat_info)
-        if (si.rounds_pairs_of > 0.0) barred.insert(sat);
+        if (si.rounds_pairs_of > 0.0 || si.phase_sig_count < chosen->second.phase_sig_count) barred.insert(sat);
 
     std::string taken = bestCandidate(cons, sat_info, barred, above_threshold, true);
     const char* which = "taken, the best with states";

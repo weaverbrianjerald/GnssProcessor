@@ -87,12 +87,14 @@ protected:
         EXPECT_EQ(config.bssdPivotKeepsHeldPairs(), on);
     }
 
-    static PppObservation sat(const std::string& id, double elevation) {
+    static PppObservation sat(const std::string& id, double elevation, bool with_l5 = true) {
         PppObservation o{};
         o.satellite = id;
         o.system = systemOfSat(id);
         o.elevation = elevation;
-        for (const char* s : { "C1C", "L1C", "C5Q", "L5Q" }) o.observed[s] = 2.0e7;
+        for (const char* s : { "C1C", "L1C" }) o.observed[s] = 2.0e7;
+        if (with_l5)
+            for (const char* s : { "C5Q", "L5Q" }) o.observed[s] = 2.0e7;
         return o;
     }
     void epoch(const std::vector<PppObservation>& obs) {
@@ -232,12 +234,40 @@ TEST_F(PivotKeepsHeldPairs, PairsHeldAgainstEachOtherCountThoughTheReferenceIsNo
 // Which one instead
 // ---------------------------------------------------------------------------
 
-TEST_F(PivotKeepsHeldPairs, AGoodSatelliteAboveTheThresholdIsTakenBeforeThePresentReference) {
+/// 10 m of sigma cost a candidate as much of its score as 1000 m do, so the higher satellite would be chosen.
+TEST_F(PivotKeepsHeldPairs, AnUnsettledSatelliteAboveTheThresholdIsTakenBeforeThePresentReference) {
+    loadKey(true);
+    build(kHeld, kFresh);
+    setVariance("E02", 100.0);
+    epoch({ sat("E18", 44.0), sat("E02", 50.0), sat("E36", 39.0), sat("E25", 84.0) });
+    EXPECT_EQ(pivot(), "E02");
+    expectCounts(1, 0);
+}
+
+/// A settled satellite is chosen without the rule: the score counts the variance.
+TEST_F(PivotKeepsHeldPairs, ASettledSatelliteAboveTheThresholdNeedsNoRefusal) {
     loadKey(true);
     build(kHeld, kFresh);
     epoch({ sat("E18", 44.0), sat("E02", 50.0), sat("E36", 39.0), sat("E25", 84.0) });
     EXPECT_EQ(pivot(), "E02");
+    expectCounts(0, 0);
+}
+
+/// A reference without L5Q would leave every Galileo pair without it.
+TEST_F(PivotKeepsHeldPairs, ASatelliteWithFewerSignalsIsNoAlternative) {
+    loadKey(true);
+    build(kHeld, kFresh);
+    epoch({ sat("E18", 44.0), sat("E02", 50.0, false), sat("E36", 39.0), sat("E25", 84.0) });
+    EXPECT_EQ(pivot(), "E18");
     expectCounts(1, 0);
+}
+
+TEST_F(PivotKeepsHeldPairs, WhereAllOthersHaveFewerSignalsTheChoiceStays) {
+    loadKey(true);
+    build(kHeld, kFresh);
+    epoch({ sat("E18", 44.0, false), sat("E02", 34.0, false), sat("E36", 39.0, false), sat("E25", 84.0) });
+    EXPECT_EQ(pivot(), "E25");
+    expectCounts(0, 1);
 }
 
 TEST_F(PivotKeepsHeldPairs, AReferenceBelowTwentyDegreesGivesWayToTheBestAtAnyElevation) {

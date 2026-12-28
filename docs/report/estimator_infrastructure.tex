@@ -492,7 +492,8 @@ them. With \texttt{estimation.between\_satellite\_sd.pivot\_keeps\_held\_pairs} 
 satellite when the error from its variance exceeds one hundredth of the smallest variance of a difference between two
 ambiguities of the constellation on one signal. It then takes the best-ranked satellite with states that passes the three
 rules, or keeps the present pivot at any elevation above \ang{20}, or takes the best-ranked one with states at any
-elevation. Without held ambiguities the differences are far larger and the rule never acts.
+elevation. None of them may carry fewer phase signals than the refused satellite, because a signal that the pivot lacks is
+lost for the whole constellation. Without held ambiguities the differences are far larger and the rule never acts.
 
 \paragraph{Replacement.}
 An excluded pivot fails the second rule, so the election finds its successor. A disturbed pivot can still pass the

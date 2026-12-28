@@ -569,11 +569,11 @@ private:
      * @brief The pivot to take in place of one that would round held pairs away (@ref markRoundingPivots).
      *
      * A @p choice that is not marked, or no change of pivot, is returned as it is.  Otherwise, of the satellites that are
-     * not marked, in this order:
+     * not marked and carry no fewer phase signals than @p choice, in this order:
      *   1. the best with states, above the pivot elevation threshold with @p above_threshold;
      *   2. the present pivot, if it is observed, not excluded and above @c kLowPivotElevationDeg, also below the threshold;
      *   3. the best with states at any elevation;
-     *   4. @p choice: every other satellite is marked too, or has no states.
+     *   4. @p choice: every other satellite is marked too, has no states or carries fewer signals.
      * Results 1 to 3 are counted and logged as a refusal and taken with
      * @c estimation.between_satellite_sd.pivot_keeps_held_pairs on; with it off @p choice is returned all the same.
      *
