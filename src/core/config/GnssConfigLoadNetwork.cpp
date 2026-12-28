@@ -702,6 +702,7 @@ namespace GnssProcessor {
         p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
         p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
                                              "station_open_move_false_per_day", 0.0288);
+        p->misfit_test = jval<bool>(json, "network.station_misfit_test", "station_misfit_test", false);
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
         };
@@ -9338,15 +9339,13 @@ namespace GnssProcessor {
                         "network.congruence_screen: the verdict reads RAIM's station attribution and the "
                         "congruence screen's statistic, and with either instrument off it could name no station.");
                 log->info("Network: network.station_verdict ON: a station RAIM's attribution names with a "
-                          "prominence over 40, its phase residuals larger than their own stated noise allows, is "
-                          "SUSPECT (barred from the next epoch as the chain's datum "
+                          "prominence over 40 is SUSPECT (barred from the next epoch as the chain's datum "
                           "receiver and satellite host while another station can be, its data kept), and OUT "
                           "when the congruence screen gives it t over 4 while suspect (its data withheld from "
                           "the next epoch, until its return with network.station_verdict_return, else to the "
-                          "end of the run); a suspect is cleared after 30 minutes without a naming.  The noise test's "
-                          "level: {:g} false naming(s) a day over the network (network.station_open_move_false_per_day, "
-                          "read with the earthquake response on or off).  {} planted verdict(s).",
-                          vnc.station_open->move_false_per_day, vnc.station_verdict_plant.size());
+                          "end of the run); a suspect is cleared after 30 minutes without a naming.  {} planted "
+                          "verdict(s).",
+                          vnc.station_verdict_plant.size());
             } else if (!vnc.station_verdict_plant.empty()) {
                 log->warn("Network: network.station_verdict_plant holds {} entr(y/ies) but network.station_verdict "
                           "is off: inert.", vnc.station_verdict_plant.size());
@@ -9479,9 +9478,8 @@ namespace GnssProcessor {
                                              "network.station_position_sigma_u_m is, and 0 when it is 0 (up is carried "
                                              "or held for every station alike).");
                 log->info("Network: network.station_open_response ON (the earthquake response): {} or more stations at "
-                          "RAIM's prominence of {:g} in one epoch, their phase residuals larger than their own "
-                          "stated noise allows, are opened to {:g} m (up {:g} m) and the epoch solved again (route A); "
-                          "the screen run at that epoch and the next {} names more at {:g} (route B, "
+                          "RAIM's prominence of {:g} in one epoch are opened to {:g} m (up {:g} m) and the epoch solved "
+                          "again (route A); the screen run at that epoch and the next {} names more at {:g} (route B, "
                           "from the next epoch); {} or more named by one regular sweep at {:g} are opened from the "
                           "next epoch, {} then into the free-epoch latch (route C), a member "
                           "of that group counted only with its offset over 2 cm across and the others at the bar "
@@ -9513,17 +9511,22 @@ namespace GnssProcessor {
                               so.move_false_per_day);
                 }
             }
-            // The noise test of a station's phases (stationMisfitStands, network/qc/Raim.hpp) holds the phases against their
-            // stated noise.  Whole cycles of wind-up lost in a stop of the network are no noise.
-            if ((vnc.station_open->armed() || vnc.station_verdict) && accumulate_phase_windup_ && !vnc.stop_windup_walk)
-                log->warn("Network: {} without network.stop_windup_walk: a stop of the whole network longer than {:g} s "
-                          "(estimation.phase_windup_max_gap_s) loses whole cycles of the accumulated wind-up, and the test "
-                          "whether a station's phases misfit beyond their stated noise can take them for a move or a "
-                          "fault.",
-                          !vnc.station_verdict ? "network.station_open_response"
-                          : vnc.station_open->armed() ? "network.station_open_response and network.station_verdict"
-                                                      : "network.station_verdict",
-                          phase_windup_max_gap_s_);
+            // The misfit test of a station's phases (stationMisfitStands, network/qc/Raim.hpp).
+            if (vnc.station_open->misfit_test) {
+                if (!vnc.station_open->armed() && !vnc.station_verdict)
+                    throw std::runtime_error("network.station_misfit_test needs network.station_open_response or "
+                                             "network.station_verdict: it is a question they ask.");
+                log->info("Network: network.station_misfit_test ON: a station that RAIM's ratio names is opened (route A) or "
+                          "suspected (the station verdict) only if its phase residuals are larger than their own stated "
+                          "noise allows, at {:g} false naming(s) a day over the network "
+                          "(network.station_open_move_false_per_day).", vnc.station_open->move_false_per_day);
+                // Whole cycles of wind-up lost in a stop of the network are no noise.
+                if (accumulate_phase_windup_ && !vnc.stop_windup_walk)
+                    log->warn("Network: network.station_misfit_test without network.stop_windup_walk: a stop of the whole "
+                              "network longer than {:g} s (estimation.phase_windup_max_gap_s) loses whole cycles of the "
+                              "accumulated wind-up, and the test can take them for a move or a fault.",
+                              phase_windup_max_gap_s_);
+            }
         }
 
         // Constraint-aware global σ̂₀ (docs/record/SPEC_prior_residual_census.md §14.4).  The
@@ -12992,6 +12995,13 @@ namespace GnssProcessor {
             log->warn("Network: network.trace_chain_datum / network.trace_rpb_states are INERT "
                       "without network.phase_datum_eq34 (there is no chain to observe); "
                       "nothing is written.");
+        // What closes the false openings after a stop of the network also loses an earthquake inside it.
+        if (network_config_->station_open && network_config_->station_open->armed()
+            && (network_config_->station_open->misfit_test || network_config_->station_open->route_c_scale)
+            && !network_config_->ring_fix.network_stop_test_stations)
+            log->warn("Network: network.{} without network.ring_fix.network_stop_test_stations: when stations move inside a stop "
+                      "of the whole network fewer of them are opened, or none, and wrong integers stay held.",
+                      network_config_->station_open->misfit_test ? "station_misfit_test" : "station_open_route_c_scale");
         // The joint test of the held integers after a stop of the network: what it cannot do without.
         if (network_config_->ring_fix.network_stop_test_stations) {
             if (!(network_config_->ring_fix.network_stop_test_level > 0.0))

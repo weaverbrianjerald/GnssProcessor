@@ -47,8 +47,8 @@ constexpr double kTow      = 270000.0;
 constexpr double kEpochS   = 30.0;
 constexpr int    kStations = 53;   // the network of day 154
 
-/// The simulator's reference file with the position prior on and the response as @p on says.
-bool load(GnssConfig& cfg, bool on) {
+/// The simulator's reference file with the position prior on, the response as @p on says and the misfit test as @p test.
+bool load(GnssConfig& cfg, bool on, bool test) {
     std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
     gnss_test::withoutStationKeys(j);   // the cases write the state of the station keys themselves
@@ -58,6 +58,8 @@ bool load(GnssConfig& cfg, bool on) {
     n["station_position_sigma_u_m"] = 0.002;
     n["station_open_response"]      = on;
     n["station_open_frame_floor"]   = 0.1;
+    n["station_verdict"]            = true;   // the misfit test needs one of the two that ask it
+    n["station_misfit_test"]        = test;
     const fs::path p = gnss_test::tempDir() / "gnss_station_open_misfit.json";
     { std::ofstream out(p); out << j.dump(2); }
     LogManager log;
@@ -75,8 +77,8 @@ struct Net {
     GnssConfig                      cfg;
     std::unique_ptr<NetworkTestRun> fx;
 
-    explicit Net(bool response = true) {
-        EXPECT_TRUE(load(cfg, response));
+    explicit Net(bool response = true, bool test = true) {
+        EXPECT_TRUE(load(cfg, response, test));
         fx = std::make_unique<NetworkTestRun>(cfg);
         for (int i = 0; i < kStations; ++i) {
             fx->setup().stations.emplace_back();
@@ -161,6 +163,14 @@ TEST(StationOpenMisfit, AStationThatFitsIsNotOpenedWithTheGroup) {
     EXPECT_EQ(n.count().a_fit_groups, 0);
     m[2] = misfit(2.0, 3.0);
     EXPECT_FALSE(Net().routeA(p, m).group) << "two are no group";
+}
+
+// Without the key RAIM's ratio alone decides and nobody is asked: the four healthy stations of that return are opened.
+TEST(StationOpenMisfit, WithoutTheKeyTheRatioAloneDecides) {
+    Net off(true, /*test=*/false);
+    EXPECT_EQ(off.routeA(kReturn, {}).open, (std::vector<int>{0, 1, 2, 3}));
+    EXPECT_EQ(off.count().a_tested, 0);
+    EXPECT_EQ(off.count().a_groups, 1);
 }
 
 // Below a group nobody is asked: an ordinary epoch forms no redundancy.  Nor is anybody with the response off.

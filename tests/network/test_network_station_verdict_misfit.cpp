@@ -42,12 +42,14 @@ constexpr double kTow  = 270000.0;
 constexpr int    kStations = 5;
 constexpr int    kNamed    = 3;   // the station over the bar
 
-/// The simulator's reference file with the station verdict on and nothing else of the stations' settings.
-bool load(GnssConfig& cfg) {
+/// The simulator's reference file with the station verdict on, the misfit test as @p test and nothing else of the stations'
+/// settings.
+bool load(GnssConfig& cfg, bool test) {
     std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
     gnss_test::withoutStationKeys(j);
-    j["network"]["station_verdict"] = true;
+    j["network"]["station_verdict"]     = true;
+    j["network"]["station_misfit_test"] = test;
     const fs::path p = gnss_test::tempDir() / "gnss_station_verdict_misfit.json";
     { std::ofstream out(p); out << j.dump(2); }
     LogManager log;
@@ -64,8 +66,8 @@ struct Bench {
     std::unique_ptr<NetworkTestRun> fx;
     double                          now_s{0.0};
 
-    explicit Bench(double off) {
-        EXPECT_TRUE(load(cfg));
+    explicit Bench(double off, bool test = true) {
+        EXPECT_TRUE(load(cfg, test));
         fx = std::make_unique<NetworkTestRun>(cfg);
         for (int i = 0; i < kStations; ++i) {
             fx->setup().stations.emplace_back();
@@ -114,6 +116,14 @@ TEST(StationVerdictMisfit, AStationWhosePhasesFitIsNotNamed) {
     EXPECT_EQ(b.count().sv_fit, 1);
     EXPECT_EQ(b.count().sv_namings, 0);
     EXPECT_EQ(b.count().sv_guarded, 0);
+}
+
+// Without the key the ratio alone names it, and nobody is asked.
+TEST(StationVerdictMisfit, WithoutTheKeyTheRatioAloneNames) {
+    Bench b(0.001, /*test=*/false);
+    EXPECT_TRUE(b.verdict() == net::StationVerdictState::Suspect);
+    EXPECT_EQ(b.count().sv_fit, 0);
+    EXPECT_EQ(b.count().sv_namings, 1);
 }
 
 TEST(StationVerdictMisfit, AStationWhosePhasesMisfitIsNamedAsBefore) {

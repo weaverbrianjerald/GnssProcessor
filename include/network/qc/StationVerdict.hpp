@@ -10,10 +10,11 @@
  *
  * - **RAIM's attribution** (@c network.raim_attribution) decomposes the epoch's post-fit phase
  *   residuals into station, satellite and arc effects; a station effect with a robust prominence over
- *   @ref StationVerdictRule::kSuspectProminence makes the station **SUSPECT**, if its phase residuals are larger than
- *   their own stated noise allows (stationMisfitStands, network/qc/Raim.hpp).  A prominence is a ratio over the spread of
- *   all stations' effects, which goes to nothing where nearly every row fits by itself: when half a network came back
- *   from a gap, healthy stations stood over the bar with residuals well under their stated noise.  From the next epoch a
+ *   @ref StationVerdictRule::kSuspectProminence makes the station **SUSPECT**; with @c network.station_misfit_test only if
+ *   its phase residuals are larger than their own stated noise allows (stationMisfitStands, network/qc/Raim.hpp).  A
+ *   prominence is a ratio over the spread of all stations' effects, which goes to nothing where nearly every row fits by
+ *   itself: when half a network came back from a gap, healthy stations stood over the bar with residuals well under their
+ *   stated noise.  From the next epoch a
  *   suspect station is neither the datum receiver of a component nor the host of a satellite in the chain's
  *   election while another station can be; its observations stay in: the confirmation reads its own residuals.
  * - **The congruence screen** (@c network.congruence_screen) tests, at each swept epoch, whether the

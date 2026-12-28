@@ -256,8 +256,8 @@ $\alpha_\rx$ of a station stands above the others, in units of a robust standard
 \label{eq:sta-prominence}
 \end{equation}
 The spread in the denominator goes to zero where nearly every residual row fits by itself, for example in the first epoch
-after a stop. Sound stations then reach large values of $\zeta_\rx$. A station beyond the bound is therefore asked whether
-its phase residuals $v_i$ are larger than their own noise allows:
+after a stop. Sound stations then reach large values of $\zeta_\rx$. With \texttt{network.station\_misfit\_test} (default
+off) a station beyond the bound is therefore asked whether its phase residuals $v_i$ are larger than their own noise allows:
 \begin{equation}
 T_\rx=\sum_i w_i v_i^2>\chi^2_{1-p}(\nu_\rx), \qquad \nu_\rx=\max\Bigl(1,\Bigl\lceil\sum_i r_i\Bigr\rceil\Bigr) .
 \label{eq:sta-misfit}
@@ -269,7 +269,8 @@ The congruence test (\dcref{sec:stoch-instruments}{the instruments section}) ask
 explains the residuals of its code and phase. Its statistic $t_\rx$ is a variance ratio with expectation one. The two
 tests act in turn:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
-\item A station with $\zeta_\rx>40$ that satisfies \Cref{eq:sta-misfit} becomes \emph{suspect}. From the next epoch on it
+\item A station with $\zeta_\rx>40$ becomes \emph{suspect}, with the misfit test only if it satisfies \Cref{eq:sta-misfit}. From
+      the next epoch on it
       is neither datum receiver nor parent of a satellite in the tree of the chain datum, as long as another station can
       take the role. Its data stay in the solve, because the congruence test reads their residuals. After 30 minutes
       without such a value the station is \emph{in} again.
@@ -379,7 +380,7 @@ settings are off by default and on in the reference configurations.
 \toprule
 Route & Evidence & Opens the station & Its integers \\
 \midrule
-A & $\zeta_\rx\ge10$ and \Cref{eq:sta-misfit} at three or more stations & in this epoch, which the network solves again & kept \\ \addlinespace
+A & $\zeta_\rx\ge10$ at three or more stations, with the misfit test also \Cref{eq:sta-misfit} & in this epoch, which the network solves again & kept \\ \addlinespace
 B & $t_\rx\ge10$ at a further station, at the epoch in which route A or D opens a group, or in one of the next two &
   from the next epoch on &
   released when decided since the move \\ \addlinespace
@@ -403,10 +404,10 @@ An open station leaves the frame set, which keeps at least half of its stations.
 been stable for 30 minutes, and after two hours at the latest. During the first hour the verdict does not take the
 station out. \Cref{tab:sta-settings} gives the size of the group, the bounds, and the added variance.
 
-Route A tests \Cref{eq:sta-misfit} only when $\zeta_\rx$ alone gives a group. Its $p$ is the probability at which three or
+With the misfit test, route A tests \Cref{eq:sta-misfit} only when $\zeta_\rx$ alone gives a group. Its $p$ is the probability at which three or
 more stations of the network pass together by chance no more often than the accepted rate allows. After a stop of the whole
 network the test needs \texttt{network.stop\_windup\_walk}. Without it, whole cycles of the phase wind-up are missing from
-the residuals. The loader warns when the response or the verdict is on without this setting.
+the residuals. The loader warns when the misfit test is on without this setting.
 \codenote{\texttt{stationOpenDecide}, \texttt{networkStationOpenRouteA}, and \texttt{networkStationOpenAfterSolve} in
 \texttt{network/qc/StationOpen.cpp}, \texttt{stationMoveDecide} in \texttt{network/slip/StationMove.cpp}}
 
@@ -494,6 +495,9 @@ Further settings are off by default:
 \item \texttt{network.adm\_revet} tests a band that returns after a gap against a tighter bound.
 \item \texttt{network.station\_entry\_cold} erases the carried states of a station that the rank test has refused.
 \item \texttt{network.station\_position\_sigma\_by\_station} gives single stations a prior of their own.
+\item \texttt{network.station\_misfit\_test} applies \Cref{eq:sta-misfit} in the residual rule and in route A. It ends the
+      openings of sound stations after a stop. It also misses stations that moved inside the stop, and
+      \texttt{network.ring\_fix.network\_stop\_test\_stations} finds those. The loader warns when that setting is off.
 \item \texttt{network.station\_open\_route\_c\_scale} multiplies the bound of route C by the scale of $t_\rx$ over the stations
       that do not stand out. The scale is large in the first test after a stop of the network.
       The setting requires route D (\texttt{network.station\_open\_move}).

@@ -27,9 +27,9 @@
  *
  * A group counts the stations at the bar whose positions are held and that are past their first 600 s: an open
  * station is not counted again, and a station in its first 600 s is not counted (its prominence on entry says
- * nothing about a move; it is seen and counted apart).  Route A counts a station only when its phase
- * residuals are larger than their own stated noise allows (@ref stationMisfitStands): a prominence says how far a
- * station stands from the others, not that anything is wrong with it.  Route C's group counts a station only when the
+ * nothing about a move; it is seen and counted apart).  With @c network.station_misfit_test route A counts a station
+ * only when its phase residuals are larger than their own stated noise allows (@ref stationMisfitStands): a prominence
+ * says how far a station stands from the others, not that anything is wrong with it.  Route C's group counts a station only when the
  * screen's own estimate of its horizontal offset is also past 2 cm (@ref stationOpenPastFloor, the station return's
  * adoption form of the moved floors): a bar in stated sigmas alone names stations that are loud by habit, three of them in one
  * sweep on observed days with no move, and the up is the screen's weak component.  A station at the bar under that
@@ -296,8 +296,8 @@ struct StationOpenState {
  *
  * A prominence is a ratio, a station's effect over the spread of all stations' effects.  Where nearly every row fits by
  * itself (the network has just given up its held integers, or half its stations came back from a gap) the spread goes to
- * nothing, and stations that fit well stand far over the bar.  So where the ratio alone makes a group, each of its stations
- * is asked for its misfit, and one whose phases fit their own stated noise (@ref stationMisfitStands) neither counts nor
+ * nothing, and stations that fit well stand far over the bar.  So with @c network.station_misfit_test, where the ratio alone
+ * makes a group, each of its stations is asked for its misfit, and one whose phases fit their own stated noise (@ref stationMisfitStands) neither counts nor
  * is opened.  At every other epoch nobody is asked.  An epoch at which they are is the event @c pos_open_misfit: every
  * station asked with its misfit, its redundancy and the bar it had to exceed, a star where it did.
  *
@@ -306,7 +306,8 @@ struct StationOpenState {
  * @param run        The run (the knobs, the station table; the counters and the traces: written).
  * @param ep         The epoch (its clock and time).
  * @param prominence RAIM's station prominence on the epoch's solve (@ref networkRaimStationProminence).
- * @param misfit_of  The misfit of one station on that solve (@ref networkRaimStationMisfit); empty: the ratio alone decides.
+ * @param misfit_of  The misfit of one station on that solve (@ref networkRaimStationMisfit).  Empty, or without the key:
+ *                   the ratio alone decides.
  * @return The decision.
  */
 StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch& ep,
