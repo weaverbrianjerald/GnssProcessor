@@ -4,7 +4,7 @@
  *        (network/qc/StationReturnChecks.hpp, network.station_verdict_place_test).
  *
  * Covered:
- *   - the key: off by default, refused without the return and with an undifferenced user;
+ *   - the key: off by default, refused without the return, and the run refused with an undifferenced user;
  *   - the statistic: the chance is the F(2, dof) tail of an independent least-squares solution; at the held coordinate
  *     it falls under a level as often as the level says; the size of the stated variances does not matter;
  *   - what it must not see: receiver clocks, a wet delay, a slanted atmosphere and a height leave the chance as it was,
@@ -168,10 +168,19 @@ TEST(StationPlaceTestKey, OffByDefaultRefusedWithoutTheReturnAndWithAnUndifferen
     EXPECT_TRUE(NetworkTestRun(on).ctx().knobs.station_place_test);
     GnssConfig bad;
     EXPECT_FALSE(loadRefWith([](nlohmann::json& j) { j["network"]["station_verdict_place_test"] = true; }, bad, "alone"));
-    EXPECT_FALSE(loadRefWith([&](nlohmann::json& j) {
+    // An undifferenced user has no reference satellite: the file loads, the run is refused.
+    const auto refused = [](const GnssConfig& c) {
+        for (const std::string& r : c.refusedCombinations())
+            if (r.find("network.station_verdict_place_test") != std::string::npos) return true;
+        return false;
+    };
+    EXPECT_FALSE(refused(on));
+    GnssConfig undifferenced;
+    ASSERT_TRUE(loadRefWith([&](nlohmann::json& j) {
         arm(j);
         j["network"]["closed_loop"]["consumer_undifferenced"] = true;
-    }, bad, "undifferenced"));
+    }, undifferenced, "undifferenced"));
+    EXPECT_TRUE(refused(undifferenced));
 }
 
 TEST(StationPlaceTest, TheChanceIsTheFTailOfAnIndependentSolution) {

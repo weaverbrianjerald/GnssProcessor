@@ -22,6 +22,7 @@
 #include "config/KnownConfigKeys.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "config/RetiredConfigKeys.hpp"
+#include "config/StationReturnConfig.hpp"
 #include "logging/LogManager.hpp"
 
 #include <fmt/format.h>
@@ -75,6 +76,14 @@ std::vector<std::string> GnssConfig::refusedCombinations() const {
             "network.emit_pb_hold and network.ring_fix.settled_flags are both on: the hold sends the phase biases of an "
             "earlier epoch, so a user would read a flag that says settled beside a bias whose integers the network has "
             "withdrawn.  Switch network.emit_pb_hold off, or network.ring_fix.settled_flags.");
+
+    // ---- The place test of a returning station, with a receiver without a reference satellite ----
+    if (isNetworkMode() && network_config_->station_return && network_config_->station_return->place_test
+        && user.consumer_undifferenced)
+        refused.push_back(
+            "network.station_verdict_place_test and network.closed_loop.consumer_undifferenced are both on: the test "
+            "reads the phases held to each constellation's reference satellite, so it could never be read, and a station "
+            "that has moved would stay out.  Switch one of the two off.");
 
     // ---- Fixing a part of the integers, beside the pair test ----
     if (fixes && ar_enable_partial_ar_ && ar_nl_pair_sigma_test_)

@@ -9585,10 +9585,6 @@ namespace GnssProcessor {
                     throw std::runtime_error("network.station_verdict_up_check, network.station_verdict_extend_s and "
                                              "network.station_verdict_place_test require network.station_verdict and "
                                              "network.station_verdict_return: they read the return's proof.");
-                if (vnc.station_return->place_test && vnc.closed_loop.consumer_undifferenced)
-                    throw std::runtime_error("network.station_verdict_place_test needs a differenced user "
-                                             "(network.closed_loop.consumer_undifferenced false): it reads the phases "
-                                             "held to each constellation's reference satellite.");
                 if (vnc.station_return->up_check)
                     log->info("Network: network.station_verdict_up_check ON (the up check): a proof that settles with "
                               "no horizontal move and more than {:g} m (network.station_verdict_up_bar_m) from the "
