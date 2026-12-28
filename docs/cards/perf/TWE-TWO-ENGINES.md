@@ -353,3 +353,37 @@ from its first epoch and acts. The slow engine never began those arcs again, so 
 on with the old ambiguity: G20's clock is 50 mm off for that one epoch. With values 30 s old the solve in use no longer had the station, and nothing showed. This is the largest single difference of all four runs.
 
 **What follows.** Findings 2 and 3 are the step that was set for after piece 3, the way in for the fast engine's slips; they are its first two cases. On 1 s data a gap of a few seconds inside the 30 to 59 s of a solve's use is common, so finding 3 has to be answered before the first run at 1 s is judged.
+
+## 2026-12-27, 18:57: the fast process's own answer to slips: rule, counts and checks (before the code)
+
+It answers findings 2 and 3 of piece 3. **It is not the way in** for the fast engine's slips to the slow one (`ONE_FORM.md`, 11:41): that stays unbuilt, and the count below decides whether it is needed.
+
+**The rules**
+
+1. **A held ambiguity is carried from the solve's epoch to now only over unbroken tracking.** The process notes for each phase signal since when it has had it without a missing epoch. A signal whose stretch began after the solve's epoch waits for a solve at or after its return. The slow engine answers the gap itself, with its carried levels; the fast process has
+   none, so it asks no question a level would answer. This rule also covers the process's own start.
+2. **The wide-lane test waits after the start, as in a resumed network** (`network.resume_slip_warmup_ep`), because its mean stands on two samples then. The network counts five epochs of 30 s; here it is the same 150 s, whatever the interval.
+3. A break that the process sees stays as it was: the arc needs a solve whose arc began at or after the break.
+
+**What is counted**
+
+- **Rows left out** get three reasons in place of one: a break after the solve (the next solve heals it), **a break that the solve did not see** (it stays), and a stretch that began after the solve.
+- **Each break gets a verdict** at the first solve in use from its epoch or later: the slow engine cut the arc too, or the fast process alone. One row of `network_events.csv` each, with the cause, so on the simulator the false ones can be told by the truth.
+- **Each clock is handed on with its stations:** those that give it a phase row now, and those that did in the solve.
+
+**What 30 s data cannot say.** Both processes see the same epochs there and cut alike. How many links only the fast process cuts, and how that adds up, can come from 1 s data only: the first run on `sim_sets/simnet60_field_1s`.
+
+**Checks, in this order,** on the runs of piece 3 with the engine that has the second codes too:
+
+1. Unit cases: a stretch that breaks and begins anew, a returned signal left out until a solve has it, both verdicts, the waiting time at 30 s and at 1 s.
+2. The hand-over's own epoch: residuals within 0.1 of piece 1's (0.82 and 0.36).
+3. Between satellites at most 5 mm at 30 and 60 s, both beds.
+4. Simulator: no arc cut by the fast process alone. Day 146: G20 at 185280 under 5 mm with values 60 s old.
+5. The network's own run: products and traces the same bytes; its hand-over files may differ in the lists of used signals only.
+
+| forecast | simulator | day 146 |
+|---|---|---|
+| rms at 30 s | 1.9 mm (1.6 to 2.5) | 1.4 mm (1.2 to 2) |
+| rms at 60 s | 2.4 mm (2 to 3) | 1.7 mm (1.4 to 2.3) |
+| data rows left out at 30 s | 0.2 % (0.05 to 1) | 0.7 % (0.2 to 2.5) |
+| arcs cut by the fast process alone | 0 | 0 to 6 |
