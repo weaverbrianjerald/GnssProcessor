@@ -179,3 +179,41 @@ A receiver restarts or tests a satellite's integer when the counter of its phase
 
 - **Only `step` keeps the phase biases still.** The other forms free the clock and leave the emitter to see its motion as a step of the biases. `step` tells it of every move (`record_step_m`).
 - So `step` is better than the settings that hold more links (S10E 39,144, C2E 37,157), and the comparison by links alone was not the right one. The six hours read this share as well, and the receivers how often they lose a restless satellite's integer.
+
+## 10. 2026-12-28: the six hours, on the cluster (HPC session; engine fef870c with this branch; tables `D:/GnssProcessorSupport/gates/hpc_1227/clock_follow/`)
+
+With every new key off, day 146 and the simulator are round 53's products to the byte.
+
+| bar of section 7 | result |
+|---|---|
+| no wrong link on the simulator where clocks move | **met:** `step` 0 of 409,656, also with a quiet reference and for `own`; today's tie **1,967** |
+| no integer differs beside today's file | **met:** 0 on days 146 and 153, clocks within 0.1 mm from hour 2; on the simulator beside the file that knows the same bytes |
+| beside the ignorant file fewer than a quarter of today's differing integers | day 146: 4,548 against 23,757, 19 %, met. Day 153: 4,866 against 14,341, **34 %, missed.** With a quiet reference 26 and 36 %, **missed** |
+
+**The third bar is missed as it was frozen, and the count behind it does not measure wrong integers.** HPC ran the same count on the simulator: 1,420 differences where all links are right. It takes off each satellite's commonest offset and then each station's, and where the held links fall into groups of stations with different frames this invents differences. HPC's own comparison, one frame
+for each connected group, finds 0 in every `step` run, and cannot see a shift of a whole station either (0 for today's tie on the simulator, where 1,967 are wrong). So on observed days neither count says how many integers are wrong. The bar was not changed after its run; what takes its place is the managing session's to say.
+
+| hours 2 to 6 | links held, % | error of what a receiver applies, restless GPS, mm rms | phase-bias counters of restless GPS moved, % |
+|---|---|---|---|
+| simulator: the file knows; today's tie; **`step`** | 90 to 92; 77 to 84; **89 to 91** | 0.8 to 0.9; 28 to 34; **2.2 to 2.3** | ; 0.1 to 7.1; **0.0 to 1.0** |
+| day 146, ignorant file: today's tie; **`step`** | 82 to 87; **85 to 90** | 23 to 31; **1.4 to 1.6, hour 2: 6.2** | 1.8 to 10.6; **0.0, hour 2: 8.5** |
+| day 153, ignorant file: today's tie; **`step`** | 84 to 87; **86 to 88** | 26 to 29; **1.6 to 2.1** | 0.0 to 4.1; **0.0 to 0.1, hour 2: 1.6** |
+
+- `own` moves the counters in 18 to 21 % of the epochs all six hours through: section 9 holds. A quiet reference clock brings nothing over six hours.
+- **Hour 2 of day 146 is one satellite, G05.** The ionosphere-free slip test takes its clock's steps, up to 12 cm in 30 s, for slips: it frees its arcs at five to seven stations at once, five times in 40 minutes, with today's tie in the same epochs. The test asks for the satellite's common step only with `network.cycle_slip.if_phase_td_sat_centre`, which the reference files do not set. Tried in section 12.
+
+**The cost, and its mend.** With twenty restless clocks the preparation took 0.42 s an epoch more, on one thread: each moved clock walked through all carried values of the network by itself. beb0458 moves all of them in one walk (section 12).
+
+## 11. The receivers on those networks (HPC session; forecast and bars frozen before, `clock_follow_1228/six/FORECAST_receivers.md`)
+
+| 122 starts of the simulator, 34 of day 146, at five start times each | the file knows | today's tie, ignorant file | `step`, ignorant file |
+|---|---:|---:|---:|
+| **simulator:** integers held right; wrong | 7,553,738; 0 | 6,670,156; **14,878** | 7,521,318; **0** |
+| fixed within an hour | 99.8 % | 85.4 | **99.3** |
+| last hour, middle 3D error | 17.6 mm | 28.8 | **17.5** |
+| starts over 100 mm, of 610 | 0 | 16 | **0** |
+| **day 146:** fixed within an hour | 96.5 % | 92.9 | **94.7** |
+| last hour, middle 3D error | 15.1 mm | 22.3 | **16.4** |
+| starts over 100 mm, of 170 | 5 | 4 | **4** |
+
+**All bars met.** Every line that I forecast for `step` holds. Three of today's tie are missed, because it does less harm to receivers than I thought: 14.4 points fewer fixed on the simulator (15 or more), 3.6 on day 146 (10 or more), 1.47 times the error on day 146 (over 1.5).
