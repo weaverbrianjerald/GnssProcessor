@@ -25,7 +25,8 @@
  *   (f) never handed a set (the key off): the counters stay unarmed and the latch is today's;
  *   (g) the loader: the key defaults to false and parses true;
  *   (h) the phase: the SCRZ epoch latches L2W, a stream without phase biases leaves the phase to
- *       today's counts, and a phase bias alone does not rule the band's code.
+ *       today's counts, a phase bias alone does not rule the band's code, and under the rule of
+ *       preference the code follows the phase the stream corrects.
  */
 #include <gtest/gtest.h>
 
@@ -356,6 +357,37 @@ TEST(LatchBiasCoverage, RecountJudgesABandsCodeAndPhaseApart) {
     EXPECT_EQ(out[2].signal, "L2W");
     EXPECT_EQ(ruled, (std::set<Cell>{ { "L2", 'L' } }));
     EXPECT_EQ(fallback, (std::set<Cell>{ { "L2", 'C' } }));
+}
+
+/// Under the rule of preference the code follows the phase's attribute.  The civil signals stand first in this list and
+/// have code biases, but the stream carries phase biases for L2W alone: the phase goes to L2W and takes the code along.
+TEST(LatchBiasCoverage, UnderThePreferenceRuleTheCodeFollowsThePhaseTheStreamCorrects) {
+    std::string text = twoPhaseText();
+    const auto swap = [&text](const std::string& from, const std::string& to) {
+        ASSERT_NE(text.find(from), std::string::npos) << from;
+        text.replace(text.find(from), from.size(), to);
+    };
+    swap(R"("C2W", "C2S")", R"("C2S", "C2W")");
+    swap(R"("L2W", "L2S")", R"("L2S", "L2W")");
+    swap(R"("active_systems": ["GPS"],)", R"("active_systems": ["GPS"], "canonical_signal_rule": "priority",)");
+    ModelUnderTest off, on;
+    ASSERT_TRUE(off.load(text));
+    ASSERT_TRUE(on.load(text));
+    const std::vector<std::string> all{ "C1C", "C2S", "C2W", "L1C", "L2S", "L2W" };
+    const std::vector<RinexObservation> epoch{ sat("G16", all), sat("G26", all), sat("G31", all) };
+    std::set<std::pair<std::string, std::string>> stream;
+    for (const char* id : { "G16", "G26", "G31" })
+        for (const char* sig : { "C1C", "C2S", "C2W", "L1C", "L2W" }) stream.emplace(id, sig);
+    on.model->setLatchBiasCoverage(stream);
+    runEpoch(*off.model, epoch);
+    runEpoch(*on.model, epoch);
+    EXPECT_EQ(latch(*off.model).at("L2/L"), "L2S");
+    EXPECT_EQ(latch(*off.model).at("L2/C"), "C2S");
+    EXPECT_EQ(latch(*on.model).at("L2/L"), "L2W");
+    EXPECT_EQ(latch(*on.model).at("L2/C"), "C2W");
+    const auto& c = on.model->latchBiasCoverageCounters();
+    EXPECT_EQ(c.phase_moved, 1);
+    EXPECT_EQ(c.moved, 1);   // C2S has its biases; it moved with the phase
 }
 
 // --------------------------------------------------------------------------
