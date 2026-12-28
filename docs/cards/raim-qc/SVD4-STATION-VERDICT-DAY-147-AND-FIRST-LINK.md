@@ -271,3 +271,21 @@ The answer comes at the same epoch as with two bands at LCK4. LCK4's count is cl
 
 The second reader has read both runs with scripts of its own (thirteenth note) and finds the condition met: 0 of 490,773 integers of the pairs different, free of frames. Two lines
 of it: with L5, S43 is no longer asked in the clock-step run (01:41 without L5); and **on three bands only "not moved" has been answered so far, never "moved".**
+
+### 7.3 2026-12-27, night: "moved" with GPS L5 armed
+
+The managing session's condition for its word on the arming: since L5 goes into the reference first, a receiver with three bands has to have said "moved" once. One run, S05 planted
+50 cm off from the start, simulator, to 04:15; engine and settings of 7.2; forecast frozen before (`gates/ruleK_1227/FORECAST_l5b.md`, fe303cd3b35a833c). **Condition met.**
+
+| | forecast | read | without L5 |
+|---|---|---|---|
+| asked | 02:31 (02:21 to 02:41) | 02:31 | 02:31 |
+| "moved" | 03:16 (02:55 to 03:45) | 03:19:30 | 03:16 |
+| out | at the epoch of "moved" | 03:19:30 | 03:16 |
+| offset named | 0.48 to 0.52 m | 0.49 m (E -0.490, N -0.003) | 0.50 m (E -0.500, N -0.001) |
+| decisions at S05 after its question, pairs and L5 | 0 | 0 | 0 |
+| wrong held link-epochs of the pairs after the question | 20 to 80, all S05's | 66 (one link, G26, to 03:04), all S05's | 46 |
+
+- **G26 also holds L5 for the same 66 epochs.** It was decided at 00:48:30, before S05's last ordinary window ended (01:51), so the question leaves it; the sign monitor ends it at 03:04:30.
+- One word of the forecast is wrong: it says the offset would be named "to the east". The receiver names 0.49 m to the west, and the run without L5
+  names 0.50 m to the west for the same plant.
