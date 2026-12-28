@@ -201,6 +201,7 @@ add_library(gnss_core STATIC
     src/core/network/state/StateSnapshotWrite.cpp
     src/core/network/state/CouplingSnapshotTerm.cpp
     src/core/network/state/ChainMemory.cpp
+    src/core/network/state/ClockStepMemory.cpp
     src/core/network/state/StationMemory.cpp
     src/core/network/state/BorderPrior.cpp
     src/core/network/state/BorderStash.cpp

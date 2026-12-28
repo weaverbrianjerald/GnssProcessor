@@ -44,12 +44,6 @@
  *    is re-earned;
  *  - the sizes of each satellite's last steps (@c network.clock_anchor_step_release): one line @c CS,<satellite>,<n>,<sizes>: without
  *    them the release of a held clock takes its floor alone for ten epochs;
- *  - the satellite clocks' measured steps, where they move the held clocks (clockStepMoveOffReason; the section is then version 6, another
- *    build's refusal): @c CK,<last epoch applied>,<its length>; per constellation @c CP,<satellite>,<value>, the reference clock and the value it
- *    is pinned at, and @c CL,<constellation>,<satellite>,..., its level (net::PivotLevel); per satellite @c CF,<satellite>,<restless>,
- *    <read>,<epoch>,<stepped>,<step>,<n> and n readings of four values each.  Without the pinned value the restored clocks would stand off
- *    their reference by what it has moved, and without the readings (@c network.clock_anchor_follow alone has them) every clock would count as quiet for the first epochs.  At
- *    another epoch interval each reading's epochs are counted in this run's;
  *  - the band identity check (@c network.band_identity): one line
  *    @c BI,<station>,<constellation>,<failing since>,<failing epochs>,<clean since>,<parked since>,<third band firing>,<n>,<satellites>
  *    per constellation with a memory at a station: without them a constellation parked for a wrong second band is back in the
@@ -160,6 +154,14 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
 void networkStationMemoryRestore(NetworkRun& run);
 
 /**
+ * @brief A run's interval between two processed epochs, known before its first one: from its synchronized epochs, on live streams its
+ *        setting (@c network.streaming.epoch_interval_s).
+ * @param run The run, set up.
+ * @return Seconds; 0 where it is not known.
+ */
+double networkRunEpochStepS(const NetworkRun& run);
+
+/**
  * @brief The interval between two processed epochs of a run over files: the middle one of the steps between its epochs, so that
  *        gaps and single short steps do not count.
  * @param epochs  The run's synchronized epochs, in time order.
@@ -185,19 +187,6 @@ bool networkSlipMemoryFits(const std::string& saved, const std::string& settings
  * @return Empty when the section restores; otherwise the reason ("absent", or the header's refusal).
  */
 std::string networkStationMemorySectionRefusal(const std::string& section, const GnssConfig& config);
-
-/**
- * @brief Why this run cannot stand on a section's reference clocks, or empty when it can.
- *
- * A section holds the value each reference clock is pinned at, which a large step of that clock moves.  A run that does not apply
- * measured steps (clockStepMoveOffReason), or does not put this section back (@c network.resume_station_memory_restore), pins it at 0, and
- * every restored clock of the constellation would be off by the difference.
- * A damaged line @c CP or @c CL is a reason in every run: which value the restored clocks stand on is not known then.
- * @param section The section, or empty.
- * @param config  The configuration.
- * @return The reason, with the line; empty where no reference clock has moved or this run holds it.
- */
-std::string networkStationMemoryClockRefusal(const std::string& section, const GnssConfig& config);
 
 /**
  * @brief Why a warm resume must not go on for the station memory, or empty when it may.

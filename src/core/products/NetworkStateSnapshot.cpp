@@ -266,6 +266,12 @@ void NetworkStateSnapshotIO::serialize(std::ostream& os, const NetworkStateSnaps
         std::string sl;
         while (std::getline(ss, sl)) put(sl);
     }
+    // The satellite clocks' measured steps: verbatim lines from networkClockStepMemoryWrite (CKMEM header .. CKEND).
+    if (!snap.clock_steps.empty()) {
+        std::istringstream ks(snap.clock_steps);
+        std::string kl;
+        while (std::getline(ks, kl)) put(kl);
+    }
     // Emitter blob: verbatim, already newline-terminated lines from
     // NetworkProductEmitter::serializeState (EMITTER header .. EEND).
     {
@@ -296,6 +302,7 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
     bool in_carry = false, carry_done = false;
     bool in_chain = false, chain_done = false;
     bool in_stmem = false, stmem_done = false;
+    bool in_ckmem = false, ckmem_done = false;
     // The §18.12 coupling records are staged and spliced after the loop, so the record
     // dispatch stays independent of line order (a QL may legally precede its L row).
     // Resolving a QL into s.local_carry inline would make correctness depend on the
@@ -338,6 +345,14 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
             if (line == "SMEND") { in_stmem = false; stmem_done = true; }
             continue;
         }
+        if (in_ckmem) {
+            // Verbatim section of the clocks' steps through its CKEND terminator.
+            ++n_lines;
+            s.clock_steps += line;
+            s.clock_steps += '\n';
+            if (line == "CKEND") { in_ckmem = false; ckmem_done = true; }
+            continue;
+        }
         if (line.rfind("END,", 0) == 0) {
             unsigned long long expect = 0;
             if (!parseU(line.substr(4), expect)) return fail("malformed END line");
@@ -374,6 +389,13 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
             in_stmem = true;
             s.station_memory += line;
             s.station_memory += '\n';
+            continue;
+        }
+        if (line.rfind("CKMEM,", 0) == 0) {   // the clocks' measured steps
+            if (ckmem_done) return fail("duplicate section of the clocks' steps");
+            in_ckmem = true;
+            s.clock_steps += line;
+            s.clock_steps += '\n';
             continue;
         }
         const std::vector<std::string> f = splitCsv(line);
@@ -775,6 +797,7 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
     if (in_carry)   return fail("truncated carry section (no CEND)");
     if (in_chain)   return fail("truncated chain memory section (no CHEND)");
     if (in_stmem)   return fail("truncated station memory section (no SMEND)");
+    if (in_ckmem)   return fail("truncated section of the clocks' steps (no CKEND)");
     if (!saw_end)   return fail("missing END terminator (truncated file)");
     if (!saw_meta || !saw_counters || !saw_ramp)
         return fail("missing mandatory metadata (M/N/U) line");
@@ -920,6 +943,9 @@ std::string NetworkStateSnapshotIO::warmResumeRefusalMessage(bool require,
             what = "the snapshot's STATION MEMORY section is absent or refused while network.resume_station_memory_restore "
                    "is armed under accumulated wind-up: every restored carry and held integer would sit a whole turn off "
                    "where an accumulator had passed half a cycle"; break;
+        case WarmResumeRefusal::ClockSteps:
+            what = "this run cannot stand on the snapshot's reference clocks: every restored clock of a constellation would be off by "
+                   "what its reference has moved"; break;
         default: break;
     }
 

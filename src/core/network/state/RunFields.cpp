@@ -229,6 +229,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.resume.cpl_census", "resume_cpl_census_pending", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     {"carry.resume.chain_memory", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     {"carry.resume.station_memory", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
+    {"carry.resume.clock_steps", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     {"carry.resume.chain_pin_lives", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     {"carry.resume.slip_arcs", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     // Instrument state moved to NetworkServiceCounters (decision D6): run-end counters, warn

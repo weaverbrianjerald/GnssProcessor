@@ -22,7 +22,8 @@
 #include "network/state/CarryDisposition.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
-#include "network/state/StationMemory.hpp"
+#include "network/state/ClockStepMemory.hpp"
+#include "products/NetworkStateSnapshot.hpp"
 #include "../support/NetworkTestRun.hpp"
 #include "../support/TestTempDir.hpp"
 
@@ -37,6 +38,7 @@
 #include <memory>
 #include <random>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -163,10 +165,8 @@ std::string follow(const std::string& form) {
     return "    \"shared_carry_full_cov\": true, \"clock_anchor_follow\": \"" + form + "\",\n";
 }
 
-/// A run that saves its state, with the part of it that keeps the clocks.
-const std::string kWrites = "    \"state_snapshot_path\": \"clock_follow_snapshot.txt\", \"state_snapshot_station_memory_capture\": true,\n";
-/// The same, and it puts that part back at a start.
-const std::string kSaved = kWrites + "    \"resume_station_memory_restore\": true,\n";
+/// A run that saves its state.
+const std::string kSaved = "    \"state_snapshot_path\": \"clock_follow_snapshot.txt\",\n";
 
 /// A run whose epochs come @p step_s apart, said by its setting.
 std::string streamedAt(const std::string& step_s) { return "    \"streaming\": { \"enable\": true, \"epoch_interval_s\": " + step_s + " },\n"; }
@@ -386,18 +386,9 @@ TEST(ClockFollow, TheLoaderRefusesWhatCannotWork) {
     EXPECT_FALSE(Loaded("form", follow("fast")).ok);
     EXPECT_FALSE(Loaded("both", follow("step") + "    \"clock_anchor_step_release\": true,\n").ok);
     EXPECT_FALSE(Loaded("diagonal", "    \"clock_anchor_follow\": \"own\",\n").ok);
-    // A saved state keeps a moved reference clock in its station memory, so a run that saves its state needs that part.
-    const Loaded snap("snap", follow("own") + "    \"state_snapshot_path\": \"clock_follow_snapshot.txt\",\n");
-    if (snap.ok) EXPECT_THROW(NetworkRunContext(snap.cfg, snap.cfg.getNetworkConfig()), std::runtime_error);
-    const Loaded read("read_saved", follow("read") + kSaved);
-    ASSERT_TRUE(read.ok);
-    EXPECT_NO_THROW(NetworkRunContext(read.cfg, read.cfg.getNetworkConfig()));
-    const Loaded saved("saved", follow("own") + kSaved);
+    const Loaded saved("saved", follow("own") + kSaved);   // its state holds the clocks, whatever else it holds
     ASSERT_TRUE(saved.ok);
     EXPECT_NO_THROW(NetworkRunContext(saved.cfg, saved.cfg.getNetworkConfig()));
-    const Loaded writes("writes", follow("own") + kWrites);   // a run that writes a state and starts from none
-    ASSERT_TRUE(writes.ok);
-    EXPECT_NO_THROW(NetworkRunContext(writes.cfg, writes.cfg.getNetworkConfig()));
 }
 
 // A run started from a saved state goes on as the one that was not stopped: the same moves, ties and pinned value, digit for digit.
@@ -408,18 +399,18 @@ TEST(ClockFollow, TheSavedStateCarriesTheClocks) {
     a.epoch("G05");
     ASSERT_NE(a.pinnedAt(), 0.0);
     long long n = 0;
-    const std::string text = networkStationMemoryWrite(a.fx.run(), n);
-    EXPECT_EQ(text.rfind("STMEM,v6,", 0), 0u);
+    const std::string text = networkClockStepMemoryWrite(a.fx.run(), n);
+    EXPECT_EQ(text.rfind("CKMEM,v1,", 0), 0u);
     Bed b("state_b", "step", walk, kSaved);
     b.rng = a.rng;
     b.tag = a.tag;
     b.fx.ctx().carry.prev_carry     = a.fx.ctx().carry.prev_carry;   // the shared carries and the anchor come back from their own records
     b.fx.ctx().carry.clk_anchor.sat = a.fx.ctx().carry.clk_anchor.sat;
-    b.fx.ctx().carry.resume.station_memory = text;
-    networkStationMemoryRestore(b.fx.run());
-    EXPECT_EQ(b.fx.ctx().counters.station_memory_refused_malformed, 0);
+    b.fx.ctx().carry.resume.clock_steps = text;
+    networkClockStepMemoryRestore(b.fx.run());
+    EXPECT_EQ(b.fx.ctx().counters.clock_step_records_malformed, 0);
     EXPECT_DOUBLE_EQ(b.pinnedAt(), a.pinnedAt());
-    EXPECT_EQ(networkStationMemoryWrite(b.fx.run(), n), text);
+    EXPECT_EQ(networkClockStepMemoryWrite(b.fx.run(), n), text);
     for (int k = 0; k < 12; ++k) {
         const std::map<std::string, double> jump = k == 3 ? std::map<std::string, double>{{"G05", 0.2}} : std::map<std::string, double>{};
         a.epoch("", jump);
@@ -432,21 +423,35 @@ TEST(ClockFollow, TheSavedStateCarriesTheClocks) {
     }
 }
 
+// The state file keeps the section line for line, and a file cut inside it does not parse.
+TEST(ClockFollow, TheStateFileKeepsTheClocksSection) {
+    NetworkStateSnapshot saved;
+    saved.clock_steps = "CKMEM,v1,30.000\nCK,1399170000,30\nCP,G01,-0.29\nCKEND\n";
+    std::ostringstream os;
+    NetworkStateSnapshotIO::serialize(os, saved);
+    const std::string file = os.str();
+    NetworkStateSnapshot read;
+    std::string why;
+    std::istringstream whole(file);
+    ASSERT_TRUE(NetworkStateSnapshotIO::parse(whole, read, &why)) << why;
+    EXPECT_EQ(read.clock_steps, saved.clock_steps);
+    std::istringstream cut(file.substr(0, file.find("CKEND")));
+    EXPECT_FALSE(NetworkStateSnapshotIO::parse(cut, read, &why));
+}
+
 // The restored clocks stand on the value their reference clock is pinned at.  A run that would pin it at 0 must not take them.
 TEST(ClockFollow, AStateWithAMovedReferenceClockIsRefusedByARunThatCannotHoldIt) {
     // Without held clocks no measured step is applied; with them it is, the key on or off.
     const Loaded off("holds_not", "    \"shared_carry_full_cov\": true, \"emit_pb_hold\": true,\n" + kSaved), on("holds", follow("off") + kSaved);
-    const Loaded writes("puts_not_back", follow("step") + kWrites);
-    ASSERT_TRUE(off.ok && on.ok && writes.ok);
-    const std::string head = "STMEM,v6,0\nCK,1399170000,30\n", moved = head + "CP,E02,0\nCP,G01,-0.29\nSMEND\n", still = head + "CP,E02,0\nCP,G01,0\nSMEND\n";
-    EXPECT_NE(networkStationMemoryClockRefusal(moved, off.cfg).find("CP,G01,-0.29"), std::string::npos);
-    EXPECT_TRUE(networkStationMemoryClockRefusal(still, off.cfg).empty());
-    EXPECT_NE(networkStationMemoryClockRefusal(moved, writes.cfg).find("resume_station_memory_restore"), std::string::npos);
-    EXPECT_TRUE(networkStationMemoryClockRefusal(still, writes.cfg).empty());
-    EXPECT_TRUE(networkStationMemoryClockRefusal(moved, on.cfg).empty());
-    EXPECT_TRUE(networkStationMemoryClockRefusal("", off.cfg).empty());
+    ASSERT_TRUE(off.ok && on.ok);
+    const std::string head = "CKMEM,v1,30.000\nCK,1399170000,30\n", moved = head + "CP,E02,0\nCP,G01,-0.29\nCKEND\n", still = head + "CP,E02,0\nCP,G01,0\nCKEND\n";
+    EXPECT_NE(networkClockStepMemoryRefusal(moved, off.cfg).find("CP,G01,-0.29"), std::string::npos);
+    EXPECT_TRUE(networkClockStepMemoryRefusal(still, off.cfg).empty());
+    EXPECT_FALSE(networkClockStepMemoryRefusal("CKMEM,v9,30.000\nCKEND\n", on.cfg).empty());   // another build's
+    EXPECT_TRUE(networkClockStepMemoryRefusal(moved, on.cfg).empty());
+    EXPECT_TRUE(networkClockStepMemoryRefusal("", off.cfg).empty());
     for (const char* damaged : {"CP,G01,x\n", "CL,G,G01,0,0,0\n"})   // where the clock stands is not known: no run may guess
-        for (const Loaded* run : {&off, &on}) EXPECT_FALSE(networkStationMemoryClockRefusal(head + damaged + "SMEND\n", run->cfg).empty()) << damaged;
+        for (const Loaded* run : {&off, &on}) EXPECT_FALSE(networkClockStepMemoryRefusal(head + damaged + "CKEND\n", run->cfg).empty()) << damaged;
 }
 
 // The reference clock jumps and the state is written while its pinned value still follows it: the start goes on following.  So it does
@@ -466,8 +471,8 @@ TEST(ClockFollow, TheSavedStateCarriesAReferenceClockThatIsBeingFollowed) {
     b.tag = a.tag;
     b.fx.ctx().carry.prev_carry     = a.fx.ctx().carry.prev_carry;
     b.fx.ctx().carry.clk_anchor.sat = a.fx.ctx().carry.clk_anchor.sat;
-    b.fx.ctx().carry.resume.station_memory = networkStationMemoryWrite(a.fx.run(), n);
-    networkStationMemoryRestore(b.fx.run());
+    b.fx.ctx().carry.resume.clock_steps = networkClockStepMemoryWrite(a.fx.run(), n);
+    networkClockStepMemoryRestore(b.fx.run());
     EXPECT_TRUE(level(b).followed);
     for (int k = 0; k < 15; ++k) {
         a.epoch();
@@ -486,40 +491,39 @@ TEST(ClockFollow, AtAnotherEpochIntervalTheReadingsCountInThisRunsEpochs) {
     const double second_m = 0.0088;   // 48 mm in 30 s
     for (net::ClockFollowPast& p : past) p = {second_m * w.rng(), 0.001, kFree, 1.0};
     net::putSat(w.fx.ctx().entities, "G03", &net::SatelliteState::clock_follow_past) = past;
+    net::putSat(w.fx.ctx().entities, "G03", &net::SatelliteState::clock_step_sizes)  = std::vector<double>(20, second_m);
     w.fx.ctx().carry.clock_steps_s    = w.now();
     w.fx.ctx().carry.clock_steps_dt_s = 1.0;
     long long n = 0;
-    r.fx.ctx().carry.resume.station_memory = networkStationMemoryWrite(w.fx.run(), n);
-    networkStationMemoryRestore(r.fx.run());
+    r.fx.ctx().carry.resume.clock_steps = networkClockStepMemoryWrite(w.fx.run(), n);
+    networkClockStepMemoryRestore(r.fx.run());
     const auto* got = net::getSat(r.fx.ctx().entities.sats, "G03", &net::SatelliteState::clock_follow_past);
     ASSERT_NE(got, nullptr);
     EXPECT_NEAR(std::sqrt(clockOwnMotion(*got, kClockFollowLevel).var_m2), 0.048, 0.010);
     EXPECT_DOUBLE_EQ(r.fx.ctx().carry.clock_steps_dt_s, 30.0);
+    EXPECT_EQ(net::getSat(r.fx.ctx().entities.sats, "G03", &net::SatelliteState::clock_step_sizes), nullptr);   // a step of 1 s is no measure here
 }
 
-// A damaged line is left and counted; where no measured step is applied a section keeps its version and has no such lines, and without the
-// key it has the reference clocks and no readings.
+// A damaged line is left and counted; where no measured step is applied a state has no such section, and without the key it
+// has the reference clocks and no readings.
 TEST(ClockFollow, DamagedClockLinesAreLeftAndWithoutAppliedStepsThereAreNone) {
     Bed b("damaged", "step", {}, kSaved);
     b.epoch();
     long long n = 0;
-    const std::string text = networkStationMemoryWrite(b.fx.run(), n);
+    const std::string text = networkClockStepMemoryWrite(b.fx.run(), n);
     const std::string head = text.substr(0, text.find('\n') + 1);
-    for (const char* line : {"CK,1", "CP,?01,0", "CL,G,G01,0,0,0,0,0,0,0,0", "CL,?,G01,0,0,0,0,0,0,0,1,0", "CF,G05,1,1,1,0,0,2,1,1,1,1", "CF,G05,1,1,1,0,0,0,7"}) {
+    for (const char* line : {"CK,1", "CP,?01,0", "CL,G,G01,0,0,0,0,0,0,0,0", "CL,?,G01,0,0,0,0,0,0,0,1,0", "CF,G05,1,1,1,0,0,2,1,1,1,1,0", "CF,G05,1,1,1,0,0,0,0,7"}) {
         Bed r("damaged_r", "step", {}, kSaved);
-        r.fx.ctx().carry.resume.station_memory = head + line + "\nSMEND\n";
-        networkStationMemoryRestore(r.fx.run());
-        EXPECT_EQ(r.fx.ctx().counters.station_memory_refused_malformed, 1) << line;
+        r.fx.ctx().carry.resume.clock_steps = head + line + "\nCKEND\n";
+        networkClockStepMemoryRestore(r.fx.run());
+        EXPECT_EQ(r.fx.ctx().counters.clock_step_records_malformed, 1) << line;
     }
     Bed none("none", "off", {}, kSaved + "    \"emit_pb_hold\": true,\n");
     none.epoch();
-    const std::string plain = networkStationMemoryWrite(none.fx.run(), n);
-    EXPECT_EQ(plain.rfind("STMEM,v5,", 0), 0u);
-    for (const char* name : {"\nCK,", "\nCP,", "\nCL,", "\nCF,"}) EXPECT_EQ(plain.find(name), std::string::npos) << name;
+    EXPECT_TRUE(networkClockStepMemoryWrite(none.fx.run(), n).empty());
     Bed off("without", "off", {}, kSaved);
     off.epoch();
-    const std::string clocks = networkStationMemoryWrite(off.fx.run(), n);
-    EXPECT_EQ(clocks.rfind("STMEM,v6,", 0), 0u);
+    const std::string clocks = networkClockStepMemoryWrite(off.fx.run(), n);
     EXPECT_NE(clocks.find("\nCP,G01,0\n"), std::string::npos);
     EXPECT_NE(clocks.find("\nCF,G05,-1,1,"), std::string::npos);   // when it was last read, and no history
 }

@@ -6,6 +6,7 @@
  */
 #include "network/driver/Run.hpp"
 #include "network/state/ChainMemory.hpp"   // networkChainMemoryRestore (network.resume_chain_restore)
+#include "network/state/ClockStepMemory.hpp" // networkClockStepMemoryRestore
 #include "network/state/StationMemory.hpp" // networkStationMemoryRestore (network.resume_station_memory_restore)
 #include "network/driver/Epoch.hpp"          // NetworkEpoch (the readout's epoch)
 #include "rinex/MultiRinexSync.hpp"      // SyncedEpoch
@@ -336,6 +337,9 @@ void networkRunArm(NetworkRun& run, LogManager& log_manager_) {
     // first epoch continues the writer's unwrapped angles), slip history, gross line-of-sight states, verdict and
     // adopted coordinate.  The models are in scope only here, before the first epoch; a no-op when nothing was staged.
     networkStationMemoryRestore(run);
+    // Puts back what the satellite clocks' measured steps left behind: the value each reference clock is pinned at, on which the restored
+    // clocks stand.  A no-op when nothing was staged.
+    networkClockStepMemoryRestore(run);
     // Event harness: arms the scripted-fault schedule.  It
     // comes after the warm resume because the injector is outside the resume
     // fingerprint, and its "ARMED" banner must not be mistaken for restored state.

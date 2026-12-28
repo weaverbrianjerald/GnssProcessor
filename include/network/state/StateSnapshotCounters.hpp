@@ -71,6 +71,9 @@ struct StateSnapshotCounters {
     // The station memory section (network.state_snapshot_station_memory_capture, network.resume_station_memory_restore;
     // network/state/StationMemory.hpp).  The loader arms the restore only under accumulated wind-up, where an absent or
     // refused section refuses the whole resume (station_memory_cold_starts): _refused and _absent below then stay 0.
+    long long snap_clock_step_records_last      = 0;   ///< lines of the clocks' steps in the last state written
+    long long clock_step_records_restored       = 0;   ///< lines of the clocks' steps put back at the start
+    long long clock_step_records_malformed      = 0;   ///< such lines that could not be read
     long long snap_station_memory_records_last  = 0;   ///< records of every kind in the last station memory section
     long long station_memory_restored           = 0;   ///< warm resumes under the restore that restored the section
     long long station_memory_refused            = 0;   ///< warm resumes under the restore that refused it whole (fingerprint mismatch, or another build's section)
