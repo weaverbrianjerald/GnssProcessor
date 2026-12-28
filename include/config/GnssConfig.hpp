@@ -11203,9 +11203,12 @@ namespace GnssProcessor {
          * @brief The factor on the stated phase sigma of a third signal in a receiver
          *        (@c filter.measurement_noise.third_signal_phase_sigma_scale).
          *
-         * A third signal is one outside its constellation's @c estimation.ambiguity_resolution.primary_bands (GPS L5,
-         * Galileo E5b).  Read by the real-time engine alone, the built-in receiver of a network run and a station's own
-         * receiver included; the network's rows have @c network.extra_band_phase_sigma_scale.
+         * A third signal is one outside its constellation's @c estimation.ambiguity_resolution.primary_bands: with the
+         * default bands GPS L5, Galileo E5b, and BeiDou B1C, B2a and B2b.  A file whose BeiDou pair is not B1I with B3I
+         * names its pair there, else both its phases count as third.  Read by the real-time engine alone, the built-in
+         * receiver of a network run and a station's own receiver included; the network's rows have
+         * @c network.extra_band_phase_sigma_scale.  It reaches the network's products by one way: a station's own receiver
+         * decides when the station returns.
          *
          * @return The factor, at least 1; 1 (default) changes nothing.
          */

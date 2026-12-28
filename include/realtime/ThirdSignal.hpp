@@ -51,8 +51,8 @@ int eraseBandObservables(PppObservation& obs, char band);
 /**
  * @brief State the phase of every third signal less accurate (@c filter.measurement_noise.third_signal_phase_sigma_scale).
  *
- * Multiplies the variance of each third signal's phase row by the square of @p sigma_scale.  The zenith variances, which
- * the slip detectors read as their noise floor, stay as they are.
+ * Multiplies the variance of each third signal's phase row by the square of @p sigma_scale.  The slip detectors do not see
+ * it: they measure their own spread or have fixed bounds.  The zenith variances, which nothing reads, stay as they are.
  *
  * @param observations   The epoch's modelled observations (their @c variances written).
  * @param primary_bands  Constellation name to its two primary band digits.

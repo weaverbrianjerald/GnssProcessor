@@ -9,9 +9,17 @@
 
 #include <gtest/gtest.h>
 
+#include "config/GnssConfig.hpp"
 #include "filter/AmbiguityResolver.hpp"
+#include "logging/LogManager.hpp"
 #include "realtime/ThirdSignal.hpp"
+#include "support/TestTempDir.hpp"
 
+#include <spdlog/spdlog.h>
+
+#include <exception>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <string>
 #include <vector>
@@ -136,9 +144,58 @@ TEST(ThirdSignal, ScalingStatesOnlyTheThirdPhaseLessAccurate) {
     EXPECT_DOUBLE_EQ(obs[1].variances.at("L7Q"), 36e-6);   // E5b is Galileo's third band, E5a is not
     for (const char* code : { "C1C", "L1C", "C2W", "L2W", "C5Q", "L1C_L2W" }) EXPECT_EQ(obs[0].variances.at(code), 4e-6) << code;
     for (const char* code : { "L1C", "L5Q" }) EXPECT_EQ(obs[1].variances.at(code), 4e-6) << code;
-    EXPECT_EQ(obs[0].zenith_variances.at("L5Q"), 4e-6);     // the slip detectors' noise floor stays
+    EXPECT_EQ(obs[0].zenith_variances.at("L5Q"), 4e-6);
     std::vector<PppObservation> bds(1);
     bds[0].satellite = "C21"; bds[0].system = System::BeiDou;
     bds[0].variances["L5P"] = 4e-6;
     EXPECT_EQ(scaleThirdSignalPhases(bds, kPrimary, 3.0), 0);   // no primary bands named: nothing is third
+    // The resolver's default bands name B1I and B3I: B1C, B2a and B2b are third there.
+    const std::map<std::string, std::string> defaults = GnssConfig().getArPrimaryBands();
+    for (const char* code : { "L2I", "L6I", "L1P", "L7D" }) bds[0].variances[code] = 4e-6;
+    EXPECT_EQ(scaleThirdSignalPhases(bds, defaults, 3.0), 3);
+    for (const char* code : { "L5P", "L1P", "L7D" }) EXPECT_DOUBLE_EQ(bds[0].variances.at(code), 36e-6) << code;
+    for (const char* code : { "L2I", "L6I" }) EXPECT_EQ(bds[0].variances.at(code), 4e-6) << code;
+}
+
+TEST(ThirdSignal, TheFactorParsesReachesTheUserAndIsRefusedUnderOne) {
+    const auto load = [](const std::string& tag, const std::string& noise, GnssConfig& cfg) {
+        const std::filesystem::path dir = gnss_test::tempDir() / ("third_signal_factor_" + tag);
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+        std::filesystem::create_directories(dir, ec);
+        const std::filesystem::path path = dir / "config.json";
+        {
+            std::ofstream f(path);
+            f << R"({ "processing": { "mode": "ppp-rtk-network", "active_systems": ["GPS"], "signal_priorities": { "GPS": "WC" } },
+                      "filter": { "measurement_noise": { )"
+              << noise
+              << R"( } },
+                      "network": { "clock_datum_station": "AAAA", "stations": [
+                        { "name": "AAAA", "position_ecef": [ -2493304.99, -4655214.79, 3565497.67 ] },
+                        { "name": "BBBB", "position_ecef": [ -2281621.75, -1453585.08, 5756964.89 ] } ] } })";
+        }
+        spdlog::drop("gnss_processor");
+        spdlog::drop("gnss_config");
+        LogManager log;
+        log.initialize(dir, LogLevel::Info);
+        bool ok = false;
+        try {
+            ok = cfg.loadFromJson(path, log);
+        } catch (const std::exception&) {
+            ok = false;
+        }
+        spdlog::drop("gnss_processor");
+        spdlog::drop("gnss_config");
+        return ok;
+    };
+    GnssConfig absent, three;
+    ASSERT_TRUE(load("absent", "\"phase_std_m\": 0.002", absent));
+    EXPECT_EQ(absent.getThirdSignalPhaseSigmaScale(), 1.0);
+    ASSERT_TRUE(load("three", "\"third_signal_phase_sigma_scale\": 3", three));
+    EXPECT_EQ(three.getThirdSignalPhaseSigmaScale(), 3.0);
+    EXPECT_EQ(three.deriveClosedLoopConsumerConfig().getThirdSignalPhaseSigmaScale(), 3.0);   // the built-in user reads it
+    for (const char* value : { "0.99", "0", "-3" }) {
+        GnssConfig cfg;
+        EXPECT_FALSE(load("under_one", std::string("\"third_signal_phase_sigma_scale\": ") + value, cfg)) << value;
+    }
 }

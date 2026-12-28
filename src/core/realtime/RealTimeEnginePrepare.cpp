@@ -147,7 +147,8 @@ void RealTimeEngine::logStampedRecordSummary(const char* tag) const {
 }
 
 /**
- * @brief State the phase of each third signal (a carrier outside its constellation's primary bands, as GPS L5) less
+ * @brief State the phase of each third signal (a carrier outside its constellation's primary bands: GPS L5,
+ *        Galileo E5b, BeiDou B1C, B2a and B2b with the default bands) less
  *        accurate by @c filter.measurement_noise.third_signal_phase_sigma_scale.
  *
  * A third carrier's phase disagrees with the primary two by more than its noise (about 1.6 mm a link on GPS L5), and the
