@@ -11177,6 +11177,19 @@ namespace GnssProcessor {
         bool getArSearchUnheldOnly() const { return ar_search_unheld_only_; }
 
         /**
+         * @brief Search and accept the user's narrow-lane integers for fewer constellations when all are refused together
+         *        (@c estimation.ambiguity_resolution.fix_by_constellation).
+         *
+         * See AmbiguityResolverConfig::fix_by_constellation.  The loader refuses it
+         * together with @c search_unheld_only or @c enable_partial_ar.
+         *
+         * @return True when a refused set is followed by the largest set of whole
+         *         constellations that passes; false (default) searches every
+         *         constellation's candidates as one set.
+         */
+        bool getArFixByConstellation() const { return ar_fix_by_constellation_; }
+
+        /**
          * @brief Estimate the receiver's own phase factor from its post-fit residuals, measure only
          *        (@c filter.measurement_noise.phase_scale_measure).
          *
@@ -12158,6 +12171,7 @@ namespace GnssProcessor {
         double ar_nl_sigma_floor_cyc_{ 0.0 }; ///< Error floor (NL cycles) added to the WL-constrained N_1 search covariance. 0 = off (byte-identical).
         double ar_hold_release_cyc_{ 0.0 };   ///< Release threshold (cycles) for a held pair the float contradicts. 0 = off.
         bool   ar_search_unheld_only_{ false };   ///< Search only the not-yet-held candidates, conditioned on the held ones.
+        bool   ar_fix_by_constellation_{ false }; ///< Search and accept the narrow-lane integers per constellation.
         bool   phase_scale_measure_{ false };     ///< Estimate the receiver's phase factor, measure only.
         bool   float_phase_scale_{ false };       ///< Apply it to the phase rows of float satellites.
         bool   ar_refloat_partner_signal_{ false }; ///< Refloat all signals of a satellite when one signal's arc restarts alone.

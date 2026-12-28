@@ -370,6 +370,15 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
             ar_result = ambiguity_resolver_->resolve(*state_manager_, modeled_obs, wl_ambs, wl_fracs, wl_quality);
             last_ar_ran_ = true;
             last_ar_result_ = ar_result;   // recorded even when not accepted (carries num_candidates)
+            // The edges of each constellation's held set (fix_by_constellation; empty otherwise).
+            for (const ConstellationHeldEvent& e : ar_result.split_events) {
+                if (e.start)
+                    log->info("{}AR by constellation: held set of {} STARTS ({} held pair(s))", epoch_prefix, e.system,
+                              e.n_held);
+                else
+                    log->info("{}AR by constellation: held set of {} ENDS ({} held pair(s) before; the constellation is {} "
+                              "the DD pairs)", epoch_prefix, e.system, e.n_held, e.present ? "still in" : "absent from");
+            }
             if (ar_result.state_written && !ar_result.success) {   // ewl_decided_first: the held extra-wide lanes alone
                 state_manager_->setStateVector(ar_result.fixed_state);
                 state_manager_->setCovariance(ar_result.fixed_covariance);
@@ -456,6 +465,8 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->unheldSearchActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->unheldSearchRunEndLine());
+    if (ambiguity_resolver_->fixByConstellationActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->fixByConstellationRunEndLine());
     if (ambiguity_resolver_->fixingGateFormsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->fixingGatesRunEndLine());
