@@ -42,6 +42,8 @@ The slow engine writes its product as before. The fast engine follows that file 
 ## 3. What it does not do yet
 
 - **Two counts of product epochs** in the regional pair (the ionosphere's scale, the wet-delay prior) would count copies of one solve as samples at 1 s. Both are off in the reference files. Before a regional product is written at 1 s they have to count by `solve=`.
+- **At 1 s the fast engine needs `network.fast_engine.mw_wait_s` longer than the run** (card TWE): the code's noise lasts about 10 s, and the wide-lane slip test cuts good arcs otherwise, 444 in ten minutes of the simulator. Silent, it cuts none, and 120 of 120 planted slips are still found by the joint jump test. At 5 s nothing has to be set.
+- **In its first 30 to 60 s the fast engine has clocks from code alone,** up to 1 m off, with no station in phase. Rule 5's floor of two stations in phase keeps them out of the product.
 - **One login for both engines at a caster** needs a small relay outside the program; on files it is not needed.
 - **The size:** 16.8 kB an epoch, 1.5 GB a day at 1 s. Biases that repeat could be left out on a wire that needs it.
 

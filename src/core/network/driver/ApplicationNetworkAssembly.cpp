@@ -371,6 +371,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     passAGapReentryStage(v, relevel_ptr, relevel_pend);
     passAInjectedFreeStage(v, relevel_ptr, relevel_pend);
     passAStationOpenRestartStage(v, relevel_ptr, relevel_pend);   // the earthquake response's restarts (routes B and C)
+    passAStationAskRestartStage(v, relevel_ptr, relevel_pend);    // a wrong first link opened after a question's answer
     passASlipMaskApplyStage(v, relevel_ptr, relevel_pend, slip_mask);
     net::assignRelevelPend(entities, relevel_pend);
     // The clock events of an epoch that ended before the anchor's guard, for the fold and the guard.  After the slip

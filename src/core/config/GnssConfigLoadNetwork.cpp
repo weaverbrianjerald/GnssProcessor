@@ -57,6 +57,7 @@
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
+#include "network/qc/StationAsk.hpp"      // stationAskFormOf
 #include "network/carry/CarryVce.hpp"       // parseComponents (prior-residual census family list)
 #include "network/carry/CarryVceApply.hpp"  // familySlot (M2 v2 apply-family validation)
 #include "network/slip/OraclePinScope.hpp" // oraclePinParseScope (the one grammar for the oracle_pin scope)
@@ -67,6 +68,7 @@
 #include "network/solve/ChainFrame.hpp"     // chainEventRowEntries / chainEventRowEntryBuilt (the event rows' grammar)
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/RetiredConfigKeys.hpp"           // warnRetiredConfigKeys (the retired-key tombstone)
+#include "model/PppModel.hpp"                     // getAllowedBandDigits (network.closed_loop.frequency_mode)
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3 per-λ log line)
 #include "products/NetworkProductEmitter.hpp"   // kDefaultDiscThresholdM (R9 single source of truth)
 #include "products/StationInfoFile.hpp"         // resolveRosterCoordinate (RTA-12 SIF roster)
@@ -371,15 +373,25 @@ namespace GnssProcessor {
         }
 
         /**
-         * @brief Parse the user's elevation mask (@c network.closed_loop.elevation_mask_deg) into @p clc.
+         * @brief Parse the user's own elevation mask and bands (@c network.closed_loop.elevation_mask_deg and
+         *        @c network.closed_loop.frequency_mode) into @p clc.
          *
-         * An absent key stays negative (the default): the user has @c processing.elevation_mask_deg.  A present key is
-         * refused (thrown) when it is not a number or lies outside [0, 90) degrees.
+         * An absent key keeps its default (negative, empty): the user has the file's @c processing.elevation_mask_deg
+         * and @c processing.frequency_mode.  A present key is refused (thrown) when the mask is not a number or lies
+         * outside [0, 90) degrees, and when the bands are anything but "dual".
          *
          * @param cl   The @c network.closed_loop object.
          * @param clc  The closed-loop settings being filled.
          */
-        void loadClosedLoopUserMask(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+        void loadClosedLoopUserMaskAndBands(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            if (cl.contains("frequency_mode")) {
+                const nlohmann::json& bands = cl["frequency_mode"];
+                if (!bands.is_string() || bands.get<std::string>() != "dual")
+                    throw std::runtime_error("network.closed_loop.frequency_mode must be \"dual\" (the user on the "
+                                             "two primary bands) or absent (processing.frequency_mode), got "
+                                             + bands.dump());
+                clc.frequency_mode = "dual";
+            }
             if (!cl.contains("elevation_mask_deg")) return;
             const nlohmann::json& key = cl["elevation_mask_deg"];
             if (!key.is_number()) throw std::runtime_error("network.closed_loop.elevation_mask_deg must be a number");
@@ -7798,6 +7810,21 @@ namespace GnssProcessor {
                               "a flag is evaluated and a slip repeated there is seen.  "
                               "SOLVE-AFFECTING through those evaluations; not fingerprinted.");
             }
+            // The wet delay in the IF-TD values: taken out with the zenith wet delay the network carries.  Changes the
+            // solve through the flags and the readings of the values; default off.
+            sq.if_phase_td_wet_delay =
+                jval<bool>(json, "network.cycle_slip.if_phase_td_wet_delay",
+                           "network_cycle_slip_if_phase_td_wet_delay", false);
+            if (sq.if_phase_td_wet_delay) {
+                if (!network_cycle_slip_if_phase_td_ || !network_carry_zwd_)
+                    log->warn("Network (IF-TD wet delay): network.cycle_slip.if_phase_td_wet_delay needs "
+                              "network.cycle_slip.if_phase_td and network.carry_zwd; one of them is off, so nothing is "
+                              "taken out: the knob is INERT.");
+                else
+                    log->info("Network (IF-TD wet delay): ON.  Where a difference of the IF-TD test spans missed epochs, the "
+                              "change of the slant wet delay is taken out of it, with the zenith wet delay the network "
+                              "carries for the station.  SOLVE-AFFECTING; not fingerprinted.");
+            }
             // IF-TD satellite clock event: a coherent satellite-wide flag set is a clock
             // step, not a slip at every station.  Removes flags only; acts only on an
             // event, so it is not fingerprinted.  Changes the solve; default off.
@@ -9513,6 +9540,22 @@ namespace GnssProcessor {
                           "after a return at its held coordinate, it stays out to the end, or until its next retry "
                           "while network.station_verdict_retry leaves it one; its reference starts again after an "
                           "adoption.");
+            }
+            vnc.station_verdict_ask = jval<std::string>(json, "network.station_verdict_ask", "station_verdict_ask", "off");
+            if (!stationAskFormOf(vnc.station_verdict_ask))
+                throw std::runtime_error("network.station_verdict_ask must be \"off\", \"links\" or \"by_system\", got \""
+                                         + vnc.station_verdict_ask + "\".");
+            if (vnc.station_verdict_ask != "off") {
+                if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_verdict_fraction)
+                    throw std::runtime_error("network.station_verdict_ask requires network.station_verdict, "
+                                             "network.station_verdict_return and network.station_verdict_fraction: it reads "
+                                             "rule K's rows in the verdict's windows, and a station out is proven by the "
+                                             "return.");
+                log->info("Network: network.station_verdict_ask \"{}\": rule K takes nobody out.  A station with more "
+                          "refused links than the other stations' rate explains is asked: it stays in, with no new integer "
+                          "and no datum role, while its own receiver answers with a new position at every epoch; out when "
+                          "the position contradicts the held coordinate, or without an answer in 3 hours.",
+                          vnc.station_verdict_ask);
             }
             // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
             vnc.station_way_back = loadNetworkStationWayBackConfig(json);
@@ -13102,6 +13145,11 @@ namespace GnssProcessor {
                 throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.station_open_sigma_u_m above "
                                          "0: it reads the displacement in every direction, and a station with its up held could "
                                          "not take up what is read there.");
+            if (!network_cycle_slip_if_phase_td_ || !network_config_->slip_qc.if_phase_td_wet_delay)
+                throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.cycle_slip.if_phase_td and "
+                                         "network.cycle_slip.if_phase_td_wet_delay: before a station is opened, the others are "
+                                         "asked whether they are at rest, by the slip test's values over the stop, and those "
+                                         "are right only with the wet delay's change taken out.");
         }
         if (network_config_->ring_fix.network_stop_test_level > 0.0) {
             if (!network_config_->stop_windup_walk || !accumulate_phase_windup_)
@@ -15522,7 +15570,7 @@ namespace GnssProcessor {
             // network key's value (stored negative), byte-identical; never in the producer's solve or its
             // resume fingerprint.  A present value out of range is refused here.
             loadClosedLoopUserColourDose(cl, clc);
-            loadClosedLoopUserMask(cl, clc);
+            loadClosedLoopUserMaskAndBands(cl, clc);
             // The receiver-satellite code-bias family in the built-in user (derived into the
             // consumer engine's config only).  Same contract: default false, byte-identical,
             // never in the producer's solve or its resume fingerprint.
@@ -15533,6 +15581,32 @@ namespace GnssProcessor {
             // still gates the station validation below), so a config that sets it is
             // a consumer-only run.
             clc.replay_products_path     = cl.value("replay_products_path", std::string{});
+            // The virtual reference station: the replay writes a base station's observations.
+            if (cl.contains("virtual_station")) {
+                const nlohmann::json& vj = cl.at("virtual_station");
+                VirtualStationConfig vs;
+                vs.output       = vj.value("output", std::string{});
+                vs.wait_s       = vj.value("wait_s", vs.wait_s);
+                vs.max_leverage = vj.value("max_leverage", vs.max_leverage);
+                if (vs.output.empty() || clc.replay_products_path.empty())
+                    throw std::runtime_error("network.closed_loop.virtual_station needs 'output' (the RINEX file to "
+                                             "write) and network.closed_loop.replay_products_path");
+                if (!(vs.wait_s >= 0.0) || !(vs.max_leverage > 0.0) || !std::isfinite(vs.wait_s)
+                    || !std::isfinite(vs.max_leverage))
+                    throw std::runtime_error("network.closed_loop.virtual_station: wait_s must not be negative and "
+                                             "max_leverage must be above 0");
+                clc.virtual_station = vs;
+                // A virtual station is a place: no observation file and no antenna.  Its entry gives the coordinates
+                // of the antenna reference point, and the header a file would give follows from them.
+                if (clc.station.rinex_path.empty() && clc.station.has_position) {
+                    if (clc.station.antenna.empty()) clc.station.antenna = "ADVNULLANTENNA";
+                    if (!clc.station.has_approx_position) {
+                        clc.station.approx_position_ecef = clc.station.position_ecef;
+                        clc.station.has_approx_position = true;
+                    }
+                    clc.station.has_header = true;
+                }
+            }
             // The handover of the user's epochs (card RGW version 2): the wait on the receiver's clock and the
             // replay's test delay.  Consumer side only, default 0, byte-identical.
             clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);
@@ -15600,9 +15674,10 @@ namespace GnssProcessor {
             }
             if (clc.enable) {
                 // A live user's receiver without an observation file gives its header in the station's keys in
-                // place of rinex_path (closedLoopUserStationProblem checks them at the user's start).
-                const bool header_from_keys =
-                    clc.live && clc.station.rinex_path.empty() && clc.station.has_header;
+                // place of rinex_path (closedLoopUserStationProblem checks them at the user's start); a virtual
+                // station's follows from its place.
+                const bool header_from_keys = (clc.live || clc.virtual_station.has_value())
+                                              && clc.station.rinex_path.empty() && clc.station.has_header;
                 if (clc.station.name.empty() || (clc.station.rinex_path.empty() && !header_from_keys)
                     || !clc.station.has_position) {
                     log->error("Network closed_loop.enable=true but the consumer station is "
@@ -15978,6 +16053,18 @@ namespace GnssProcessor {
         c.user_colour_elev_floor_deg_ = cl.user_colour_elev_floor_deg;
         // The user's elevation mask: a set key replaces the file's, which masks the network's stations as well.
         if (cl.elevation_mask_deg >= 0.0) c.elevation_mask_deg_ = cl.elevation_mask_deg;
+        // The user's bands: "dual" keeps every user on the two primary bands while the network estimates more.  Its
+        // signal list is cut to them as well: a third band left in it would still seed the emission time of an epoch
+        // at which a satellite lacks its second band.
+        if (cl.frequency_mode == "dual") {
+            c.frequency_mode_ = FrequencyMode::Dual;
+            for (auto& [system, signals] : c.signal_priorities_) {
+                const std::set<char> digits = getAllowedBandDigits(system, FrequencyMode::Dual);
+                if (digits.empty()) continue;   // a constellation without a band table keeps its list
+                signals.erase(std::remove_if(signals.begin(), signals.end(), [&](const std::string& s) {
+                    return s.size() < 2 || digits.count(s[1]) == 0; }), signals.end());
+            }
+        }
         // The receiver-satellite code-bias family (card RSCB) lives on the consumer only: the
         // family's flag and the consumer-only mark that opens its network-mode gates.  Never set
         // on the producer's configuration.
@@ -16150,10 +16237,11 @@ namespace GnssProcessor {
         return c;
     }
 
-    GnssConfig GnssConfig::deriveStationUserConfig(const std::filesystem::path& rinex_path) const {
+    GnssConfig GnssConfig::deriveStationUserConfig(const std::filesystem::path& rinex_path, bool still) const {
         GnssConfig c = deriveClosedLoopConsumerConfig();
         c.observation_path_ = rinex_path;    // the station's header seeds its antenna and approximate position
-        c.process_noise_.position = 0.0;     // a still user: one position for the whole proof
+        // A still user has one position for the whole proof; the question's receiver a new one at every epoch.
+        if (still) c.process_noise_.position = 0.0;
         // The proof is about the network's own observations of the station, so the network's mask holds here whatever the
         // user's own is (network.closed_loop.elevation_mask_deg).
         c.elevation_mask_deg_ = elevation_mask_deg_;

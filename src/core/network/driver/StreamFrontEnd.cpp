@@ -15,6 +15,7 @@
 #include "realtime/NtripClient.hpp"
 #include "realtime/TcpClient.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "logging/HostForLog.hpp"
 
 #include <fmt/format.h>
 
@@ -97,12 +98,12 @@ bool NetworkStreamFrontEnd::openLane(Lane& lane, const StationTransportConfig& t
         lane.source.ntrip = std::make_unique<NtripClient>(cfg, log_manager_);
         if (!lane.source.ntrip->start()) {
             log->error("Network (RTF-3): lane '{}' NTRIP {}://{}:{}/{} failed to start",
-                       lane.station, tc.use_tls ? "https" : "http", tc.host, tc.port,
+                       lane.station, tc.use_tls ? "https" : "http", hostForLog(tc.host), tc.port,
                        tc.mountpoint);
             return false;
         }
         log->info("Network (RTF-3): lane '{}' NTRIP {}://{}:{}/{}", lane.station,
-                  tc.use_tls ? "https" : "http", tc.host, tc.port, tc.mountpoint);
+                  tc.use_tls ? "https" : "http", hostForLog(tc.host), tc.port, tc.mountpoint);
         return true;
     }
     if (tc.input_type == "tcp") {
@@ -114,10 +115,10 @@ bool NetworkStreamFrontEnd::openLane(Lane& lane, const StationTransportConfig& t
         lane.source.tcp  = std::make_unique<TcpClient>(cfg, log_manager_);
         if (!lane.source.tcp->start()) {
             log->error("Network (RTF-3): lane '{}' TCP {}:{} failed to start",
-                       lane.station, tc.host, tc.port);
+                       lane.station, hostForLog(tc.host), tc.port);
             return false;
         }
-        log->info("Network (RTF-3): lane '{}' TCP {}:{}", lane.station, tc.host, tc.port);
+        log->info("Network (RTF-3): lane '{}' TCP {}:{}", lane.station, hostForLog(tc.host), tc.port);
         return true;
     }
     if (tc.input_type == "file") {

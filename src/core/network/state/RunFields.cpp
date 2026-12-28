@@ -49,6 +49,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.postfit_slip", "postfit_slip", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.postfit_code", "postfit_code", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.verdict_windows", "verdict_windows", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.station_ask", "station_ask", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.station_open", "station_open", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.station_commands", "station_commands", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     // The members of the ring fix's state (network/ar/RingFix.hpp, NetworkRingFix), one row each: the pointer above

@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <memory>
 #include <set>
 #include <string>
@@ -27,6 +28,13 @@ namespace GnssProcessor {
     struct NetworkStationOpenConfig;   // config/StationOpenConfig.hpp (network.station_open_*)
     struct NetworkStationWayBackConfig;   // config/StationWayBackConfig.hpp (network.station_verdict_retry*)
     struct NetworkStationReturnConfig;   // config/StationReturnConfig.hpp (network.station_verdict_up_check, network.station_verdict_extend_s)
+
+    /// The virtual reference station (@c network.closed_loop.virtual_station).
+    struct VirtualStationConfig {
+        std::string output;           ///< The RINEX file written.
+        double wait_s{ 780.0 };       ///< Time both phases of a satellite must have been integers before it is written (s).
+        double max_leverage{ 0.2 };   ///< Largest leverage of the network's ionosphere surface at the place.
+    };
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -351,15 +359,17 @@ namespace GnssProcessor {
         /// into the consumer engine as @c processing.ssr_code_bias_gap_antenna.
         bool          code_bias_gap_antenna{ false };
         /**
-         * @brief The consumer's code latch counted on the stream's code biases (key
+         * @brief The consumer's signal latch counted on the stream's biases (key
          *        @c network.closed_loop.code_latch_bias_coverage, default false and byte-identical).
          *
-         * At a constellation's first epoch the consumer decides each band's code signal by count
-         * (@c PppModel::decideConstellationCanonicals).  With this key, a code candidate counts only
-         * the satellites whose code bias for that code is on the stream at that epoch, so a band
-         * whose most-tracked code the stream does not correct (C2L where the stream carries C2W)
-         * latches the corrected one; a band where no code candidate has a stream code bias keeps
-         * today's counts.  Read by the consumer engine from this struct
+         * At a constellation's first epoch the consumer decides each band's code and phase signal by
+         * count (@c PppModel::decideConstellationCanonicals).  With this key, a candidate counts only
+         * the satellites whose bias for that signal is on the stream at that epoch, so a band
+         * whose most-tracked signal the stream does not correct (C2L or L2S where the stream carries
+         * C2W and L2W) latches the corrected one; a band's code, or its phase, for which no candidate has
+         * a stream bias keeps today's counts.  The phase matters as much as the code: with
+         * @c drop_unrecorded_phase_bias every satellite of a constellation that latched a phase
+         * without a stream bias is left out for the whole run.  Read by the consumer engine from this struct
          * (@c RealTimeEngine::refreshLatchBiasCoverage_); it never reaches the producer's solve or
          * its resume fingerprint.
          */
@@ -432,6 +442,23 @@ namespace GnssProcessor {
          */
         double        elevation_mask_deg{ -1.0 };
         /**
+         * @brief The user's frequency bands (key @c network.closed_loop.frequency_mode; unset =
+         *        @c processing.frequency_mode).
+         *
+         * One setting, @c processing.frequency_mode, gives the bands to the network's stations and to its user.
+         * "dual" here keeps every user on the two primary bands while the network estimates more: the built-in user
+         * of a network run, the replay user, the live user, and the still user that proves a station's return (all
+         * through @c GnssConfig::deriveClosedLoopConsumerConfig).  Their signal lists
+         * (@c processing.signal_priorities) are cut to those bands, and the wide-lane slip test follows
+         * (@c processing.mw_frequency_mode mirror).  The two bands are those of the value "dual" of
+         * @c processing.frequency_mode (GPS L1/L2, Galileo E1/E5a, BeiDou B1I/B3I), not
+         * @c estimation.ambiguity_resolution.primary_bands.  The key holds the user's settings on two bands, not the
+         * network's product, which still carries the biases and counters of the other bands; a user reacts to the
+         * counters of the signals it models only.  Unset (empty, the default) the user has the file's bands,
+         * byte-identical.  No other value is accepted.  Never read by the producer's solve or its resume fingerprint.
+         */
+        std::string   frequency_mode{};
+        /**
          * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
          *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
          *
@@ -479,6 +506,15 @@ namespace GnssProcessor {
          * since it never reaches the producer).
          */
         std::string   replay_products_path;
+        /**
+         * @brief The replay writes the observations of a base station at the user's place instead of running the user
+         *        (@c network.closed_loop.virtual_station); empty: the user runs.
+         *
+         * An RTK rover that cannot read the network's corrections takes such a file as its base
+         * (app/ApplicationVirtualStation.cpp).  Needs @ref replay_products_path, @c iono_file and @c zwd_prior; the
+         * station entry gives the place and no observation file.
+         */
+        std::optional<VirtualStationConfig> virtual_station;
         /**
          * @brief The longest wait for a network epoch, on the receiver's own clock
          *        (@c network.closed_loop.epoch_wait_s, default 0, card RGW version 2).
@@ -1105,6 +1141,26 @@ namespace GnssProcessor {
          * are never serialized.  Inert without @c network.cycle_slip.if_phase_td.
          */
         bool   if_phase_td_reseed_on_flag{ false };
+
+        // --- The wet delay in the IF-TD values ------------------------------
+        /**
+         * @brief Arm (@c network.cycle_slip.if_phase_td_wet_delay) for taking the change of the station's slant wet delay
+         *        out of the IF-TD values (IfPhaseSlipDetector::setWetDelay).
+         *
+         * The modelled phases hold no wet delay.  Between two epochs 30 s apart its change is some millimetres at low
+         * elevation; over an hour without data it is decimetres, so arcs that did not slip pass their bars, and route D of
+         * the earthquake response reads a westward displacement common to all stations.  Armed, the zenith wet delay the
+         * network carries for the station (net::StationState::zwd) times the change of the mapping function is taken out
+         * of every value that spans missed epochs, route D's reading over a stop included; between neighbouring epochs
+         * nothing changes.  What is not known of it goes into the value's bar, and a value not known better than its own
+         * size stays in.  A station whose carried value was pruned in an absence is
+         * corrected with the last one; one that never had any is as before.
+         *
+         * Solve-affecting through the flags and through what reads the values (the satellites' steps, the stations' moves);
+         * default off (byte-identical).  Not fingerprinted: the detector's gradient chains are never serialized.  Inert
+         * without @c network.cycle_slip.if_phase_td or without @c network.carry_zwd.
+         */
+        bool   if_phase_td_wet_delay{ false };
 
         // --- IF-TD satellite clock event ---------------------------
         /**
@@ -4722,6 +4778,18 @@ namespace GnssProcessor {
          * them); the loader fails without them.  Default off: the verdict to the byte.
          */
         bool station_verdict_variance{ false };
+        /**
+         * @brief The question to a station that stays in (@c network.station_verdict_ask): "off", "links" or "by_system".
+         *
+         * On, rule K takes no station out.  A station whose refused links are improbable at the other stations' rate in
+         * the same ten minutes is asked: it stays in, gets no new integer and holds no datum role, while its own receiver
+         * runs beside the network with a new position at every epoch.  The station goes out when that position
+         * contradicts its held coordinate, or without an answer in three hours.  "links" counts all links together;
+         * "by_system" weighs each by its constellation's rate, for a network with fixed BeiDou links.  Requires
+         * @c network.station_verdict, @c network.station_verdict_return and @c network.station_verdict_fraction.
+         * Default "off": rule K's own out edge, to the byte (network/qc/StationAsk.hpp).
+         */
+        std::string station_verdict_ask{ "off" };
         /// The earthquake response (@c network.station_open_*; the fields and their defaults are in
         /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
         /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.

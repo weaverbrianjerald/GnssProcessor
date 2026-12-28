@@ -15,6 +15,7 @@
 #include "common/Constants.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "config/UserCarryConfig.hpp"
+#include "logging/TraceFile.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/SsrCorrectionStore.hpp"   // the wire's wander term on the clock record
 
@@ -94,13 +95,13 @@ void RealTimeEngine::initCarry_() {
     std::error_code ec;
     const std::filesystem::path log_dir{ "logs" };
     std::filesystem::create_directories(log_dir, ec);
-    carry_.trace.open(log_dir / "closed_loop_carry.csv");
-    if (carry_.trace) carry_.trace << kCarryTraceHeader;
-    if (cadence_.config->trace_spans) {
-        carry_.span_trace.open(log_dir / "closed_loop_carry_spans.csv");
-        if (carry_.span_trace) carry_.span_trace << kCarrySpanTraceHeader;
-    }
-    log_manager_.getLogger("rt_engine")->info(
+    const auto log = log_manager_.getLogger("rt_engine");
+    openTraceFile(carry_.trace, log_dir / "closed_loop_carry.csv", *log,
+                  "Real-time engine: failed to open the carry's trace", kCarryTraceHeader);
+    if (cadence_.config->trace_spans)
+        openTraceFile(carry_.span_trace, log_dir / "closed_loop_carry_spans.csv", *log,
+                      "Real-time engine: failed to open the carry's span trace", kCarrySpanTraceHeader);
+    log->info(
         "User cadence: the filter runs at the network epochs (every {:.0f} s); the 1 s carry gives the seconds between "
         "(residual bound {:.1f}, outage after {:.0f} s, geometry-free bound by elevation {} m, a satellite kept over "
         "a gap up to {:.0f} s at {:.2f} times that bound){}",

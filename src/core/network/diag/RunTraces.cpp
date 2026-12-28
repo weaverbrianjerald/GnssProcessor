@@ -15,6 +15,7 @@
 #include "network/driver/RunTypes.hpp"   // NetStation (roster writer), EpochStatusRow
 #include "network/state/RunContext.hpp"    // NetworkKnobs / NetworkServiceCounters (INC-4)
 #include "logging/CsvRotator.hpp"       // maybeRotateCsv (P1 rotation, INC-4)
+#include "logging/TraceFile.hpp"
 #include "network/solve/PivotHandover.hpp" // formatPivotMap (health heartbeat, INC-4)
 #include "network/diag/AmbStateTrace.hpp"  // kAmbStateHeader (the carry-state trace)
 #include "network/state/ArcLedger.hpp"             // the arc ledger's two window constants
@@ -141,80 +142,63 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                                const std::shared_ptr<spdlog::logger>& log) {
     std::error_code ec;
     std::filesystem::create_directories(log_dir_, ec);
-    trace.open(trace_path);
-    if (trace) {
-        trace << kTraceHeader;
-    } else {
-        log->warn("Network: failed to open trace file {}", trace_path.string());
-    }
-    soln.open(soln_path);
-    if (soln) soln << kSolnHeader;
-    else log->warn("Network: failed to open solution trace {}", soln_path.string());
+    openTraceFile(trace, trace_path, *log, "Network: failed to open trace file", kTraceHeader);
+    openTraceFile(soln, soln_path, *log, "Network: failed to open solution trace", kSolnHeader);
 
     if (nc.trace_ionosphere) {
-        iono_trace.open(iono_path);
-        if (iono_trace)
-            // `iono_m` is the reconstructed correction x_r alone.  The per-LOS iono state
-            // is seeded at allocation, so x_r is not the absolute slant ionosphere (the
-            // frame note in CLAUDE.md); the column stays as it is for the pyviz consumer.
-            // `x_lin_m` is that seed, and `iono_total_m` = x_lin_m + iono_m is the
-            // absolute slant ionosphere, the only column that may be graded against a
-            // truth field (SPEC_t3_null_derivation §7.8).
-            iono_trace << "week,tow,station,sat,iono_m,elevation_deg,azimuth_deg,"
-                          "x_lin_m,iono_total_m\n";
-        else
-            log->warn("Network: failed to open ionosphere trace {}", iono_path.string());
+        // `iono_m` is the reconstructed correction x_r alone.  The per-LOS iono state
+        // is seeded at allocation, so x_r is not the absolute slant ionosphere (the
+        // frame note in CLAUDE.md); the column stays as it is for the pyviz consumer.
+        // `x_lin_m` is that seed, and `iono_total_m` = x_lin_m + iono_m is the
+        // absolute slant ionosphere, the only column that may be graded against a
+        // truth field (SPEC_t3_null_derivation §7.8).
+        openTraceFile(iono_trace, iono_path, *log, "Network: failed to open ionosphere trace",
+                      "week,tow,station,sat,iono_m,elevation_deg,azimuth_deg,"
+                      "x_lin_m,iono_total_m\n");
     }
 
     if (config_.estimateNetworkIonoSh() && shc.trace) {
-        vtec_sh_trace.open(vtec_sh_path);
         // The coefficient trace gains a `layer` column only when the second shell
         // is armed (Iono-2 dual layer); with it off, the single-layer header and
         // every other artifact stay byte-identical.
-        if (vtec_sh_trace)
-            vtec_sh_trace << (shc.layer2_max_degree > 0
-                                  ? "week,tow,layer,n,m,trig,value_tecu,std_tecu\n"
-                                  : "week,tow,n,m,trig,value_tecu,std_tecu\n");
-        else
-            log->warn("Network: failed to open SH-VTEC trace {}", vtec_sh_path.string());
+        openTraceFile(vtec_sh_trace, vtec_sh_path, *log, "Network: failed to open SH-VTEC trace",
+                      shc.layer2_max_degree > 0
+                          ? "week,tow,layer,n,m,trig,value_tecu,std_tecu\n"
+                          : "week,tow,n,m,trig,value_tecu,std_tecu\n");
         // SH-VTEC health trace, one row per emitted epoch (T1a).  The per-degree
         // columns are sized from the truncation degree N, so the header is
         // deterministic; the second shell appends its own degree columns, only when
         // armed (the same rule as above).
-        vtec_sh_health_trace.open(vtec_sh_health_path);
-        if (vtec_sh_health_trace && sh_model) {
-            std::string hdr = "week,tow,a00_tecu,a00_std_tecu,rms_all_tecu,"
-                              "slant_resid_mean_m,slant_resid_rms_m,slant_resid_max_m,"
-                              "n_los,n_los_gt3sigma,n_stations,n_stations_gt3sigma,a00_in_band";
+        // Without a model of the field the file stays empty.
+        std::string health_header;
+        if (sh_model) {
+            health_header = "week,tow,a00_tecu,a00_std_tecu,rms_all_tecu,"
+                            "slant_resid_mean_m,slant_resid_rms_m,slant_resid_max_m,"
+                            "n_los,n_los_gt3sigma,n_stations,n_stations_gt3sigma,a00_in_band";
             for (int n = 0; n <= sh_model->maxDegree(); ++n)
-                hdr += ",rms_deg" + std::to_string(n) + "_tecu";
+                health_header += ",rms_deg" + std::to_string(n) + "_tecu";
             for (int n = 0; n <= sh_model->maxDegree(); ++n)
-                hdr += ",kaula_ratio_deg" + std::to_string(n);
+                health_header += ",kaula_ratio_deg" + std::to_string(n);
             if (shc.layer2_max_degree > 0) {
-                hdr += ",a00_l2_tecu";
+                health_header += ",a00_l2_tecu";
                 for (int n = 0; n <= shc.layer2_max_degree; ++n)
-                    hdr += ",rms2_deg" + std::to_string(n) + "_tecu";
+                    health_header += ",rms2_deg" + std::to_string(n) + "_tecu";
             }
-            hdr += "\n";
-            vtec_sh_health_trace << hdr;
-        } else if (!vtec_sh_health_trace) {
-            log->warn("Network: failed to open SH-VTEC health trace {}",
-                      vtec_sh_health_path.string());
+            health_header += "\n";
         }
+        openTraceFile(vtec_sh_health_trace, vtec_sh_health_path, *log, "Network: failed to open SH-VTEC health trace",
+                      health_header);
     }
 
     if (cl_trace_armed) {
         const std::filesystem::path cl_path = log_dir_ / "closed_loop_trace.csv";
-        cl_trace.open(cl_path);
-        if (cl_trace)
-            // The schema (ConsumerTrace.hpp) is shared with the consumer replay.  p_succ
-            // is the only confidence number on the WL-only paths: their `ratio` holds
-            // the "+inf = no LAMBDA ran" sentinel, which reads as a perfect ratio.  The
-            // formal position sigma columns follow p_succ.  The column of the search per
-            // constellation is appended only with that key on (consumerTraceHeader).
-            cl_trace << consumerTraceHeader(config_.getArFixByConstellation());
-        else
-            log->warn("Network: failed to open closed-loop trace {}", cl_path.string());
+        // The schema (ConsumerTrace.hpp) is shared with the consumer replay.  p_succ
+        // is the only confidence number on the WL-only paths: their `ratio` holds
+        // the "+inf = no LAMBDA ran" sentinel, which reads as a perfect ratio.  The
+        // formal position sigma columns follow p_succ.  The column of the search per
+        // constellation is appended only with that key on (consumerTraceHeader).
+        openTraceFile(cl_trace, cl_path, *log, "Network: failed to open closed-loop trace",
+                      consumerTraceHeader(config_.getArFixByConstellation()));
         // Per-satellite companion of the trace above (network.trace_consumer_sat).
         // Like cl_trace, the stream
         // is owned here and its rows are written by the emit/store seam.  It needs the
@@ -222,220 +206,163 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // consumer to read; unarmed, nothing is opened (byte-identical).
         if (nc.trace_consumer_sat) {
             const std::filesystem::path cls_path = log_dir_ / "closed_loop_sat_trace.csv";
-            cl_sat_trace.open(cls_path);
-            if (cl_sat_trace)
-                cl_sat_trace << kConsumerSatTraceHeader;
-            else
-                log->warn("Network: failed to open closed-loop per-satellite trace {}",
-                          cls_path.string());
+            openTraceFile(cl_sat_trace, cls_path, *log, "Network: failed to open closed-loop per-satellite trace",
+                          kConsumerSatTraceHeader);
         }
         // The observe-mode integer search's two files (network.closed_loop.ar_observe and
         // trace_ar_fixes).  They exist only where there is a search to write; armed
         // without the search the loader warned and nothing is opened.
         if (nc.closed_loop.ar_observe && nc.closed_loop.trace_ar_fixes) {
             const std::filesystem::path fix_path = log_dir_ / "closed_loop_ar_fixes.csv";
-            cl_ar_fix_trace.open(fix_path);
-            if (cl_ar_fix_trace)
-                cl_ar_fix_trace << kArFixTraceHeader;
-            else
-                log->warn("Network: failed to open closed-loop AR fixes trace {}",
-                          fix_path.string());
+            openTraceFile(cl_ar_fix_trace, fix_path, *log, "Network: failed to open closed-loop AR fixes trace",
+                          kArFixTraceHeader);
             const std::filesystem::path ep_path = log_dir_ / "closed_loop_ar_epoch.csv";
-            cl_ar_epoch_trace.open(ep_path);
-            if (cl_ar_epoch_trace)
-                cl_ar_epoch_trace << kArEpochTraceHeader;
-            else
-                log->warn("Network: failed to open closed-loop AR epoch trace {}",
-                          ep_path.string());
+            openTraceFile(cl_ar_epoch_trace, ep_path, *log, "Network: failed to open closed-loop AR epoch trace",
+                          kArEpochTraceHeader);
         }
         // The consumer's inter-system bias, opened only when a second constellation
         // is active; a GPS-only consumer has no such state.
         if (networkMultiGnssActive(config_)) {
             const std::filesystem::path cli_path = log_dir_ / "closed_loop_isb.csv";
-            cl_isb_trace.open(cli_path);
-            if (cl_isb_trace)
-                cl_isb_trace << "week,tow,system,isb_m,isb_std_m,clock_m\n";
-            else
-                log->warn("Network: failed to open closed-loop inter-system bias trace {}",
-                          cli_path.string());
+            openTraceFile(cl_isb_trace, cli_path, *log, "Network: failed to open closed-loop inter-system bias trace",
+                          "week,tow,system,isb_m,isb_std_m,clock_m\n");
         }
     }
 
     if (nc.trace_slip_events) {
-        if_slip_trace.open(if_slip_trace_path);
-        if (if_slip_trace)
-            // dd = between-sat/between-epoch IF ΔΔφ (m); med = network pool median (with
-            // cycle_slip.if_phase_td_sat_centre or station_open_move, plus what they take out of dd);
-            // s_pool = elevation-normalized pooled scale; ewma_scale/count = this station-pair's own
-            // EWMA scale and clean-sample count (decision-time, pre-update); w/s_eff = shrinkage weight and
-            // effective scale; elev_map = 1/sin el; thr/floor = gate; abs_dev = |dd−med|; flagged = the decision;
-            // carry_warm = whether the carry was warm (a flagged sample is refloated
-            // only on a warm carry).  is_ref (§22) = the detector's own
-            // IfJumpInfo::is_reference: the sample belongs to the chain's reference
-            // satellite, whose dd is 0 by construction, so `flagged` is false however
-            // large the slip.  The column lets a reference arc be read off the
-            // detector's flag instead of being inferred from abs_dev_m == 0.
-            if_slip_trace << "week,tow,station,sat,sig1,sig2,elev_deg,dd_m,med_m,"
-                             "s_pool_m,ewma_scale_m,count,w_shrink,s_eff_m,elev_map,"
-                             "thr_m,floor_m,abs_dev_m,flagged,carry_warm,is_ref\n";
-        else
-            log->warn("Network: failed to open IF-slip trace {}", if_slip_trace_path.string());
-        raim_trace.open(raim_trace_path);
-        if (raim_trace)
-            // One row per (sat, station) whose normalized post-fit residual spiked, or any station of a sat the
-            // consensus named: s_max_raw = |v|·√w (÷√r_i under raim_redundancy_normalize, ÷ the phase scale under
-            // vcf_apply_phase), s_max_norm = that ÷ the robust factor sigma0, vs raim_k; spiked stations of the sat vs
-            // min_sta; refloated = the consensus named the sat (it refloats only with network.raim_attribution off).
-            raim_trace << "week,tow,sat,station,s_max_raw,s_max_norm,sigma0,raim_k,spiked,"
-                          "n_sta_spiked,min_sta,refloated\n";
-        else
-            log->warn("Network: failed to open RAIM trace {}", raim_trace_path.string());
-        raim_attrib_trace.open(raim_attrib_trace_path);
-        if (raim_attrib_trace)
-            // Prominence attribution (it drives the refloat under network.raim_attribution, else it is only
-            // logged): a robust two-way median polish of the (station × sat) post-fit residual
-            // table at each RAIM epoch gives a per-dimension effect and a robust-z prominence.  dim ∈
-            // {SAT, STA, SIG, ARC}, and PCELL for the prior channel's cells (network.raim_prior_channel);
-            // acted = whether the refloat was taken for that entity (never for STA and SIG): the per-sat
-            // consensus when attribution is log-only, otherwise the attribution's own refloat.  An ARC row reads 1
-            // only when T4 refloated the arc or its satellite: an arc over the bar that
-            // the maturity gate or the persistence gate held reads 0.  Only entities
-            // above the report prominence are written, so quiet epochs add no rows.
-            raim_attrib_trace << "week,tow,dim,entity,effect,prominence,n_cells,overall,"
-                                 "sigma0,acted\n";
-        else
-            log->warn("Network: failed to open RAIM attribution trace {}",
-                      raim_attrib_trace_path.string());
+        // dd = between-sat/between-epoch IF ΔΔφ (m); med = network pool median (with
+        // cycle_slip.if_phase_td_sat_centre or station_open_move, plus what they take out of dd);
+        // s_pool = elevation-normalized pooled scale; ewma_scale/count = this station-pair's own
+        // EWMA scale and clean-sample count (decision-time, pre-update); w/s_eff = shrinkage weight and
+        // effective scale; elev_map = 1/sin el; thr/floor = gate; abs_dev = |dd−med|; flagged = the decision;
+        // carry_warm = whether the carry was warm (a flagged sample is refloated
+        // only on a warm carry).  is_ref (§22) = the detector's own
+        // IfJumpInfo::is_reference: the sample belongs to the chain's reference
+        // satellite, whose dd is 0 by construction, so `flagged` is false however
+        // large the slip.  The column lets a reference arc be read off the
+        // detector's flag instead of being inferred from abs_dev_m == 0.
+        openTraceFile(if_slip_trace, if_slip_trace_path, *log, "Network: failed to open IF-slip trace",
+                      "week,tow,station,sat,sig1,sig2,elev_deg,dd_m,med_m,"
+                      "s_pool_m,ewma_scale_m,count,w_shrink,s_eff_m,elev_map,"
+                      "thr_m,floor_m,abs_dev_m,flagged,carry_warm,is_ref\n");
+        // One row per (sat, station) whose normalized post-fit residual spiked, or any station of a sat the
+        // consensus named: s_max_raw = |v|·√w (÷√r_i under raim_redundancy_normalize, ÷ the phase scale under
+        // vcf_apply_phase), s_max_norm = that ÷ the robust factor sigma0, vs raim_k; spiked stations of the sat vs
+        // min_sta; refloated = the consensus named the sat (it refloats only with network.raim_attribution off).
+        openTraceFile(raim_trace, raim_trace_path, *log, "Network: failed to open RAIM trace",
+                      "week,tow,sat,station,s_max_raw,s_max_norm,sigma0,raim_k,spiked,"
+                      "n_sta_spiked,min_sta,refloated\n");
+        // Prominence attribution (it drives the refloat under network.raim_attribution, else it is only
+        // logged): a robust two-way median polish of the (station × sat) post-fit residual
+        // table at each RAIM epoch gives a per-dimension effect and a robust-z prominence.  dim ∈
+        // {SAT, STA, SIG, ARC}, and PCELL for the prior channel's cells (network.raim_prior_channel);
+        // acted = whether the refloat was taken for that entity (never for STA and SIG): the per-sat
+        // consensus when attribution is log-only, otherwise the attribution's own refloat.  An ARC row reads 1
+        // only when T4 refloated the arc or its satellite: an arc over the bar that
+        // the maturity gate or the persistence gate held reads 0.  Only entities
+        // above the report prominence are written, so quiet epochs add no rows.
+        openTraceFile(raim_attrib_trace, raim_attrib_trace_path, *log,
+                      "Network: failed to open RAIM attribution trace",
+                      "week,tow,dim,entity,effect,prominence,n_cells,overall,"
+                      "sigma0,acted\n");
     }
     if (nc.trace_slip_events && (config_.networkClockMonitor() || config_.networkClockModel())) {
-        clk_mon_trace.open(clk_mon_trace_path);
-        if (clk_mon_trace)
-            // clk = solved Δδtˢ (m); median = the constellation's median (its datum); dev = clk−median;
-            // prev_clk/jump = previous adjacent-epoch value + step (blank if unavailable);
-            // flag_abs/flag_jump = this monitor's own bounds; flag_ext = already flagged by
-            // the within-epoch / post-fit RAIM; refloated = carried clock reinitialized.
-            clk_mon_trace << "week,tow,sat,clk_m,median_m,dev_m,prev_clk_m,jump_m,"
-                             "abs_max_m,jump_max_m,flag_abs,flag_jump,flag_ext,refloated,"
-                             "nis,mode\n";   // nis, mode appended at the end: a format break (L4)
-        else
-            log->warn("Network: failed to open clock-monitor trace {}",
-                      clk_mon_trace_path.string());
+        // clk = solved Δδtˢ (m); median = the constellation's median (its datum); dev = clk−median;
+        // prev_clk/jump = previous adjacent-epoch value + step (blank if unavailable);
+        // flag_abs/flag_jump = this monitor's own bounds; flag_ext = already flagged by
+        // the within-epoch / post-fit RAIM; refloated = carried clock reinitialized.
+        openTraceFile(clk_mon_trace, clk_mon_trace_path, *log, "Network: failed to open clock-monitor trace",
+                      "week,tow,sat,clk_m,median_m,dev_m,prev_clk_m,jump_m,"
+                      "abs_max_m,jump_max_m,flag_abs,flag_jump,flag_ext,refloated,"
+                      "nis,mode\n");   // nis, mode appended at the end: a format break (L4)
     }
     if (nc.trace_anchor_info) {
-        anchor_info_trace.open(anchor_info_trace_path);
-        if (anchor_info_trace)
-            // anchor_info = constant 1/initial_std.sat_clock² (m⁻²), the a-priori
-            // CODE-product Tikhonov pull; total_info = reduced shared-normals diagonal
-            // on this sat's clock column (data, carry prior, and the datum pin for the
-            // pivot); carry_info = the carried clock-prior information folded this epoch
-            // (scalar D2 or the two-state model); data_info = total − carry − anchor
-            // (the pivot pin is still in it, hence is_pivot); anchor_frac_data =
-            // anchor/(anchor+data), the data-versus-anchor fraction, independent of
-            // carry stiffness (P1-4); carry_frac = carry/total exposes a carry-dominated
-            // lock-in (high means the clock is defined by its own past, not by data);
-            // frac = the legacy anchor/total, kept for continuity; it misleads for a
-            // locked-in clock.
-            anchor_info_trace << "week,tow,sat,anchor_info,carry_info,data_info,total_info,"
-                                 "anchor_frac_data,carry_frac,frac,is_pivot\n";
-        else
-            log->warn("Network: failed to open anchor-info trace {}",
-                      anchor_info_trace_path.string());
+        // anchor_info = constant 1/initial_std.sat_clock² (m⁻²), the a-priori
+        // CODE-product Tikhonov pull; total_info = reduced shared-normals diagonal
+        // on this sat's clock column (data, carry prior, and the datum pin for the
+        // pivot); carry_info = the carried clock-prior information folded this epoch
+        // (scalar D2 or the two-state model); data_info = total − carry − anchor
+        // (the pivot pin is still in it, hence is_pivot); anchor_frac_data =
+        // anchor/(anchor+data), the data-versus-anchor fraction, independent of
+        // carry stiffness (P1-4); carry_frac = carry/total exposes a carry-dominated
+        // lock-in (high means the clock is defined by its own past, not by data);
+        // frac = the legacy anchor/total, kept for continuity; it misleads for a
+        // locked-in clock.
+        openTraceFile(anchor_info_trace, anchor_info_trace_path, *log, "Network: failed to open anchor-info trace",
+                      "week,tow,sat,anchor_info,carry_info,data_info,total_info,"
+                      "anchor_frac_data,carry_frac,frac,is_pivot\n");
     }
     if (nc.trace_dd_fractional) {
-        dd_frac_trace.open(dd_frac_trace_path);
-        if (dd_frac_trace) {
-            // Between-station DD of undifferenced float ambiguities (m): sat_i minus the
-            // per-(const,signal) reference sat, differenced across station pair (sta_a,
-            // sta_b).  The writer (DdFrac.cpp) also computes lambda_m, dd_cyc and
-            // frac_cyc = dd_cyc − round(dd_cyc), so the CSV is directly a fractional-cycle
-            // histogram, the go/no-go instrument for float-bias user AR (P1-2).  The
-            // writer's pool excludes GLONASS (FDMA) and pinned ambiguities: the whole
-            // pivot station under the legacy phase datum, only the gauge-pinned
-            // ambiguities under the prioritized and the eq34 ones.
-            // sigma_carry_aware is appended (readers read columns by name): 1 =
-            // dd_sigma_cyc comes from the carry-aware readback
-            // (docs/record/SPEC_carry_aware_covariance.md), 0 = the carry-blind N_rr⁻¹ form.
-            // Without the flag a reader cannot tell a σ from a covariance that includes
-            // the carry from one that does not.
-            dd_frac_trace << "week,tow,cons,signal,sat_i,ref_sat,sta_a,sta_b,"
-                             "dd_m,lambda_m,dd_cyc,frac_cyc,dd_sigma_cyc,"
-                             "sigma_carry_aware\n";  // dd_sigma_cyc added by T2a
-        } else {
-            log->warn("Network: failed to open DD-fractional trace {}",
-                      dd_frac_trace_path.string());
-        }
+        // Between-station DD of undifferenced float ambiguities (m): sat_i minus the
+        // per-(const,signal) reference sat, differenced across station pair (sta_a,
+        // sta_b).  The writer (DdFrac.cpp) also computes lambda_m, dd_cyc and
+        // frac_cyc = dd_cyc − round(dd_cyc), so the CSV is directly a fractional-cycle
+        // histogram, the go/no-go instrument for float-bias user AR (P1-2).  The
+        // writer's pool excludes GLONASS (FDMA) and pinned ambiguities: the whole
+        // pivot station under the legacy phase datum, only the gauge-pinned
+        // ambiguities under the prioritized and the eq34 ones.
+        // sigma_carry_aware is appended (readers read columns by name): 1 =
+        // dd_sigma_cyc comes from the carry-aware readback
+        // (docs/record/SPEC_carry_aware_covariance.md), 0 = the carry-blind N_rr⁻¹ form.
+        // Without the flag a reader cannot tell a σ from a covariance that includes
+        // the carry from one that does not.
+        openTraceFile(dd_frac_trace, dd_frac_trace_path, *log, "Network: failed to open DD-fractional trace",
+                      "week,tow,cons,signal,sat_i,ref_sat,sta_a,sta_b,"
+                      "dd_m,lambda_m,dd_cyc,frac_cyc,dd_sigma_cyc,"
+                      "sigma_carry_aware\n");   // dd_sigma_cyc added by T2a
     }
     // Producer-AR phase-2 per-DD trace, gated on both knobs: the rows are a by-product
     // of the search, so `trace` without `enable` could only produce a header-only file
     // that reads as "the search found nothing" (the loader warns).
     if (nc.ambiguity_resolution.trace && nc.ambiguity_resolution.enable) {
-        producer_ar_trace.open(producer_ar_trace_path);
-        if (producer_ar_trace) {
-            std::string header = nc.ambiguity_resolution.decorrelated_partial
-                                     ? kProducerArHeaderDecorrelated : kProducerArHeader;
-            // The suspect-corner mask's two columns, armed only, before the
-            // header's newline.
-            if (nc.ambiguity_resolution.suspect_epochs > 0)
-                header.insert(header.size() - 1, kProducerArSuspectColumns);
-            // The cycle basis's four columns, armed only, after those.
-            if (nc.ambiguity_resolution.cycle_basis)
-                header.insert(header.size() - 1, kProducerArCycleBasisColumns);
-            producer_ar_trace << header;
-        } else {
-            log->warn("Network: failed to open producer-AR trace {}",
-                      producer_ar_trace_path.string());
-        }
+        std::string header = nc.ambiguity_resolution.decorrelated_partial
+                                 ? kProducerArHeaderDecorrelated : kProducerArHeader;
+        // The suspect-corner mask's two columns, armed only, before the
+        // header's newline.
+        if (nc.ambiguity_resolution.suspect_epochs > 0)
+            header.insert(header.size() - 1, kProducerArSuspectColumns);
+        // The cycle basis's four columns, armed only, after those.
+        if (nc.ambiguity_resolution.cycle_basis)
+            header.insert(header.size() - 1, kProducerArCycleBasisColumns);
+        openTraceFile(producer_ar_trace, producer_ar_trace_path, *log, "Network: failed to open producer-AR trace",
+                      header);
     }
     // The lattice observatory's two files, gated like the search trace
     // (its rows are a by-product of the search; the loader arms trace_lattice only with the
     // cycle basis).
     if (nc.ambiguity_resolution.trace_lattice && nc.ambiguity_resolution.enable) {
-        ar_lattice_trace.open(ar_lattice_trace_path);
-        if (ar_lattice_trace) ar_lattice_trace << kArLatticeHeader;
-        else log->warn("Network: failed to open lattice-observatory trace {}",
-                       ar_lattice_trace_path.string());
-        ar_lattice_events_trace.open(ar_lattice_events_trace_path);
-        if (ar_lattice_events_trace) ar_lattice_events_trace << kArLatticeEventsHeader;
-        else log->warn("Network: failed to open lattice-observatory events trace {}",
-                       ar_lattice_events_trace_path.string());
+        openTraceFile(ar_lattice_trace, ar_lattice_trace_path, *log,
+                      "Network: failed to open lattice-observatory trace", kArLatticeHeader);
+        openTraceFile(ar_lattice_events_trace, ar_lattice_events_trace_path, *log,
+                      "Network: failed to open lattice-observatory events trace", kArLatticeEventsHeader);
     }
     // The fixed-cycle fold's two files, armed only (the loader refuses a fold without
     // the search and the cycle basis).
     if (nc.ambiguity_resolution.fixed_cycle_trace && nc.ambiguity_resolution.enable
         && nc.ambiguity_resolution.fixed_cycle_fold != FixedCycleFold::Off) {
-        fixed_cycles_trace.open(fixed_cycles_trace_path);
-        if (fixed_cycles_trace) fixed_cycles_trace << kFixedCyclesHeader;
-        else log->warn("Network: failed to open fixed-cycle trace {}", fixed_cycles_trace_path.string());
-        fixed_cycle_shift_trace.open(fixed_cycle_shift_trace_path);
-        if (fixed_cycle_shift_trace) fixed_cycle_shift_trace << kFixedCycleShiftHeader;
-        else log->warn("Network: failed to open fixed-cycle shift trace {}",
-                       fixed_cycle_shift_trace_path.string());
+        openTraceFile(fixed_cycles_trace, fixed_cycles_trace_path, *log, "Network: failed to open fixed-cycle trace",
+                      kFixedCyclesHeader);
+        openTraceFile(fixed_cycle_shift_trace, fixed_cycle_shift_trace_path, *log,
+                      "Network: failed to open fixed-cycle shift trace", kFixedCycleShiftHeader);
         // Step FCF-3: the fold's edges, under source lattice only (an epoch source has no runs).
         if (nc.ambiguity_resolution.fixed_cycle_source == FixedCycleSource::Lattice) {
-            fixed_cycle_events_trace.open(fixed_cycle_events_trace_path);
-            if (fixed_cycle_events_trace) fixed_cycle_events_trace << kFixedCycleEventsHeader;
-            else log->warn("Network: failed to open fixed-cycle events trace {}",
-                           fixed_cycle_events_trace_path.string());
+            openTraceFile(fixed_cycle_events_trace, fixed_cycle_events_trace_path, *log,
+                          "Network: failed to open fixed-cycle events trace", kFixedCycleEventsHeader);
         }
     }
     if (nc.trace_slip_raw) {
-        slip_raw_trace.open(slip_raw_trace_path);
-        if (slip_raw_trace) {
-            // Raw slip observables per (station, sat) for the primary dual-frequency pair,
-            // every epoch, computed directly from raw_observed (phase in cycles, code in
-            // metres), whether or not any detector is armed.  mw_m, gf_m and l1_c1_m are
-            // absolute (a WL slip steps mw_m by λ_WL ≈ 0.86 m per cycle; an L1/L2 slip
-            // steps gf_m); lli1/lli2 are the RINEX loss-of-lock digits of sig1/sig2 as
-            // written (LossOfLock.hpp).  Differencing adjacent epochs offline gives the slip
-            // signature.  The pivot station is included (diagnostic).
-            slip_raw_trace << "week,tow,station,sat,sig1,sig2,elev_deg,"
-                              "mw_m,gf_m,l1_c1_m,lli1,lli2\n";
-            // (The caller likewise builds the raw-slip provider, slip_qc.utils, when
-            //  this trace or another raw-slip consumer is armed.)
-        } else {
-            log->warn("Network: failed to open raw-slip trace {}",
-                      slip_raw_trace_path.string());
-        }
+        // Raw slip observables per (station, sat) for the primary dual-frequency pair,
+        // every epoch, computed directly from raw_observed (phase in cycles, code in
+        // metres), whether or not any detector is armed.  mw_m, gf_m and l1_c1_m are
+        // absolute (a WL slip steps mw_m by λ_WL ≈ 0.86 m per cycle; an L1/L2 slip
+        // steps gf_m); lli1/lli2 are the RINEX loss-of-lock digits of sig1/sig2 as
+        // written (LossOfLock.hpp).  Differencing adjacent epochs offline gives the slip
+        // signature.  The pivot station is included (diagnostic).
+        // The caller likewise builds the raw-slip provider, slip_qc.utils, when this trace or
+        // another raw-slip consumer is armed.
+        openTraceFile(slip_raw_trace, slip_raw_trace_path, *log, "Network: failed to open raw-slip trace",
+                      "week,tow,station,sat,sig1,sig2,elev_deg,"
+                      "mw_m,gf_m,l1_c1_m,lli1,lli2\n");
     }
     // Measurement-admission census schema flag (docs/record/SPEC_measurement_admission.md
     // INC-3), decided once, here, so the header below and every row written by
@@ -458,24 +385,23 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     es_we_columns_ = config_.networkRaimWithinEpoch();
     es_sv_columns_ = nc.station_verdict;
     if (nc.trace_epoch_status) {
-        epoch_status_trace.open(epoch_status_trace_path);
-        if (epoch_status_trace)
-            // One row per processed epoch, written where a skipped epoch ends and, for a kept one,
-            // by networkStashStatus.  disposition classifies why the epoch was skipped; sigma0 /
-            // n_adapt / n_refloat_sats / n_retro_applied / datum_changed record the QC
-            // actions; clock_median_m/std_m/worst_sat/worst_dev_m are the clock-Δ spread
-            // (median, std and worst-sat convention).  A blank field (not 0) marks a value
-            // out of scope at that disposition site.  sigma0_trigger/withhold_ceiling echo the
-            // config so viewers can draw the threshold lines.  Fast-forward (start_offset_hours),
-            // decimated (network.epoch_decimation_n) and max-duration epochs are not counted, by
-            // design, and write no row.
-            // P1-1/P1-2/P1-4 (SPEC_day129_frame_guards) append four carry-churn, four
-            // iono-deweight and four post-fit σ̂0 columns after n_arc_refloat.  Every
-            // earlier column keeps its position (as with T2d), so an old reader keeps
-            // working and a new one gets the trigger channels.  The four iono-deweight
-            // columns stay as permanently blank fields since the station deweight gate
-            // was retired, so every later column keeps its position too.
-            epoch_status_trace << "week,tow,disposition,sigma0,n_adapt,n_present,"
+        // One row per processed epoch, written where a skipped epoch ends and, for a kept one,
+        // by networkStashStatus.  disposition classifies why the epoch was skipped; sigma0 /
+        // n_adapt / n_refloat_sats / n_retro_applied / datum_changed record the QC
+        // actions; clock_median_m/std_m/worst_sat/worst_dev_m are the clock-Δ spread
+        // (median, std and worst-sat convention).  A blank field (not 0) marks a value
+        // out of scope at that disposition site.  sigma0_trigger/withhold_ceiling echo the
+        // config so viewers can draw the threshold lines.  Fast-forward (start_offset_hours),
+        // decimated (network.epoch_decimation_n) and max-duration epochs are not counted, by
+        // design, and write no row.
+        // P1-1/P1-2/P1-4 (SPEC_day129_frame_guards) append four carry-churn, four
+        // iono-deweight and four post-fit σ̂0 columns after n_arc_refloat.  Every
+        // earlier column keeps its position (as with T2d), so an old reader keeps
+        // working and a new one gets the trigger channels.  The four iono-deweight
+        // columns stay as permanently blank fields since the station deweight gate
+        // was retired, so every later column keeps its position too.
+        openTraceFile(epoch_status_trace, epoch_status_trace_path, *log, "Network: failed to open epoch-status trace",
+                      std::string("week,tow,disposition,sigma0,n_adapt,n_present,"
                                   "n_clock_sats,clock_median_m,clock_std_m,worst_sat,"
                                   "worst_dev_m,n_refloat_sats,n_retro_applied,datum_changed,"
                                   "sigma0_trigger,withhold_ceiling,n_arc_refloat,"   // T2d
@@ -502,69 +428,66 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                                   // instrument, not an armed feature.  Blank on epochs
                                   // the invariant carry did not fold on.
                                   "ddfold_degen_blocks,ddfold_degen_rows,"
-                                  "ddfold_min_pivot_rel"
-                               // docs/record/SPEC_measurement_admission.md INC-3: the
-                               // absolute, product-referenced |z| census.  Appended
-                               // only when the admission census is armed, unlike the two
-                               // censuses above, whose unconditional columns change
-                               // the artifact of every unarmed run.  Its off
-                               // contract is structural byte-identity, and its own
-                               // §7 gates are same-build A/B comparisons of this
-                               // file.  adm_sta_worst_z = the median over screened
-                               // stations of each station's worst |z| (the bulk of
-                               // the network); adm_net_worst_z = the network maximum
-                               // (the extreme, whose identity goes to the ADMISSION
-                               // events).
-                               << (es_adm_columns_
-                                       ? ",adm_sta_worst_z,adm_net_worst_z" : "")
-                               // docs/record/SPEC_prior_residual_census.md: the per-epoch
-                               // summary of the carry-prior census.  Appended only
-                               // when the prior-residual census is armed (as for adm, unlike the
-                               // redundancy and prefit columns), because its
-                               // off contract is structural byte-identity and its
-                               // §9.1 gate compares this file across arms.
-                               // prires_rows is the denominator (a count of rows
-                               // over 4 sigma cannot be interpreted without it), and
-                               // prires_rows_resp / _frame partition the populations
-                               // the census keeps apart.
-                               << (es_prires_columns_
-                                       ? ",prires_rows,prires_rows_resp,prires_rows_frame,"
-                                         "prires_n_reported,prires_max_t"
-                                       : "")
-                               // docs/record/SPEC_prior_residual_census.md §14: the
-                               // constraint-aware global variance component.
-                               // sigma0_global is the LASER 5-74 scale (prior
-                               // residuals in the numerator, constraints in the
-                               // redundancy); prior_tension_ratio, the main output,
-                               // is the carry's weighted misfit over the data's (it can
-                               // exceed 1), which the robust median sigma0
-                               // cannot see by construction.  s0g_flags is the
-                               // in-band degradation bitmask, so a degraded value
-                               // is marked in its own row.
-                               << (es_s0g_columns_
-                                       ? ",sigma0_global,prior_tension_ratio,s0g_flags"
-                                       : "")
-                               // The within-epoch tier's own observability
-                               // (SPEC_pivot_visibility_gauge_defect §5.07.5, R0),
-                               // present iff the tier is armed.  sigma0_first is the
-                               // pre-adaptation σ̂₀, the null sample needed by item 4
-                               // of docs/record/QUEUE_principled_replacements.md;
-                               // n_we_refloat_sats is the tier's own whole-sat refloat count (n_refloat_sats
-                               // counts the clock model's and the clock monitor's flags, and RAIM's satellites
-                               // only under clock_monitor_couple_raim);
-                               // we_clk_move_* is the §5.07.2 impulse-channel meter:
-                               // how far the within-epoch re-solves moved a
-                               // satellite clock from the primary solve.  Blank on
-                               // epochs the tier did not assess.
-                               << (es_we_columns_
-                                       ? ",sigma0_first,n_we_refloat_sats,"
-                                         "we_clk_move_max_m,we_clk_move_max_sat"
-                                       : "")
-                               // The station verdict's states after the epoch, present iff the verdict is armed.
-                               << (es_sv_columns_ ? ",sv_suspect,sv_out\n" : "\n");
-        else
-            log->warn("Network: failed to open epoch-status trace {}",
-                      epoch_status_trace_path.string());
+                                  "ddfold_min_pivot_rel")
+                        // docs/record/SPEC_measurement_admission.md INC-3: the
+                        // absolute, product-referenced |z| census.  Appended
+                        // only when the admission census is armed, unlike the two
+                        // censuses above, whose unconditional columns change
+                        // the artifact of every unarmed run.  Its off
+                        // contract is structural byte-identity, and its own
+                        // §7 gates are same-build A/B comparisons of this
+                        // file.  adm_sta_worst_z = the median over screened
+                        // stations of each station's worst |z| (the bulk of
+                        // the network); adm_net_worst_z = the network maximum
+                        // (the extreme, whose identity goes to the ADMISSION
+                        // events).
+                      + (es_adm_columns_
+                             ? ",adm_sta_worst_z,adm_net_worst_z" : "")
+                        // docs/record/SPEC_prior_residual_census.md: the per-epoch
+                        // summary of the carry-prior census.  Appended only
+                        // when the prior-residual census is armed (as for adm, unlike the
+                        // redundancy and prefit columns), because its
+                        // off contract is structural byte-identity and its
+                        // §9.1 gate compares this file across arms.
+                        // prires_rows is the denominator (a count of rows
+                        // over 4 sigma cannot be interpreted without it), and
+                        // prires_rows_resp / _frame partition the populations
+                        // the census keeps apart.
+                      + (es_prires_columns_
+                             ? ",prires_rows,prires_rows_resp,prires_rows_frame,"
+                               "prires_n_reported,prires_max_t"
+                             : "")
+                        // docs/record/SPEC_prior_residual_census.md §14: the
+                        // constraint-aware global variance component.
+                        // sigma0_global is the LASER 5-74 scale (prior
+                        // residuals in the numerator, constraints in the
+                        // redundancy); prior_tension_ratio, the main output,
+                        // is the carry's weighted misfit over the data's (it can
+                        // exceed 1), which the robust median sigma0
+                        // cannot see by construction.  s0g_flags is the
+                        // in-band degradation bitmask, so a degraded value
+                        // is marked in its own row.
+                      + (es_s0g_columns_
+                             ? ",sigma0_global,prior_tension_ratio,s0g_flags"
+                             : "")
+                        // The within-epoch tier's own observability
+                        // (SPEC_pivot_visibility_gauge_defect §5.07.5, R0),
+                        // present iff the tier is armed.  sigma0_first is the
+                        // pre-adaptation σ̂₀, the null sample needed by item 4
+                        // of docs/record/QUEUE_principled_replacements.md;
+                        // n_we_refloat_sats is the tier's own whole-sat refloat count (n_refloat_sats
+                        // counts the clock model's and the clock monitor's flags, and RAIM's satellites
+                        // only under clock_monitor_couple_raim);
+                        // we_clk_move_* is the §5.07.2 impulse-channel meter:
+                        // how far the within-epoch re-solves moved a
+                        // satellite clock from the primary solve.  Blank on
+                        // epochs the tier did not assess.
+                      + (es_we_columns_
+                             ? ",sigma0_first,n_we_refloat_sats,"
+                               "we_clk_move_max_m,we_clk_move_max_sat"
+                             : "")
+                        // The station verdict's states after the epoch, present iff the verdict is armed.
+                      + (es_sv_columns_ ? ",sv_suspect,sv_out\n" : "\n"));
     }
     if (nc.trace_sh_spectrum) {
         // ev1..ev5 are the five smallest eigenvalues, ascending (P1-3); the mass_*
@@ -572,22 +495,15 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // the shared column families, and span_* counts the columns of each family
         // that carry >= 1% of that mass.  A joint clock↔iono slide shows up as
         // substantial mass_clk and mass_sh in one row.
-        sh_spectrum_trace.open(sh_spectrum_trace_path);
-        if (sh_spectrum_trace)
-            sh_spectrum_trace << "week,tow,n_shared,n_clk,n_cb,n_pb,n_sh,"
-                                 "ev_min,ev_max,cond,ev1,ev2,ev3,ev4,ev5,"
-                                 "mass_clk,mass_cb,mass_pb,mass_sh,"
-                                 "span_clk,span_cb,span_pb,span_sh,cutoff\n";
-        else
-            log->warn("Network: failed to open SH-spectrum trace {}",
-                      sh_spectrum_trace_path.string());
+        openTraceFile(sh_spectrum_trace, sh_spectrum_trace_path, *log, "Network: failed to open SH-spectrum trace",
+                      "week,tow,n_shared,n_clk,n_cb,n_pb,n_sh,"
+                      "ev_min,ev_max,cond,ev1,ev2,ev3,ev4,ev5,"
+                      "mass_clk,mass_cb,mass_pb,mass_sh,"
+                      "span_clk,span_cb,span_pb,span_sh,cutoff\n");
         if (nc.trace_sh_spectrum_stride > 0) {
-            sh_spectrum_mode_trace.open(sh_spectrum_mode_trace_path);
-            if (sh_spectrum_mode_trace)
-                sh_spectrum_mode_trace << "week,tow,mode_rank,ev,col_label,component\n";
-            else
-                log->warn("Network: failed to open SH-spectrum mode trace {}",
-                          sh_spectrum_mode_trace_path.string());
+            openTraceFile(sh_spectrum_mode_trace, sh_spectrum_mode_trace_path, *log,
+                          "Network: failed to open SH-spectrum mode trace",
+                          "week,tow,mode_rank,ev,col_label,component\n");
         }
     }
     if (nc.trace_postfit_keyed) {
@@ -596,104 +512,75 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // the measurement-standardized |v|√w pool (the sigma0_pf convention).
         // Phase pools are ≡0 under free ambiguities; their information is in
         // n_phase against the code pools, as P1-4 documents.
-        pf_keyed_trace.open(pf_keyed_trace_path);
-        if (pf_keyed_trace)
-            pf_keyed_trace << "week,tow,kind,key,n_code,s0_code,rms_code,max_code,"
-                              "n_phase,s0_phase,rms_phase,max_phase\n";
-        else
-            log->warn("Network: failed to open keyed post-fit trace {}",
-                      pf_keyed_trace_path.string());
+        openTraceFile(pf_keyed_trace, pf_keyed_trace_path, *log, "Network: failed to open keyed post-fit trace",
+                      "week,tow,kind,key,n_code,s0_code,rms_code,max_code,"
+                      "n_phase,s0_phase,rms_phase,max_phase\n");
     }
     if (nc.trace_postfit_rows) {
         // Signed per-row dump from the P1-4 pass (SPEC_event_harness §24.6).  One
         // line per attributed data row per emitted epoch; resid_m is v (metres, not
         // standardized), w the row weight, elev_deg empty when the station has no
         // modeled observation of that satellite this epoch.
-        pf_rows_trace.open(pf_rows_trace_path);
-        if (pf_rows_trace)
-            pf_rows_trace << "week,tow,station,sat,signal,kind,resid_m,w,elev_deg\n";
-        else
-            log->warn("Network: failed to open per-row post-fit trace {}",
-                      pf_rows_trace_path.string());
+        openTraceFile(pf_rows_trace, pf_rows_trace_path, *log, "Network: failed to open per-row post-fit trace",
+                      "week,tow,station,sat,signal,kind,resid_m,w,elev_deg\n");
     }
     if (config_.networkClockAnchorGuardSpace() != 0 && nc.trace_events) {
         // The Q3 guard's clock and phase-space statistics.
-        anchor_guard_trace.open(anchor_guard_trace_path);
-        if (anchor_guard_trace)
-            anchor_guard_trace << "week,tow,sat,anchored,e_clk,sqrtS_clk,w_clk,e_phi,sqrtS_phi,"
-                                  "w_phi,n_pb,decision,"
-                                  // The phase statistic's parts (clockAnchorGuardPartsCsv): the pair,
-                                  // the clock's own innovation and sd, then each chosen phase-bias
-                                  // key's weight, innovation and sd.
-                                  "sigs,dclk,clk_sd,w1,dpb1,pb1_sd,w2,dpb2,pb2_sd\n";
+        openTraceFile(anchor_guard_trace, anchor_guard_trace_path, *log, "Network: failed to open anchor-guard trace",
+                      "week,tow,sat,anchored,e_clk,sqrtS_clk,w_clk,e_phi,sqrtS_phi,"
+                      "w_phi,n_pb,decision,"
+                      // The phase statistic's parts (clockAnchorGuardPartsCsv): the pair,
+                      // the clock's own innovation and sd, then each chosen phase-bias
+                      // key's weight, innovation and sd.
+                      "sigs,dclk,clk_sd,w1,dpb1,pb1_sd,w2,dpb2,pb2_sd\n");
     }
     if (config_.networkClockLevelMonitor() && nc.trace_events) {
         // The level monitor of the exact coupling update; the header documents the columns.
-        level_bound_trace.open(level_bound_trace_path);
-        if (level_bound_trace)
-            level_bound_trace << "week,tow,sat,p_level_m2,inv_info_m2,ratio,raised_m2,n_code_ep\n";
-        else
-            log->warn("Network: failed to open level-bound trace {}",
-                      level_bound_trace_path.string());
+        openTraceFile(level_bound_trace, level_bound_trace_path, *log, "Network: failed to open level-bound trace",
+                      "week,tow,sat,p_level_m2,inv_info_m2,ratio,raised_m2,n_code_ep\n");
         // The level innovation instrument; the header documents
         // the columns.
-        level_innov_trace.open(level_innov_trace_path);
-        if (level_innov_trace)
-            level_innov_trace << "week,tow,sat,n_pairs,z_m,dclk_m,nu_m,r_m2,p_prior_m2,s0sq,nis\n";
-        level_innov_win_trace.open(level_innov_win_trace_path);
-        if (level_innov_win_trace)
-            level_innov_win_trace << "week,tow_end,sat,k,nubar_m,nubar_a_m,nubar_b_m,var_nubar_m2,"
-                                     "pbar_m2,T\n";
+        openTraceFile(level_innov_trace, level_innov_trace_path, *log,
+                      "Network: failed to open level-innovation trace",
+                      "week,tow,sat,n_pairs,z_m,dclk_m,nu_m,r_m2,p_prior_m2,s0sq,nis\n");
+        openTraceFile(level_innov_win_trace, level_innov_win_trace_path, *log,
+                      "Network: failed to open level-innovation window trace",
+                      "week,tow_end,sat,k,nubar_m,nubar_a_m,nubar_b_m,var_nubar_m2,"
+                      "pbar_m2,T\n");
     }
     if (config_.networkPhaseVisibleMonitor()) {
         // The phase-visible consistency instrument; the header documents the
         // columns.
-        phase_visible_trace.open(phase_visible_trace_path);
-        if (phase_visible_trace)
-            phase_visible_trace << "week,tow,sat,sigs,n_pb,d_hat_m,sqrt_sp_m,e_hat_m,sqrt_su_m,nis\n";
-        else
-            log->warn("Network: failed to open phase-visible trace {}",
-                      phase_visible_trace_path.string());
+        openTraceFile(phase_visible_trace, phase_visible_trace_path, *log,
+                      "Network: failed to open phase-visible trace",
+                      "week,tow,sat,sigs,n_pb,d_hat_m,sqrt_sp_m,e_hat_m,sqrt_su_m,nis\n");
     }
     if (config_.getNetworkConfig().trace_covariance_identity) {
         // The covariance identity's ratios, one row per station and compared epoch.
-        covariance_identity_trace.open(covariance_identity_trace_path);
-        if (covariance_identity_trace)
-            covariance_identity_trace << kCovarianceIdentityHeader;
-        else
-            log->warn("Network (covariance identity): failed to open trace {}",
-                      covariance_identity_trace_path.string());
+        openTraceFile(covariance_identity_trace, covariance_identity_trace_path, *log,
+                      "Network (covariance identity): failed to open trace", kCovarianceIdentityHeader);
     }
     if (config_.networkAprioriBrdcClock()) {
         // The native broadcast clock a priori's wire stamp; the header
         // documents the columns.
-        brdc_offset_trace.open(brdc_offset_trace_path);
-        if (brdc_offset_trace)
-            brdc_offset_trace << "week,tow,sat,iode,c_est_m,offset_m,c_wire_m,brdc_m,held,switched\n";
-        else
-            log->warn("Network: failed to open the broadcast offset trace {}",
-                      brdc_offset_trace_path.string());
+        openTraceFile(brdc_offset_trace, brdc_offset_trace_path, *log,
+                      "Network: failed to open the broadcast offset trace",
+                      "week,tow,sat,iode,c_est_m,offset_m,c_wire_m,brdc_m,held,switched\n");
     }
     if (config_.networkEmitPhaseFrameHold()) {
         // The phase-visible frame hold; the header documents the columns.
-        phase_frame_trace.open(phase_frame_trace_path);
-        if (phase_frame_trace)
-            phase_frame_trace << "week,tow,cons,voters,forced,step_m,g_m,event\n";
-        else
-            log->warn("Network: failed to open the phase frame trace {}",
-                      phase_frame_trace_path.string());
+        openTraceFile(phase_frame_trace, phase_frame_trace_path, *log,
+                      "Network: failed to open the phase frame trace",
+                      "week,tow,cons,voters,forced,step_m,g_m,event\n");
     }
     if (nc.emit_pb_hold && nc.emit_pb_hold_smoothed) {
         // The smoothed hold's clock clones; the header documents the columns.
-        pb_hold_clone_trace.open(pb_hold_clone_trace_path);
-        if (pb_hold_clone_trace)
-            pb_hold_clone_trace << "week,tow,sat,sig,gen,age_s,xfer_m,xfer_lah_m,phi_m,w_m2,"
-                                   "vpost_m2,var_m2,r,pd0_m2,f0,member,b_age_s,b_phic_m,"
-                                   "b_phid_m,b_lvl_m,b_wd_m2,b_vpostd_m2,b_rd,b_pair,"
-                                   "b_revd_m,b_sd_m,b_vd0_m2,b_vd0b_m2,b_pd_m2,b_dwd_m2\n";
-        else
-            log->warn("Network: failed to open pb-hold clone trace {}",
-                      pb_hold_clone_trace_path.string());
+        openTraceFile(pb_hold_clone_trace, pb_hold_clone_trace_path, *log,
+                      "Network: failed to open pb-hold clone trace",
+                      "week,tow,sat,sig,gen,age_s,xfer_m,xfer_lah_m,phi_m,w_m2,"
+                      "vpost_m2,var_m2,r,pd0_m2,f0,member,b_age_s,b_phic_m,"
+                      "b_phid_m,b_lvl_m,b_wd_m2,b_vpostd_m2,b_rd,b_pair,"
+                      "b_revd_m,b_sd_m,b_vd0_m2,b_vd0b_m2,b_pd_m2,b_dwd_m2\n");
     }
     if (nc.trace_station_block) {
         // Per-station local-block audit (SPEC_event_harness §24.10).  One `#`
@@ -702,37 +589,33 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // matters because every number in the file describes N_rr with the shared
         // states held at their solved values, which is a different matrix from the
         // station's stand-alone normal equations and from the reduced shared system.
-        station_block_trace.open(station_block_trace_path);
-        if (station_block_trace)
-            station_block_trace
-                << "# network_station_block.csv - SPEC_event_harness 24.10 "
-                   "(network.trace_station_block). One row per station per TRACED epoch "
-                   "(the first 20 EMITTED epochs, then every 60th). The audited object is "
-                   "the station's LOCAL normal block N_rr = A_r^T W A_r + folded station "
-                   "priors, with the SHARED states held at their solved values x_s - the "
-                   "same conditioning as NetworkEstimator::reconstructStation "
-                   "(x_r = N_rr^-1 (u_r - N_rs x_s)); it is NOT the station's stand-alone "
-                   "normal matrix. rank = #{eig > 1e-9*eig_max}; cond = eig_max/eig_min "
-                   "over that non-null subspace. evK_span names the local states carrying "
-                   "the eigenvector's squared loading as up to 3 'kind=share' items joined "
-                   "by '|' (kinds clk, zwd, rxcb:<key>, iono:<sat>, amb:<sat>:<sig>, and "
-                   "pos/tgrad/isb/satbias/satpb/rxpb/satclk where the posture allocates "
-                   "them; a column without a kind, the phase colour's, reads col<k>), "
-                   "truncated once the cumulative share reaches 0.90. zwd_info_eff = "
-                   "1/(N_rr^+)_zz, the ZWD column's information after eliminating every "
-                   "OTHER local state (identically N_zz - N_zo N_oo^-1 N_oz); zwd_info_raw "
-                   "= N_zz = sum w*m_wet^2 over the station's rows; ratio = eff/raw. "
-                   "x_r_* are from reconstructStation. zero_red_* count DATA rows with "
-                   "redundancy r_i = 1 - w_i h_i^T N_rr^+ h_i < 1e-6 (h_i the row's LOCAL "
-                   "partials, pseudo-inverse on the non-null subspace); n_rows is the "
-                   "count of DATA rows visited (coupling rows excluded).\n"
-                << "week,tow,station,n_rows_code,n_rows_phase,n_local,rank,cond,"
-                   "ev1_val,ev1_span,ev2_val,ev2_span,ev3_val,ev3_span,"
-                   "zwd_info_eff,zwd_info_raw,zwd_info_ratio,x_r_norm,x_r_zwd,"
-                   "zero_red_code,zero_red_phase,n_rows\n";
-        else
-            log->warn("Network: failed to open station-block audit trace {}",
-                      station_block_trace_path.string());
+        openTraceFile(station_block_trace, station_block_trace_path, *log,
+                      "Network: failed to open station-block audit trace",
+                      std::string("# network_station_block.csv - SPEC_event_harness 24.10 "
+                                  "(network.trace_station_block). One row per station per TRACED epoch "
+                                  "(the first 20 EMITTED epochs, then every 60th). The audited object is "
+                                  "the station's LOCAL normal block N_rr = A_r^T W A_r + folded station "
+                                  "priors, with the SHARED states held at their solved values x_s - the "
+                                  "same conditioning as NetworkEstimator::reconstructStation "
+                                  "(x_r = N_rr^-1 (u_r - N_rs x_s)); it is NOT the station's stand-alone "
+                                  "normal matrix. rank = #{eig > 1e-9*eig_max}; cond = eig_max/eig_min "
+                                  "over that non-null subspace. evK_span names the local states carrying "
+                                  "the eigenvector's squared loading as up to 3 'kind=share' items joined "
+                                  "by '|' (kinds clk, zwd, rxcb:<key>, iono:<sat>, amb:<sat>:<sig>, and "
+                                  "pos/tgrad/isb/satbias/satpb/rxpb/satclk where the posture allocates "
+                                  "them; a column without a kind, the phase colour's, reads col<k>), "
+                                  "truncated once the cumulative share reaches 0.90. zwd_info_eff = "
+                                  "1/(N_rr^+)_zz, the ZWD column's information after eliminating every "
+                                  "OTHER local state (identically N_zz - N_zo N_oo^-1 N_oz); zwd_info_raw "
+                                  "= N_zz = sum w*m_wet^2 over the station's rows; ratio = eff/raw. "
+                                  "x_r_* are from reconstructStation. zero_red_* count DATA rows with "
+                                  "redundancy r_i = 1 - w_i h_i^T N_rr^+ h_i < 1e-6 (h_i the row's LOCAL "
+                                  "partials, pseudo-inverse on the non-null subspace); n_rows is the "
+                                  "count of DATA rows visited (coupling rows excluded).\n")
+                      + "week,tow,station,n_rows_code,n_rows_phase,n_local,rank,cond,"
+                        "ev1_val,ev1_span,ev2_val,ev2_span,ev3_val,ev3_span,"
+                        "zwd_info_eff,zwd_info_raw,zwd_info_ratio,x_r_norm,x_r_zwd,"
+                        "zero_red_code,zero_red_phase,n_rows\n");
     }
     if (nc.trace_amb_state) {
         // Per-arc carry-state trace.  One `#` provenance line naming the
@@ -743,102 +626,82 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // vehicle record its response paths in the vocabulary of the float
         // vehicle's bounded drop, so runs on the two vehicles compare row for
         // row.
-        amb_state_trace.open(amb_state_trace_path);
-        if (amb_state_trace)
-            amb_state_trace
-                << "# network_amb_state.csv - RF-1 7.4 (docs/record/refound/"
-                   "RF-1_float_ambiguities_design.md, network.trace_amb_state). One row "
-                   "per CARRIED (station, satellite, signal) per traced epoch, written "
-                   "after that epoch's leveling harvest, plus one 'drop:' row per drop of "
-                   "the float vehicle, captured just AFTER it, and one 'erase:' row per "
-                   "entry deleted for one of the erase causes below, captured immediately "
-                   "BEFORE deletion (other deletions, the chain's re-reference among them, "
-                   "write no row). value_abs_m / var_m2 are POST-harvest (this epoch's "
-                   "solve), on a captured row the entry's at that moment; "
-                   "var_first_m2 is the arc's unfloored first-stash variance and "
-                   "var_birth_m2 the same floored by network.amb_float_birth_var_m2 "
-                   "(equal when the floor is 0). fold_var_m2 is the variance the PASS-B "
-                   "inject ACTUALLY folded with (after q*gap, the var floor and the M2 "
-                   "VCE factor), 0 when folded=0; route is the "
-                   "route the inject took (diag | block | coupling-scalar), empty when "
-                   "folded=0. n_folds counts only epochs a prior ACTED, so it is not "
-                   "age_ep: age_ep counts loop epochs since the first stash (-1 = "
-                   "warm-resume-restored, 0 = born this epoch or unknown) and "
-                   "age_since_relevel_ep epochs since the last re-level (-1 = "
-                   "unstamped => mature, or unknown: every erase row, and the first "
-                   "harvest of a run or after a long gap). event is '' | "
-                   "birth | drop:<cause> | erase:<cause>; on the LEVEL "
-                   "vehicle the drop causes are the response paths that skip an inject "
-                   "(relevel_free, stale_gap, reseed), on the float vehicle its drops "
-                   "(relevel_free, stale_gap, t4_attrib, t4_prior, t3_consensus, "
-                   "ring_fix_release), the first two named again by the arc's own harvest "
-                   "row of that epoch; the erase causes are gap_prune, anchor_reref and "
-                   "gate_drop, and on the LEVEL vehicle also t4_attrib, t4_prior and "
-                   "t3_consensus. The prior residual D4 standardizes is formed offline "
-                   "from CONSECUTIVE rows of one arc: e = value_abs(t-1) - value_abs(t) "
-                   "over fold_var_m2(t), the same pair network_prior_residual.csv's pl "
-                   "family folds.\n"
-                << kAmbStateHeader;
-        else
-            log->warn("Network: failed to open ambiguity carry-state trace {}",
-                      amb_state_trace_path.string());
+        openTraceFile(amb_state_trace, amb_state_trace_path, *log,
+                      "Network: failed to open ambiguity carry-state trace",
+                      std::string("# network_amb_state.csv - RF-1 7.4 (docs/record/refound/"
+                                  "RF-1_float_ambiguities_design.md, network.trace_amb_state). One row "
+                                  "per CARRIED (station, satellite, signal) per traced epoch, written "
+                                  "after that epoch's leveling harvest, plus one 'drop:' row per drop of "
+                                  "the float vehicle, captured just AFTER it, and one 'erase:' row per "
+                                  "entry deleted for one of the erase causes below, captured immediately "
+                                  "BEFORE deletion (other deletions, the chain's re-reference among them, "
+                                  "write no row). value_abs_m / var_m2 are POST-harvest (this epoch's "
+                                  "solve), on a captured row the entry's at that moment; "
+                                  "var_first_m2 is the arc's unfloored first-stash variance and "
+                                  "var_birth_m2 the same floored by network.amb_float_birth_var_m2 "
+                                  "(equal when the floor is 0). fold_var_m2 is the variance the PASS-B "
+                                  "inject ACTUALLY folded with (after q*gap, the var floor and the M2 "
+                                  "VCE factor), 0 when folded=0; route is the "
+                                  "route the inject took (diag | block | coupling-scalar), empty when "
+                                  "folded=0. n_folds counts only epochs a prior ACTED, so it is not "
+                                  "age_ep: age_ep counts loop epochs since the first stash (-1 = "
+                                  "warm-resume-restored, 0 = born this epoch or unknown) and "
+                                  "age_since_relevel_ep epochs since the last re-level (-1 = "
+                                  "unstamped => mature, or unknown: every erase row, and the first "
+                                  "harvest of a run or after a long gap). event is '' | "
+                                  "birth | drop:<cause> | erase:<cause>; on the LEVEL "
+                                  "vehicle the drop causes are the response paths that skip an inject "
+                                  "(relevel_free, stale_gap, reseed), on the float vehicle its drops "
+                                  "(relevel_free, stale_gap, t4_attrib, t4_prior, t3_consensus, "
+                                  "ring_fix_release), the first two named again by the arc's own harvest "
+                                  "row of that epoch; the erase causes are gap_prune, anchor_reref and "
+                                  "gate_drop, and on the LEVEL vehicle also t4_attrib, t4_prior and "
+                                  "t3_consensus. The prior residual D4 standardizes is formed offline "
+                                  "from CONSECUTIVE rows of one arc: e = value_abs(t-1) - value_abs(t) "
+                                  "over fold_var_m2(t), the same pair network_prior_residual.csv's pl "
+                                  "family folds.\n")
+                      + kAmbStateHeader);
     }
     // The ionosphere-free ambiguity information trace.
     if (nc.trace_amb_if) {
-        amb_if_trace.open(amb_if_trace_path);
-        if (amb_if_trace)
-            amb_if_trace << "week,tow,station,sat,age_ep,n_los,prior_var_m2,post_var_m2,"
-                            "prior_var_dm_m2,post_var_dm_m2\n";
-        else
-            log->warn("Network: failed to open ambiguity information trace {}",
-                      amb_if_trace_path.string());
+        openTraceFile(amb_if_trace, amb_if_trace_path, *log, "Network: failed to open ambiguity information trace",
+                      "week,tow,station,sat,age_ep,n_los,prior_var_m2,post_var_m2,"
+                      "prior_var_dm_m2,post_var_dm_m2\n");
     }
     // The per-line-of-sight phase-colour state trace.
     if (nc.phase_colour_state && nc.trace_phase_colour) {
-        phase_colour_trace.open(phase_colour_trace_path);
-        if (phase_colour_trace)
-            phase_colour_trace << "week,tow,station,sat,elev_deg,x_m,sd_m,carried\n";
-        else
-            log->warn("Network: failed to open phase-colour trace {}",
-                      phase_colour_trace_path.string());
+        openTraceFile(phase_colour_trace, phase_colour_trace_path, *log, "Network: failed to open phase-colour trace",
+                      "week,tow,station,sat,elev_deg,x_m,sd_m,carried\n");
         // The satellite phase biases' stated variance, beside the colour it competes with.
-        sat_pb_var_trace.open(sat_pb_var_trace_path);
-        if (sat_pb_var_trace)
-            sat_pb_var_trace << "week,tow,sat,signal,bias_m,var_m2,pinned\n";
-        else
-            log->warn("Network: failed to open satellite phase-bias variance trace {}",
-                      sat_pb_var_trace_path.string());
+        openTraceFile(sat_pb_var_trace, sat_pb_var_trace_path, *log,
+                      "Network: failed to open satellite phase-bias variance trace",
+                      "week,tow,sat,signal,bias_m,var_m2,pinned\n");
     }
     if (config_.networkSignalRoster()) {
         // One row per arc transition.  The provenance line above
         // the header states what a row is and what it is not: the file is not a
         // per-record census of the ledger, and a count of its rows is a count of
         // edges.
-        arc_ledger_trace.open(arc_ledger_trace_path);
-        if (arc_ledger_trace)
-            arc_ledger_trace
-                << "# network_arc_ledger.csv - signal identity phase 1 (docs/record/refound/"
-                   "SID_signal_identity_2026-09-22.md, network.signal_roster). One row "
-                   "per (station, satellite, signal) arc TRANSITION, never one per "
-                   "record: Absent->Tracking is a birth, Tracking->Gap opens a gap, "
-                   "Gap->Reentered is a return inside the readers' longest gap window, "
-                   "Gap->Dead is a death past it, and Dead->Tracking is a birth whose "
-                   "generation says the arc had been here before. An arc whose STATION "
-                   "reported nothing at an epoch is frozen, never gapped. Not "
-                   "holdoff-throttled (the ARC tier of network_events.csv is). Signal identity "
-                   "phase 2: `side` says which lifecycle from/to/generation/gap_ep "
-                   "describe - raw (the receiver's record, upstream of the elevation "
-                   "mask, the allow list and every admission screen), adm (the "
-                   "station's MODELLED rows, the population local_carry and the "
-                   "ambiguity states are keyed from) or carry (the gap prune of a "
-                   "leveling carry entry, written as the arc's death: from, generation "
-                   "and gap_ep are then the admitted side's); adm_state and adm_gap_ep report "
-                   "the admitted side on every row, and adm_gap_ep is -1 when the arc "
-                   "has never been admitted at all.\n"
-                << kArcLedgerHeader;
-        else
-            log->warn("Network: failed to open arc-ledger trace {}",
-                      arc_ledger_trace_path.string());
+        openTraceFile(arc_ledger_trace, arc_ledger_trace_path, *log, "Network: failed to open arc-ledger trace",
+                      std::string("# network_arc_ledger.csv - signal identity phase 1 (docs/record/refound/"
+                                  "SID_signal_identity_2026-09-22.md, network.signal_roster). One row "
+                                  "per (station, satellite, signal) arc TRANSITION, never one per "
+                                  "record: Absent->Tracking is a birth, Tracking->Gap opens a gap, "
+                                  "Gap->Reentered is a return inside the readers' longest gap window, "
+                                  "Gap->Dead is a death past it, and Dead->Tracking is a birth whose "
+                                  "generation says the arc had been here before. An arc whose STATION "
+                                  "reported nothing at an epoch is frozen, never gapped. Not "
+                                  "holdoff-throttled (the ARC tier of network_events.csv is). Signal identity "
+                                  "phase 2: `side` says which lifecycle from/to/generation/gap_ep "
+                                  "describe - raw (the receiver's record, upstream of the elevation "
+                                  "mask, the allow list and every admission screen), adm (the "
+                                  "station's MODELLED rows, the population local_carry and the "
+                                  "ambiguity states are keyed from) or carry (the gap prune of a "
+                                  "leveling carry entry, written as the arc's death: from, generation "
+                                  "and gap_ep are then the admitted side's); adm_state and adm_gap_ep report "
+                                  "the admitted side on every row, and adm_gap_ep is -1 when the arc "
+                                  "has never been admitted at all.\n")
+                      + kArcLedgerHeader);
     }
     if (nc.trace_phase_anchor) {
         // Anchor partition (docs/record/SPEC_lane_spectrometer.md §3.3, S1).  One row per
@@ -849,12 +712,8 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // valid result, since it clears the election mechanism by construction, as
         // the spec states.  Under the prioritized and eq34 realizations the column
         // varies and the same-anchor versus cross-anchor split becomes a real test.
-        phase_anchor_trace.open(phase_anchor_trace_path);
-        if (phase_anchor_trace)
-            phase_anchor_trace << "week,tow,cons,signal,sat,anchor_sta\n";
-        else
-            log->warn("Network: failed to open phase-anchor trace {}",
-                      phase_anchor_trace_path.string());
+        openTraceFile(phase_anchor_trace, phase_anchor_trace_path, *log, "Network: failed to open phase-anchor trace",
+                      "week,tow,cons,signal,sat,anchor_sta\n");
     }
     if (nc.sd_ewl.trace) {
         // One row per (station, epoch, satellite) that the SD pre-reduce EWL appender
@@ -866,27 +725,23 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // carries an arc, not only how many did not.  sig1/sig2 are the elected phase
         // pair (empty when none had both ambiguity columns); code1/code2 are the code
         // channels the arc's MW actually used.
-        sd_ewl_trace.open(sd_ewl_trace_path);
-        if (sd_ewl_trace)
-            // mean_m = the arc's ZD MW mean (raw, hundreds of metres, since it carries
-            // λ_EWL·N_EWL); pred_m = this arc's half of H·x_lin; resid_m = the
-            // correction-frame value folded, (mean_s−mean_p)−(pred_s−pred_p) (fixed row: less λ·n, bias terms only).
-            // resid_m is the row's residual and the quantity to judge: it should sit at
-            // the metre scale, and a per-satellite offset in it indicates a frame
-            // problem.  Increment 2b appends three columns only when the integer path
-            // is armed, so an increment-1 artifact set stays byte-identical (the
-            // armed-only header rule of the dual-layer SH coefficient trace above).
-            // n_fix_cyc = the folded SD integer (cycles of lambda_EWL, 0 for a float
-            // row); fixed = whether this row folded the integer; grp_fixed = whether
-            // the row's whitened group was the all-fixed group.
-            sd_ewl_trace << "week,tow,station,cons,sat,pivot_sat,status,"
-                            "sig1,sig2,code1,code2,n_cand_pairs,arc_count,bia,"
-                            "lambda_ewl_m,mean_m,pred_m,resid_m,sigma_m"
-                         << (nc.sd_ewl.fix_enable ? ",n_fix_cyc,fixed,grp_fixed\n"
-                                                  : "\n");
-        else
-            log->warn("Network: failed to open SD-EWL trace {}",
-                      sd_ewl_trace_path.string());
+        // mean_m = the arc's ZD MW mean (raw, hundreds of metres, since it carries
+        // λ_EWL·N_EWL); pred_m = this arc's half of H·x_lin; resid_m = the
+        // correction-frame value folded, (mean_s−mean_p)−(pred_s−pred_p) (fixed row: less λ·n, bias terms only).
+        // resid_m is the row's residual and the quantity to judge: it should sit at
+        // the metre scale, and a per-satellite offset in it indicates a frame
+        // problem.  Increment 2b appends three columns only when the integer path
+        // is armed, so an increment-1 artifact set stays byte-identical (the
+        // armed-only header rule of the dual-layer SH coefficient trace above).
+        // n_fix_cyc = the folded SD integer (cycles of lambda_EWL, 0 for a float
+        // row); fixed = whether this row folded the integer; grp_fixed = whether
+        // the row's whitened group was the all-fixed group.
+        openTraceFile(sd_ewl_trace, sd_ewl_trace_path, *log, "Network: failed to open SD-EWL trace",
+                      std::string("week,tow,station,cons,sat,pivot_sat,status,"
+                                  "sig1,sig2,code1,code2,n_cand_pairs,arc_count,bia,"
+                                  "lambda_ewl_m,mean_m,pred_m,resid_m,sigma_m")
+                      + (nc.sd_ewl.fix_enable ? ",n_fix_cyc,fixed,grp_fixed\n"
+                                              : "\n"));
     }
     if (nc.sd_ewl.trace && nc.sd_ewl.fix_enable) {
         // Decision trace of increment 2a, kept separate from network_sd_ewl.csv
@@ -895,20 +750,16 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // phase), this one has one row per integer decision (the serial pre-assembly
         // seam), and the two do not correspond one to one; a satellite can get an
         // integer and still fail to build a row, or the reverse.
-        sd_ewl_ar_trace.open(sd_ewl_ar_trace_path);
-        if (sd_ewl_ar_trace)
-            // status ∈ {R0 (the component reference, integers ≡ 0 by definition),
-            // FIXED, LINK (ffr reads 1: a datum integer, inherited or 0, or a DD whose FFR rounds to 1),
-            // FLIP (disagreed with the previous epoch on a continuous arc; counted and vetoed), NO_LINK
-            // (no integer: no link reached the arc, or its DDs failed the fraction or the FFR bar)}.
-            // An arc left out for its channel pair, its frame or a graph of one station writes no row (the
-            // run-end tallies count it).  parent and link_sat are written empty, dd_cyc and sigma_cyc as 0.
-            sd_ewl_ar_trace << "week,tow,cons,sat,station,status,sig1,sig2,r0,parent,"
-                               "link_sat,arc_count,dd_cyc,frac_cyc,sigma_cyc,ffr,"
-                               "n_cyc,n_prev_cyc\n";
-        else
-            log->warn("Network: failed to open SD-EWL AR trace {}",
-                      sd_ewl_ar_trace_path.string());
+        // status ∈ {R0 (the component reference, integers ≡ 0 by definition),
+        // FIXED, LINK (ffr reads 1: a datum integer, inherited or 0, or a DD whose FFR rounds to 1),
+        // FLIP (disagreed with the previous epoch on a continuous arc; counted and vetoed), NO_LINK
+        // (no integer: no link reached the arc, or its DDs failed the fraction or the FFR bar)}.
+        // An arc left out for its channel pair, its frame or a graph of one station writes no row (the
+        // run-end tallies count it).  parent and link_sat are written empty, dd_cyc and sigma_cyc as 0.
+        openTraceFile(sd_ewl_ar_trace, sd_ewl_ar_trace_path, *log, "Network: failed to open SD-EWL AR trace",
+                      "week,tow,cons,sat,station,status,sig1,sig2,r0,parent,"
+                      "link_sat,arc_count,dd_cyc,frac_cyc,sigma_cyc,ffr,"
+                      "n_cyc,n_prev_cyc\n");
     }
     if (nc.health_interval_s > 0.0) {
         // Periodic operator health heartbeat (RTB-6): cumulative epoch tallies, the
@@ -916,12 +767,8 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // and the realized pivots, appended every network.health_interval_s of
         // content time.  A service supervisor (or an operator) polls this file
         // instead of the exit-only summary.
-        health_trace.open(health_trace_path);
-        if (health_trace)
-            health_trace << kHealthHeader;
-        else
-            log->warn("Network: failed to open service-health trace {}",
-                      health_trace_path.string());
+        openTraceFile(health_trace, health_trace_path, *log, "Network: failed to open service-health trace",
+                      kHealthHeader);
         // The post-fit RAIM pass feeds the σ̂0 EWMA under emit_ura.  With emit_ura, raim or
         // phase_leveling unarmed the column reports the −1 "unavailable" sentinel, not the EWMA
         // (which network.raim_carry_invariant feeds without phase_leveling too, and which otherwise
@@ -939,12 +786,8 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                       config_.networkPhaseLeveling());
     }
     if (config_.networkCarryVce()) {
-        carry_vce_trace.open(carry_vce_trace_path);
-        if (carry_vce_trace)
-            carry_vce_trace << kCarryVceHeader;
-        else
-            log->warn("Network (M2/LS-VCE): failed to open carry-VCE trace {}",
-                      carry_vce_trace_path.string());
+        openTraceFile(carry_vce_trace, carry_vce_trace_path, *log,
+                      "Network (M2/LS-VCE): failed to open carry-VCE trace", kCarryVceHeader);
     }
     if (config_.networkCarryVceApply()) {
         // Variance-factor trajectory (M2 v2), gated on the apply knob itself rather
@@ -952,12 +795,8 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // clamps, the σ̂²→1 convergence readout), and an armed apply without its
         // trajectory cannot be graded.  The loader refuses carry_vce_apply without
         // carry_vce, so the monitor digest beside it is always open too.
-        carry_vce_apply_trace.open(carry_vce_apply_trace_path);
-        if (carry_vce_apply_trace)
-            carry_vce_apply_trace << kCarryVceApplyHeader;
-        else
-            log->warn("Network (M2 v2): failed to open carry-VCE-apply trace {}",
-                      carry_vce_apply_trace_path.string());
+        openTraceFile(carry_vce_apply_trace, carry_vce_apply_trace_path, *log,
+                      "Network (M2 v2): failed to open carry-VCE-apply trace", kCarryVceApplyHeader);
     }
     if (nc.prior_residual_census) {
         // docs/record/SPEC_prior_residual_census.md INC-1: the exceedance ladder, the
@@ -965,24 +804,16 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // each content-hour roll, so a killed run keeps every completed content hour.
         // (Of the other streams the health, live-record, phase-anchor and SD-EWL ones are
         // flushed at every row or epoch; most are flushed only when they are closed.)
-        prior_residual_trace.open(prior_residual_trace_path);
-        if (prior_residual_trace)
-            prior_residual_trace << kPriorResidualHeader;
-        else
-            log->warn("Network (prior-residual census): failed to open trace {}",
-                      prior_residual_trace_path.string());
+        openTraceFile(prior_residual_trace, prior_residual_trace_path, *log,
+                      "Network (prior-residual census): failed to open trace", kPriorResidualHeader);
     }
     if (nc.block_baarda) {
         // docs/record/SPEC_redundancy_census.md BB-INC-1: the per-(family x label) exceedance
         // ladder over t_B, the census's main product.  Nothing flushes this stream
         // before teardown (network.health_interval_s flushes only health_trace), so
         // a killed run loses the rows still buffered.
-        block_baarda_trace.open(block_baarda_trace_path);
-        if (block_baarda_trace)
-            block_baarda_trace << kBlockBaardaHeader;
-        else
-            log->warn("Network (block-Baarda census): failed to open trace {}",
-                      block_baarda_trace_path.string());
+        openTraceFile(block_baarda_trace, block_baarda_trace_path, *log,
+                      "Network (block-Baarda census): failed to open trace", kBlockBaardaHeader);
     }
     if (nc.congruence_screen) {
         // docs/record/SPEC_redundancy_census.md CG-INC-1: one row per swept station per
@@ -991,53 +822,33 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // is built from `mdb_*`; neither survives aggregation into a ladder.  As
         // with the ladder above, nothing flushes the stream before teardown
         // (network.health_interval_s flushes only health_trace).
-        congruence_trace.open(congruence_trace_path);
-        if (congruence_trace)
-            congruence_trace << kCongruenceHeader;
-        else
-            log->warn("Network (station congruence): failed to open trace {}",
-                      congruence_trace_path.string());
+        openTraceFile(congruence_trace, congruence_trace_path, *log,
+                      "Network (station congruence): failed to open trace", kCongruenceHeader);
     }
     if (nc.station_position_prior) {
         // The carried position offsets, every 10 epochs (networkStationPositionTrace).  Flushed
         // only at teardown, like the congruence screen's file above.
-        station_position_trace.open(station_position_trace_path);
-        if (station_position_trace)
-            station_position_trace << kStationPositionHeader;
-        else
-            log->warn("Network (station position prior): failed to open trace {}",
-                      station_position_trace_path.string());
+        openTraceFile(station_position_trace, station_position_trace_path, *log,
+                      "Network (station position prior): failed to open trace", kStationPositionHeader);
     }
     if (nc.mdb) {
         // docs/record/SPEC_redundancy_census.md MDB-INC-1: the per-(constellation x
         // class) MDB distribution, the census's main product.  Not flushed before
         // teardown either (network.health_interval_s flushes only health_trace).
-        mdb_trace.open(mdb_trace_path);
-        if (mdb_trace)
-            mdb_trace << kNetworkMdbHeader;
-        else
-            log->warn("Network (MDB): failed to open reliability trace {}",
-                      mdb_trace_path.string());
+        openTraceFile(mdb_trace, mdb_trace_path, *log, "Network (MDB): failed to open reliability trace",
+                      kNetworkMdbHeader);
     }
     if (config_.networkVcf()) {
         // The per-class variance factor's trace (network/qc/Vcf.hpp), closed at teardown.
-        vcf_trace.open(vcf_trace_path);
-        if (vcf_trace)
-            vcf_trace << kNetworkVcfHeader;
-        else
-            log->warn("Network (VCF): failed to open trace {}", vcf_trace_path.string());
+        openTraceFile(vcf_trace, vcf_trace_path, *log, "Network (VCF): failed to open trace", kNetworkVcfHeader);
     }
     if (nc.datum_graph_census) {
         // docs/record/SPEC_datum_graph_census.md INC-2: the predicted-versus-observed
         // S-basis dimension contingency, the census's main product.  Not flushed
         // before teardown either (network.health_interval_s flushes only
         // health_trace).
-        datum_graph_trace.open(datum_graph_trace_path);
-        if (datum_graph_trace)
-            datum_graph_trace << kNetworkDatumGraphHeader;
-        else
-            log->warn("Network (datum graph): failed to open census trace {}",
-                      datum_graph_trace_path.string());
+        openTraceFile(datum_graph_trace, datum_graph_trace_path, *log,
+                      "Network (datum graph): failed to open census trace", kNetworkDatumGraphHeader);
     }
     if (nc.trace_estimability) {
         // Machine-readable counterpart of the Network[estimability] WARN dump:
@@ -1045,152 +856,110 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         // the member Doxygen).  The col1..col5 fields are "label=weight" strings in
         // the log line's order; a trailing empty field means the direction had fewer
         // than 5 shared columns.
-        estimability_trace.open(estimability_trace_path);
-        if (estimability_trace)
-            // col1..col5 carry a DIR row's ≤5 spanning columns (the dump emits at
-            // most five); col6..col8 give the RUN record's key=value payload room
-            // without taking over a numeric column.  A reader must key off `kind`,
-            // never off column position alone.
-            estimability_trace << "kind,week,tow,n_shared,declared_dim,ev_max,cutoff,"
-                                  "n_below,ev,col1,col2,col3,col4,col5,col6,col7,col8\n";
-        else
-            log->warn("Network (datum graph gate): failed to open estimability trace {}",
-                      estimability_trace_path.string());
+        // col1..col5 carry a DIR row's ≤5 spanning columns (the dump emits at
+        // most five); col6..col8 give the RUN record's key=value payload room
+        // without taking over a numeric column.  A reader must key off `kind`,
+        // never off column position alone.
+        openTraceFile(estimability_trace, estimability_trace_path, *log,
+                      "Network (datum graph gate): failed to open estimability trace",
+                      "kind,week,tow,n_shared,declared_dim,ev_max,cutoff,"
+                      "n_below,ev,col1,col2,col3,col4,col5,col6,col7,col8\n");
     }
     if (nc.trace_events) {
-        events_trace.open(events_trace_path);
-        if (events_trace)
-            // Long format: one row per discrete QC action.  tier names the emitting
-            // layer: the core tiers are T1_if_slip, T2_within_epoch, T3_raim,
-            // T4_attrib, T5_clock_model, T6_clock_monitor, GATE, SIGMA0, PIVOT and
-            // RETRO, and later instruments add their own (ARC, ADMISSION, DD_FOLD,
-            // PHASE_DATUM, TOPOLOGY and others).  statistic/threshold blank where not
-            // in scope; detail is comma-sanitized (',' -> ';').  Rows are written even
-            // on epochs that are later withheld, so the file records how each epoch
-            // reached its disposition.
-            events_trace << "week,tow,tier,event,sat,station,statistic,threshold,"
-                            "action,detail\n";
-        else
-            log->warn("Network: failed to open events trace {}", events_trace_path.string());
+        // Long format: one row per discrete QC action.  tier names the emitting
+        // layer: the core tiers are T1_if_slip, T2_within_epoch, T3_raim,
+        // T4_attrib, T5_clock_model, T6_clock_monitor, GATE, SIGMA0, PIVOT and
+        // RETRO, and later instruments add their own (ARC, ADMISSION, DD_FOLD,
+        // PHASE_DATUM, TOPOLOGY and others).  statistic/threshold blank where not
+        // in scope; detail is comma-sanitized (',' -> ';').  Rows are written even
+        // on epochs that are later withheld, so the file records how each epoch
+        // reached its disposition.
+        openTraceFile(events_trace, events_trace_path, *log, "Network: failed to open events trace",
+                      "week,tow,tier,event,sat,station,statistic,threshold,"
+                      "action,detail\n");
     }
     if (nc.trace_zwd) {
-        zwd_trace.open(zwd_trace_path);
-        if (zwd_trace)
-            // zwd_m = a-priori state + reconstructed correction (the estimated correction
-            // about the modeled a-priori); std_m = datum-conditioned formal σ; carried = a
-            // ZWD carry prior was actually injected this epoch.
-            zwd_trace << "week,tow,station,zwd_m,std_m,carried\n";
-        else
-            log->warn("Network: failed to open ZWD trace {}", zwd_trace_path.string());
+        // zwd_m = a-priori state + reconstructed correction (the estimated correction
+        // about the modeled a-priori); std_m = datum-conditioned formal σ; carried = a
+        // ZWD carry prior was actually injected this epoch.
+        openTraceFile(zwd_trace, zwd_trace_path, *log, "Network: failed to open ZWD trace",
+                      "week,tow,station,zwd_m,std_m,carried\n");
     }
     if (nc.estimate_tropo_gradients) {
-        tgrad_trace.open(tgrad_trace_path);
-        if (tgrad_trace)
-            // north_m, east_m = linearization point + reconstructed correction (the gradient
-            // in metres at the zenith scale of the term mf_grad * (cos(az) g_n + sin(az) g_e));
-            // *_std_m = datum-conditioned formal sigma.
-            tgrad_trace << "week,tow,station,north_m,east_m,north_std_m,east_std_m\n";
-        else
-            log->warn("Network: failed to open the troposphere gradient trace {}",
-                      tgrad_trace_path.string());
+        // north_m, east_m = linearization point + reconstructed correction (the gradient
+        // in metres at the zenith scale of the term mf_grad * (cos(az) g_n + sin(az) g_e));
+        // *_std_m = datum-conditioned formal sigma.
+        openTraceFile(tgrad_trace, tgrad_trace_path, *log, "Network: failed to open the troposphere gradient trace",
+                      "week,tow,station,north_m,east_m,north_std_m,east_std_m\n");
     }
     if (nc.trace_sat_bias_states) {
-        sat_bias_states_trace.open(sat_bias_states_trace_path);
-        if (sat_bias_states_trace)
-            // One row per estimated (satellite, code signal) each emitted epoch; a record the wire fill adds
-            // (network.n3c_wire_per_signal) has none.  code_bias_m is the wire value (the number the B
-            // record carries, after the S-transform), sigma_m its scaled formal σ from the gauge-nulled
-            // shared covariance, s0 the scale, max(1, the σ̂0 EWMA) (so a grader can undo the
-            // scaling), and pinned marks a column that is a datum pin this epoch.  The
-            // variance of such a column is a gauge artefact, so its sigma_m is left
-            // empty rather than reported as a misleadingly small number (blank means
-            // "not emitted", never 0).
-            sat_bias_states_trace << "week,tow,sat,signal,code_bias_m,sigma_m,s0,pinned\n";
-        else
-            log->warn("Network: failed to open satellite bias-state trace {}",
-                      sat_bias_states_trace_path.string());
+        // One row per estimated (satellite, code signal) each emitted epoch; a record the wire fill adds
+        // (network.n3c_wire_per_signal) has none.  code_bias_m is the wire value (the number the B
+        // record carries, after the S-transform), sigma_m its scaled formal σ from the gauge-nulled
+        // shared covariance, s0 the scale, max(1, the σ̂0 EWMA) (so a grader can undo the
+        // scaling), and pinned marks a column that is a datum pin this epoch.  The
+        // variance of such a column is a gauge artefact, so its sigma_m is left
+        // empty rather than reported as a misleadingly small number (blank means
+        // "not emitted", never 0).
+        openTraceFile(sat_bias_states_trace, sat_bias_states_trace_path, *log,
+                      "Network: failed to open satellite bias-state trace",
+                      "week,tow,sat,signal,code_bias_m,sigma_m,s0,pinned\n");
     }
     if (nc.trace_rx_states) {
-        rx_states_trace.open(rx_states_trace_path);
-        if (rx_states_trace)
-            // One row per (station, receiver state) each emitted epoch.  kind is CLK, CB or ISB (one per
-            // non-GPS system); key is the bias's state key on a CB row (GPS_ISC_C1W), the system name on an
-            // ISB row and empty for the clock.  value_m = a-priori state + reconstructed correction (the same
-            // x_lin + x_r convention network_zwd.csv uses); std_m = datum-conditioned formal σ.
-            rx_states_trace << "week,tow,station,kind,key,value_m,std_m\n";
-        else
-            log->warn("Network: failed to open receiver-state trace {}",
-                      rx_states_trace_path.string());
+        // One row per (station, receiver state) each emitted epoch.  kind is CLK, CB or ISB (one per
+        // non-GPS system); key is the bias's state key on a CB row (GPS_ISC_C1W), the system name on an
+        // ISB row and empty for the clock.  value_m = a-priori state + reconstructed correction (the same
+        // x_lin + x_r convention network_zwd.csv uses); std_m = datum-conditioned formal σ.
+        openTraceFile(rx_states_trace, rx_states_trace_path, *log, "Network: failed to open receiver-state trace",
+                      "week,tow,station,kind,key,value_m,std_m\n");
     }
     // The eq34 chain-frame observatory (network/solve/ChainFrame.hpp).  The chain traces need a
     // chain: they open only on an eq34 run.
     const bool chain_run = config_.networkPhaseDatumEq34();
     if (nc.trace_chain_datum && chain_run) {
-        chain_edges_trace.open(chain_edges_trace_path);
-        if (chain_edges_trace)
-            chain_edges_trace << "week,tow,system,family,band,comp,r1,edge_sta,edge_sat,child,"
-                                 "parent,depth,target_m,target_cyc,prev_target_m,pinmove_m,known,"
-                                 "legacy_cause,row,row_armed,certified,cert_source,flipped,"
-                                 "returning,life_stamp\n";
-        else
-            log->warn("Network: failed to open chain-edge trace {}", chain_edges_trace_path.string());
-        chain_frame_trace.open(chain_frame_trace_path);
-        if (chain_frame_trace)
-            chain_frame_trace << "week,tow,family,arc_sta,arc_sat,float_cyc_1,float_cyc_2,q11,q12,"
-                                 "q22,int_1,int_2,source,conflict,lattice_int\n";
-        else
-            log->warn("Network: failed to open chain-frame trace {}", chain_frame_trace_path.string());
+        openTraceFile(chain_edges_trace, chain_edges_trace_path, *log, "Network: failed to open chain-edge trace",
+                      "week,tow,system,family,band,comp,r1,edge_sta,edge_sat,child,"
+                      "parent,depth,target_m,target_cyc,prev_target_m,pinmove_m,known,"
+                      "legacy_cause,row,row_armed,certified,cert_source,flipped,"
+                      "returning,life_stamp\n");
+        openTraceFile(chain_frame_trace, chain_frame_trace_path, *log, "Network: failed to open chain-frame trace",
+                      "week,tow,family,arc_sta,arc_sat,float_cyc_1,float_cyc_2,q11,q12,"
+                      "q22,int_1,int_2,source,conflict,lattice_int\n");
     }
     if (nc.ring_fix.enable && chain_run) {
-        ring_fix_trace.open(ring_fix_trace_path);
-        if (ring_fix_trace)
-            ring_fix_trace << "week,tow,station,sat,sig1,sig2,ring,candidate,state,refused,f1,f2,n_if,sigma_if,"
-                              "frac_if,wl,frac_wl,n1,n2,lat1,lat2,resid_if_m,streak,audit\n";
-        else
-            log->warn("Network: failed to open ring-fix trace {}", ring_fix_trace_path.string());
+        openTraceFile(ring_fix_trace, ring_fix_trace_path, *log, "Network: failed to open ring-fix trace",
+                      "week,tow,station,sat,sig1,sig2,ring,candidate,state,refused,f1,f2,n_if,sigma_if,"
+                      "frac_if,wl,frac_wl,n1,n2,lat1,lat2,resid_if_m,streak,audit\n");
     }
     if (nc.ring_fix.enable && nc.ring_fix.window_monitor && chain_run) {
-        ring_fix_window_trace.open(ring_fix_window_trace_path);
-        if (ring_fix_window_trace)
-            ring_fix_window_trace << "week,tow,station,sat,sig1,sig2,r_m,scale_sta_mm,n_sta_links,sp_sta,sm_sta,"
-                                     "scale_net_mm,n_net_links,sp_net,sm_net,o2b_p,o2b_m,o1_mean_m,o2a_run,"
-                                     "share_sta,n_sta,share_sat,n_sat\n";
-        else
-            log->warn("Network: failed to open ring-fix window trace {}", ring_fix_window_trace_path.string());
+        openTraceFile(ring_fix_window_trace, ring_fix_window_trace_path, *log,
+                      "Network: failed to open ring-fix window trace",
+                      "week,tow,station,sat,sig1,sig2,r_m,scale_sta_mm,n_sta_links,sp_sta,sm_sta,"
+                      "scale_net_mm,n_net_links,sp_net,sm_net,o2b_p,o2b_m,o1_mean_m,o2a_run,"
+                      "share_sta,n_sta,share_sat,n_sat\n");
     }
     if (nc.ring_fix.enable && nc.ring_fix.sign_release && nc.ring_fix.trace_sign && chain_run) {
-        ring_fix_sign_trace.open(ring_fix_sign_trace_path);
-        if (ring_fix_sign_trace)
-            ring_fix_sign_trace << "week,tow,station,sat,sig1,sig2,rx_class,b_mm,elev_deg,mean_mm,win_elev_deg,"
-                                   "band_scale_mm,band_n,z,run,sta_scale_mm,sta_n,rxc_scale_mm,rxc_n,n1,n2,hold_s,"
-                                   "frac,sigma,physical\n";
-        else
-            log->warn("Network: failed to open ring-fix sign trace {}", ring_fix_sign_trace_path.string());
+        openTraceFile(ring_fix_sign_trace, ring_fix_sign_trace_path, *log,
+                      "Network: failed to open ring-fix sign trace",
+                      "week,tow,station,sat,sig1,sig2,rx_class,b_mm,elev_deg,mean_mm,win_elev_deg,"
+                      "band_scale_mm,band_n,z,run,sta_scale_mm,sta_n,rxc_scale_mm,rxc_n,n1,n2,hold_s,"
+                      "frac,sigma,physical\n");
     }
     if (nc.trace_pb_prehold) {
-        pb_prehold_trace.open(pb_prehold_trace_path);
-        if (pb_prehold_trace)
-            pb_prehold_trace << "week,tow,sat,signal,est_pb_m,est_pb_sigma_m,est_clk_m,"
-                                "phase_visible_m,emit_pb_m,gen,role,comp,r1,attach_sta,depth\n";
-        else
-            log->warn("Network: failed to open pre-hold phase-bias trace {}",
-                      pb_prehold_trace_path.string());
+        openTraceFile(pb_prehold_trace, pb_prehold_trace_path, *log,
+                      "Network: failed to open pre-hold phase-bias trace",
+                      "week,tow,sat,signal,est_pb_m,est_pb_sigma_m,est_clk_m,"
+                      "phase_visible_m,emit_pb_m,gen,role,comp,r1,attach_sta,depth\n");
     }
     if (nc.trace_rpb_states && chain_run) {
-        rpb_states_trace.open(rpb_states_trace_path);
-        if (rpb_states_trace)
-            rpb_states_trace << "week,tow,station,system,signal,value_m,sigma_m,pinned,floor_w,"
-                                "timelink_var_m2,parent_sat,depth,comp,event,shift_m\n";
-        else
-            log->warn("Network: failed to open receiver phase-bias trace {}",
-                      rpb_states_trace_path.string());
+        openTraceFile(rpb_states_trace, rpb_states_trace_path, *log,
+                      "Network: failed to open receiver phase-bias trace",
+                      "week,tow,station,system,signal,value_m,sigma_m,pinned,floor_w,"
+                      "timelink_var_m2,parent_sat,depth,comp,event,shift_m\n");
     }
     if (nc.trace_windup_arcs) {
-        windup_arcs_trace.open(windup_arcs_trace_path);
-        if (windup_arcs_trace)
-            windup_arcs_trace << "week,tow,station,sat,kind,cycles,start_tow\n";
-        else
-            log->warn("Network: failed to open wind-up arc trace {}", windup_arcs_trace_path.string());
+        openTraceFile(windup_arcs_trace, windup_arcs_trace_path, *log, "Network: failed to open wind-up arc trace",
+                      "week,tow,station,sat,kind,cycles,start_tow\n");
     }
     if (nc.trace_fast_solve || !nc.fast_engine.hand_over_dir.empty()) {
         fast_solve_trace.open(fast_solve_trace_path);
@@ -1207,92 +976,74 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             log->warn("Network: failed to open fast clocks trace {}", fast_clocks_trace_path.string());
     }
     if (nc.trace_station_residuals) {
-        station_res_trace.open(station_res_trace_path);
-        if (station_res_trace)
-            // One row per post-fit RAIM cell: station x satellite of the station's RAIM
-            // ambiguity pool (qc_amb when assembly fills it, as under
-            // network.raim_carry_invariant, otherwise pl_amb).  The cell loop skips the
-            // pivot station under the legacy phase datum and keeps it under the prioritized
-            // and the eq34 ones.  s_raw = measurement-standardized residual
-            // (B2-normalized when raim_redundancy_normalize is on), s_norm = s_raw / σ̂0,
-            // sigma0 = the epoch robust variance factor.  s values are absolute
-            // (non-negative).  Rows exist only for RAIM epochs: raim && (carry_warm or
-            // the carry-invariant re-host).
-            station_res_trace << "week,tow,station,sat,s_raw,s_norm,sigma0\n";
-        else
-            log->warn("Network: failed to open station-residual trace {}",
-                      station_res_trace_path.string());
+        // One row per post-fit RAIM cell: station x satellite of the station's RAIM
+        // ambiguity pool (qc_amb when assembly fills it, as under
+        // network.raim_carry_invariant, otherwise pl_amb).  The cell loop skips the
+        // pivot station under the legacy phase datum and keeps it under the prioritized
+        // and the eq34 ones.  s_raw = measurement-standardized residual
+        // (B2-normalized when raim_redundancy_normalize is on), s_norm = s_raw / σ̂0,
+        // sigma0 = the epoch robust variance factor.  s values are absolute
+        // (non-negative).  Rows exist only for RAIM epochs: raim && (carry_warm or
+        // the carry-invariant re-host).
+        openTraceFile(station_res_trace, station_res_trace_path, *log,
+                      "Network: failed to open station-residual trace", "week,tow,station,sat,s_raw,s_norm,sigma0\n");
     }
     if (nc.trace_raim_redundancy) {
-        raim_redun_trace.open(raim_redun_trace_path);
-        if (raim_redun_trace)
-            // One row per row of the post-fit RAIM pools (SPEC_t3_null_derivation §7.1; carried-prior rows too
-            // unless the pool holds data rows only), one level finer than the cell, keyed (station, sat,
-            // signal, row).  The cell is a maximum over signals, so station_res_trace cannot answer
-            // whether r_i depends on the signal; this file can.
-            //   r_i      Baarda redundancy on the gauge-nulled free covariance.  Empty
-            //            when rowRedundancy threw for this station; the row is kept
-            //            rather than dropped, so a station that never yields r_i is
-            //            visible instead of absent.
-            //   z_meas   |v|·√w, the quantity the shipped statistic pools.
-            //   z_baarda z_meas/√r_i, what it would pool under
-            //            raim_redundancy_normalize; written here without arming it, so
-            //            both standardizations can be compared on one solve.
-            //   below_floor  1 if the normalization would drop this row (r_i ≤ the
-            //            Baarda redundancy floor): the population it removes.
-            raim_redun_trace << "week,tow,station,sat,signal,row,w,r_i,resid_m,"
-                                "z_meas,z_baarda,below_floor\n";
-        else
-            log->warn("Network: failed to open RAIM redundancy census {}",
-                      raim_redun_trace_path.string());
+        // One row per row of the post-fit RAIM pools (SPEC_t3_null_derivation §7.1; carried-prior rows too
+        // unless the pool holds data rows only), one level finer than the cell, keyed (station, sat,
+        // signal, row).  The cell is a maximum over signals, so station_res_trace cannot answer
+        // whether r_i depends on the signal; this file can.
+        //   r_i      Baarda redundancy on the gauge-nulled free covariance.  Empty
+        //            when rowRedundancy threw for this station; the row is kept
+        //            rather than dropped, so a station that never yields r_i is
+        //            visible instead of absent.
+        //   z_meas   |v|·√w, the quantity the shipped statistic pools.
+        //   z_baarda z_meas/√r_i, what it would pool under
+        //            raim_redundancy_normalize; written here without arming it, so
+        //            both standardizations can be compared on one solve.
+        //   below_floor  1 if the normalization would drop this row (r_i ≤ the
+        //            Baarda redundancy floor): the population it removes.
+        openTraceFile(raim_redun_trace, raim_redun_trace_path, *log, "Network: failed to open RAIM redundancy census",
+                      "week,tow,station,sat,signal,row,w,r_i,resid_m,"
+                      "z_meas,z_baarda,below_floor\n");
     }
     if (config_.networkRaimStationFactor()) {
-        station_factor_trace.open(station_factor_trace_path);
-        if (station_factor_trace)
-            // Per-station variance factor (SPEC_t3_null_derivation §6/§7.5; R2 of
-            // item 4 in docs/record/QUEUE_principled_replacements.md).  factor = the
-            // per-epoch trimmed variance component Σw·v²/Σr_i (−1 = no checkable
-            // redundancy this epoch; unavailable is not 0); ewma = the slow
-            // declared channel; ratio = ewma / network median of ewmas (the
-            // depart statistic); n_rows/n_trim = the trim census; departed = the
-            // station is currently past the depart edge (hysteresis state).
-            station_factor_trace << "week,tow,station,factor,ewma,ratio,"
-                                    "n_rows,n_trim,departed\n";
-        else
-            log->warn("Network: failed to open station-factor trace {}",
-                      station_factor_trace_path.string());
+        // Per-station variance factor (SPEC_t3_null_derivation §6/§7.5; R2 of
+        // item 4 in docs/record/QUEUE_principled_replacements.md).  factor = the
+        // per-epoch trimmed variance component Σw·v²/Σr_i (−1 = no checkable
+        // redundancy this epoch; unavailable is not 0); ewma = the slow
+        // declared channel; ratio = ewma / network median of ewmas (the
+        // depart statistic); n_rows/n_trim = the trim census; departed = the
+        // station is currently past the depart edge (hysteresis state).
+        openTraceFile(station_factor_trace, station_factor_trace_path, *log,
+                      "Network: failed to open station-factor trace",
+                      "week,tow,station,factor,ewma,ratio,"
+                      "n_rows,n_trim,departed\n");
     }
     if (config_.networkLevelAuthorityCsgf()) {
-        level_authority_trace.open(level_authority_trace_path);
-        if (level_authority_trace)
-            // Level-authority census (SPEC_level_authority_internal §3).
-            // FLEET rows: level = the two-tier reduction (per-station
-            // information-weighted means, then the fleet median), disp =
-            // 1.4826·MAD across station means (never a formal σ; the kernel
-            // variances are documented as optimistic), a00 a constant 0.0000
-            // placeholder under the SH channel (kept for the column layout; its
-            // producer, the SH health gate, is retired) and blank without it.
-            // STA rows: the tier-1 station mean and its LOS
-            // count (level column reused; disp/n_sta/a00 blank).  All values are
-            // vertical TECU in the pair-exact conversion.
-            level_authority_trace << "week,tow,kind,station,level_tecu,"
-                                     "disp_tecu,n_sta,n_los,n_immature,a00_tecu\n";
-        else
-            log->warn("Network: failed to open level-authority census {}",
-                      level_authority_trace_path.string());
+        // Level-authority census (SPEC_level_authority_internal §3).
+        // FLEET rows: level = the two-tier reduction (per-station
+        // information-weighted means, then the fleet median), disp =
+        // 1.4826·MAD across station means (never a formal σ; the kernel
+        // variances are documented as optimistic), a00 a constant 0.0000
+        // placeholder under the SH channel (kept for the column layout; its
+        // producer, the SH health gate, is retired) and blank without it.
+        // STA rows: the tier-1 station mean and its LOS
+        // count (level column reused; disp/n_sta/a00 blank).  All values are
+        // vertical TECU in the pair-exact conversion.
+        openTraceFile(level_authority_trace, level_authority_trace_path, *log,
+                      "Network: failed to open level-authority census",
+                      "week,tow,kind,station,level_tecu,"
+                      "disp_tecu,n_sta,n_los,n_immature,a00_tecu\n");
         // The census's own sampling (the spec's §4), so an offline reference field
         // is reduced through the same IPP set and the same weights instead of a
         // re-derived all-visible one.  It is a separate file because the census CSV
         // above must stay byte-identical (gate G3 of the spec's §4).
         if (config_.networkLevelAuthorityLosDump()) {
-            level_authority_los_trace.open(level_authority_los_trace_path);
-            if (level_authority_los_trace)
-                level_authority_los_trace
-                    << "week,tow,station,sat,ipp_lat_deg,ipp_lon_deg,mapping,"
-                       "el_deg,v_tecu,weight,n_cs\n";
-            else
-                log->warn("Network: failed to open level-authority LOS dump {}",
-                          level_authority_los_trace_path.string());
+            openTraceFile(level_authority_los_trace, level_authority_los_trace_path, *log,
+                          "Network: failed to open level-authority LOS dump",
+                          "week,tow,station,sat,ipp_lat_deg,ipp_lon_deg,mapping,"
+                          "el_deg,v_tecu,weight,n_cs\n");
         }
     }
 

@@ -506,6 +506,26 @@ public:
     bool hasCodeBias(const std::string& sat, const std::string& rinex_obs_code,
                      const GnssTime& query_time, double max_age_s) const;
 
+    /// @brief Whether the stream carries a phase bias for exactly this (sat, signal): true where @ref getPhaseBias
+    /// returns an entry.  Counts no attribute mismatch, so it can be asked for signals the receiver tracks and does
+    /// not use.
+    ///
+    /// @param sat            Satellite ID (e.g. "G01").
+    /// @param rinex_obs_code Exact RINEX 3 phase observation code (e.g. "L1C").
+    /// @return True when the satellite's phase-bias record has an entry for this code.
+    bool hasPhaseBias(const std::string& sat, const std::string& rinex_obs_code) const;
+
+    /// @brief Age-gated presence check: like the no-time @c hasPhaseBias, but false once the record is stale.
+    ///
+    /// @param sat            Satellite ID (e.g. "G01").
+    /// @param rinex_obs_code Exact RINEX 3 phase observation code (e.g. "L1C").
+    /// @param query_time     Reference time of the query (an unset time, week 0 and tow 0,
+    ///                       skips the age test).
+    /// @param max_age_s      Maximum acceptable age of the phase-bias record in seconds.
+    /// @return True when a fresh phase-bias record has an entry for this code.
+    bool hasPhaseBias(const std::string& sat, const std::string& rinex_obs_code,
+                      const GnssTime& query_time, double max_age_s) const;
+
     /// @brief SSR reference epoch of the most recent record pushed for @p sat
     /// (from the message header), or @c std::nullopt if none.
     ///
@@ -903,7 +923,7 @@ public:
      * emitted only C5Q, and the lookup returns bias = 0.  The count is taken
      * whether or not the fallback (@ref setCodeBiasBandFallback) resolves the
      * miss.  The age-gated overloads count only on a fresh record, and
-     * @ref hasCodeBias does not count.  Keys are @c "sat|signal|domain" with
+     * @ref hasCodeBias and @ref hasPhaseBias do not count.  Keys are @c "sat|signal|domain" with
      * domain @c 'C' (code) or @c 'L' (phase), e.g. @c "G01|C5X|C".  Reset by
      * @ref clear.  @c RealTimeEngine logs a one-line summary periodically and
      * at end-of-run.

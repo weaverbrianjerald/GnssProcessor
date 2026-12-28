@@ -17,6 +17,7 @@
 #include "config/GnssConfig.hpp"
 #include "filter/InnovationIdentification.hpp"
 #include "logging/LogManager.hpp"
+#include "math/Coordinates.hpp"
 #include "math/TimeUtils.hpp"
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixStop.hpp"
@@ -265,9 +266,43 @@ TEST(RingFixStopStation, ThreeMovesAreFoundOneAfterTheOther) {
     EXPECT_NEAR(r.moved[1].T / 74.226449, 1.0, 1e-6);
     EXPECT_NEAR(r.moved[2].T / 78.842126, 1.0, 1e-6);
     EXPECT_LT((r.moved[2].offset_enu - Eigen::Vector3d(0.15, 0.10, 0.0)).norm(), 1e-6) << "the last one, given the others";
+    EXPECT_GT((r.moved[0].offset_enu - Eigen::Vector3d(-0.12, 0.12, 0.05)).norm(), 1e-3) << "the first, with the others still held";
+    EXPECT_LT((r.moved[0].joint_enu - Eigen::Vector3d(-0.12, 0.12, 0.05)).norm(), 1e-6);
+    EXPECT_LT((r.moved[1].joint_enu - Eigen::Vector3d(0.03, -0.20, 0.0)).norm(), 1e-6);
+    EXPECT_LT((r.moved[2].joint_enu - Eigen::Vector3d(0.15, 0.10, 0.0)).norm(), 1e-6);
     EXPECT_TRUE(r.named.empty());
     EXPECT_EQ(n.of(r.moved_unproven), (Arcs{{2, 5}, {2, 7}, {5, 4}, {5, 6}, {5, 8}, {6, 2}, {6, 4}}));
     EXPECT_EQ(kept(r), 49);
+}
+
+// Three to four of ten stations moved, each its own way, under one sky.  No station at rest is named, no name is taken back, and
+// where everyone who moved is named every displacement is the planted one.  A move of about 10 cm or less can stay under the
+// bar: what the station moved then goes into the satellites' clocks and into the others' displacements.
+TEST(RingFixStopStation, NoStationAtRestKeepsAName) {
+    unsigned long long state = 1227;
+    const auto next = [&state] { state = (state * 6364136223846793005ULL + 1442695040888963407ULL); return static_cast<double>(state >> 40) / static_cast<double>(1ULL << 24); };
+    std::size_t taken_back = 0;
+    for (int trial = 0; trial < 60; ++trial) {
+        Net n(10, 9, {}, /*one_sky=*/true);
+        std::map<int, Eigen::Vector3d> planted;
+        while (static_cast<int>(planted.size()) < 3 + trial % 2) {
+            const Eigen::Vector3d d(1.2 * next() - 0.6, 1.2 * next() - 0.6, 0.2 * next() - 0.1);
+            planted[static_cast<int>(10.0 * next())] = d;
+        }
+        for (const auto& [s, d] : planted) n.shift(s, d);
+        const RingFixStopTestResult r = n.test();
+        taken_back += r.taken_back.size();
+        for (const RingFixStopMoved& e : r.moved) {
+            ASSERT_EQ(planted.count(e.station), 1u) << "trial " << trial << ", station " << e.station << " is at rest";
+            if (r.named.empty() && r.moved.size() == planted.size())
+                EXPECT_LT((e.joint_enu - planted.at(e.station)).norm(), 1e-6) << trial;
+        }
+        for (const auto& [s, d] : planted)
+            if (d.head<2>().norm() > 0.20)
+                EXPECT_EQ(std::count_if(r.moved.begin(), r.moved.end(), [s = s](const RingFixStopMoved& e) { return e.station == s; }), 1)
+                    << "trial " << trial << ", station " << s;
+    }
+    EXPECT_EQ(taken_back, 0u) << "a displacement that is there was taken back";
 }
 
 // Slips are arcs still: a station is not named for one, nor for four at one station that no move explains.
@@ -321,8 +356,12 @@ TEST(RingFixStopStation, AStationOfFourArcsKeepsNoInteger) {
     const std::map<int, std::vector<int>> seen{{7, {0, 1, 2, 3}}};
     Net slipped(8, 9, seen);
     slipped.slip(7, 0, 2, 1).slip(7, 1, -1, 3).slip(7, 2, 3, -2).slip(7, 3, 1, 1);
+    // It is named as moved first, for the largest part of the four slips; with two of its arcs named as well nothing speaks for a
+    // displacement any more, and the name is taken back.
     const RingFixStopTestResult r = slipped.test();
-    EXPECT_EQ(movedStations(r), std::vector<int>{7});
+    EXPECT_TRUE(r.moved.empty());
+    EXPECT_EQ(r.taken_back, std::vector<int>{7});
+    EXPECT_EQ(slipped.named(r), (Arcs{{7, 2}, {7, 1}})) << "without the name both arcs have both bands, and nothing is left over";
     EXPECT_EQ(slipped.keptAt(r, 7), 0);
     EXPECT_EQ(kept(r), 48);
 
@@ -451,6 +490,7 @@ bool load(GnssConfig& cfg, const std::function<void(nlohmann::json&)>& set, std:
     n["ring_fix"]["network_stop_s"]             = 300.0;
     n["ring_fix"]["network_stop_test_level"]    = 0.001;
     n["ring_fix"]["network_stop_test_stations"] = true;
+    n["cycle_slip"]["if_phase_td_wet_delay"]    = true;
     set(n);
     const fs::path p = gnss_test::tempDir() / "gnss_ring_fix_stop_station.json";
     { std::ofstream out(p); out << j.dump(2); }
@@ -531,6 +571,22 @@ struct Bed {
         epochAt(kTow, kHourS);
         networkRingFixNetworkStop(fx->run(), fx->ep());
         build();
+        heldSide(Eigen::Vector3d::Zero());
+    }
+    /// The slip test's values over the stop at twenty more stations, which the bed does not solve: the side that stays held, moved
+    /// by @p enu.
+    void heldSide(const Eigen::Vector3d& enu) {
+        std::vector<HeldSideValue>& values = fx->ep().events.slip.stop_values;
+        values.clear();
+        const auto llh = Coordinates::ecefToLlh(fx->setup().stations.front().ecef);
+        for (int i = 0; i < 20; ++i) {
+            net::put(fx->ctx().entities.stations, StationId{100 + i}, &net::StationState::pos).first_s = now_s - 4.0 * 3600.0;
+            for (int k = 0; k < kSat; ++k) {
+                const Eigen::Vector3d e = sky(1 + i % 4, k).e;
+                values.push_back({100 + i, satName(k), -e.dot(enu) + 0.01 * i + 0.002 * std::sin(12.9898 * i + 78.233 * k),
+                                  Coordinates::enuToEcef(e, llh), 1.0});
+            }
+        }
     }
     NetworkRingFix& rf() { return *fx->ctx().carry.ring_fix; }
     void epochAt(double tow, double dt) {
@@ -746,6 +802,59 @@ TEST(RingFixStopStationStage, NothingMovedChangesNothing) {
     EXPECT_EQ(bed.rf().stop.accepted, 4 * Bed::kSat);
 }
 
+// The other stations moved and station 2 is at rest: the integers are the same and name station 2 all the same.  The held side's own
+// values say that it moved, so nobody is opened; station 2 keeps its position and gives up its links.
+TEST(RingFixStopStationStage, WhereTheHeldSideMovedNobodyIsOpened) {
+    Bed bed(kMoveAt2);
+    bed.heldSide(-kMoveAt2[2]);
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    const RingFixStopState& S = bed.rf().stop;
+    EXPECT_TRUE(S.held_side.solved);
+    EXPECT_EQ(S.stations_moved, 1);
+    EXPECT_EQ(S.stations_side_moved, 1);
+    EXPECT_EQ(S.stations_undecided, 0);
+    EXPECT_EQ(S.stations_opened, 0);
+    EXPECT_EQ(S.stations_refused, 0) << "the floor did not refuse it";
+    EXPECT_TRUE(bed.fx->ep().ws.positions_opened.empty());
+    EXPECT_FALSE(bed.carry(2)->opening.has_value());
+    EXPECT_EQ(bed.held(2), 0);
+    for (const int s : {1, 3, 4}) EXPECT_EQ(bed.held(s), Bed::kSat) << s;
+}
+
+// Six of the twenty moved and are open already, with no arc under test: they are in no list of the test and are not held.  Counted
+// as held they would mix the side.
+TEST(RingFixStopStationStage, AStationThatIsOpenIsNotHeld) {
+    Bed bed(kMoveAt2);
+    std::vector<HeldSideValue>& values = bed.fx->ep().events.slip.stop_values;
+    const auto llh = Coordinates::ecefToLlh(bed.fx->setup().stations.front().ecef);
+    for (HeldSideValue& v : values)
+        if (v.station >= 114) v.value_m -= v.los.dot(Coordinates::enuToEcef(-kMoveAt2[2], llh));
+    for (int s = 114; s < 120; ++s) {
+        net::StationPositionOpening o;
+        o.open_s = bed.now_s - 7200.0;
+        net::put(bed.fx->ctx().entities.stations, StationId{s}, &net::StationState::pos).opening = o;
+    }
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    const RingFixStopState& S = bed.rf().stop;
+    EXPECT_EQ(S.held_side.stations, 14);
+    EXPECT_LT(S.held_side.move_m.norm(), 0.02);
+    EXPECT_EQ(S.stations_opened, 1);
+    EXPECT_EQ(S.stations_undecided, 0);
+}
+
+// Without a value over the stop nothing decides, and nobody is opened on the size of a side.
+TEST(RingFixStopStationStage, WithoutValuesOverTheStopNobodyIsOpened) {
+    Bed bed(kMoveAt2);
+    bed.fx->ep().events.slip.stop_values.clear();
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    const RingFixStopState& S = bed.rf().stop;
+    EXPECT_FALSE(S.held_side.solved);
+    EXPECT_EQ(S.stations_undecided, 1);
+    EXPECT_EQ(S.stations_opened, 0);
+    EXPECT_TRUE(bed.fx->ep().ws.positions_opened.empty());
+    EXPECT_EQ(bed.held(2), 0);
+}
+
 // Station 2 is opened already at this epoch, as route D opens one before the solve.  It is taken as moved and not asked; its
 // record is route D's and stays so.
 TEST(RingFixStopStationStage, AStationRouteDOpenedIsTakenAsMoved) {
@@ -814,6 +923,9 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     s.stations_slipped = 1;
     s.stations_opened = 2;
     s.stations_refused = 1;
+    s.stations_taken_back = 4;
+    s.stations_undecided = 3;
+    s.stations_side_moved = 2;
     s.moved_released = 12;
     s.moved_unproven = 4;
     s.moved_edges = 5;
@@ -823,20 +935,22 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     EXPECT_EQ(off.find("Stations "), std::string::npos);
     EXPECT_EQ(on.substr(0, off.size()), off);
     EXPECT_EQ(on.substr(off.size()),
-              "  Stations taken as moved from route D 7.  Stations asked whether they moved 54: 3 named (1 with an arc of their own named beside it), 2 opened, 1 refused "
-              "by the frame's floor; 12 link(s) released with them, 4 more unproven with the displacement unknown, 5 tree edge(s) given up "
+              "  Stations taken as moved from route D 7.  Stations asked whether they moved 54: 3 named (1 with an arc of their own named beside it; 4 more had their name taken back), 2 opened, 1 refused "
+              "by the frame's floor, 3 left as they were with the stations that stayed held not shown at rest and 2 with those shown to have "
+              "moved; 12 link(s) released with them, 4 more unproven with the displacement unknown, 5 tree edge(s) given up "
               "with them and 1 still pinned; route A of the "
               "earthquake response did not ask at 1 epoch(s).");
 }
 
 TEST(RingFixStopStationReport, WhatTheKeyNeeds) {
-    GnssConfig ok, off, no_level, no_response, up_held;
+    GnssConfig ok, off, no_level, no_response, up_held, wet_left_in;
     EXPECT_TRUE(load(ok, [](nlohmann::json&) {}));
     EXPECT_TRUE(ok.getNetworkConfig().ring_fix.network_stop_test_stations);
     EXPECT_TRUE(load(off, [](nlohmann::json& n) { n["ring_fix"].erase("network_stop_test_stations"); }));
     EXPECT_FALSE(off.getNetworkConfig().ring_fix.network_stop_test_stations);
     EXPECT_FALSE(load(no_level, [](nlohmann::json& n) { n["ring_fix"].erase("network_stop_test_level"); }));
     EXPECT_FALSE(load(no_response, [](nlohmann::json& n) { n["station_open_response"] = false; }));
+    EXPECT_FALSE(load(wet_left_in, [](nlohmann::json& n) { n["cycle_slip"].erase("if_phase_td_wet_delay"); }));
     EXPECT_FALSE(load(up_held, [](nlohmann::json& n) {
         n["station_position_sigma_u_m"] = 0.0;
         n["station_open_sigma_u_m"]     = 0.0;

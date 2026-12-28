@@ -513,6 +513,7 @@ namespace GnssProcessor {
         int  station_verdict_fraction_windows{1};   ///< Rule K: read windows in a row at or over the bar that name a station (network.station_verdict_fraction_windows).
         bool station_verdict_pull{};   ///< The pull: a station whose carried position offset stands far outside its prior goes out (network.station_verdict_pull).
         bool station_verdict_variance{};   ///< Rule V: a station whose post-fit rows grew noisier than its own start goes out (network.station_verdict_variance).
+        StationAskForm station_ask{StationAskForm::Off};   ///< The question to a station that stays in, in place of rule K's out edge (network.station_verdict_ask).
         bool   station_way_back{};           ///< The way back: a station out for good is proven again after a wait (network.station_verdict_retry).
         double way_back_retry_s{86400.0};    ///< Its first wait (s; network.station_verdict_retry_s).
         double way_back_every_s{0.0};        ///< After the third failed retry: the wait before each further try (s; network.station_verdict_retry_every_s; 0: given up).
@@ -1938,6 +1939,10 @@ namespace GnssProcessor {
         /// network/qc/StationVerdict.hpp): their origin and the open one.  Unused with both keys off.  Not
         /// snapshotted: a resumed leg starts its windows at its first epoch.
         StationVerdictWindows verdict_windows;
+        /// The links behind the question to a station that stays in (network.station_verdict_ask,
+        /// network/qc/StationAsk.hpp): the open window's, by station and satellite, and this epoch's.  Empty with the key
+        /// off.  Not snapshotted: a resumed leg starts its windows, and no question stands.
+        StationAskTally station_ask;
         /// The earthquake response (network.station_open_response, network/qc/StationOpen.hpp): route B's window,
         /// route A's group and reading, the run counters.  Unused with the key off.  Not snapshotted: a resumed leg
         /// starts with no window open (the openings themselves are in the stations' position records).

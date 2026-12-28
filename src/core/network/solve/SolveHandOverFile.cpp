@@ -4,6 +4,7 @@
  */
 #include "network/solve/SolveHandOverFile.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>

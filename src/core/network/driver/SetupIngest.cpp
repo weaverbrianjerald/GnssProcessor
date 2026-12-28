@@ -20,7 +20,6 @@
 #include "network/driver/SetupResult.hpp"
 #include "network/solve/Sbasis.hpp"            // satHealthSeries
 #include "products/ProductParser.hpp"
-#include "products/RinexNavParser.hpp"
 #include "rinex/MultiRinexSync.hpp"
 
 #include <fmt/format.h>
@@ -33,7 +32,6 @@
 #include <map>
 #include <memory>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -155,10 +153,12 @@ int networkSetupPhaseFamilyIntake(const NetworkSetupEnv& env, NetworkSetupResult
         // Not built for a stream: the streamed ingest does not pass the RINEX parse where the
         // intake reads a member's codes under the identity's names, so a streamed network run with the table is
         // refused (field-blocking for real time; inert in post-processing).
-        if (!families.empty() && nc.streaming.enable)
-            throw std::runtime_error("network.phase_families is post-processing only in this build: the streamed "
-                                     "network ingest (network.streaming) does not pass the RINEX parse where a member's "
-                                     "codes are read under the identity's names (card NRF section 112.3).");
+        if (!families.empty() && nc.streaming.enable) {
+            log->error("network.phase_families is post-processing only in this build: the streamed network ingest "
+                       "(network.streaming) does not pass the RINEX parse where a member's codes are read under the "
+                       "identity's names (card NRF section 112.3).");
+            return 1;
+        }
         if (!families.empty()) {
             std::map<System, std::map<std::string, std::string>> renames;
             for (const PhaseFamilyRow& r : families) {
@@ -325,7 +325,7 @@ int networkSetupSatHealth(const NetworkSetupEnv& env, NetworkSetupResult& setup)
                        "{} to off.", health_reader, health_reader);
             return 1;
         }
-        const std::vector<BroadcastEphemeris> nav = RinexNavParser::parse(nav_path.string());
+        const std::vector<BroadcastEphemeris>& nav = networkSetupNavRecords(env, setup);
         const auto& priorities = config_.getSignalPriorities();
         const auto gal = priorities.find(systemName(System::Galileo));
         int gal_mask = gal != priorities.end() ? NetworkSbasis::galileoHealthMask(gal->second) : 0;

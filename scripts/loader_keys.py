@@ -169,7 +169,7 @@ class LoaderKeys:
         self.table_members = {sect: {n for text in headers.values() for n in table_names(text, tbl)}
                               for sect, tbl in NAME_TABLES.items()}
         for fname, text in sources.items():
-            text = strip_comments(text)
+            text = re.sub(r'^[ \t]*#include[^\n]*', '', strip_comments(text), flags=re.M)   # a file's name is no key
             heads = [(m.start(), m.group(1)) for m in _DEF.finditer(text)]
             # The text before the first member function holds the file's own helpers (a
             # function in an anonymous namespace), whose literals are loader reads too.  Each
@@ -340,6 +340,7 @@ def selftest():
     src = {"GnssConfigLoadNetwork.cpp": r'''
         void GnssConfig::loadNetworkRaim_(const nlohmann::json& json) {
             // "network.commented_out" is not read: the comment is not code
+#include "network.included_table"
             raim_ = jval<bool>(json, "network.raim", "network_raim", false);
             const auto& dj = jsection(json, "network.sd_ewl");
             sd_.enable = jval<bool>(json, "network.sd_ewl.enable", "", false);
@@ -372,6 +373,7 @@ def selftest():
     chk(lk.is_read("processing.max_duration_s"), "a dotted literal of another section")
     chk(lk.is_read("network.raim.sigma"), "a dotted tail read below a section object")
     chk(not lk.is_read("network.commented_out"), "a name that only a comment spells")
+    chk(not lk.is_read("network.included_table"), "a name that only an #include spells")
     chk(not lk.is_read("network.raim_typo"), "a misspelled leaf")
     chk(not lk.is_read("network.closed_loop.enabel"), "a misspelled leaf below a section object")
     chk(not lk.is_read("network.closed_loop.nosuch.name"), "a middle segment the loader never spells")

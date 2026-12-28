@@ -5,6 +5,8 @@
  */
 #include "network/ar/RingFixStopStation.hpp"
 
+#include "math/Coordinates.hpp"                // the axes of a station's move
+
 #include "network/ar/RingFix.hpp"              // NetworkRingFix
 #include "network/assembly/Contributions.hpp"  // RowTag, rowTagAt
 #include "network/driver/Epoch.hpp"
@@ -15,8 +17,10 @@
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <limits>
 #include <set>
 
@@ -81,6 +85,39 @@ void networkRingFixStopAskStations(const NetworkRun& run, const NetworkEpoch& ep
         if (blind.count(station) == 0) in.asked.push_back(station);
     for (const int station : ask.opened)
         if (blind.count(station) == 0) in.opened.push_back(station);
+}
+
+RingFixStopSides networkRingFixStopAskSides(const NetworkRun& run, const NetworkEpoch& ep, const std::vector<RingFixStopMoved>& moved,
+                                            double level, HeldSideFit& held) {
+    // ---- From the run and the epoch ----
+    const std::vector<NetStation>& stations = run.setup.stations;
+    const std::vector<HeldSideValue>& values = ep.events.slip.stop_values;
+    const net::StationTable& sta_rows = run.ctx.entities.stations;
+    // ---- End of the bindings ----
+    RingFixStopSides out;
+    std::set<int> named;
+    for (const RingFixStopMoved& s : moved) named.insert(s.station);
+    if (!values.empty()) {
+        std::vector<HeldSideValue> of_held;
+        // Held: neither named nor open, whoever opened it and whenever, and with a carried position to be held at.
+        std::copy_if(values.begin(), values.end(), std::back_inserter(of_held), [&](const HeldSideValue& v) {
+            const net::StationPositionCarry* pc = net::get(sta_rows, StationId{v.station}, &net::StationState::pos);
+            return named.count(v.station) == 0 && pc != nullptr && !pc->opening;
+        });
+        held = heldSideFit(of_held);
+    }
+    const double bar = -std::log10(level);
+    for (const RingFixStopMoved& s : moved) {
+        if (s.known) continue;
+        const std::size_t i = static_cast<std::size_t>(s.station);
+        double lg = 0.0;
+        if (held.solved && i < stations.size())
+            lg = heldSideLogRatio(held, -Coordinates::enuToEcef(s.joint_enu, Coordinates::ecefToLlh(stations[i].ecef)));
+        out.verdict[s.station] = {lg >= bar    ? RingFixStopSide::HeldSideAtRest
+                                  : lg <= -bar ? RingFixStopSide::HeldSideMoved
+                                               : RingFixStopSide::Undecided, lg};
+    }
+    return out;
 }
 
 StationOpenDecision ringFixStopOpenings(const RingFixStopAsk& ask, const std::vector<RingFixStopMoved>& moved, double frame_floor) {

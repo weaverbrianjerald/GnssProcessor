@@ -21,6 +21,7 @@
 #include "products/SsrCorrectionStore.hpp"
 #include "common/Constants.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "logging/TraceFile.hpp"
 #include "products/NetworkProductIO.hpp"     // NetworkProductRecord (the wire sources' records)
 #include "realtime/NetworkRegionalWire.hpp"  // the regional pair from the product records (cards NIW, RGW)
 #include "realtime/NetworkZwdPrior.hpp"      // the user's wet-delay seed (network.closed_loop.zwd_prior)
@@ -396,7 +397,9 @@ void RealTimeEngine::initNetworkIonoFile_() {
     settings.min_elev_deg   = cl.iono_file_min_elev_deg;
     settings.pivot_anchor   = cl.iono_file_pivot_anchor;
     settings.state_birth_std_m = config_.getInitialStd().ionosphere;
-    settings.error_state    = cl.iono_file_error_state;
+    // The error state belongs to a filter.  It holds the plane's reference satellite until few stations see it, and by
+    // then the place lies outside those stations: a virtual station would lose a whole constellation for minutes.
+    settings.error_state    = cl.iono_file_error_state && !cl.virtual_station;
     settings.local          = cl.iono_file_local;
     parseIonoLocalShape(cl.iono_file_local_shape, settings.local_budget.shape);   // the loader refused any other
     settings.local_budget.nugget_share = cl.iono_file_local_nugget_share;
@@ -416,6 +419,11 @@ void RealTimeEngine::initNetworkIonoFile_() {
     }
     iono_supply_.offsets = ionoFileOffsets(cl.station.position_ecef, positions);
     log->info("{}", from_wire ? source_line : iono_supply_.file->runStartLine());
+    if (!from_wire && !networkRanLinkIonoScreen(cl.iono_file_logs).value_or(false))
+        log->warn("Network iono file: the main log of {} does not say that this network ran the link ionosphere screen "
+                  "(network.ring_fix.link_iono_screen).  A network receiver with a wrong pair of whole numbers then "
+                  "gives an ionosphere that is wrong by half a meter, and users near it take it over.",
+                  cl.iono_file_logs);
     std::string offsets;
     for (const auto& [station, en] : iono_supply_.offsets)
         offsets += fmt::format("{}{} {:+.1f} E {:+.1f} N km", offsets.empty() ? "" : ", ", station, en[0], en[1]);
@@ -458,18 +466,14 @@ void RealTimeEngine::initNetworkIonoFile_() {
     }
     // The per-satellite trace, in the run's logs folder (the process's ./logs, as every trace of the run).
     std::filesystem::create_directories("logs");
-    iono_supply_.trace.open(std::filesystem::path("logs") / "iono_file_trace.csv");
-    if (iono_supply_.trace)
-        iono_supply_.trace << "week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
-                            "innov_m,bound_m,tested,active,reference,applied"
-                         << (settings.sigma_form == IonoFileSigmaForm::Epoch
-                                 ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref" : "")
-                         << (settings.error_state ? ",tau_s,err_step,err_k,err_start,err_phi,err_q_m2,err_sbar_m,err_apply"
-                                                  : "")
-                         << (settings.local ? ",local,local_delta_m,sigma_plane_m" : "")
-                         << '\n';
-    else
-        log->warn("Network iono file: cannot open logs/iono_file_trace.csv; the run continues without it");
+    openTraceFile(iono_supply_.trace, std::filesystem::path("logs") / "iono_file_trace.csv", *log,
+                  "Network iono file: failed to open its trace",
+                  std::string("week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
+                              "innov_m,bound_m,tested,active,reference,applied")
+                  + (settings.sigma_form == IonoFileSigmaForm::Epoch
+                         ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref" : "")
+                  + (settings.error_state ? ",tau_s,err_step,err_k,err_start,err_phi,err_q_m2,err_sbar_m,err_apply" : "")
+                  + (settings.local ? ",local,local_delta_m,sigma_plane_m" : "") + '\n');
 }
 
 /**
@@ -572,13 +576,10 @@ void RealTimeEngine::initTraceLoggers() {
     if (config_.getNetworkConfig().trace_ssr_consumer) {
         std::error_code ec;
         std::filesystem::create_directories(log_dir, ec);
-        ssr_consumer_trace_.open(log_dir / "ssr_consumer_trace.csv");
-        if (ssr_consumer_trace_)
-            ssr_consumer_trace_ << "week,tow,sat,ssr_age_s,clk_applied,c0_m,ura_m,r_add_var_m2,"
-                                   "pb_age_s,n_pb,clk_disc,pb_disc_max,cb_disc_max,pb_fresh\n";
-        else
-            log->warn("Real-time engine: failed to open SSR-consumer trace {}",
-                      (log_dir / "ssr_consumer_trace.csv").string());
+        openTraceFile(ssr_consumer_trace_, log_dir / "ssr_consumer_trace.csv", *log,
+                      "Real-time engine: failed to open SSR-consumer trace",
+                      "week,tow,sat,ssr_age_s,clk_applied,c0_m,ura_m,r_add_var_m2,"
+                      "pb_age_s,n_pb,clk_disc,pb_disc_max,cb_disc_max,pb_fresh\n");
     }
 
     if (logging_cfg.enable_mw_slip_trace) {

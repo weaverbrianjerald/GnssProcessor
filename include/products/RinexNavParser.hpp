@@ -29,10 +29,10 @@
  * shifting the query epoch to BDT (@c kBdtToGpsOffsetSec: 1356 weeks + 14 s)
  * before forming t_k and t − toc.
  *
- * Callers: the network producer setup (@c network/driver/SetupProducts.cpp, which
- * stages the records into the store as the epoch loop advances and reads the
- * broadcast group delays, and @c SetupIngest.cpp, which reads the satellites'
- * health), the replay (@c app/ApplicationConsumerReplay.cpp) and the simulator
+ * Callers: the network producer setup (@c networkSetupNavRecords in
+ * @c network/driver/SetupProducts.cpp, once for all its stages: the records staged
+ * into the store as the epoch loop advances, the broadcast group delays and the
+ * satellites' health), the replay (@c app/ApplicationConsumerReplay.cpp) and the simulator
  * (@c src/sim/main.cpp); the brdc_rts producer core is a separate component.
  * This translation unit is parsing only.
  */
