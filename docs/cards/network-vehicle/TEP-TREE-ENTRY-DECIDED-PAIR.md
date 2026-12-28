@@ -1,0 +1,46 @@
+# TEP: a link that enters the chain's tree one epoch after its decision takes the decided pair
+
+**STATUS**
+
+- **id:** TEP
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** Found 2026-12-28 while looking for the receiver error of card HFT (day 145, GPS alone). A tree edge's target was each band's carried float rounded by itself. For a link that was decided one epoch earlier and is not pulled yet, that can miss the decided pair, and the side of the tree behind the edge is renumbered by whole cycles. Mended without a setting.
+- **dates:** 2026-12-28.
+- **code:** `src/core/network/solve/ChainDatum.cpp` (`draftPinTarget`, `chainHeldLink`), counter `eq34_pin_decided`, unit case `NetworkArcGraphOracle.ALinkThatEntersTheTreeAsItWasDecidedTakesTheDecidedPair`; branch `fix/tree-entry-decided-pair-2026-12-28`, db3b8e7 on int 95f6162.
+- **run dirs:** `D:/GnssProcessorSupport/gates/full_network_1227/beidou/tree_entry/` (frozen forecast, build), `.../beidou/hightree/maju/` (page of the defect, `fresh.py`, `fresh24.py`, `pbmark.py`).
+- **source:** the managing session's order of 2026-12-28.
+
+**Outcome.** Open: built into the branch, its proof runs asked. Over eight whole days of two systems 13 of 48 just-decided links entered the tree on another pair than the decided one, and 349 links were renumbered by a cycle. No integer became wrong by it. All 10,918 entries of links already held kept their integers, so the mend can change just-decided links only. It saves the renumbering inside the network. The product's marks at such an epoch come from the release of the branch and stay.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. The defect
+
+When a vertex of the tree loses its edge, another arc takes its place and is pinned to an integer. The integer was `lambda * round(carried float / lambda)`, band by band. A held link's float stands on its integer, so the rounding gives it back. A link decided at the last epoch is not pulled yet. Its two floats still carry the link's ionosphere, which the decision removes and the rounding does not.
+
+| 2026 | link | decided | floats | entered on | renumbered |
+|---|---|---|---|---|---|
+| day 143, 03:47:30 | HOLB00CAN G06 | -198, -206 | -198.39, -206.50 | -198, -207 | 25 links |
+| day 144, 17:45:00 | GCGO00USA G09 | -77, -208 | -76.35, -207.18 | -76, -207 | 66 links |
+| day 153, 08:40:30 | MRO100AUS E05 | 436, 583 | 435.60, 582.46 | 436, 582 | 60 links |
+
+By day (143 to 147 and 153 to 155, whole days, two systems): 3, 4, 0, 0, 0, 2, 2, 2 cases. In the first six hours of these days there is one, on day 143.
+
+## 2. The mend
+
+The pin takes the integer of the arc's link when the ring fix holds it, its monitor has not tripped, neither signal is freed this epoch, and the evidence of a gap or of a near-null signature does not refuse it. These are the conditions under which a re-host already kept a held link's carries (`network.ring_fix.rehost_keep_carry`); both now read one function. Otherwise the float is rounded as before.
+
+**What stays:** the side behind a just-decided link is released for that epoch, because its carried value is not on the integer yet and a fraction of a cycle must not be carried into the chords behind it. So the satellites of that side are marked in the product, as they are when such a link enters on the right pair (day 144, 03:41:00, SYOG00ATA to E10: four satellites, steps of 0.01 to 0.14 cycle).
+
+**Not covered:** a third signal decided by a cascade (L5, E5b) enters by the same rounding. No reference file carries one.
+
+## 3. What it is not
+
+The page that found the defect gave it 392 mm at KOKB00USA (day 145, GPS alone, highest-link tree; card HFT). That error came from 27 satellites marked at one epoch. The marks come from the release and stay, so the mend will most likely not cure it.
+
+## 4. Forecast
+
+Frozen 2026-12-28, 08:26, sha256 b3b41efa2d17bae1 (`FORECAST_entry.md`): the record's 18 networks of six hours equal to the byte but for day 143 with two systems from 03:47:30 on; whole days 145, 146 and 147 equal; no link really on another integer; the same stations out; receivers unchanged.
