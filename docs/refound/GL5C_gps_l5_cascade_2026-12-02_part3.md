@@ -11,7 +11,7 @@
 - **2026-12-27:** engine `gnss_processor_m1227r51.exe` (sha256[:16] b50ee597a135b7da); runs `D:/GnssProcessorSupport/runs_l5/`; tools, frozen forecasts and readings `D:/GnssProcessorSupport/gates/full_network_1227/signals/`.
 - **source:** [GL5C part 2](GL5C_gps_l5_cascade_2026-12-02_part2.md) (the drift estimate, the E26 row `e26l5`, the cut certification); the managing session's orders of 2026-12-03 21:13 (item B) and 23:40 (the reading of the wrong-looking holds).
 
-**Outcome.** On the simulator the network side of L5 is sound: 221,925 held link-epochs right, 0 wrong. On every field day its integers are equal free of frames to the row before the certification. The certification raises the third band by 0.1 to 7.3 points in every hour of every field day and leaves the pair within 0.6 point. Users' paired medians against `agu3_rpbx`: three-band with the zero-estimate rule -0.025 cm, -0.5 and -1.0 min; dual on the same products -0.03 cm, 0, 0. Wrong-looking holds stand beside the medians: reference 2, three-band 5, dual 4. The 146_wuh2 three-band episode goes to the user side. Whether the posture is armed is the author's decision. **2026-12-27** (last two sections): L5 beside GPS and Galileo on today's reference files. No pair integer changes in six hours on the simulator (0 wrong) and on day 144; L5's phase must be stated about three times weaker (`network.extra_band_phase_sigma_scale` 3), or the sign rule lets right holds go. The receivers take L5 from the same files and then need a setting of their own, or they hold no satellite with L5. Day 146 in six hours and the record's 68 receiver starts are still to run. Nothing armed.
+**Outcome.** On the simulator the network side of L5 is sound: 221,925 held link-epochs right, 0 wrong. On every field day its integers are equal free of frames to the row before the certification. The certification raises the third band by 0.1 to 7.3 points in every hour of every field day and leaves the pair within 0.6 point. Users' paired medians against `agu3_rpbx`: three-band with the zero-estimate rule -0.025 cm, -0.5 and -1.0 min; dual on the same products -0.03 cm, 0, 0. Wrong-looking holds stand beside the medians: reference 2, three-band 5, dual 4. The 146_wuh2 three-band episode goes to the user side. Whether the posture is armed is the author's decision. **2026-12-27** (last three sections): L5 beside GPS and Galileo on today's reference files. No pair integer changes in six hours on the simulator (0 wrong) and on days 144 and 146; L5's phase must be stated about three times weaker (`network.extra_band_phase_sigma_scale` 3), or the sign rule lets right holds go. The receivers take L5 from the same files and then need the three-carrier settings, or they hold no satellite with L5; with them the record's 68 starts of the two days keep their positions (middle changes -0.20 to +0.30 mm). Offered for arming as one unit of 25 settings; nothing armed yet.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -269,3 +269,51 @@ epochs.
 - Next: the record's 68 starts in the forms F and E (`FORECAST_files.md`), which decide the form.
 
 All readings of this section were made once. Nothing armed.
+
+## 2026-12-27 (evening): day 146, the record's receivers, and the station's own receiver
+
+### 1. Day 146 in six hours
+
+Against rerun G: 0 of 392,652 pair integers different, free of frames; GPS held links in hours 2 to 6 +1.2, +0.9, +1.0, 0.0,
+-0.3 points, Galileo 0.0, -0.3, -0.2, -0.3, +0.7 (hour 1: -0.8); L5 held 93.6 to 96.4 %; processor time 1.59 times. With
+the section before, L5 changes no pair integer on the simulator, day 144 or day 146 in six hours.
+
+### 2. The record's receivers as the reference files with L5 make them
+
+68 starts (17 sites, days 144 and 146, from 03:00 for 3 h and from 01:00 for 5 h) against rerun G's. The rule for the
+choice of the form was fixed before the first was read (`FORECAST_files.md`): the three-carrier form (E) if it meets the
+three deciding lines, whatever the form with `third_signal_float` alone (F) does.
+
+| | F, day 144 | E, day 144 | E, day 146 |
+|---|---|---|---|
+| Middle change after the first hour, from 03:00 and 01:00 (mm) | +0.05, +0.10 | -0.20, +0.05 | +0.20, +0.30 |
+| Range (mm) | -11.9 to +7.8 | -11.9 to +1.4 | -7.5 to +4.5 |
+| New holds that look wrong | none | none | none |
+| First hold, middle change (min) | +0.5, -0.5 | 0.0, -0.5 | 0.0, 0.0 |
+
+- **E is taken.** F costs WUH2 7.8 mm on day 144 and its first hold 21 minutes.
+- WUH2 on day 146, which lost its holds at 05:13:30 in the three-band row of 2026-12-03, holds 13 to 15 satellites to the end.
+- POHN on day 146 from 01:00 holds nothing with three bands; on two bands it holds from 01:25. After two hours the
+  errors are alike.
+- Two-band receivers on the L5 products, day 146: middle changes +0.10 and -0.10 mm, range -0.8 to +1.6. POHN from 01:00
+  stands over 20 cm for 6 minutes (24.0 at most) in a hold that rerun G's receiver makes too (23.7 cm).
+
+### 3. A station's own receiver
+
+It proves a station before it returns (`network.station_verdict_return`) and takes its signals from the same files.
+
+- On the simulator S48000SIM, taken out at 02:00 by plan, returns at its held coordinate after 118.0 minutes with L5 and
+  121.5 without; 0 wrong integers held in both networks.
+- Twelve starts held still: 11 settle in both forms, at the same places (middle change of the time 0 minutes). The proof's
+  phase ratio (bar 0.38) is higher with L5 at all ten field sites; at UTQI the proof passes at 0.379 after 140 minutes
+  for 75.
+- The cause is that of the network: L5's phase disagrees with L1 and L2 by more than it states, and the residuals of L2
+  rise as much as its own (GPS L2's ratio at UTQI 0.09 to 0.99). The receivers have no counterpart of
+  `network.extra_band_phase_sigma_scale`. One is written, `filter.measurement_noise.third_signal_phase_sigma_scale` on
+  branch `user/third-signal-phase-scale-2026-12-27`, default off, not run yet.
+
+### 4. State
+
+The unit of 25 settings for the seven two-system reference files is offered for arming:
+`D:/GnssProcessorSupport/gates/full_network_1227/signals/ARM_READY_L5.md`, second reader slipmove-r50b. All readings of
+this section were made once. Nothing armed.
