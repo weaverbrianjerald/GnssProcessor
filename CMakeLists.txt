@@ -765,6 +765,7 @@ add_executable(gnss_tests
     tests/test_rinex_header_seed_window.cpp
     tests/network/test_network_normal_equations.cpp
     tests/network/test_held_station_solutions.cpp
+    tests/network/test_station_solution_kept.cpp
     tests/network/test_network_detached_fold.cpp
     tests/network/test_neq_station_prior_before_pd.cpp
     tests/network/test_neq_sparse_station_normals.cpp

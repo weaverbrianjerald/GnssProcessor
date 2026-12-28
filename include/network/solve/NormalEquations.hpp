@@ -1133,6 +1133,18 @@ public:
     bool stationSolutionsHeld() const { return held_; }
 
     /**
+     * @brief Whether a station's @f$N_{rr}^{-1}N_{rs}@f$ is kept from the last reduction.
+     *
+     * The readers that need it (@ref rowRedundancy, @ref blockResidualCofactor,
+     * @ref reconstructStationCovariance) then read it, and otherwise solve for it: the same value bit for bit.
+     * @param station Index returned by @ref addStation.
+     * @return True from a @ref reduce until the station's factor or coupling is written again.
+     */
+    bool stationLocalSolutionKept(std::size_t station) const {
+        return station < n_active_ && station < local_solution_kept_.size() && local_solution_kept_[station] != 0;
+    }
+
+    /**
      * @brief The terms of @ref reconstructStation, held apart (the station-local
      *        attribution of network/qc/RhsAttrib reads them).
      *
@@ -1991,8 +2003,20 @@ private:
     std::vector<StationForm> forms_;       ///< the form pool of @ref formStations (buffers persist across epochs)
     int schur_column_threads_{1};           ///< threads of the column-split Schur reduce (@ref setSchurColumnThreads); 1 = serial
     ParallelStageCounts par_counts_;        ///< run-cumulative counts of the parallel stages (@ref parallelStageCounts)
-    std::vector<Eigen::MatrixXd> schur_x_;  ///< per active station: N_rr⁻¹ N_rs of the column-split reduce (buffers persist)
-    std::vector<Eigen::VectorXd> schur_v_;  ///< per active station: N_rr⁻¹ u_r of the column-split reduce
+    std::vector<Eigen::MatrixXd> schur_x_;  ///< per active station: N_rr⁻¹ N_rs of the last reduce (buffers persist)
+    std::vector<Eigen::VectorXd> schur_v_;  ///< per active station: N_rr⁻¹ u_r of the last reduce
+    /// Per active station: 1 while @c schur_x_ is the solution of the station as it stands.  Set by the reduction,
+    /// cleared by whatever writes the station's factor or coupling (@ref reset, an added station, a folded prior).
+    std::vector<char> local_solution_kept_;
+    /// @brief Solves a station's @f$N_{rr}^{-1}N_{rs}@f$ and @f$N_{rr}^{-1}u_r@f$ into its slots and marks them kept.
+    ///        Stations are independent, so a parallel loop may call it, one station per iteration.
+    /// @param station Active station index; its slots exist (@ref reduce makes them).
+    void solveStationLocals_(std::size_t station);
+    /// @brief A station's @f$N_{rr}^{-1}N_{rs}@f$: the kept one, or solved now by the same expression.
+    /// @param station Active station index (checked by the caller).
+    /// @param scratch Receives the solution when none is kept.
+    /// @return The solution (n_local x n_shared): the kept one or @p scratch.
+    const Eigen::MatrixXd& stationLocalSolution_(std::size_t station, Eigen::MatrixXd& scratch) const;
     /// The column-split Schur subtraction of @ref reduce (@ref setSchurColumnThreads).  Returns
     /// false, with the reduced border as it found it, when the split does not apply; the caller then
     /// runs the serial loop.

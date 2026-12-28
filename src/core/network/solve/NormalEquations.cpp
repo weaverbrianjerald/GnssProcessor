@@ -591,6 +591,7 @@ void NetworkNormalEquations::reset(Eigen::Index n_shared) {
         fail("reset: n_shared must be non-negative");
     }
     dropHeldStationSolutions_();   // every station, both folds' lists and n_shared_ change
+    std::fill(local_solution_kept_.begin(), local_solution_kept_.end(), char(0));
     n_shared_ = n_shared;
     // setZero(r,c) reuses the existing buffer when the size is unchanged and
     // reallocates only on a size change.  The shared-block size drifts slowly as
@@ -681,6 +682,7 @@ std::size_t NetworkNormalEquations::addStationImpl_(const Eigen::MatrixXd* N_ss_
     if (n_active_ >= stations_.size()) {
         stations_.emplace_back();
     }
+    if (n_active_ < local_solution_kept_.size()) local_solution_kept_[n_active_] = 0;
     Station& st = stations_[n_active_];
     bool pd_rejected = false;   // the serial add records a rejection in last_pd_failure_ itself
     buildStationLocal_(st, N_sr_r, N_rr_r, u_r_r, prior, last_pd_failure_, pd_rejected);
@@ -1140,6 +1142,7 @@ std::size_t NetworkNormalEquations::commitStation(std::size_t k) {
     }
     // The slot's local block becomes the active station; the pool slot's old buffers go back to
     // the form slot for reuse.
+    if (n_active_ < local_solution_kept_.size()) local_solution_kept_[n_active_] = 0;
     std::swap(stations_[n_active_], f.st);
 
     // The border additions of addStationImpl_: the dense block whole, or the touched square of the
@@ -1338,6 +1341,7 @@ void NetworkNormalEquations::addStationPrior(
     // caller's (deterministic, ascending) order, so the update sequence, and with
     // it the ULP-level result, is reproducible.
     dropHeldStationSolutions_();   // the station's u_r (always) and Nrr_ldlt (a positive increment) change below
+    if (station < local_solution_kept_.size()) local_solution_kept_[station] = 0;
     Eigen::VectorXd e_c = Eigen::VectorXd::Zero(st.n_local);
     bool any = false;
     for (Eigen::Index i = 0; i < k; ++i) {
@@ -1415,19 +1419,13 @@ bool NetworkNormalEquations::reduceByColumns_() {
 
     // (1) The local solves N_rr⁻¹ N_rs and N_rr⁻¹ u_r, the serial loop's own expressions, each
     //     station into its own slot.  Nothing shared is written; a failure declines the split.
-    if (schur_x_.size() < n_active_) {
-        schur_x_.resize(n_active_);
-        schur_v_.resize(n_active_);
-    }
     std::vector<char> solve_failed(n_active_, 0);
     #pragma omp parallel for schedule(dynamic) num_threads(want)   // the epoch's one team size (step 3)
     for (long long ii = 0; ii < static_cast<long long>(n_active_); ++ii) {
         const std::size_t i = static_cast<std::size_t>(ii);
-        const Station& st = stations_[i];
-        if (st.n_local == 0) continue;
+        if (stations_[i].n_local == 0) continue;
         try {
-            schur_x_[i] = st.Nrr_ldlt.solve(st.N_sr.transpose());
-            schur_v_[i] = st.Nrr_ldlt.solve(st.u_r);
+            solveStationLocals_(i);
         } catch (...) {
             solve_failed[i] = 1;
         }
@@ -1478,6 +1476,22 @@ bool NetworkNormalEquations::reduceByColumns_() {
 #endif
 }
 
+void NetworkNormalEquations::solveStationLocals_(std::size_t station) {
+    const Station& st = stations_[station];
+    local_solution_kept_[station] = 0;
+    schur_x_[station] = st.Nrr_ldlt.solve(st.N_sr.transpose());
+    schur_v_[station] = st.Nrr_ldlt.solve(st.u_r);
+    local_solution_kept_[station] = 1;
+}
+
+const Eigen::MatrixXd& NetworkNormalEquations::stationLocalSolution_(std::size_t station,
+                                                                     Eigen::MatrixXd& scratch) const {
+    if (stationLocalSolutionKept(station)) return schur_x_[station];
+    const Station& st = stations_[station];
+    scratch = st.Nrr_ldlt.solve(st.N_sr.transpose());   // n_local × n_shared
+    return scratch;
+}
+
 void NetworkNormalEquations::reduce(int n_threads) {
     // Idempotency guard: the reduced form is recomputed only when a mutation
     // (addStation, commitStation, addStationPrior, reset) has marked it stale.  addSharedInfo carries
@@ -1507,21 +1521,16 @@ void NetworkNormalEquations::reduce(int n_threads) {
 
     // Per-station elimination.  Each station's subtrahend N_sr (N_rr)^{-1} N_rs is
     // independent (its own cached LDLᵀ factor, its own N_sr); only the accumulation
-    // into the shared border is a reduction.  The helper computes the two local
-    // solves.  The serial path fuses the product into the running subtraction
-    // (bit-identical to the original serial loop); the optional parallel path
-    // accumulates per-thread partials and combines them deterministically.
-    auto stationSolves = [&](std::size_t i, Eigen::MatrixXd& Nrr_inv_Nrs,
-                             Eigen::VectorXd& Nrr_inv_ur) -> bool {
-        const Station& st = stations_[i];
-        if (st.n_local == 0) {
-            return false; // no nuisance block to eliminate
-        }
-        // N_rr^{-1} N_rs  (n_r × n_s), with N_rs = N_sr^ᵀ;  and N_rr^{-1} u_r (n_r).
-        Nrr_inv_Nrs = st.Nrr_ldlt.solve(st.N_sr.transpose());
-        Nrr_inv_ur  = st.Nrr_ldlt.solve(st.u_r);
-        return true;
-    };
+    // into the shared border is a reduction.  Each path solves a station's two local
+    // systems, N_rr⁻¹ N_rs (n_r × n_s) and N_rr⁻¹ u_r, into the station's slots, where the
+    // first stays for its later readers (stationLocalSolution_).  The serial path fuses the
+    // product into the running subtraction (bit-identical to the original serial loop); the
+    // optional parallel path accumulates per-thread partials and combines them deterministically.
+    if (schur_x_.size() < n_active_) {
+        schur_x_.resize(n_active_);
+        schur_v_.resize(n_active_);
+        local_solution_kept_.resize(n_active_, 0);
+    }
 
 #ifdef _OPENMP
     // Optional fan-out across stations.  The driver pins Eigen to a single thread
@@ -1553,13 +1562,11 @@ void NetworkNormalEquations::reduce(int n_threads) {
             const std::size_t hi = std::min(n_active_, lo + chunk);
             Eigen::MatrixXd accN = Eigen::MatrixXd::Zero(n_shared_, n_shared_);
             Eigen::VectorXd accu = Eigen::VectorXd::Zero(n_shared_);
-            Eigen::MatrixXd Nrr_inv_Nrs;
-            Eigen::VectorXd Nrr_inv_ur;
             for (std::size_t i = lo; i < hi; ++i) {
-                if (stationSolves(i, Nrr_inv_Nrs, Nrr_inv_ur)) {
-                    accN.noalias() += stations_[i].N_sr * Nrr_inv_Nrs;
-                    accu.noalias() += stations_[i].N_sr * Nrr_inv_ur;
-                }
+                if (stations_[i].n_local == 0) continue;   // no nuisance block to eliminate
+                solveStationLocals_(i);
+                accN.noalias() += stations_[i].N_sr * schur_x_[i];
+                accu.noalias() += stations_[i].N_sr * schur_v_[i];
             }
             part_N[tid] = std::move(accN);
             part_u[tid] = std::move(accu);
@@ -1580,13 +1587,11 @@ void NetworkNormalEquations::reduce(int n_threads) {
             // Serial fold over the active pool slots [0, n_active_); slots beyond that
             // are retained allocations from a previous, larger epoch.  Fused
             // product-subtract in ascending index, bit-identical to the original serial loop.
-            Eigen::MatrixXd Nrr_inv_Nrs;
-            Eigen::VectorXd Nrr_inv_ur;
             for (std::size_t i = 0; i < n_active_; ++i) {
-                if (stationSolves(i, Nrr_inv_Nrs, Nrr_inv_ur)) {
-                    reduced_N_ss_.noalias() -= stations_[i].N_sr * Nrr_inv_Nrs;
-                    reduced_u_s_.noalias()  -= stations_[i].N_sr * Nrr_inv_ur;
-                }
+                if (stations_[i].n_local == 0) continue;   // no nuisance block to eliminate
+                solveStationLocals_(i);
+                reduced_N_ss_.noalias() -= stations_[i].N_sr * schur_x_[i];
+                reduced_u_s_.noalias()  -= stations_[i].N_sr * schur_v_[i];
             }
         }
     }
@@ -2264,7 +2269,8 @@ Eigen::MatrixXd NetworkNormalEquations::reconstructStationCovariance(
     }
     // Cov(x_r) = N_rr^{-1} + M · Cov_free · Mᵀ,  with M = N_rr^{-1} N_rs and
     // N_rs = N_sr^ᵀ.  Both N_rr^{-1} and M reuse the cached LDLᵀ factor.
-    const Eigen::MatrixXd M = st.Nrr_ldlt.solve(st.N_sr.transpose());  // n_local × n_shared
+    Eigen::MatrixXd M_now;
+    const Eigen::MatrixXd& M = stationLocalSolution_(station, M_now);  // n_local × n_shared
     const Eigen::MatrixXd Nrr_inv = st.Nrr_ldlt.solve(
         Eigen::MatrixXd::Identity(st.n_local, st.n_local));
     Eigen::MatrixXd cov = Nrr_inv + M * cov_free_xs * M.transpose();
@@ -2649,9 +2655,8 @@ Eigen::VectorXd NetworkNormalEquations::rowRedundancy(
     //   M = N_rr⁻¹ N_srᵀ  (n_local × n_shared).  Cov_free is the datum-frame shared cov.
     Eigen::VectorXd r(m);
     const bool has_local = st.n_local > 0;
-    const Eigen::MatrixXd M = (has_local && n_shared_ > 0)
-        ? Eigen::MatrixXd(st.Nrr_ldlt.solve(st.N_sr.transpose()))  // n_local × n_shared
-        : Eigen::MatrixXd();
+    Eigen::MatrixXd M_now;   // stays empty when the station's solution is kept
+    const Eigen::MatrixXd& M = (has_local && n_shared_ > 0) ? stationLocalSolution_(station, M_now) : M_now;
     for (Eigen::Index i = 0; i < m; ++i) {
         const Eigen::VectorXd as_i = A_s_rows.row(i).transpose();      // n_shared
         double lev;
@@ -2703,14 +2708,15 @@ Eigen::MatrixXd NetworkNormalEquations::blockResidualCofactor(
     // L_ij = a_iᵀ Cov(θ) a_j: rowRedundancy's leverage, evaluated off the diagonal
     // as well.  Same marginalization, same frame; the loop there is the i = j case
     // of the two Gram products here.  Costs one N_rr solve for the b right-hand
-    // sides plus one for M = N_rr⁻¹ N_srᵀ, both through the cached factor.
+    // sides; M = N_rr⁻¹ N_srᵀ is the reduction's, or one more solve when it is not kept.
     Eigen::MatrixXd L;
     const bool has_local = st.n_local > 0;
     if (has_local) {
         const Eigen::MatrixXd nrr_ar = st.Nrr_ldlt.solve(A_r_rows.transpose());  // n_local × b
         L.noalias() = A_r_rows * nrr_ar;                     // A_r N_rr⁻¹ A_rᵀ
         if (n_shared_ > 0) {
-            const Eigen::MatrixXd M = st.Nrr_ldlt.solve(st.N_sr.transpose());  // n_local × n_shared
+            Eigen::MatrixXd M_now;
+            const Eigen::MatrixXd& M = stationLocalSolution_(station, M_now);  // n_local × n_shared
             const Eigen::MatrixXd G = A_s_rows - A_r_rows * M;                 // b × n_shared
             L.noalias() += G * cov_free_xs * G.transpose();
         }
