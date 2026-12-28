@@ -15,6 +15,10 @@
  *     bars its datum roles; within two hours of "not moved" only a less probable count asks again; no answer in three
  *     hours takes it out; another out edge, an earthquake opening and a
  *     network-wide gap end it; off, rule K acts and nothing is tallied;
+ *   - the integers: at a question those decided since the station's last ordinary window are given up, older ones stay;
+ *   - a wrong first link: the common shift of the free links of one constellation, over the half cycle too, not with two
+ *     groups, nor about zero, nor while another constellation is refused or holds too little; after "not moved" it opens
+ *     the constellation once after twenty epochs in a row;
  *   - the ring fix: a link of an asked station is refused with cause "asked" and one refused for its fraction keeps
  *     that cause.
  */
@@ -137,6 +141,13 @@ struct AskRun {
         networkStationVerdict(fx->run(), ep);
         networkStationAsk(fx->run(), ep);
         ++epoch;
+    }
+    /// One epoch of station 3's free GPS links with one shift, beside three held Galileo links, the others in order.
+    void stepShift(double shift) {
+        StationAskTally& tally = fx->ctx().carry.station_ask;
+        for (int k = 0; k < 4; ++k) stationAskTallyLink(tally, 3, "G" + std::to_string(10 + k), true, false, shift + 0.01 * k, 0.08);
+        for (int k = 0; k < 3; ++k) stationAskTallyLink(tally, 3, "E" + std::to_string(10 + k), false, true, 0.0, 0.001);
+        step(0);
     }
     void run(int epochs, int refused) {
         for (int i = 0; i < epochs; ++i) step(refused);
@@ -331,6 +342,69 @@ TEST(StationAskRun, OneActorAtATime) {
     EXPECT_FALSE(gap.rec().ask.open());
     EXPECT_EQ(gap.n().ended_gap, 1);
     EXPECT_EQ(gap.rec().state, S::In);
+}
+
+TEST(StationAskRun, AtTheQuestionTheIntegersOfTheTroubleAreGivenUp) {
+    AskRun r("give_up");
+    r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    NetworkRingFix& rf = *r.fx->ctx().carry.ring_fix;
+    r.run(7 * 20, 0);   // seven ordinary windows
+    r.step(6);
+    const double ordinary = r.rec().ask.ordinary_s;
+    ASSERT_GT(ordinary, 0.0);
+    const auto hold = [&](int station, const char* sat, double decided_s) {
+        RingFixLink& L = rf.links[{station, sat, "L1C", "L2W"}];
+        L.held = true;
+        L.decided_s = decided_s;
+    };
+    hold(3, "G05", ordinary - 600.0);
+    hold(3, "G07", ordinary + 60.0);
+    hold(4, "G07", ordinary + 60.0);   // another station's stays
+    r.run(20, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    EXPECT_TRUE(rf.links.at({3, "G05", "L1C", "L2W"}).held);
+    EXPECT_FALSE(rf.links.at({3, "G07", "L1C", "L2W"}).held);
+    EXPECT_TRUE(rf.links.at({4, "G07", "L1C", "L2W"}).held);
+    EXPECT_EQ(r.n().given_up, 1);
+}
+
+TEST(StationAskFirstLink, TheCommonShiftOfOneConstellation) {
+    using Row = StationAskTally::Row;
+    const auto rows = [](const std::vector<double>& gps, int e_held, int e_refused) {
+        std::vector<Row> out;
+        for (std::size_t k = 0; k < gps.size(); ++k) out.push_back({3, "G" + std::to_string(10 + k), true, false, gps[k], 0.08});
+        for (int k = 0; k < e_held; ++k) out.push_back({3, "E" + std::to_string(10 + k), false, true, 0.0, 0.001});
+        for (int k = 0; k < e_refused; ++k) out.push_back({3, "E" + std::to_string(20 + k), true, false, 0.3, 0.08});
+        return out;
+    };
+    const StationAskShift s = stationAskCommonShift(rows({0.25, 0.32, 0.30, 0.27}, 3, 0));
+    EXPECT_EQ(s.system, 'G');
+    EXPECT_EQ(s.links, 4);
+    EXPECT_NEAR(s.shift, 0.285, 1e-12);
+    const StationAskShift half = stationAskCommonShift(rows({0.48, -0.49, 0.47, -0.47}, 3, 0));   // over the half cycle
+    EXPECT_EQ(half.system, 'G');
+    EXPECT_NEAR(std::abs(half.shift), 0.4975, 1e-12);
+    EXPECT_EQ(stationAskCommonShift(rows({0.30, 0.31, -0.25, -0.24}, 3, 0)).system, 0);   // two groups
+    EXPECT_EQ(stationAskCommonShift(rows({0.02, -0.03, 0.01, 0.04}, 3, 0)).system, 0);     // no shift
+    EXPECT_EQ(stationAskCommonShift(rows({0.25, 0.32, 0.30}, 3, 1)).system, 0);            // the other constellation refused too
+    EXPECT_EQ(stationAskCommonShift(rows({0.25, 0.32, 0.30}, 1, 0)).system, 0);            // it holds too little
+    EXPECT_EQ(stationAskCommonShift(rows({0.25, 0.32}, 3, 0)).system, 0);                  // two links
+}
+
+TEST(StationAskFirstLink, OpenedOnceAfterNotMoved) {
+    AskRun r("first_link");
+    r.run(7 * 20 + 1, 0);
+    for (int i = 0; i < 25; ++i) r.stepShift(0.30);   // no answer yet: nothing is opened
+    EXPECT_EQ(r.n().first_links, 0);
+    r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;   // answered "not moved"
+    for (int i = 0; i < A::kAnswerEpochs - 1; ++i) r.stepShift(0.30);
+    EXPECT_EQ(r.rec().ask.restart_system, 0);
+    r.stepShift(0.30);
+    EXPECT_EQ(r.rec().ask.restart_system, 'G');
+    EXPECT_EQ(r.n().first_links, 1);
+    r.rec().ask.restart_system = 0;   // PASS A took it
+    for (int i = 0; i < 40; ++i) r.stepShift(0.30);
+    EXPECT_EQ(r.n().first_links, 1);   // once an answer
 }
 
 TEST(StationAskRingFix, AnAskedStationGetsNoNewInteger) {

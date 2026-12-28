@@ -6,6 +6,8 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "math/TimeUtils.hpp"   // TimeUtils::continuousGpsSeconds (the verdict's clock)
+#include "network/ar/FixedCycles.hpp"      // chi2Quantile
+#include "network/ar/RingFixHold.hpp"      // networkRingFixReleaseStationSince
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"        // NetworkEpoch
 #include "network/driver/Run.hpp"          // NetworkRun
@@ -92,10 +94,11 @@ void endQuestion(NetworkRun& run, const GnssTime& time, bool topo, int station, 
                              fmt::format("cause={};epochs={}", cause, rec.ask.epochs));
     run.setup.station_users.asked.erase(station);
     const int asked = rec.ask.asked;
-    const double p_ask = rec.ask.p_ask;
+    const double p_ask = rec.ask.p_ask, ordinary_s = rec.ask.ordinary_s;
     rec.ask = net::StationAskState{};
     rec.ask.asked = asked;
     rec.ask.p_ask = p_ask;
+    rec.ask.ordinary_s = ordinary_s;
 }
 
 }  // namespace
@@ -198,8 +201,59 @@ StationAskAnswer stationAskStep(net::StationAskState& q, const StationUserEpoch&
     return StationAskAnswer::None;
 }
 
-void stationAskTallyLink(StationAskTally& tally, int station, const std::string& sat, bool refused) {
-    tally.epoch.push_back({station, sat, refused});
+StationAskShift stationAskCommonShift(const std::vector<StationAskTally::Row>& rows) {
+    using R = StationAskRule;
+    std::map<char, std::vector<const StationAskTally::Row*>> free_of;
+    std::map<char, std::pair<int, int>> held_refused;
+    for (const StationAskTally::Row& r : rows) {
+        if (r.sat.empty()) continue;
+        std::pair<int, int>& hr = held_refused[r.sat.front()];
+        if (r.held) ++hr.first;
+        if (r.refused) ++hr.second;
+        if (!r.held && std::isfinite(r.frac) && r.sigma > 0.0) free_of[r.sat.front()].push_back(&r);
+    }
+    StationAskShift best;
+    for (const auto& [letter, links] : free_of) {
+        const int n = static_cast<int>(links.size());
+        if (n < R::kShiftLinks) continue;
+        int others_held = 0, others_refused = 0;
+        for (const auto& [other, hr] : held_refused)
+            if (other != letter) {
+                others_held += hr.first;
+                others_refused += hr.second;
+            }
+        if (others_refused > 0 || others_held < R::kShiftOthersHeld) continue;
+        // The fractions live on a circle: each link in turn opens it, and the best agreement counts.
+        double misfit = std::numeric_limits<double>::infinity(), shift = 0.0, var = 0.0;
+        for (const StationAskTally::Row* from : links) {
+            double sw = 0.0, swf = 0.0;
+            for (const StationAskTally::Row* r : links) {
+                const double f = r->frac - std::round(r->frac - from->frac), w = 1.0 / (r->sigma * r->sigma);
+                sw += w;
+                swf += w * f;
+            }
+            const double c = swf / sw;
+            double t = 0.0;
+            for (const StationAskTally::Row* r : links) {
+                const double f = r->frac - std::round(r->frac - from->frac);
+                t += (f - c) * (f - c) / (r->sigma * r->sigma);
+            }
+            if (t < misfit) {
+                misfit = t;
+                shift = c - std::round(c);
+                var = 1.0 / sw;
+            }
+        }
+        if (misfit > fcyc::chi2Quantile(n - 1, 1.0 - R::kShiftLevel)) continue;
+        if (shift * shift / var < fcyc::chi2Quantile(1, 1.0 - R::kShiftLevel)) continue;
+        if (n > best.links) best = {letter, shift, misfit, n};
+    }
+    return best;
+}
+
+void stationAskTallyLink(StationAskTally& tally, int station, const std::string& sat, bool refused, bool held, double frac,
+                         double sigma) {
+    tally.epoch.push_back({station, sat, refused, held, frac, sigma});
 }
 
 void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector<bool>& shielded) {
@@ -228,16 +282,18 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             }
         for (const auto& [station, own] : links) {
             const net::StationVerdictRecord* seen = net::get(sta_rows, StationId{station}, &net::StationState::verdict);
-            // Read as rule K reads a station: in, and from its seventh window with rows in a row.
             if (seen == nullptr || seen->state == net::StationVerdictState::Out
-                || seen->final_out != net::StationVerdictFinal::None || seen->return_pending
-                || seen->k_present <= StationVerdictRule::kFractionFirstWindows)
+                || seen->final_out != net::StationVerdictFinal::None || seen->return_pending)
                 continue;
             std::vector<StationAskLinks> others;
             others.reserve(links.size());
             for (const auto& [other, l] : links)
                 if (other != station) others.push_back(l);
             const double p = stationAskProbability(ctx.knobs.station_ask, own, others);
+            if (p > R::kOrdinary)
+                net::put(sta_rows, StationId{station}, &net::StationState::verdict).ask.ordinary_s = now_s;
+            // Read as rule K reads a station: from its seventh window with rows in a row.
+            if (seen->k_present <= StationVerdictRule::kFractionFirstWindows) continue;
             ++n.read;
             const std::string& name = stations[static_cast<std::size_t>(station)].name;
             if (p < n.smallest_p) {
@@ -263,18 +319,25 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
                 counts += fmt::format("{}{}:{}/{}", counts.empty() ? "" : ",", letter, nk.second, nk.first);
             net::StationVerdictRecord& rec = net::put(sta_rows, StationId{station}, &net::StationState::verdict);
             const int asked = rec.ask.asked + 1;
+            const double ordinary_s = rec.ask.ordinary_s;
             rec.ask = net::StationAskState{};
+            rec.ask.ordinary_s = ordinary_s;
             rec.ask.open_s = now_s;
             rec.ask.p_ask = p;
             rec.ask.asked = asked;
             ++n.opened;
+            // The integers decided since its last ordinary window were decided in the same trouble (none yet: all of them).
+            const long long given_up = networkRingFixReleaseStationSince(run, ep, station, ordinary_s);
+            n.given_up += given_up;
             ctx.counters.sv_report.push_back(fmt::format("ASKED {} at tow {:.1f}: refused links {} ({:.1e} at the other "
-                                                         "stations' rate, at or under {:g}); it stays in, with no new "
-                                                         "integer and no datum role, until its own receiver answers",
-                                                         name, time.tow, counts, p, R::kAskLevel));
+                                                         "stations' rate, at or under {:g}); {} integer(s) decided since its "
+                                                         "last ordinary window given up; it stays in, with no new integer "
+                                                         "and no datum role, until its own receiver answers",
+                                                         name, time.tow, counts, p, R::kAskLevel, given_up));
             if (topo)
                 run.traces.emitEvent(time, "TOPOLOGY", "sta_asked", "", name, p, R::kAskLevel, "ask",
-                                     fmt::format("refused={};question={}", counts, asked));
+                                     fmt::format("refused={};question={};given_up={};ordinary={:.1f}", counts, asked,
+                                                 given_up, ordinary_s < 0.0 ? -1.0 : std::fmod(ordinary_s, 604800.0)));
         }
         tally.window.clear();
         tally.epochs = 0;
@@ -289,6 +352,33 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
         StationAskTally::Link& l = tally.window[r.station][r.sat];
         ++l.rows;
         if (r.refused) ++l.refused;
+    }
+    // A station answered "not moved" whose links go on being refused by one shift: its first link is a wrong one.
+    std::map<int, std::vector<StationAskTally::Row>> waiting;
+    for (const StationAskTally::Row& r : tally.epoch) {
+        const net::StationVerdictRecord* rec = net::get(sta_rows, StationId{r.station}, &net::StationState::verdict);
+        if (rec != nullptr && !rec->ask.open() && now_s < rec->ask.again_s && !rec->ask.opened_first
+            && rec->state != net::StationVerdictState::Out && rec->final_out == net::StationVerdictFinal::None)
+            waiting[r.station].push_back(r);
+    }
+    for (const auto& [station, rows] : waiting) {
+        net::StationAskState& q = net::put(sta_rows, StationId{station}, &net::StationState::verdict).ask;
+        const StationAskShift s = stationAskCommonShift(rows);
+        q.shift_run = s.system != 0 && (q.shift_run == 0 || s.system == q.shift_system) ? q.shift_run + 1 : s.system != 0 ? 1 : 0;
+        q.shift_system = s.system;
+        if (q.shift_run < R::kAnswerEpochs) continue;
+        q.shift_run = 0;
+        q.opened_first = true;
+        q.restart_system = s.system;
+        ++n.first_links;
+        const std::string& name = stations[static_cast<std::size_t>(station)].name;
+        ctx.counters.sv_report.push_back(fmt::format("FIRST LINK {} at tow {:.1f}: not moved, yet {} free link(s) of {} share "
+                                                     "a shift of {:.3f} cycle (chi-square {:.1f}) for {} epochs in a row; its "
+                                                     "arcs of that constellation start anew", name, time.tow, s.links, s.system,
+                                                     s.shift, s.misfit, R::kAnswerEpochs));
+        if (topo)
+            run.traces.emitEvent(time, "TOPOLOGY", "sta_first_link", "", name, s.shift, std::nullopt, "restart",
+                                 fmt::format("system={};links={};misfit={:.2f}", s.system, s.links, s.misfit));
     }
     tally.epoch.clear();
 }
@@ -391,7 +481,7 @@ void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
         ctx.counters.sv_report.push_back(fmt::format("NOT MOVED {} at tow {:.1f}: {}, {:.0f} min after the question; it "
                                                      "stays in, no new question for {:.0f} min", name, se.time.tow, where,
                                                      minutes, R::kAgainS / 60.0));
-        endQuestion(run, se.time, topo, si, rec, "not_moved");
+        endQuestion(run, se.time, topo, si, rec, "not_moved");   // opened_first is cleared with it: one opening an answer
         rec.ask.again_s = now_s + R::kAgainS;
     }
     ctx.carry.station_ask.restart = false;
@@ -416,13 +506,14 @@ int networkStationAskRunEnd(const NetworkRunEndView& v) {
                 "question, {} not opened at a station the "
                 "earthquake response had opened.  Answers: {} moved (out), {} not moved, {} none within {:.0f} min (out); {} "
                 "ended by another out edge, {} by an opening, {} by a network-wide gap; {} stand at the end{}{}.  {} "
-                "receiver epoch(s), {} receiver(s) failed to start.  Rule K's own bar named {} time(s) and took nobody out.  0 read is "
+                "receiver epoch(s), {} receiver(s) failed to start.  {} integer(s) given up at the questions; {} wrong first "
+                "link(s) opened after \"not moved\".  Rule K's own bar named {} time(s) and took nobody out.  0 read is "
                 "inert wiring.",
                 ctx.knobs.station_ask == StationAskForm::BySystem ? "by_system" : "links", n.windows, n.read, n.under,
                 StationAskRule::kAskLevel, n.smallest_p, n.smallest_at.empty() ? "" : ", " + n.smallest_at, n.opened,
                 n.asked_again, n.repeated, n.not_asked_shield, n.moved, n.not_moved, n.no_answer, StationAskRule::kLimitS / 60.0,
                 n.overtaken, n.ended_opening, n.ended_gap, standing, names.empty() ? "" : ": ", names, n.receiver_epochs,
-                n.receivers_failed, n.k_not_acting);
+                n.receivers_failed, n.given_up, n.first_links, n.k_not_acting);
     return 0;
 }
 

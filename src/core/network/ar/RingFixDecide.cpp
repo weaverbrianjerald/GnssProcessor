@@ -1468,12 +1468,25 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
                                   && ev->refuse == RingFixRefuse::Fraction;
             stationVerdictTallyLink(verdict_tally, o.id.station, fraction,
                                     ringFixStateInteger(ringFixLinkState(held_before.at(o.id), ev)));
-            if (ask_on) stationAskTallyLink(ask_tally, o.id.station, o.id.sat, fraction);
+            if (ask_on) {
+                // Its float's signed distance from the next integer, where the tests before the fraction passed.
+                double frac = std::numeric_limits<double>::quiet_NaN(), sigma = 0.0;
+                const auto g = gate_of.find(o.id);
+                const bool early = ev != nullptr && ev->kind != RingFixEvent::Kind::Hold
+                                   && (ev->refuse == RingFixRefuse::NotCandidate || ev->refuse == RingFixRefuse::NoFloat
+                                       || ev->refuse == RingFixRefuse::Window || ev->refuse == RingFixRefuse::CodeEvent);
+                if (g != gate_of.end() && g->second.valid && !early) {
+                    frac = g->second.n_if - static_cast<double>(g->second.n1);
+                    sigma = g->second.sigma_if;
+                }
+                stationAskTallyLink(ask_tally, o.id.station, o.id.sat, fraction,
+                                    ringFixStateInteger(ringFixLinkState(held_before.at(o.id), ev)), frac, sigma);
+            }
         }
         for (const RingFixCascadeTraceRow& tr : cascade_trace) {
             const bool fraction = tr.state == "refused" && tr.cause == "fraction";
             stationVerdictTallyLink(verdict_tally, tr.id.station, fraction, ringFixStateInteger(tr.state));
-            if (ask_on) stationAskTallyLink(ask_tally, tr.id.station, tr.id.sat, fraction);
+            if (ask_on) stationAskTallyLink(ask_tally, tr.id.station, tr.id.sat, fraction, ringFixStateInteger(tr.state));
         }
     }
     if (!traces.ring_fix_trace.is_open()) return;

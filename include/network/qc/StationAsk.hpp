@@ -16,6 +16,9 @@
  * constellation refused more often everywhere needs (BeiDou).  At @ref StationAskRule::kAskLevel or less the question
  * opens.  A station is read from its seventh window with rows in a row, as rule K reads it.
  *
+ * **At the question** the station gives up the integers it decided since its last window with an ordinary count
+ * (@ref StationAskRule::kOrdinary): the same trouble was at work on them.  Older ones stay.
+ *
  * **While the question stands** the station stays in.  It gets no new integer (the ring fix refuses with cause "asked",
  * after its fraction test, so the count is not changed by it), and it is neither a component's datum receiver nor a
  * satellite's host while another station can be.  This is part of the form: it contains a fault the position cannot
@@ -41,12 +44,15 @@
  * An earthquake opening ends it too, and none is opened while one stands: the station's position is then the network's to
  * learn.  A network-wide gap ends it.
  *
- * **Not built.**  A wrong first link of a constellation refuses the station's others by one common shift.  The position
- * then answers "not moved", and the link stays; rule K ended such a link by taking the station out (card SVD4, section 7).
+ * **A wrong first link.**  The first link of a constellation sets the station's level for it: a wrong one refuses the
+ * others by one common shift, and the position answers "not moved".  For @ref StationAskRule::kAgainS after that answer
+ * the shift is tested at every epoch (@ref stationAskCommonShift); standing for @ref StationAskRule::kAnswerEpochs in a row
+ * it starts the station's arcs of that constellation anew, once, as a detected slip does.
  *
  * Off (the default): rule K takes a station out by its own bar, to the byte.
  */
 
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -73,6 +79,10 @@ struct StationAskRule {
     static constexpr double kAgainS = 7200.0;       ///< After "not moved" a new question for this long only at a less probable count (s).
     static constexpr double kSeenM = 0.05;          ///< "Not moved" is said only by a receiver that would have seen a move of this size (m).
     static constexpr int    kMinOthers = 10;        ///< Other stations with links a rate needs.
+    static constexpr double kOrdinary = 0.05;       ///< A window is ordinary when its count's probability is above this.
+    static constexpr double kShiftLevel = 1e-3;     ///< The common shift's two chi-square tests.
+    static constexpr int    kShiftLinks = 3;        ///< Free links a common shift needs.
+    static constexpr int    kShiftOthersHeld = 2;   ///< Links held in the other constellations that it needs.
 };
 
 /// A rate of refused links over stations: a beta-binomial's mean and correlation.
@@ -128,14 +138,37 @@ enum class StationAskAnswer { None, Moved, NotMoved };
  */
 StationAskAnswer stationAskStep(net::StationAskState& q, const StationUserEpoch& e, double& p);
 
+/// One shift shared by a station's free links of a constellation.
+struct StationAskShift {
+    char   system{0};     ///< The constellation (0: none found).
+    double shift{0.0};    ///< The shift (cycles).
+    double misfit{0.0};   ///< The links' chi-square about it.
+    int    links{0};      ///< The free links it was read from.
+};
+
+/**
+ * @brief Whether a station's free links of one constellation share a shift, the sign of a wrong first link: they agree
+ *        with one shift (chi-square, links - 1 degrees of freedom, not refused at @ref StationAskRule::kShiftLevel), the
+ *        shift is not zero (1 degree, significant at the same level), and in the other constellations no link is refused
+ *        for its fraction and at least @ref StationAskRule::kShiftOthersHeld are held.  The last point is needed: a moved
+ *        station's few links can share a shift as well.
+ * @param rows The station's rows of one epoch.
+ * @return The shift; system 0 when there is none.
+ */
+StationAskShift stationAskCommonShift(const std::vector<StationAskTally::Row>& rows);
+
 /**
  * @brief Tallies one ring-fix row of this epoch for the count.
  * @param tally   The count's links (written: its epoch).
  * @param station The station's roster index.
  * @param sat     The satellite.
  * @param refused The row is refused for its fraction.
+ * @param held    The row is held or decided.
+ * @param frac    The float's signed distance from the next integer (cycles; NaN: no usable float).
+ * @param sigma   Its formal sigma (cycles).
  */
-void stationAskTallyLink(StationAskTally& tally, int station, const std::string& sat, bool refused);
+void stationAskTallyLink(StationAskTally& tally, int station, const std::string& sat, bool refused, bool held = false,
+                         double frac = std::numeric_limits<double>::quiet_NaN(), double sigma = 0.0);
 
 /**
  * @brief The count at one epoch: an epoch of a later window closes the open one, each station read against the others,

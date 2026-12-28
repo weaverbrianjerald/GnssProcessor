@@ -6,6 +6,7 @@
  */
 
 #include <deque>
+#include <limits>
 #include <map>
 #include <string>
 #include <utility>
@@ -29,6 +30,11 @@ struct StationAskState {
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
     double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
+    double ordinary_s{-1.0};  ///< The end of its last window with an ordinary count (continuous GPS seconds; -1: none yet).
+    int    shift_run{0};      ///< After "not moved": epochs in a row at which its free links share one shift.
+    char   shift_system{0};   ///< Of this constellation.
+    bool   opened_first{false};   ///< Its first link was opened since the last answer.
+    char   restart_system{0};     ///< PASS A starts its arcs of this constellation anew at its next epoch, then clears it.
     int    moved_run{0};      ///< The receiver's epochs in a row, integers held, that contradict the held coordinate.
     int    clear_run{0};      ///< Its epochs in a row that do not and would have seen a move.
     int    held_run{0};       ///< Its epochs in a row with integers held.
@@ -53,6 +59,9 @@ struct StationAskTally {
         int         station = -1;      ///< Roster index.
         std::string sat;               ///< Satellite.
         bool        refused = false;   ///< Refused for its fraction.
+        bool        held = false;      ///< Held or decided.
+        double      frac = std::numeric_limits<double>::quiet_NaN();   ///< Its float's signed distance from the next integer (cycles; NaN: no usable float).
+        double      sigma = 0.0;       ///< Its formal sigma (cycles).
     };
     std::vector<Row> epoch;                              ///< This epoch's rows (written by the ring fix's trace, emptied by the verdict).
     std::map<int, std::map<std::string, Link>> window;   ///< The open window's links.
@@ -69,6 +78,8 @@ struct StationAskCounters {
     long long opened = 0;              ///< Questions opened.
     long long repeated = 0;            ///< Station-windows under the level while a question stood or within the wait after one.
     long long asked_again = 0;         ///< Questions opened within the wait, at a less probable count.
+    long long given_up = 0;            ///< Integers given up at a question: decided since the station's last ordinary window.
+    long long first_links = 0;         ///< Wrong first links opened after "not moved".
     long long k_not_acting = 0;        ///< Namings by rule K's own bar, which took nobody out.
     long long not_asked_shield = 0;    ///< Station-windows under the level at a station whose earthquake opening stands.
     long long receivers_failed = 0;    ///< Receivers that did not start.
