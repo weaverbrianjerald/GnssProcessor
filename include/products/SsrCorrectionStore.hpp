@@ -376,6 +376,14 @@ public:
     std::optional<int> getClockDiscontinuity(const std::string& sat) const;
 
     /**
+     * @brief The satellite's clock record as pushed, for a reader that has to compare two of them (the user's 1 s carry).
+     * @param sat Satellite ID (e.g. "G01").
+     * @return The record; @c std::nullopt without one, or when a combined or a high-rate record also has a part in the
+     *         satellite's clock (@ref getOrbitClock), so that this record alone is not what a user applies.
+     */
+    std::optional<SsrClockCorrection> getClockRecord(const std::string& sat) const;
+
+    /**
      * @brief The wander term of the satellite's clock record (SsrClockCorrection::wander_m, the C-record
      *        @c wnd= token of @c network.emit_wander_term).
      * @param sat Satellite ID (e.g. "G01").

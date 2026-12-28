@@ -333,6 +333,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngineCarry.cpp
     src/core/realtime/ObsEpochBuffer.cpp
     src/core/realtime/PhaseCarry.cpp
+    src/core/realtime/CarryClock.cpp
     src/core/realtime/RealTimeEngineArObserve.cpp
     src/core/realtime/ArObserve.cpp
     src/core/realtime/ConsumerSatTrace.cpp
@@ -1052,6 +1053,7 @@ add_executable(gnss_tests
     tests/test_network_iono_file_typed_links.cpp
     tests/test_network_zwd_prior.cpp
     tests/test_user_carry.cpp
+    tests/test_carry_clock.cpp
     tests/test_user_run_end_report.cpp
     tests/test_wander_term.cpp
     tests/test_contract_running_check.cpp

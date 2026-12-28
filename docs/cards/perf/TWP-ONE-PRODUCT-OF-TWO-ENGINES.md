@@ -7,8 +7,8 @@
 - **status:** open
 - **summary:** Piece 4 of card TWE. The fast engine writes the product a receiver reads: every epoch whole, its own satellite clocks with the biases, flags and counters of the network solve they were computed with, named on the epoch line. A receiver needs no change. A late solve is bridged for 300 s, a skipped solve's marks are kept.
 - **dates in the text:** 2026-12-27
-- **knobs / posture:** `network.fast_engine.slow_product` (default empty: the fast engine writes no product); in no reference file.
-- **code:** `network/emit/FastProduct` (the epoch, the marks, the seams), called from the fast engine's branch of `ApplicationNetworkEpoch.cpp`; `solve=` on the E line in `products/NetworkProductIO`.
+- **knobs / posture:** `network.fast_engine.slow_product` (default empty: the fast engine writes no product); `network.closed_loop.carry.clock_each_second` (default false: the receiver's side, section 7); in no reference file.
+- **code:** `network/emit/FastProduct` (the epoch, the marks, the seams), called from the fast engine's branch of `ApplicationNetworkEpoch.cpp`; `solve=` on the E line in `products/NetworkProductIO`; `realtime/CarryClock` (the receiver's carry between two updates).
 - **run dirs:** `D:/GnssProcessorSupport/gates/one_product_1227/`, `D:/GnssProcessorSupport/runs_oneproduct/`.
 - **source:** `D:/GnssProcessorSupport/gates/full_network_1227/ONE_PRODUCT.md` (the design, the frozen forecasts and the readings, with the answers of the sessions that own the fast engine and the receiver).
 
@@ -102,3 +102,27 @@ One engine with round 53, the fast engine, this product and the writing thread o
 - **Simulator:** the same product, to the byte.
 - **Day 146: not the same,** by up to 0.003 mm rms in any five minutes; every bias is still that of the solve named. The forecast had said "the same".
 - **The cause** is round 53's restart mend (card WRS): the wait after a start (`network.fast_engine.mw_wait_s`) now holds back the wide-lane test alone and no longer the receiver's own loss-of-lock flag. Without that wait both engines write the same product to the byte.
+
+## 7. The receiver's side at one second: its carry has to follow the clock (2026-12-27)
+
+**Found by reading, before the first run at 1 s.** A receiver with 1 s data runs its filter every 30 s and carries the position between by the change of the phase since the last update (card U1S). Both ends of that change take the network's clock from the newest record. With a 30 s product this is right. With the one product it cancels just what the fast
+engine is there for: the clock's motion since the update. So a receiver would gain nothing from clocks sent every second. The session that owns the receiver read it again and agreed.
+
+**The change** (`network.closed_loop.carry.clock_each_second`, default off, `realtime/CarryClock`): the anchor keeps the correction that its filter update used, and the anchor's end of the difference takes that one in place of the second's.
+
+| rule | why |
+|---|---|
+| only within one network solve (`solve=` of both records), with the same discontinuity counter and the same broadcast ephemeris | across two solves the clocks move together with the biases, and the carry has cancelled those |
+| a whole system or none; a satellite without a usable record of its own gets the median of the others' shifts | the carry has one receiver clock per system, which takes the clocks' common part. A satellite left out of it would put that part into the position |
+| fewer than half of a system usable: the system is carried as by default | the median would stand on too little |
+| the correction is replaced, not added | the record's rate already gives a change over the span |
+| the wander term, where armed, counts from the record in use | the clock is known up to there |
+
+Counted at the run's end: rows with their own motion, with the common part, as by default; the changes between them within a span; the largest motion.
+
+**Checks**
+
+1. Unit cases: a standing receiver stays where it is while each clock moves by its own amount and by a common one; the same record at both ends gives exactly zero; nothing across two solves; a common motion with three satellites that cannot follow does not move the position; the half rule; the sign against the filter's own clock model; the solve's epoch from the
+   product to the record.
+2. Key off, and key on with a 30 s product: the carry's file the same bytes.
+3. Receivers at 1 s on the simulator's set whose satellite clocks move within 30 s (`one_product_1227/one_s_rx.py`), against the network's 30 s product. Its forecast is frozen before the runs.
