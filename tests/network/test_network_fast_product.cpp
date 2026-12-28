@@ -409,10 +409,39 @@ TEST_F(FastProductTest, AClockLevelStepWaitsForTheSatellitesNextClock) {
     EXPECT_EQ(of(r[4].epoch, "G12").level_step_m, 0.0);
 }
 
+TEST_F(FastProductTest, AClockLevelStepOfASatelliteMissingInTheSolveWaitsToo) {
+    slowSolve(solveAt(1000.0));
+    epoch(1030.0);
+    NetworkProductRecord passed = solveAt(1030.0), without = solveAt(1060.0);
+    passed.epoch.sats[1].level_step_m = 0.03;                      // G12, in a solve that is never used
+    without.epoch.sats.erase(without.epoch.sats.begin() + 1);      // and it is missing in the next
+    slowSolve(passed);
+    slowSolve(without);
+    epoch(1090.0);
+    slowSolve(solveAt(1090.0));
+    epoch(1120.0);
+    epoch(1121.0);
+    const std::vector<NetworkProductRecord> r = written();
+    ASSERT_EQ(r.size(), 4u);
+    EXPECT_EQ(r[1].epoch.sats.size(), 2u);
+    EXPECT_NEAR(of(r[2].epoch, "G12").level_step_m, 0.03, 1e-15);
+    EXPECT_EQ(of(r[3].epoch, "G12").level_step_m, 0.0);
+}
+
 TEST_F(FastProductTest, ASlowRunOnAnotherAprioriProductIsRefused) {
     fx.setup().pending_contract.apriori_product_id = "another";
     slowSolve(solveAt(1000.0));
     EXPECT_THROW(epoch(1030.0), std::runtime_error);
+}
+
+TEST(FastProduct, TwoRunsThatMeetDifferentDaysStandOnOneAprioriProduct) {
+    EXPECT_TRUE(fastProductSameApriori("a.SP3+b.SP3+a.CLK+b.CLK", "b.SP3+b.CLK"));   // started again on the second day
+    EXPECT_TRUE(fastProductSameApriori("a.SP3+a.CLK", "a.SP3+a.CLK"));
+    EXPECT_FALSE(fastProductSameApriori("a.SP3+a.CLK", "a.SP3+other.CLK"));           // the same orbits, other clocks
+    EXPECT_FALSE(fastProductSameApriori("a.SP3+a.CLK", "b.SP3+b.CLK"));
+    EXPECT_TRUE(fastProductSameApriori("a.SP3", "a.SP3"));                             // clocks of the orbit file
+    EXPECT_TRUE(fastProductSameApriori("a.SP3+a.clk", "b.SP3+a.clk"));
+    EXPECT_FALSE(fastProductSameApriori("a.SP3+a.CLK", ""));
 }
 
 TEST_F(FastProductTest, TheRunReadsItsOwnFileBackAtItsEnd) {
