@@ -1272,8 +1272,8 @@ public:
      * finite nonzero @f$(N_{rr}^{-1})_{cc}@f$ unchanged, so the product is skipped.
      * The other cases (a zero or non-finite variance, whose bits the addition can
      * change, and a non-finite @f$m_c@f$, which turns the sum to NaN) take the
-     * zero-matrix product itself.  Each column costs one local solve and one
-     * @f$N_{sr}n_c@f$ product.
+     * zero-matrix product itself.  Each column costs one local solve; the product
+     * @f$N_{sr}n_c@f$ is formed only where a bound does not show that it is finite.
      *
      * @param station    Index from @ref addStation.
      * @param local_cols Local columns whose border-known variance is wanted.

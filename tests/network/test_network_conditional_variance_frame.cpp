@@ -123,6 +123,22 @@ TEST(ConditionalVarianceFrameTest, BorderKnownVarianceKeepsTheNaNOfANonFiniteReg
     EXPECT_GT(reached, 0);   // at least one non-finite regression reaches the readback
 }
 
+TEST(ConditionalVarianceFrameTest, BorderKnownVarianceKeepsTheNaNOfARegressionThatOverflows) {
+    // Every entry of the cross block is finite and so is the variance, but their product is not.
+    const Eigen::Index n_s = 7, n_r = 3;
+    const Eigen::MatrixXd zero = Eigen::MatrixXd::Zero(n_s, n_s);
+    for (const double scale : {1e100, 1e149, 1e200}) {   // products of 1e250, 1e299 and beyond the largest double
+        NetworkNormalEquations neq(n_s);
+        const Eigen::MatrixXd N_sr = Eigen::MatrixXd::Constant(n_s, n_r, scale);
+        const Eigen::MatrixXd N_rr = 1e-150 * Eigen::MatrixXd::Identity(n_r, n_r);
+        const std::size_t st = neq.addStation(zero, N_sr, N_rr, Eigen::VectorXd::Zero(n_s), Eigen::VectorXd::Zero(n_r));
+        const std::vector<Eigen::Index> cols = allColumns(n_r);
+        const Eigen::VectorXd oracle = neq.reconstructStationCovarianceDiag(st, cols, zero, false);
+        EXPECT_TRUE(sameBits(oracle, neq.stationConditionalVarianceDiag(st, cols))) << scale;
+        EXPECT_EQ(oracle.array().isNaN().any(), scale > 1e150) << scale;
+    }
+}
+
 TEST(ConditionalVarianceFrameTest, BorderKnownVarianceOfAnInfiniteLocalWeight) {
     // An infinite local information weight would give a zero (N_rr⁻¹)_{cc}, the other
     // case the shortcut must not skip.  Whether the kernel admits such a block is its
