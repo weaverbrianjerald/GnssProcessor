@@ -1828,8 +1828,8 @@ struct StationAssembly {
 /// @param[out] Hs Whitened shared-column rows (m x @p nshared), resized and overwritten.
 /// @param[out] z  Whitened right-hand side (length m), resized and overwritten.
 /// @param[out] kept Indices into @c blk.rows of the surviving rows, in output-row order.
-/// @return True on success, including an empty kept set; false when @c blk.Sigma is not n x n or the
-///         factor is non-SPD after the ridge retry.
+/// @return True on success, including an empty kept set; false when @c blk.Sigma is not n x n,
+///         @c blk.shared has not n columns, or the factor is non-SPD after the ridge retry.
 inline bool whitenLocalBlock(const PlBlockRaw& blk,
                              const std::set<Eigen::Index>& skip,
                              Eigen::Index ncol_r, Eigen::Index nshared,

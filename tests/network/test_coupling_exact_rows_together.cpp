@@ -11,7 +11,9 @@
  *   - storage that held other rows changes nothing, and an epoch that is not factored updates nothing;
  *   - the station's block (@ref GnssProcessor::CouplingRowBuilder "CouplingRowBuilder"): each row before the
  *     whitening equals the row the scalar path builds of the same column, on either route, a refused column between
- *     them left out.
+ *     them left out;
+ *   - the same rows equal a reference written out here: the terms gathered into an ordered map, column by column in
+ *     the order they are met, with the right-hand side and the variance.
  *
  * Suite name @c CouplingExactRowsTogether is owned solely by this file.
  */
@@ -32,6 +34,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <random>
 #include <string>
 #include <utility>
@@ -97,11 +100,17 @@ Terms termsOf(const CouplingExactEpoch& ep, bool departed, std::mt19937_64& rng)
     return t;
 }
 
-/// @f$M_S - Fg@f$, one column of F after the other onto the whole row, columns without a walk passed over.
-Eigen::VectorXd columnByColumn(const CouplingExactEpoch& ep, const CouplingExactRow& r) {
-    Eigen::VectorXd m = r.m_s;
+/// @f$M_S - Fg@f$ from a row's terms, nothing taken from the update: one column of F after the other onto the whole
+/// row, columns without a walk passed over.
+Eigen::VectorXd columnByColumn(const CouplingExactEpoch& ep, const Terms& terms) {
+    Eigen::VectorXd m_s = Eigen::VectorXd::Zero(ep.nS());
+    for (const auto& [p, c] : terms)
+        if (ep.s_of_p[static_cast<std::size_t>(p)] >= 0) m_s(ep.s_of_p[static_cast<std::size_t>(p)]) += c;
+    Eigen::VectorXd g = ep.q_s.cwiseProduct(m_s);
+    for (const auto& [a, b, v] : ep.q_off) g(a) += v * m_s(b);
+    Eigen::VectorXd m = m_s;
     for (Eigen::Index s = 0; s < ep.nS(); ++s)
-        if (r.g(s) != 0.0) m.noalias() -= ep.F.col(s) * r.g(s);
+        if (g(s) != 0.0) m.noalias() -= ep.F.col(s) * g(s);
     return m;
 }
 
@@ -136,7 +145,7 @@ TEST(CouplingExactRowsTogether, TheSumsEqualTheColumnByColumnFormToTheBit) {
             couplingExactRows(ep, terms, rows, n_rows);
             for (std::size_t k = 0; k < n_rows; ++k) {
                 ASSERT_TRUE(rows[k].ok);
-                EXPECT_EQ(bitsApart(rows[k].m_new, columnByColumn(ep, rows[k])), 0)
+                EXPECT_EQ(bitsApart(rows[k].m_new, columnByColumn(ep, terms[k])), 0)
                     << n_s << " columns, row " << k << " of " << n_rows;
                 values += rows[k].m_new.size();
             }
@@ -304,4 +313,72 @@ TEST(CouplingExactRowsTogether, TheRowsOfABlockAreTheRowsOfTheScalarPath) {
     EXPECT_GT(counted.cxu.gauge_spread, 0);
     EXPECT_EQ(bitsOf(counted.cxu.var_add_sum), bitsOf(f.R.cxu.var_add_sum));
     EXPECT_EQ(bitsOf(counted.cxu.shrink_abs_sum), bitsOf(f.R.cxu.shrink_abs_sum));
+}
+
+// The reference is formed from the carried terms alone, with an ordered map in place of the full row: a pinned term as
+// harvested, a term outside the stash shrunk by its own walk, the update of the stashed ones, then the clock deficits
+// (GPS onto its pinned clock, Galileo spread over its clocks in S).  Only the update itself is taken from the engine.
+TEST(CouplingExactRowsTogether, TheEmittedSumsEqualAnOrderedMapToTheBit) {
+    BorderFixture f;
+    constexpr double kVar = 0.04, kGap = 30.0, kXlin = 0.3, kWalk = 1e-4 * kGap;
+    std::vector<LocalCarry> lc;
+    for (int i = 0; i < 6; ++i) lc.push_back(f.carry(40 + i, kStash));
+    std::vector<LocalBlockCol> cols;
+    for (int i = 0; i < 6; ++i)
+        cols.push_back(LocalBlockCol{i, kXlin, &lc[static_cast<std::size_t>(i)], kVar, kGap, 1.0});
+    CouplingRowBuilder cb = f.make();
+    ASSERT_TRUE(cb.buildLocalBlock(cols));
+    const PlBlockRaw& blk = f.R.pl_blk;
+    ASSERT_EQ(blk.rows.size(), 6u);
+
+    const std::size_t n_stashed = f.ep.s_of_p.size();
+    for (std::size_t i = 0; i < lc.size(); ++i) {
+        std::map<Eigen::Index, double> sums;
+        std::map<char, double> outside;
+        Terms stashed;
+        double rhs = lc[i].value_abs - kXlin, walked = 0.0;
+        for (std::size_t k = 0; k < f.cols.size(); ++k) {
+            const CoupledShared& t = lc[i].coupling[k];
+            if (k < n_stashed) {
+                stashed.emplace_back(static_cast<int>(k), t.coeff);
+                continue;
+            }
+            double m = t.coeff;
+            if (t.p_prev > 0.0) {
+                const double keep = t.p_prev / (t.p_prev + kWalk);
+                walked += t.coeff * t.coeff * keep * kWalk;
+                m = keep * t.coeff;
+                if (t.kind == SharedParamKind::Clock) outside[f.cols[k].sat[0]] += t.coeff - m;
+            }
+            sums[f.cols[k].col] += m;
+            rhs += m * t.s_prev;
+        }
+        const CouplingExactRow up = couplingExactRow(f.ep, stashed);
+        ASSERT_TRUE(up.ok);
+        for (Eigen::Index s = 0; s < f.ep.nS(); ++s) {
+            sums[f.ep.col_of_s[static_cast<std::size_t>(s)]] += up.m_new(s);
+            rhs += up.m_new(s) * f.ep.shat_s(s);
+        }
+        std::map<char, double> deficit = up.clk_deficit;
+        for (const auto& [letter, d] : outside) deficit[letter] += d;
+        ASSERT_EQ(deficit.size(), 2u);
+        std::vector<Eigen::Index> galileo;
+        for (Eigen::Index s = 0; s < f.ep.nS(); ++s) {
+            const std::size_t p = static_cast<std::size_t>(f.ep.p_of_s[static_cast<std::size_t>(s)]);
+            if (f.ep.clk_p[p] && f.ep.cc_p[p] == 'E') galileo.push_back(s);
+        }
+        const double share = deficit.at('E') / static_cast<double>(galileo.size());
+        for (const Eigen::Index s : galileo) {
+            sums[f.ep.col_of_s[static_cast<std::size_t>(s)]] += share;
+            rhs += share * f.ep.shat_s(s);
+        }
+        sums[f.ep.pivot.at('G').first] += deficit.at('G');
+        rhs += deficit.at('G') * f.ep.pivot.at('G').second;
+
+        Eigen::VectorXd dense = Eigen::VectorXd::Zero(f.est.numShared());
+        for (const auto& [c, m] : sums) dense(c) = m;
+        EXPECT_EQ(bitsApart(blk.shared.col(static_cast<Eigen::Index>(i)), dense), 0) << "row " << i;
+        EXPECT_EQ(bitsOf(blk.rows[i].rhs), bitsOf(rhs)) << "row " << i;
+        EXPECT_EQ(bitsOf(blk.rows[i].var_eff), bitsOf(kVar + 0.0 + walked + up.var_add)) << "row " << i;
+    }
 }

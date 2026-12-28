@@ -22,6 +22,7 @@
 #include <spdlog/spdlog.h>               // debug dump of the coupling rows (log->info)
 #include <fmt/format.h>                  // gauge-sum formatting in the coupling-row dump
 
+#include <cassert>
 #include <cmath>
 #include <limits>            // NaN sentinel for a missing harvest pair (F3 buildLocalBlock)
 #include <map>
@@ -642,11 +643,10 @@ void CouplingRowBuilder::blockRows(const std::vector<LocalBlockCol>& cols, bool 
     std::size_t n_exact = 0;
     for (std::size_t i = 0; i < cols.size(); ++i) {
         if (!takesExactRoute(*cols[i].lc)) continue;
-        if (n_exact == w.gather.size()) {
-            w.gather.emplace_back();
-            w.pterms.emplace_back();
-            w.xr.emplace_back();
-        }
+        // Each grown by its own size: an allocation that fails here leaves lengths the next station can use.
+        if (w.gather.size() <= n_exact) w.gather.resize(n_exact + 1);
+        if (w.pterms.size() <= n_exact) w.pterms.resize(n_exact + 1);
+        if (w.xr.size() <= n_exact) w.xr.resize(n_exact + 1);
         slot[i] = static_cast<int>(n_exact);
         exactRowGather(cols[i].x_lin, *cols[i].lc, cols[i].gap, w.gather[n_exact], w.pterms[n_exact]);
         ++n_exact;
@@ -711,6 +711,7 @@ bool CouplingRowBuilder::buildLocalBlock(const std::vector<LocalBlockCol>& cols)
     //     Σ_departed M²P_prev + Σ_present M²κqΔt, on the exact route plus its addend M'BM.  The
     //     departed terms stay per row, on Σ's diagonal, as on the scalar path.  A column refused
     //     by the scalar screen is dropped from the block and counted.
+    assert(block.Hr.rows() == 0 && "one block per builder");
     const bool wsx = cxu_cross && cxu != nullptr && cxu->ok;
     std::vector<BlockRow> ing;
     PlBlockRaw blk;

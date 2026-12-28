@@ -419,6 +419,7 @@ struct CouplingRowBuilder {
     /// buffered, and the caller falls back to per-column rows and counts the fallback.
     /// Returns true with nothing buffered when no column survives.  Columns refused by
     /// the scalar screen are dropped from the block and counted.
+    /// A builder holds one block: call it at most once with success (scalar rows may come before and after it).
     /// @param cols The station's injectable carried columns (every admission predicate already
     ///             applied; a column absent here is marginalized out of the block).
     /// @return True when the block was built, or when no column survived (nothing buffered).

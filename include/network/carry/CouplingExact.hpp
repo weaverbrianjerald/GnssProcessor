@@ -442,9 +442,11 @@ void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<
  * @brief Update many rows together: the values of @ref couplingExactRow of each row, bit for bit.
  *
  * Nearly all of an update is the sum @f$M_S - Fg@f$.  Here it is formed for four rows at a time over tiles of
- * @c F (@c CouplingExactEpoch::f_tiles), which keeps a dozen values of each row in registers.  Every value takes the
- * same subtractions in the same order (the columns of @c F ascending) whatever rows share the call, so neither
- * the number of rows nor their order in @p rows changes a result.  The form for one row is this one with one row.
+ * @c F (@c CouplingExactEpoch::f_tiles), which keeps a few values of each row in registers (twelve under AVX2, six
+ * under SSE2).  Every value takes the same subtractions in the same order (the columns of @c F ascending) whatever
+ * rows share the call, so neither the number of rows nor their order in @p rows changes a result.  A column where
+ * @f$g@f$ is 0 is subtracted like the others, which changes nothing: @c F is finite, and no value is -0.0 (each is a
+ * sum begun at +0.0).  The form for one row is this one with one row.
  *
  * @param ep    The factored epoch of this solve (read only).
  * @param terms Per row its stashed terms, as above; at least @p n of them.
