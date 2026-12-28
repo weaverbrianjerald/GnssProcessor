@@ -158,3 +158,22 @@ netstop-next has read the restore of the detector in 83a78ee: right and complete
 | day 155, without the stop; in the start | 12; **0** | 1; 11 |
 
 In a settled network that is some 10 links for some minutes. In a network of one hour it is more: on the simulator the start holds up to 80 links fewer of 591 for five minutes. No integer differs in any of these runs. The accuracy of the floats not yet fixed lies in the per-station covariance, which the state does not hold (`docs/onboarding/warm_start.md`). A card of its own if it is wanted; nothing is built.
+
+## 2026-12-28: a run that saves its state answers a large clock step as any other (59527b6, no setting, for round 56)
+
+**The hole** (slipmove-r50b, `SECOND_READING_slipmove_saved_state.md`, section 3): with `network.state_snapshot_path` the engine applied no measured clock step, since the state had no place for the value that a reference clock is moved to. A jump of 0.30 m on the reference clock then left 381 link-epochs wrong and opened 16 stations that stood still. The record saves no state and cannot show it; the short development runs and any live network do.
+
+**The repair.** The state has a section for the clocks, `CKMEM` (`network/state/ClockStepMemory.hpp`): the values the reference clocks are pinned at, their levels, each satellite's last reading and the sizes of its last steps. Every run that applies measured steps writes it, whatever else its state holds, and every resume into such a run puts it back. The first form, in the station section, would have left the reader's own case open: that section is written only with its key. Forecast: `gates/clock_follow_1228/FORECAST_repair.md`; engine of 4e54fe5.
+
+| bar | result |
+|---|---|
+| the planted jump, state saved every ten minutes, nothing else of the state's keys on | **the product bytes of the run that saves no state:** 40,108 right, 0 wrong, 0 stations opened (before: 37,266, 381, 16) |
+| days 154 and 155 from their library states, 60 minutes, against round 55's code | the same product bytes |
+| the jump, a stop 90 s after it, the pinned value still followed | the value (-0.2985 m) and its level continue, the settling at 262230 s is the same to the micrometer; 0 of 18,825 links hold another integer; 0 stations opened |
+| the jump 90 s after a start | answered in its epoch by 0.298536 m, as without the stop; 0 stations opened. **The bar "no differing integer" is missed as worded:** 150 of 16,806 link-epochs differ, all of G25 at every station by one cycle on L2, and one link of G01. That is a frame: counted with one frame for each connected group 0 differ. The same 150 appear in a start without any jump, so they do not come from the repair |
+
+**Two limits** (the second reader's):
+- After a start from an older state, or at another epoch interval, the sizes of the last steps are not known. For about five epochs a jump of a held reference clock then stays unanswered. Every network has that once, at its first start after the change.
+- A state without the station section has no memory of the slip detectors. The first epoch after such a start has no reading, and a jump between the last epoch before the stop and that one stays unanswered.
+
+**For whoever compares engines:** an older engine does not parse the new section and starts cold. Two engines are compared from a state that the older one wrote (`docs/onboarding/warm_start.md`).

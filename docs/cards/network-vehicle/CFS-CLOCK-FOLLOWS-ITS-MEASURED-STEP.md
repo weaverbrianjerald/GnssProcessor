@@ -442,3 +442,11 @@ The engine's truth audit counts 2,292 links wrong in the start on the simulator.
 **The refusal by a run without the key** was not tried: my run had a wrong value in its file and did not load. It is repeated on the next engine.
 
 **The clocks have a section of their own in the state now** (59527b6), because the repair for runs without the key needs it (`gates/clock_follow_1228/FORECAST_repair.md`): the station section is written only with its key. Version 6 of that section was never in use and is gone.
+
+## 23. 2026-12-28: the same proof on the final code (engine of 4e54fe5, the clocks in a section of their own)
+
+Every line of section 22 again: 1,197 and 2,499 readings and 34,436 rows of the slip test the same in every field, no other integer, 531 and 575 links in the first epoch in both runs.
+
+**The refusal by a run without the key does not apply any more:** since the repair for runs that save their state (card SVM, last section) such a run holds a moved reference clock too. Given the simulator's state, whose reference clock stands 71 mm off, it put the value back and went on. Refused is a state with a moved reference clock by a run that applies no measured step, and a damaged line; both are held by unit cases alone, no run has shown them.
+
+**With this the managing session's three conditions of 2026-12-28 are met** (the two holes, a run that saves its state, the measure). What is open before an arming: the clock's own tie through a stop of the network, ordered as part of this card, and the managing session's word.
