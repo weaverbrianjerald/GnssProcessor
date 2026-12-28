@@ -22,6 +22,7 @@
 #include "math/WlsEstimator.hpp"
 #include "products/LiveEphemerisStore.hpp"   // the stamped-record rule's held test
 #include "products/SsrCorrectionStore.hpp"
+#include "realtime/ThirdSignal.hpp"          // scaleThirdSignalPhases
 
 #include <Eigen/Dense>
 #include <fmt/format.h>
@@ -143,6 +144,20 @@ void RealTimeEngine::logStampedRecordSummary(const char* tag) const {
         "Stamped-record rule ({}): {} satellite(s) left out in {} spell(s), {} satellite-epoch(s), {:.0f} s in all "
         "(per satellite, spells/seconds: {}); still left out: {}",
         tag, counts.size(), spells, epochs, seconds, per_sat, open.empty() ? std::string("none") : open);
+}
+
+/**
+ * @brief State the phase of each third signal (a carrier outside its constellation's primary bands, as GPS L5) less
+ *        accurate by @c filter.measurement_noise.third_signal_phase_sigma_scale.
+ *
+ * A third carrier's phase disagrees with the primary two by more than its noise (about 1.6 mm a link on GPS L5), and the
+ * three share one slant ionosphere: stated as accurate as they are, it moves their residuals too.  The receivers'
+ * counterpart of @c network.extra_band_phase_sigma_scale, which acts on the network's rows and never here.
+ */
+void RealTimeEngine::weakenThirdSignalPhases(RtEpochContext& ctx) {
+    const double scale = config_.getThirdSignalPhaseSigmaScale();
+    if (scale == 1.0) return;
+    signal_rules_.third_phase_scaled += scaleThirdSignalPhases(ctx.modeled_obs, config_.getArPrimaryBands(), scale);
 }
 
 /**

@@ -509,6 +509,11 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
             "[{}] Third-signal rule: {} observables removed for a missing phase-bias record, on {} satellite-epochs "
             "(processing.ssr_drop_unrecorded_third_signal)", tag, signal_rules_.third_signal_removed,
             signal_rules_.third_signal_sat_epochs);
+    if (config_.getThirdSignalPhaseSigmaScale() > 1.0)   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Third-signal phase stated {:.3f} times less accurate: {} phase row(s) "
+            "(filter.measurement_noise.third_signal_phase_sigma_scale).  0 is inert wiring, or no third signal.", tag,
+            config_.getThirdSignalPhaseSigmaScale(), signal_rules_.third_phase_scaled);
 }
 
 /**

@@ -121,3 +121,24 @@ TEST(ThirdSignal, AnL1L2L5PairSplitsOnItsPrimaryPairWithTheTable) {
     const PrimaryExtraSplit without = splitPrimaryAndExtra("GPS", sig, {});
     EXPECT_FALSE(without.usable);
 }
+
+TEST(ThirdSignal, ScalingStatesOnlyTheThirdPhaseLessAccurate) {
+    std::vector<PppObservation> obs(2);
+    obs[0].satellite = "G08"; obs[0].system = System::GPS;
+    obs[1].satellite = "E11"; obs[1].system = System::Galileo;
+    for (const char* code : { "C1C", "L1C", "C2W", "L2W", "C5Q", "L5Q", "L1C_L2W" }) {
+        obs[0].variances[code] = 4e-6;
+        obs[0].zenith_variances[code] = 4e-6;
+    }
+    for (const char* code : { "L1C", "L5Q", "L7Q" }) obs[1].variances[code] = 4e-6;
+    EXPECT_EQ(scaleThirdSignalPhases(obs, kPrimary, 3.0), 2);
+    EXPECT_DOUBLE_EQ(obs[0].variances.at("L5Q"), 36e-6);
+    EXPECT_DOUBLE_EQ(obs[1].variances.at("L7Q"), 36e-6);   // E5b is Galileo's third band, E5a is not
+    for (const char* code : { "C1C", "L1C", "C2W", "L2W", "C5Q", "L1C_L2W" }) EXPECT_EQ(obs[0].variances.at(code), 4e-6) << code;
+    for (const char* code : { "L1C", "L5Q" }) EXPECT_EQ(obs[1].variances.at(code), 4e-6) << code;
+    EXPECT_EQ(obs[0].zenith_variances.at("L5Q"), 4e-6);     // the slip detectors' noise floor stays
+    std::vector<PppObservation> bds(1);
+    bds[0].satellite = "C21"; bds[0].system = System::BeiDou;
+    bds[0].variances["L5P"] = 4e-6;
+    EXPECT_EQ(scaleThirdSignalPhases(bds, kPrimary, 3.0), 0);   // no primary bands named: nothing is third
+}

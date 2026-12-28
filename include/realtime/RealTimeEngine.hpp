@@ -1375,6 +1375,8 @@ private:
                              const std::set<std::string>& abstaining, const std::vector<std::string>& action);
     /// WLS clock seed; runs only with a receiver clock state (not BSSD; see regaugeBssd).
     void seedClockFromWls(RtEpochContext& ctx);
+    /// State the third signals' phases less accurate (filter.measurement_noise.third_signal_phase_sigma_scale; inert at 1).
+    void weakenThirdSignalPhases(RtEpochContext& ctx);
     /// BSSD code/phase re-gauge; BSSD only, so mutually exclusive with the above.
     void regaugeBssd(RtEpochContext& ctx);
 

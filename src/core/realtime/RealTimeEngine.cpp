@@ -590,6 +590,7 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     dropUnheldStamped(ctx);   // inert unless the clock store declares a stamped-clock wire ("brdc:", "sp3+brdc:")
     dropBroadcastGrade(ctx);
     dropUnrecorded(ctx);   // silent and inert unless processing.ssr_drop_unrecorded
+    weakenThirdSignalPhases(ctx);   // inert at a third_signal_phase_sigma_scale of 1
     testGrossRows_(ctx);   // silent and inert unless processing.gross_row_test
     seedClockFromWls(ctx);
     regaugeBssd(ctx);
