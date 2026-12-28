@@ -433,3 +433,17 @@ file's first epoch and the wet delay is drawn anew.
 
 - **Why a straight line:** this set's satellite clocks are the 30 s file interpolated. A fast clock that leaves the line is the light solve's own error. For the same reason this set **cannot show what a higher rate gains;** that needs clocks that move between the records, which `orbit-design` is building.
 - **Reading 3 decides about the way in** for the fast process's slips to the slow engine. Under 17 arcs in ten minutes (1 %) it can wait. Above that the first question is why the test cuts falsely at a short interval, and not how to pass the cuts on: a false cut passed on would let go of a held integer.
+
+## 2026-12-27, 19:46: the kept solve read. Every check holds to the last digit
+
+Engine `gnss_processor_fast4.exe` (bb4d7b4, sha256[:16] 2f620de778fc0b06), 260 of 260 unit cases, runs `runs_fast/evleg_k_*` and `evleg_p3_slowk_*`, 30 minutes each, table `gates/full_network_1227/fast/kept/RESULT.txt`. The fast runs end with exit 1 by the known run-end line only (mended in 6222446).
+
+| check | simulator | day 146 |
+|---|---|---|
+| 2. every file there, 30 and 60 s: the trace against the engine before | the same bytes | the same bytes |
+| 3. every second file taken away: solves 30 s and 60 s old in turn, against the full runs | 30 and 30 epochs, equal in every digit | the same |
+| 4. ten minutes of files taken away | | clocks up to an age of 300 s, 11 epochs without, taken up again at once; 40 epochs equal in every digit |
+| 5. the network's own run | the same bytes | the same bytes |
+
+- **Check 3 was first read from the wrong trace:** the comparison with the network has a row only where the network's file of the same epoch is there, and those were taken away. It is read from `network_fast_clocks.csv`, which has every epoch.
+- **One statement of the rule's section does not hold:** with every second file missing the state is "goes on" and not "the next is due", because the spacing is taken from the files that are there. A slow engine that leaves out solves here and there is told; one that regularly solves half as often is not. The age of the solve in use shows it.
