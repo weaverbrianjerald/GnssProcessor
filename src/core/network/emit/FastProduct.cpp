@@ -14,12 +14,16 @@
 #include "network/solve/FastRows.hpp"           // fastClockIndex
 #include "network/solve/SolveHandOver.hpp"
 #include "network/state/RunContext.hpp"
+#include "network/diag/RunTraces.hpp"            // the folder of the run's logs
 #include "rinex/MultiRinexSync.hpp"             // SyncedEpoch
 
+#include <fmt/format.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <stdexcept>
 
 namespace GnssProcessor {
 
@@ -110,7 +114,7 @@ void FastProductMarks::onlyStanding() {
 }
 
 FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::map<SatId, FastClockMove>& clocks, const GnssTime& now,
-                                  double age_s, const FastProductMarks* marks) {
+                                  double age_s, const FastProductMarks* marks, const std::map<std::string, double>& owed_level_m) {
     FastProductEpoch out;
     out.epoch = solve.epoch;
     out.epoch.epoch_time = now;
@@ -124,6 +128,7 @@ FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::
                  step != marks->code_step_m.end() && step->first.first == s.sat; ++step)
                 s.cb_level_step_m[step->first.second] = step->second;
         }
+        if (const auto owed = owed_level_m.find(s.sat); owed != owed_level_m.end()) s.level_step_m += owed->second;
         if (!s.has_clock) continue;
         const std::optional<SatId> sat = SatId::parse(s.sat);
         const auto clock = sat ? clocks.find(*sat) : clocks.end();
@@ -170,6 +175,18 @@ void networkFastProductRead(NetworkRun& run) {
         product->status = product->status || solve.epoch_status.has_value();
         product->solves.insert_or_assign(t, std::move(solve));
     }
+    const SbasisContract& contract = product->slow->contract();
+    if (product->compared || !contract.present) return;
+    product->compared = true;
+    const std::string& own = run.setup.pending_contract.apriori_product_id;
+    if (!own.empty() && own != contract.apriori_product_id)
+        throw std::runtime_error(fmt::format("network.fast_engine.slow_product: the slow run stands on the a priori product {}, this one on {}.  A clock record "
+                                             "is a correction to it, so the clocks would be wrong by the difference",
+                                             contract.apriori_product_id, own));
+    if (!contract.epoch_end)
+        run.log->warn("Network (fast product): the slow product has no mark at the end of an epoch (network.emit_epoch_end, with "
+                      "network.product_flush_per_epoch).  On a finished file nothing is lost.  Beside a running one a solve is taken up only when the "
+                      "slow run's next epoch is out.");
 }
 
 void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use, const std::vector<FastClock>& clocks) {
@@ -188,7 +205,8 @@ void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const Fast
 
     FastProductEpoch fast;
     if (solve != product->solves.end())
-        fast = fastProductEpoch(solve->second, fastClockMoves(clocks, state.held.values), now, now_s - in_use.t_s, product->marks ? &*product->marks : nullptr);
+        fast = fastProductEpoch(solve->second, fastClockMoves(clocks, state.held.values), now, now_s - in_use.t_s,
+                                product->marks ? &*product->marks : nullptr, product->owed_level_m);
     if (fast.n_clocks == 0) {   // the marks wait for an epoch that can carry them
         if (product->out && product->status) {
             product->out->writeEpochStatus(withheldStatus(now));
@@ -197,7 +215,8 @@ void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const Fast
         ++c.fp_withheld;
         return;
     }
-    const FastProductMarks said = product->marks ? std::move(*product->marks) : FastProductMarks{};
+    FastProductMarks said = product->marks ? std::move(*product->marks) : FastProductMarks{};
+    said.contract.epoch_end = nc.emit_epoch_end;   // the end marks of this file are this run's
     const bool takes_up = product->marks.has_value();
     product->marks.reset();
 
@@ -208,6 +227,7 @@ void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const Fast
     } else if (said.contract.present) {
         product->out->writeContract(said.contract);
     }
+    if (said.contract.present) product->contract = said.contract;
     NetworkProductWriter& out = *product->out;
     if (said.declaration) out.writeSignalDeclaration(*said.declaration);
     if (product->status) {
@@ -220,6 +240,10 @@ void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const Fast
     if (fast.epoch.generation_time.week != 0) fast.epoch.generation_time = TimeUtils::nowGpsTime();
     const FiledDiscCounters& counters = solve->second.serialized_disc;
     out.write(fast.epoch, said.datum_changed, said.writtenConstellations(), said.retro_sats, nullptr, counters.any() ? &counters : nullptr);
+    for (const NetworkSatSolution& s : fast.epoch.sats) {   // a level step stands on the clock record: without one it waits
+        if (s.has_clock) product->owed_level_m.erase(s.sat);
+        else if (s.level_step_m != 0.0) product->owed_level_m[s.sat] = s.level_step_m;
+    }
     if (takes_up) {
         out.writeLinkIono(said.sites, solve->second.link_iono);
         out.writeZwd(solve->second.zwd);
@@ -235,6 +259,43 @@ void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const Fast
     if (said.datum_changed || !said.retro_sats.empty()) ++c.fp_marked;
 }
 
+namespace {
+
+/// Closes the file, reads it back and holds it against what was written; the outcome goes to the log and to
+/// network_contract_check.csv.
+void checkWrittenFile(const NetworkRunEndView& v, NetworkFastProduct& product, long long epochs) {
+    std::vector<std::string> wrong;
+    const bool any = product.out != nullptr;
+    product.out.reset();
+    if (any) {
+        SbasisContract parsed;
+        bool readable = false;
+        const std::vector<NetworkProductRecord> records = NetworkProductReader::read(v.setup.prod_path.string(), &parsed, &readable);
+        if (!readable) wrong.push_back("a line of the file cannot be read");
+        if (static_cast<long long>(records.size()) != epochs)
+            wrong.push_back(fmt::format("{} epoch(s) in the file, {} written", records.size(), epochs));
+        if (parsed.present != product.contract.present) wrong.push_back("the slow run's contract did not come through");
+        else if (parsed.present) (void)NetworkProductReader::checkContract(parsed, product.contract, &wrong);
+        if (parsed.decl.clock_pivot_sat != product.contract.decl.clock_pivot_sat) wrong.push_back("the clock pivots did not come through");
+    } else {
+        wrong.push_back("no epoch was written, so there is no file");
+    }
+    std::ofstream cc(v.traces.log_dir_ / "network_contract_check.csv");
+    if (cc) {
+        cc << "check,status,detail\n";
+        for (const std::string& w : wrong) cc << "one_product,FAIL," << NetworkProductReader::csvSanitize(w) << '\n';
+        cc << "overall," << (wrong.empty() ? "PASS" : "FAIL") << ',' << epochs << " epoch(s) of the one product\n";
+    }
+    if (wrong.empty()) {
+        v.log->info("Network (fast product): {} read back: {} epoch(s), the contract is the slow run's.", v.setup.prod_path.string(), epochs);
+        return;
+    }
+    v.log->warn("Network (fast product): {} does not read back as written:", v.setup.prod_path.string());
+    for (const std::string& w : wrong) v.log->warn("    - {}", w);
+}
+
+}  // namespace
+
 int networkFastProductRunEnd(const NetworkRunEndView& v) {
     if (v.ctx.carry.fast_engine == nullptr || v.ctx.carry.fast_engine->product == nullptr) return 0;
     const FastProductCounters& c = v.ctx.counters;
@@ -244,6 +305,7 @@ int networkFastProductRunEnd(const NetworkRunEndView& v) {
     v.log->info("Network (fast product): {} solve(s) taken up, {} more never used and their marks joined; {} epoch(s) carried a datum change or "
                 "a bump; {} epoch(s) had a solve without an epoch in the slow product.",
                 c.fp_taken, c.fp_joined, c.fp_marked, c.fp_no_epoch);
+    checkWrittenFile(v, *v.ctx.carry.fast_engine->product, c.fp_epochs);
     return 0;
 }
 

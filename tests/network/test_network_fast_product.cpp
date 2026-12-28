@@ -15,6 +15,7 @@
 #include "network/emit/FastProduct.hpp"
 #include "network/solve/SolveHandOverFile.hpp"
 #include "network/state/RunContext.hpp"
+#include "network/runend/RunEnd.hpp"
 #include "../support/NetworkTestRun.hpp"
 #include "../support/ReferenceConfigCache.hpp"
 #include "../support/TestTempDir.hpp"
@@ -103,7 +104,7 @@ const NetworkSatSolution& of(const NetworkSolutionEpoch& e, const std::string& s
 /// The seams on files: the slow run's product and hand-overs are written by hand, the clocks of an epoch are set.
 class FastProductTest : public ::testing::Test {
 protected:
-    NetworkTestRun fx{fastConfig()};
+    NetworkTestRun fx{fastConfig(), nullptr, folder()};
     std::unique_ptr<NetworkProductWriter> slow;
 
     void SetUp() override {
@@ -387,6 +388,52 @@ TEST_F(FastProductTest, AMarkWaitsForAnEpochWithClocks) {
     EXPECT_EQ(r[1].retro_sats, (std::set<std::string>{"G05"}));
     EXPECT_TRUE(r[2].retro_sats.empty());
     EXPECT_EQ(fx.ctx().counters.fp_withheld, 1);
+}
+
+TEST_F(FastProductTest, AClockLevelStepWaitsForTheSatellitesNextClock) {
+    slowSolve(solveAt(1000.0));
+    epoch(1030.0);
+    NetworkProductRecord stepped = solveAt(1030.0);
+    stepped.epoch.sats[1].level_step_m = 0.03;   // G12
+    slowSolve(stepped);
+    std::map<SatId, FastClockMove> without = kClocks;
+    without.erase(kG12);
+    epoch(1060.0, without);   // taken up here, and G12 has no clock record the step could stand on
+    epoch(1061.0, without);
+    epoch(1062.0);
+    epoch(1063.0);
+    const std::vector<NetworkProductRecord> r = written();
+    ASSERT_EQ(r.size(), 5u);
+    EXPECT_FALSE(of(r[1].epoch, "G12").has_clock);
+    EXPECT_NEAR(of(r[3].epoch, "G12").level_step_m, 0.03, 1e-15);
+    EXPECT_EQ(of(r[4].epoch, "G12").level_step_m, 0.0);
+}
+
+TEST_F(FastProductTest, ASlowRunOnAnotherAprioriProductIsRefused) {
+    fx.setup().pending_contract.apriori_product_id = "another";
+    slowSolve(solveAt(1000.0));
+    EXPECT_THROW(epoch(1030.0), std::runtime_error);
+}
+
+TEST_F(FastProductTest, TheRunReadsItsOwnFileBackAtItsEnd) {
+    const auto check = [&] {
+        NetworkRun& run = fx.run();
+        const NetworkRunEndInputs inputs{run.engines, run.emit, run.timing, run.closed_loop};
+        const auto log = std::make_shared<spdlog::logger>("fast_product_run_end");
+        const NetworkRunEndView view{fx.ctx(), fx.config(), log, fx.traces(), fx.setup(), inputs, /*loop_ms=*/0.0};
+        EXPECT_EQ(networkFastProductRunEnd(view), 0);
+        std::ifstream in(folder() / "network_contract_check.csv");
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    slowSolve(solveAt(1000.0));
+    epoch(1000.0);   // no solve is old enough yet: nothing written
+    EXPECT_NE(check().find("overall,FAIL"), std::string::npos);
+    epoch(1030.0);
+    epoch(1031.0);
+    EXPECT_EQ(check(), "check,status,detail\noverall,PASS,2 epoch(s) of the one product\n");
+    fx.ctx().counters.fp_epochs = 3;   // one more than the file holds
+    product()->out = std::make_unique<NetworkProductWriter>((folder() / "other.txt").string());
+    EXPECT_NE(check().find("overall,FAIL"), std::string::npos);
 }
 
 TEST_F(FastProductTest, ASolveTheNetworkWithheldIsPassedOver) {
