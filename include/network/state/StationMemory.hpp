@@ -9,7 +9,8 @@
  * began, alike on every signal of the satellite, and the carries and held integers the resume
  * restores in the writer's frame sit a whole turn off in the resumed run's frame.  With
  * @c network.state_snapshot_station_memory_capture the snapshot carries that memory as one
- * section of its own, from its header line @c STMEM,v4,<fingerprint> through @c SMEND:
+ * section of its own, from its header line @c STMEM,v5,<fingerprint> through @c SMEND (a section of v4, without the
+ * lines @c GH, @c IE and @c IC, is read too):
  *  - the wind-up accumulator of every satellite each station has seen, one line
  *    @c WU,<station>,<satellite>,<angle_rad>,<epoch_s>,<start_epoch_s> per entry, in station
  *    order and then satellite order.  The angle is in radians (never cycles: the conversion does
@@ -21,7 +22,13 @@
  *    @c GA,<station>,<satellite>,<last_epoch>,<last_t_s>,<sig1>,<sig2>,<gf_m>,<has_ref>,<ref_step_m>,
  *    <ref_span_s>,<flag_run>,<n>,<r_1>,...,<r_n> per arc: without them every arc restarts at the seam and
  *    flags without its robust scale for about 20 epochs (461 flags against 97 in the first 30 minutes of a
- *    resumed DOY 129 leg);
+ *    resumed DOY 129 leg).  One line @c GH,<station>,<satellite>,<has_prev_step>,<prev_step_m>,<last_mw_m>,<last_mw_epoch>
+ *    and six lists (each its length and its values: the recent steps, the two wide-lane windows, and the arc's own values of the
+ *    test's three terms) follows it: without them the test judges the first epochs in the network's scale and not in the arc's own;
+ *  - the ionosphere-free slip detector of every station that has one: one line @c IE,<station>,<detect() calls> and one line
+ *    @c IC,<station>,<chain>,... per gradient chain, with the epoch, the reference and its gate, and every satellite's last
+ *    gradient: without them no satellite has a double difference in the first epoch, so the jump test lacks the term that tells
+ *    a slip of many cycles from the ionosphere;
  *  - the raw slip history of every station: one line @c RH (the step scales and the LLI credibility),
  *    one line @c RP per satellite (its previous raw row and the epoch it came from) and one line @c RS per
  *    satellite and signal (the per-signal continuity record): without them a satellite whose gap spans the

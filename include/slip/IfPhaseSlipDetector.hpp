@@ -69,6 +69,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GnssProcessor {
@@ -690,53 +691,6 @@ namespace GnssProcessor {
          */
         void setEpochStamp(double seconds) { epoch_stamp_s_ = seconds; }
 
-    private:
-        const GnssConfig& config_;
-        LogManager& log_manager_;
-        PppUtils ppp_utils_;
-
-        /** When true, per-satellite outlier flagging is deferred to the caller
-         *  (network-pooled MAD path); see @ref setDeferFlagging. */
-        bool defer_flagging_{ false };
-
-        /** Evaluate every distinct band pair, not only the first two signals of
-         *  each satellite (§14.10); see @ref setAllPairs. */
-        bool all_pairs_{ false };
-
-        /** Run the reference arm on the additional chains too (§22.6): through
-         *  the hardened gate on an own-elected reference, by inheritance on an
-         *  adopted one; see @ref setRefArmAllChains.  Inert unless
-         *  all_pairs_ (@c GnssProcessor::IfPhaseSlipDetector::all_pairs_) is on and the hardened gate is enabled. */
-        bool ref_arm_all_{ false };
-
-        /** Minimum elevation (degrees) at which the current reference is kept.
-         *  Below it, or when the reference is missing, the highest-elevation
-         *  satellite is elected, with no minimum. */
-        static constexpr double kRefElevThreshDeg = 45.0;
-
-        /** Number of MAD-sigmas for the adaptive outlier threshold. */
-        static constexpr double kOutlierSigmaMultiplier = 8.0;
-
-        /** Maximum number of iterative outlier removal passes. */
-        static constexpr size_t kMaxOutlierPasses = 10;
-
-        /**
-         * @brief 3D position sigma threshold (meters) for gating slip detection.
-         *
-         * When the caller-provided position_sigma_3d exceeds this value, the
-         * detector still computes and stores between-satellite gradients (so
-         * that between-epoch differences are available once the position
-         * converges) but suppresses outlier flagging.
-         *
-         * Rationale: for two satellites 60° apart on the sky,
-         * |e_sat - e_ref| = 2·sin(30°) = 1, so a position error Δpos produces a
-         * differential OMC of up to |Δpos|.  For GPS L1/L2 the IF wavelength is
-         * about 10.7 cm, so even a 0.5 m position uncertainty can produce up to
-         * 0.5 m of differential error, about 4.7 IF cycles.  A threshold of
-         * 0.5 m provides a conservative margin.
-         */
-        static constexpr double kPositionSigmaThresholdM = 0.5;
-
         /**
          * @brief Per-constellation persistent state across epochs.
          */
@@ -785,6 +739,72 @@ namespace GnssProcessor {
             /** Satellite the escalation excludes from the next election. */
             std::string ref_exclude;
         };
+
+        /// @brief What the detector remembers between epochs, by gradient chain (for the station memory of the snapshot).
+        /// @return The chains' states, by chain key.
+        const std::map<std::string, ConstellationState>& chainStates() const { return constellation_state_; }
+
+        /// @brief The number of detect() calls so far, the unit of ConstellationState::ref_last_fire_epoch.
+        /// @return The count.
+        long long epochCounter() const { return epoch_counter_; }
+
+        /**
+         * @brief Put a saved memory back, before the first detect() call of a resumed run: the next double differences then
+         *        run from the writer's last epoch, as they do in the run that was not interrupted.
+         * @param chains        The chains' states (@ref chainStates of the writer).
+         * @param epoch_counter The writer's @ref epochCounter.
+         */
+        void restoreMemory(std::map<std::string, ConstellationState> chains, long long epoch_counter) {
+            constellation_state_ = std::move(chains);
+            epoch_counter_ = epoch_counter;
+        }
+
+    private:
+        const GnssConfig& config_;
+        LogManager& log_manager_;
+        PppUtils ppp_utils_;
+
+        /** When true, per-satellite outlier flagging is deferred to the caller
+         *  (network-pooled MAD path); see @ref setDeferFlagging. */
+        bool defer_flagging_{ false };
+
+        /** Evaluate every distinct band pair, not only the first two signals of
+         *  each satellite (§14.10); see @ref setAllPairs. */
+        bool all_pairs_{ false };
+
+        /** Run the reference arm on the additional chains too (§22.6): through
+         *  the hardened gate on an own-elected reference, by inheritance on an
+         *  adopted one; see @ref setRefArmAllChains.  Inert unless
+         *  all_pairs_ (@c GnssProcessor::IfPhaseSlipDetector::all_pairs_) is on and the hardened gate is enabled. */
+        bool ref_arm_all_{ false };
+
+        /** Minimum elevation (degrees) at which the current reference is kept.
+         *  Below it, or when the reference is missing, the highest-elevation
+         *  satellite is elected, with no minimum. */
+        static constexpr double kRefElevThreshDeg = 45.0;
+
+        /** Number of MAD-sigmas for the adaptive outlier threshold. */
+        static constexpr double kOutlierSigmaMultiplier = 8.0;
+
+        /** Maximum number of iterative outlier removal passes. */
+        static constexpr size_t kMaxOutlierPasses = 10;
+
+        /**
+         * @brief 3D position sigma threshold (meters) for gating slip detection.
+         *
+         * When the caller-provided position_sigma_3d exceeds this value, the
+         * detector still computes and stores between-satellite gradients (so
+         * that between-epoch differences are available once the position
+         * converges) but suppresses outlier flagging.
+         *
+         * Rationale: for two satellites 60° apart on the sky,
+         * |e_sat - e_ref| = 2·sin(30°) = 1, so a position error Δpos produces a
+         * differential OMC of up to |Δpos|.  For GPS L1/L2 the IF wavelength is
+         * about 10.7 cm, so even a 0.5 m position uncertainty can produce up to
+         * 0.5 m of differential error, about 4.7 IF cycles.  A threshold of
+         * 0.5 m provides a conservative margin.
+         */
+        static constexpr double kPositionSigmaThresholdM = 0.5;
 
         /**
          * @brief Keep @p satellite's stored gradient in one chain: the body of

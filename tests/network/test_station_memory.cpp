@@ -16,7 +16,9 @@
  *   - the section's fingerprint follows the wind-up keys, and the snapshot's own fingerprint is the
  *     same with the keys on or off;
  *   - both keys default off, and each needs a snapshot path and the accumulated wind-up;
- *   - the write and the restore through a run, with each refusal counted.
+ *   - the write and the restore through a run, with each refusal counted;
+ *   - the slip tests' memory: a jump arc whole, the ionosphere-free detector going on from the writer's last epoch, and a
+ *     section of the version before, which has neither.
  */
 
 #include <gtest/gtest.h>
@@ -36,6 +38,7 @@
 
 #include "common/Constants.hpp"
 #include "common/GnssTypes.hpp"
+#include "common/PppObservation.hpp"
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "corrections/GnssCorrections.hpp"
@@ -50,6 +53,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/state/StationMemory.hpp"
 #include "products/NetworkStateSnapshot.hpp"
+#include "slip/IfPhaseSlipDetector.hpp"
 
 #include "../support/ModelStack.hpp"
 #include "../support/NetworkTestRun.hpp"
@@ -427,7 +431,7 @@ TEST(StationMemoryRestore, ASectionWithItsOwnFingerprintIsRestoredAndConsumed) {
     const std::string text = networkStationMemoryWrite(writer.fx->run(), n);
     EXPECT_EQ(n, 3);
     EXPECT_EQ(text.substr(0, text.find('\n')),
-              fmt::format("STMEM,v4,{:016x}", networkStationMemoryFingerprint(cfg.config)));
+              fmt::format("STMEM,v5,{:016x}", networkStationMemoryFingerprint(cfg.config)));
 
     StationRun leg("r_ok", cfg.config, { "BBBB", "AAAA" }, true);   // another roster order: matched by name
     leg.fx->ctx().carry.resume.station_memory = text;
@@ -467,6 +471,16 @@ TEST(StationMemoryRestore, TheGfArcsAndTheSlipEpochCounterRoundTripExactly) {
     a.ref_span_s = 30.0;
     a.flag_run = 2;
     a.clean_r = { 0.001, -0.0025, 3.3e-4 };
+    a.steps = { 0.0123, -0.0456, 1.0e-9 };
+    a.mw = { 4.5, 4.25 };
+    a.prev_step_m = -0.0456;
+    a.has_prev_step = true;
+    a.mw_joint = { 4.5, 4.25, 4.75, 4.5 };
+    a.hyb_last_mw_m = 4.25;
+    a.hyb_last_mw_epoch = 361;
+    a.hyb_gf = { 0.001, 0.002, -0.003, 0.1 };
+    a.hyb_mw = { -0.25 };
+    a.hyb_if = { 0.0005, 1.0 / 3.0 };
     wq.hist[1].gf_arcs["G05"] = a;
     GfArcJumpArc b;   // a fresh arc: no reference, no residuals
     b.last_epoch = 360;
@@ -476,7 +490,7 @@ TEST(StationMemoryRestore, TheGfArcsAndTheSlipEpochCounterRoundTripExactly) {
     wq.hist[0].gf_arcs["E11"] = b;
     long long n = 0;
     const std::string text = networkStationMemoryWrite(writer.fx->run(), n);
-    EXPECT_EQ(n, 2 + 2);   // two arcs, and the two stations' scale lines (RH)
+    EXPECT_EQ(n, 4 + 2);   // two arcs of two lines each (GA, GH), and the two stations' scale lines (RH)
 
     StationRun leg("r_gf", cfg.config, { "BBBB", "AAAA" }, true);   // another roster order: matched by name
     SlipQcChannel& lq = leg.fx->run().engines.slip_qc;
@@ -497,10 +511,136 @@ TEST(StationMemoryRestore, TheGfArcsAndTheSlipEpochCounterRoundTripExactly) {
     EXPECT_EQ(r.ref_span_s, a.ref_span_s);
     EXPECT_EQ(r.flag_run, a.flag_run);
     EXPECT_EQ(r.clean_r, a.clean_r);
+    EXPECT_EQ(r.steps, a.steps);
+    EXPECT_EQ(r.mw, a.mw);
+    EXPECT_EQ(r.prev_step_m, a.prev_step_m);
+    EXPECT_EQ(r.has_prev_step, a.has_prev_step);
+    EXPECT_EQ(r.mw_joint, a.mw_joint);
+    EXPECT_EQ(r.hyb_last_mw_m, a.hyb_last_mw_m);
+    EXPECT_EQ(r.hyb_last_mw_epoch, a.hyb_last_mw_epoch);
+    EXPECT_EQ(r.hyb_gf, a.hyb_gf);
+    EXPECT_EQ(r.hyb_mw, a.hyb_mw);
+    EXPECT_EQ(r.hyb_if, a.hyb_if);
     ASSERT_EQ(lq.hist[1].gf_arcs.count("E11"), 1u);
     EXPECT_FALSE(lq.hist[1].gf_arcs.at("E11").has_ref);
     EXPECT_TRUE(lq.hist[1].gf_arcs.at("E11").clean_r.empty());
     EXPECT_EQ(lq.hist[1].gf_arcs.at("E11").sig2, "L5Q");
+}
+
+// A section of the version before has the arcs without the rest of their memory: it is read, and that rest begins anew.
+TEST(StationMemoryRestore, ASectionOfTheVersionBeforeIsStillRead) {
+    const Loaded cfg = loadConfig("res_v4", std::string(kBothKeys) + "    \"cycle_slip\": { \"gf_arc_jump\": true },\n", kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    const std::string body = "SQE,361\nGA,AAAA,G05,361,1399170000,L1C,L2W,12.25,1,-0.001,30,0,2,0.001,-0.002\nSMEND\n";
+    for (const char* version : { "v4", "v5" }) {
+        StationRun leg(std::string("r_") + version, cfg.config, { "AAAA" }, true);
+        leg.fx->ctx().carry.resume.station_memory = fmt::format("STMEM,{},{:016x}\n", version, networkStationMemoryFingerprint(cfg.config)) + body;
+        networkStationMemoryRestore(leg.fx->run());
+        EXPECT_EQ(leg.fx->ctx().counters.station_memory_restored, 1) << version;
+        EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0) << version;
+        const GfArcJumpArc& r = leg.fx->run().engines.slip_qc.hist.at(0).gf_arcs.at("G05");
+        EXPECT_EQ(r.clean_r.size(), 2u);
+        EXPECT_TRUE(r.steps.empty() && r.hyb_gf.empty() && r.hyb_if.empty());
+        EXPECT_EQ(r.hyb_last_mw_epoch, -1);
+    }
+    StationRun leg("r_v3", cfg.config, { "AAAA" }, true);
+    leg.fx->ctx().carry.resume.station_memory = fmt::format("STMEM,v3,{:016x}\n", networkStationMemoryFingerprint(cfg.config)) + body;
+    networkStationMemoryRestore(leg.fx->run());
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused, 1);
+}
+
+TEST(StationMemoryRestore, AnArcsRestThatDoesNotFitIsRefusedAlone) {
+    const Loaded cfg = loadConfig("res_gh", std::string(kBothKeys) + "    \"cycle_slip\": { \"gf_arc_jump\": true },\n", kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    const std::string arc = "GA,AAAA,G05,361,1399170000,L1C,L2W,12.25,1,-0.001,30,0,0\n";
+    for (const char* rest : { "GH,AAAA,G05,1,0.5,4.25,361,2,0.1,0,0,0,0,0\n",          // a list longer than the line
+                              "GH,AAAA,G05,1,0.5,4.25,361,1,0.1,0,0,0,0,0,7\n",        // a field too many
+                              "GH,AAAA,G05,1,nan,4.25,361,0,0,0,0,0,0\n",              // no number
+                              "GH,AAAA,G09,1,0.5,4.25,361,0,0,0,0,0,0\n",              // an arc that is not there
+                              "IC,AAAA,GPS,1399170000,0,0,0,0,G05,60,0,0,,-1,0,0,,2,G05,0,G07\n" }) {
+        StationRun leg("r_gh", cfg.config, { "AAAA" }, true);
+        leg.fx->ctx().carry.resume.station_memory =
+            fmt::format("STMEM,v5,{:016x}\n", networkStationMemoryFingerprint(cfg.config)) + "SQE,361\n" + arc + rest + "SMEND\n";
+        networkStationMemoryRestore(leg.fx->run());
+        EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 1) << rest;
+        const GfArcJumpArc& r = leg.fx->run().engines.slip_qc.hist.at(0).gf_arcs.at("G05");
+        EXPECT_FALSE(r.has_prev_step) << rest;
+        EXPECT_TRUE(r.steps.empty()) << rest;
+    }
+}
+
+namespace {
+
+/// One epoch of three GPS satellites whose ionosphere-free phase stands at @p omc_m over the model.
+std::vector<PppObservation> phaseEpoch(int k, const std::vector<double>& omc_m) {
+    std::vector<PppObservation> out;
+    const char* sats[] = { "G05", "G07", "G30" };
+    for (std::size_t i = 0; i < omc_m.size(); ++i) {
+        PppObservation o{};
+        o.satellite = sats[i];
+        o.system = System::GPS;
+        o.time = GnssTime{ kWeek, kTow0 + kEpoch * k };
+        o.elevation = 70.0 - 10.0 * static_cast<double>(i);
+        o.los = Vector3d(0.0, 0.0, 1.0);
+        for (const char* sig : { "L1C", "L2W" }) {
+            o.observed[sig] = omc_m[i];
+            o.modeled[sig] = 0.0;
+        }
+        out.push_back(o);
+    }
+    return out;
+}
+
+}  // namespace
+
+// A satellite's difference in the first epoch after the resume is the one of the run that was not interrupted; without
+// the memory there is none.
+TEST(StationMemoryRestore, TheIonosphereFreeDetectorGoesOnFromTheWritersLastEpoch) {
+    const Loaded cfg = loadConfig("res_if", kBothKeys, kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    LogManager lm;
+    const auto detector = [&] {
+        auto d = std::make_unique<IfPhaseSlipDetector>(cfg.config, lm);
+        d->setDeferFlagging(true);
+        return d;
+    };
+    StationRun writer("w_if", cfg.config, { "AAAA", "BBBB" }, true);
+    auto& w = writer.fx->setup().stations[0].if_slip;
+    w = detector();
+    for (int k = 0; k < 3; ++k) {
+        w->setEpochStamp(continuousSeconds(kEpoch * k));
+        (void)w->detect(phaseEpoch(k, { 0.001 * k, 0.4 + 0.002 * k, -0.3 }));
+    }
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(writer.fx->run(), n);
+    EXPECT_EQ(n, 2);   // the one detector's counter and its chain
+
+    StationRun leg("r_if", cfg.config, { "BBBB", "AAAA" }, true);
+    auto& r = leg.fx->setup().stations[1].if_slip;
+    r = detector();
+    leg.fx->ctx().carry.resume.station_memory = text;
+    networkStationMemoryRestore(leg.fx->run());
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_if_chains_restored, 1);
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0) << leg.text.str();
+    EXPECT_EQ(r->epochCounter(), 3);
+    auto fresh = detector();
+    const std::vector<PppObservation> next = phaseEpoch(3, { 0.003, 0.4 + 0.006 + 1.0, -0.3 });   // G07 steps by a metre
+    for (IfPhaseSlipDetector* d : { w.get(), r.get(), fresh.get() }) {
+        d->setEpochStamp(continuousSeconds(kEpoch * 3));
+        (void)d->detect(next);
+    }
+    const auto& want = w->getLastIfJumps();
+    const auto& got = r->getLastIfJumps();
+    ASSERT_EQ(got.size(), want.size());
+    ASSERT_TRUE(want.count("G07"));
+    EXPECT_TRUE(want.at("G07").valid);
+    EXPECT_NEAR(std::abs(want.at("G07").delta_grad_m), 1.0, 0.01);
+    for (const auto& [sat, j] : want) {
+        EXPECT_EQ(got.at(sat).valid, j.valid) << sat;
+        EXPECT_EQ(got.at(sat).delta_grad_m, j.delta_grad_m) << sat;
+        EXPECT_EQ(got.at(sat).since_s, j.since_s) << sat;
+    }
+    EXPECT_FALSE(fresh->getLastIfJumps().count("G07") && fresh->getLastIfJumps().at("G07").valid);
 }
 
 TEST(StationMemoryRestore, TheRawSlipHistoryRoundTripsExactly) {
