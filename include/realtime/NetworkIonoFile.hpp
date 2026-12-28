@@ -60,10 +60,11 @@ inline const NetworkIonoLink* networkIonoLinkOf(const NetworkIonoEpoch& links, c
  *
  * Without that screen a receiver of the network can hold a wrong pair of whole numbers that moves its slant ionosphere
  * by half a meter (Galileo E1/E5a: 0.565 m) and shows in no phase residual.  A user near that receiver takes the
- * error over.  The run names the screen once, before its first epoch, in its main log.
+ * error over.  The run names the screen once, before its first epoch, in its main log.  A long run's log is split:
+ * the older files main_log.1.log to main_log.3.log are read as well.
  *
  * @param logs_dir  The network run's logs folder (holding main_log.log).
- * @return Whether the log names the screen; nothing when the log cannot be read.
+ * @return Whether the log names the screen; nothing when the log cannot be read or its start is no longer kept.
  */
 std::optional<bool> networkRanLinkIonoScreen(const std::string& logs_dir);
 
