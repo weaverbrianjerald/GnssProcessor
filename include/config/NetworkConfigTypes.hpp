@@ -371,8 +371,7 @@ namespace GnssProcessor {
          * then takes the code's attribute.  The phase matters as much as the code: with
          * @c drop_unrecorded_phase_bias every satellite of a constellation that latched a phase
          * without a stream bias is left out for the whole run.  Under that rule, too, a constellation is
-         * not decided before the stream has a phase bias for it, and a band that the stream corrects only
-         * on phases this receiver does not have carries no phase, where another band keeps one.
+         * not decided before the stream has a phase bias for it.
          * Read by the consumer engine from this struct
          * (@c RealTimeEngine::refreshLatchBiasCoverage_); it never reaches the producer's solve or
          * its resume fingerprint.

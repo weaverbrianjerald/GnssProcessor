@@ -243,26 +243,17 @@ namespace GnssProcessor {
             // cell states the plain count of its new signal and names the count rule's
             // signal as its runner-up.
             std::string bias_note;
-            // What the stream corrects of this constellation's phases, whether the receiver has them or not; read
-            // only where a satellite without a phase bias is left out.
-            std::map<std::string, std::set<std::string>> stream_phases;   // band name -> signals
-            const bool phase_rule = bias_rule && latch_stream_phases_.has_value();
-            if (phase_rule)
-                for (const auto& [c, sig] : *latch_stream_phases_) {
-                    if (c != cons) continue;
-                    for (const auto& [pattern, name] : sit->second)
-                        if (sig.find(pattern) == 0) { stream_phases[name].insert(sig); break; }
-                }
-            // Without any, every satellite with a phase is left out at this epoch, so the choice is made for the
-            // epoch and not locked.  The counters below then speak of the epoch that locks it, and of no other.
-            const bool open = phase_rule && stream_phases.empty()
+            // Where a satellite without a phase bias is left out and the stream has none for this constellation,
+            // every satellite with a phase is out at this epoch, so the choice is made for the epoch and not
+            // locked.  The counters below then speak of the epoch that locks it, and of no other.
+            const bool open = bias_rule && latch_corrected_ && !latch_corrected_->count(cons)
                               && std::any_of(candidates.begin(), candidates.end(),
                                              [](const CanonicalCandidate& c) { return c.obs_type == 'L'; });
             const LatchBiasCoverageCounters bias_before     = latch_bias_;
             const auto                      declared_before = declared_latch_;
             if (bias_rule)
-                bias_note = applyLatchBiasCoverage_(sat_obs_list, candidates, biased_count, station_rule,
-                                                    phaseBandsBeyondReach(candidates, stream_phases), picks);
+                bias_note = applyLatchBiasCoverage_(sat_obs_list, candidates, biased_count,
+                                                    station_rule, picks);
             struct Candidate {
                 std::string signal;
                 int count{ 0 };
@@ -479,29 +470,11 @@ namespace GnssProcessor {
         return out;
     }
 
-    std::set<std::string>
-    PppModel::phaseBandsBeyondReach(const std::vector<CanonicalCandidate>& candidates,
-                                    const std::map<std::string, std::set<std::string>>& stream_phases) {
-        std::set<std::string> here, reached;   // bands with a phase here, and those with a corrected one
-        for (const auto& c : candidates) {
-            if (c.obs_type != 'L' || c.count <= 0) continue;
-            here.insert(c.band);
-            const auto it = stream_phases.find(c.band);
-            if (it != stream_phases.end() && it->second.count(c.signal)) reached.insert(c.band);
-        }
-        std::set<std::string> out;
-        if (reached.empty()) return out;
-        for (const auto& band : here)
-            if (!reached.count(band) && stream_phases.count(band)) out.insert(band);
-        return out;
-    }
-
     std::string PppModel::applyLatchBiasCoverage_(
             const std::vector<const RinexObservation*>& sat_obs_list,
             const std::vector<CanonicalCandidate>& candidates,
             const std::map<std::string, int>& biased_count,
             CanonicalSignalRule station_rule,
-            const std::set<std::string>& beyond_reach,
             std::map<std::pair<std::string, char>, CanonicalPick>& picks) {
         std::set<LatchCell> ruled_cells, fallback_cells;
         const auto covered = biasCoveredCandidates(candidates, biased_count, &ruled_cells,
@@ -533,7 +506,6 @@ namespace GnssProcessor {
                     cell_note[key] += " (no stream code bias: today's counts)";
                     continue;
                 }
-                if (beyond_reach.count(key.first)) continue;   // it leaves the picks below
                 // The band's code was ruled by its biases: the phase of the same tracking is the one the stream will
                 // correct, if it corrects any.  The code's row stands before the phase's ('C' < 'L'), so its pick is final.
                 const auto        code_pick = picks.find({ key.first, 'C' });
@@ -571,12 +543,6 @@ namespace GnssProcessor {
             cell_note[key] += " (MOVED " + from + " -> " + pick.signal + ", "
                              + std::to_string(n_without) + " satellite(s) without "
                              + pick.signal + ")";
-        }
-
-        for (const auto& band : beyond_reach) {
-            if (picks.erase({ band, 'L' }) == 0) continue;
-            ++latch_bias_.phase_given_up;
-            cell_note[{ band, 'L' }] += " (GIVEN UP: the stream corrects this band on phases that no satellite here has)";
         }
 
         std::string out;

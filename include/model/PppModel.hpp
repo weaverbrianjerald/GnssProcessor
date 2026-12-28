@@ -694,7 +694,6 @@ namespace GnssProcessor {
             long long phase_fallback{ 0 }; ///< phase cells where no candidate had a stream phase bias.
             long long sats_without_phase{ 0 };///< as @c sats_without_code, of the moved phase cells.
             long long phase_followed{ 0 }; ///< of @c phase_fallback, cells moved to the phase with the attribute of the band's ruled code.
-            long long phase_given_up{ 0 }; ///< phase cells left without a phase: the stream corrects the band on phases that no satellite here has.
             long long open_epochs{ 0 };    ///< constellation-epochs whose choice was not locked, because the stream had no phase bias for the constellation.
             long long decided_late{ 0 };   ///< constellations locked after such epochs.
             bool      armed{ false };      ///< the rule was handed a coverage set at least once.
@@ -715,24 +714,22 @@ namespace GnssProcessor {
          * ruled that code.  Never called with the key off, so the tally is unchanged.
          * Setting it has no effect on a constellation already decided.
          *
-         * With @p stream_phases the receiver leaves out every satellite whose phase has no
-         * bias (@c processing.ssr_drop_unrecorded_phase_bias), and two more rules hold.  A
-         * constellation without any phase bias on the stream is chosen for this epoch and not
-         * locked: all its satellites are left out meanwhile, so nothing has begun on the
-         * choice.  And a band that the stream corrects only on phases no satellite here has
-         * gives up its phase, where another band keeps one: the satellites stay in on that band.
+         * With @p corrected the receiver leaves out every satellite whose phase has no bias
+         * (@c processing.ssr_drop_unrecorded_phase_bias), and a constellation without any phase
+         * bias on the stream is chosen for this epoch and not locked: all its satellites with a
+         * phase are left out meanwhile, so nothing has begun on the choice.
          *
          * @param pairs (satellite id, RINEX signal) pairs with a stream bias, e.g.
          *              ("G05", "C2W") and ("G05", "L2W").  Empty is legal: every cell then falls back.
-         * @param stream_phases (constellation, phase signal) pairs with a stream bias on some
-         *              satellite in view, whether or not the receiver has the signal; absent
-         *              where a satellite without a phase bias stays in.
+         * @param corrected Constellations with a phase bias on the stream for some satellite in
+         *              view, on a phase the receiver has or not; absent where a satellite without a
+         *              phase bias stays in.
          */
         void setLatchBiasCoverage(std::set<std::pair<std::string, std::string>> pairs,
-                                  std::optional<std::set<std::pair<std::string, std::string>>> stream_phases = std::nullopt) {
-            latch_bias_pairs_    = std::move(pairs);
-            latch_stream_phases_ = std::move(stream_phases);
-            latch_bias_.armed    = true;
+                                  std::optional<std::set<std::string>> corrected = std::nullopt) {
+            latch_bias_pairs_ = std::move(pairs);
+            latch_corrected_  = std::move(corrected);
+            latch_bias_.armed = true;
         }
 
         /// @brief Constellations whose choice of signals is still open for want of a phase bias on
@@ -777,22 +774,6 @@ namespace GnssProcessor {
                               const std::map<std::string, int>& biased_count,
                               std::set<LatchCell>* ruled_cells = nullptr,
                               std::set<LatchCell>* fallback_cells = nullptr);
-
-        /**
-         * @brief The bands whose phase the stream corrects only on signals that no satellite here has.
-         *
-         * Pure.  A band is named when the stream has a phase bias for one of its signals, the
-         * receiver has a phase on it, and no phase it has is among the corrected ones.  None is
-         * named unless another band of the constellation keeps a corrected phase: a satellite
-         * without any phase is of no use.
-         *
-         * @param candidates    The tally's candidates (their phases, with a count above 0).
-         * @param stream_phases Band name -> its phase signals with a stream bias.
-         * @return The names of those bands.
-         */
-        static std::set<std::string>
-        phaseBandsBeyondReach(const std::vector<CanonicalCandidate>& candidates,
-                              const std::map<std::string, std::set<std::string>>& stream_phases);
 
         /**
          * @brief The code signal this station latched on one RINEX band digit.
@@ -1019,9 +1000,9 @@ namespace GnssProcessor {
         /// (satellite, signal) pairs with a stream code or phase bias at the latest epoch handed over
         /// (@ref setLatchBiasCoverage); read only while @c latch_bias_.armed.
         std::set<std::pair<std::string, std::string>> latch_bias_pairs_;
-        /// (constellation, phase signal) pairs with a stream bias on some satellite in view; absent
-        /// where the receiver keeps a satellite without a phase bias (@ref setLatchBiasCoverage).
-        std::optional<std::set<std::pair<std::string, std::string>>> latch_stream_phases_;
+        /// Constellations with a phase bias on the stream; absent where the receiver keeps a
+        /// satellite without one (@ref setLatchBiasCoverage).
+        std::optional<std::set<std::string>> latch_corrected_;
         /// Constellations chosen for the epoch and not locked, with the epochs waited.
         std::map<std::string, long long> latch_open_;
         /// The census of the bias-coverage rule (@ref latchBiasCoverageCounters).
@@ -1053,13 +1034,12 @@ namespace GnssProcessor {
          * its runner-up.  A cell the rule leaves alone keeps the count rule's pick whole.
          * Counts every cell as ruled, moved or fallen back in @c latch_bias_.  A phase cell that
          * falls back takes the phase with the attribute of its band's ruled code where the
-         * receiver has it, and one named in @p beyond_reach leaves the picks.
+         * receiver has it.
          *
          * @param sat_obs_list This constellation's observations at the decision epoch.
          * @param candidates   The tally's candidates with their plain counts.
          * @param biased_count Signal -> satellites tracking it with its stream bias.
          * @param station_rule The rule this station decides under.
-         * @param beyond_reach Bands that give up their phase (@ref phaseBandsBeyondReach).
          * @param picks        In: the count rule's picks.  Out: the latch.
          * @return The per-cell note of the run-start line (why each cell latched).
          */
@@ -1068,7 +1048,6 @@ namespace GnssProcessor {
             const std::vector<CanonicalCandidate>& candidates,
             const std::map<std::string, int>& biased_count,
             CanonicalSignalRule station_rule,
-            const std::set<std::string>& beyond_reach,
             std::map<std::pair<std::string, char>, CanonicalPick>& picks);
 
         /**
