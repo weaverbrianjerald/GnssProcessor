@@ -167,3 +167,29 @@ the day, epochs with held integers:
   same as before the mend and as in the start of 13:00. The error from then on is smaller.
 
 So neither start shows harm by the mend. What is not explained is why GPS lowers the height at KOKB in that hour.
+
+## 2026-12-28: the same fault, and the mend, inside the network's proof of a station
+
+Found by the session slipmove-r50b (page `gates/week_1221/kit3_144/KIT300UZB_day144.md`). The network proves a station that was taken out
+with a receiver engine of its own, which reads the same stream and chooses its signals by the same first epoch.
+
+**The case.** 2026 day 144, whole day, two systems. KIT300UZB goes out at 20:00 (rule K) and its engine starts at 20:00:30, with L2L on nine
+GPS satellites and L2W on eight. The stream has phase biases for L1C and L2W.
+
+| | round 53 | with the mend |
+|---|---|---|
+| code rows in the first window of the proof, 20:05:30 | 114, Galileo alone | 254 |
+| the end | 23:00:30, unsettled after three hours, by its stated error | **21:00:00, returned** |
+
+- **It is this mend and no other piece of round 54:** the HPC session ran round 53 with 2f9b620 alone; the station returns at the same epoch and
+  `products.txt` equals round 54's to the byte.
+- **The return is right:** within 4 mm horizontally of the place before the outage; none of its holds contradicted by the rule of the
+  held-link audit (one short hold, G08, not decided); no integer of the rest of the network differs in 223,088 held link-epochs.
+- So the fault also kept a sound station out of the network for the rest of a day. Round 53 and older runs of whole days carry it wherever
+  a station's proof begins at such an epoch. The record's six-hour networks do not (products equal in 18 of 18).
+
+The station's file and the events of both runs were read again for this entry (`latch/kit3.py`, `kit3_ev.py`): the counts above agree.
+
+**Open, 6. Nothing names the phases that a station's engine has taken.** The lines of the choice ("Canonical latch ...") go to the engine's
+own log, which the network's run does not keep. One row in `network_events.csv` at the engine's first epoch, the signals by system and
+band, would have shown this at once. Measure only; the rows of runs with a station under proof grow by one.
