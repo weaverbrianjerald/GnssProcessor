@@ -720,8 +720,9 @@ struct AmbiguityResolverConfig {
      * The whole set comes first because each constellation's floats sharpen the others': GPS and Galileo pass together
      * minutes before either passes alone.
      *
-     * One constellation is never fixed without another.  With two constellations the integers are therefore those with
-     * the key off.  At receivers with GPS and Galileo a first fix by one of them, against the refusal of both together,
+     * No smaller set of one constellation is searched.  With two constellations the integers are therefore those with
+     * the key off.  (The second search over the rule's own lanes can still accept lanes of one constellation alone, with
+     * this on or off.)  At receivers with GPS and Galileo a first fix by one of them, against the refusal of both together,
      * was wrong far more often than the common one that comes minutes later, and it stayed held a quarter of a meter off.
      *
      * The call ends @c fixed when every constellation was fixed, @c fixed_split when some were, and otherwise as the
@@ -2457,6 +2458,8 @@ private:
     struct WlcSearch {
         AmbiguityResolution result;       ///< Accepted with its write-back, or refused with the ending and the ratio.
         const char* pair_rule{ nullptr }; ///< The rule of the pair form that refused it, where the ending is PairFrac.
+        /// Of a second search over the rule's own lanes: how the first, over every lane, was refused; else None.
+        ArEnding refused_first{ ArEnding::None };
 
         /// How it ended, in a word: the pair form's rule that refused it, or @ref arEndingName.
         std::string word() const {

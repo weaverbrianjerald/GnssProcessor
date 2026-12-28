@@ -140,7 +140,7 @@ double maxAbsDiff(const Eigen::MatrixXd& a, const Eigen::MatrixXd& b) {
 
 } // namespace
 
-TEST(ArFixByConstellation, OneConstellationAloneIsNeverFixed) {
+TEST(ArFixByConstellation, NoSmallerSetOfOneConstellationIsSearched) {
     const ArScene s = merge(gpsNearIntegers(), beidouOnePairOff());
     // GPS by itself passes every test.
     ArStageRig alone(baseConfig(true));
@@ -165,6 +165,7 @@ TEST(ArFixByConstellation, OneConstellationAloneIsNeverFixed) {
     EXPECT_EQ(r.split_endings[1].system, 'G');
     for (const ConstellationEnding& e : r.split_endings) {
         EXPECT_EQ(e.n_candidates, 2);
+        EXPECT_EQ(e.n_fixed, 0);
         EXPECT_EQ(e.ending, ArEnding::PairFrac);
     }
     const std::string text = on.logText();
@@ -222,6 +223,9 @@ TEST(ArFixByConstellation, OneBeiDouPairOffLeavesGpsAndGalileoTheirCommonResult)
     EXPECT_EQ(b.split_endings[1].ending, ArEnding::Fixed);
     EXPECT_EQ(b.split_endings[2].ending, ArEnding::Fixed);
     EXPECT_EQ(b.split_endings[1].ratio, b.split_endings[2].ratio);   // one set
+    EXPECT_EQ(b.split_endings[0].n_fixed, 0);
+    EXPECT_EQ(b.split_endings[1].n_fixed, 2);
+    EXPECT_EQ(b.split_endings[2].n_fixed, 2);
     EXPECT_GE(b.ratio, 3.0);
     EXPECT_LE(b.ratio, 1e4);
     EXPECT_DOUBLE_EQ(b.search_ratio, b.ratio);
@@ -281,6 +285,7 @@ TEST(ArFixByConstellation, ThreeOfWhichAnyTwoPassGiveOneFix) {
     EXPECT_EQ(r.split_endings[0].ending, ArEnding::Fixed);
     EXPECT_EQ(r.split_endings[1].ending, ArEnding::Fixed);
     EXPECT_EQ(r.split_endings[2].ending, ArEnding::None);
+    EXPECT_EQ(r.split_endings[2].n_fixed, 0);
     EXPECT_EQ(r.split_endings[2].p_s, 0.0);
     EXPECT_EQ(maxAbsDiff(r.fixed_state.head(6), s.x.head(6)), 0.0);   // GPS untouched
     EXPECT_EQ(maxAbsDiff(r.fixed_covariance.topLeftCorner(6, 6), s.P.topLeftCorner(6, 6)), 0.0);
