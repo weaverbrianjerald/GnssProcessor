@@ -414,7 +414,9 @@ void networkCodeBiasDatum(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspac
             this_epoch_cb_ifpin, this_epoch_cb_reseed,
             family_arms,
             cb_carry,
-            pin_leg_hold);
+            pin_leg_hold,
+            // BeiDou's TGD1 describes (B1I, B3I) (default off).
+            config_.getNetworkConfig().sat_gf_bds_tgd1);
         // Hand this epoch's pair holds, pair changes, family-row realizations and
         // first-sighting prior rows and skips to the emit site (networkCodeDatumFamilyKeptEpoch) and the
         // single-leg records to the stash (networkCodePinLegKeptEpoch), which count them once per kept

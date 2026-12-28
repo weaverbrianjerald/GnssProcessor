@@ -84,7 +84,8 @@ std::pair<std::string, std::string> NetworkSbasis::selectIfPinPair(
 
 bool NetworkSbasis::broadcastGroupDelayDescribesPair(const std::string& sat,
                                                      const std::string& sig1,
-                                                     const std::string& sig2) {
+                                                     const std::string& sig2,
+                                                     bool bds_tgd1) {
     const System sys = systemOfSat(sat);
     const std::optional<SignalId> s1 = SignalId::fromObsCode(sys, sig1);
     const std::optional<SignalId> s2 = SignalId::fromObsCode(sys, sig2);
@@ -95,15 +96,19 @@ bool NetworkSbasis::broadcastGroupDelayDescribesPair(const std::string& sat,
     // A Galileo (E1, E5b) pair (a triple-frequency posture) would need the second
     // group delay, BGD(E1, E5b), which the setup does not latch: target zero there.
     if (sys == System::Galileo) return b1 == '1' && b2 == '5';
+    // BeiDou under network.sat_gf_bds_tgd1: TGD1 is the B1I group delay against the
+    // B3I-referenced clock, so it describes (B1I, B3I) in either order and nothing else.
+    if (sys == System::BeiDou && bds_tgd1)
+        return (b1 == '2' && b2 == '6') || (b1 == '6' && b2 == '2');
     // Every other constellation: the band-digit rule.
     return b1 == '1' && b2 == '2';
 }
 
 NetworkSbasis::SatGfTarget NetworkSbasis::satGfBroadcastTarget(
     const std::string& sat, const std::string& sig1, const std::string& sig2,
-    const std::map<std::string, double>& sat_gf_target_m) {
+    const std::map<std::string, double>& sat_gf_target_m, bool bds_tgd1) {
     SatGfTarget t;
-    if (!broadcastGroupDelayDescribesPair(sat, sig1, sig2)) {
+    if (!broadcastGroupDelayDescribesPair(sat, sig1, sig2, bds_tgd1)) {
         t.kind = SatGfTargetKind::NoGroupDelay;
         return t;
     }
@@ -118,6 +123,20 @@ NetworkSbasis::SatGfTarget NetworkSbasis::satGfBroadcastTarget(
     }
     t.kind     = SatGfTargetKind::BroadcastHit;
     t.target_m = it->second;
+    // BeiDou (B1I, B3I) under network.sat_gf_bds_tgd1: the latched value is c*TGD1, the
+    // B1I delay against the B3I-referenced clock (d_B1I = c*TGD1, d_B3I = 0).  The pin row
+    // realizes (b_2 - b_1) / (mu_2 - 1), mu_2 = (f_sig1 / f_sig2)^2, so the target is that
+    // combination of the two delays, in the pair's own order.
+    if (bds_tgd1 && systemOfSat(sat) == System::BeiDou) {
+        const std::optional<SignalId> s1 = SignalId::fromObsCode(System::BeiDou, sig1);
+        const std::optional<SignalId> s2 = SignalId::fromObsCode(System::BeiDou, sig2);
+        const double l1 = nominalWavelengthOfDigitM(System::BeiDou, s1->digit);
+        const double l2 = nominalWavelengthOfDigitM(System::BeiDou, s2->digit);
+        const double mu2 = (l2 / l1) * (l2 / l1);                 // (f_sig1 / f_sig2)^2
+        const double d1 = s1->digit == '2' ? it->second : 0.0;    // c*TGD1 on B1I, 0 on B3I
+        const double d2 = s2->digit == '2' ? it->second : 0.0;
+        t.target_m = (d2 - d1) / (mu2 - 1.0);
+    }
     return t;
 }
 
@@ -1145,10 +1164,10 @@ std::optional<std::pair<std::string, std::string>> heldIfPinPair(
 bool groupDelayRefusesPinHold(const std::string& sat,
                               const std::pair<std::string, std::string>& held,
                               const std::pair<std::string, std::string>& selected,
-                              NetworkSatGfDatum sat_gf_datum) {
+                              NetworkSatGfDatum sat_gf_datum, bool bds_tgd1) {
     if (sat_gf_datum != NetworkSatGfDatum::BroadcastTgd) return false;
     const auto described = [&](const std::pair<std::string, std::string>& p) {
-        return NetworkSbasis::broadcastGroupDelayDescribesPair(sat, p.first, p.second);
+        return NetworkSbasis::broadcastGroupDelayDescribesPair(sat, p.first, p.second, bds_tgd1);
     };
     return described(selected) && !described(held);
 }
@@ -1346,7 +1365,8 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
     std::set<std::string>& this_epoch_cb_reseed,
     const CodeDatumFamilyArms& family_arms,
     const CodeBiasCarryMap& code_bias_carry,
-    const CodePinLegHoldArm& pin_leg_hold) {
+    const CodePinLegHoldArm& pin_leg_hold,
+    bool sat_gf_bds_tgd1) {
     CodeBiasDatumRows out;
     const Eigen::Index nshared = est.numShared();
     // Both arms refine the time link and are read only under it.  Pair
@@ -1470,7 +1490,7 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                 const bool held_carries       = hasPrev(held->first) && hasPrev(held->second);
                 const bool selected_continues = hasPrev(if_pin.first) && hasPrev(if_pin.second);
                 if (held_carries && !selected_continues) {
-                    if (groupDelayRefusesPinHold(sat, *held, if_pin, sat_gf_datum)) {
+                    if (groupDelayRefusesPinHold(sat, *held, if_pin, sat_gf_datum, sat_gf_bds_tgd1)) {
                         hold_refused_gd = true;   // the selection stands and re-seeds
                     } else {
                         out.if_pin_pair_holds[sat] = PinPairHold{if_pin, *held};
@@ -1725,7 +1745,8 @@ NetworkSbasis::CodeBiasDatumRows NetworkSbasis::buildCodeBiasDatumRows(
                         // reads too, so the two cannot disagree about a satellite.
                         const SatGfTarget gt =
                             NetworkSbasis::satGfBroadcastTarget(sat, sig1, sig2,
-                                                                sat_gf_target_m);
+                                                                sat_gf_target_m,
+                                                                sat_gf_bds_tgd1);
                         switch (gt.kind) {
                         case SatGfTargetKind::NoGroupDelay:
                             ++out.n_sat_gf_pair_not_l1l2;
@@ -3103,7 +3124,8 @@ void networkCodePinLegRunEnd(const NetworkRunContext& ctx, const GnssConfig& con
               "edge(s) (the parked leg back on the same pair; the time links targeted the "
               "pair's pre-edge combinations), {} of them found moved against the parked value "
               "by the prior-residual census (largest |t| {:.2f}) and {} untested (no census "
-              "verdict); largest move {:.4f} m; and {} edge(s) abandoned (the surviving leg or "
+              "verdict); largest move {:.4f} m (a note only: no step of the solve reads this "
+              "verdict or the move); and {} edge(s) abandoned (the surviving leg or "
               "the satellite left, or another pair returned; the unarmed path ran); {} "
               "station-epoch(s) whose rows of a parked signal took its satellite bias at the "
               "parked value (the signal at one station, its column not registered).  Events: "

@@ -36,7 +36,8 @@
  * The slip scan is the network's own.  Its wide-lane test stands on two samples at the second epoch, so it waits after the start
  * (@c network.fast_engine.mw_wait_s), as it does in a network started from a saved state.
  * Each break gets a verdict at the first solve in use from its epoch on: the slow engine cut the arc too, or this process
- * alone, whose arc then stays out until the slow engine begins it anew.
+ * alone, whose arc then stays out until the slow engine begins it anew.  An arc that breaks at every epoch waits with every one of
+ * its breaks; one whose arc that solve does not have gets no verdict.
  *
  * ### What is matched
  *
@@ -111,13 +112,19 @@ struct FastClock {
     int    solve_stations{0};  ///< Those that did in the solve in use.
 };
 
+/// @brief A break of an arc that waits for its verdict.
+struct FastBreak {
+    double        t_s{0.0};   ///< Its epoch.
+    std::uint16_t causes{0};  ///< The bits of what freed the arc.
+};
+
 /// @brief Run state of the fast process (NetworkCarryState::fast_engine, null in every other run).
 struct NetworkFastEngineState {
     std::vector<std::string> names;                               ///< The stations' names, by index.
     double first_s{-1.0};                                         ///< This process's first epoch.
     double before_s{-1.0};                                        ///< The epoch before this one.
     std::vector<std::map<SatSignalId, double>> broken;            ///< Per station index: arcs that broke while tracked, and when.
-    std::vector<std::map<SatSignalId, std::uint16_t>> unjudged;   ///< The breaks without a verdict yet, with their causes' bits.
+    std::vector<std::multimap<SatSignalId, FastBreak>> unjudged;  ///< Per station index: the breaks that wait for their verdict.
     std::vector<std::map<SatSignalId, FastTracked>> tracked;      ///< Per station index: the phase signals' stretches without a gap.
     std::deque<FastWindUpCounts> windup;                          ///< The last epochs' counts, the newest first.
     std::vector<double> there;                                    ///< The epochs of the hand-over files, as last listed.
@@ -141,7 +148,7 @@ struct FastEngineCounters {
     double    fe_oldest_s{0.0};           ///< The oldest solve an epoch used (s).
     long long fe_refused{0};              ///< Files that could not be read.
     std::string fe_refused_why;           ///< The first one's reason.
-    long long fe_breaks{0};               ///< Arcs that broke while tracked.
+    long long fe_breaks{0};               ///< Breaks of arcs while tracked, each epoch's its own.
     long long fe_breaks_shared{0};        ///< Of them, those the slow engine cut too.
     long long fe_breaks_alone{0};         ///< Of them, those only this process cut.
     long long fe_turned{0};               ///< Lines of sight (per epoch) whose wind-up differed by whole turns.

@@ -9,8 +9,8 @@
   loader default off. The walk (`network.stop_windup_walk`) carries the phase wind-up through the stop from the orbits: every proof asked for
   is read and passed, and it is armed since 2026-12-22 in the 14 reference files (heading "the walk armed"). The joint test (`network.ring_fix.network_stop_test_level`) keeps the held
   integers and tests them at the first epoch back: it had a gap where several arcs of one station slipped, and the remedy (round 50e)
-  closes it on the day that showed it, at four links released beyond need or not to be told on four days. It is not to be armed alone: with an earthquake inside the stop it keeps up to 16 times today's wrong links and opens no station (2026-12-27, last heading). It waits for a second question in the same test, whether a station has moved, and for route C's scale.
-- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs, the arming of the walk, the counts read again, a stop on the files as armed, the joint test beside the earthquake response); 2026-12-23 (the last networks); 2026-12-27 (Oregon; four stops and an earthquake inside a stop on round 51)
+  closes it on the day that showed it, at four links released beyond need or not to be told on four days. It is not to be armed alone: with an earthquake inside the stop it keeps up to 16 times today's wrong links and opens no station (2026-12-27). The second question in the same test, whether a station has moved (`network.ring_fix.network_stop_test_stations`), is built and run: with an earthquake of 52 cm inside the stop no wrong integer is held in the hour after it, and more moved and fewer unmoved stations are opened than with today's files. Where a region moves as one block it opened the stations at rest, because the test took away the values route D reads; that is mended. It waits for its arming with the whole unit (2026-12-27, last heading).
+- **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs, the arming of the walk, the counts read again, a stop on the files as armed, the joint test beside the earthquake response); 2026-12-23 (the last networks); 2026-12-27 (Oregon; four stops and an earthquake inside a stop on round 51; the question to the stations built and run)
 - **knobs / posture:** `network.stop_windup_walk` true in the 14 reference files since 2026-12-22 (loader default false);
   `network.ring_fix.network_stop_test_level` 0, UNVALIDATED, armed in no reference file. The clock rule and the remedy have no key: both act only with the test's level above 0.
 - **code:** the two keys in `int/2026-12-01` since round 50c (2ff0ff3), the clock rule since round 50d (64326ac), the remedy
@@ -256,3 +256,72 @@ The 375 and the 7,438 are slipmove-r50b's counts with its two mends of the respo
 - **Before it:** the position question in route A at the first epoch back, without this test (slipmove-r50b's order). Its measuring runs were counted twice (`form_d/recount_step0.py`, the same numbers).
 
 **State, 2026-12-27: in hand, not to be armed alone.** Page for the author: `gates/netstop_next_1221/STOP_KEY2_FOR_THE_AUTHOR.md`. Next: route A's position question, built and proven; then the second alternative in this test, with route C's scale.
+
+## 2026-12-27: the test asks the stations as well, built, default off
+
+Commit cdf1f16 on `net/stop-test-station-moved-2026-12-27`, cut from slipmove-r50b's unit (21aaf36, int 5479a8b under it). Key `network.ring_fix.network_stop_test_stations`, on the managing session's word of the same morning.
+
+- **The alternative.** A displaced station has three columns: the sums over its arcs of coefficient times line of sight over wavelength. Chi-square over the directions in which the integers know the displacement better than the opened sigma (0.20 m), at the stop's part of `network.station_open_move_false_per_day` shared by the held stations (2.0e-5 each after an hour with 60 stations; bar 24.4 with three directions). Round by round the smallest probability is named; a tie names the arc.
+- **What a station named gets.** Its position is opened in the epoch's last solve, in route A's way, with the frame's floor. It keeps its integers, unless an arc of its own is named beside it. It gives up those on which one cycle would be missed more than one time in five with the displacement unknown. A station that the frame's floor refuses gives up all.
+- **Who is asked.** Each held station past its first 600 s, once a stop, when its arcs are first under test: a station whose data come back later is asked then. Route A and `network.station_open_return_position` do not ask at such an epoch. The loader refuses the latter beside the test only without this key.
+- **Proof so far.** 20 new unit cases, whose expected values come from the same test written apart in Python (`gates/stop_form_d_1227/proto.py`): a move alone, a move with a slip there, three moves, slips on four arcs, nothing, a restarted receiver, four arcs with one system, a tree edge whose stand-in goes with its station, and the known limit of a block of two thirds. 186 of 186 cases of twelve test files. Nothing is run on data yet.
+- **Runs.** 13 of the 26 that were agreed, by the order for short runs; what is left out and why stands in the frozen forecast (`gates/forgotten_1222/FORECAST_formd_FROZEN_20261227_105705.md`). Engine `gnss_processor_formd1227a.exe` (2cab30a248f14880).
+
+## 2026-12-27, evening: the test with the stations is run, part of the stop unit
+
+The unit is `net/stop-unit-2026-12-27` (code 31ac154, int 47879cf in it): slipmove-r50b's two mends of the response, `network.station_open_route_c_scale`, this test and its question to the stations. The position test at a return is taken out (card SPC3, section 13). What the section above says of `network.station_open_return_position` is therefore past. Runs `runs_fr/_rap_FD_*` on engine `gnss_processor_formd1227b.exe` (34fb51108e055db6), forecasts `gates/forgotten_1222/FORECAST_formd_FROZEN_20261227_*.md`, readers `gates/stop_form_d_1227/read_fd.py` and slipmove-r50b's own, the same counts. Report `gates/week_1221/reports/netstop-next_19.md`.
+
+**Found by the second reading and mended before the runs (058cffe, 4b3ae5a):** of a receiver that restarted in the stop, a wrong tree edge that the displacement explains was not named and stayed pinned. Every tree edge of such a station now goes the way of a named one. On the simulator with all arcs of S130 and of S030 slipped: 2 wrong edges and 5 and 7 wrong decisions before, none after.
+
+**The hour after an hour's stop** (today: engine m1227r51 on the same files):
+
+| case | wrong link-epochs: today, the test alone, with the stations | opened at rest: today, now | opened, moved: today, now | links held, per cent: today, now | built-in user, 3D median, mm: today, now |
+|---|---|---|---|---|---|
+| simulator, 20 of 60 moved, up to 52 cm | 247, 4,906, **0** | 10, 1 | 11, 12 | 46.6, 71.0 | 195, 46 |
+| up to 13 cm | 0, 286, **0** | 11, 0 | 6, 1 | 55.8, 80.6 | 192, 33 |
+| up to 2.5 cm | 0, not run, 0 | 3, 0 | 2, 0 | 61.1, 82.0 | - |
+| nothing moved | 0, 0, 0 | 0, 0 | | 62.4, 82.4 | 216, 57 |
+| Oregon, 30 of 45 moved, up to 50 cm | no truth | 10, 5 | 22, 27 | 20.9, 46.5 | - |
+| 2026 day 146, nothing moved | no truth | 16, 0 | | 58.5, 80.0 | 39, 31 |
+| day 147 | no truth | 15, 0 | | 48.5, 78.2 | 121, 53 |
+| day 154 | no truth | 14, 2 | | 56.4, 77.3 | 97, 34 |
+| day 155 | no truth | 18, 0 | | 51.6, 77.1 | 82, 13 |
+
+Both sides of a line are read over the same epochs: on the simulator 03:00:00 to 04:00:00, on the observed days to 03:59:30.
+
+The zeros on the simulator stand in the independent audit too (`manager_tools/audit_free_of_frames.py`). Of day 154's 83,762 held link-epochs one is unlike the uncut day, at 03:00:00.
+
+**Two lines of the frozen forecast are missed:**
+
+- **Oregon:** 5 stations at rest opened where 1 was the bar. The test itself names 19, all moved; the five come from route B after the group.
+- **Day 154:** the test names HKSL00HKG and URUM00CHN, which never moved. Both lost lock on many arcs in the hour. The forecast had said that a station at rest named on an observed day would refute the form; it had not provided for a receiver that loses its arcs in the stop.
+
+**What that costs.** A station that lost its arcs in the stop is opened and gives up its integers. In the hour after it S390, S130 and S030 of the simulator hold 38, 21 and 96 link-epochs against 656, 601 and 728 with today's files, URUM00CHN 0 against 736, with no wrong integer on either side. The network holds more in each of these runs (80.8, 80.6 and 80.9 per cent against 61.8, 71.4 and 70.2). S030 is taken out at 04:20 by the pull after its rejoin, a fault of its own that slipmove-r50b mends apart. The managing session counts this as a known cost (2026-12-27).
+
+**A mend for it was tried on paper and withdrawn (0c0ff79, not merged):** to open nobody when the named arcs explain every displacement. With three stations moved and every arc of each slipped it opens none of them, where the form opens 2.75 of 3 (slipmove-r50b, `gates/earthquake_r46/need_question/READING.md`). The phases of such a station do not say whether it moved.
+
+**A region that moves as one block: the bar is missed, by the test's own doing.** Oregon, an hour's stop, 30 of 45 stations moved together by 50 cm (`runs_fr/_rap_FN_ORH_block`, the unit's engine). Opened with the unit: 1 moved and all 15 at rest; with today's files 28 and 12; with the position test in place of this one 30 and 2, 22 of them by route D of the response. Route D measures each station's own displacement over the stop from the values of the ionosphere-free slip test, so it knows which side moved. With `network_stop_test_level` above 0 those detectors' memory is cleared at the first epoch back (`networkStopReturn`), and route D reads nothing (0 moves in the run, 26 without the test). What the section above calls a known limit is therefore one of this form only. Oregon with a stop of 20 minutes and nothing moved: nobody opened, 89.6 per cent held.
+
+**Mended (baeebf4).** At the first epoch back route D reads the moves over the stop from the slip detectors as they were before it; the detectors start anew all the same; the test takes the stations route D opened as moved from the start. `runs_fr/_rap_FG_*`, engine `gnss_processor_stopunit1227d.exe` (154ff1bb0bfb3cd3), forecast frozen 2026-12-27 16:17:
+
+| Oregon, 30 of 45 moved together by 50 cm | opened, moved | opened, at rest | links held in the hour, per cent |
+|---|---|---|---|
+| files of the day | 28 | 12 | 33.3 |
+| the test before the mend | 1 | 15 | 76.8 |
+| the test with the mend | 30 | 1 | 74.3 |
+
+Route D opens 22, all moved; the test 8 moved and one at rest (P739). Route D reads P392, at rest, as moved too, as it does without the test; the frame's floor keeps it closed. At the other stops route D opens nobody, and the products are those of the engine before to the byte: Oregon with 50 cm and with 20 minutes, the simulator with 52 cm. A region of which more than about three quarters move as one block stays a limit, since the frame's floor lets route D open half of the stations.
+
+**Six hours, the station verdict included** (`runs_fr/_rap_FS_*`, engine `gnss_processor_stopunit1227a.exe`, efacea263fe1acd9, before the mend; from 03:00 to the end, the files of the day first):
+
+| | wrong link-epochs | links held, per cent | stations taken out |
+|---|---|---|---|
+| simulator, 52 cm | 468, 0 | 74.2, 83.7 | 9, 3 |
+| simulator, 13 cm | 0, 0 | 80.3, 87.4 | 1, 0 |
+| 2026 day 154, nothing moved | no truth; unlike the uncut day 0, 1 | 77.4, 84.4 | HKSL00HKG; HKSL00HKG and URUM00CHN |
+
+**URUM00CHN is the larger cost.** It holds no link in the 80 minutes for which it is open, rule K takes it out at 04:20 with 78 per cent of its links refused, and it is not back by 06:00. With the files of the day it stays in and holds 3,172 link-epochs in the three hours: a good station out that they keep.
+
+**The keys off:** rerun G's nine rows on that engine, the first 90 minutes, are the beginning of rerun G's to the byte but for files of counts written at the end of a run (`runs_fr/_rap_FU_*`). On days 147 and 155 `gross_row_test.csv` differs too: the station test's own receiver writes that file anew when it starts later in the long run.
+
+**State, 2026-12-27, evening:** in hand, offered as one unit with `network.station_misfit_test` and `network.station_open_route_c_scale`, on `net/stop-unit-keyed-2026-12-27`. Report `gates/week_1221/reports/netstop-next_20.md`.

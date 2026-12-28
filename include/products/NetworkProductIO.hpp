@@ -1135,6 +1135,18 @@ inline bool isNbpAprioriId(const std::string& apriori_product_id) {
 }
 
 /**
+ * @brief Whether an S line's a priori identity names precise files, so that the clocks of the product are
+ *        corrections to a precise clock file and wrong on any other clock.
+ * @param apriori_product_id The S line's a priori identity.
+ * @return True when it is not empty and is neither a broadcast identity (@ref kBrdcAprioriPrefix) nor a native
+ *         broadcast-clock one (@ref kNbpAprioriPrefix).
+ */
+inline bool isPreciseAprioriId(const std::string& apriori_product_id) {
+    return !apriori_product_id.empty() && apriori_product_id.rfind(kBrdcAprioriPrefix, 0) != 0
+        && !isNbpAprioriId(apriori_product_id);
+}
+
+/**
  * @brief The navigation file a native broadcast-clock S line names: the second '|' field of
  *        "sp3+brdc:<SP3>|<nav>|ttom".
  * @param apriori_product_id The S line's a priori identity.

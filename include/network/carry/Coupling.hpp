@@ -20,7 +20,7 @@
  *
  * @ref GnssProcessor::CouplingRowBuilder "CouplingRowBuilder" is constructed fresh per station inside the PASS-B OpenMP
  * produce loop (and once per epoch for the absent stations, network/carry/CouplingAbsent.hpp).  It holds the scratch
- * (the pending-row container @c crows) and owns no cross-epoch state.  The coupling type vocabulary
+ * (the pending rows @c crows and @c block) and owns no cross-epoch state.  The coupling type vocabulary
  * (@ref GnssProcessor::CoupledShared "CoupledShared", @ref GnssProcessor::CplRowRaw "CplRowRaw", @ref GnssProcessor::kCouplingSparsifyRelThresh "kCouplingSparsifyRelThresh") and the
  * per-station slot @ref GnssProcessor::StationAssembly "StationAssembly" are defined in network/driver/RunTypes.hpp,
  * which this header @c \#includes.
@@ -49,29 +49,29 @@ namespace GnssProcessor {
 struct GlobalVtecShConfig;   // config/GnssConfigTypes.hpp; reference member only (q_per_degree read in the .cpp)
 struct SharedHistoryState;   // network/carry/SharedHistory.hpp; pointer member only
 
-/// One pending conditional coupling row, of the scalar path or of a whitened block: the present
+/// One pending conditional coupling row of the scalar path, with a single +1 at its local column: the present
 /// shared terms are kept as ordinary @f$A_s@f$ coefficients, and the departed terms are already
-/// marginalized (into @c w, or into the block's covariance before the whitening).  Buffered per
-/// station in @ref CouplingRowBuilder and batch-appended by @ref CouplingRowBuilder::appendCouplingRows.
+/// marginalized into @c w.  Buffered per station in @ref CouplingRowBuilder and batch-appended by
+/// @ref CouplingRowBuilder::appendCouplingRows.  The rows of a whitened block are a @ref PendCplBlock.
 struct PendCplRow {
-    Eigen::Index local_col{0};  ///< A_r column of the carried local state the row constrains (a block row's primary column).
+    Eigen::Index local_col{0};  ///< A_r column of the carried local state the row constrains.
     std::vector<std::pair<Eigen::Index, double>> shared;  ///< (present free shared col, M_rj)
-    double y{0.0};  ///< Row right-hand side: (r̂_prev − r_lin) + Σ_present M_rj ŝ_prev,j (m); the whitened counterpart on a block row.
-    double w{0.0};  ///< Row weight: 1/σ² on a scalar-path row, 1 on a whitened block row.
-    /// Local coefficients of a whitened block row (the float vehicle, or network.phase_leveling_local_block).
-    /// When non-empty, these (A_r column, coefficient) pairs replace the scalar path's
-    /// single +1 at @c local_col, and @c local_col then names the row's primary column
-    /// for the refloat bookkeeping (@c StationAssembly::cpl_row_local_cols).  A whitened
-    /// block row is one row of L⁻¹, dense (lower-triangular) over the block's local
-    /// columns.  Empty on every scalar-path row, so the append writes the single +1
-    /// (off = byte-identical).
-    std::vector<std::pair<Eigen::Index, double>> local{};
-    /// The row's contribution tag: @c CouplingScalar on a scalar row, the
-    /// primary column's block kind on a whitened block row, with that column's identity.
+    double y{0.0};  ///< Row right-hand side: (r̂_prev − r_lin) + Σ_present M_rj ŝ_prev,j (m).
+    double w{0.0};  ///< Row weight: 1/σ².
+    /// The row's contribution tag: @c CouplingScalar with its column's identity.
     /// @ref CouplingRowBuilder::appendCouplingRows appends it to @c StationAssembly::row_tags
     /// in lockstep with the row.  Default @c Unset: a row no builder tagged is caught by
     /// the tag check (@c checkStationTags).
     RowTag tag{};
+};
+
+/// The pending rows of a station's whitened block (@ref CouplingRowBuilder::buildLocalBlock):
+/// @f$L^{-1}[I\,|\,M\,|\,y]@f$ at unit weight.  Row k is a row of @f$L^{-1}@f$, dense over the block's local
+/// columns; its primary column and its tag are those of @c StationAssembly::pl_blk.rows[k].  Appended behind the first @c pl_blk.row0 scalar rows.
+struct PendCplBlock {
+    Eigen::MatrixXd Hr;   ///< Local coefficients (rows by the station's local columns); 0 rows: no block.
+    Eigen::MatrixXd Hs;   ///< Shared coefficients (rows by shared columns).
+    Eigen::VectorXd z;    ///< Right-hand sides.
 };
 
 /// One injectable carried column of a station as collected by the PASS-B inject pre-pass of a station
@@ -177,7 +177,7 @@ struct TuEnt {
 /// Per-station conditional coupling-row builder.  Constructed fresh for each present carry-eligible
 /// station inside the PASS-B OpenMP produce loop: fresh construction is the per-station scratch reset.
 /// (The absent update builds one, serially, for all absent stations and calls only @ref exactRowIngredients,
-/// which buffers no row.)  It holds the scratch (@c crows), the slot @ref StationAssembly @c R and the const inputs
+/// which buffers no row.)  It holds the pending rows (@c crows, @c block), the slot @c R and the const inputs
 /// of the member functions.  @ref buildLocalBlock builds a station's block; @ref buildCplRow a column outside it, and
 /// the ambiguity, wet-delay, phase-colour and position columns of a block that did not factorize;
 /// @ref appendCouplingRows then batch-appends the rows into @c R.A_s / @c R.A_r / @c R.w / @c R.y.
@@ -213,7 +213,8 @@ struct CouplingRowBuilder {
     const net::SatSignalTable& sat_signals;
     StationAssembly&           R;                 ///< the station's PASS-B slot (asm_res[i]); absent update: a scratch
 
-    std::vector<PendCplRow>    crows{};    ///< pending rows: scalar-path rows and whitened block rows
+    std::vector<PendCplRow>    crows{};    ///< pending scalar-path rows
+    PendCplBlock               block{};    ///< pending rows of the station's whitened block
     /// Re-admission re-coupling edge (network.readmit_coupling_marg_ep): satellite →
     /// loop-epoch index at which its post-re-admission marginalization expires.  While
     /// @c loop_ep < expiry, a coupling term on that satellite's shared columns takes the departed
@@ -321,9 +322,8 @@ struct CouplingRowBuilder {
     /// @c row.w is not set: the scalar caller writes 1/σ², and the block caller puts σ²
     /// on Σ's diagonal.  Increments the same @c R.cpl_terms_* counters in both cases.
     ///
-    /// With @c cxu armed and the row harvested at its stash, the row takes the exact
-    /// route (@ref exactRowIngredients) instead.  A row the exact route cannot take is
-    /// counted (@c R.cxu.rows_stale / @c rows_unfactored) and built as before.
+    /// The row takes the exact route (@ref exactRowIngredients) when it can (@ref takesExactRoute), and the
+    /// time update's otherwise (@ref timeUpdateRowIngredients).
     /// @param col       A_r column of the carried local state the row constrains.
     /// @param x_lin_val This epoch's linearization point of that state (m).
     /// @param lc        The carry entry (carried absolute value, coupling terms, last-seen time).
@@ -331,17 +331,23 @@ struct CouplingRowBuilder {
     /// @param gap       Clamped inter-epoch gap (s); the Δt of the κ time update.
     /// @param[out] row  The pending row to fill: @c local_col, @c shared and @c y (not @c w).
     /// @param[out] sigma2 The row's variance σ² (m²) on success.
-    /// @param xr_keep  when non-null and the row took the exact route, receives that route's
-    ///        @ref CouplingExactRow (its pair term); left untouched (@c ok false)
-    ///        on any other route.
     /// @param[out] parts When non-null, receives the parts of σ² besides @p var_eff on success
     ///        (σ² = rowVarSigma2(var_eff, parts), on either route).
     /// @return True when the row was built.  False when σ² ≤ 0 or the RHS is non-finite
     ///         (the row is not emitted).
     bool scalarRowIngredients(Eigen::Index col, double x_lin_val,
                               const LocalCarry& lc, double var_eff, double gap,
-                              PendCplRow& row, double& sigma2,
-                              CouplingExactRow* xr_keep = nullptr, RowVarParts* parts = nullptr);
+                              PendCplRow& row, double& sigma2, RowVarParts* parts = nullptr);
+    /// @brief Whether a row takes the exact route: @c cxu armed and @c ok, and the row harvested at the stash the
+    ///        epoch's dense block belongs to.  With @c cxu armed, a row that cannot is counted
+    ///        (@c R.cxu.rows_unfactored, @c rows_stale), so call it once per row.
+    /// @param lc The carry entry.
+    /// @return True for the exact route, false for the time update's.
+    bool takesExactRoute(const LocalCarry& lc);
+    /// @brief The time update's route of one row (the κ shrink with the gauge restore), for a row that does not take
+    ///        the exact one.  Same parameters, return and counters as @ref scalarRowIngredients.
+    bool timeUpdateRowIngredients(Eigen::Index col, double x_lin_val, const LocalCarry& lc, double var_eff, double gap,
+                                  PendCplRow& row, double& sigma2, RowVarParts* parts);
     /// @brief The exact route of one row.  Terms on a stashed dense key go
     /// through @ref couplingExactRow (S updated, D re-attributed through P); a datum-pinned
     /// term (@c p_prev = 0) is kept as harvested; a present term with no dense row takes the time
@@ -349,8 +355,9 @@ struct CouplingRowBuilder {
     /// re-admitted term with no dense row is marginalized; SH terms keep the plain time-update treatment.
     /// The clock-family deficit goes to the constellation's pinned pivot, or over its present clocks when the
     /// pivot has no column.  σ² = var_eff + Σ_departed M²P_prev + Σ_scalar M²κqΔt + M'BM, the per-row form
-    /// (the time-update covariance between rows is added only by the block term, from
-    /// @p xr_keep).  Same return and counter contract as @ref scalarRowIngredients.
+    /// (the time-update covariance between rows is added only by @ref buildLocalBlock).  Same return and counter
+    /// contract as @ref scalarRowIngredients.  The rows of a block take the same two halves
+    /// (@ref exactRowGather, @ref exactRowEmit) around one update of all of them.
     /// @param col       A_r column of the carried local state the row constrains.
     /// @param x_lin_val This epoch's linearization point of that state (m).
     /// @param lc        The carry entry (carried absolute value, coupling terms, last-seen time).
@@ -358,13 +365,42 @@ struct CouplingRowBuilder {
     /// @param gap       Clamped inter-epoch gap (s); the Δt of the κ time update.
     /// @param[out] row  The pending row to fill: @c local_col, @c shared and @c y (not @c w).
     /// @param[out] sigma2 The row's variance σ² (m²) on success.
-    /// @param[out] xr_keep When non-null, receives the row's exact-route result (its pair term) for the block's cross terms.
     /// @param[out] parts When non-null, receives the parts of σ² besides @p var_eff on success.
     /// @return True when the row was built.  False when the update or the RHS is non-finite or σ² ≤ 0
     ///         (the row is not emitted; a non-finite update also counts in @c rows_unfactored).
     bool exactRowIngredients(Eigen::Index col, double x_lin_val, const LocalCarry& lc,
-                             double var_eff, double gap, PendCplRow& row, double& sigma2,
-                             CouplingExactRow* xr_keep = nullptr, RowVarParts* parts = nullptr);
+                             double var_eff, double gap, PendCplRow& row, double& sigma2, RowVarParts* parts = nullptr);
+    struct ExactRowGather;   ///< What the walk over a row's carried terms leaves for its emission (Coupling.cpp).
+    struct BlockRow;         ///< One column of the block while it is built (Coupling.cpp).
+    /// @brief First half of the exact route: the walk over one row's carried terms.
+    /// @param x_lin_val This epoch's linearization point of the row's local state (m).
+    /// @param lc        The carry entry.
+    /// @param gap       Clamped inter-epoch gap (s).
+    /// @param[out] w      What the terms without a dense row come to (written whole).
+    /// @param[out] pterms The terms on a stashed dense key: (row of the stashed block, coefficient); written whole.
+    void exactRowGather(double x_lin_val, const LocalCarry& lc, double gap, ExactRowGather& w,
+                        std::vector<std::pair<int, double>>& pterms);
+    /// @brief Second half: the updated row onto the epoch's shared columns.
+    /// @param lc      The carry entry (its shared-history terms).
+    /// @param var_eff Final prior variance (m²).
+    /// @param w       What the first half gathered.
+    /// @param xr      The row's update.
+    /// @param[in,out] coeffs The row's coefficient per shared column of the epoch, all 0 on entry; what it holds
+    ///                after a refusal has no meaning.
+    /// @param[out] y      The right-hand side.
+    /// @param[out] sigma2 The row's variance σ² (m²) on success.
+    /// @param[out] parts  When non-null, receives the parts of σ² besides @p var_eff on success.
+    /// @return As @ref exactRowIngredients.
+    bool exactRowEmit(const LocalCarry& lc, double var_eff, const ExactRowGather& w, const CouplingExactRow& xr,
+                      Eigen::Ref<Eigen::VectorXd> coeffs, double& y, double& sigma2, RowVarParts* parts);
+    /// @brief Step 1 of @ref buildLocalBlock: every column's row before the whitening, those on the exact route
+    ///        updated together.  A column the screen refuses is left out and counted.
+    /// @param cols   The station's injectable carried columns.
+    /// @param keep_update Keep each exact row's update (the pair term reads it).
+    /// @param[out] rows   The rows kept, in the order of @p cols.
+    /// @param[out] shared Their coefficients: a matrix column per row, a matrix row per shared column.
+    void blockRows(const std::vector<LocalBlockCol>& cols, bool keep_update, std::vector<BlockRow>& rows,
+                   Eigen::MatrixXd& shared);
     /// @brief Build this station's injectable carried columns as one jointly whitened local
     /// block instead of independent rows (the float vehicle, or network.phase_leveling_local_block).
     ///
@@ -374,8 +410,7 @@ struct CouplingRowBuilder {
     /// conditional cross covariances (N_rr⁻¹)_{c_i c_j}, read from the two entries'
     /// shared @ref PlHarvestBlock and scaled by the VCE factor; a pair harvested at
     /// different epochs gets 0 and is counted.  With Σ = LLᵀ, the n rows
-    /// L⁻¹·[I | M | y] are buffered as unit-weight multi-local @ref PendCplRow entries
-    /// (appended by @ref appendCouplingRows), and the
+    /// L⁻¹·[I | M | y] are kept in @c block at unit weight (appended by @ref appendCouplingRows), and the
     /// pre-whitening ingredients are retained in @c R.pl_blk for the within-epoch RAIM
     /// refloat re-whiten.  The result is exact in every local-local direction given the
     /// border: the per-LOS iono direction, and also the station-common rx clock, ZWD
@@ -384,6 +419,7 @@ struct CouplingRowBuilder {
     /// buffered, and the caller falls back to per-column rows and counts the fallback.
     /// Returns true with nothing buffered when no column survives.  Columns refused by
     /// the scalar screen are dropped from the block and counted.
+    /// A builder holds one block: call it at most once with success (scalar rows may come before and after it).
     /// @param cols The station's injectable carried columns (every admission predicate already
     ///             applied; a column absent here is marginalized out of the block).
     /// @return True when the block was built, or when no column survived (nothing buffered).

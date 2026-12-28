@@ -189,8 +189,8 @@ def fixture_first_obs_s(cfg):
 
     The producer's fast-forward gate (ApplicationNetwork.cpp, `start_offset_hours`)
     anchors on the first synced epoch of the observation files, not on the GPS day
-    start.  This reads `TIME OF FIRST OBS` from the first station's RINEX header and
-    falls back to DAY_ANCHOR_S, with a warning, only when the header cannot be read.
+    start.  This reads `TIME OF FIRST OBS` from the first station's RINEX header, however long it is, and stops the
+    tool when it is not there: a guessed day only costs a run, which the engine then refuses.
     A day-start anchor is wrong for any fixture that does not start at 00:00:00: a
     12:00 start offsets every leg by 12 h (the resume is refused), and a 00:00:30
     start resumes one epoch late (snapshot + 60 s).
@@ -200,10 +200,7 @@ def fixture_first_obs_s(cfg):
         st = cfg.get("network", {}).get("stations", [])
         path = st[0]["rinex_path"]
         with open(path, "r", encoding="utf-8", errors="replace") as fh:
-            for _ in range(200):
-                line = fh.readline()
-                if not line:
-                    break
+            for line in fh:   # to the header's end, however long: some files carry it past line 290
                 if "TIME OF FIRST OBS" in line:
                     f = line.split()
                     y, mo, d, h, mi = (int(x) for x in f[:5])
@@ -212,11 +209,9 @@ def fixture_first_obs_s(cfg):
                     return t.total_seconds() + s
                 if "END OF HEADER" in line:
                     break
-    except Exception as e:  # noqa: BLE001 - any failure falls back loudly
-        print(f"WARNING: cannot read TIME OF FIRST OBS ({e}); anchoring on the GPS day start")
-    print("WARNING: anchoring the resume offset on DAY_ANCHOR_S (day start) — only right for a "
-          "fixture that starts at 00:00:00")
-    return DAY_ANCHOR_S
+    except (OSError, ValueError, KeyError, IndexError) as e:
+        raise SystemExit(f"cannot read TIME OF FIRST OBS of the first station: {type(e).__name__}: {e}")
+    raise SystemExit(f"{path}: no TIME OF FIRST OBS in its header; the leg's start cannot be formed")
 
 
 

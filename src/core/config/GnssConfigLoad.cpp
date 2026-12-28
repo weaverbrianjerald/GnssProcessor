@@ -192,6 +192,7 @@ namespace GnssProcessor {
             // key this step is a plain parse, byte-identical to loading without
             // inheritance support.
             nlohmann::json json;
+            takeShortConfigNames();   // what an earlier load on this thread left behind when it failed
             {
                 auto cfg_log = log_manager.getLogger("gnss_config");
                 std::vector<std::string> seen;
@@ -264,6 +265,8 @@ namespace GnssProcessor {
                         rinex_types_);
                 }
             }
+            settleCombinations_(log_manager);
+            reportSettings_(json, log_manager);
             if (state_ambiguity_basis_ == StateAmbiguityBasis::NlWl) {
                 auto err = log_manager.getLogger("gnss_config");
                 if (!uncombined_enabled_) {
@@ -278,6 +281,17 @@ namespace GnssProcessor {
                         "schema).  Future work.");
                     return false;
                 }
+            }
+            // The search per constellation fixes each constellation whole or not at all:
+            // a subset search (partial fixing) or a search of the free candidates alone
+            // would mix two rules in one call, so the combination is refused.
+            if (ar_fix_by_constellation_ && (ar_search_unheld_only_ || ar_enable_partial_ar_)) {
+                log_manager.getLogger("gnss_config")->error(
+                    "estimation.ambiguity_resolution.fix_by_constellation refuses {}: the search per "
+                    "constellation accepts each constellation whole or not at all",
+                    ar_search_unheld_only_ ? "estimation.ambiguity_resolution.search_unheld_only"
+                                           : "estimation.ambiguity_resolution.enable_partial_ar");
+                return false;
             }
             // A bias file named explicitly (a line of files.product_list_path)
             // contradicts files.use_bias_file false: refuse rather than read it.
@@ -537,7 +551,11 @@ namespace GnssProcessor {
             else if (low == "spline")   satellite_interpolation_mode_ = SatelliteInterpolationMode::Spline;
             else { log->warn("Invalid satellite_interpolation_mode '{}', defaulting to Lagrange", raw);
                    satellite_interpolation_mode_ = SatelliteInterpolationMode::Lagrange; }
-            log->info("Satellite Pos Vel interpolation mode: {}", raw);
+            // Nothing reads this setting: the products' positions take the polynomial, or the sine and cosine basis.
+            log->info("Satellite position interpolation: {} (satellite_interpolation_mode \"{}\" is not read)",
+                      jval<bool>(json, "processing.enable_trig_sp3_interp", "enable_trig_sp3_interp", false)
+                          ? "sine and cosine basis" : "polynomial",
+                      raw);
         }
         {
             std::string raw = jval<std::string>(json, "processing.satellite_clock_interpolation_mode",
@@ -1192,6 +1210,9 @@ namespace GnssProcessor {
             if (arr.is_array())
                 active_systems_ = arr.get<std::vector<std::string>>();
         }
+        // Named in the configuration (not the all-systems default): read by the
+        // signal-priority report below.
+        const bool active_systems_named = !active_systems_.empty();
         if (active_systems_.empty()) {
             active_systems_ = { "GPS", "Galileo", "GLONASS", "BeiDou", "QZSS", "SBAS" };
             log->info("No active systems specified, using default: GPS, Galileo, GLONASS, BeiDou, QZSS, SBAS");
@@ -1248,6 +1269,18 @@ namespace GnssProcessor {
                 }
             }
         }
+        // A constellation the configuration names in active_systems without a priority
+        // list admits no signal; say so here, once per constellation, for every mode (the
+        // user's model would otherwise skip it without a word).  Not for the all-systems
+        // default, which names constellations the configuration never asked for.
+        if (active_systems_named)
+            for (const std::string& sys :
+                 detail::activeSystemsWithoutPriorities(active_systems_, signal_priorities_))
+                log->warn("'{}' is in processing.active_systems but processing.signal_priorities "
+                          "has no '{}' list (or an empty one): NO {} signal is admitted, and the "
+                          "constellation is dropped from every station and user.  Add a '{}' "
+                          "priority list or remove '{}' from active_systems.",
+                          sys, sys, sys, sys, sys);
 
         // Standalone AR MW-WL suppression and the network-consumer profile (RTA-7).
         // Both default off and inert, so a config without them is byte-identical.
@@ -2802,6 +2835,13 @@ namespace GnssProcessor {
             log->info("AR: the WL-constrained search covers only the candidates not yet held, "
                       "conditioned on the held ones (search_unheld_only)");
         }
+        ar_fix_by_constellation_ = jval<bool>(json, "estimation.ambiguity_resolution.fix_by_constellation",
+                                              "ar_fix_by_constellation", false);
+        if (ar_fix_by_constellation_) {
+            log->info("AR: narrow-lane candidates refused together are searched and tested again for the largest set "
+                      "of constellations that passes; a constellation is fixed whole or stays float "
+                      "(fix_by_constellation)");
+        }
         if (ar_refloat_partner_signal_) {
             log->info("AR: a satellite whose one signal restarts an arc alone has all its "
                       "signals refloated (refloat_partner_signal)");
@@ -2944,6 +2984,14 @@ namespace GnssProcessor {
                                           "phase_scale_measure", false);
         float_phase_scale_   = jval<bool>(json, "filter.measurement_noise.float_phase_scale",
                                           "float_phase_scale", false);
+        third_signal_phase_sigma_scale_ = jval<double>(json, "filter.measurement_noise.third_signal_phase_sigma_scale",
+                                                       "third_signal_phase_sigma_scale", 1.0);
+        if (!std::isfinite(third_signal_phase_sigma_scale_) || third_signal_phase_sigma_scale_ < 1.0)
+            throw std::runtime_error("filter.measurement_noise.third_signal_phase_sigma_scale must be at least 1 "
+                                     "(the factor on a third signal's stated phase sigma in a receiver; default 1).");
+        if (third_signal_phase_sigma_scale_ > 1.0)
+            log->info("Measurement noise: a third signal's phase is stated {:.3f} times less accurate in a receiver, "
+                      "real-time engine only (third_signal_phase_sigma_scale)", third_signal_phase_sigma_scale_);
         if (float_phase_scale_) {
             log->info("Measurement noise: the receiver's own phase factor, estimated from its post-fit "
                       "residuals, applied to the phase rows of satellites whose ambiguities are float "
@@ -4136,7 +4184,8 @@ namespace GnssProcessor {
             }
 
             if (app_mode_ == AppMode::RealTime) {
-                log->info("Real-time config: input={}, ntrip={}://{}:{}/{}, output={}",
+                log->info("Real-time config: input={}, ntrip={}://{}:{}/{}, output_type={} (not read yet: kept for the "
+                          "planned position stream)",
                     realtime_config_.input_type,
                     realtime_config_.ntrip_use_tls ? "https" : "http",
                     realtime_config_.ntrip_host,
@@ -4277,10 +4326,20 @@ namespace GnssProcessor {
                         ref.name = p.ref_name;
                         applied_anything = true;
                     }
-                    if (!ref.has_position) {
+                    // The preset's coordinate is its own station's: a file that names another station and gives no
+                    // coordinate stays without one, and the check below refuses it.
+                    // A station is named by four characters or by all nine.
+                    const std::string given = toLower(ref.name), presets_own = toLower(p.ref_name);
+                    const bool ref_is_presets =
+                        given == presets_own || (given.size() == 4 && presets_own.compare(0, 4, given) == 0);
+                    if (!ref.has_position && ref_is_presets) {
                         ref.position_ecef = p.ref_ecef;
                         ref.has_position  = true;
                         applied_anything  = true;
+                    } else if (!ref.has_position) {
+                        log->warn("Baseline fixture preset '{}' has the coordinate of {}, not of the reference station "
+                                  "'{}' of this file: it is not used.  Give baseline.reference.position_ecef.",
+                                  preset_low, p.ref_name, ref.name);
                     }
 
                     // Rovers: when none is configured, seed one from the
@@ -4360,7 +4419,7 @@ namespace GnssProcessor {
             log->info("Baseline: code_only=true — phase DDs will be skipped by the filter");
         }
         if (baseline_config_.use_doppler) {
-            log->info("Baseline: use_doppler=true — Doppler DDs will be formed (filter update ignores them until a velocity state is added)");
+            log->warn("Baseline: use_doppler=true has no effect: no code forms Doppler double differences.");
         }
         if (baseline_config_.signal_aliasing) {
             log->info("Baseline: signal_aliasing=true — DD rows pair across tracking attributes "
@@ -4522,7 +4581,8 @@ namespace GnssProcessor {
     void GnssConfig::logConfigurationSummary_(LogManager& log_manager) const {
         const char* mode_str = processingModeLabel(processing_mode_);
         log_manager.getLogger()->info("Loaded configuration: mode={}, uncombined_enabled={}, elevation_mask={} deg, "
-            "observation_path={}, navigation_path={}, {} products, bias_file={}, leap_seconds={}",
+            "observation_path={}, navigation_path={}, {} products, bias_file={}, leap_seconds_tai={} (not read: "
+            "the leap seconds come from the built-in table)",
             mode_str,
             uncombined_enabled_, elevation_mask_deg_, observation_path_.string(),
             navigation_path_.string(), product_paths_.size(),
@@ -4544,7 +4604,7 @@ namespace GnssProcessor {
             relinearize_geometry_     ? "on" : "off",
             run_smoother_             ? "on" : "off",
             estimate_phase_clock_     ? "on" : "off",
-            enable_if_slip_detector_  ? "on" : "off",
+            enable_if_slip_detector_  ? "on (no effect at a receiver)" : "off",
             accumulate_phase_windup_  ? "on" : "off",
             phase_windup_max_gap_s_, trace_windup_census_ ? "on" : "off",
             enable_between_satellite_sd_ ? "on" : "off",
@@ -4566,7 +4626,7 @@ namespace GnssProcessor {
             enable_cio_frame_ ? "on" : "off",
             enable_sun_frame_correction_ ? "on" : "off",
             enable_auto_report_ ? "on" : "off",
-            enable_noncausal_slip_bridge_ ? "on" : "off",
+            enable_noncausal_slip_bridge_ ? "on (no effect: no code runs the bridge)" : "off",
             enable_variance_factor_ ? "on" : "off",
             enable_data_snooping_ ? "on" : "off",
             enable_full_r_kernel_ ? "on" : "off",

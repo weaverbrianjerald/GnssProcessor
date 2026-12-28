@@ -888,7 +888,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             const double err3d = d.norm();
             traces.live_record.noteUser(se.time, err3d, enu);   // the live record's note (no-op off)
 
-            const bool ar_ran = consumer->lastArRan();
+            const bool ar_ran = consumer->arRanThisEpoch();
             const AmbiguityResolution& ar = consumer->lastArResult();
             const bool fixed = ar_ran && ar.success;
             if (ar_ran) ++cl_ar_ran;
@@ -918,6 +918,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                 row.sig_enu_m = enuSigmaFromEcefCovariance(pos_cov, cl_truth_llh);
                 row.sig_3d_m  = sigma3dFromCovariance(pos_cov);
                 fillConsumerTraceAr(row, ar_ran, ar);
+                row.by_constellation = config_.getArFixByConstellation();   // the derived consumer's value
                 // An epoch the rule for satellites without their stream records left without a corrected
                 // solution (below the solvable floor) is marked; never set unless that rule is armed.
                 if (consumer->lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";
