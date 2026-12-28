@@ -168,7 +168,7 @@ TEST(StationOpenMisfit, AStationThatFitsIsNotOpenedWithTheGroup) {
 // Without the key RAIM's ratio alone decides and nobody is asked: the four healthy stations of that return are opened.
 TEST(StationOpenMisfit, WithoutTheKeyTheRatioAloneDecides) {
     Net off(true, /*test=*/false);
-    EXPECT_EQ(off.routeA(kReturn, {}).open, (std::vector<int>{0, 1, 2, 3}));
+    EXPECT_EQ(off.routeA(kReturn, {}).open, (std::vector<int>{1, 0, 2, 3}));   // the most prominent first
     EXPECT_EQ(off.count().a_tested, 0);
     EXPECT_EQ(off.count().a_groups, 1);
 }
