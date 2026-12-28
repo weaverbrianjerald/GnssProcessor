@@ -436,10 +436,10 @@ TEST(ClockStepReading, AcrossAStopNothingIsReadBeyondTheAnchorsGap) {
     }
 }
 
-/// In a run that does not apply the steps (here one with a snapshot) the release takes the slip test's reading.
+/// In a run that does not apply the steps (here one that holds its phase biases at the emission) the release takes the slip test's reading.
 TEST(ClockStepReading, WhereStepsAreNotAppliedTheReleaseTakesTheSlipTestsReading) {
     Net n("not_applied", kApplied + "    \"clock_anchor_step_release\": true,\n"
-                                    "    \"state_snapshot_path\": \"clock_step_reading_snapshot.txt\",\n");
+                                    "    \"emit_pb_hold\": true,\n");
     ASSERT_FALSE(n.fx->ctx().knobs.cta_step_move);
     n.epoch({{"G01", 0.50}}, stationsFrom(7, 9));
     ASSERT_EQ(n.fx->ep().events.slip.sat_clock_step.count("G01"), 1u);
