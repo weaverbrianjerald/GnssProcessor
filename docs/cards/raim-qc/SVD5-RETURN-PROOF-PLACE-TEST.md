@@ -168,3 +168,7 @@ what it learned then.
 **What the miss amounts to:** one station of eleven without its return for the rest of the run, 210 held link-epochs, no wrong integer, in a form that today's files do not run. The bar stays missed.
 
 **Not covered by any run:** a station at rest that goes out while the network is shifted would settle about as far off as the shift and be moved wrongly, with the key as without it. That is the group response's case.
+
+**2026-12-28, the same run with the key on to 07:30** (`gates/hpc_1227/place_test_3/QC_on_0730`, equal to the shorter one to 06:00): S32000SIM does not come back. Its proof ends at 06:21:00 as unsettled, the place alone failing, 30 seconds before
+its third reading would have fallen due, and the next try starts at 08:21:00. With an hour or more for a new proof it is back after 09:00 at the earliest, where the run without the key has it back at 05:21:30: **the miss costs this station about four hours,** not the
+39 minutes counted above. Of the eleven stations that went out seven are back by 07:30 (two more after 06:00, both 4 cm or more off and not asked), three end unsettled on other bars, one on the place.
