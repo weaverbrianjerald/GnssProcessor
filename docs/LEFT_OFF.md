@@ -61,7 +61,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.ring_fix.settle_test` | new check | statistical | 2026-12-27 | 1 | netstop-next: read only together with network.ring_fix.postfit_monitor and never alone; its next step is that key's. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.sat_gf_bds_tgd1` | feature |  | 2026-12-27 | 1 | regional-loss: judged with BeiDou's integers (steps D and E of the BeiDou plan). It matters for a receiver that takes the broadcast group delay, not for ours. | once | [GCB-GPS-BEIDOU-REFERENCE](cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE.md) |
 | `network.station_misfit_test` | repair | statistical | 2026-12-27 | 1 | slipmove-r50b and netstop-next: one unit of five with the test after a stop that asks the stations, never alone. The final engine's stops with everything off and the record's nine rows with all five on, then the adoption rule. | twice | [SPC3-MISFIT-TEST-2026-12-22](cards/network-vehicle/SPC3-MISFIT-TEST-2026-12-22.md) |
-| `network.cycle_slip.gf_arc_jump_own_scale_check` | defect | statistical | 2026-12-28 | 0 | netstop-next: the nine networks with two systems at six hours (the flags of the fault gone, no real step unflagged), planted slips on the simulator, a run at 1 s. | once | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
+| `network.cycle_slip.gf_arc_jump_own_scale_check` | defect | statistical | 2026-12-28 | 0 | The managing session: arm it beside gf_arc_jump_hybrid_m in the reference files that arm that key, with round 55. | once | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
 
 ## Found and not mended (9)
 

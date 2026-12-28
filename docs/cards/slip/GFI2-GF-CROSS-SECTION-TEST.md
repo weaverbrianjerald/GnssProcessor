@@ -531,3 +531,22 @@ SYOG00ATA E09 on day 153 is the same. About 2 per cent of all values are nothing
 A link that really lay in the middle keeps a tenth or two of a millimetre also with itself left out, so the small scales stay: of 51 first flags of the fault in four networks 26 still pass the bar. The other form is the better one for the term's stated chance; it would move nearly every reading of every network, and the record with it, for less of the fault. It stays open for a day when the readings are changed anyway.
 
 **To be read, forecast frozen 05:21:19:** the unit cases under GCC, the 18 networks, 120 planted slips at 1 s.
+
+## 2026-12-28, 06:30: the second form is proven
+
+Engine 4c93eb09c6a1f913 (7b9129c on round 54's 9c2e988, Linux), key on against off on one engine; readings in `gates/hpc_1227/results/` (`gf3_*`, `plant_*`), forecast `gates/stop_form_d_1227/FORECAST_own_scale.md` with its addenda.
+
+| line | forecast | found |
+|---|---|---|
+| key off: products of 18 networks | equal to the byte | equal, 18 of 18 |
+| flags gone, two systems and GPS alone | 110 to 165, 15 to 45 | 159 of 1,056 (5 new), 29 of 661 (3 new) |
+| URUM00CHN, day 155 | its flags there again | all of them, the same T, pair and action |
+| seven of the eight first cases | gone | gone |
+| integers unlike; wrong on the simulator | 0; 0 | 0; 0 |
+| held link-epochs, 24 families of the observed networks | up in 20 or more | up in 22, the same in one, one link-epoch fewer in one |
+| stations out | | the same |
+| at 1 s: the two false cuts of S14000SIM E10; other cuts | gone; none | gone; none |
+
+**Slips planted where the key acts** (240 on the simulator, 240 on day 153, half at readings whose own scale the desk said is refused, half on ordinary links of the same stations): the key changes the statistic at 31 and at 112 of the 120 places of the two lists; all 240 slips there are found at their own epoch, none only without the key; on ordinary links 239 of 240 on both sides (the one missed, SYOG00ATA G17, is a (1, 1) slip). An earlier set of 120 slips at 1 s had no slip where the key acts and could not have refuted anything.
+
+**What it leaves:** three flags with T over 10,000 and a step under 2 cm (CUSV00THA G25 on day 155; PALM and SYOG00ATA with GPS alone), and about ten of the 169 that carry the fault. Own scales refused: 0.14 to 0.26 per cent of the terms.
