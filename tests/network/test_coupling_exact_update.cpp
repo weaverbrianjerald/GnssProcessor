@@ -59,6 +59,7 @@
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 #include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
+#include "../support/SameDraws.hpp"
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -72,7 +73,7 @@ namespace {
 /// A random symmetric positive-definite matrix with a spread of scales and strong
 /// correlations (the shape of a border posterior: stiff phase directions, loose level).
 Eigen::MatrixXd randomSpd(int n, std::mt19937& rng) {
-    std::normal_distribution<double> nd(0.0, 1.0);
+    gnss_test::normal_distribution<double> nd(0.0, 1.0);
     Eigen::MatrixXd A(n, n);
     for (int i = 0; i < n; ++i)
         for (int j = 0; j < n; ++j) A(i, j) = nd(rng);
@@ -228,7 +229,7 @@ Net makeNet(const Scenario& sc) {
     Net n;
     n.sc = sc;
     std::mt19937 rng(sc.seed);
-    std::normal_distribution<double> nd(0.0, 1.0);
+    gnss_test::normal_distribution<double> nd(0.0, 1.0);
     n.c.resize(static_cast<std::size_t>(sc.K + 1));
     n.rx.resize(static_cast<std::size_t>(sc.K + 1));
     n.ion.resize(static_cast<std::size_t>(sc.K + 1));
@@ -985,7 +986,7 @@ TEST(CouplingExactUpdateTest, InflationAndCrossTermsAreTheExactCovariance) {
     for (const auto route : {CouplingExactDRoute::Departed, CouplingExactDRoute::Reinit}) {
         const CouplingExactEpoch ep = makeEpoch(P, q, {3, 7}, clk, route);
         const Eigen::MatrixXd B = bruteB(ep);
-        std::uniform_real_distribution<double> ud(-2.0, 2.0);
+        gnss_test::uniform_real_distribution<double> ud(-2.0, 2.0);
         std::vector<Eigen::VectorXd> M;
         std::vector<CouplingExactRow> rows;
         for (int k = 0; k < 5; ++k) {
