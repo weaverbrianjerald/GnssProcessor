@@ -365,6 +365,18 @@ namespace GnssProcessor {
          */
         bool          code_latch_bias_coverage{ false };
         /**
+         * @brief How the consumer chooses each band's signal (key @c network.closed_loop.signal_rule):
+         *        "count", the default, or "priority" (@c CanonicalSignalRule).
+         *
+         * @c deriveClosedLoopConsumerConfig sets the consumer engine's @c processing.canonical_signal_rule
+         * from it, so the file's own @c processing.canonical_signal_rule moves the network's stations
+         * only.  "count" takes the signal of the most satellites, "priority" the first of the file's
+         * signal priorities that enough satellites carry; the code follows the phase's channel under
+         * "priority".  A receiver run on its own has its own file and takes that file's rule.  It never
+         * reaches the producer's solve or its resume fingerprint.
+         */
+        std::string   signal_rule{ "count" };
+        /**
          * @brief At a user, only @c estimation.phase_colour_state arms a phase-colour column (key
          *        @c network.closed_loop.user_colour_own_key_only, default false and byte-identical).
          *
@@ -407,6 +419,18 @@ namespace GnssProcessor {
          *        Set: in [0, 90).  See @ref user_colour_sigma_zen_m.
          */
         double        user_colour_elev_floor_deg{ -1.0 };
+        /**
+         * @brief The user's elevation mask, deg (key @c network.closed_loop.elevation_mask_deg; unset =
+         *        @c processing.elevation_mask_deg).
+         *
+         * One setting, @c processing.elevation_mask_deg, masks the network's stations and its user.  This key,
+         * when set, replaces it at the users only (the built-in user of a network run, the replay user and the live
+         * user, through @c GnssConfig::deriveClosedLoopConsumerConfig); unset (the stored value is negative, the
+         * default) the user has the file's mask, byte-identical.  Never read by the producer's solve or its resume
+         * fingerprint, nor by the still user that proves a station's return (@c GnssConfig::deriveStationUserConfig).
+         * Set: in [0, 90).
+         */
+        double        elevation_mask_deg{ -1.0 };
         /**
          * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
          *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
@@ -464,6 +488,8 @@ namespace GnssProcessor {
          * record at or before it; when the producer withheld it, or when the newest observation is more than this
          * many seconds past t_n without it, the update of t_n is skipped and counted.  The network rows therefore
          * always enter at age 0.  0 (default): every epoch is handed over at once, as before (byte-identical).
+         * Read by a user that takes the network from a product file; the built-in user, which takes each epoch in the
+         * run itself, leaves it alone, so a reference file may state it.
          */
         double        epoch_wait_s{ 0.0 };
         /**
@@ -2009,7 +2035,8 @@ namespace GnssProcessor {
         /// | @c ring_fix_plant (simulation only, needs @c network.ring_fix.enable and
         /// @c network.ring_fix.truth_root: at the first epoch from @ref tow at which the ring fix
         /// holds a link of (@ref station, @ref sat), both bands' held integers are shifted by
-        /// @ref delta_cycles, a planted wrong hold for the residual monitors to find; with @ref mode
+        /// @ref delta_cycles, a planted wrong hold for the residual monitors to find (band 2 by
+        /// @ref delta2_cycles instead when that is non-zero); with @ref mode
         /// "to_tree", at the first epoch at which such a held link enters the chain's tree, its band-1
         /// held integer, carried entry and pin move by @ref delta_cycles, a wrong wide-lane integer kept
         /// as a tree edge, and @ref station may be "any" with @ref sat "any" or a system letter ("G"):
@@ -2065,6 +2092,10 @@ namespace GnssProcessor {
         /// integers (a non-zero integer); outage: optional cycles added to every dropped phase
         /// observable from the end of the window on (the re-acquisition's new integer).
         double      delta_cycles{ 0.0 };
+        /// @c ring_fix_plant only, not with @ref mode "to_tree": band 2's shift when non-zero (an integer), so the
+        /// planted error can be a pair the ionosphere-free phase hardly sees, e.g. 13 and 16 on BeiDou B1I/B3I or
+        /// 3 and 4 on Galileo E1/E5a; 0 (the default): band 2 moves by @ref delta_cycles like band 1.
+        double      delta2_cycles{ 0.0 };
         /// slip: also raise LLI bit 0x1 on the onset epoch; outage: raise it on every
         /// dropped phase observable at the first epoch back.
         bool        flag_lli{ false };
@@ -2443,6 +2474,14 @@ namespace GnssProcessor {
         /// episode's edges and a run-end table; nothing is moved or released (products identical).  False (default):
         /// off, byte-identical.
         bool nn_monitor{ false };
+        /// @c network.ring_fix.nn_families: the pair families, besides Galileo E1/E5a, whose held chords the near-null
+        /// signature reads (the guard, the monitor and the entry re-validation), as "<constellation>:<signal>/<signal>"
+        /// with the shorter wavelength first ("C:L2I/L6I").  A listed family's near-null pair (a, b) is the one of the
+        /// smallest ionosphere-free phase error from its two wavelengths (BeiDou B1I/B3I: (13, 16), a code
+        /// geometry-free step of 16 lambda2 - 13 lambda1, about 1.285 m), and the guard moves such a chord by -k (a, b);
+        /// Galileo E1/E5a keeps (3, 4).  Read with nn_guard, nn_monitor or entry_revalidate.  Empty (default): Galileo
+        /// E1/E5a only, byte-identical.
+        std::vector<std::string> nn_families{};
         /// @c network.ring_fix.nn_guard_release: the release form of the guard (the queue's item N4, card NRF section
         /// 115): a chord the guard flags is released at its first flag (its hold dropped, its integer never moved),
         /// in place of the move by -k (3, 4).  Read only with nn_guard.  False (default): the move, byte-identical.
@@ -2897,6 +2936,20 @@ namespace GnssProcessor {
         /// Default off: the RF-0c/RF-0d absolute RHS, byte-identical.  Inert (with a
         /// warning) without @ref sat_gf_datum.
         bool sat_gf_datum_time_linked{ false };
+        /// BeiDou's broadcast group delay TGD1 describes the (B1I, B3I) pin pair.
+        /// The D1/D2 broadcast clock refers to B3I and TGD1 is the
+        /// B1I group delay against it, so in this model's sign convention
+        /// d_B1I = c*TGD1 and d_B3I = 0, and the pinned geometry-free combination of the
+        /// pair (sig1, sig2) is (d_2 - d_1) / (mu_2 - 1), mu_2 = (f_sig1 / f_sig2)^2
+        /// (@ref NetworkSbasis::satGfBroadcastTarget).  Unlike GPS T_GD, the
+        /// ionosphere-free combination of those two delays is not zero; the
+        /// geometry-free row does not see it (a common offset of both codes leaves the
+        /// combination unchanged), so the ionosphere-free pin keeps its own target.
+        /// With it on, a BeiDou pair other than (B1I, B3I) is not described, which
+        /// refuses the (B1C, B1I) pair the band-digit rule names for BeiDou today.
+        /// Default off: BeiDou keeps the band-digit (1, 2) rule, byte-identical.  Inert
+        /// (with a warning) unless @ref sat_gf_datum is @c BroadcastTgd.
+        bool sat_gf_bds_tgd1{ false };
         /// The broadcast T_GD pin applies only to the P-code pair (RF-0f).  A same-band
         /// companion on the pin's second band (GPS C2X beside C2W) is left unpinned, so
         /// its satellite code bias is `b(C2W) + ISC^s` with the inter-signal correction

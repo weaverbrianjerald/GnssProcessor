@@ -403,7 +403,8 @@ signals. Each of the following conditions can refuse the set:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
 \item \textbf{Settled.} The float $\tilde n_k$ of each of the $m$ new pairs must satisfy $u \le z_{0.005/m}$ by
   \eqref{eq:ar-settle}. The earlier estimate comes from the oldest of the last 21 consecutive calls with the same wide
-  lane. The set waits while a new pair has no such call with a larger variance.
+  lane. The set waits while a new pair has no such call with a larger variance. A call without a candidate
+  ends the run of every pair.
 \item \textbf{No common fraction.} A fraction that all pairs of a group share points to an error in the ambiguity of
   the reference satellite. In a group with $n_g \ge 3$ new pairs, the mean fraction $\bar r$ must satisfy
   $|\bar r|\sqrt{n_g}/\hat\sigma_r \le t_{0.005/G}(n_g-1)$. Here $\hat\sigma_r$ is the sample deviation of the

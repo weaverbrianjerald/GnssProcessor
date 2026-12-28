@@ -774,7 +774,8 @@ void PivotManager::reReferenceSatBiases(
 void PivotManager::requestForcedHandover(const std::string& constellation,
                                           const std::string& reason,
                                           const std::set<std::string>& exclude_sats,
-                                          const std::set<std::string>& reinflate_sats) {
+                                          const std::set<std::string>& reinflate_sats,
+                                          const std::set<std::string>& avoid_sats) {
     auto log = log_manager_.getLogger("bssd_pivot_manager");
     log->warn("Forced pivot handover requested for {} ({}). "
               "Will be processed at next handlePivotHandover call.",
@@ -788,6 +789,7 @@ void PivotManager::requestForcedHandover(const std::string& constellation,
         auto& rf = forced_handover_reinflate_[constellation];
         rf.insert(reinflate_sats.begin(), reinflate_sats.end());
     }
+    if (!avoid_sats.empty()) forced_handover_avoid_[constellation].insert(avoid_sats.begin(), avoid_sats.end());
 }
 
 void PivotManager::handlePivotHandover(
@@ -829,6 +831,19 @@ void PivotManager::handlePivotHandover(
         effective_exclude.insert(sats.begin(), sats.end());
     for (const auto& [c, sats] : retired_pivots_this_epoch_)
         effective_exclude.insert(sats.begin(), sats.end());
+    // The satellites to avoid are left out as well where another one above the elevation threshold will do.  Where
+    // none is left they stay candidates: a pivot that asked to be replaced is worse than any of them.
+    for (const auto& [c, sats] : forced_handover_avoid_) {
+        std::set<std::string> without = effective_exclude;
+        without.insert(sats.begin(), sats.end());
+        const auto present = pivot_sat_.find(c);
+        if (present != pivot_sat_.end()) without.insert(present->second);
+        if (!bestCandidate(c, sat_info, without, true, config_.bssdPivotNeedsState()).empty())
+            effective_exclude.insert(sats.begin(), sats.end());
+        else
+            log->info("{}BSSD forced handover in {}: every candidate is one to avoid ({} named); the election goes on "
+                      "with them", epoch_prefix, c, sats.size());
+    }
 
     // --- Sticky pivot selection with elevation hysteresis ---
     // @c effective_exclude is forwarded so the sticky/fallback selection
@@ -926,6 +941,7 @@ void PivotManager::handlePivotHandover(
         if (forced) {
             forced_handover_requests_.erase(cons);
             forced_handover_exclude_.erase(cons);
+            forced_handover_avoid_.erase(cons);
             auto rf_it = forced_handover_reinflate_.find(cons);
             if (rf_it != forced_handover_reinflate_.end()) {
                 reinflate_pending[cons] = std::move(rf_it->second);
@@ -1282,6 +1298,7 @@ void PivotManager::dropAllPivots(StateManager& state_manager) {
     pivot_sat_.clear();
     forced_handover_requests_.clear();
     forced_handover_exclude_.clear();
+    forced_handover_avoid_.clear();
     forced_handover_reinflate_.clear();
     retired_pivots_this_epoch_.clear();
     clean_handovers_.clear();

@@ -246,6 +246,17 @@ GnssConfig closedLoopUserConfig(const GnssConfig& file);
 std::string closedLoopUserSettingsLine(const GnssConfig& user_config);
 
 /**
+ * @brief The line of four settings the user can have otherwise than its file states them, each beside the file's: the
+ *        rule that picks a band's tracking signal, the variance of a code signal without a bias, the age limit on the
+ *        network's code and phase biases, and the elevation mask.  @c GnssConfig::deriveClosedLoopConsumerConfig sets
+ *        the first three, so a reader of the file alone would take the user for another receiver.
+ * @param file        The network-mode file's configuration.
+ * @param user_config The user's configuration, derived from it.
+ * @return The line, without the prefix.
+ */
+std::string closedLoopUserReplacedLine(const GnssConfig& file, const GnssConfig& user_config);
+
+/**
  * @brief Check the product's S line against what this user and this binary implement (the wind-up model revision and
  *        mode pinned, the clock pivot left out), and admit or refuse a wire without one
  *        (@c network.replay_allow_undeclared_wire).  A mismatch warns and does not refuse.
