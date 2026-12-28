@@ -888,7 +888,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
             const double err3d = d.norm();
             traces.live_record.noteUser(se.time, err3d, enu);   // the live record's note (no-op off)
 
-            const bool ar_ran = consumer->lastArRan();
+            const bool ar_ran = consumer->arRanThisEpoch();
             const AmbiguityResolution& ar = consumer->lastArResult();
             const bool fixed = ar_ran && ar.success;
             if (ar_ran) ++cl_ar_ran;

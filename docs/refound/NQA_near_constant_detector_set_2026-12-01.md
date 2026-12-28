@@ -114,3 +114,22 @@ Each moved, whole and unchanged in its text, into `docs/record/refound/` in the 
 | EVL | [EVL_event_library_2026-11-18.md](../record/refound/EVL_event_library_2026-11-18.md) | Eight injected events on the simulator bed, pre-registered against two controls; none run. |
 
 Related cards that stay in the working set: [THI](../cards/tooling/THI_threshold_inventory_2026-11-19.md) (622 fixed thresholds; its decision 1 became the window monitor), [SMX](SMX_scenario_matrix_2026-10-24.md) (the standing scenario matrix) and card NRF part 19 (the tracking-break release and the window monitor).
+
+## 2026-12-27: the wide-lane flags held through, none of them a slip that stayed
+
+**The question** (card SDM, decision 2; small ruling 10 of 2026-12-27, desk first, nothing built): a wide-lane step that is not close to a whole cycle raises a flag, and with the ionosphere-free test silent nothing acts on it (`T0_band_scope`, `common_band`, basis `mw(...)flag;iftd(...)silent`). In November 302 such flags were held through on 2026 day 147. Was any of them a real slip?
+
+**Read:** the eight observed days of the record on the armed files (`D:/GnssProcessorSupport/runs_rE/_rap_GE14_n*_6`, six hours each, 2026 days 143 to 147 and 153 to 155), not November's run of 24 hours. For each flag on a held link: the wide lane's middle over 10 minutes after against 10 minutes before, the geometry-free step at the flag, and what became of the hold.
+
+| | eight days | day 147 |
+|---|---|---|
+| wide-lane flags nothing acted on | 2,042 | 291 |
+| of them on a link held at that epoch; the step can be formed | 1,141; 1,128 | 161; 160 |
+| with a wide-lane step over 0.45 cycle | 21 | none (largest 0.42) |
+| of those, a break of the phase | 2 | none |
+
+- **The two breaks** are REYK00ISL G12 and G32 on day 153 (01:48 and 01:47), steps of 82 and 64 wide lanes. Both links are released as slipped 30 seconds later by the other detectors: the flag is one epoch early.
+- **The other 19 are the code.** They stand at REYK00ISL (11), WTZR00DEU (4), SOLO00SLB (2), HKSL00HKG and LMMF00MTQ, 13 of them under 35 degrees of elevation. The geometry-free step is under 3 cm at 16 and 6 to 9 cm at 3. A slip that moves the wide lane by one cycle and the geometry-free combination by under 3 cm moves the ionosphere-free phase by 0.76 m or more, and the test of that phase was silent.
+- **Seven flagged links are held later at other integers.** Each was released by a slip of its own first, three of them the breaks above, the others 17 to 36 minutes after the flag.
+
+**Outcome:** no such flag was a slip that a held integer survived, so on these days a release on it would have answered more than 1,100 flags for nothing. This speaks against decision 2 of card SDM as a release. **Not read:** the second half of that question, loss-of-lock flags at a station whose flags chatter. Programs and outputs: `D:/GnssProcessorSupport/gates/earthquake_r46/stop_quake/` (`mwflags.py`, `mwflags_all.txt`, `mw_look.txt`). Read once.
