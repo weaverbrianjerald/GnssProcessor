@@ -479,7 +479,9 @@ network stations and the test station SZZ000SIM (\cref{fig:l8}). Its epochs are 
 start at 00:00:30 on May 8, 2024. It is \emph{quiet}: it has no cycle slips, and its true
 satellite clocks equal the a~priori clocks. The simulator left out the first epoch of the
 orbit file, 00:00:00. Without an orbit node before 00:05:00 it extrapolated the orbits of its
-first epochs. The reference configuration for simulated data therefore starts at 00:31:00.
+first epochs. A run on this data set therefore starts at 00:31:00. The reference configuration for simulated data
+read this set until December 27, 2026. Its present set, \texttt{simnet60\_field\_24h}, uses the orbit files of the days
+before and after, and a run on it starts with the data.
 
 \begin{figure}[h]
 \centering
@@ -512,9 +514,9 @@ The network takes the same file as its a~priori clock.
 \begin{question}{start}{derive}{Where a run starts}{}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
 \item The first epoch of the data set is second 259230 of the GPS week. The setting
-      \texttt{network.start\_offset\_hours} (default 0, reference value 0.504167 on simulated
-      data) skips every epoch until the time since the first one reaches the offset. Where does
-      a run start with the reference value, and where with 0.5~h?
+      \texttt{network.start\_offset\_hours} (default 0, value 0.504167 for this
+      data set) skips every epoch until the time since the first one reaches the offset. Where does
+      a run start with 0.504167~h, and where with 0.5~h?
 \item The first orbit node that the simulator used is at second 259500. Its log warns of every
       extrapolation by more than 150~s, and this extract counts the warnings per epoch:
 \begin{cmd}

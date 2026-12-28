@@ -94,7 +94,8 @@ signal (\dcref{sec:net-constellations}{the section on constellations and signals
 
 \paragraph{Exclusions.}
 The model leaves out a satellite below the elevation mask (\texttt{processing.elevation\_mask\_deg}, default \ang{10},
-reference value \ang{15}). A single receiver also leaves out the phase of a satellite whose clock comes from the
+reference value \ang{15}). The user of a network file has the same mask unless
+\texttt{network.closed\_loop.elevation\_mask\_deg} gives it its own. A single receiver also leaves out the phase of a satellite whose clock comes from the
 broadcast message alone. The error of this clock is about a meter, far above the noise of the phase.
 
 \paragraph{Ionosphere-free rows of plain PPP.}

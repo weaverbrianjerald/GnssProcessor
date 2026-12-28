@@ -159,6 +159,25 @@ std::string closedLoopUserSettingsLine(const GnssConfig& user_config) {
                        carry.outage_after_s, user_config.getElevationMaskDeg(), user_config.getArElevationMask());
 }
 
+std::string closedLoopUserReplacedLine(const GnssConfig& file, const GnssConfig& user_config) {
+    const auto rule = [](const GnssConfig& c) {
+        return std::string(c.canonicalSignalRule() == CanonicalSignalRule::Priority ? "priority" : "count");
+    };
+    const auto age = [](const GnssConfig& c) {
+        return c.enableSsrBiasMaxAge() ? fmt::format("{:g} s", c.getSsrBiasMaxAge()) : std::string("none");
+    };
+    const auto item = [](const char* name, const std::string& user, const std::string& asked) {
+        return user == asked ? fmt::format("{} {} (as the file)", name, user)
+                             : fmt::format("{} {} (the file: {})", name, user, asked);
+    };
+    return item("(a) tracking signal of a band by", rule(user_config), rule(file)) + "; "
+         + item("(b) variance factor of a code without a bias", fmt::format("{:g}", user_config.noBiaCodeDownweight()),
+                fmt::format("{:g}", file.noBiaCodeDownweight())) + "; "
+         + item("(c) age limit on the network's biases", age(user_config), age(file)) + "; "
+         + item("(d) elevation mask", fmt::format("{:g} deg", user_config.getElevationMaskDeg()),
+                fmt::format("{:g} deg", file.getElevationMaskDeg()));
+}
+
 bool closedLoopUserCheckContract(const GnssConfig& file, const SbasisContract& file_contract,
                                  const std::string& source, const std::string& who, spdlog::logger& log) {
     const NetworkConfig& nc = file.getNetworkConfig();
@@ -270,7 +289,7 @@ bool openTraces(ClosedLoopUser& u) {
         log->error("{}: failed to open {}", who, cl_path.string());
         return false;
     }
-    u.cl_trace << kConsumerTraceHeader;
+    u.cl_trace << consumerTraceHeader(u.config.getArFixByConstellation());
     // Per-satellite companion (network.trace_consumer_sat): the header and the row formatter are the in-process
     // stream's (ConsumerSatTrace.hpp), and the stamp is the (week, tow) of the closed_loop_trace.csv row, so the two
     // files join exactly.  Unarmed, nothing is opened.
@@ -426,6 +445,7 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     u.brdc_records = nbp_wire && wire.contract.brdc_records;
     const GnssConfig& consumer_config = u.config;
     log->info("{}: user settings: {}", who, closedLoopUserSettingsLine(consumer_config));
+    log->info("{}: the user beside its file: {}", who, closedLoopUserReplacedLine(file, consumer_config));
 
     const ClosedLoopConfig& ccl = consumer_config.getNetworkConfig().closed_loop;
     const bool wire_sources = ccl.iono_source == "wire" || (ccl.zwd_prior && ccl.zwd_prior->fromWire());
@@ -655,6 +675,7 @@ void writeEpochTraces(ClosedLoopUser& u, const ClosedLoopUserEpoch& se, double e
         row.sig_enu_m = enuSigmaFromEcefCovariance(pos_cov, u.truth_llh);
         row.sig_3d_m  = sigma3dFromCovariance(pos_cov);
         fillConsumerTraceAr(row, ar_ran, ar);
+        row.by_constellation = u.config.getArFixByConstellation();
         // An epoch the rule for satellites without their stream records left without a corrected solution (below
         // the solvable floor) is marked; never set unless that rule is armed.
         if (consumer.lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";
@@ -737,7 +758,7 @@ void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     const Eigen::Vector3d enu = Coordinates::ecefToEnu(d, u.truth_llh);
     const double err3d = d.norm();
 
-    const bool ar_ran = consumer.lastArRan();
+    const bool ar_ran = consumer.arRanThisEpoch();
     const AmbiguityResolution& ar = consumer.lastArResult();
     const bool fixed = ar_ran && ar.success;
     if (ar_ran) ++u.n_ar_ran;

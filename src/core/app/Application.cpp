@@ -69,6 +69,13 @@ bool Application::initLoggingAndConfig() {
         log_manager_.getLogger("main_log")->error("Failed to load JSON configuration from {}", config_path_.string());
         return false;
     }
+    if (const std::vector<std::string> refused = config_.refusedCombinations(); !refused.empty()) {
+        for (const std::string& what : refused)
+            log_manager_.getLogger("main_log")->error("Configuration refused: {}", what);
+        log_manager_.getLogger("main_log")->error("{}: {} combination(s) of settings refused; nothing was processed.",
+                                                  config_path_.string(), refused.size());
+        return false;
+    }
 
     // The calendar conversion's rule, process-wide, before any file is parsed (processing.exact_epoch_time).
     TimeUtils::setExactCalendarTime(config_.exactEpochTime());

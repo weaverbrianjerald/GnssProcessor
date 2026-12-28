@@ -66,11 +66,22 @@ std::vector<RingFixNearNullIn> ringFixNearNullInputs(const NetworkRingFix& rf) {
     std::vector<RingFixNearNullIn> nn_in;
     for (const auto& [id, L] : rf.links) {
         if (!L.held || L.nn_n < rf.nn_min_epochs) continue;
-        if (id.sat.empty() || id.sat[0] != 'E' || id.sig1.size() < 2 || id.sig2.size() < 2 || id.sig1[1] != '1'
-            || id.sig2[1] != '5')
-            continue;
+        const bool e1e5a = !id.sat.empty() && id.sat[0] == 'E' && id.sig1.size() >= 2 && id.sig2.size() >= 2
+                           && id.sig1[1] == '1' && id.sig2[1] == '5';
+        // A family of network.ring_fix.nn_families ("C:L2I/L6I"); Galileo E1/E5a is always read.
+        const bool listed = !e1e5a && !id.sat.empty() && !rf.nn_families.empty()
+                            && rf.nn_families.count(id.sat.substr(0, 1) + ":" + id.sig1 + "/" + id.sig2) != 0;
+        if (!e1e5a && !listed) continue;
         if (!(L.lambda1 > 0.0 && L.lambda2 > L.lambda1)) continue;
-        nn_in.push_back({id, 4.0 * L.lambda2 - 3.0 * L.lambda1, L.nn_gf_m, L.nn_if_m});
+        if (e1e5a) {
+            nn_in.push_back({id, 4.0 * L.lambda2 - 3.0 * L.lambda1, L.nn_gf_m, L.nn_if_m});
+            continue;
+        }
+        const std::pair<int, int> ab = ringFixNearNullPair(L.lambda1, L.lambda2);
+        RingFixNearNullIn x{id, ab.second * L.lambda2 - ab.first * L.lambda1, L.nn_gf_m, L.nn_if_m};
+        x.a = ab.first;
+        x.b = ab.second;
+        nn_in.push_back(x);
     }
     return nn_in;
 }
@@ -263,7 +274,10 @@ void ringFixArmNearNull(NetworkRingFix& rf, const NetworkConfig& nc, const std::
                   "{:.2f} m) {}; tree edges are not moved.",
                   rf.nn_min_epochs, rf.nn_tol_gf_m, rf.nn_max_if_m,
                   rf.nn_guard_release ? "is released at its first flag (RELEASE FORM: its integer is never moved)"
-                                      : "moves by -k (3, 4); a second flag during the same hold releases it");
+                  : nc.ring_fix.nn_families.empty()
+                      ? "moves by -k (3, 4); a second flag during the same hold releases it"
+                      : "moves by -k (3, 4), a chord of a listed family by -k times its own pair; a second flag during "
+                        "the same hold releases it");
     rf.nn_monitor = nc.ring_fix.nn_monitor;
     if (rf.nn_monitor)
         log->warn("Network (ring fix): NEAR-NULL MONITOR (measure-only): each held Galileo E1/E5a chord's code signature "
@@ -271,6 +285,20 @@ void ringFixArmNearNull(NetworkRingFix& rf, const NetworkConfig& nc, const std::
                   "ionosphere-free deviation within {:.2f} m; events at each episode's edges and a run-end table; nothing "
                   "is moved or released.",
                   rf.nn_min_epochs, rf.nn_max_if_m);
+    rf.nn_families = std::set<std::string>(nc.ring_fix.nn_families.begin(), nc.ring_fix.nn_families.end());
+    for (const std::string& f : rf.nn_families) {
+        const System sys = systemFromLetter(f[0]);
+        const std::pair<int, int> ab =
+            ringFixNearNullPair(nominalWavelengthOfDigitM(sys, f[3]), nominalWavelengthOfDigitM(sys, f[7]));
+        log->warn("Network (ring fix): NEAR-NULL FAMILY {}: its held chords join the near-null signature with the pair "
+                  "({}, {}){}.",
+                  f, ab.first, ab.second,
+                  std::find(nc.ring_fix.pairs.begin(), nc.ring_fix.pairs.end(), f) == nc.ring_fix.pairs.end()
+                      ? " (INERT: the family is not in network.ring_fix.pairs, so none of its links is ever held)"
+                  : (rf.nn_guard || rf.nn_monitor || nc.ring_fix.entry_revalidate)
+                      ? ""
+                      : " (INERT: neither the guard, the monitor nor the entry re-validation is armed)");
+    }
     rf.entry_revalidate = nc.ring_fix.entry_revalidate;
     if (rf.entry_revalidate)
         log->warn("Network (ring fix): ENTRY RE-VALIDATION: a held link that enters the tree is a known step across the "
@@ -409,6 +437,12 @@ void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
                   "covariance, one arc at a time at the level {:g}; the accepted ones are in that epoch's solution, a named "
                   "link is released, and a named tree edge is unseated by the next election while its links stay.",
                   rf.network_stop_test_level);
+    rf.network_stop_test_stations = nc.ring_fix.network_stop_test_stations;
+    if (rf.network_stop_test_stations)
+        log->warn("Network (ring fix): STATIONS IN THE TEST AFTER A STOP: beside an arc that slipped, a station that moved is an "
+                  "alternative (chi-square over the directions in which the integers know its displacement within the opened "
+                  "sigma, at the stop's part of network.station_open_move_false_per_day over the held stations); a station named "
+                  "is opened in that epoch's solution and keeps its integers, unless an arc of its own is named as well.");
 }
 
 /// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.  "cut" acts through the chain's
@@ -935,7 +969,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   C.resume_links.text(linkText));
     }
     if (rf.network_stop_s > 0.0)
-        log->warn("Network (ring fix, stop of the whole network): {}", ringFixStopRunEndText(rf.network_stop_s, rf.stop, rf.network_stop_test_level, rf.stop_pending.size()));
+        log->warn("Network (ring fix, stop of the whole network): {}", ringFixStopRunEndText(rf.network_stop_s, rf.stop, rf.network_stop_test_level, rf.stop_pending.size(), rf.network_stop_test_stations));
     if (rf.tree_edge_mode != RingFixTreeEdgeMode::Off) {
         const RingFixTreeEdgeTest& T = rf.tree_edge;
         long long standing = 0;
@@ -1105,10 +1139,10 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
     if (rf.nn_guard)
         log->warn("Network (ring fix, near-null guard): {} held chord-epoch(s) checked; {} flagged (a deviation fitting k "
                   "near-null steps within {:.2f} m, ionosphere-free within {:.2f} m), {} refused for the ionosphere-free "
-                  "deviation; {} pair(s) moved by -k (3, 4), {} of them by one step; {} chord(s) released for a second "
+                  "deviation; {} pair(s) moved by -k {}, {} of them by one step; {} chord(s) released for a second "
                   "flag; {} carried entr(ies) re-opened.",
                   C.nn_link_checks, C.nn_flagged, rf.nn_tol_gf_m, rf.nn_max_if_m, C.nn_refused_if, C.nn_moves,
-                  C.nn_moves_one, C.nn_releases, C.nn_reopened);
+                  rf.nn_families.empty() ? "(3, 4)" : "their family's pair", C.nn_moves_one, C.nn_releases, C.nn_reopened);
     if (rf.nn_monitor) {
         const RingFixNnMonitor& M = rf.nn_mon;
         std::vector<std::pair<RingFixLinkId, RingFixNnMonitorLink>> rows(M.links.begin(), M.links.end());

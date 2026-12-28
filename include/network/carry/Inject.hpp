@@ -313,6 +313,8 @@ namespace GnssProcessor {
         bool        to_tree{ false };
         /// Mode "chord": at a held link, both bands' held integers and carried entries (stage networkRingFixHoldPlant).
         bool        chord{ false };
+        /// Band 2's shift when non-zero (a pair the ionosphere-free phase hardly sees); 0: @c delta, both bands alike.
+        long long   delta2{ 0 };
     };
 
     /**

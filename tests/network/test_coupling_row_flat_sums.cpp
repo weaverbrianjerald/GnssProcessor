@@ -99,7 +99,7 @@ TEST(CouplingRowFlatSums, TheDTermsEqualTheOrderedMapBitForBit) {
     for (const auto& [p1, c1] : ref)
         for (const auto& [p2, c2] : ref) dd += c1 * c2 * ep.P(p1, p2);
     double t = 0.0;
-    for (const auto& [s, gv] : r.g) t += (r.m_new(s) + r.z(s)) * gv;
+    for (Eigen::Index s = 0; s < ep.nS(); ++s) t += (r.m_new(s) + r.z(s)) * r.g(s);
     EXPECT_EQ(bitsOf(r.var_raw), bitsOf(t + (dd - r.u_d.dot(r.z))));
 }
 

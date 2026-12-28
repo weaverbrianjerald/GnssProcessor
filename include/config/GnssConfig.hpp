@@ -75,6 +75,31 @@ namespace GnssProcessor {
         bool loadFromJson(const std::filesystem::path& path, LogManager& log_manager);
 
         /**
+         * @brief The settings of this configuration that must not be on together, each with what to change.
+         *
+         * The application asks once, after the load and before it reads any data, prints every text and stops when
+         * there is one (@c Application::initLoggingAndConfig).  The loader accepts such a file, so a tool or a test
+         * can still read it.  The rules stand in @c GnssConfigCombinations.cpp.
+         *
+         * @return One text per refused combination; empty when the run may start.
+         */
+        std::vector<std::string> refusedCombinations() const;
+
+        /**
+         * @brief The settings of the loaded file that the program does not know (dotted paths).
+         *
+         * The load names them in a warning.  With @c processing.config_key_check "refuse" they also stop the run
+         * (@ref refusedCombinations).
+         *
+         * @return Their dotted paths; empty when every setting of the file is read.
+         */
+        const std::vector<std::string>& unknownSettings() const { return unknown_settings_; }
+
+        /// @brief Whether an unknown setting stops the run (@c processing.config_key_check "refuse"; default "warn").
+        /// @return True under "refuse".
+        bool refusesUnknownSettings() const { return refuse_unknown_settings_; }
+
+        /**
          * @brief Gets the zenith hydrostatic delay pressure.
          * @return Pressure in millibars.
          */
@@ -180,7 +205,7 @@ namespace GnssProcessor {
          * coordinate (network/qc/StationReturn.hpp).
          *
          * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
-         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0.
+         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0 and the file's elevation mask.
          */
         GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path) const;
 
@@ -4364,19 +4389,19 @@ namespace GnssProcessor {
          */
         int networkSecondBandMinSats() const { return network_second_band_min_sats_; }
         /**
-         * @brief Post-resume MW/LLI slip-drain warm-up (@c network.resume_slip_warmup_ep,
+         * @brief Post-resume wide-lane slip-answer warm-up (@c network.resume_slip_warmup_ep,
          *        epochs, SPEC_synthetic_minimum_network §18.10).
          *
          * A warm resume (RTB-7) restores tight carries but no slip-detector history,
          * so the MW detector's first post-resume difference (two samples, no Welford
          * reference) declares integer WL slips from noise, re-levelling about 5 % of
          * the restored arcs at the second warm epoch (§18.9).  For this many processed
-         * epochs after a resume the T0 (MW/LLI) drain is diagnostic-only (its
-         * detections are logged, not acted on); the T1 IF-TD and wind-up drains are
-         * untouched, so a real in-gap slip keeps a live response.  0 = off.  Not
-         * fingerprinted.
+         * epochs after a resume the wide-lane test's answer is diagnostic-only (its
+         * detections are logged, not acted on); the receiver's own loss-of-lock flag, the
+         * T1 IF-TD and the wind-up drains are untouched, so a real slip keeps a live
+         * response.  0 = off.  Not fingerprinted.
          *
-         * @return Number of processed epochs after a warm resume during which the MW/LLI drain is
+         * @return Number of processed epochs after a warm resume during which the wide-lane answer is
          *         diagnostic-only; 0 (default) is off, and a negative value is rejected at load.
          */
         int networkResumeSlipWarmupEp() const { return network_resume_slip_warmup_ep_; }
@@ -9405,6 +9430,15 @@ namespace GnssProcessor {
         bool enableSunFrameCorrection() const { return enable_sun_frame_correction_; }
 
         /**
+         * @brief Sets @ref enableSunFrameCorrection for a config built in code.
+         *
+         * The simulator's truth model takes its Sun from here (recipe key
+         * @c corrections.sun_frame_correction); a run sets the key in its file.
+         * @param on Whether the Sun and Moon are de-precessed.
+         */
+        void setSunFrameCorrection(bool on) { enable_sun_frame_correction_ = on; }
+
+        /**
          * @brief Get the BSSD pivot minimum elevation (degrees).
          *
          * The current pivot satellite is retained as long as its elevation
@@ -11143,6 +11177,19 @@ namespace GnssProcessor {
         bool getArSearchUnheldOnly() const { return ar_search_unheld_only_; }
 
         /**
+         * @brief Search and accept the user's narrow-lane integers for fewer constellations when all are refused together
+         *        (@c estimation.ambiguity_resolution.fix_by_constellation).
+         *
+         * See AmbiguityResolverConfig::fix_by_constellation.  The loader refuses it
+         * together with @c search_unheld_only or @c enable_partial_ar.
+         *
+         * @return True when a refused set is followed by the largest set of whole
+         *         constellations that passes; false (default) searches every
+         *         constellation's candidates as one set.
+         */
+        bool getArFixByConstellation() const { return ar_fix_by_constellation_; }
+
+        /**
          * @brief Estimate the receiver's own phase factor from its post-fit residuals, measure only
          *        (@c filter.measurement_noise.phase_scale_measure).
          *
@@ -11164,6 +11211,21 @@ namespace GnssProcessor {
          * @return True when the factor is applied.
          */
         bool getFloatPhaseScale() const { return float_phase_scale_; }
+
+        /**
+         * @brief The factor on the stated phase sigma of a third signal in a receiver
+         *        (@c filter.measurement_noise.third_signal_phase_sigma_scale).
+         *
+         * A third signal is one outside its constellation's @c estimation.ambiguity_resolution.primary_bands: with the
+         * default bands GPS L5, Galileo E5b, and BeiDou B1C, B2a and B2b.  A file whose BeiDou pair is not B1I with B3I
+         * names its pair there, else both its phases count as third.  Read by the real-time engine alone, the built-in
+         * receiver of a network run and a station's own receiver included; the network's rows have
+         * @c network.extra_band_phase_sigma_scale.  It reaches the network's products by one way: a station's own receiver
+         * decides when the station returns.
+         *
+         * @return The factor, at least 1; 1 (default) changes nothing.
+         */
+        double getThirdSignalPhaseSigmaScale() const { return third_signal_phase_sigma_scale_; }
 
         /**
          * @brief Refloat the other signal of a satellite when one signal's arc
@@ -11262,6 +11324,12 @@ namespace GnssProcessor {
         // -------------------------------------------------------------
         void loadProcessingSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadEstimationSection_(const nlohmann::json& json, LogManager& log_manager);
+        /// Names the settings that are useless or worse together in a warning, after every section is loaded, and
+        /// switches off what cannot act (GnssConfigCombinations.cpp).
+        void settleCombinations_(LogManager& log_manager);
+        /// Names, in one warning each, the settings of the file that the program does not know, those whose main switch
+        /// is off, and those given by an old short name (KnownConfigKeys.hpp); keeps the unknown ones.
+        void reportSettings_(const nlohmann::json& json, LogManager& log_manager);
         /// The three keys of the receiver-satellite code-bias family (called by
         /// loadEstimationSection_): parses them, and turns the family off with a warning on
         /// a run that cannot carry it (not uncombined, baseline, network producer).
@@ -11446,6 +11514,8 @@ namespace GnssProcessor {
         void loadLoggingSection_(const nlohmann::json& json, LogManager& log_manager);
         void logConfigurationSummary_(LogManager& log_manager) const;
 
+        std::vector<std::string> unknown_settings_;        ///< Settings of the loaded file that the program does not know.
+        bool refuse_unknown_settings_{ false };            ///< processing.config_key_check "refuse": an unknown setting stops the run.
         ProcessingMode processing_mode_; ///< Processing mode (PPP or PPP-RTK).
         FrequencyMode   frequency_mode_;       ///< KF frequency band scope.
         ChannelMode     channel_mode_;         ///< KF tracking-mode channel multiplicity per band.
@@ -11700,7 +11770,7 @@ namespace GnssProcessor {
         int    network_second_band_min_sats_{1};           ///< Station scope: satellites of a constellation that must be on two modelled bands at a station for the constellation to be admitted there (network.second_band_min_sats, clamped at 1).  Inert without second_band_admission and under satellite scope.
         int    network_canonical_pair_keep_epochs_{3};     ///< Canonical-pair admission tolerance, in processed epochs: a record without its canonical pair is still admitted while the last good epoch is at most this many epochs back.  Clamped at 0 (0 admits only the epochs that hold the pair).  Inert without canonical_pair_admission.
         int    network_resume_d5_warmup_ep_{0};            ///< Epochs after a warm resume during which the D5 innovation gate is diagnostic-only (RS-2b, SPEC_event_harness §21.6): a tripping chord is counted (d5_warmup_suppressed and the epoch's n_d5_flags) but not re-tapped, not marked slipped, and its block is not refolded, so "branch correct / cold station layer wrong" can be told from "branch inconsistent".  The σ̂₀ feed, the v3 corroboration gate and the MW/LLI/IF-TD drains are untouched.  Counted in processed epochs at the install seam.  0 = off (byte-identical).  Not fingerprinted.
-        int    network_resume_slip_warmup_ep_{0};          ///< Epochs after a warm resume during which the MW/LLI (T0) slip drain is diagnostic-only (its cold reference fires on many arcs at the second warm epoch); T1 IF-TD and wind-up drains stay live.  0 = off.  Not fingerprinted.
+        int    network_resume_slip_warmup_ep_{0};          ///< Epochs after a warm resume during which the wide-lane (T0) slip answer is diagnostic-only (its cold reference fires on many arcs at the second warm epoch); the receiver's loss-of-lock flag, the T1 IF-TD and wind-up drains stay live.  0 = off.  Not fingerprinted.
         bool   network_carry_rx_code_bias_{false};        ///< Carry per-station receiver code biases across epochs as diagonal RW priors, harvested outside the phase-leveling gate (rx-CB carry, SPEC_rx_cb_carry). Forced off without code_datum_time_linked. Off = byte-identical.
         bool   network_carry_rx_code_bias_in_block_{false};  ///< Carry the receiver code-bias columns inside the station's jointly whitened local block as conditional coupling rows (RXCB-IN-BLOCK), instead of the diagonal fold at the conditional variance, which re-asserts the shared border every epoch.  Requires carry_rx_code_bias, carry_conditional_coupling and a local block.  Off = byte-identical.
         bool   network_amb_float_drop_decouple_always_{false};  ///< A float-vehicle drop clears the regression and block row even at birth strength.
@@ -12116,8 +12186,10 @@ namespace GnssProcessor {
         double ar_nl_sigma_floor_cyc_{ 0.0 }; ///< Error floor (NL cycles) added to the WL-constrained N_1 search covariance. 0 = off (byte-identical).
         double ar_hold_release_cyc_{ 0.0 };   ///< Release threshold (cycles) for a held pair the float contradicts. 0 = off.
         bool   ar_search_unheld_only_{ false };   ///< Search only the not-yet-held candidates, conditioned on the held ones.
+        bool   ar_fix_by_constellation_{ false }; ///< Search and accept the narrow-lane integers per constellation.
         bool   phase_scale_measure_{ false };     ///< Estimate the receiver's phase factor, measure only.
         bool   float_phase_scale_{ false };       ///< Apply it to the phase rows of float satellites.
+        double third_signal_phase_sigma_scale_{ 1.0 };   ///< Factor on a third signal's stated phase sigma in a receiver; 1 = off (byte-identical).
         bool   ar_refloat_partner_signal_{ false }; ///< Refloat all signals of a satellite when one signal's arc restarts alone.
         bool   ar_enable_partial_ar_;    ///< Partial AR: on full-set fix failure, retry on the largest gate-passing subset.
         std::vector<std::string> ar_active_systems_; ///< Constellations eligible for AR (empty = all).

@@ -6,7 +6,7 @@
 - **topic:** slip
 - **status:** open
 - **summary:** Continuation of card [GFI](GFI-GF-IONO-RESIDUAL.md) at the 60 KB bar. Stage 3, by replay (no engine code, no ticket, no new run): the joint test of card GFI with every location, scale and tail parameter taken from the epoch's cross-section (the author's ruling of 2026-12-01: new stations and real time, nothing learned from past days; a statistical, robust method). Form F2 (the station's other links, Student t fitted on the network's pool at the epoch) holds alpha 1e-3 on every quiet day and in the day-146 burst but flags 7 of the 9 ladder slips and detects (1,1) at 0.12 in the burst: not built. The variance the cross-section lacks is each link's own current variance; the hybrid H_m (the link's own last m squares, F2 before) restores detection and robustness, with high-latitude false trips 2 to 5 times alpha. 2026-12-02: the hybrid built behind `network.cycle_slip.gf_arc_jump_hybrid_m` (default off), m = 4 derived (the smallest m flagging the nine ladder slips and detecting (1,1) at power 0.8), a flag only where a slip explains the step better than no slip (T > 0); the network's slant-ionosphere change as an activity term does not reach the stated rate. Short checks S1 to S4 met on engine gfi1202j: identity, the ladder 9 of 9 with the audit equal to the control, the day-146 burst 1.44 per 1,000 [0.80, 2.58] against the present trigger's 444 flags at the five stations, MBAR00UGA's step flagged with the ionosphere-free term. The reference satellite without an IF-TD sample stays weak ((1,1) 0.07 to 0.41).
-- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks); 2026-12-22 (two faults mended, the third reading in its final form); 2026-12-23 and 12-26 (its runs); 2026-12-27 (on the armed record; a wrong integer on day 146)
+- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks); 2026-12-22 (two faults mended, the third reading in its final form); 2026-12-23 and 12-26 (its runs); 2026-12-27 (on the armed record; a wrong integer on day 146; armed; rerun G and a station it takes out)
 - **knobs / posture:** `network.cycle_slip.gf_arc_jump_hybrid_m` (default 0), ARMED at 4 since 2026-12-27 in the 14 GPS and Galileo and GPS-only reference files, only beside `network.amb_float_drop_jump_by_signal`; `network.cycle_slip.gf_arc_jump_joint_bar` (card GFI) untouched.
 - **code:** 2026-12-22: 34847ee, 627fc0c and 18246f7 on branch `net/gf-steps-by-pair-2026-12-22`. 2026-12-02: `69c32d5`, `9d25e55`, `ea1cdfb` on branch `qc/gf-iono-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/gf_iono`), engine `gnss_processor_gfi1202j.exe` (sha256[:16] 22dd0f621ae25fab).
 - **run dirs:** no new run. Read: `D:/GnssProcessorSupport/runs_gps/_rap_usd_n14{3..7}_6`, `_rap_usd_s_6`, `_rap_usd_lad_s_6`; `D:/GnssProcessorSupport/runs_nom/_rap_net305_n145_6`. Scripts and outputs: `D:/GnssProcessorSupport/gates/gf_iono/` (`s16_*`, `s17_*`, `s18_*` to `s21_*`, `grade_hyb.*`). 2026-12-02: `D:/GnssProcessorSupport/runs_gps/_rap_gfi5_*` (short checks; `_rap_gfi3_*` and `_rap_gfi4_*` are the void and superseded engines' runs).
@@ -445,3 +445,27 @@ Every line is met. With the key no link of E05 is held at 00:43:30, as in the ru
 - **Known cost:** it stands only in a file with network.amb_float_drop_jump_by_signal: without that key a link of day 146 (MBAR00UGA E05) stood at a wrong integer for five hours; the loader does not check it.
 - **Known cost:** slips of the same size on most satellites of a station at one epoch are left to the other slip tests.
 - **To do:** the record's rerun G, the first run of both keys on every day; the refusal in GnssConfig::refusedCombinations.
+
+## 2026-12-27, 12:07: rerun G is read, and a cost that this card did not name
+
+Rerun G is the record's 18 networks on the files with the five keys adopted that day, read by verdict-up (`gates/week_1221/reports/verdict-up_15.md`) against rerun F.
+
+- **The forecast's lines are met:** alarms with two systems 145, 106, 96, 130, 132, 155, 99 and 184 on days 143 to 147 and 153 to 155 (144, 109, 96, 130, 132, 155, 100 and 184 written); held links more in all 18 rows; 0 wrong on the simulator; no integer unlike rerun F's but MAJU00MHL G14 on day 147 with GPS alone, 12 link-epochs, as named. MBAR00UGA E05 on day 146 stands as in rerun F.
+- **Not named here before: the key takes LCK400IND out for 61 minutes on day 155,** two systems, 02:10:00 to 03:11:00, by the station test's rule on refused links (a share of 0.41 over the bar of 0.30). The key's own run of 2026-12-22, `runs_fr/_rap_FA_n155_6`, shows it at the same epoch with 0.4103. It was not compared for stations taken out, and so it was missing from the page on which the key was offered.
+- **How it comes about, as verdict-up read it:** the station loses lock on four satellites at 01:31 to 01:36, and five links cannot be fixed afterwards in either run. Without the key a jump alarm on E11 at 01:51:30 restarts that link, it is fixed again at 02:06, and the share stays under the bar in the next window. With the key the alarm is not raised.
+- **Its price:** no integer changes, the network of the day holds 8,668 link-epochs more all the same, and the three nearest receivers change by 1 mm at the most in the median of that hour. The station came back 5.6 mm from its held coordinate.
+
+The adoption stands with this cost named (int 47879cf).
+
+## 2026-12-27: what the old trigger's false alarms did to a station's wet delay (SYOG00ATA, day 146)
+
+Read on reruns F and G while tracing a wrong integer in the run with BeiDou (card [GCB part 3](../network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part3.md); page `gates/full_network_1227/beidou/drift/WHY_THE_FLOAT_DRIFTS.md`).
+
+| SYOG00ATA, two systems | old trigger (rerun F) | this key at 4 (rerun G) |
+|---|---|---|
+| arcs cut in the first 45 minutes | 224, the most of 429 station-days | 4 |
+| wet delay at 10, 20, 30 minutes, mm (stated sd) | 250 (57), 172 (41), 112 (25) | -25 (46), -10 (21), -15 (6) |
+| its settled value | -17 | -14 |
+| first held link | 00:47 | 00:23 |
+
+GPS alone: 574, 318, 228 mm against 24, 11, -4. The ionosphere flickered (steps of 5 to 50 cm in 30 s on many satellites); no slip was there. With its arcs cut the station's wet delay followed its GPS code, which is off by 0.3 m per unit of mapping. The floats drifted by up to a cycle in 25 minutes, and with BeiDou's integers in the network five GPS and Galileo links were fixed one cycle off. Rerun G changes five keys at once; that this one does it is read from the cuts, not from a run of its own.

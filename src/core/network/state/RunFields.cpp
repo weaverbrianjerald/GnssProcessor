@@ -105,7 +105,9 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.resume_response", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.network_stop_s", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.network_stop_test_level", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.network_stop_test_stations", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.nn_families", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.window_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.lock_alarm", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.link_iono_screen", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
@@ -227,6 +229,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.resume.chain_memory", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     {"carry.resume.station_memory", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     {"carry.resume.chain_pin_lives", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
+    {"carry.resume.slip_arcs", "", Persist::ResumeHandoff, "", "", nullptr, nullptr, nullptr},
     // Instrument state moved to NetworkServiceCounters (decision D6): run-end counters, warn
     // latches, window sums and event clocks of measure-only instruments.
     {"counters.clm_win_ep", "clm_win_ep", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},

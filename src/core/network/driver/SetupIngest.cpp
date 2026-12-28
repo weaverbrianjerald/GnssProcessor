@@ -85,13 +85,12 @@ int networkSetupUserAndApriori(const NetworkSetupEnv& env, NetworkSetupResult& s
     const ClosedLoopConfig& cl = nc.closed_loop;
     setup.closed_loop_on = cl.enable && !cl.station.name.empty();
     const bool closed_loop_on = setup.closed_loop_on;
-    // The handover of network epochs (network.closed_loop.epoch_wait_s) belongs to a user that reads a product file;
-    // the built-in user takes each epoch in the run itself, so a wait there would be inert.
-    if (closed_loop_on && cl.epoch_wait_s > 0.0) {
-        log->error("Network: network.closed_loop.epoch_wait_s is for a user that reads the product file (the replay "
-                   "path, replay_products_path); the built-in user takes each epoch in the run itself");
-        return 1;
-    }
+    // The wait for a network epoch (network.closed_loop.epoch_wait_s) belongs to a user that reads a product file, so
+    // the built-in user, which takes each epoch in the run itself, leaves it alone.  A reference file may still state
+    // it: its replay and live users read it there.
+    if (closed_loop_on && cl.epoch_wait_s > 0.0)
+        log->info("Network: network.closed_loop.epoch_wait_s {:g} s is not read by the built-in user, which takes each "
+                  "epoch in the run itself; a user that reads the product file waits for it", cl.epoch_wait_s);
 
     // A-priori orbit/clock source (network.apriori_source).  sp3 (default): the
     // precise SP3/CLK cache is the a-priori, byte-identical to the producer before
