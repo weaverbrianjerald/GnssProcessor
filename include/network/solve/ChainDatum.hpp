@@ -631,6 +631,7 @@ struct ChainDatumCounters {
     // an integer the ring fix holds (network.ring_fix.rehost_keep_carry; the ring fix counts those, not these tallies).
     // The as-built tallies state what the as-built draft of a released edge had been, before the release replaced its
     // step; they and the released count are per election.  The cut tallies are what the releases took, per release.
+    long long eq34_pin_decided = 0;           ///< tree pins that took a held link's integer where the rounded carry was another (draftPinTarget); in any election, the row armed or not
     long long eq34_rh_released = 0;           ///< re-host edges the row released
     long long eq34_rh_not_freed = 0;          ///< re-host edges not released: the arc is in the epoch's free-epoch latch (the slip row's case)
     long long eq34_rh_with_state = 0;         ///< ...released edges whose moved side held at least one leveling carry, receiver phase-bias carry or satellite phase-bias prior that the release took

@@ -470,6 +470,43 @@ std::vector<std::string> chainArcSignalsOf(const ChainElection& el, System sys, 
     return out;
 }
 
+/// The ring fix's link on arc (ri, sat) that has the band as one of its two signals, as this election reads it.
+struct ChainHeldLink {
+    const RingFixLinkId* id{nullptr};     ///< The link.
+    long long            n{0};            ///< Its integer on the band (cycles); read only where it is usable.
+    bool                 usable{false};   ///< Held, its monitor not tripped, no signal latched (chainHeldLinkUsable).
+    bool                 checked{false};  ///< The evidence of a gap and of the near-null signature was asked for.
+    RingFixEntryVerdict  verdict{RingFixEntryVerdict::NotHeld};   ///< Whether a new edge may take the integer (chainEntryStep, keep-carry's rule).
+};
+
+/// The link of arc (ri, sat) on @p band and whether a new tree edge may take its integer; none when the ring fix has
+/// no link there.  It counts nothing: chainHeldInteger counts the check of a re-host, draftPinTarget reads the integer.
+std::optional<ChainHeldLink> chainHeldLink(const ChainElection& el, const ChainBand& band, std::size_t ri,
+                                           const std::string& sat) {
+    const NetworkRingFix* rf = el.ctx.carry.ring_fix.get();
+    if (rf == nullptr) return std::nullopt;
+    const int sta = static_cast<int>(ri);
+    for (auto it = rf->links.lower_bound(RingFixLinkId{sta, sat, "", ""});
+         it != rf->links.end() && it->first.station == sta && it->first.sat == sat; ++it) {
+        const auto& [id, L] = *it;
+        // A link's signals are its arcs'; the band's is its identity's.
+        const bool first = chainBandSignalOf(el, band.key.sys, id.sig1) == band.signal;
+        if (!first && chainBandSignalOf(el, band.key.sys, id.sig2) != band.signal) continue;
+        ChainHeldLink h;
+        h.id = &id;
+        h.n = first ? L.n1 : L.n2;
+        h.usable = chainHeldLinkUsable(el, id, L);
+        h.checked = rf->entryGapChecked();   // entry_revalidate, or resume_response's gap part
+        RingFixEntryEvidence ev;
+        if (h.checked)
+            if (const auto ke = rf->keep_evidence.find(id); ke != rf->keep_evidence.end()) ev = ke->second;
+        ev.usable = h.usable;
+        h.verdict = chainEntryStep(ChainEntryKind::KeepCarry, ev, h.checked, rf->nn_max_if_m);
+        return h;
+    }
+    return std::nullopt;
+}
+
 /// True when this arc slipped this epoch: under the slip-aware election it is in the slip funnel, and
 /// under the slip row it is in the free-epoch latch.  Both are complete by the ordering contract (every
 /// PASS-A drain, signal integrity and measurement admission run before the election).  The key is
@@ -1388,6 +1425,11 @@ void draftSeedRoundTarget(ChainElection& el, const ChainBand& band, std::size_t 
 /// the |.|-minimizing integer lambda*round(carried float/lambda), so the emitted-bias frame step
 /// is about 0 cycles.
 ///
+/// An arc whose link the ring fix holds takes the link's integer in place of that rounding.  The two are the same once
+/// the hold has pulled the carried float onto its integer.  A link decided at the last epoch is not pulled yet, and its
+/// two bands' floats still carry the link's ionosphere: rounded one by one they can miss the pair that was decided, and
+/// the pin would then move the whole side behind it by whole cycles.
+///
 /// Seed-round (docs/SPEC_eq34_seed_round.md) applies when the carry-round did not engage (first
 /// sighting; incumbent whose carry is dead; or every epoch under carry_invariant, where pin-to-round
 /// is off by the invariant-carry design).  The target would then be the cold absolute 0, which puts
@@ -1407,6 +1449,12 @@ PinDraft draftPinTarget(ChainElection& el, const ChainBand& band, std::size_t ri
             if (std::isfinite(lam) && lam > 0.0) {
                 d.carry_val = lc->value_abs;
                 d.target = lam * std::round(d.carry_val / lam);
+                if (const std::optional<ChainHeldLink> h = chainHeldLink(el, band, ri, sat);
+                    h.has_value() && h->verdict == RingFixEntryVerdict::Known) {
+                    const double held = lam * static_cast<double>(h->n);
+                    if (held != d.target) ++el.ctx.counters.eq34_pin_decided;
+                    d.target = held;
+                }
             }
         }
     }
@@ -1782,22 +1830,11 @@ std::optional<long long> chainHeldInteger(const ChainElection& el, const ChainBa
                                           const std::string& sat) {
     NetworkRingFix* rf = el.ctx.carry.ring_fix.get();
     if (rf == nullptr || !rf->rehost_keep_carry) return std::nullopt;
-    for (const auto& [id, L] : rf->links) {
-        if (id.station != static_cast<int>(ri) || id.sat != sat) continue;
-        // A link's signals are its arcs'; the band's is its identity's.
-        const bool first = chainBandSignalOf(el, band.key.sys, id.sig1) == band.signal;
-        if (!first && chainBandSignalOf(el, band.key.sys, id.sig2) != band.signal) continue;
-        RingFixEntryEvidence ev;
-        const bool checked = rf->entryGapChecked();   // entry_revalidate, or resume_response's gap part
-        if (checked)
-            if (const auto ke = rf->keep_evidence.find(id); ke != rf->keep_evidence.end()) ev = ke->second;
-        ev.usable = chainHeldLinkUsable(el, id, L);
-        const RingFixEntryVerdict v = chainEntryStep(ChainEntryKind::KeepCarry, ev, checked, rf->nn_max_if_m);
-        if (checked && ev.usable) ringFixCountKeepCheck(*rf, id, v);
-        if (v != RingFixEntryVerdict::Known) return std::nullopt;
-        return first ? L.n1 : L.n2;
-    }
-    return std::nullopt;
+    const std::optional<ChainHeldLink> h = chainHeldLink(el, band, ri, sat);
+    if (!h.has_value()) return std::nullopt;
+    if (h->checked && h->usable) ringFixCountKeepCheck(*rf, *h->id, h->verdict);
+    if (h->verdict != RingFixEntryVerdict::Known) return std::nullopt;
+    return h->n;
 }
 
 /// The held third-signal integer of a cascade link on arc (ri, sat) of a cascade's third band, and its cascade
@@ -1854,7 +1891,7 @@ RingFixRehostKeep keepOnHeldInteger(const ChainBand& band, long long n, PinDraft
 ///  - its arc is not in this epoch's free-epoch latch (a freed arc is the slip row's case, counted as
 ///    left to it).
 /// These are the observatory's re-host class.  The pin keeps the target the as-built rule drafted,
-/// which is already an integer (the rounded carry of the new host, or the seed round's target on a
+/// which is already an integer (the held link's, the rounded carry of the new host, or the seed round's target on a
 /// cold re-host), with an unknown step: the integer of a chord the previous epoch certified is not
 /// read, so every re-host takes this rule.  The walk then re-references the satellites of the moved
 /// side and drops the receiver phase-bias carries of its receivers, and releaseCutCarries erases the
@@ -3542,6 +3579,23 @@ static int networkEq34ReturningRowRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
+ * @brief Run-end section: the tree pins that took the pair the ring fix had decided where the band's rounded float was
+ *        another integer.
+ *
+ * Gate: returns 0 at once when there was none.
+ *
+ * @param v The run at its end (network/runend/RunEnd.hpp).
+ * @return 0 (this report does not set the exit code).
+ */
+static int networkEq34DecidedPinRunEnd(const NetworkRunEndView& v) {
+    const long long n = v.ctx.counters.eq34_pin_decided;
+    if (n > 0)
+        v.log->info("Network (eq34 pin targets): {} pin(s) of links that had just been decided took the decided integer; "
+                    "the band's float by itself would have rounded to another.", n);
+    return 0;
+}
+
+/**
  * @brief Run-end section: the rehost row: the re-host edges released, what the releases took and declared, and
  *        the edges left to the slip row.
  *
@@ -3908,6 +3962,7 @@ int networkChainDatumRunEnd(const NetworkRunEndView& v) {
         networkEq34FamilyPairsRunEnd,
         networkEq34KeptRowRunEnd,
         networkEq34ReturningRowRunEnd,
+        networkEq34DecidedPinRunEnd,
         networkEq34RehostRowRunEnd,
         networkEq34RootRowRunEnd,
         networkEq34SlipRowRunEnd,
