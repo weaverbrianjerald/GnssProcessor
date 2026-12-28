@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/full_network_1227/fast/clk/`, runs `D:/GnssProcessorSupport/runs_fast/evleg_1s_clk_*`.
 - **source:** the managing session's ruling of 2026-12-27 on the working rate (5 s for the first form, the rate a setting, the 1 s run goes ahead); the set of card SFB, sections 11 and 12 (branch `sim/satellite-clock-forms-2026-12-27`).
 
-**Outcome.** Read on 2026-12-28. Noisy GPS clocks between satellites, sent every 1, 5 and 30 s without delay, are off by 1.8, 3.0 and 5.9 mm beside a clock file that knows its records and by 2.3, 3.9 and 14.7 mm beside one that knows nothing of the motion. A message 2 s late costs as much as the step from 1 s to 5 s. The rate of 5 s is enough at 5 mm up to 2 s of delay with the first file and only without delay with the second. The forecast missed one cell of 144: each new solve of a network that lags moves the fast clocks. With a tie set for the blind file (settings S10E and C2P) the slow error of the fast clocks falls from 9.1 to 2.0 and 2.9 mm. Open: what the marks of these settings cost a receiver, real clocks beyond 5 s, the delay of a live chain.
+**Outcome.** Read on 2026-12-28. Noisy GPS clocks between satellites, sent every 1, 5 and 30 s without delay, are off by 1.8, 3.0 and 5.9 mm beside a clock file that knows its records and by 2.3, 3.9 and 14.7 mm beside one that knows nothing of the motion. A message 2 s late costs as much as the step from 1 s to 5 s. The rate of 5 s is enough at 5 mm up to 2 s of delay with the first file and only without delay with the second. The forecast missed one cell of 144: each new solve of a network that lags moves the fast clocks. Beside the second file the fast clocks keep a slow error of 9.1 mm with today's tie of the network's clocks and 2.0 mm where a held clock follows its measured step (card CFS). Open: real clocks beyond 5 s, the delay of a live chain.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -199,4 +199,28 @@ Session `buildtime` has built a form without a list (card CFS, branch `net/clock
 
 - **OFF:** the products of section 5's blind run to the byte. If not, the fast process runs beside OFF as well.
 - **What stops it:** a wrong held integer, or 5 mm or more at one message a second.
+
+## 11. Read, 2026-12-28 06:55: beside clocks that follow their measured step the fast clocks are right, without marks
+
+Exit 0 each. Tables: `fast/tie/STEP.txt`, `MARKS_step.txt`, `ONE_BY_ONE_step.txt`. **Every line of the forecast is met.**
+
+| noisy GPS, no delay, rms mm, the ten minutes' mean off | knows | blind, today's tie | STEP | forecast |
+|---|---|---|---|---|
+| fast, every 1 s | 1.7 | 9.1 | 2.0 | 2.0 (1.6 to 2.6) |
+| fast, every 5 s | 2.9 | 9.3 | 3.5 | 3.5 (3.1 to 4.0) |
+| fast, every 5 s, 2 s late | 3.9 | 9.7 | 5.1 | 5.1 (4.6 to 5.6) |
+| fast, every 30 s | 5.7 | 15.5 | 14.2 | 14.2 (13.5 to 15.5) |
+| change of the error at a new solve | 0.9 | 3.5 | 1.0 | 1.0 (0.9 to 1.5) |
+| other GPS, every 1 s | 1.6 | 2.5 | 1.6 | 1.6 (1.4 to 2.0) |
+| Galileo, every 1 s | 1.5 | 2.3 | 1.8 | 2.0 (1.5 to 2.5) |
+| moved bias counters, noisy GPS | 0 % | 8 % | 1 % | 1 % (0 to 3 %) |
+| held link-epochs, right / wrong | 39,699 / 0 | 28,850 / 18 | 35,332 / 0 | 35,332 / 0 |
+
+- **The control without the key** gives the products, the solution trace, the ring fix's trace and all 150 hand-over files of section 5's blind run to the byte. So the columns can be compared, although their engines differ.
+- **What is left at one message a second** is 0.3 mm more than beside a file that knows the clocks. The worst satellite is G05 with 3.7 mm.
+- **5 s stays enough for fresh messages,** and just misses 5 mm at 2 s of delay. That is the clocks' own motion, which no tie takes away.
+- **Not healed:** G24, a quiet satellite, has a moved bias counter at each of the 20 epochs, as with today's tie. With S10E, whose reference clock is a quiet one, and beside the file that knows it has none.
+- **While the network converges** the counters move more: over the last thirty minutes 18 % at the noisy satellites, 30 % with today's tie, 12 % beside the file that knows.
+
+**Limits.** As in section 9, but for the list, which this form does not need.
 
