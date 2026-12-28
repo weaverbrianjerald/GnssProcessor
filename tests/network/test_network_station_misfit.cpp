@@ -10,6 +10,7 @@
 #include "../support/TestTempDir.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/StationOpenConfig.hpp"
 #include "logging/LogManager.hpp"
 #include "math/TimeUtils.hpp"
 #include "network/assembly/Contributions.hpp"
