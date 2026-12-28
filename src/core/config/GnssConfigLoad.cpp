@@ -2984,6 +2984,14 @@ namespace GnssProcessor {
                                           "phase_scale_measure", false);
         float_phase_scale_   = jval<bool>(json, "filter.measurement_noise.float_phase_scale",
                                           "float_phase_scale", false);
+        third_signal_phase_sigma_scale_ = jval<double>(json, "filter.measurement_noise.third_signal_phase_sigma_scale",
+                                                       "third_signal_phase_sigma_scale", 1.0);
+        if (!std::isfinite(third_signal_phase_sigma_scale_) || third_signal_phase_sigma_scale_ < 1.0)
+            throw std::runtime_error("filter.measurement_noise.third_signal_phase_sigma_scale must be at least 1 "
+                                     "(the factor on a third signal's stated phase sigma in a receiver; default 1).");
+        if (third_signal_phase_sigma_scale_ > 1.0)
+            log->info("Measurement noise: a third signal's phase is stated {:.3f} times less accurate in a receiver, "
+                      "real-time engine only (third_signal_phase_sigma_scale)", third_signal_phase_sigma_scale_);
         if (float_phase_scale_) {
             log->info("Measurement noise: the receiver's own phase factor, estimated from its post-fit "
                       "residuals, applied to the phase rows of satellites whose ambiguities are float "

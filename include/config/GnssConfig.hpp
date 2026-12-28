@@ -11213,6 +11213,21 @@ namespace GnssProcessor {
         bool getFloatPhaseScale() const { return float_phase_scale_; }
 
         /**
+         * @brief The factor on the stated phase sigma of a third signal in a receiver
+         *        (@c filter.measurement_noise.third_signal_phase_sigma_scale).
+         *
+         * A third signal is one outside its constellation's @c estimation.ambiguity_resolution.primary_bands: with the
+         * default bands GPS L5, Galileo E5b, and BeiDou B1C, B2a and B2b.  A file whose BeiDou pair is not B1I with B3I
+         * names its pair there, else both its phases count as third.  Read by the real-time engine alone, the built-in
+         * receiver of a network run and a station's own receiver included; the network's rows have
+         * @c network.extra_band_phase_sigma_scale.  It reaches the network's products by one way: a station's own receiver
+         * decides when the station returns.
+         *
+         * @return The factor, at least 1; 1 (default) changes nothing.
+         */
+        double getThirdSignalPhaseSigmaScale() const { return third_signal_phase_sigma_scale_; }
+
+        /**
          * @brief Refloat the other signal of a satellite when one signal's arc
          *        restarts (@c estimation.ambiguity_resolution.refloat_partner_signal).
          *
@@ -12174,6 +12189,7 @@ namespace GnssProcessor {
         bool   ar_fix_by_constellation_{ false }; ///< Search and accept the narrow-lane integers per constellation.
         bool   phase_scale_measure_{ false };     ///< Estimate the receiver's phase factor, measure only.
         bool   float_phase_scale_{ false };       ///< Apply it to the phase rows of float satellites.
+        double third_signal_phase_sigma_scale_{ 1.0 };   ///< Factor on a third signal's stated phase sigma in a receiver; 1 = off (byte-identical).
         bool   ar_refloat_partner_signal_{ false }; ///< Refloat all signals of a satellite when one signal's arc restarts alone.
         bool   ar_enable_partial_ar_;    ///< Partial AR: on full-set fix failure, retry on the largest gate-passing subset.
         std::vector<std::string> ar_active_systems_; ///< Constellations eligible for AR (empty = all).
