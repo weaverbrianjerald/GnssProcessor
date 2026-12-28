@@ -2899,8 +2899,11 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
     WlcSearch whole = search({ letters.begin(), letters.end() }, all, by_rule);
 
     // Refused: the largest set of fewer constellations that passes.  It is the last: those left over were searched on
-    // the same float, so their integers could contradict the position the set has given, and nothing would tell.
-    for (std::size_t size = letters.size() - 1; !whole.result.success && size > 0; --size) {
+    // the same float, so their integers could contradict the position the set has given, and nothing would tell.  One
+    // constellation alone is not tried: its few pairs pass the tests on a position that is still decimeters off, and
+    // the refusal by the other constellation is then the only sign of it.
+    constexpr std::size_t kFewestTogether = 2;
+    for (std::size_t size = letters.size() - 1; !whole.result.success && size >= kFewestTogether; --size) {
         std::optional<WlcSearch> best;
         std::set<char> best_set;
         int n_best = 0;
