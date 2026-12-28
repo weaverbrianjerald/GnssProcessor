@@ -219,7 +219,7 @@ Of the 41 trace tables of each run three more differ, in their columns of comput
 
 **What this does not show:** the key at work. No row of the record holds an adoption. The base is round 54; the arming commit stands on a later one and has its own rerun.
 
-**What the 0.1 % holds for (second reader, cards-census, the same day; its yes to arming stands).** It holds for noise and not for disturbed air. Air that pushes the still receiver's place pushes the single epoch's in the same direction, and a station comes back from the test after a disturbance more often than not: MAJU00MHL's phases were
+**What the 0.1 % holds for (second reader, cards-census, the same day; its yes to arming stands).** It holds for noise and not for disturbed air. Air that pushes the still receiver's place pushes the single epoch's in the same direction, and a station comes back from the test after a disturbance in about half of the cases (nine of the 19 taken out, card SVD4, section 7.4): MAJU00MHL's phases were
 disturbed from about 03:20 to 05:00 (card SVD4, section 1). On the desk's eleven station days at rest (`gates/full_network_1227/signals/place_reading/cond.py`, `direct.py`, both repeated here):
 
 | place of the hour before | hours | first reading under 0.1 % | one of five readings |
