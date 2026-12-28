@@ -371,22 +371,27 @@ satellite that does not, the present reference too. At SCRZ the only satellite l
 and had no states. The election had nothing else to take, the handover from G16 converted nothing, and the states stayed
 relative to G16 while the rows were differences against G27. 107 of the 868 standard starts make the request; none lands so.
 
-**Mended** on `fix/third-carrier-handover-states-2026-12-28` (509dc77, a68f088; 87 of 87 unit cases on the branch above
-it), without a key, because the setting is off in every reference file: the request is made only when a satellite with the
-third carrier can take over, above the elevation threshold, with states of its own, and not barred by a request still
-pending (`PivotManager::forcedHandoverCanLand`, the election's own test). Until then it is asked again each epoch. Six unit cases (`PivotNeedsState`). Second reader userside
+**Mended** on `fix/third-carrier-handover-states-2026-12-28` (509dc77, a68f088, 0099390), without a key, because the setting
+is off in every reference file: the request is made only when a satellite with the third carrier has states of its own, both
+ambiguities and the ionosphere, and is not barred by a request still pending (`PivotManager::forcedHandoverCanLand`). Until
+then it is asked again each epoch. Six unit cases (`PivotNeedsState`). Second reader userside, agrees
 (`D:/GnssProcessorSupport/gates/userside_1221/second_l5pivot/READING.md`).
 
-**The case**, run by the cluster session with a patch of its own that is less strict (the request waits for any ambiguity
-column; `D:/GnssProcessorSupport/gates/hpc_1227/results/handover_test.md`): SCRZ begun six epochs early hands over at minute
-84.0 to a satellite with states, and stands at 40.15 mm after an hour, as without a handover (40.15) and on two bands (40.3);
-as armed 5,342. Handovers to a satellite without states over 1,560 starts: 2 as armed, 0 with the patch. The same runs with
-these two commits are open. Open as well, for the day receivers take L5: how the receiver fares where the new reference's
-states are only a few epochs old.
+**The case**, on the cluster (`results/scrz.txt`): SCRZ begun six epochs early follows the receiver on two bands: 168, 381
+and 78 mm at 02:10:30, 02:30 and 03:00 for 172, 391 and 89; without the mend 3,803, 6,531 and 5,221. First hold after it at
+03:09:30 in both.
 
-**The setting is not worth arming.** Over the 1,560 starts 541 make the request. With it mended against switched off 174
-runs differ, none worse by 1 mm, 6 better by 1 to 3.8 mm (all SCRZ), no first fix moved by 5 minutes. It leaves the
-receivers' set.
+**The first form was too wide.** 509dc77 and a68f088 also waited for the elevation threshold of the reference satellite. Over
+the 1,560 starts that ended the handovers without states (2 to 0; largest error after an hour 5,342 to 76 mm), but it moved
+441 of the 541 requests (381 later, 60 never) and the error after an hour by more than 1 mm in 19 runs, 13 worse and 6
+better, WTZZ on day 155 by 5 mm at all five start times. The threshold is no part of the defect and is out since 0099390.
+
+The 1,560 starts on this final form are asked for and open.
+
+**The setting is not worth arming.** Made at once, 367 of the 541 requests change none of six figures against a run without
+the handover, and 6 move the error by more than 1 mm (count of the second reader). Made later it does what it is for, and that
+gains nothing: 10 of 481 worse and 9 better by more than 1 mm. No first fix depends on it: with a request 6 of 541 runs fix
+over 10 minutes later than on two bands, without one 15 of 1,019. It leaves the receivers' set.
 
 ### 3. The receivers on two bands
 
@@ -407,13 +412,33 @@ five start times, 1,560 pairs against two bands on the two-band network; `result
 
 **Proof of the setting** (`FORECAST_third.md`, frozen before each set; day 146 from 01:00 for five hours, WUH2, POHN and UTQI,
 products of `_rap_L5p3_n146_6`): a receiver on the file as the reference files would be, L5's 17 network settings and the new
-one, beside a receiver on a two-band file. First form (20061ac): **missed**, positions within 0.001 mm and the held sets the
+one, beside a receiver on a two-band file. First form (dbbcc76): **missed**, positions within 0.001 mm and the held sets the
 same, but not equal to the byte. Band 5 was left in the receiver's signal list, and at an epoch without L2 the emission time
-was seeded with L5's code (0.14 mm in the satellite's place). The list is now cut to the two bands (cdd92e7): **all nine
-traces equal to the byte.** Unit case `ClosedLoopLiveUser.TheUsersOwnBands`; 87 of 87 cases of the seven suites on cdd92e7,
+was seeded with L5's code (0.14 mm in the satellite's place). The list is now cut to the two bands (927c0bc): **all nine
+traces equal to the byte.** Unit case `ClosedLoopLiveUser.TheUsersOwnBands`; 87 of 87 cases of the seven suites,
 engine `gnss_processor_l5pivot1228c.exe` (sha256[:16] 608de19592a27749).
 
-Not shown: a network run with the setting (its built-in receiver, and a station's proof before its return; day 147, where a
-station is taken out at 04:20). Both use the function the unit case tests.
+**On the cluster**, all 434 starts with two systems at no shift, receivers on the L5 files with two bands against receivers of
+a two-band file, before the list was cut (`results/popCE_*.csv`): the simulator's 122 equal to the byte, of the 312 observed
+207 equal and 105 different below the printed digits; no error by 0.01 mm, no first fix moved.
+
+**The setting itself on the cluster** (four of the branch's patches on b370dc0, L5's 17 settings and "dual";
+`results/nets_DB.txt`, `popD_*.csv`):
+
+- **Nine networks against those with L5 in the receivers too:** the products equal to the byte in eight. Day 147 differs from
+  05:51:30 on, the epoch after the proof of MAJU00MHL ends; the station returns at the same time and the same place, and no
+  integer differs.
+- **The built-in receiver, hours 2 to 6, against the files without L5:** at most 2.1 mm apart on the observed days, 5.0 mm better
+  in hour 2 on the simulator, else within 0.5.
+- **434 receiver starts on these products** against two-band files: 402 equal to the byte; the other 32 are day 147's. No error and
+  no first fix differs in a printed digit.
+- **Unit suite on Linux:** 7,487 cases, 7,417 passed, 69 skipped, 1 failed, `ActiveSystemAdmission.ArchivedGpsOnlyConfigsLoadWithTheWarning`,
+  which fails there without the branch as well.
+
+**A step on L5 alone does not reach such a receiver.** The L5 network's products of days 144 and 146 step the phase counter of
+L5 alone at 430 and 409 satellite-epochs, none with a satellite-wide mark. A receiver asks for the counters of the signals it
+models; five receivers on two bands show no response at the 96 such epochs they saw on day 146. The unit case
+`OnTwoBandsTheReceiverIsThatOfATwoBandFile` compares every getter of the receiver of the field file with L5 and "dual" with
+that of the same file on two bands, and names the settings that may differ.
 
 Nothing armed.
