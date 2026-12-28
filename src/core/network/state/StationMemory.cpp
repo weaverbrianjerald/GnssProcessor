@@ -19,6 +19,8 @@
 #include "network/qc/GrossLos.hpp"
 #include "network/qc/StationVerdict.hpp"   // stationVerdictPlantedBackOf
 #include "network/slip/GfArcJump.hpp"
+#include "network/solve/ClockFollow.hpp"      // clockFollowActs
+#include "network/solve/ClockStepMove.hpp"    // clockStepMoveOffReason
 #include "network/state/Entities.hpp"
 #include "network/slip/RawObservables.hpp"
 #include "network/state/RunContext.hpp"
@@ -34,6 +36,7 @@
 #include <cstddef>
 #include <deque>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -48,6 +51,9 @@ constexpr const char* kStationMemoryVersion = "v5";
 /// The version before it, without the lines GH, IE, IC and BI.  It is still read: the slip tests then begin those parts of their
 /// memory anew at the resume and no constellation is parked, as with that version.
 constexpr const char* kStationMemoryVersionBefore = "v4";
+/// The version of a section that also holds the satellite clocks' steps (CK, CP, CL, CF), written where
+/// network.clock_anchor_follow acts: a build without those lines would pin a moved reference clock at 0, so it must refuse it.
+constexpr const char* kStationMemoryVersionClocks = "v6";
 
 /// A list of numbers at the end of a line: its length, then the numbers.
 void putList(std::ostringstream& os, const std::deque<double>& v) {
@@ -127,6 +133,150 @@ private:
     const std::vector<std::string>& f_;
     std::size_t k_;
 };
+
+/// What the satellite clocks' measured steps leave behind (network/solve/ClockStepMove.hpp, network/solve/ClockFollow.hpp), as the lines
+/// CK, CP, CL and CF hold it.
+struct ClockStepMemory {
+    struct Satellite {
+        std::optional<bool>   restless;
+        std::optional<double> read_s;      ///< Its last reading (continuous-GPS s).
+        std::optional<double> stepped_m;   ///< Its clock's own steps that the emission has not been told yet (m).
+        std::vector<net::ClockFollowPast> past;
+    };
+    std::optional<double>            steps_s;      ///< The last epoch whose steps were applied.
+    double                           steps_dt_s{0.0};
+    std::map<std::string, double>    pinned;       ///< Reference clock to the value it is pinned at (m).
+    std::map<System, net::PivotLevel> level;
+    std::map<std::string, Satellite> sat;
+};
+
+/// Whether @p f is one of the clocks' lines.
+bool isClockStepLine(const std::vector<std::string>& f) {
+    return !f.empty() && (f[0] == "CK" || f[0] == "CP" || f[0] == "CL" || f[0] == "CF");
+}
+
+/// Take one of the clocks' lines; false when it is malformed.
+bool parseClockStepLine(const std::vector<std::string>& f, ClockStepMemory& m) {
+    FieldReader r(f, 1);
+    if (f[0] == "CK") {
+        const double at = r.number(), dt = r.number();
+        if (!r.atEnd()) return false;
+        m.steps_s    = at;
+        m.steps_dt_s = dt;
+        return true;
+    }
+    if (f[0] == "CL") {
+        const std::string letter = r.text();
+        const System      sys    = letter.size() == 1 ? systemFromLetter(letter[0]) : System::Unknown;
+        net::PivotLevel   l;
+        l.sat      = r.text();
+        l.loose_s  = r.number();
+        l.pinned_m = r.number();
+        l.told_m   = r.number();
+        l.bar_m2   = r.number();
+        l.settled_ep = static_cast<int>(r.whole());
+        l.moves      = static_cast<int>(r.whole());
+        l.followed   = r.flag();
+        const std::deque<double> sums = r.list();
+        l.sums.assign(sums.begin(), sums.end());
+        if (!r.atEnd() || sys == System::Unknown || l.sums.empty()) return false;
+        m.level[sys] = std::move(l);
+        return true;
+    }
+    const std::string sat = r.text();
+    if (systemOfSat(sat) == System::Unknown) return false;
+    if (f[0] == "CP") {
+        const double value = r.number();
+        if (!r.atEnd()) return false;
+        m.pinned[sat] = value;
+        return true;
+    }
+    ClockStepMemory::Satellite s;
+    const long long restless = r.whole();   // -1: never read
+    if (restless >= 0) s.restless = restless != 0;
+    const bool   has_read = r.flag();
+    const double read_s   = r.number();
+    const bool   has_step = r.flag();
+    const double step_m   = r.number();
+    if (has_read) s.read_s = read_s;
+    if (has_step) s.stepped_m = step_m;
+    s.past.resize(r.length(4));
+    for (net::ClockFollowPast& p : s.past) {
+        p.step_m  = r.number();
+        p.se_m    = r.number();
+        p.se_free = r.number();
+        p.epochs  = r.number();
+    }
+    if (!r.atEnd()) return false;
+    m.sat[sat] = std::move(s);
+    return true;
+}
+
+/// The clocks' lines of this run.
+std::string clockStepLines(const NetworkRun& run, long long& n_records) {
+    const net::NetworkEntities& entities = run.ctx.entities;
+    std::ostringstream os;
+    if (run.ctx.carry.clock_steps_s) {
+        os << fmt::format("CK,{},{}\n", *run.ctx.carry.clock_steps_s, run.ctx.carry.clock_steps_dt_s);
+        ++n_records;
+    }
+    net::forEach(entities.constellations, &net::ConstellationState::cxu_pivot, [&](System, const std::pair<std::string, double>& pinned) {
+        if (pinned.first.empty()) return;
+        os << fmt::format("CP,{},{}\n", pinned.first, pinned.second);
+        ++n_records;
+    });
+    net::forEach(entities.constellations, &net::ConstellationState::pivot_level, [&](System sys, const net::PivotLevel& l) {
+        os << fmt::format("CL,{},{},{},{},{},{},{},{},{}", rinexLetter(sys), l.sat, l.loose_s, l.pinned_m, l.told_m, l.bar_m2, l.settled_ep,
+                          l.moves, l.followed ? 1 : 0);
+        putList(os, {l.sums.begin(), l.sums.end()});
+        os << '\n';
+        ++n_records;
+    });
+    std::map<std::string, ClockStepMemory::Satellite> sats;
+    net::forEach(entities.sats, &net::SatelliteState::clock_follow_past,
+                 [&](const SatId& id, const std::vector<net::ClockFollowPast>& past) { sats[net::satKey(id)].past = past; });
+    net::forEach(entities.sats, &net::SatelliteState::clock_follow_restless, [&](const SatId& id, bool restless) { sats[net::satKey(id)].restless = restless; });
+    net::forEach(entities.sats, &net::SatelliteState::clock_read_s, [&](const SatId& id, double read_s) { sats[net::satKey(id)].read_s = read_s; });
+    net::forEach(entities.sats, &net::SatelliteState::clock_stepped_m, [&](const SatId& id, double step) { sats[net::satKey(id)].stepped_m = step; });
+    for (const auto& [sat, s] : sats) {
+        os << fmt::format("CF,{},{},{},{},{},{},{}", sat, s.restless ? (*s.restless ? 1 : 0) : -1, s.read_s ? 1 : 0, s.read_s.value_or(0.0),
+                          s.stepped_m ? 1 : 0, s.stepped_m.value_or(0.0), s.past.size());
+        for (const net::ClockFollowPast& p : s.past) os << fmt::format(",{},{},{},{}", p.step_m, p.se_m, p.se_free, p.epochs);
+        os << '\n';
+        ++n_records;
+    }
+    return os.str();
+}
+
+/// Put the clocks' memory back: the reference clocks at the values the restored carries stand on, and every satellite's readings.
+void restoreClockSteps(NetworkRun& run, ClockStepMemory& m) {
+    net::NetworkEntities& entities = run.ctx.entities;
+    NetworkCarryState&    carry    = run.ctx.carry;
+    // ---- End of the bindings ----
+    if (m.steps_s) {
+        carry.clock_steps_s    = m.steps_s;
+        carry.clock_steps_dt_s = m.steps_dt_s;
+    }
+    double largest = 0.0;
+    int    moved   = 0;
+    for (const auto& [sat, value] : m.pinned) {
+        net::put(entities.constellations, systemOfSat(sat), &net::ConstellationState::cxu_pivot) = {sat, value};
+        if (value != 0.0) ++moved;
+        largest = std::max(largest, std::abs(value));
+    }
+    for (auto& [sys, level] : m.level) net::put(entities.constellations, sys, &net::ConstellationState::pivot_level) = std::move(level);
+    std::size_t readings = 0;
+    for (auto& [sat, s] : m.sat) {
+        readings += s.past.size();
+        if (s.restless)  net::putSat(entities, sat, &net::SatelliteState::clock_follow_restless) = *s.restless;
+        if (s.read_s)    net::putSat(entities, sat, &net::SatelliteState::clock_read_s) = *s.read_s;
+        if (s.stepped_m) net::putSat(entities, sat, &net::SatelliteState::clock_stepped_m) = *s.stepped_m;
+        if (!s.past.empty()) net::putSat(entities, sat, &net::SatelliteState::clock_follow_past) = std::move(s.past);
+    }
+    if (m.steps_s || !m.pinned.empty())
+        run.log->info("Network (station memory restore): the satellite clocks' steps continue: {} satellite(s) with {} reading(s); {} reference "
+                      "clock(s), {} of them pinned at a moved value, the largest {:.4f} m.", m.sat.size(), readings, m.pinned.size(), moved, largest);
+}
 
 /// The ionosphere-free slip detector's memory at one station, as its lines are read.
 struct IfDetectorMemory {
@@ -368,7 +518,8 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
     // ---- End of the bindings ----
     n_records = 0;
     std::ostringstream os;
-    os << "STMEM," << kStationMemoryVersion << ',' << fingerprintText(networkStationMemoryFingerprint(config))
+    const bool clocks = clockFollowActs(run.ctx.knobs.clock_follow);
+    os << "STMEM," << (clocks ? kStationMemoryVersionClocks : kStationMemoryVersion) << ',' << fingerprintText(networkStationMemoryFingerprint(config))
        << '\n';
     for (const NetStation& st : stations) {
         if (!st.model) continue;
@@ -420,6 +571,9 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
         os << '\n';
         ++n_records;
     });
+    // What the clocks' measured steps leave behind (CK, CP, CL, CF).  The carried clocks stand on the values their reference clocks are
+    // pinned at, so a resumed run that pinned a moved one at 0 would move the whole constellation.
+    if (clocks) os << clockStepLines(run, n_records);
     // The raw slip history of every station: its previous raw row per satellite (with the epoch it came from), the
     // per-signal continuity records, and the station's step scales and LLI credibility.  Without them a satellite
     // returning from a gap that spans the seam re-enters unmeasured and is refloated.
@@ -540,9 +694,9 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
     const std::string header = section.substr(0, section.find('\n'));
     const std::vector<std::string> h = splitFields(header);
     const std::string live = fingerprintText(networkStationMemoryFingerprint(config));
-    if (h.size() != 3 || h[0] != "STMEM" || (h[1] != kStationMemoryVersion && h[1] != kStationMemoryVersionBefore))
-        return fmt::format("its header '{}' is not this build's ('STMEM,{},<fingerprint>', or {})", header,
-                           kStationMemoryVersion, kStationMemoryVersionBefore);
+    if (h.size() != 3 || h[0] != "STMEM" || (h[1] != kStationMemoryVersion && h[1] != kStationMemoryVersionBefore && h[1] != kStationMemoryVersionClocks))
+        return fmt::format("its header '{}' is not this build's ('STMEM,{},<fingerprint>', or {}, {})", header,
+                           kStationMemoryVersion, kStationMemoryVersionBefore, kStationMemoryVersionClocks);
     if (h[2] != live) {
         const std::vector<std::string> tokens = networkStationMemoryFingerprintTokens(config);
         const std::string one = stationMemoryTokenDifference(h[2], tokens);
@@ -555,6 +709,18 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
                            "noon-turn attitude or gap bridge; the GF arc-jump trigger; the raw slip history; the gross "
                            "line-of-sight screen; the station verdict and its return); this run's tokens: {}",
                            h[2], live, list);
+    }
+    return {};
+}
+
+std::string networkStationMemoryClockRefusal(const std::string& section, const GnssConfig& config) {
+    const char* const off = clockStepMoveOffReason(config);
+    if (off == nullptr) return {};
+    for (std::size_t at = section.find("\nCP,"); at != std::string::npos; at = section.find("\nCP,", at + 1)) {
+        const std::string line = section.substr(at + 1, section.find('\n', at + 1) - at - 1);
+        ClockStepMemory   m;
+        if (parseClockStepLine(splitFields(line), m) && m.pinned.begin()->second == 0.0) continue;
+        return fmt::format("a reference clock in it is pinned at a moved value ('{}'), which this run cannot hold: {}", line, off);
     }
     return {};
 }
@@ -608,6 +774,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     std::map<std::string, std::vector<double>> step_sizes_by_sat;
     bool slip_memory_ours = false;       // the slip tests' lines were written under this run's settings (IM)
     long long n_other_settings = 0;
+    ClockStepMemory clock_steps;
     std::map<std::string, std::map<System, net::BandIdentityMemo>> bi_by_station;
     // The raw slip history, by station: the scales line, the previous rows and the per-signal records.
     struct RawHist {
@@ -670,6 +837,10 @@ void networkStationMemoryRestore(NetworkRun& run) {
         }
         if (!f.empty() && (f[0] == "GH" || f[0] == "IE" || f[0] == "IC") && !slip_memory_ours) {
             ++n_other_settings;
+            continue;
+        }
+        if (isClockStepLine(f)) {
+            if (!parseClockStepLine(f, clock_steps) && n_malformed++ == 0) first_malformed = line;
             continue;
         }
         if (!f.empty() && f[0] == "CS") {
@@ -974,6 +1145,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
         log->warn("Network (station memory restore): {} line(s) of the slip tests' memory were written under other settings (hybrid window, band pairs, "
                   "reference gate) or at another epoch interval than this run's {:.3f} s and are not taken: those parts begin anew.", n_other_settings,
                   runEpochStepS(run));
+    if (run.ctx.knobs.cta_step_move) restoreClockSteps(run, clock_steps);
     // The band identity check's memory: a constellation parked before the seam stays parked.
     long long n_parked = 0;
     for (std::size_t i = 0; i < stations.size(); ++i) {

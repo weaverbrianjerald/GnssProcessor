@@ -22,6 +22,7 @@
 #include "network/state/CarryDisposition.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
+#include "network/state/StationMemory.hpp"
 #include "../support/NetworkTestRun.hpp"
 #include "../support/TestTempDir.hpp"
 
@@ -146,6 +147,10 @@ std::string follow(const std::string& form) {
     return "    \"shared_carry_full_cov\": true, \"clock_anchor_follow\": \"" + form + "\",\n";
 }
 
+/// A run that saves its state, with the part of it that keeps the clocks.
+const std::string kSaved = "    \"state_snapshot_path\": \"clock_follow_snapshot.txt\", \"state_snapshot_station_memory_capture\": true, "
+                           "\"resume_station_memory_restore\": true,\n";
+
 /// GPS with the pinned pivot G01 and G02 to G08 held; every epoch each satellite's step is read to 2 mm.  @p walk gives the true motions.
 struct Bed {
     Loaded         L;
@@ -156,8 +161,8 @@ struct Bed {
     std::mt19937                   rng{5};
     GnssTime                       tag{2313, 276150.0};
 
-    Bed(const std::string& name, const std::string& form, std::map<std::string, double> walk_m)
-        : L(name, follow(form)), fx(L.cfg, std::make_shared<spdlog::logger>("clock_follow_test", std::make_shared<spdlog::sinks::null_sink_mt>())),
+    Bed(const std::string& name, const std::string& form, std::map<std::string, double> walk_m, const std::string& more = "")
+        : L(name, follow(form) + more), fx(L.cfg, std::make_shared<spdlog::logger>("clock_follow_test", std::make_shared<spdlog::sinks::null_sink_mt>())),
           walk(std::move(walk_m)) {
         EXPECT_TRUE(L.ok);
         NetworkRunContext& ctx = fx.ctx();
@@ -343,6 +348,76 @@ TEST(ClockFollow, TheLoaderRefusesWhatCannotWork) {
     EXPECT_FALSE(Loaded("form", follow("fast")).ok);
     EXPECT_FALSE(Loaded("both", follow("step") + "    \"clock_anchor_step_release\": true,\n").ok);
     EXPECT_FALSE(Loaded("diagonal", "    \"clock_anchor_follow\": \"own\",\n").ok);
+    // A saved state keeps a moved reference clock in its station memory, so a run that saves its state needs that part.
     const Loaded snap("snap", follow("own") + "    \"state_snapshot_path\": \"clock_follow_snapshot.txt\",\n");
     if (snap.ok) EXPECT_THROW(NetworkRunContext(snap.cfg, snap.cfg.getNetworkConfig()), std::runtime_error);
+    const Loaded read("read_saved", follow("read") + kSaved);
+    if (read.ok) EXPECT_THROW(NetworkRunContext(read.cfg, read.cfg.getNetworkConfig()), std::runtime_error);
+    const Loaded saved("saved", follow("own") + kSaved);
+    ASSERT_TRUE(saved.ok);
+    EXPECT_NO_THROW(NetworkRunContext(saved.cfg, saved.cfg.getNetworkConfig()));
+}
+
+// A run started from a saved state goes on as the one that was not stopped: the same moves, ties and pinned value, digit for digit.
+TEST(ClockFollow, TheSavedStateCarriesTheClocks) {
+    const std::map<std::string, double> walk{{"G01", 0.020}, {"G03", 0.020}};
+    Bed a("state_a", "step", walk, kSaved);
+    for (int k = 0; k < 40; ++k) a.epoch();
+    a.epoch("G05");
+    ASSERT_NE(a.pinnedAt(), 0.0);
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(a.fx.run(), n);
+    EXPECT_EQ(text.rfind("STMEM,v6,", 0), 0u);
+    Bed b("state_b", "step", walk, kSaved);
+    b.rng = a.rng;
+    b.tag = a.tag;
+    b.fx.ctx().carry.prev_carry     = a.fx.ctx().carry.prev_carry;   // the shared carries and the anchor come back from their own records
+    b.fx.ctx().carry.clk_anchor.sat = a.fx.ctx().carry.clk_anchor.sat;
+    b.fx.ctx().carry.resume.station_memory = text;
+    networkStationMemoryRestore(b.fx.run());
+    EXPECT_EQ(b.fx.ctx().counters.station_memory_refused_malformed, 0);
+    EXPECT_DOUBLE_EQ(b.pinnedAt(), a.pinnedAt());
+    EXPECT_EQ(networkStationMemoryWrite(b.fx.run(), n), text);
+    for (int k = 0; k < 12; ++k) {
+        const std::map<std::string, double> jump = k == 3 ? std::map<std::string, double>{{"G05", 0.2}} : std::map<std::string, double>{};
+        a.epoch("", jump);
+        b.epoch("", jump);
+        EXPECT_DOUBLE_EQ(b.pinnedAt(), a.pinnedAt()) << k;
+        for (const std::string& sat : {"G02", "G03", "G05"}) {
+            EXPECT_DOUBLE_EQ(b.carried(sat).value, a.carried(sat).value) << sat << k;
+            EXPECT_DOUBLE_EQ(b.carried(sat).fold.q_applied_m2, a.carried(sat).fold.q_applied_m2) << sat << k;
+        }
+    }
+}
+
+// The restored clocks stand on the value their reference clock is pinned at.  A run that would pin it at 0 must not take them.
+TEST(ClockFollow, AStateWithAMovedReferenceClockIsRefusedByARunThatCannotHoldIt) {
+    const Loaded off("holds_not", "    \"shared_carry_full_cov\": true,\n" + kSaved), on("holds", follow("step") + kSaved);
+    ASSERT_TRUE(off.ok && on.ok);
+    const std::string head = "STMEM,v6,0\nCK,1399170000,30\n", moved = head + "CP,E02,0\nCP,G01,-0.29\nSMEND\n", still = head + "CP,E02,0\nCP,G01,0\nSMEND\n";
+    EXPECT_NE(networkStationMemoryClockRefusal(moved, off.cfg).find("CP,G01,-0.29"), std::string::npos);
+    EXPECT_TRUE(networkStationMemoryClockRefusal(still, off.cfg).empty());
+    EXPECT_TRUE(networkStationMemoryClockRefusal(moved, on.cfg).empty());
+    EXPECT_TRUE(networkStationMemoryClockRefusal("", off.cfg).empty());
+    EXPECT_FALSE(networkStationMemoryClockRefusal(head + "CP,G01,x\nSMEND\n", off.cfg).empty());
+}
+
+// A damaged line is left and counted; without the key a section keeps its version and has no such lines.
+TEST(ClockFollow, DamagedClockLinesAreLeftAndWithoutTheKeyThereAreNone) {
+    Bed b("damaged", "step", {}, kSaved);
+    b.epoch();
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(b.fx.run(), n);
+    const std::string head = text.substr(0, text.find('\n') + 1);
+    for (const char* line : {"CK,1", "CP,?01,0", "CL,G,G01,0,0,0,0,0,0,0,0", "CL,?,G01,0,0,0,0,0,0,0,1,0", "CF,G05,1,1,1,0,0,2,1,1,1,1", "CF,G05,1,1,1,0,0,0,7"}) {
+        Bed r("damaged_r", "step", {}, kSaved);
+        r.fx.ctx().carry.resume.station_memory = head + line + "\nSMEND\n";
+        networkStationMemoryRestore(r.fx.run());
+        EXPECT_EQ(r.fx.ctx().counters.station_memory_refused_malformed, 1) << line;
+    }
+    Bed off("without", "off", {}, kSaved);
+    off.epoch();
+    const std::string plain = networkStationMemoryWrite(off.fx.run(), n);
+    EXPECT_EQ(plain.rfind("STMEM,v5,", 0), 0u);
+    for (const char* name : {"\nCK,", "\nCP,", "\nCL,", "\nCF,"}) EXPECT_EQ(plain.find(name), std::string::npos) << name;
 }

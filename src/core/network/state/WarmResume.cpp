@@ -322,6 +322,16 @@ bool resumeCheckStationMemory(const ResumeSeam& in) {
     auto& snap_path = ctx.carry.snap_path;
     const bool cold_ok = !nc.state_snapshot_require;
 
+    if (const std::string moved = networkStationMemoryClockRefusal(snap.station_memory, in.config); !moved.empty()) {
+        if (cold_ok) {
+            ++ctx.counters.station_memory_cold_starts;
+            ctx.counters.station_memory_cold_why = 1;
+            log->warn("Network (RTB-7): state snapshot '{}' NOT warm-resumable: {}.  COLD START (a new generation id is minted at first "
+                      "emit as usual).", snap_path.string(), moved);
+        }
+        refuseResume(nc, WarmResumeRefusal::StationMemory, "snapshot '" + snap_path.string() + "': " + moved);
+        return false;
+    }
     const std::string why = networkStationMemoryResumeRefusal(snap.station_memory, in.config);
     if (why.empty()) return true;
     if (cold_ok) {
