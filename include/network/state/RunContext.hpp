@@ -142,6 +142,7 @@
 #include "network/diag/FastSolveShadow.hpp"                  // FastSolveShadowCounters
 #include "network/qc/ClockQc.hpp"                            // ClockQcCounters
 #include "network/diag/ShDevVtec.hpp"                        // ShDevVtecCounters
+#include "network/emit/FastProductCounters.hpp"              // FastProductCounters
 #include "network/solve/FastEngine.hpp"                      // FastEngineCounters, NetworkFastEngineState
 #include "network/solve/SolveHandOver.hpp"                   // SolveHandOverCounters
 #include "network/qc/PostFitSlip.hpp"         // PostFitSlipState (NetworkCarryState::postfit_slip)
@@ -2680,6 +2681,7 @@ namespace GnssProcessor {
     ///   StationBlockCounters               network/diag/StationBlock.hpp
     ///   FastSolveShadowCounters            network/diag/FastSolveShadow.hpp
     ///   FastEngineCounters                 network/solve/FastEngine.hpp
+    ///   FastProductCounters                network/emit/FastProductCounters.hpp
     ///   ClockQcCounters                    network/qc/ClockQc.hpp
     ///   ShDevVtecCounters                  network/diag/ShDevVtec.hpp
     ///   RhsAttribCounters                  network/qc/RhsAttrib.hpp
@@ -2784,6 +2786,7 @@ namespace GnssProcessor {
           StationBlockCounters,
           FastSolveShadowCounters,
           FastEngineCounters,
+          FastProductCounters,
           ClockQcCounters,
           ShDevVtecCounters,
           RhsAttribCounters,

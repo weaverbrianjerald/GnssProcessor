@@ -45,6 +45,7 @@
 
 #include <deque>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,7 @@ namespace GnssProcessor {
 struct EpochAssembly;
 struct EpochPassA;
 struct NetworkEpoch;
+struct NetworkFastProduct;   // network/emit/FastProduct.hpp
 struct NetworkRun;
 struct NetworkRunEndView;
 
@@ -67,6 +69,13 @@ struct FastHandOver {
     bool          ok{false};                        ///< It is there and can be used.
     SolveHandOver values;                           ///< The solve's values.
     std::vector<std::map<SatId, int>> turns;        ///< Per station index: whole turns counted more here than there.
+};
+
+/// @brief One satellite's clock of a fast solve.
+struct FastClock {
+    double change_m{0.0};   ///< Its change from the clock of the solve in use (m).
+    double sigma_m{0.0};    ///< Its sigma against the mean of all clocks (m).
+    int    stations{0};     ///< Stations that give it a phase row.
 };
 
 /// @brief What became of the solve in use at an epoch.
@@ -99,6 +108,8 @@ struct NetworkFastEngineState {
     double looked_s{-1.0};                                        ///< The newest epoch whose file was looked at, taken up or not.
     FastHandOver held;                                            ///< The solve in use.
     FastHandOver same;                                            ///< The hand-over of this very epoch, where it is there: the comparison.
+    std::map<SatId, FastClock> clocks;                            ///< This epoch's clocks; empty without a solve.
+    std::shared_ptr<NetworkFastProduct> product;                  ///< The product it writes; null when none is asked for.
 };
 
 /// @brief Counters of the fast process (a base of NetworkServiceCounters).

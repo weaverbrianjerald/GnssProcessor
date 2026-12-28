@@ -119,6 +119,7 @@
 #include "network/emit/ClockEmitRebase.hpp"
 #include "network/emit/EmitRebase.hpp"
 #include "network/diag/FastSolveShadow.hpp"
+#include "network/emit/FastProduct.hpp"
 #include "network/solve/FastEngine.hpp"
 #include "network/slip/CommonBandScope.hpp"
 #include "network/state/Entities.hpp"
@@ -273,6 +274,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/diag/FastSolveShadow.cpp", networkFastSolveShadowRunEnd},
     {"the fast process: the hand-overs it read and its satellite clocks against the network's",
      "network/solve/FastEngine.cpp", networkFastEngineRunEnd},
+    {"the one product of two processes: the epochs the fast process wrote",
+     "network/emit/FastProduct.cpp", networkFastProductRunEnd},
     {"the ambiguity vehicle and the joint-block PD-fallback bar",
      "network/ar/AmbFloat.cpp", networkAmbVehicleRunEnd},
     {"the phase datum: the held S-basis (RF-2), the prioritized drop and heal, the anchored-union gate and its drop edge",

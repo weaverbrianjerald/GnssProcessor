@@ -1,0 +1,165 @@
+#pragma once
+/**
+ * @file FastProduct.hpp
+ * @brief The one product of two processes (@c network.fast_engine.slow_product): the fast process writes each of its epochs
+ *        whole, its own satellite clocks with everything else of the solve they were computed with.
+ *
+ * ### Why whole epochs, and why by the fast process
+ *
+ * A satellite's clock and its biases are estimated against each other, so a clock is only right with the biases it was
+ * computed with.  The fast process knows which solve that is (@ref FastSolveInUse); a reader that joined two streams
+ * would not.  An epoch with clocks alone would also look, to every rule that compares neighbouring epochs, as if the
+ * network had lost its signals.
+ *
+ * ### Where the rest comes from
+ *
+ * The slow process writes its product as always.  This one follows that file with the reader of a live user
+ * (@ref NetworkProductTail) and joins it with the hand-over files by the epoch.  A solve whose product epoch is not there
+ * yet is not taken up yet; one the network withheld is passed over (@ref fastProductState).
+ *
+ * | in the fast process's epoch | from |
+ * |---|---|
+ * | satellite clock | the slow product's, moved by the change the fast solve found (so every convention of the wire is the slow product's own) |
+ * | its accuracy | the slow product's, grown with the age of the solve |
+ * | biases, integer flags, discontinuity counters | the slow product, unchanged |
+ * | the solve they belong to | @c solve= on the E line: the epoch's own time says nothing about the age of the biases |
+ * | link ionosphere, station wet delays | only in the epoch that takes the solve up: repeated they would pass for new samples |
+ *
+ * ### What is said once
+ *
+ * The discontinuity counters are running totals, so they are right over a solve that was never used.  What an epoch says
+ * once (a datum change, a retro-bump, a declared level step, a contract, a roster, broadcast records) is joined over all
+ * solves since the last one taken up and written in the first epoch written after it (@ref FastProductMarks).  Lost, it
+ * would leave a receiver on an ambiguity that no longer fits.
+ *
+ * A satellite without a clock at an epoch keeps its biases in it and has no C and U line.  An epoch without any clock is
+ * an H line alone, as an epoch the network withholds.
+ */
+
+#include "common/GnssIdentity.hpp"            // SatId
+#include "network/emit/FastProductCounters.hpp"
+#include "network/solve/FastEngine.hpp"       // FastClock, FastSolveInUse
+#include "products/NetworkProductIO.hpp"
+
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace GnssProcessor {
+
+struct NetworkEpoch;
+struct NetworkRun;
+struct NetworkRunEndView;
+
+/// The fewest stations with a phase row on a satellite for its clock to be written: one alone is checked by nothing.
+inline constexpr int kFastProductMinStations = 2;
+
+/// Growth of a held solve's clock error with its age, as a variance per second (m^2/s): 0.26 mm per root second, the larger of the
+/// two beds on which it was measured (simulator 0.26, day 146 of 2026 0.17).
+inline constexpr double kFastProductClockGrowthM2PerS = 0.26e-3 * 0.26e-3;
+
+/// @brief What the epochs of one or more solves say once, joined.
+struct FastProductMarks {
+    bool                  datum_changed{false};        ///< One of them changed the clock datum.
+    bool                  every_constellation{false};  ///< One of the changes named no constellation, so it holds for all.
+    std::set<char>        datum_consts;                ///< The constellations the others named.
+    std::set<std::string> retro_sats;                  ///< Satellites one of them bumped.
+    std::map<std::string, double> level_step_m;        ///< Per satellite: the sum of the declared clock-level steps.
+    std::map<std::pair<std::string, std::string>, double> code_step_m;   ///< Per satellite and signal: the sum of the declared follow steps.
+    SbasisContract        contract;                    ///< The newest contract among them; not present when none had one.
+    std::optional<NetworkSignalDeclaration> declaration;   ///< The newest signal roster among them.
+    std::vector<BroadcastEphemeris> brdc_records;      ///< All broadcast records, in order.
+    std::vector<NetworkProductSite> sites;             ///< All station declarations, in order.
+
+    /**
+     * @brief Joins one more solve's epoch, a later one than those before.
+     * @param solve Its record.
+     */
+    void add(const NetworkProductRecord& solve);
+
+    /// @brief Forgets the events and keeps what stands (contract, roster, broadcast records, stations): for a file that begins
+    ///        here and has nothing before it that could have changed.
+    void onlyStanding();
+
+    /// @brief The constellations of the E line's field: empty for all of them.
+    /// @return The set to write.
+    std::set<char> writtenConstellations() const { return every_constellation ? std::set<char>{} : datum_consts; }
+};
+
+/// @brief One epoch of the one product.
+struct FastProductEpoch {
+    NetworkSolutionEpoch epoch;      ///< What is written.
+    int n_clocks{0};                 ///< Satellites with a clock.
+    int n_without{0};                ///< Satellites the solve had a clock for and the fast solve did not.
+    int n_few{0};                    ///< Of them, seen in phase by too few stations.
+};
+
+/**
+ * @brief Forms an epoch: the solve's own, its clocks moved to this epoch.
+ * @param solve  The slow product's epoch of the solve in use.
+ * @param clocks The fast solve's changes from that solve, per satellite.
+ * @param now    This epoch.
+ * @param age_s  The age of the solve (s).
+ * @param marks  What has to be said once; null when nothing has.
+ * @return The epoch.
+ */
+FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::map<SatId, FastClock>& clocks, const GnssTime& now,
+                                  double age_s, const FastProductMarks* marks);
+
+/// @brief Whether the slow product has said anything about an epoch.
+enum class FastProductState {
+    NotYet,      ///< Not there, and nothing later either.
+    Written,     ///< There.
+    Withheld     ///< Not there, but a later one is: the network did not emit it.
+};
+
+/// @brief Run state of the one product (@c NetworkFastEngineState::product, null when none is asked for).
+struct NetworkFastProduct {
+    std::unique_ptr<NetworkProductTail>        slow;      ///< Follows the slow run's product.
+    std::map<long long, NetworkProductRecord>  solves;    ///< Its epochs from the solve in use on, by whole continuous GPS seconds.
+    long long                                  newest{-1};   ///< The newest epoch read.
+    std::unique_ptr<NetworkProductWriter>      out;       ///< The product; opened with the contract of the first solve used.
+    std::optional<FastProductMarks>            marks;     ///< Said by the solves taken up and not written yet.
+    bool                                       status{false};   ///< The slow product carries H lines, so this one does.
+};
+
+/**
+ * @brief Setup builder: the reader of the slow product.  No-op without @c network.fast_engine.slow_product.
+ * @param run The run, its fast process armed (written: the run state).
+ */
+void networkFastProductArm(NetworkRun& run);
+
+/**
+ * @brief Seam: reads what the slow process has written since the last epoch.  Before @ref networkFastEngineTake, which asks for it.
+ * @param run The run (written: the run state).
+ */
+void networkFastProductRead(NetworkRun& run);
+
+/**
+ * @brief What the slow product says about an epoch.
+ * @param product The run state.
+ * @param t_s     The epoch (continuous GPS seconds).
+ * @return Its state.
+ */
+FastProductState fastProductState(const NetworkFastProduct& product, double t_s);
+
+/**
+ * @brief Seam: writes this epoch.
+ * @param run    The run, the epoch's clocks solved (written: the product, the run state, the counters).
+ * @param ep     The epoch.
+ * @param in_use What @ref networkFastEngineTake returned.
+ */
+void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use);
+
+/**
+ * @brief Run-end report of the one product (one row of kNetworkRunEndReports).
+ * @param v The run-end view.
+ * @return 0.
+ */
+int networkFastProductRunEnd(const NetworkRunEndView& v);
+
+}  // namespace GnssProcessor

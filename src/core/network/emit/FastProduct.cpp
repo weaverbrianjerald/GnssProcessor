@@ -1,0 +1,223 @@
+/**
+ * @file FastProduct.cpp
+ * @brief The one product of two processes (include/network/emit/FastProduct.hpp).
+ */
+#include "network/emit/FastProduct.hpp"
+
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "math/TimeUtils.hpp"
+#include "network/driver/Epoch.hpp"
+#include "network/driver/Run.hpp"
+#include "network/driver/SetupResult.hpp"
+#include "network/runend/RunEnd.hpp"
+#include "network/state/RunContext.hpp"
+#include "rinex/MultiRinexSync.hpp"             // SyncedEpoch
+
+#include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace GnssProcessor {
+
+namespace {
+
+/// An epoch's name among the slow product's: whole seconds, since neither product has two epochs in one second.
+long long secondOf(double t_s) { return std::llround(t_s); }
+
+/// The status line of an epoch without clocks.
+NetworkProducerStatus withheldStatus(const GnssTime& now) {
+    NetworkProducerStatus s;
+    s.time = now;
+    s.state = NetworkProducerStatus::State::WithheldGate;
+    s.withheld = "*";
+    return s;
+}
+
+/// Joins the marks of the solve taken up, and of those finished since the last one and never used, with what still waits.
+void noteTakenUp(NetworkFastProduct& product, const FastSolveInUse& in_use, FastProductCounters& c) {
+    const long long taken = secondOf(in_use.t_s);
+    const bool first = !product.out && !product.marks;
+    if (!product.marks) product.marks.emplace();
+    if (first) {   // the file begins here: what stood before it stands, what happened before it does not matter
+        for (const auto& [t, solve] : product.solves)
+            if (t < taken) product.marks->add(solve);
+        product.marks->onlyStanding();
+    }
+    for (const double t_s : in_use.passed_s)
+        if (const auto it = product.solves.find(secondOf(t_s)); it != product.solves.end()) {
+            product.marks->add(it->second);
+            ++c.fp_joined;
+        }
+    if (const auto it = product.solves.find(taken); it != product.solves.end()) {
+        product.marks->add(it->second);
+        ++c.fp_taken;
+    }
+    product.solves.erase(product.solves.begin(), product.solves.lower_bound(taken));   // an older one is never asked for again
+}
+
+}  // namespace
+
+void FastProductMarks::add(const NetworkProductRecord& solve) {
+    if (solve.datum_changed) {
+        datum_changed = true;
+        if (solve.datum_consts.empty()) every_constellation = true;
+        datum_consts.insert(solve.datum_consts.begin(), solve.datum_consts.end());
+    }
+    retro_sats.insert(solve.retro_sats.begin(), solve.retro_sats.end());
+    for (const NetworkSatSolution& s : solve.epoch.sats) {
+        if (s.level_step_m != 0.0) level_step_m[s.sat] += s.level_step_m;
+        for (const auto& [signal, step] : s.cb_level_step_m)
+            if (step != 0.0) code_step_m[{s.sat, signal}] += step;
+    }
+    if (solve.contract_refresh.present) contract = solve.contract_refresh;
+    if (solve.declaration_refresh) declaration = solve.declaration_refresh;
+    brdc_records.insert(brdc_records.end(), solve.brdc_records.begin(), solve.brdc_records.end());
+    sites.insert(sites.end(), solve.link_sites.begin(), solve.link_sites.end());
+}
+
+void FastProductMarks::onlyStanding() {
+    datum_changed = every_constellation = false;
+    datum_consts.clear();
+    retro_sats.clear();
+    level_step_m.clear();
+    code_step_m.clear();
+}
+
+FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::map<SatId, FastClock>& clocks, const GnssTime& now,
+                                  double age_s, const FastProductMarks* marks) {
+    FastProductEpoch out;
+    out.epoch = solve.epoch;
+    out.epoch.epoch_time = now;
+    out.epoch.solve_time = solve.epoch.epoch_time;
+    for (NetworkSatSolution& s : out.epoch.sats) {
+        s.level_step_m = 0.0;
+        s.cb_level_step_m.clear();
+        if (marks != nullptr) {
+            if (const auto step = marks->level_step_m.find(s.sat); step != marks->level_step_m.end()) s.level_step_m = step->second;
+            for (auto step = marks->code_step_m.lower_bound({s.sat, std::string{}});
+                 step != marks->code_step_m.end() && step->first.first == s.sat; ++step)
+                s.cb_level_step_m[step->first.second] = step->second;
+        }
+        if (!s.has_clock) continue;
+        const std::optional<SatId> sat = SatId::parse(s.sat);
+        const auto clock = sat ? clocks.find(*sat) : clocks.end();
+        const bool few = clock != clocks.end() && clock->second.stations < kFastProductMinStations;
+        if (clock == clocks.end() || few || !std::isfinite(clock->second.change_m)) {
+            s.has_clock = s.has_ura = false;
+            ++out.n_without;
+            if (few) ++out.n_few;
+            continue;
+        }
+        s.clock_c0_m += clock->second.change_m;
+        if (s.has_ura) s.clock_ura_m = std::sqrt(s.clock_ura_m * s.clock_ura_m + kFastProductClockGrowthM2PerS * age_s);
+        ++out.n_clocks;
+    }
+    return out;
+}
+
+FastProductState fastProductState(const NetworkFastProduct& product, double t_s) {
+    const long long t = secondOf(t_s);
+    if (product.solves.count(t) != 0) return FastProductState::Written;
+    return product.newest > t ? FastProductState::Withheld : FastProductState::NotYet;
+}
+
+void networkFastProductArm(NetworkRun& run) {
+    const NetworkConfig::FastEngine& config = run.config.getNetworkConfig().fast_engine;
+    if (config.slow_product.empty() || run.ctx.carry.fast_engine == nullptr) return;
+    auto product = std::make_shared<NetworkFastProduct>();
+    product->slow = std::make_unique<NetworkProductTail>(config.slow_product);
+    run.ctx.carry.fast_engine->product = std::move(product);
+    run.log->info("Network (fast product): each epoch's clocks go to {} with everything else from {}.", run.setup.prod_path.string(),
+                  config.slow_product);
+}
+
+void networkFastProductRead(NetworkRun& run) {
+    // ---- From the run ----
+    NetworkFastProduct* product = run.ctx.carry.fast_engine->product.get();   // written
+    // ---- End of the bindings ----
+    if (product == nullptr) return;
+    for (NetworkProductRecord& solve : product->slow->poll()) {
+        const long long t = secondOf(TimeUtils::continuousGpsSeconds(solve.epoch.epoch_time));
+        product->newest = std::max(product->newest, t);
+        product->status = product->status || solve.epoch_status.has_value();
+        product->solves.insert_or_assign(t, std::move(solve));
+    }
+}
+
+void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use) {
+    // ---- From the run and the epoch ----
+    NetworkFastEngineState& state = *run.ctx.carry.fast_engine;
+    NetworkFastProduct* product = state.product.get();   // written
+    FastProductCounters& c = run.ctx.counters;           // written
+    const NetworkConfig& nc = run.config.getNetworkConfig();
+    const GnssTime& now = ep.se.time;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    if (product == nullptr) return;
+    if (in_use.use == FastSolveUse::TakenUp) noteTakenUp(*product, in_use, c);
+    const auto solve = in_use.usable() ? product->solves.find(secondOf(in_use.t_s)) : product->solves.end();
+    if (in_use.usable() && solve == product->solves.end()) ++c.fp_no_epoch;
+
+    FastProductEpoch fast;
+    if (solve != product->solves.end())
+        fast = fastProductEpoch(solve->second, state.clocks, now, now_s - in_use.t_s, product->marks ? &*product->marks : nullptr);
+    if (fast.n_clocks == 0) {   // the marks wait for an epoch that can carry them
+        if (product->out && product->status) {
+            product->out->writeEpochStatus(withheldStatus(now));
+            if (nc.product_flush_per_epoch) product->out->flush();
+        }
+        ++c.fp_withheld;
+        return;
+    }
+    const FastProductMarks said = product->marks ? std::move(*product->marks) : FastProductMarks{};
+    const bool takes_up = product->marks.has_value();
+    product->marks.reset();
+
+    if (!product->out) {
+        product->out = std::make_unique<NetworkProductWriter>(run.setup.prod_path.string(), said.contract);
+        product->out->writeNote("solve=<week>:<tow> on an E line: the epoch of the network solve its biases and flags belong to; the clocks are "
+                                "of the line's own epoch (network.fast_engine.slow_product)");
+    } else if (said.contract.present) {
+        product->out->writeContract(said.contract);
+    }
+    NetworkProductWriter& out = *product->out;
+    if (said.declaration) out.writeSignalDeclaration(*said.declaration);
+    if (product->status) {
+        NetworkProducerStatus status = solve->second.epoch_status.value_or(NetworkProducerStatus{});
+        status.time = now;
+        status.n_sats_published = fast.n_clocks;
+        out.writeEpochStatus(status);
+    }
+    for (const BroadcastEphemeris& eph : said.brdc_records) out.writeBrdcRecord(eph);
+    if (fast.epoch.generation_time.week != 0) fast.epoch.generation_time = TimeUtils::nowGpsTime();
+    const FiledDiscCounters& counters = solve->second.serialized_disc;
+    out.write(fast.epoch, said.datum_changed, said.writtenConstellations(), said.retro_sats, nullptr, counters.any() ? &counters : nullptr);
+    if (takes_up) {
+        out.writeLinkIono(said.sites, solve->second.link_iono);
+        out.writeZwd(solve->second.zwd);
+    }
+    if (nc.emit_epoch_end) out.writeEpochEnd(now.week, now.tow);
+    if (nc.product_flush_per_epoch) out.flush();
+
+    ++c.fp_epochs;
+    c.fp_clocks += fast.n_clocks;
+    c.fp_without += fast.n_without;
+    c.fp_few += fast.n_few;
+    if (said.datum_changed || !said.retro_sats.empty()) ++c.fp_marked;
+}
+
+int networkFastProductRunEnd(const NetworkRunEndView& v) {
+    if (v.ctx.carry.fast_engine == nullptr || v.ctx.carry.fast_engine->product == nullptr) return 0;
+    const FastProductCounters& c = v.ctx.counters;
+    v.log->info("Network (fast product): {} epoch(s) written with {} clock(s), {} without any; {} satellite(s) left out because the fast solve had "
+                "no clock for them, {} of them seen in phase by fewer than {} stations.",
+                c.fp_epochs, c.fp_clocks, c.fp_withheld, c.fp_without, c.fp_few, kFastProductMinStations);
+    v.log->info("Network (fast product): {} solve(s) taken up, {} more never used and their marks joined; {} epoch(s) carried a datum change or "
+                "a bump; {} epoch(s) had a solve without an epoch in the slow product.",
+                c.fp_taken, c.fp_joined, c.fp_marked, c.fp_no_epoch);
+    return 0;
+}
+
+}  // namespace GnssProcessor

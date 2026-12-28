@@ -15,6 +15,7 @@
 #include "network/driver/Run.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
+#include "network/emit/FastProduct.hpp"         // fastProductState
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/solve/FastRows.hpp"
@@ -93,7 +94,10 @@ FastSolveInUse chooseSolve(const NetworkConfig::FastEngine& config, NetworkFastE
     for (auto it = std::upper_bound(state.there.begin(), state.there.end(), newest_s); it != state.there.begin();) {
         const double t_s = *--it;
         if (t_s <= looked_s + kOneEpochS || t_s < oldest_s) break;
+        const FastProductState written = state.product ? fastProductState(*state.product, t_s) : FastProductState::Written;
+        if (written == FastProductState::NotYet) continue;     // its biases are not there yet: looked at again
         state.looked_s = std::max(state.looked_s, t_s);
+        if (written == FastProductState::Withheld) continue;   // the network did not emit it
         FastHandOver next;
         takeHandOver(config, state, t_s, next, c);
         if (!next.ok) continue;   // unreadable: the one before it, or the last
@@ -125,6 +129,17 @@ void countUse(const FastSolveInUse& in_use, double now_s, FastEngineCounters& c)
     }
     c.fe_passed += static_cast<long long>(in_use.passed_s.size());
     if (in_use.usable()) c.fe_oldest_s = std::max(c.fe_oldest_s, now_s - in_use.t_s);
+}
+
+/// The epoch's clocks, for the product.
+std::map<SatId, FastClock> clocksOf(const FastEpoch& fast, const SolveHandOver& hand_over) {
+    const FastClockIndex index = fastClockIndex(hand_over);
+    const std::vector<int> n_stations = fastPhaseStations(fast, index.sat.size());
+    std::map<SatId, FastClock> out;
+    for (std::size_t k = 0; k < index.sat.size(); ++k)
+        if (fast.clocks.solved[k])
+            out[index.sat[k]] = FastClock{fast.clocks.change(static_cast<Eigen::Index>(k)), fast.clocks.sigma(static_cast<Eigen::Index>(k)), n_stations[k]};
+    return out;
 }
 
 /// One epoch's rows of network_fast_clocks.csv.
@@ -259,7 +274,7 @@ void networkFastEngineRows(NetworkRun& run, const NetworkEpoch& ep, EpochAssembl
 void networkFastEngineSolve(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use) {
     // ---- From the run and the epoch ----
     const NetworkKnobs& knobs = run.ctx.knobs;
-    const NetworkFastEngineState& state = *run.ctx.carry.fast_engine;
+    NetworkFastEngineState& state = *run.ctx.carry.fast_engine;   // written: the epoch's clocks
     FastEngineCounters& c = run.ctx.counters;            // written
     std::ofstream& trace = run.traces.fast_solve_trace;  // written
     std::ofstream& clocks_trace = run.traces.fast_clocks_trace;   // written
@@ -282,10 +297,12 @@ void networkFastEngineSolve(NetworkRun& run, const NetworkEpoch& ep, const FastS
         scoreFastClocks(fast, h.values, index, network, time, age, score, trace);
         return fast;
     };
+    state.clocks.clear();
     if (in_use.usable()) {
         const FastEpoch fast = solve(state.held, age_s, c.fe_age);
         if (fast.clocks.ok) {
             ++c.fe_solved;
+            state.clocks = clocksOf(fast, state.held.values);
             writeFastClocks(fast, state.held.values, time, age_s, clocks_trace);
         }
     }

@@ -4996,6 +4996,10 @@ namespace GnssProcessor {
             /// @c network.fast_engine.max_age_s (seconds, default 300, not below @c age_s): a solve older than this is not used,
             /// and the epoch has no clocks.
             double max_age_s{ 300.0 };
+            /// @c network.fast_engine.slow_product (string, default empty: no product): the product file of the run that writes
+            /// the hand-overs.  With it this run writes @c network.product_output_path: its own clocks with everything else of
+            /// that file (network/emit/FastProduct.hpp).
+            std::string slow_product;
         };
         FastEngine fast_engine;   ///< The fast process; off without a folder.
         /// @c network.zwd_event_inflate_m: the wet delay's event response (a slip latch at the station, a RAIM per-arc

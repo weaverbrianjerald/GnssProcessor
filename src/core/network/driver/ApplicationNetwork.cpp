@@ -291,6 +291,7 @@ int Application::runNetwork() {
     networkOraclePinArm(run, log_manager_);
     networkRingFixArm(run);
     networkFastEngineArm(run);   // the fast process's run state; null in a run that solves the network
+    networkFastProductArm(run);  // the product it writes (network.fast_engine.slow_product)
     networkPhaseBiasQClassArm(run);   // the phase-bias q classes' blocks (network.sat_phase_bias_q_classes)
     networkClockAnchorQClassArm(run);   // the clock anchor's rate classes' blocks (network.clock_anchor_q_classes)
     networkZwdBirthPriorArm(run, log_manager_);   // the stations' wet-delay climatology (network.zwd_birth_prior_sigma_m, zwd_climatology_alarm_m)
