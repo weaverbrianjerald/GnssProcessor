@@ -11,7 +11,7 @@
   had not moved. Part two: a station with one wrong first link looks alike to rule K. Part three (sections 5 to 7): LCK400IND on
   day 155, a good station, was taken out; since then rule K's count only asks and the station's own position answers. Built behind
   a setting, default off, and proven on 14 short runs. **Eight whole days (section 7.4) speak against arming it:** two stations at rest went
-  out by the answer "moved", and the network held 0.12 % fewer links.
+  out by the answer "moved", and the stations nobody took out held 0.18 % fewer links.
 - **dates in the text:** 2026-12-27, 2026-12-28
 - **knobs / posture:** `network.station_verdict_ask` ("off", "links", "by_system"), default "off", not armed. Rule K is
   `network.station_verdict_fraction`, armed.
@@ -357,3 +357,42 @@ eight days, in which the same satellites pass at the same places. A standing err
 
 **Before a next form is built:** the answer "moved" needs a test that knows how long the receiver's errors last, and the bar needs an end tied to the
 disturbance itself. Nothing is proposed as a build here.
+
+### 7.5 2026-12-28, later in the night: the 22 links, the lost links, and the next form
+
+**19 of the 22 links hold the same integer on both sides; 3 differ.** The rules were frozen before the reading (`gates/ruleK_1227/links22/FORECAST.md`,
+dfdf083016aa7972, and `FORECAST_windup.md`, cbe10fa09bc07a59).
+
+| links | finding |
+|---|---|
+| 18 | **the same phase, counted from another start.** The phase wind-up is added up along an arc and starts again between -0.5 and 0.5 cycle when a station comes back. The two sides began at different times and stand exactly one turn apart (a whole number to 0.0001 cycle at every value); the integer takes the turn up on both bands, always with the opposite sign |
+| 1 (CUSV G32, day 154) | the same as well: its own wind-up is equal, but the two links it was compared with (G18, G23) carry the turn |
+| 2 (FFMJ G21 17:32 to 18:05, G05 18:38 to 19:11, day 145) | **wrong with the question,** one narrow-lane cycle for 34 minutes each. Residual 13 and 15 mm, released by the monitor of the phase, then the integer of side Z. The count of contradicted holds names the same two |
+| 1 (KIT3 E09, day 146) | (-3, -4), a real difference. Undecided by the frozen rule, since the phase releases both holds, at 12:05 and 12:09. The free wide lane settles at 50.0 on both sides, the value of side Q; side Z had taken 49 while it still stood at 49.2 |
+
+So the line "at most 2 links" of the forecast is missed by one link, not by twenty. **A trap for every comparison of integers "free of frames":** where a
+station was out on one side only, a whole turn of the wind-up is counted as another integer. The two columns of `network_windup_arcs.csv` tell the two
+apart (`links22/windup.py`).
+
+**The lost links: probably the question's doing.** The size of chance was measured on two other changes over the same days, by a measure frozen before
+(`why_moved/FORECAST_chance.md`, f0398b32679b137e): held links of the stations that neither side took out.
+
+| change | mean of eight days | scatter from day to day |
+|---|---|---|
+| the question | -0.18 % (t = -3.74, past the 1 % level) | 0.13 % |
+| wet delay key, old form | +0.04 % | 0.06 % |
+| tree of highest links | +0.35 % | 0.32 % |
+
+The two comparisons fall on opposite sides of the frozen limits (0.17 and 0.25 %), and the rule did not say what holds then; its note on the weak point gives the quieter
+one more weight. Until the first question of a day the two sides hold the same number of links. While only a bar stands, the stations that nobody asked and nobody took out hold 0.86 % less
+on the satellites that the barred station tracks (7 of 8 days, t = -3.04) and 0.16 % less on the others; the difference between the two groups is not certain
+from day to day. With nothing going on they hold 0.22 % less, without an explanation. Where a disturbed station only stays in, no loss is seen (+0.15 %). They
+decide as often as before (34,649 for 34,662) and are released no more often, so they decide later, by 18 seconds a hold in the mean.
+
+**Contradicted holds, all of them:** 702 of 42,248 with the question, 736 of 42,162 without; by day not a certain difference.
+
+**The proof of the return was right every time:** 23 of 23 returns on the two sides at the held place, at most 1.7 cm off, none adopted elsewhere. The six stations without an
+answer in three hours were proven in 60 to 98 minutes once they were out, the two false "moved" in 70 and 150.
+
+**The next form, on paper** (`gates/ruleK_1227/NEXT_FORM.md`): that proof runs while the station stays in under the bar, and no station goes out by the receiver
+with a new position at every epoch or for want of an answer. Not built.
