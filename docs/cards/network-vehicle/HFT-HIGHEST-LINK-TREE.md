@@ -6,13 +6,13 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). The carry's cross key, run the same day with either tree, settles all nine beds sooner and is stopped by wrong integers at SGOC00LKA on day 154. The first floats are poor mainly by each station's wet delay, which starts with no value (no build). The network's elevation mask at 10 degrees is stopped by wrong integers at COCO00AUS on days 153 and 155 and stays at 15. Without the station BOR100POL, whose GPS phase is a quarter of a cycle off on a third of its passes, nothing stops the GPS-only network and by the lines it is not sooner; the two-system network is stopped by the letter, by one epoch of a wrong hold that both runs make, with no integer different and no cost to Galileo. Nothing armed.
-- **dates:** 2026-12-08; 2026-12-27 (section 12: with BeiDou's integers); 2026-12-28 (section 13: two more days, the full set registered; section 14: day 145)
+- **dates:** 2026-12-08; 2026-12-27 (section 12: with BeiDou's integers); 2026-12-28 (section 13: two more days, the full set registered; section 14: day 145; section 15: the record's full set and the ruling)
 - **knobs / posture:** new key `network.phase_datum_eq34_highest_first` (ledger UNVALIDATED); read beside it, `network.carry_coupling_exact_cross` (section 7), `processing.elevation_mask_deg` (section 9), and `network.stations` and `network.phase_datum_eq34_receiver` (sections 10 and 11); nothing armed.
 - **code:** branch `chain/highest-link-tree-2026-12-08` from `int/2026-12-01` (`3024eb3`): `arcgraph::growChainForest` (`src/core/network/ar/ArcGraph.cpp`), `src/core/network/solve/ChainDatum.cpp`; unit cases `tests/network/test_chain_forest_highest.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_hft`; tools, lines and outputs `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/`; section 12: `D:/GnssProcessorSupport/runs_gec/_rap_H1_*`, `D:/GnssProcessorSupport/gates/full_network_1227/beidou/hightree/`.
 - **source:** the managing session's order of 2026-12-08 on the author's word.
 
-**Outcome.** Built, default off, armed nowhere; the lines stop it. The rule mends day 146 (2 satellites unsettled at minute 60 instead of 15), brings nothing on good days, and holds one wrong integer (MAJU00MHL to G30, day 147). The tree matters because the carry loosens every link but the pinned ones (section 6). Stopped too, by wrong integers: the carry's cross key (section 7) and a mask of 10 degrees (section 9). The first floats are poor mainly by the wet delays' start (section 8). Without BOR100POL: GPS-only not stopped, not sooner; two systems stopped by one epoch (sections 10, 11). With BeiDou's integers (section 12) it frees the satellites that were off for every station but is stopped there by a wrong integer of its own on day 145 (sections 12 to 14): a long branch behind one poor station. The record's full set, without BeiDou, is registered (section 13).
+**Outcome.** Built, default off, armed nowhere; the lines stop it. The rule mends day 146 (2 satellites unsettled at minute 60 instead of 15), brings nothing on good days, and holds one wrong integer (MAJU00MHL to G30, day 147). The tree matters because the carry loosens every link but the pinned ones (section 6). Stopped too, by wrong integers: the carry's cross key (section 7) and a mask of 10 degrees (section 9). The first floats are poor mainly by the wet delays' start (section 8). Without BOR100POL: GPS-only not stopped, not sooner; two systems stopped by one epoch (sections 10, 11). With BeiDou's integers (section 12) it frees the satellites that were off for every station but is stopped there by a wrong integer of its own on day 145 (sections 12 to 14). On the record's full set it is not armed (section 15): wrong integers at MAJU00MHL on day 147. For two systems it stays an option only as a pair with the station question.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -440,3 +440,46 @@ until 01:23, then holds the next integer, with a pause of 15 minutes, to the end
   user's fix away for 23 minutes.
 - **What follows:** not proposed with BeiDou. The registered set of section 13 has no BeiDou and is read by its own forecast. The GPS tree of day 145 is
   the same there, and GPS lost 1.1 points in hour 2.
+
+## 15. The record's full set, and the ruling, 2026-12-28
+
+The set of section 13: the reference files of int b370dc0 with the key alone, on a Linux build of that engine that gives the record's integers, against
+its own control. The first networks may have started before the forecast was frozen at 00:48; no number had been read. Tables
+`gates/hpc_1227/results/nets_HA.txt` and `popH_*.csv`; account `gates/full_network_1227/beidou/hightree/maju/MAJU_AND_RULES.md`. The whole days are not in yet.
+
+**Ruled: not armed.** The rule frozen before the runs ends it, for GPS alone and for two systems, at one station on one day.
+
+| | two systems | GPS alone |
+|---|---|---|
+| simulator, truth | 0 wrong of 428,269 (10,500 more held) | 0 wrong of 237,138 (5,600 more held) |
+| first hour, held share, eight days | GPS +2.4 to +10.0, Galileo +6.3 to +16.8 points | -5.0 to +10.5 points |
+| integers that differ from the control's | 0 on eight days | **day 147: MAJU00MHL to G30 and to G14, one cycle on both bands** |
+| holds of the key's run alone | **day 147: MAJU00MHL to G30, 04:01 to 04:36**; others not read yet | not read yet |
+| stations out | MAJU00MHL stays in on day 147; **COCO00AUS out on day 155 at 02:50** | none |
+| users, five start times, last hour over 5 mm worse, better | 4, 10 of 1,560 | **97, 57** of 1,560 |
+| lasting fixes lost, gained | 2, 7 | 1, 10 |
+
+**MAJU00MHL on day 147.** The station's own phases were disturbed from 03:20 to 05:00 (card
+[SVD4](../raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md)): links that it had held for hours stand 0.2 to 0.9 cycle off their own integers and
+are back by 04:50. An integer decided there in that hour is a guess under any tree, and the old tree makes the same one when BeiDou is in. G30's right integer is
+the one that the record held first: in a run where the station stays in and may not decide, its float stands 0.07 cycle from it from 04:49 to 05:29, and at 04:01 the
+next integer was the nearest. **The tree is not the cause, but the key takes a protection away:** without it the station test takes MAJU00MHL out at
+04:20, with it the station stays.
+
+**Why GPS alone fails where two systems do not (paper).** It is the same tree, link for link, on the six days compared. With GPS alone a station has 6 or
+7 links, with two systems 12 or 13, and its wet delay, height and clock rest on them. The GPS floats are known less well while the tree matters most: a
+sigma of 0.42 to 0.58 cycle at minute 15 against 0.36 to 0.46, and 0.22 to 0.30 against 0.15 to 0.19 at minute 30. Half of the GPS links are held
+6 to 12 minutes later. An error of a first link or of a station's air therefore lasts longer into the time when integers are decided, and fewer
+held links are there to contradict it.
+
+**Day 145 with GPS alone is no second wrong hold.** It makes 79 of the 97 worse starts (KOKB from 35 to 392 mm), but no integer differs there (0 of 155,255), and the
+jump of six satellites at 05:09 has the ionosphere's ratio between the bands: 8 mm at most ionosphere-free. The cause of KOKB's error is not found.
+
+**Narrower rules, on paper.** The height rule acts at 00:00 on 166 to 168 links and then on 1 to 4 in a run; all other later links are taken because they
+are held. So "the highest link only for a satellite's first hang" is nearly the key as it is, with the same gain and the same harm; and "never through a station
+under question" cannot act, because the first tree is made before any station can be asked. A tree grown breadth first over links of 45 degrees and more, lower ones only for
+the rest, keeps the key's gain on paper with 9 to 15 links to the far end in place of 18 to 28. No build is proposed.
+
+**What is left open, by the ruling:** with two systems the key may be tried again in one form only, as a pair with the station question (`network.station_verdict_ask`, counted by
+system), after that is armed. On day 147 the wrong hold may last no longer than 9 to 19 minutes, which is what the question gives on paper, and no other day may show a new one;
+read on the record's set with the whole days. Until then the key is off and no run is asked.
