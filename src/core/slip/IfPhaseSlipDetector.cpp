@@ -994,7 +994,8 @@ namespace GnssProcessor {
             for (const auto& sd : sat_vec)
                 grad_phi_if[sd.satellite] = sd.phi_if_omc - ref_data->phi_if_omc;
 
-            if (wet_delay_m_) carryWetDelay(sat_vec, cs);
+            std::map<std::string, double> wet_sigma;
+            if (wet_delay_m_) wet_sigma = carryWetDelay(sat_vec, cs);
 
             // The chain's epoch: the input of the double-difference step.
             const ChainEpoch chain{ sys_str, sat_vec, grad_phi_if, lambda_if, ref_changed,
@@ -1020,6 +1021,14 @@ namespace GnssProcessor {
                     delta_grad[sat] = std::numeric_limits<double>::quiet_NaN();
 
             publishChainJumps(chain, cs, delta_grad, first_pair_chain, pos_gated);
+            if (!wet_sigma.empty()) {
+                const auto give = [&](const std::string& sat, IfJumpInfo& info) {
+                    const auto it = wet_sigma.find(sat);
+                    if (it != wet_sigma.end() && info.state_key == sys_str) info.wet_sigma_m = it->second;
+                };
+                for (auto& [key, info] : last_if_jumps_all_) give(key.first, info);
+                for (auto& [sat, info] : last_if_jumps_) give(sat, info);
+            }
 
             storeChainGradients(chain, cs, reset_keys);
             cs.prev_s = epoch_stamp_s_;
@@ -1089,14 +1098,16 @@ namespace GnssProcessor {
         }
     }
 
-    void IfPhaseSlipDetector::carryWetDelay(const std::vector<SatData>& sat_vec, ConstellationState& cs) {
-        if (!std::isfinite(*wet_delay_m_)) return;
-        // Per satellite of both epochs, the change of its slant wet delay.
+    std::map<std::string, double> IfPhaseSlipDetector::carryWetDelay(const std::vector<SatData>& sat_vec,
+        ConstellationState& cs) {
+        std::map<std::string, double> sigma;
+        if (!std::isfinite(*wet_delay_m_) || !std::isfinite(wet_delay_sigma_m_)) return sigma;
+        // Per satellite of both epochs, the change of its wet mapping function.
         std::map<std::string, double> change;
         for (const auto& sd : sat_vec) {
             const auto before = cs.prev_mf_w.find(sd.satellite);
             if (before == cs.prev_mf_w.end() || !(sd.mf_w > 0.0) || !(before->second > 0.0)) continue;
-            change[sd.satellite] = *wet_delay_m_ * (sd.mf_w - before->second);
+            change[sd.satellite] = sd.mf_w - before->second;
         }
         // The gradients are differences against the reference.  One that was not there before is not known; what it leaves
         // is common to the chain, and the change of the reference takes it out with its median.
@@ -1105,9 +1116,12 @@ namespace GnssProcessor {
         for (auto& [sat, prev_g] : cs.prev_grad) {
             const auto it = change.find(sat);
             if (it == change.end()) continue;
-            prev_g += it->second - common;
-            wet_delay_largest_m_ = std::max(wet_delay_largest_m_, std::abs(it->second - common));
+            const double taken_out = *wet_delay_m_ * (it->second - common);
+            prev_g += taken_out;
+            sigma[sat] = wet_delay_sigma_m_ * std::abs(it->second - common);
+            wet_delay_largest_m_ = std::max(wet_delay_largest_m_, std::abs(taken_out));
         }
+        return sigma;
     }
 
     void IfPhaseSlipDetector::storeChainGradients(const ChainEpoch& chain,

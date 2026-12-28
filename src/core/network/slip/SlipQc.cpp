@@ -1310,6 +1310,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
         // `if_td_sample` asks for it.
         struct PairSample { int sta; std::string sat, sig1, sig2; double dd, el, lambda;
                             bool is_ref; std::string state_key; bool after_reseed;
+                            double wet_sigma{ 0.0 };   // the wet delay's share of the value's noise (m)
                             double dd_raw{ 0.0 }; bool on_move{ false }; double jump_m{ 0.0 }; };
         std::map<std::string, std::vector<PairSample>> by_pair;
         for (int i = i_lo; i < n_sta_total; ++i) {
@@ -1321,7 +1322,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                     const std::string pair = jp.sig1 + "_" + jp.sig2;
                     by_pair[pair].push_back({i, sat, jp.sig1, jp.sig2,
                                              jp.delta_grad_m, jp.elevation_deg, jp.lambda_if_m,
-                                             jp.is_reference, jp.state_key, jp.after_reseed});
+                                             jp.is_reference, jp.state_key, jp.after_reseed, jp.wet_sigma_m});
                 }
             } else {
                 for (const auto& [key, jp] : stations[i].if_slip->getLastIfJumpsAllPairs()) {
@@ -1331,7 +1332,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                                                    jp.delta_grad_m, jp.elevation_deg,
                                                    jp.lambda_if_m,
                                                    jp.is_reference, jp.state_key,
-                                                   jp.after_reseed});
+                                                   jp.after_reseed, jp.wet_sigma_m});
                 }
             }
         }
@@ -1528,7 +1529,9 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                     IfTdSatClockSample cs;
                     cs.sta     = s.sta;
                     cs.r       = s.dd - med;
-                    cs.thr     = std::max(k_mad * s_eff_c * ifElevMap(s.el), floor_frac * s.lambda);
+                    cs.thr     = std::max(s.wet_sigma > 0.0 ? k_mad * ifTdSigma(s_eff_c, ifElevMap(s.el), s.wet_sigma)
+                                                            : k_mad * s_eff_c * ifElevMap(s.el),
+                                          floor_frac * s.lambda);
                     cs.flagged = std::abs(cs.r) > cs.thr;
                     by_sat[s.sat].push_back(cs);
                     by_sat_src[s.sat].push_back(&s);
@@ -1586,7 +1589,8 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                 for (const PairSample* sp : plist) {
                     const double emap    = ifElevMap(sp->el);
                     const double floor_m = floor_frac * sp->lambda;
-                    const double thr     = std::max(k_mad * s_eff * emap, floor_m);
+                    const double sigma   = ifTdSigma(s_eff, emap, sp->wet_sigma);
+                    const double thr     = std::max(sp->wet_sigma > 0.0 ? k_mad * sigma : k_mad * s_eff * emap, floor_m);
                     const double abs_dev = std::abs(sp->dd - med);
                     const bool   flagged = (abs_dev > thr);
                     if (if_td_ratio && thr > 0.0) {
@@ -1594,7 +1598,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                         ratio = std::max(ratio, abs_dev / thr);
                     }
                     if (if_td_sample && std::isfinite(sp->jump_m))
-                        (*if_td_sample)[{sp->sta, sp->sat, pair}] = {sp->jump_m, s_eff * emap};
+                        (*if_td_sample)[{sp->sta, sp->sat, pair}] = {sp->jump_m, sigma};
                     if (sat_centre && !sp->is_ref && !sp->on_move) {
                         // The same threshold against the one-way centre of the raw values.
                         const bool raw_flag =
@@ -1704,7 +1708,7 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                                     pd.pre2 = it2->value_abs;
                                     pd.pre_var2 = it2->var;
                                     pd.dif_m = sp->dd - med;
-                                    pd.sigma_if_m = std::max(s_eff * emap, br_if_floor);
+                                    pd.sigma_if_m = std::max(sigma, br_if_floor);
                                     pd.lambda_if = sp->lambda;
                                     pd.sig1 = sp->sig1;  pd.sig2 = sp->sig2;
                                     pd.tow_s = br_now_s;
@@ -1774,7 +1778,8 @@ void networkSlipIfTdDriver(const PassABuffers& pa, const GnssConfig& config_,
                         // halves have to drop it or the scale stays biased once the
                         // station-pair goes warm.  Excluding it also keeps sc.count
                         // (the shrinkage weight) from counting a non-observation.
-                        clean_zabs.push_back(abs_dev / emap);
+                        // A value with a share of the wet delay's noise says less about the station's own scale.
+                        clean_zabs.push_back(sp->wet_sigma > 0.0 ? abs_dev * s_eff / sigma : abs_dev / emap);
                         // No delta bridge on the MW-only path (truth audit,
                         // SPEC_slip_relevel_walk §8.1 rule): an MW candidate whose
                         // IF sample did not flag is dominated by MW false alarms on

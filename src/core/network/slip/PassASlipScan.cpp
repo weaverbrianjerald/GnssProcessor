@@ -163,7 +163,14 @@ void passASetWetDelay(const PassAView& v, int i, IfPhaseSlipDetector& detector) 
     if (!v.config_.getNetworkConfig().slip_qc.if_phase_td_wet_delay) return;
     const net::StationTable& sta_rows = v.ctx.entities.stations;
     const LocalCarry* z = net::get(sta_rows, StationId{i}, &net::StationState::zwd);
-    detector.setWetDelay(z ? z->value_abs : std::numeric_limits<double>::quiet_NaN());
+    if (z == nullptr) {
+        detector.setWetDelay(std::numeric_limits<double>::quiet_NaN(), 0.0);
+        return;
+    }
+    // The variance the carried prior has at this epoch (networkZwdCarryPrior): the process noise runs on over a gap.
+    const double q   = v.ctx.knobs.zwdQEff(v.ctx.carry.zwd_seam_ep_left > 0);
+    const double var = z->var + q * std::max(0.0, v.pl_now_s - z->last_seen_s);
+    detector.setWetDelay(z->value_abs, std::sqrt(var));
 }
 
 void passAScanMw(const PassAView& v, int i, NetStation& st) {

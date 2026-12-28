@@ -287,6 +287,9 @@ namespace GnssProcessor {
             /// The epoch this difference runs from, by the driver's clock (@ref setEpochStamp): the last one in which
             /// the station stored the chain, so a station back from an absence names the epoch it left.
             double since_s{ 0.0 };
+            /// What the uncertainty of the zenith wet delay adds to @ref delta_grad_m (m, one sigma): that uncertainty times
+            /// the change of the mapping function less the reference's (@ref setWetDelay).  0 while nothing is taken out.
+            double wet_sigma_m{ 0.0 };
         };
 
         /**
@@ -700,10 +703,17 @@ namespace GnssProcessor {
          * or as a westward move of the station.  With a value given, that change is taken out of every difference before
          * the reference is judged and the values are published; the value is taken as constant between the two epochs.
          *
+         * The value is not known exactly, and least of all at a station that has just started: what that adds to a
+         * difference is published with it (@ref IfJumpInfo::wet_sigma_m) and belongs in every bar.
+         *
          * Never called: the detector is as without this function.
          * @param zenith_m The zenith wet delay (m); NaN where the caller carries none (nothing is taken out).
+         * @param sigma_m  Its standard deviation at the next epoch, its change since it was estimated included (m).
          */
-        void setWetDelay(double zenith_m) { wet_delay_m_ = zenith_m; }
+        void setWetDelay(double zenith_m, double sigma_m) {
+            wet_delay_m_       = zenith_m;
+            wet_delay_sigma_m_ = sigma_m;
+        }
 
         /// @brief The largest change taken out of one difference so far (m), its reference's share included.
         double wetDelayLargest() const { return wet_delay_largest_m_; }
@@ -852,6 +862,7 @@ namespace GnssProcessor {
         std::set<std::string> last_ref_changed_;
         /// The station's zenith wet delay (m; NaN: not known); empty until @ref setWetDelay is called.
         std::optional<double> wet_delay_m_;
+        double wet_delay_sigma_m_{ 0.0 };     ///< Its standard deviation (m).
         double wet_delay_largest_m_{ 0.0 };   ///< @ref wetDelayLargest.
 
         /** @brief Per-satellite data collected during observation grouping. */
@@ -874,7 +885,8 @@ namespace GnssProcessor {
         struct ChainWork;    ///< The working value of one call, shared by the steps D1 to D7.
 
         /// Move a chain's stored gradients by the change of the slant wet delay since they were stored (@ref setWetDelay).
-        void carryWetDelay(const std::vector<SatData>& sat_vec, ConstellationState& cs);
+        /// @return By satellite, what the uncertainty of the zenith wet delay adds to its difference (m).
+        std::map<std::string, double> carryWetDelay(const std::vector<SatData>& sat_vec, ConstellationState& cs);
 
         bool findPhaseIfLabel(const PppObservation& obs, std::string& phase_if_key) const;
         bool splitIfLabel(const std::string& label, std::string& sig1, std::string& sig2) const;
