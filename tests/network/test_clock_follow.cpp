@@ -49,12 +49,25 @@ namespace fs = std::filesystem;
 constexpr double kSe   = 0.002;    ///< A reading's standard error (m).
 constexpr double kFree = 12.0;     ///< The degrees of freedom behind it.
 
+/// Normal numbers that every compiler draws alike: the standard fixes the bits of this generator, not those of std::normal_distribution.
+struct Noise {
+    std::mt19937 bits;
+    explicit Noise(unsigned seed) : bits(seed) {}
+    double operator()() {
+        const double u = (static_cast<double>(bits()) + 0.5) / 4294967296.0;
+        const double v = (static_cast<double>(bits()) + 0.5) / 4294967296.0;
+        return std::sqrt(-2.0 * std::log(u)) * std::cos(6.283185307179586 * v);
+    }
+};
+
 /// @p n readings of a clock that walks by @p own_m an epoch, each with the reading's own noise.
 std::vector<net::ClockFollowPast> readings(double own_m, int n, unsigned seed) {
-    std::mt19937 rng(seed);
-    std::normal_distribution<double> unit;
+    Noise unit(seed);
     std::vector<net::ClockFollowPast> out;
-    for (int k = 0; k < n; ++k) out.push_back({own_m * unit(rng) + kSe * unit(rng), kSe, kFree, 1.0});
+    for (int k = 0; k < n; ++k) {
+        const double walk = own_m * unit();   // one draw after the other: within one expression their order is not fixed
+        out.push_back({walk + kSe * unit(), kSe, kFree, 1.0});
+    }
     return out;
 }
 
@@ -165,7 +178,7 @@ struct Bed {
     const std::vector<std::string> sats{"G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08"};
     std::map<std::string, double>  walk;
     std::map<std::string, double>  last;   ///< The epoch's readings about nothing.
-    std::mt19937                   rng{5};
+    Noise                          rng{5};
     GnssTime                       tag{2313, 276150.0};
 
     Bed(const std::string& name, const std::string& form, std::map<std::string, double> walk_m, const std::string& more = "")
@@ -197,13 +210,13 @@ struct Bed {
     /// by the slip layer; @p split: a satellite whose stations do not share its step; @p unseen: satellites that no reading has at all.
     void epoch(const std::string& unread = "", const std::map<std::string, double>& jump = {}, const std::string& split = "",
                const std::set<std::string>& unseen = {}) {
-        std::normal_distribution<double> unit;
         tag.tow += 30.0;
         NetworkEpoch& e = fx.newEpoch(tag);
         e.clock = EpochClock{30.0, now(), true};
         for (const auto& s : sats) {
             const auto w = walk.find(s);
-            last[s] = (w != walk.end() ? w->second * unit(rng) : 0.0) + kSe * unit(rng);
+            last[s] = w != walk.end() ? w->second * rng() : 0.0;
+            last[s] += kSe * rng();
             const auto j = jump.find(s);
             if (j != jump.end()) last[s] += j->second;
             if (unseen.count(s) > 0) continue;
@@ -242,14 +255,23 @@ TEST(ClockFollow, OwnGivesTheRestlessClockItsNoiseAndLeavesEveryValue) {
 
 TEST(ClockFollow, StepMovesTheRestlessClockAndTiesItToWhatIsLeft) {
     Bed b("step", "step", kWalk);
-    double sum = 0.0;
+    double sum = 0.0, asked = 0.0;
     int    from = 0;
+    const auto past = [&] { return net::getSat(b.fx.ctx().entities.sats, "G03", &net::SatelliteState::clock_follow_past); };
     for (int k = 0; k < 61; ++k) {
+        const ClockOwnMotion own = past() != nullptr ? clockOwnMotion(*past(), kClockFollowLevel) : ClockOwnMotion{};
         b.epoch();
-        if (b.fx.ctx().counters.cfs_moved > 0) { sum += b.last["G03"]; ++from; }
+        ClockFollowReading read;   // as the rule took it, the common part off
+        read.step_m = past()->back().step_m;
+        read.se_m   = past()->back().se_m;
+        read.own    = own;
+        asked += clockFollowAnswer(read, ClockFollowForm::Step).move_m;
+        if (own.restless) { sum += b.last["G03"]; ++from; }
     }
     EXPECT_GT(from, 50);
-    EXPECT_NEAR(b.carried("G03").value, -sum, 0.010);   // a clock enters the range with the other sign
+    EXPECT_NEAR(b.carried("G03").value, -asked, 1e-12);   // a clock enters the range with the other sign
+    // Against the clock itself: the common part of seven quiet clocks, read to 2 mm, adds 0.8 mm an epoch; four sigma of sixty.
+    EXPECT_NEAR(b.carried("G03").value, -sum, 0.025);
     EXPECT_NEAR(std::sqrt(b.carried("G03").fold.q_applied_m2), kSe, 0.1 * kSe);
     EXPECT_DOUBLE_EQ(b.carried("G05").value, 0.0);
     EXPECT_DOUBLE_EQ(b.carried("G05").fold.q_applied_m2, kToday);
