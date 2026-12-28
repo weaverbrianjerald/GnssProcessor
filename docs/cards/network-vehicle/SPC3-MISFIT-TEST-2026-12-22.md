@@ -10,15 +10,15 @@
   row fits by itself. After a stop of the network, or beside a stop of half of it, healthy stations stand far over any bar
   on it. Route A of the earthquake response and rule F of the station verdict now ask such a station whether its phases
   misfit beyond their own stated noise: chi-square with the rows' redundancy as degrees of freedom, at a level that follows
-  from the accepted rate of false openings. No key: no run of the record is asked.
+  from the accepted rate of false openings. No run of the record is asked.
 - **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, the wind-up's part), 2026-12-22 and 12-23
   (the proof runs, section 3)
-- **knobs / posture:** sections 1 to 3: no key of their own. Section 4, default off, refused without route D: `network.station_open_route_c_scale`. Sections 5 and 12: a guard and a key (`network.station_open_return_position`) that were taken out again before they were merged. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
+- **knobs / posture:** sections 1 to 3: `network.station_misfit_test`, default off (since 2026-12-27, section 14). Section 4, default off, refused without route D: `network.station_open_route_c_scale`. Sections 5 and 12: a guard and a key (`network.station_open_return_position`) that were taken out again before they were merged. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
   which every run now reads, with the earthquake response on or off. `network.stop_windup_walk`, on in the
   reference files, widens the test's margin after a stop.
 - **code:** branch `net/misfit-test-2026-12-22` from `int/2026-12-01` at 515f052: ac23351 (the test and the loader's
   warning), 159c333 (route A), c5c34a1 (rule F). The two mends are taken together or not at all (the managing session,
-  2026-12-22). Int b306dd8 merged on 2026-12-26 (wording only). Since 2026-12-27 the unit is `net/stop-unit-2026-12-27`:
+  2026-12-22). Int b306dd8 merged on 2026-12-26 (wording only). Since 2026-12-27 the unit is `net/stop-unit-keyed-2026-12-27`:
   the two mends, route C's scale and card [ESU2](ESU2-NETWORK-STOP-SECOND-FORM.md)'s test after a stop that asks the
   stations (section 13).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gap/` (`_rap_K3_*` the proofs, `_rap_K0_*` the engine of int).
@@ -450,3 +450,26 @@ Engine misfit54 (fa925d720ea5cdc8, the unit of section 12) against today's files
 **A fault of a tool, found on the way:** `gates/manager_tools/audit_free_of_frames.py` did not know slips that a run plants itself, nor arcs that go on through a stop. It counted 2,944 right link-epochs of a restarted receiver as wrong. Its owner put both right on 2026-12-27 at 10:58; counts of planted slips from before that time are to be taken again. The engine's own audit still does not know them, and its words "WRONG" at such a station say nothing.
 
 **State:** the unit is one branch, `net/stop-unit-2026-12-27`: the two mends (no key), `network.station_open_route_c_scale`, and card ESU2's test with the stations asked. **Next:** its build, the record's nine network rows of rerun G with the keys on over six hours and with them off over 90 minutes, Oregon's two earthquakes on today's files, and the 13 cm run over six hours for S560 and S400. Then the adoption rule of 2026-12-27.
+
+## 14. 2026-12-27, evening: the two mends get a key, and none of the three parts goes alone
+
+**The key.** Sections 1 and 2 were built without one, because no run of the record is asked. A merge would have switched them on, and alone they do harm. They stand behind `network.station_misfit_test` now (703cd23, default off, the managing session's order): one key for route A and rule F. Off, both decide by RAIM's ratio as before.
+
+**What each part does alone,** found this afternoon when netstop-next asked whether they could go ahead of the stop test:
+
+| part, alone | case | today's files | with it |
+|---|---|---|---|
+| the misfit test | simulator, an hour's stop, 52 cm | 468 wrong link-epochs | 11,111 (section 3) |
+| route C's scale | Oregon, an hour's stop, up to 50 cm | route C opens 17 moved stations | none of them: the scale is 27.5 at the first sweep, 7.7 at the next. Desk, on the kept run's sweeps (`D:/GnssProcessorSupport/gates/earthquake_r46/route_c/scale_on_today.txt`), not run |
+
+The misfit test and the scale end the false openings, and the test after the stop finds the stations that moved. The loader warns where one of the first two is set without the third.
+
+**The unit broke its bar in one case, and the case is mended.** Oregon, 30 of 45 stations moved together by 50 cm in the stop: 1 of 30 moved and all 15 at rest opened, where the files as armed open 28 and 12. The test after the stop clears the slip detectors at the first epoch back, and route D reads its moves from their values. With baeebf4 (netstop-next, card ESU2) route D reads copies of them: 22 opened by route D, eight more and one at rest by the test, together 30 and 1, and 46,059 link-epochs held in the hour for 20,611. In every other stop that was run route D reads nothing, and nothing changes there.
+
+**Six hours, read twice:** 52 cm, 0 wrong link-epochs for 468, three stations out for nine; 13 cm, 0 for 0, nobody out, so S560 and S400 of section 13 went out by the position test's run alone; 2026 day 154, 84.4 % of the links held for 77.4.
+
+**A cost that is larger than an hour.** URUM00CHN never moved on day 154, but its receiver lost lock in the stop. The unit opens it, rule K takes it out at 04:20, and it holds nothing for the three hours to the end of the run, where the files as armed hold 3,172 link-epochs. Its phases cannot say whether it moved, and a rule that leaves such a station closed leaves it closed after an earthquake as well (`D:/GnssProcessorSupport/gates/earthquake_r46/need_question/READING.md`).
+
+**A station that rejoins is taken out for converging.** Found with a restarted receiver (S030): the pull reads the way back to the true place against a birth sigma of a millimetre. 16 cases in the kept runs, 15 after a rejoin and one after the limit of two hours. Its mend is a branch of its own, `net/pull-after-rejoin-2026-12-27`, not part of this unit.
+
+**State:** five settings, off, one unit: this key, `network.station_open_route_c_scale`, and card ESU2's `network.ring_fix.network_stop_s` 300, `network_stop_test_level` 0.001 and `network_stop_test_stations`. **Next:** the final engine (int 80f3eb2 in it) with everything off at three stops, and the record's nine network rows with all five on.
