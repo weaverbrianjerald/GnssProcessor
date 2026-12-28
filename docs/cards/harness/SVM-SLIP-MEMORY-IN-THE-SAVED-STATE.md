@@ -180,9 +180,9 @@ In a settled network that is some 10 links for some minutes. In a network of one
 
 ## 2026-12-28, 12:00: the property itself (managing session): a table of every value, and the bar
 
-**The bar from here on:** a network stopped at an epoch, saved and resumed gives the products of the network that never stopped, to the byte, or differs only by values that are named, each with its size. The page: `D:/GnssProcessorSupport/gates/clock_follow_1228/SAVED_STATE_TABLE.md`; the table: `state_table.tsv` beside it, 281 values, made from the declared fields.
+**The bar from here on:** a network stopped at an epoch, saved and resumed gives the products of the network that never stopped, to the byte, or differs only by values that are named, each with its size. The page: `D:/GnssProcessorSupport/gates/clock_follow_1228/SAVED_STATE_TABLE.md`; the table: `state_table.tsv` beside it, 280 values, made from the declared fields.
 
-97 are held, 9 written anew at every epoch, 43 for traces only, 95 off or empty in the reference files; 7 are held in part, 8 cold with a reason, 22 holes. Two make nearly all of what a start shows:
+97 are held, 9 written anew at every epoch, 43 for traces only, 95 off or empty in the reference files; 6 are held in part, 8 cold with a reason, 22 holes. Two make nearly all of what a start shows:
 
 1. **The signal check's warm-up** (`network.signal_integrity.resume_warmup_vet`, default true) takes every phase at a hundredth of its weight for three epochs. With it off, by the setting, no code (forecast `gates/clock_follow_1228/novet/FORECAST.md`):
 
