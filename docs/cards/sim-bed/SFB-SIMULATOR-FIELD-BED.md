@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_newbed`; sets under `D:/GnssProcessorSupport/sim_sets/`.
 - **source:** card [CTU2](../../record/refound/CTU2_level_recursion_followup_2026-09-29.md) section 13, card [SPA](../network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md) section 8, page `gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`; order `gates/week_1221/orders/adopt_1227.md`.
 
-**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). Open: the 1 s set, and the five tools that must read the folder from the run.
+**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). Open: the 1 s set, and three graders that need `--fixture` for a run on the new set.
 
 ## 1. What differs from the reference set
 
@@ -108,6 +108,7 @@ By the managing session's word of that day, on the author's rule to adopt what h
 - **The run tool** `scripts/rapid_arm.py` refused every simulator network that starts in the first 30 minutes, so it would have refused the new reference file. It now asks the set: one whose own recipe dates its files exactly and reads the days before and after starts clean. The earlier set is refused as before.
 - **One exception has a new reason.** `estimation.cycle_slip.pair_step_cyc` compares L2W with L2C. The earlier set had no L2C, the new one has it, but no run on it has read the key.
 - **Saved states** of the earlier set are refused: the corrected Sun and the turns are part of the fingerprint. A user replayed on products of the earlier set needs the earlier settings.
+- **A receiver copied from an older run starts half an hour early** (found by session verdict-up). Its `network.start_offset_hours` counts from the first epoch of the network's products, which moves from 00:31:00 to 00:00:30. For a start at 03:00 the value is 2.9875 on the new set, where it was 2.479167.
 - **The built-in user's first hour** came out 35 mm worse with two systems and 55 mm better with GPS alone (section 7).
 
 **What names the earlier set.** It stays on disk, unchanged. None of these files changes with the switch.
@@ -144,3 +145,5 @@ The switch takes the late start away, so both networks ran once over the record'
 The user's hours 1 and 2: 512 and 43 mm, and 811 and 195 mm.
 
 **Pins.** The fingerprint of `golden_sim_refound` moves from d8271c6cc5bb0f98 to 4c86e1a51e746668. Those of the field and BeiDou files stay.
+
+**Two of the five tools have moved** (session verdict-up, the same day): `ge_truth.py` and `ge_dose.py` take the data set from the run's own `arm.json` (`gates/ge_port_2026-12-06/sim_truth_root.py`) and stop at a run that names none. Six finished receivers read as before. For the built-in user of the two-system run above, 5,794 held satellite-epochs, the truth of the earlier set would have given the same whole numbers. Two more scripts of that folder, `ge_simzwd.py` and `ge_szz.py`, read the earlier set's folder through `ge_truth.py` and are missing in the table of section 8. They stay: the record is not read with them.
