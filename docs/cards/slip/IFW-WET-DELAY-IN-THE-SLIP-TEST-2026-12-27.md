@@ -5,14 +5,14 @@
 - **id:** IFW
 - **topic:** slip
 - **status:** open
-- **summary:** The IF-phase slip test compares a station's phases at two epochs after the model is taken out; the model holds no wet delay. Over 30 s its change is some millimetres, over an hour without data decimetres. After a stop of an hour a third of the arcs pass their bars without a slip, and route D of the earthquake response reads a westward displacement common to all stations. The key `network.cycle_slip.if_phase_td_wet_delay` (off) takes the change out of differences that span missed epochs, with the zenith wet delay the network carries.
+- **summary:** The IF-phase slip test compares a station's phases at two epochs after the model is taken out; the model holds no wet delay. Over 30 s its change is some millimetres, over an hour without data decimetres. After a stop of an hour a third of the arcs pass their bars without a slip, and route D of the earthquake response reads a westward displacement common to all stations. The key `network.cycle_slip.if_phase_td_wet_delay` (on in the seven two-system reference files since 2026-12-28) takes the change out of differences that span missed epochs, with the zenith wet delay the network carries.
 - **dates in the text:** 2026-12-27, 2026-12-28
-- **knobs / posture:** `network.cycle_slip.if_phase_td_wet_delay`, default off, nothing armed.
+- **knobs / posture:** `network.cycle_slip.if_phase_td_wet_delay`, default off; true in the seven two-system reference files since 2026-12-28, with the stop unit.
 - **code:** branch `net/slip-test-wet-delay-2026-12-27`, on the stop unit's bdc7042.
 - **run dirs:** `D:/GnssProcessorSupport/runs_fr/_rap_FZ_*` (pairs `_n`, `_w`), `_rap_FW_*`; desk scripts `D:/GnssProcessorSupport/gates/stop_form_d_1227/wet_desk.py`, `wet_block.py`.
 - **source:** a common westward displacement at every stop, measured by the session slipmove-r50b on 2026-12-27 (`gates/earthquake_r46/which_side/NOTE.md`) and explained by the session netstop-next.
 
-**Outcome.** Open. The missing term is the network's own wet delay: fitted 12.3 to 14.1 cm where 12.4 to 14.1 are carried; with it out, 32 to 49 arcs of about 570 pass the bar after an hour's stop in place of 178 to 193. Taken out at every epoch it gained nothing on ordinary data and cost stations (25 out for 19 over eight days), so it now acts over missed epochs only; there the stop unit's six settings change no integer and lose no station. Alone it harms where stations moved inside a stop: armed with the unit or not at all.
+**Outcome.** Open. The missing term is the network's own wet delay: fitted 12.3 to 14.1 cm where 12.4 to 14.1 are carried; with it out, 32 to 49 arcs of about 570 pass the bar after an hour's stop in place of 178 to 193. Taken out at every epoch it gained nothing on ordinary data and cost stations (25 out for 19 over eight days), so it now acts over missed epochs only; there the stop unit's six settings change no integer and lose no station. Alone it harms where stations moved inside a stop: armed with the unit, on 2026-12-28.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -123,3 +123,13 @@ Every one lies 30 s after the station's epoch before. At CHUR00CAN and YKRO00CIV
 **How far a corrected reading reaches** (`gates/stop_form_d_1227/pooled.py`; Oregon's earthquake without a stop, one engine, the six settings off and on, products equal): the values differ at the readings over missed epochs alone, 10 rows of 375,408. They enter the station's running scale and the network's pooled scale, so the bars differ afterwards as well: 268 rows at 16 stations up to the end of the run, by 1 part in 10,000 in the middle and 4.4 per cent at most, at the station itself. No flag differs. Over eight whole days no decision moved before the first station came back.
 
 **Where the correction is not made, and what that costs** (2026-12-28, `gates/stop_form_d_1227/zwd_growth.py`, `p392c.py`): the value is taken out where it exceeds the root of two times its sigma, and the sigma grows by `zwd_carry_q` to 14 mm in an hour. The zenith wet delay really changes by 6.5 to 8.2 mm rms in an hour (Oregon on day 317, the network on days 146 and 153). So after an hour's stop values under 20 mm stay in: at 8 of 45 stations in Oregon, whose air is dry, and at 2 to 4 per cent of the station-epochs of the global network. At P39200USA, with 17 mm, this alone makes a station at rest read as moved by 1.5 cm. A growth nearer to the real one would take it out; not built.
+
+## 2026-12-28: armed with the stop unit
+
+True in the seven two-system reference files, one of six settings in one commit (card [ESU2](../network-vehicle/ESU2-NETWORK-STOP-SECOND-FORM.md), last heading, with the limits). The unit's stops on this form are read there. The files with GPS alone do not take it.
+
+**Saved states, a limit to come.** Today a resumed run starts this test anew. Once its memory is part of a saved state (card SVM), such a state goes only to a run with the same epoch interval. The setting takes a step of more than one and a half times the shortest one so far for one over missed epochs. A state saved by a run at 1 s would bring 1 s with it, and in a run at 30 s every ordinary step would then count as one (netstop-next, from buildtime's work on the saved state).
+
+**On the record** 60 readings of the slip test span missed epochs in the nine networks with two systems. From the first of them on the pooled scale and the bars of the table `network_if_slip.csv` move at other stations too, by 1 part in 10,000 in the middle; products are forecast to move on days 147 and 155 alone.
+
+**What it removes on ordinary days:** a false question about a move, at the two long returns of the record. MAJU00MHL comes back on day 147 at 05:51:30 and LCK400IND on day 155 at 03:11:30. With the wet delay left in, seven arcs at each are read as slips at once, and the earthquake response asks whether the station moved: the best answer is 1.14 and 1.16 m up, found not to explain the arcs (statistics of 0.8 and 0.4 for a bar of 6.7). With it taken out neither the seven flags nor the question arises (`runs_rI/_rap_GE18_*` and `runs_rJ/_rap_GE19_*`). The arcs start anew in both, after a gap that long.

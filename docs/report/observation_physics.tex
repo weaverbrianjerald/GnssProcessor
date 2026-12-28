@@ -599,7 +599,7 @@ data gaps}). With an inertial sensor it keeps them across a gap of the receiver,
 
 The angle depends on the geometry alone, so the engine can compute it for times without observations. Three settings use
 this to avoid a restart, and a fourth restores stored angles. All four are off by default, and the reference
-and GPS-only configurations switch on the second:
+and GPS-only configurations switch on the second and the third:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
 \item \texttt{estimation.phase\_windup\_gap\_bridge} carries the angle of one satellite across a short gap. The next
       paragraph gives its equations.
