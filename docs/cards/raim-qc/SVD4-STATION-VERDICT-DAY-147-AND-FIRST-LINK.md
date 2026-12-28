@@ -413,3 +413,15 @@ today's network and the three of SOLO00SLB (day 145) with BeiDou, for 82 and 41 
 
 Seen on the side, not frozen beforehand: 23 of the 32 wrong decisions at the 19 removed stations fall 30 to 120 minutes before rule K takes the station out (20 % of the decisions of that
 time are wrong). An earlier question would reach them, a later wait does not.
+
+**Second reading (regional-loss, the same day, `signals/reader_regional/returned/READING.md`): the conclusion holds, two sentences do not.** Rule K takes a station out at its worst, so its last hours are no fair
+measure. Against its calm hours (more than two or three hours before a removal: 0.9 and 0.42 % wrong) a station decides as well after its return, not better. At SOLO00SLB two more decisions were wrong
+(C23 at 17:14, C07 at 18:02), five after that one return. "Not on this evidence" is the wording that one return of 32 allows.
+
+**Handing the wet delay over instead** (`gates/ruleK_1227/returned/HANDOVER.md`, forecast 84f3e478883cab94, twelve short starts of the proving receiver). The network starts a returned station's wet delay from nothing;
+the receiver that proved it has it to 3.7 mm in the middle, under 10 mm at 10 of 12, and 0.6 mm at SOLO00SLB with BeiDou where the network is 38 mm off after 20 minutes. The network's error is 5.7 times as large after
+10 minutes and 1.9 times after 30, where the frozen bar asked for twice. Missed by a hair: not proposed now, kept for a second return like that one.
+
+**The wet delay as a cause of wrong decisions near the equator: not shown.** regional-loss's fair test on 14 station-days nobody had chosen for their trouble (`FORECAST_fair.md` 01306f40832231db), read a second time with a
+reader of its own (`gates/ruleK_1227/wet/fair_read.py`): 8 of 18 wrong decisions with 20 mm or more along the line of sight against 22 % of the good holds, 2.0 times where 3 was the bar; 11 of 18 in direction where 13 was.
+The stronger numbers of 28 December, 05:50 (0.6 against 4.6 %), came from station-days that rule K had picked.
