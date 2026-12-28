@@ -291,7 +291,7 @@ void stationMoveDecide(std::map<int, StationMoveReading>& station, double level)
 StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations, const std::vector<bool>& present,
                                         const std::vector<std::vector<PppObservation>>& modeled, int i_lo,
                                         int n_sta_total, const GnssConfig& config, const SatelliteStepEpoch* steps,
-                                        double level) {
+                                        double level, bool over_stop) {
     StationMoveReadings out;
     const bool all_pairs = config.networkCycleSlipIfPhaseTdPairs() == NetworkIfPhaseTdPairs::All;
     const auto scanned = [&](std::size_t i) { return present[i] && stations[i].if_slip != nullptr; };
@@ -341,7 +341,7 @@ StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations,
         StationMoveReading r;
         r.steps_out = steps != nullptr;
         std::map<std::string, int>    chain_of;
-        std::vector<double>           gate_step;   // by chain: what the reference gate took out of its values (m)
+        std::vector<double>           put_back;   // by chain: what the detector took out of its values (m)
         for (const auto& [pair, s] : samples) {
             const IfPhaseSlipDetector::IfJumpInfo& j = *s->jump;
             if (j.is_reference) continue;
@@ -374,8 +374,15 @@ StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations,
                 if (c.fired && det.getLastRefRebased().count(reset) > 0)
                     back = steps == nullptr ? gate->second
                                             : satelliteStepGateBack(steps->pair.at(*pair), { i, ref_sat, 0.0, true }, gate->second);
-                c.free = det.getLastRefChanged().count(j.state_key) > 0 || !back;
-                gate_step.push_back(back.value_or(0.0));
+                // At a change of reference the detector moves the chain by a median of its own.  The new reference's own
+                // value is that amount with its sign turned, where the satellite was there before.
+                std::optional<double> moved = 0.0;
+                if (det.getLastRefChanged().count(j.state_key) > 0) {
+                    c.ref_known = over_stop && steps == nullptr && std::isfinite(rj.delta_grad_m);
+                    moved       = c.ref_known ? std::optional<double>(-rj.delta_grad_m) : std::nullopt;
+                }
+                c.free = !moved || !back;
+                put_back.push_back(back.value_or(0.0) + moved.value_or(0.0));
                 r.in.chains.push_back(std::move(c));
             }
             StationMoveRow row;
@@ -384,7 +391,7 @@ StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations,
             row.chain   = cit->second;
             row.design  = *e_ref->second - *e->second;
             row.seen_m  = seen;
-            row.y_m     = seen + gate_step[static_cast<std::size_t>(cit->second)];
+            row.y_m     = seen + put_back[static_cast<std::size_t>(cit->second)];
             row.sigma_m = sigma;
             row.thr_m   = thr;
             r.in.rows.push_back(std::move(row));
