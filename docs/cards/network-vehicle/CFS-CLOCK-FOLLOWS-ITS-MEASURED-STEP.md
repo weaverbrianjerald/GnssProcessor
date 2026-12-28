@@ -11,7 +11,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/clock_follow_1228/`; the finding that asks for it: `D:/GnssProcessorSupport/gates/full_network_1227/CLOCK_RATE.md`.
 - **source:** managing session, 2026-12-28 05:16, on reports 30 and 31 of session `buildtime`.
 
-**Outcome.** Open. Built and tested, off by default. Six hours beside a clock file that does not know the clocks: on the simulator 0 of 409,656 links are wrong, with today's tie 1,967; the error a receiver sees on restless satellites is 2.3 instead of 28 to 34 mm, on two observed days 1.4 to 2.1 instead of 23 to 31. The receivers meet all their bars. One frozen bar is missed on day 153; its count was shown to be no measure (section 10). Beside a file that knows the clocks no integer differs. Open: the record with today's files, and a run that saves its state cannot use the key yet.
+**Outcome.** Open. Built and tested, off by default. Six hours beside a clock file that does not know the clocks: on the simulator 0 of 409,656 links are wrong, with today's tie 1,967; the error a receiver sees on restless satellites is 2.3 instead of 28 to 34 mm, on two observed days 1.4 to 2.1 instead of 23 to 31. The receivers meet all their bars. One frozen bar, missed on day 153, is replaced because its measure failed on truth (section 15). The key goes to round 55 switched off. Beside a file that knows the clocks no integer differs. Open: the record with today's files, and a run that saves its state cannot use the key yet.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -291,3 +291,15 @@ Every line of its forecast is met. With the key off this engine gives its earlie
 The simulator's set holds no slip at all, so its 22 flags are all false (`false_jumps.py`); most are of quiet satellites. I had looked at the ionosphere-free test alone and not at the jump test. A second reason: the earthquake response reads its level from the same samples, and its known weak case is an epoch in which every satellite steps (card SPC2, section 9, point 7).
 
 **The better way, netstop-next's proposal, not built:** the reference files arm `if_phase_td_sat_clock_event`, which keeps the arcs of a satellite that is flagged with one common step at most of its stations. A 12 cm step passes the test's bar (10.7 cm and more) at some stations only, so the rule does not speak. If it asked for the satellite's own step with its stated error, which this card already forms at every epoch, in place of the share of flagged stations, G05 would keep its arcs and no other test's value would move.
+
+## 15. 2026-12-28: the managing session's rulings on reports 32 and 33
+
+- **The third bar of section 7 is replaced because its measure failed on truth.** It is not met: with it the result on day 153 stays 34 % for a quarter. In its place:
+  (a) truth on the simulator, network and receivers: 0 wrong, **met** (sections 10 and 11);
+  (b) the receivers on observed days: **met** (section 11);
+  (c) new: on days 146 and 153, the holds that their own post-fit phase contradicts, `step` against today's file, no more with `step` than chance allows. The HPC session adds it to the record's run (section 13).
+- **The key goes to round 55 switched off** on (a) and (b). (c) is read before any arming.
+- **Second reader:** slipmove-r50b.
+- **Saved state:** the moved reference clock and the last readings go into it after the record's run. Until then a run that saves its state refuses the key.
+- **The slip test's setting stays withdrawn** (section 14). netstop-next gets the piece on `if_phase_td_sat_clock_event`, the satellite's own step with its stated error, behind a key.
+- **Clocks held again sooner** (`network.clock_anchor_recouple_epochs`): card [CRE](CRE-CLOCKS-HELD-AGAIN-SOONER.md), no runs now.
