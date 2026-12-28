@@ -97,6 +97,7 @@ list of keys (`D:/GnssProcessorSupport/gates/bg_writer_1227/r54same/`). The timi
 
 All six slots of the run gate, 01:45:52 to 02:12:14, nothing else in the gate. Day 146 with two systems, 30 minutes from its saved state, 4 threads: round 53's engine and the joint one with the thread (309775e) in turn. The bar was frozen on 2026-12-27 before any of it (`D:/GnssProcessorSupport/gates/bg_writer_1227/BAR_round54.md`). Two other sessions had
 read and computed beside the first three pairs. That was reported to me before I had looked at a time, and the three pairs were run again at the end of the window (`timing/NOTE_overlap.md`).
+The last of the repeats, one without the thread, had a short reader beside it as well. It changes nothing: the slowest live run with the thread (808 ms) is 191 ms and 19 % under the fastest without it (999 ms).
 
 | posture | mean epoch without the thread, each run | with it | longest epoch without | with |
 |---|---|---|---|---|
