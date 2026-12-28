@@ -270,8 +270,9 @@ TEST(ClockFollow, StepMovesTheRestlessClockAndTiesItToWhatIsLeft) {
     }
     EXPECT_GT(from, 50);
     EXPECT_NEAR(b.carried("G03").value, -asked, 1e-12);   // a clock enters the range with the other sign
-    // Against the clock itself: the common part of seven quiet clocks, read to 2 mm, adds 0.8 mm an epoch; four sigma of sixty.
-    EXPECT_NEAR(b.carried("G03").value, -sum, 0.025);
+    // Against the clock itself.  What the rule takes off as the common part is a median of seven quiet clocks read to 2 mm: 0.92 mm of noise an
+    // epoch, 7.2 mm in the sum of sixty (0.92 * sqrt(60) = 7.1, the rest is the gain of 0.99).  Four sigma are 29 mm; the clock itself goes 155.
+    EXPECT_NEAR(b.carried("G03").value, -sum, 0.030);
     EXPECT_NEAR(std::sqrt(b.carried("G03").fold.q_applied_m2), kSe, 0.1 * kSe);
     EXPECT_DOUBLE_EQ(b.carried("G05").value, 0.0);
     EXPECT_DOUBLE_EQ(b.carried("G05").fold.q_applied_m2, kToday);
