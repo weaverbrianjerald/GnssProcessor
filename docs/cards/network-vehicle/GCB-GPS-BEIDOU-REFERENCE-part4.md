@@ -11,7 +11,7 @@
 - **run dirs:** the cluster; texts, tables and receiver rows `D:/GnssProcessorSupport/gates/hpc_1227/bds/`; arms, reader, frozen forecast and pages `D:/GnssProcessorSupport/gates/full_network_1227/beidou/hpc_full/`.
 - **source:** the managing session's order of 2026-12-28 (02:55) in the author's program of the full network (2026-12-27).
 
-**Outcome.** Open, not armed. Links that both networks hold have no wrong integer on BeiDou's side; BeiDou is held at 81 to 90 % in every hour from 7 to 24; the simulator has 0 wrong in six hours; today's receivers are served as before. Two gaps stand against arming: the station test counts all systems together and acts late or not at all, which leaves wrong GPS and Galileo holds at single stations, and a receiver that uses BeiDou loses its fix when one BeiDou satellite is off for everybody. Such satellites belong to the cold start: none is off for an hour after 06:30.
+**Outcome.** Open, not armed. The simulator has 0 wrong integers in 24 hours; BeiDou is held at 81 to 90 % in every hour from 7 to 24; GPS and Galileo are decided wrongly as often as without BeiDou (32 and 31 holds in eight days). Receivers with BeiDou are better in the mean on all eight days. Two things stand against arming: the station test counts all systems together and acts late or not at all, and a receiver can hold a BeiDou satellite of its own against its phase (30 of 3,273 starts, most at CIBG and WUH2). Satellites that are off belong to the cold start.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -63,3 +63,40 @@ The count above (86 against 68) mixes wrong decisions with holds that were right
 ## Results, 2026-12-28: the simulator over 24 hours
 
 Bar 4 holds for the whole day: 0 wrong of 2,809,929 held values (BeiDou 953,544, Galileo 803,945, GPS 1,052,440), and none of 1,717,671 GPS and Galileo integers differs from the control. BeiDou is held at 92.0 % or more in every hour from the third. No station is out, no BeiDou satellite is off for half an hour. None of the troubles of the observed days shows up on this bed, so it cannot prove a mend for them. The set is complete.
+
+## Correction, 2026-12-28: wrong decisions by length and phase, 32 and 31
+
+The correction above counts by length alone (45 and 36 holds under an hour). Some short holds were right at first: 13 of the 45 and 5 of the 36 stood under 5 mm off their phase in their first half. Wrong from the decision on, by length and phase together, are **32 with BeiDou and 31 without** (`split24.py`). The two networks do not differ in this.
+
+## Results, 2026-12-28: day 145, what ends BeiDou's holds, the hourly starts
+
+Page `THREE_ANSWERS.md` in the gate folder. No new run.
+
+**The seven holds of the run alone on day 145** (bar 1), read from the later floats of the same links. SOLO00SLB E07, G28 and G31: wrong by one cycle. SOLO G29 and G08: number probably right, carried off its phase by the network's wet delay, 15 to 22 mm too low from 16:00 to 18:00. SGOC00LKA E04: not decided. LCK400IND G20: number right, a passing disturbance. Six of the seven fall in hours when the two-system network had the station out. SOLO came back at its held place in this network, so a mend of the adoption at another place does not touch its five.
+
+**BeiDou's holds that end far off, 104 of 18,953:**
+
+| kind | BeiDou | GPS and Galileo, 86 of 42,028 |
+|---|---|---|
+| wide lane one off, (4, 5) | 27, WIND00NAM 25 | not counted |
+| wrong from the decision on | 34 | 33 |
+| right at first, then the station disturbed | 11 | 16 |
+| right at first, then low at the end of the pass | 16 | 24 |
+| right at first, none of these | 14 | 11 |
+| number counted anew, not off | 2 | 2 |
+| the satellite | 0 | 0 |
+
+(33 here and 32 above: two scripts, one hold at the edge.) Without WIND the rate is 95 in 10,000 up to 15 degrees of latitude and 18 beyond, the same for BeiDou-2 and BeiDou-3. At WIND00NAM the free wide lane of a rising satellite stands more than half a cycle off in 24 % of the arcs, at all other stations in 1.8 %; the decision does not see it.
+
+**Receivers, 3,273 hourly starts of three hours:** two systems, and three with the search by system as mended.
+
+| | two systems | three |
+|---|---|---|
+| lasting fix within an hour | 97.2 % | 98.1 % |
+| first lasting fix, middle | 12.5 min | 9.5 min |
+| last hour, middle | 13.9 mm | 12.9 mm |
+| over 50 mm, over 100 mm | 93, 19 | 80, 15 |
+
+Three systems are better in the mean on eight days of eight (0.1 to 1.9 mm). BeiDou satellites are held over 1.5 stated sigmas off in 42 of 24,846 held spans. For 39 of the 42 another receiver held the same satellite within the hour, and it fits there every time (0.9 sigma at the most): these holds are the receivers' own and not the network's.
+
+**A limit of this card:** two networks compared do not show a whole station shifted together. Where the text above says that no integer differs or that none is shown wrong, it excludes single links. What rests on more is the simulator's truth (0 wrong of 641,868 and of 2,809,929) and the receivers.
