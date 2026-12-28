@@ -268,12 +268,13 @@ void passADatumStationMwDetect(const PassAView& v, const bool datum_detect_on);
 void passAFoldMwAdmission(const PassAView& v);
 
 /**
- * @brief Resume slip warm-up: for the first epochs after a warm resume the MW/LLI drain
- *        runs diagnostic-only, so mw_carry_warm is cleared and the retirement is logged.
+ * @brief Resume slip warm-up: for the first epochs after a warm resume the wide-lane test's answers are
+ *        diagnostic only, so mw_carry_warm is cleared and the retirement is logged.  The receiver's own
+ *        loss-of-lock flag, answered by the same drain, is not held back.
  *
  * @param v                The PASS A view of the epoch: the run's warm-up countdown and counter are
  *                         written, and the retirement is logged.
- * @param[in,out] mw_carry_warm Whether the MW/LLI drain may act on the carry: set to false while
+ * @param[in,out] mw_carry_warm Whether the wide-lane test may act on the carry: set to false while
  *                         the warm-up countdown is positive, otherwise left as passed.
  */
 void passAResumeSlipWarmup(const PassAView& v, bool& mw_carry_warm);

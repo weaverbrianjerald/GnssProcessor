@@ -468,13 +468,18 @@ Setting & What it adds \\
   \\ \addlinespace[2pt]
 \texttt{network\_stop\_test\_level} & Keeps the integers through such a stop and tests them together at the first epoch
   back. It needs \texttt{network.stop\_windup\_walk} (default off, on in the reference configurations). \\ \addlinespace[2pt]
+\texttt{network\_stop\_test\_stations} & Lets that test ask every held station whether it moved during the stop. It opens
+  the position of a station that did, which then keeps its integers unless one of its own arcs slipped too.
+  \\ \addlinespace[2pt]
 \texttt{wl\_window\_test} & Takes the variance of the wide lane from the scatter of five windows of the link's own data, in
   place of the formal one. It counts or refuses the decisions that fail. \\ \addlinespace[2pt]
 \texttt{window\_monitor} & Reports slow drifts in the residuals of held links and releases nothing. \\ \addlinespace[2pt]
 \texttt{postfit\_monitor} & Replaces the bound of \SI{30}{mm} by robust tests against the other held links of the epoch.
   \\ \addlinespace[2pt]
 \texttt{link\_iono\_screen} & Compares the slant ionosphere of a link with that of neighboring links. It refuses or releases
-  a pair of integers when the difference fits a wrong pair. It is on in the reference configurations. \\
+  a pair of integers when the difference fits a wrong pair. It is on in the reference configurations. With
+  \texttt{link\_iono\_screen\_refuse\_at\_zero} (default off, on in the reference configurations) it refuses a new pair as
+  soon as the test excludes a zero difference and a whole step of the pair fits. \\
 \bottomrule
 \end{tabular}
 \caption{Extensions of the ring fix, all off by default.}

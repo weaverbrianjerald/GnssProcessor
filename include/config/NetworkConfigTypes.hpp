@@ -2392,6 +2392,18 @@ namespace GnssProcessor {
         /// on dozens of arcs, which the test cannot sort out), @c network.raim_within_epoch (its capture is what the epoch
         /// is solved again from) and the chain's slip row, which unseats the edge.  In (0, 0.1]; 0 (default): off, byte-identical.  Events, counters and a run-end line.
         double network_stop_test_level{ 0.0 };
+        /// @c network.ring_fix.network_stop_test_stations: that test asks the stations as well whether they moved
+        /// (network/ar/RingFixStopStation.hpp).  Without it an earthquake inside the stop is put down to slipped arcs and wrong
+        /// links stand.  A displaced station is an alternative beside an arc that is off by whole cycles: chi-square over the
+        /// directions in which the integers know its displacement within @c network.station_open_sigma_h_m, at the stop's part of
+        /// @c network.station_open_move_false_per_day shared by the held stations.  A station named is opened in the epoch's last
+        /// solve as route A of the earthquake response opens one.  It keeps its integers, unless an arc of its own is named as
+        /// well, and gives up those on which a slip could have been missed with the displacement unknown.  Route A does not ask
+        /// at such an epoch; route D (@c network.station_open_move) reads the moves over the stop before the solve, and the
+        /// stations it opens are taken as moved.  No number of its own.  Needs
+        /// @c network_stop_test_level above 0, @c network.station_open_response and @c network.station_open_sigma_u_m above 0.
+        /// Default false: byte-identical.
+        bool network_stop_test_stations{ false };
         /// @c network.ring_fix.window_monitor: the windowed residual monitor of held links, measure only (card NRF
         /// section 132): on every held link the scaled sums in the robust scale of the other links of its class over
         /// the trailing hour (station class and network receiver class), the fixed forms O2b, O1 and O2a beside them,
