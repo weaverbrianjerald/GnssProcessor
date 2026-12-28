@@ -739,5 +739,10 @@ apart, worse at 13 of 16 starts, +0.22 in the middle, its integers unchanged.
 **The two-system baseline at 3e-9:** rows GS8q0, GL8q0, GS8hq0, GL8hq0, RS8q0, RL8q0, GS8sq0 and GL8sq0 in
 `C:/GnssProcessorSupport/runs_tail`; figures in `TAIL_RUNS_RESULTS.md`, section 6c.
 
-**Open.** IISC, whose lag grows with the dose. The GPS-only files at 3e-9, never run. The networks' built-in users at 3e-9, not
+**Open.** IISC, whose lag grows with the dose. The GPS-only files at 3e-9 (read 2026-12-27, below). The networks' built-in users at 3e-9, not
 rerun. The config log does not print the key.
+
+## 2026-12-27: GPS alone at 3e-9, twelve starts: no
+
+Against rerun F, the walk the one difference. The middle start moves by 0.0 mm from minute 60 on and -0.2 in its last hour; WUH2, the case, is 1.1 and 3.6 mm better where 10 to 20 were forecast; WTZZ on
+day 153 (5 h) is 12.8 mm worse in its last hour (15.5 to 28.3). 0 of 64,727 held integers differ. The GPS-only files stay at 1e-9; no full set is run (`FORECAST_adopt.md`, WQ, in `D:/GnssProcessorSupport/gates/userside_1221/adopt/`).

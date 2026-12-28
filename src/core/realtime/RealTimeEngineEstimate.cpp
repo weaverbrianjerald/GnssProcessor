@@ -95,6 +95,11 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
     addCodeBiasGapExclusions_(carry_excluded);
     // The three-carrier test's held phase rows (estimation.cycle_slip.three_carrier_m).
     addThreeCarrierHoldExclusions_(ctx, carry_excluded);
+    // No pass and no change of the pivot lets one of these in.  The present pivot's own rows without a bias or under the
+    // three-carrier test's hold belong to them: they stand in the update only while it is the pivot.
+    std::set<std::string> held_rows = carry_excluded;
+    for (const std::string& key : code_bias_gap_.excludedRowKeys()) held_rows.insert(key);
+    held_rows.insert(ctx.tc_hold_rows.begin(), ctx.tc_hold_rows.end());
     size_t carry_bad = 0;
     // The receiver's own phase factor on float satellites' phase rows (float_phase_scale).
     applyFloatPhaseScale_(ctx);
@@ -127,7 +132,7 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
         carry_excluded = meas_update.excluded_measurements;
         forwardKfPivotHandovers(
             *kalman_filter_, *meas_model_, mw_slip_detector_.get(),
-            log_manager_, epoch_prefix, carry_excluded);
+            log_manager_, epoch_prefix, held_rows, carry_excluded);
         auditCovariance_("forwardKfPivotHandovers");
 
         // Re-inflate iono / sat-bias variances for any sat whose phase
@@ -307,6 +312,7 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
     // not on the resolver, which ar_mode 0 never builds.
     observeIntegerSearch_(ctx);
 
+    fixing_step_reached_ = true;
     last_ar_ran_ = false;
     last_ar_result_ = AmbiguityResolution{};
     // A refused product contract: no search; the holds were released at the first epoch under the bar.

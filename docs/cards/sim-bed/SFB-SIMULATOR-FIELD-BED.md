@@ -1,0 +1,65 @@
+# SFB: a simulator data set with the conventions of the field files, every signal, and a clean start
+
+**STATUS**
+
+- **id:** SFB
+- **topic:** sim-bed
+- **status:** open
+- **summary:** Registered 2026-12-27. The reference set of the simulator (`simnet60_quiet_col_24h`, made 2026-10-01) carries conventions the field files have left, dates its orbit file up to 18 microseconds off and cannot be used before 00:31. A new set, `simnet60_field_24h`, dates the files exactly, reads the days before and after, and takes the corrected Sun, the satellites' turns, the antennas' azimuth and the tide's sign of the field files. It adds BeiDou and four signals. A start at midnight on it is clean. It stands beside the reference set until the managing session switches.
+- **dates in the text:** 2026-12-27
+- **knobs / posture:** recipe keys, all off by default: `products.exact_epoch_time`, `products.adjacent_days`, `corrections.sun_frame_correction`, `noise.code_tau_s`, `signals.beidou`, `signals.extra`. No key of the engine is new. A run on the set turns on `estimation.enable_sun_frame_correction`, `processing.enable_noon_turn_attitude`, `processing.enable_eclipse_attitude`, `model_corrections.satellite_pcv_azimuth_from_y` and `model_corrections.solid_tide_iers_2007_sign`.
+- **code:** `src/sim/main.cpp`, `src/sim/SimConfig.cpp`, `src/sim/EphemerisProvider.cpp` (`TruthConventions`), `include/sim/ExtraSignals.hpp`; tests `tests/sim/test_sim_selfconsistency.cpp`, `test_sim_beidou.cpp`, `test_sim_extra_signals.cpp`; recipes `config/sim/simnet60_field_24h.json`, `simnet60_field_1s.json`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_newbed`; sets under `D:/GnssProcessorSupport/sim_sets/`.
+- **source:** card [CTU2](../../record/refound/CTU2_level_recursion_followup_2026-09-29.md) section 13, card [SPA](../network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md) section 8, page `gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`; order `gates/week_1221/orders/adopt_1227.md`.
+
+**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. On two hours of the new data a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The whole set and the two rows of record on it are being made (section 4). The reference set stays in force until the switch (section 6).
+
+## 1. What differs from the reference set
+
+| | Reference set | New set |
+|---|---|---|
+| Dates of the orbit file | through a Julian date, up to 18 microseconds off | exact, as the engine's |
+| Orbit and clock files | the day's own | the days before and after too |
+| Sun and Moon | precession counted twice | once |
+| Satellites in noon turn and shadow | nominal yaw | the engine's turn laws |
+| Antenna azimuth, tide's sign | the readings before 2026-12-23 | the field files' |
+| Signals | GPS L1 C/A, L2 P(Y), L5; Galileo E1, E5a, E5b | the same; BeiDou B1I, B3I; and by satellite block BeiDou B2a, B1C, Galileo E6, GPS L2C |
+
+Stations, noise, integers, biases and atmosphere come from the same recipe and the same seeds. Still absent, as in the reference set: cycle slips, phase multipath, ocean tide loading, a second receiver antenna, an attitude law for BeiDou, GPS L1C, the wide E5, B2b, more than one kind of channel on a band.
+
+**A satellite's generation comes from the antenna file.** BeiDou gave numbers of its second generation to satellites of the third: on 2024 day 129 C06 to C14 and C16 are BeiDou-2, on the 2026 days C06 to C08 and C11 to C14 are BeiDou-3.
+
+## 2. What the options leave alone
+
+- With all of them off the simulator writes the files it wrote before, to the byte (S30, 14 files).
+- GPS and Galileo do not depend on BeiDou: 166,591 records at S01, S30 and SZZ are the same with it on and off. So one set serves the two-system rows and the three-system runs.
+- The four signals only add columns: of 839,884 values at S30 and SZZ none changes with them. No satellite of an older block has one: BeiDou-2 (C06 to C14) sends neither B2a nor B1C, and GPS G02, G13, G16 and G19 to G22 send no L2C.
+
+## 3. A start at midnight is clean
+
+Two hours from 00:00:30, engine m1227r51 as armed, the simulator files of rerun F with the five conventions on (forecast frozen before the build; bar: no wrong integer):
+
+| | GPS and Galileo | GPS alone | Reference set, GPS and Galileo |
+|---|---|---|---|
+| wrong decisions | 0 | 0 | 97 of 554 |
+| held link-epochs right, wrong | 99,863, 0 | 51,412, 0 | 6,917, 30,374 |
+| code residual of the first epoch over its sigma | 0.62 | 0.61 | 2.41 |
+| phase of GPS, minutes 5 to 10 | 4.1 mm | 4.1 mm | 51 mm |
+
+These two runs read two hours made for them, without the four signals of section 2's last line.
+
+## 4. The whole set
+
+Recipe `config/sim/simnet60_field_24h.json`, 61 stations, 2,879 epochs from 00:00:30, `D:/GnssProcessorSupport/sim_sets/simnet60_field_24h`. Being made on 2026-12-27; the readings frozen for it are in `gates/orbit_design_1221/bed/FORECAST_new_bed.md` and `ADDENDUM.md`. They are appended below when read.
+
+## 5. Data at 1 s
+
+The errors of the simulator are processes in time and mean the same at any interval, but for the code noise: it was drawn anew at every epoch. At 1 s that would put 30 independent values into 30 s. The roof receiver at 1 s (six hours of 2026-11-11) holds 1.1 to 2.6, by signal. `noise.code_tau_s` makes the code noise a first-order process; at 10 s it holds 2.2 values in 30 s and is white at 30 s in effect. Table and script: `gates/orbit_design_1221/one_s/`. One receiver on one roof.
+
+Recipe `config/sim/simnet60_field_1s.json`, one hour from 00:00:30 (`trajectory.n_epochs` 21600 makes six), not made yet.
+
+The 1 s set is not the 30 s set with epochs between: its noise is drawn anew, and its fair twin at 30 s is every 30th of its own epochs. Its satellite clocks are the 30 s file interpolated, so a clock carried forward looks better on it than on observed data.
+
+## 6. The switch
+
+It is the managing session's, once. It changes three reference files (paths, five keys on, no late start), their manifest exceptions, the rows of record, and what names the reference set: `gates/orbit_design_1221/bed/WHO_NAMES_THE_OLD_SET.md`. Saved states of the reference set do not carry over.

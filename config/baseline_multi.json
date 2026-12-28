@@ -95,7 +95,7 @@
     },
     "measurement_noise": {
       "code_std_m": 0.300,
-      "phase_std_m": 0.001,
+      "phase_std_m": 0.002,
       "doppler_std_m": 0.5
     },
     "stochastic_model": "satellite_block",

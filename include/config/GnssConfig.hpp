@@ -205,7 +205,7 @@ namespace GnssProcessor {
          * coordinate (network/qc/StationReturn.hpp).
          *
          * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
-         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0.
+         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0 and the file's elevation mask.
          */
         GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path) const;
 
@@ -9428,6 +9428,15 @@ namespace GnssProcessor {
          * @return True when the of-date→J2000 de-precession is applied.
          */
         bool enableSunFrameCorrection() const { return enable_sun_frame_correction_; }
+
+        /**
+         * @brief Sets @ref enableSunFrameCorrection for a config built in code.
+         *
+         * The simulator's truth model takes its Sun from here (recipe key
+         * @c corrections.sun_frame_correction); a run sets the key in its file.
+         * @param on Whether the Sun and Moon are de-precessed.
+         */
+        void setSunFrameCorrection(bool on) { enable_sun_frame_correction_ = on; }
 
         /**
          * @brief Get the BSSD pivot minimum elevation (degrees).

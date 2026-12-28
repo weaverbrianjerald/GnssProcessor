@@ -1609,8 +1609,8 @@ void networkRingFixDecideNearNull(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         const long long o1 = L.n1, o2 = L.n2;
-        L.n1 -= 3LL * v.k;
-        L.n2 -= 4LL * v.k;
+        L.n1 -= static_cast<long long>(v.a) * v.k;   // (3, 4) for Galileo E1/E5a; a listed family's own pair
+        L.n2 -= static_cast<long long>(v.b) * v.k;
         L.nn_moved = true;
         L.nn_n = 0;
         L.nn_gf_m = 0.0;

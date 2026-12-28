@@ -370,6 +370,26 @@ namespace GnssProcessor {
         }
 
         /**
+         * @brief Parse the user's elevation mask (@c network.closed_loop.elevation_mask_deg) into @p clc.
+         *
+         * An absent key stays negative (the default): the user has @c processing.elevation_mask_deg.  A present key is
+         * refused (thrown) when it is not a number or lies outside [0, 90) degrees.
+         *
+         * @param cl   The @c network.closed_loop object.
+         * @param clc  The closed-loop settings being filled.
+         */
+        void loadClosedLoopUserMask(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            if (!cl.contains("elevation_mask_deg")) return;
+            const nlohmann::json& key = cl["elevation_mask_deg"];
+            if (!key.is_number()) throw std::runtime_error("network.closed_loop.elevation_mask_deg must be a number");
+            const double v = key.get<double>();
+            if (!(v >= 0.0 && v < 90.0))
+                throw std::runtime_error("network.closed_loop.elevation_mask_deg must be in [0, 90) degrees, got "
+                                         + std::to_string(v));
+            clc.elevation_mask_deg = v;
+        }
+
+        /**
          * @brief Parse the consumer's file ionosphere keys (@c network.closed_loop.iono_file*) into @p clc.
          *
          * Read always; checked only when @c iono_file is on, and then refused (thrown) when incomplete: an empty
@@ -2306,6 +2326,22 @@ namespace GnssProcessor {
             if (rf.nn_guard_release && !rf.nn_guard)
                 throw std::runtime_error("network.ring_fix.nn_guard_release is the guard's release form: it needs "
                                          "network.ring_fix.nn_guard.");
+            // The further pair families the near-null signature reads, in the form of network.ring_fix.pairs.
+            rf.nn_families.clear();
+            if (jhas(json, "network.ring_fix.nn_families", "network_ring_fix_nn_families")) {
+                const nlohmann::json& arr =
+                    jsection(json, "network.ring_fix.nn_families", "network_ring_fix_nn_families");
+                if (!arr.is_array())
+                    throw std::runtime_error("network.ring_fix.nn_families must be an array of \"<constellation>:"
+                                             "<signal>/<signal>\" entries (\"C:L2I/L6I\").");
+                for (const auto& v : arr) {
+                    const std::string e = v.is_string() ? v.get<std::string>() : std::string{};
+                    if (e.size() != 9 || e[1] != ':' || e[5] != '/' || e[2] != 'L' || e[6] != 'L')
+                        throw std::runtime_error("network.ring_fix.nn_families: '" + e + "' is not of the form "
+                                                 "\"<constellation>:<signal>/<signal>\" (\"C:L2I/L6I\").");
+                    rf.nn_families.push_back(e);
+                }
+            }
             rf.held_first_by_life = jval<bool>(json, "network.ring_fix.held_first_by_life",
                                                "network_ring_fix_held_first_by_life", false);
             if (rf.held_first_by_life && !rf.held_first)
@@ -4573,6 +4609,14 @@ namespace GnssProcessor {
         network_config_->sat_gf_datum_time_linked =
             jval<bool>(json, "network.sat_gf_datum_time_linked",
                        "sat_gf_datum_time_linked", false);
+        // BeiDou's TGD1 describes the (B1I, B3I) pin pair.  Default off
+        // (BeiDou keeps the band-digit rule, byte-identical); read only under broadcast_tgd.
+        network_config_->sat_gf_bds_tgd1 =
+            jval<bool>(json, "network.sat_gf_bds_tgd1", "sat_gf_bds_tgd1", false);
+        if (network_config_->sat_gf_bds_tgd1
+            && network_config_->sat_gf_datum != NetworkSatGfDatum::BroadcastTgd)
+            log->warn("Network: network.sat_gf_bds_tgd1 is set but network.sat_gf_datum is not "
+                      "broadcast_tgd, so no broadcast group delay is pinned: the key is inert.");
         // Leaves the band-2 same-band companion unpinned, so its ISC is a free
         // per-satellite difference rather than an asserted zero (RF-0f).
         network_config_->sat_isc_state =
@@ -13041,6 +13085,7 @@ namespace GnssProcessor {
             note(rx.nn_guard, "nn_guard");
             note(rx.nn_guard_release, "nn_guard_release");
             note(rx.nn_monitor, "nn_monitor");
+            note(!rx.nn_families.empty(), "nn_families");
             note(rx.entry_revalidate, "entry_revalidate");
             note(rx.resume_response != "off", "resume_response");
             note(rx.network_stop_s > 0.0, "network_stop_s");
@@ -15378,6 +15423,7 @@ namespace GnssProcessor {
             // network key's value (stored negative), byte-identical; never in the producer's solve or its
             // resume fingerprint.  A present value out of range is refused here.
             loadClosedLoopUserColourDose(cl, clc);
+            loadClosedLoopUserMask(cl, clc);
             // The receiver-satellite code-bias family in the built-in user (derived into the
             // consumer engine's config only).  Same contract: default false, byte-identical,
             // never in the producer's solve or its resume fingerprint.
@@ -15831,6 +15877,8 @@ namespace GnssProcessor {
         c.user_colour_sigma_zen_m_    = cl.user_colour_sigma_zen_m;
         c.user_colour_tau_s_          = cl.user_colour_tau_s;
         c.user_colour_elev_floor_deg_ = cl.user_colour_elev_floor_deg;
+        // The user's elevation mask: a set key replaces the file's, which masks the network's stations as well.
+        if (cl.elevation_mask_deg >= 0.0) c.elevation_mask_deg_ = cl.elevation_mask_deg;
         // The receiver-satellite code-bias family (card RSCB) lives on the consumer only: the
         // family's flag and the consumer-only mark that opens its network-mode gates.  Never set
         // on the producer's configuration.
@@ -16007,6 +16055,9 @@ namespace GnssProcessor {
         GnssConfig c = deriveClosedLoopConsumerConfig();
         c.observation_path_ = rinex_path;    // the station's header seeds its antenna and approximate position
         c.process_noise_.position = 0.0;     // a still user: one position for the whole proof
+        // The proof is about the network's own observations of the station, so the network's mask holds here whatever the
+        // user's own is (network.closed_loop.elevation_mask_deg).
+        c.elevation_mask_deg_ = elevation_mask_deg_;
         return c;
     }
 
@@ -16150,6 +16201,7 @@ namespace GnssProcessor {
                 ev.signal       = el.value("signal", std::string{});
                 ev.mode         = el.value("mode", std::string{});
                 ev.delta_cycles = el.value("delta_cycles", 0.0);
+                ev.delta2_cycles = el.value("delta2_cycles", 0.0);
                 ev.flag_lli     = el.value("flag_lli", false);
                 ev.duration_s   = el.value("duration_s", 0.0);
                 ev.step_m       = el.value("step_m", 0.0);
@@ -16396,6 +16448,10 @@ namespace GnssProcessor {
                                   && ev.delta_cycles == std::round(ev.delta_cycles),
                               "a non-zero integer delta_cycles (added to both bands' held "
                               "integers)")) return false;
+                    if (!need(ev.delta2_cycles == std::round(ev.delta2_cycles)
+                                  && (ev.delta2_cycles == 0.0 || ev.mode != "to_tree"),
+                              "an integer delta2_cycles (band 2's shift; 0 = delta_cycles), not with mode 'to_tree', "
+                              "which moves band 1 alone")) return false;
                     if (!need(network_config_->ring_fix.enable
                                   && !network_config_->ring_fix.truth_root.empty(),
                               "network.ring_fix.enable and network.ring_fix.truth_root "
