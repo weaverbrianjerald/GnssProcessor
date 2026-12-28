@@ -435,7 +435,7 @@ TEST(ArFixByConstellation, TraceColumnsOnlyWithTheKey) {
     EXPECT_EQ(h.substr(h.size() - 30), ",ar_gate_by_sys,n_held_by_sys\n");
 
     AmbiguityResolution ar;
-    ar.split_endings  = { { 'C', 2, ArEnding::PairFrac, 6.0, 0.0 }, { 'G', 2, ArEnding::Fixed, 2401.0, 1.0 } };
+    ar.split_endings  = { { 'C', 2, 0, ArEnding::PairFrac, 6.0, 0.0 }, { 'G', 2, 2, ArEnding::Fixed, 2401.0, 1.0 } };
     ar.held_by_system = { { 'C', 0 }, { 'G', 2 } };
     EXPECT_EQ(consumerArGateBySystemLabel(true, ar), "C:pair_frac;G:fixed");
     EXPECT_EQ(consumerHeldBySystemLabel(true, ar), "C:0;G:2");
