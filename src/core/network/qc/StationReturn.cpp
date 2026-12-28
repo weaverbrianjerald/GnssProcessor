@@ -445,7 +445,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         }
         std::string words = on_operator;   // the edge's event
         if (ctx.knobs.station_place_test)
-            words += stationPlaceWords(c, u, u.engine->consumerSatRows(), move.adopt);
+            words += stationPlaceWords(ctx.counters, u, u.engine->consumerSatRows(), move.adopt);
         if (move.adopt) {
             const Eigen::Vector3d old_ecef = sta.ecef;
             // The learned position becomes the held one: the move is taken against the held coordinate as it stands
