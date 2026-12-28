@@ -132,5 +132,7 @@ A part of the effect is not excluded: 44 for 22 % comes up by chance in about 3 
 - The second-order term, which the reference files leave out, is excluded by its size: a wrong decision needs a float at least half a cycle off, 54 mm.
 - 31 wrong decisions of BeiDou links, as a second set: evening 10 of 31 against 22 %, scatter 8 of 31 against 20 %, rate 7 of 31 against 21 %.
 - Seen afterwards: three of the 29 (YKRO00CIV G19 and E25, MAJU00MHL E09, all on day 145 between 20:58 and 22:22 local time) had 7 to 35 breaks of the phase in the half hour, as scintillation makes them.
+- Of all 4,487 decisions between 15 and 28 degrees at the eleven stations, 26 of the 29 wrong ones were made on links no more than twice as restless as usual (0.6 %; the more restless ones 3 of 294, 1.0 %).
+- **Limit: the season.** All eight days lie at the end of May and the beginning of June. In most regions near the equator the evening irregularities are strongest around the equinoxes, so nothing is said of March or October.
 
-Counted once so far. Page `RESULT.md`, programs beside it (`D:/GnssProcessorSupport/gates/full_network_1227/signals/reader_regional/ionlat/`).
+Lines 1 and 2 were counted twice, with two readers and two measures of restlessness (evening the same six cases, restless links 7 of 28 and 7 of 29); the BeiDou set and the direction of the second-order term once. Page `RESULT.md`, programs beside it (`D:/GnssProcessorSupport/gates/full_network_1227/signals/reader_regional/ionlat/`).
