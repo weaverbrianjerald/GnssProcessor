@@ -43,3 +43,10 @@
 **Forecast:** missed on six lines: rule K within six hours (five days, six asked), spans of satellites that are off (fewer), bar 1 over whole days (nine links, one to three expected), the receiver's hours over 10 mm (fewer), processor time (1.3 to 1.7 expected), and no start over 100 mm on this side alone (two). Account by line: `RESULT_FULL.md`.
 
 **What is asked before arming:** the station question of card SVD4 counted by system, and `estimation.ambiguity_resolution.fix_by_constellation` (card FBC) for receivers that use BeiDou, then both with BeiDou's integers as one set over the same eight days.
+
+## Results, 2026-12-28: receivers that use BeiDou, and REYK00ISL E27
+
+- **Receivers should not use BeiDou yet, with the per-system key or without** (card FBC; 3,273 hourly starts of three hours). Last hour over 100 mm: 19 starts with two systems, 13 with three and the key off, 15 with the key on; over 50 mm 93, 83, 80; a lasting fix within an hour 97.1, 96.9, 98.0 %. BeiDou helps in the count and changes which starts fail. The key is not armed as it stands (integers shown wrong at four starts, first fixes by one system alone at 15). So the second item asked above is not met by the key alone.
+- **Two reasons:** a satellite that is off for hours after a start takes the fix from a receiver that runs long (network); a receiver at low latitude states too small an error and holds satellites of a third system wrong as well (receiver; CIBG on day 145 at 09:00 and 10:00, when no satellite was off on the network).
+- **REYK00ISL E27, day 153:** the two networks' pairs lie (3, 4) apart, which the phase hardly sees. The code decides for the BeiDou network: 3 code outliers against 27, and no near-null alarm against one from 09:28 with short breaks.
+
