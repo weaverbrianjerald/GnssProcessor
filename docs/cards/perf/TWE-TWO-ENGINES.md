@@ -582,3 +582,11 @@ Run `runs_fast/evleg_1s_fast1s_age30_td`, the engine and the data of the 1 s run
 - **It is not proven on observed data, and there is a reason for doubt.** The ledger keeps `mw_detect_reference` `time_difference` off for receivers at 30 s (2026-12-06, 85 field starts). It brings a second check with a fixed bound: the running mean against the median of the last 20 samples, 0.4 of a wide lane. Slow code error passed that bound at SCRZ and UTQI, 236 Galileo
   and 179 GPS flags against 24 and 72. At 1 s the median covers 20 s, so slow code error may do the same. The set here cannot show it: its code noise lasts 10 s and no longer. If observed 1 s data show it, the test of the step is needed without that second check.
 - **"The receivers in real time included" was too wide.** `realtime_ppp_rtk.json`, `realtime_igs_ntrip.json` and `sbf_replay_covl145.json` set `time_difference` already; `realtime_ppp_rtk_AR.json` and `sbf_replay.json` run the test as it is by default.
+
+## 2026-12-27, 23:32: slips planted in the 1 s files: design and forecast (before the runs)
+
+120 slips on 120 lines of sight above 15 degrees at 52 stations (`fast/slips_1s.py`, drawn with a fixed seed), without a loss-of-lock flag: 30 of one cycle on the first band, 30 on the second, 30 on both, 30 that the geometry-free combination cannot see (GPS 9 and 7 cycles, Galileo 4 and 3). The hand-overs are those of the
+network's own run without slips, so each cut is the fast process's own. Two runs, the wide-lane test on time differences and on the running mean.
+
+**Forecast,** both runs: cut at their own epoch 118 of 120 (112 to 120), by the tests on phase alone; the wide-lane test finds only GPS's 9 and 7 at once (two wide lanes, 1.72 m, against a bar near 1.3 m). Clocks with time differences 3.2 mm (3.1 to 3.6). **Bar:** at most 2 of the 30 of any kind never cut. More than that, and the fast process
+is not fit for 1 s data, whatever the wide-lane setting.
