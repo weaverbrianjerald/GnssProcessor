@@ -35,8 +35,11 @@
  * Until then it goes on (the bar "place" fails): the test is read again after @ref kStationPlaceEveryEpochs epochs, the
  * span of the settle test's windows, so that each reading has data of its own; a proof whose offset comes back under the
  * floors returns the station at its held coordinate as ever, and one that does neither ends unsettled at the settle
- * limit.  At most five readings fit between the earliest settle and that limit, so a station at rest whose proof
- * stands past the floors all that time is moved with a chance of at most half a percent.  Event @c sta_place_test.
+ * limit.  Event @c sta_place_test.  Its price: a station that really moved by little more than the floor waits, and its
+ * offset can fall under the floor meanwhile, so it comes back where it no longer stands.  The level is one reading's:
+ * at most five fit into a proof, and a retry (@c network.station_verdict_retry) starts a proof with readings of its own.
+ * At a proof that settles under the floors the test is read as well and its chance written into the return's event,
+ * without a part in the decision: the test's own record at stations taken for unmoved.
  *
  * Default off: the return to the byte.
  */
@@ -71,6 +74,8 @@ struct StationReturnCheckCounters {
     long long rc_place_moved = 0;       ///< Of them, "moved": adopted.
     long long rc_place_unread = 0;      ///< Epochs of such a proof with too few held satellites to read the test.
     long long rc_place_waited = 0;      ///< Epochs such a proof went on for want of the test's word.
+    long long rc_place_held_read = 0;   ///< Place tests read at proofs settled under the floors: written, not acted on.
+    long long rc_place_held_low = 0;    ///< Of them, under the level.
 };
 
 /// What the three additions write to, and when.
@@ -142,6 +147,18 @@ bool stationProofExtend(const StationReturnCheckSinks& sinks, const std::string&
  */
 bool stationPlaceProven(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& user,
                         const std::vector<ConsumerSatRow>& rows);
+
+/**
+ * @brief The place test's words for the event of a return: at an adoption its last chance and its readings, at a return
+ *        at the held coordinate a reading of this epoch, which decides nothing.
+ * @param c      The tallies (written at a return at the held coordinate).
+ * @param user   The station-user, settled.
+ * @param rows   The engine's rows of the epoch.
+ * @param adopts The settled position is adopted.
+ * @return ";place_chance=...;place_tests=..." and, at the held coordinate, the reading's satellites and degrees of freedom.
+ */
+std::string stationPlaceWords(StationReturnCheckCounters& c, const StationUser& user,
+                              const std::vector<ConsumerSatRow>& rows, bool adopts);
 
 /**
  * @brief Run-end readout of the return's three additions (standing invariant 4).

@@ -144,6 +144,16 @@ bool stationPlaceProven(const StationReturnCheckSinks& sinks, const std::string&
     return true;
 }
 
+std::string stationPlaceWords(StationReturnCheckCounters& c, const StationUser& user,
+                              const std::vector<ConsumerSatRow>& rows, bool adopts) {
+    if (adopts) return fmt::format(";place_chance={:.2e};place_tests={}", user.place_chance, user.place_tests);
+    const StationPlaceReading r = stationPlaceTest(stationPlaceRows(rows, user.proof.at.offset_enu));
+    c.rc_place_held_read += r.read;
+    c.rc_place_held_low += r.moved();
+    return fmt::format(";place_chance={:.2e};place_tests={};place_n={};place_dof={};place_scale={:.3f}", r.chance,
+                       user.place_tests, r.n, r.dof, r.scale);
+}
+
 int networkStationReturnChecksRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     if (!ctx.knobs.station_up_check && ctx.knobs.proof_extend_s <= 0.0 && !ctx.knobs.station_place_test) return 0;
@@ -163,9 +173,10 @@ int networkStationReturnChecksRunEnd(const NetworkRunEndView& v) {
     if (ctx.knobs.station_place_test)
         v.log->info("Network (station verdict, the place test): ARMED (network.station_verdict_place_test).  {} "
                     "reading(s) at settled proofs past the floors of moved, level {:g}: {} moved (adopted), {} not proven; "
-                    "{} epoch(s) such a proof went on, {} of them with too few held satellites to read.",
+                    "{} epoch(s) such a proof went on, {} of them with too few held satellites to read.  At proofs "
+                    "settled under the floors {} reading(s), {} under the level (written, not acted on).",
                     c.rc_place_read, kStationPlaceLevel, c.rc_place_moved, c.rc_place_read - c.rc_place_moved,
-                    c.rc_place_waited, c.rc_place_unread);
+                    c.rc_place_waited, c.rc_place_unread, c.rc_place_held_read, c.rc_place_held_low);
     return 0;
 }
 

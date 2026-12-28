@@ -14,7 +14,8 @@
  *     one-band satellite and a constellation with its reference alone are none; the engine's position goes back to the
  *     held coordinate;
  *   - the return: a proof not proven is no longer settled, fails the bar "place", is read again after 60 epochs and not
- *     before, with too few satellites at the next epoch; proven, it stays settled.
+ *     before, with too few satellites at the next epoch; proven, it stays settled; the words of the return's event, with
+ *     a reading that decides nothing at the held coordinate.
  *
  * Suite names StationPlaceTestKey, StationPlaceTest, StationPlaceRows and StationPlaceProof are owned solely by this file.
  */
@@ -243,7 +244,7 @@ TEST(StationPlaceTest, ClocksAirAndHeightAreNotAMove) {
 }
 
 TEST(StationPlaceTest, ASlantedAirThatShiftsASettledPositionIsNotAMove) {
-    // Without the gradients in the solution this air moves a position by centimetres, as at DJIG00DJI on 2026 day 154.
+    // What a solution cannot put into its gradients goes into its place: a centimetre here, without gradients at all.
     Truth t;
     t.slant_n = 0.0025;
     const std::vector<StationPlaceRow> rows = epochOf(kSky, t, {});
@@ -365,4 +366,12 @@ TEST(StationPlaceProof, NotProvenTheProofGoesOnAndIsReadAgainAfterSixtyEpochs) {
     EXPECT_EQ(c.rc_place_read, 2);
     EXPECT_EQ(c.rc_place_moved, 1);
     EXPECT_EQ(c.rc_place_waited, 3);
+    EXPECT_NE(stationPlaceWords(c, u, engineRows(at_engine, noise, 14), true).find(";place_tests=2"), std::string::npos);
+    EXPECT_EQ(c.rc_place_held_read, 0);
+    // A proof settled under the floors: read and written, whatever it says.
+    u.proof.at.offset_enu = Eigen::Vector3d::Zero();
+    EXPECT_NE(stationPlaceWords(c, u, engineRows(at_engine, noise, 14), false).find(";place_n=14;place_dof=6"), std::string::npos);
+    EXPECT_NE(stationPlaceWords(c, u, engineRows(at_engine, noise, 6), false).find(";place_chance=1.00e+00"), std::string::npos);
+    EXPECT_EQ(c.rc_place_held_read, 1);
+    EXPECT_EQ(c.rc_place_held_low, 0);
 }

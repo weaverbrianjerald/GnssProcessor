@@ -16,7 +16,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_ruleK/still/` (the desk's receivers), `D:/GnssProcessorSupport/runs_ruleK/place/` (the planted moves).
 - **source:** the managing session's order of 2026-12-28, on two finds of that night: SOLO00SLB by regional-loss and cards-census (GPS L5 networks),
   DJIG00DJI by the count over all whole-day runs (`gates/ruleK_1227/adoptions.py`). Gate folder `D:/GnssProcessorSupport/gates/ruleK_1227/proof_place/`,
-  its forecast frozen before the first run (`FORECAST.md`, sha256[:16] 249290d48af7795d).
+  its forecast frozen before the first run (`FORECAST_2.md`, sha256[:16] dc2428638dda1ebf, in place of `FORECAST.md`, 249290d48af7795d).
 
 **Outcome.** Open: built, its deciding runs not made yet. The desk says what the test costs. A station that really moved by 5 cm is found within
 one proof in two cases of three, by 10 cm in five of six, by 3 cm in half of them; until then it stays out.
@@ -51,7 +51,18 @@ gradients and the height, because each of them can look like a move. The chance 
 
 A settled proof past the floors is taken only on that word. Without it the proof goes on (event `sta_place_test`, action `prove`) and is read again after 60
 epochs, so that each reading has data of its own; at most five fit before the settle limit. An offset that falls back under the floors returns
-the station at its held coordinate, as before. With too few satellites the test says nothing and is asked again at the next epoch.
+the station at its held coordinate, as before. With too few satellites the test says nothing and is asked again at the next epoch. At a proof that settles
+under the floors the test is read too and its chance written into the return's event, without a part in the decision.
+
+**The price at a small real move** (second reading, cards-census, `gates/full_network_1227/signals/place_reading/READING_place_test.md`): while the proof waits, its
+offset can fall under the floor, and a station that has moved comes back at its old place. At the desk 15 % at 25 mm, 6 % at 30 mm, 2 % at 35 mm, none from
+40 mm on. Without the key it is moved at once.
+
+**The level** is one reading's. Over the eleven station days 1.1 % of the proofs would hold a reading under it within five; a retry starts five new ones. Only four
+or five of those days were disturbed.
+
+**Why the still receiver is fooled:** it has gradient states, but stiff ones (1 mm at the start, 0.13 mm in an hour), and what they cannot take goes into its place.
+That is the likely cause at DJIG00DJI; not shown.
 
 **How the form was chosen** (eleven station days at rest on the networks' products, days 145 and 154, engine m1227r53, receivers with their phase-colour state off;
 `null1.csv`, `tab.py`):
@@ -67,4 +78,4 @@ The chosen form's true level is about three times the stated one. A planted move
 5 cm 39 / 67 %, 10 cm 63 / 84 %, 50 cm 83 / 95 % (`five.py`). Stations with few satellites take longest.
 
 Both wrong cases were known when the form was chosen, so their desk values prove nothing: SOLO00SLB 10 to 50 %, DJIG00DJI 0.5 % at 11:40 and 2 to 47 % after it.
-The planted moves and the runs without an adoption are the proof (`FORECAST.md`).
+The planted moves and the two cases against their controls are the proof (`FORECAST_2.md`).
