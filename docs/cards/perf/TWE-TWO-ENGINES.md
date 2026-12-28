@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
 
-**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time. Open before 1 s data: false cuts in its first epochs, and a slip across a gap that it does not notice (one case, 50 mm for one epoch). Piece 4, the one product, is designed.
+**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time; its own answer to slips and second codes leaves 0.2 % of the data rows out. Next: the first runs on 1 s and 5 s data, which also decide whether the fast process's slips need a way to the slow engine. Piece 4, the one product, is designed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -448,3 +448,30 @@ Engine `gnss_processor_fast4.exe` (bb4d7b4, sha256[:16] 2f620de778fc0b06), 260 o
 - **Check 3 was first read from the wrong trace:** the comparison with the network has a row only where the network's file of the same epoch is there, and those were taken away. It is read from `network_fast_clocks.csv`, which has every epoch.
 - **One statement of the rule's section does not hold:** with every second file missing the state is "goes on" and not "the next is due", because the spacing is taken from the files that are there. A slow engine that leaves out solves here and there is told; one that regularly solves half as often is not. The age of the solve in use shows it.
 - **The time saved could not be read** (forecast 5 to 10 ms an epoch): on the shared machine the same run took 175 to 390 ms an epoch, whatever the number of files.
+
+## 2026-12-27, 20:58: the slip step read, in the ruled order. Every check holds
+
+Engine `gnss_processor_fast5.exe` (5de3cd8, sha256[:16] 4b6d42e174d2842b), 266 of 266 unit cases, runs `runs_fast/evleg_p3_slow5_*` and `evleg_s_fast{30,60}_*`, 30 minutes each, table `gates/full_network_1227/fast/p5/RESULT.txt`: 15 of 15.
+
+| | simulator | forecast | day 146 | forecast |
+|---|---|---|---|---|
+| exit | 0 | 0 | 0 | 0 |
+| residuals at the solve's own epoch | 0.82 | 0.82 | 0.37 | 0.36 |
+| rms between satellites at 30 s | 1.88 mm | 1.9 (1.6 to 2.5) | 1.42 mm | 1.4 (1.2 to 2) |
+| rms at 60 s | 2.35 mm | 2.4 (2 to 3) | 1.62 mm | 1.7 (1.4 to 2.3) |
+| data rows left out at 30 s | 0.20 % (3.4 before) | 0.2 (0.05 to 1) | 0.23 % (8.5 before) | 0.7 (0.2 to 2.5) |
+| arcs cut by the fast process alone | 0 | 0 | 0 | 0 to 6 |
+
+1. **Second codes:** they are used now. What is left of day 146's rows on a signal the solve did not use is 260 in 31 minutes, against 311 an epoch before.
+2. **The slip across a gap:** G20 at 185280 is 1.7 mm off with values 60 s old, against 50 mm.
+3. **The false cuts at the start:** none is left on the simulator.
+4. **The network's own run:** the same bytes in every product and trace. Its hand-over files are the same bytes on the simulator and differ in the lists of used signals only on day 146, as they should.
+
+**A fault of the count of breaks.** On day 146, 19 of the 56 breaks at 30 s (22 at 60 s) had no verdict. All stand on three lines of sight that slip at one epoch after the other (WARK00NZL/G27, CPVG00CPV/G24, GAMB00PYF/E29), at 60 s also on CUSV00THA/G19 at the end of the run: the next break was written over
+the one that waited (`fast/no_verdict.py`). No clock changes by it. On 1 s data it would hide the very arcs the count is for, those cut again and again. Now every break waits for its own verdict, at the first solve from its epoch on; without its arc in that solve it gets none.
+
+**Forecast of the mend,** day 146 at 30 s, before its run: the clocks the same bytes; 56 breaks, 56 in both, 0 alone, 0 without a verdict.
+
+**Reading 3 of the 1 s runs, made exact before them:** an arc counts once for each solve that gives a verdict on it, however often it broke since the solve before. The bar of 17 stands.
+
+**Known limit until round 53's mend is merged:** a loss-of-lock flag in the first 150 s is noted and not answered, as in every network started from a saved state (day 146: two, at 183660 and 183720).
