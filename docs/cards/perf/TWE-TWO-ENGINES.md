@@ -513,3 +513,19 @@ folder's name in the file; of the saved state one line of 27,186, 32,327 and 17,
 
 Measured by session `buildtime` on the one product (`gates/bg_writer_1227/r54same/FORECAST.md`), an engine without round 53 against one with it. A loss-of-lock flag in the first 150 s is answered now: the first is CPVG00CPV/G26 at 183660, "diagnostic" before and "refloat" after. On day 146 the clocks' distance from the network's own moves
 by at most 0.003 mm rms in any five minutes; on the simulator nothing moves. With `mw_wait_s` 0 both engines write the same product to the byte, so this is the whole cause. The clock numbers above were read before round 53 and stand to the digits given.
+
+## 2026-12-27, 23:15: second reading (session `buildtime`): nothing stops the offer; one sentence is wrong, five points stay open
+
+Read: the branch at 436a63b against int b370dc0, without the hand-over and its file, which are `buildtime`'s; those were read by `newuser-fixes`. Without the keys every path is closed.
+
+**Correction to the rules of 14:13, number 3 (signals).** "So a line of sight the slow engine's screens had out is out here too" does not hold. The hand-over lists the signals of all data rows of the solve. The test within the epoch and the screen of gross lines of sight leave rows out on copies of their own, so a row they left out still counts as used and
+comes in here with its full weight. Neither half hour of the proofs has such a case; a day of the record has one or two gross lines of sight in six hours. `buildtime` hands the left-out rows over after round 54.
+
+**Open, by weight:**
+
+1. **A gap of the whole network.** A stretch of tracking goes on when the signal was there at this process's last epoch. When all stations are away together, that last epoch lies before the gap, and the stretch goes on over it. A bound on the time itself closes it; how long a gap may be at 1 s, where single seconds are missing often, has to be read
+   on observed 1 s data first.
+2. **No test of an outlier.** One undetected phase error of a cycle at one of 15 stations moves that satellite's clock by about 13 mm until the next solve. The residuals for a test are there.
+3. **A covariance that is not positive definite** is not noticed when the held values are whitened; one that is not a number is.
+4. **Runs on files solve twice at each network epoch:** the hand-over of the epoch itself is there, taken for the comparison, and also creates receiver phase biases that a live process would not have yet. The time an epoch holds both solves there.
+5. **After a flicker the slow engine weighs a phase down until its arc has settled** (`networkSignalIntegrity`); the fast process has no carried arcs and exempts nearly all (day 146: 3,943 of 4,018).
