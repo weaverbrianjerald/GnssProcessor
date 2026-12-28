@@ -400,10 +400,12 @@ The key was merged into int/2026-12-01 at fef870c by itself; GPS L5, named besid
 | Links put off, sixteen observed rows | at most 25 | 9 of the 10 forecast, and no other |
 | Longest wait | one hour | 20 minutes (HKSL G09, day 146) |
 | Held link-epochs, two systems | no bar, 130 fewer forecast | 131 fewer |
+| Held link-epochs, GPS alone | no bar, 20 fewer forecast | **53 fewer** (day 153: 10, day 155: 43) |
 | Integers against rerun G, two systems | none different | 0 |
 | Rows without a refusal | equal to the byte | days 144, 147, 155 and the simulator with two systems; days 143 to 147 and 154 with GPS alone |
-| Receivers | equal, or the key's part under 0.5 mm | built-in receivers 0.0 mm in every hour, five starts with GPS alone on day 146 +0.0 mm |
+| Receivers | equal, or the key's part under 0.5 mm | built-in receivers 0.0 mm in every hour, five starts with GPS alone on day 146 +0.0 mm; 868 receivers at most 0.2 mm (the integrating session's count) |
 
 - **The links:** two systems 143 HKSL G09 and SOLO G06, 145 CUSV E05, 146 HKSL G09 and SOLO E33, 153 CUSV E29, 154 CUSV E08; GPS alone 153 COCO G25, 155 CUSV G30. Named and not seen: 153 HKSL E19.
 - **Every one was taken later with the same pair of whole numbers.** In the record the key has so far only cost waiting time; its gain is shown in Oregon alone (section 16).
+- **The missed line, day 155 with GPS alone.** CUSV G30 waited 15 minutes, not 5 (30 link-epochs, not 10). While it waited, G21 of the same station was decided 7 minutes later than without the key (01:25:30, not 01:18:30: 14 link-epochs), with the same pair. A refused link can so hold up another one of its station, which the reading on paper does not show.
 - The record is read by the session that reads it for every arming; this section is the card owner's own count of the same runs.
