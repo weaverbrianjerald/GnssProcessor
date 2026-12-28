@@ -29,8 +29,8 @@
  *  - the minimal network with the co-estimated spherical-harmonic ionosphere, the only arming
  *    of the two SH files (the reference posture pins the satellite code bias at the broadcast
  *    group delay, which the loader refuses together with the SH field).
- * The union of the three sets is every stream openAll can open (66 network files plus 5
- * closed-loop files).  The run manifest is not opened by openAll and is not part of the set.
+ * The union of the three sets is every stream openAll can open (the network's files and the
+ * closed-loop user's).  The run manifest is not opened by openAll and is not part of the set.
  *
  * Two files are opened whatever the arming: network_trace.csv and network_solution.csv.  The
  * all-off case therefore expects exactly those two, not an empty folder.
@@ -341,6 +341,7 @@ std::map<std::string, std::string> recordedContent(bool we) {
         "phase_visible_m,emit_pb_m,gen,role,comp,r1,attach_sta,depth\n";
     t["network_windup_arcs.csv"] = "week,tow,station,sat,kind,cycles,start_tow\n";
     t["network_fast_solve.csv"] = "week,tow,age_s,sat,diff_mm,sigma_mm,held_mm,change_mm,stations\n";
+    t["network_fast_clocks.csv"] = "week,tow,solve_age_s,sat,clock_m,sigma_mm,stations\n";
     t["network_station_residuals.csv"] = "week,tow,station,sat,s_raw,s_norm,sigma0\n";
     t["network_raim_redundancy.csv"] =
         "week,tow,station,sat,signal,row,w,r_i,resid_m,"
@@ -465,7 +466,7 @@ std::set<std::string> commonArmedFiles() {
              "network_datum_graph.csv", "network_estimability.csv", "network_events.csv",
              "network_zwd.csv", "network_tropo_gradient.csv", "network_sat_bias_states.csv",
              "network_rx_states.csv", "network_pb_prehold.csv", "network_windup_arcs.csv",
-             "network_fast_solve.csv",
+             "network_fast_solve.csv", "network_fast_clocks.csv",
              "network_station_residuals.csv", "network_raim_redundancy.csv",
              "closed_loop_trace.csv", "closed_loop_sat_trace.csv", "closed_loop_ar_fixes.csv",
              "closed_loop_ar_epoch.csv", "closed_loop_isb.csv"})
@@ -561,6 +562,7 @@ void armEveryTraceGate(NetworkConfig& nc) {
     nc.trace_rpb_states = true;
     nc.trace_windup_arcs = true;
     nc.trace_fast_solve = true;
+    nc.fast_engine.hand_over_dir = "hand_over";   // the fast process has no gate of its own for its clocks
     nc.trace_station_residuals = true;
     nc.trace_raim_redundancy = true;
 }

@@ -40,6 +40,23 @@ std::map<SatId, double> fastClocksOf(const SolveHandOver& hand_over, const FastC
     return out;
 }
 
+std::map<SatId, double> fastSolvedClocks(const FastEpoch& fast, const SolveHandOver& hand_over, const FastClockIndex& index) {
+    std::map<SatId, double> out = fastClocksOf(hand_over, index);
+    for (std::size_t k = 0; k < index.sat.size(); ++k)
+        if (fast.clocks.solved[k]) out[index.sat[k]] += fast.clocks.change(static_cast<Eigen::Index>(k));
+        else out.erase(index.sat[k]);
+    return out;
+}
+
+std::vector<int> fastPhaseStations(const FastEpoch& fast, std::size_t n_clocks) {
+    std::vector<int> out(n_clocks, 0);
+    for (const FastStation& st : fast.stations)
+        for (const FastSolve::LineOfSight& l : st.station.los)
+            if (std::any_of(l.rows.begin(), l.rows.end(), [](const FastSolve::Row& r) { return !r.own.empty(); }))
+                ++out[static_cast<std::size_t>(l.clock)];
+    return out;
+}
+
 std::vector<int> fastPlacesOfColumns(const NetworkEstimator& est, const SolveHandOver& hand_over) {
     std::vector<int> out(static_cast<std::size_t>(est.numShared()), -1);
     for (std::size_t c = 0; c < out.size(); ++c) {
@@ -85,18 +102,9 @@ void scoreFastClocks(const FastEpoch& fast, const SolveHandOver& hand_over, cons
         }
     s.freedom -= fast.n_stations + static_cast<long long>(std::count(fast.clocks.solved.begin(), fast.clocks.solved.end(), char{1})) - 1;
 
-    std::vector<int> n_stations(index.sat.size(), 0);
-    for (const FastStation& st : fast.stations)
-        for (const FastSolve::LineOfSight& l : st.station.los)
-            if (std::any_of(l.rows.begin(), l.rows.end(), [](const FastSolve::Row& r) { return !r.own.empty(); }))
-                ++n_stations[static_cast<std::size_t>(l.clock)];
-
-    const std::map<SatId, double> held_clocks = fastClocksOf(hand_over, index);
-    std::map<SatId, double> solved;
-    for (std::size_t k = 0; k < index.sat.size(); ++k)
-        if (fast.clocks.solved[k]) solved[index.sat[k]] = held_clocks.at(index.sat[k]) + fast.clocks.change(static_cast<Eigen::Index>(k));
-    const std::map<SatId, double> diff = fastClockDifferences(solved, network);
-    const std::map<SatId, double> held_diff = fastClockDifferences(held_clocks, network);
+    const std::vector<int> n_stations = fastPhaseStations(fast, index.sat.size());
+    const std::map<SatId, double> diff = fastClockDifferences(fastSolvedClocks(fast, hand_over, index), network);
+    const std::map<SatId, double> held_diff = fastClockDifferences(fastClocksOf(hand_over, index), network);
     for (std::size_t k = 0; k < index.sat.size(); ++k) {
         const SatId& sat = index.sat[k];
         const auto d = diff.find(sat);

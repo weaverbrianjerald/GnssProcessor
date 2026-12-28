@@ -88,6 +88,23 @@ std::map<SatId, double> fastClockDifferences(const std::map<SatId, double>& a, c
 std::map<SatId, double> fastClocksOf(const SolveHandOver& hand_over, const FastClockIndex& index);
 
 /**
+ * @brief The satellite clocks of a fast solve.
+ * @param fast      The fast solve.
+ * @param hand_over The hand-over it held its values at.
+ * @param index     That hand-over's clocks.
+ * @return Per satellite solved: the clock (m).
+ */
+std::map<SatId, double> fastSolvedClocks(const FastEpoch& fast, const SolveHandOver& hand_over, const FastClockIndex& index);
+
+/**
+ * @brief How many stations give each satellite a phase row in a fast solve.
+ * @param fast     The fast solve.
+ * @param n_clocks Number of clocks of its hand-over.
+ * @return Per clock: the stations.
+ */
+std::vector<int> fastPhaseStations(const FastEpoch& fast, std::size_t n_clocks);
+
+/**
  * @brief The place in a hand-over of each shared column of the epoch.
  * @param est       The estimator, the epoch's shared columns registered.
  * @param hand_over The hand-over.

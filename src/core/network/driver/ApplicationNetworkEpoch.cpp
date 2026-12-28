@@ -380,11 +380,11 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // solve.  No-op unless network.fast_engine.hand_over_dir.
     if (networkFastEngineOn(run)) {
         networkFastEngineNote(run, ep);
-        networkFastEngineTake(run, ep);
+        const FastSolveInUse in_use = networkFastEngineTake(run, ep);
         networkFastEngineLayout(run, ep, ep.pass_a);
         if (networkAssemblyRegisterColumns_(run, ep, ep.columns) == EpochAction::SkipEpoch) return LoopSignal::Next;
         networkFastEngineRows(run, ep, ep.assembly);
-        networkFastEngineSolve(run, ep);
+        networkFastEngineSolve(run, ep, in_use);
         networkFastEngineClose(run, ep);
         networkSubEnd(run, SB_PREASM);
         networkSectionTimersReadout(run, ep, sec);

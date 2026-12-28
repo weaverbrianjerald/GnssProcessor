@@ -4990,9 +4990,12 @@ namespace GnssProcessor {
         struct FastEngine {
             /// @c network.fast_engine.hand_over_dir (string, default empty: off, byte-identical): the folder of the hand-overs.
             std::string hand_over_dir;
-            /// @c network.fast_engine.age_s (seconds, default 30, above 0): the age of the hand-over an epoch uses.  It is
-            /// named by its epoch, never taken as the newest, so that a run can be repeated.
+            /// @c network.fast_engine.age_s (seconds, default 30, above 0): an epoch uses the newest solve that is at least
+            /// this old by its epoch, whatever else is there already, so that a run can be repeated.
             double age_s{ 30.0 };
+            /// @c network.fast_engine.max_age_s (seconds, default 300, not below @c age_s): a solve older than this is not used,
+            /// and the epoch has no clocks.
+            double max_age_s{ 300.0 };
         };
         FastEngine fast_engine;   ///< The fast process; off without a folder.
         /// @c network.zwd_event_inflate_m: the wet delay's event response (a slip latch at the station, a RAIM per-arc

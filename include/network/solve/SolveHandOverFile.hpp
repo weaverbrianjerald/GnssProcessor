@@ -56,6 +56,13 @@ struct SolveHandOverRead {
 std::string solveHandOverFileName(double t_s);
 
 /**
+ * @brief The epochs of the hand-overs in a folder, by their files' names (@ref solveHandOverFileName).
+ * @param folder The folder; one that is not there holds none.
+ * @return Continuous GPS seconds, in the order of time.  A file still being written has another name and is not among them.
+ */
+std::vector<double> solveHandOverEpochs(const std::filesystem::path& folder);
+
+/**
  * @brief Writes a complete hand-over.
  * @param file      The file; it appears whole or not at all.  Its folder has to exist.
  * @param hand_over The hand-over (@c valid and @c complete).

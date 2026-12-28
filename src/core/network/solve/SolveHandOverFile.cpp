@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -272,6 +273,21 @@ std::string solveHandOverFileName(double t_s) {
     const long long ms = std::llround(1000.0 * t_s);
     const long long week_ms = static_cast<long long>(1000.0 * kWeekS);
     return fmt::format("hand_over_{}_{:09d}.bin", ms / week_ms, ms % week_ms);
+}
+
+std::vector<double> solveHandOverEpochs(const std::filesystem::path& folder) {
+    std::vector<double> out;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        long long week = 0, ms = 0;
+        int read = 0;
+        if (std::sscanf(name.c_str(), "hand_over_%lld_%lld.bin%n", &week, &ms, &read) != 2 || static_cast<std::size_t>(read) != name.size())
+            continue;
+        out.push_back(kWeekS * static_cast<double>(week) + 1e-3 * static_cast<double>(ms));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 bool writeSolveHandOver(const std::filesystem::path& file, const SolveHandOver& hand_over, const std::vector<std::string>& stations,

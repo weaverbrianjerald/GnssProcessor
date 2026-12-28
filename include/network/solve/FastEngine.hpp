@@ -15,13 +15,21 @@
  * Application::networkProcessEpoch_ runs the network's stages from the admissions to the measurement screen, and then, in one
  * branch and in place of everything a network solve needs:
  *  1. @ref networkFastEngineNote: which arcs broke at this epoch, and every satellite's wind-up count;
- *  2. @ref networkFastEngineTake: the hand-over of the set age, and what has to be matched with it;
+ *  2. @ref networkFastEngineTake: the solve this epoch uses (below), and what has to be matched with it;
  *  3. @ref networkFastEngineLayout: the shared columns' keys, from the stations' own parameters;
  *  4. the shared columns' registration, the network's own;
  *  5. @ref networkFastEngineRows: each station's data rows and nothing else of its block;
  *  6. @ref networkFastEngineSolve: the clocks (network/solve/FastRows.hpp), compared with the network's where the
  *     hand-over of the same epoch is there;
  *  7. @ref networkFastEngineClose: this epoch becomes the previous one.
+ *
+ * ### The solve in use
+ *
+ * An epoch uses the newest solve that is at least @c network.fast_engine.age_s old by its epoch, and keeps it until the
+ * next one is that old.  So a solve goes on through the epochs between two network epochs, and through one that is late,
+ * withheld or unreadable, up to @c network.fast_engine.max_age_s; an epoch beyond that has no clocks.  The choice
+ * follows the files' epochs and never the wall clock, so a run on files can be repeated.  What became of the solve is said for each epoch
+ * (@ref FastSolveInUse).
  *
  * ### What is matched
  *
@@ -61,12 +69,35 @@ struct FastHandOver {
     std::vector<std::map<SatId, int>> turns;        ///< Per station index: whole turns counted more here than there.
 };
 
+/// @brief What became of the solve in use at an epoch.
+enum class FastSolveUse : unsigned char {
+    None,      ///< No solve of a usable age has been there yet.
+    TakenUp,   ///< A newer one is in use from this epoch on.
+    GoesOn,    ///< The one of the epoch before; the next is not due yet.
+    Missing,   ///< The one of the epoch before, although the next is due: late, withheld or unreadable.
+    TooOld     ///< The last one is older than the limit: it is not used.
+};
+
+/// @brief The solve an epoch uses (what @ref networkFastEngineTake hands to the epoch's later stages).
+struct FastSolveInUse {
+    FastSolveUse use{FastSolveUse::None};   ///< What became of it.
+    double t_s{-1.0};                       ///< Its epoch (continuous GPS seconds); the last one's when too old, -1 without one.
+    std::vector<double> passed_s;           ///< @c TakenUp: the epochs of the solves between the last one and this one, never used.
+
+    /// @brief Whether the epoch has values to hold.
+    /// @return True unless there is no solve or it is too old.
+    bool usable() const { return use == FastSolveUse::TakenUp || use == FastSolveUse::GoesOn || use == FastSolveUse::Missing; }
+};
+
 /// @brief Run state of the fast process (NetworkCarryState::fast_engine, null in every other run).
 struct NetworkFastEngineState {
     std::vector<std::string> names;                               ///< The stations' names, by index.
     std::vector<std::map<SatSignalId, double>> broken;            ///< Per station index: arcs that broke while tracked, and when.
     std::deque<FastWindUpCounts> windup;                          ///< The last epochs' counts, the newest first.
-    FastHandOver held;                                            ///< The hand-over of the set age.
+    std::vector<double> there;                                    ///< The epochs of the hand-over files, as last listed.
+    double spacing_s{0.0};                                        ///< The shortest time between two of them; 0: not known.
+    double looked_s{-1.0};                                        ///< The newest epoch whose file was looked at, taken up or not.
+    FastHandOver held;                                            ///< The solve in use.
     FastHandOver same;                                            ///< The hand-over of this very epoch, where it is there: the comparison.
 };
 
@@ -74,14 +105,20 @@ struct NetworkFastEngineState {
 struct FastEngineCounters {
     long long fe_epochs{0};               ///< Epochs that reached the solve.
     long long fe_solved{0};               ///< Of them, with clocks.
-    long long fe_no_file{0};              ///< Of them, without the hand-over of the set age.
+    long long fe_taken{0};                ///< Of them, those that took up a newer solve.
+    long long fe_goes_on{0};              ///< Of them, on the solve of the epoch before, the next not due yet.
+    long long fe_missing{0};              ///< Of them, on the solve of the epoch before, although the next was due.
+    long long fe_too_old{0};              ///< Of them, without clocks: the last solve was beyond the limit.
+    long long fe_none{0};                 ///< Of them, without clocks: no solve of a usable age had been there yet.
+    long long fe_passed{0};               ///< Solves finished and never used.
+    double    fe_oldest_s{0.0};           ///< The oldest solve an epoch used (s).
     long long fe_refused{0};              ///< Files that could not be read.
     std::string fe_refused_why;           ///< The first one's reason.
     long long fe_breaks{0};               ///< Arcs that broke while tracked.
     long long fe_turned{0};               ///< Lines of sight (per epoch) whose wind-up differed by whole turns.
     long long fe_phase_biases{0};         ///< Receiver phase biases created from a hand-over.
     double    fe_max_part_turn{0.0};      ///< The largest part of a turn left after whole turns: near 0, or the counts are not of one angle.
-    FastSolveShadowAge fe_age;            ///< Against the network's clocks, values of the set age.
+    FastSolveShadowAge fe_age;            ///< Against the network's clocks, the values of the solve in use.
     FastSolveShadowAge fe_same;           ///< The same with the network's values of this very epoch: do they fit these rows?
 };
 
@@ -115,12 +152,13 @@ int fastWholeTurns(double here, double there, double& part);
 void networkFastEngineNote(NetworkRun& run, const NetworkEpoch& ep);
 
 /**
- * @brief Seam: reads the hand-over of the set age, and that of this epoch for the comparison; matches the wind-up; creates
- *        the receiver phase biases it holds.
+ * @brief Seam: chooses the solve this epoch uses, and reads that of this epoch for the comparison; matches the wind-up;
+ *        creates the receiver phase biases they hold.
  * @param run The run (written: the run state, the stations' parameter sets, the counters).
  * @param ep  The epoch.
+ * @return The solve in use.
  */
-void networkFastEngineTake(NetworkRun& run, const NetworkEpoch& ep);
+FastSolveInUse networkFastEngineTake(NetworkRun& run, const NetworkEpoch& ep);
 
 /**
  * @brief Seam: the keys of the shared phase biases, every one a present station has.
@@ -140,10 +178,14 @@ void networkFastEngineRows(NetworkRun& run, const NetworkEpoch& ep, EpochAssembl
 
 /**
  * @brief Seam: the satellite clocks of the epoch, and their comparison with the network's.
- * @param run The run (written: the counters, the trace).
- * @param ep  The epoch, its rows built.
+ *
+ * Columns of @c network_fast_clocks.csv: week, tow, solve_age_s (the age of the solve in use), sat, clock_m, sigma_mm,
+ * stations (those that give it a phase row).
+ * @param run    The run (written: the counters, the traces).
+ * @param ep     The epoch, its rows built.
+ * @param in_use What @ref networkFastEngineTake returned.
  */
-void networkFastEngineSolve(NetworkRun& run, const NetworkEpoch& ep);
+void networkFastEngineSolve(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use);
 
 /**
  * @brief Seam: this epoch becomes the previous one.

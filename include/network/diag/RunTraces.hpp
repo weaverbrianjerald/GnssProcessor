@@ -756,6 +756,10 @@ namespace GnssProcessor {
         /// (network.trace_fast_solve, network.fast_engine.hand_over_dir; network/diag/FastSolveShadow.hpp).
         std::ofstream fast_solve_trace;
         const std::filesystem::path fast_solve_trace_path;  ///< path of network_fast_solve.csv
+        /// The satellite clocks of every epoch of the fast process (network.fast_engine.hand_over_dir;
+        /// network/solve/FastEngine.hpp).
+        std::ofstream fast_clocks_trace;
+        const std::filesystem::path fast_clocks_trace_path;  ///< path of network_fast_clocks.csv
         /// Per-station residual field (L13; network.trace_station_residuals): every post-fit
         /// RAIM cell (station x sat; the pivot station is left out only under the legacy single-pivot
         /// phase datum) with s_raw, s_norm and σ̂0.  A heavy, opt-in trace.

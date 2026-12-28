@@ -51,7 +51,7 @@ const fs::path& folder() {
 const GnssConfig& fastConfig() {
     static const GnssConfig cfg = [] {
         GnssConfig c;
-        EXPECT_TRUE(load({{"fast_engine", {{"hand_over_dir", folder().generic_string()}, {"age_s", 30.0}}}}, c));
+        EXPECT_TRUE(load({{"fast_engine", {{"hand_over_dir", folder().generic_string()}, {"age_s", 30.0}, {"max_age_s", 120.0}}}}, c));
         return c;
     }();
     return cfg;
@@ -105,6 +105,18 @@ protected:
         ASSERT_TRUE(writeSolveHandOver(folder() / solveHandOverFileName(h.t_s), h, {"ALGO00CAN", "WTZZ00DEU"}, why)) << why;
     }
 
+    /// A file with the name of the hand-over at @p tow that is none.
+    void unreadable(double tow) {
+        std::ofstream f(folder() / solveHandOverFileName(at(tow)));
+        f << "not a hand-over";
+    }
+
+    static double at(double tow) { return TimeUtils::continuousGpsSeconds(GnssTime{2419, tow}); }
+
+    FastSolveInUse take(double tow) { return networkFastEngineTake(fx.run(), epoch(tow)); }
+
+    const FastEngineCounters& counters() { return fx.ctx().counters; }
+
     /// This process's own count of station 1 at the epoch at @p tow.
     void counted(double tow, const std::map<SatId, double>& cycles) {
         FastWindUpCounts w;
@@ -117,11 +129,13 @@ protected:
 }  // namespace
 
 TEST(FastEngineKeys, OffByDefaultAndRefusedWhenTheyMakeNoSense) {
-    GnssConfig off, zero, both;
+    GnssConfig off, zero, both, narrow;
     ASSERT_TRUE(load(nlohmann::json::object(), off));
     EXPECT_TRUE(off.getNetworkConfig().fast_engine.hand_over_dir.empty());
     EXPECT_FALSE(load({{"fast_engine", {{"hand_over_dir", "x"}, {"age_s", 0.0}}}}, zero));
     EXPECT_FALSE(load({{"fast_engine", {{"hand_over_dir", "x"}}}, {"solve_hand_over_dir", "y"}}, both));
+    EXPECT_FALSE(load({{"fast_engine", {{"hand_over_dir", "x"}, {"age_s", 60.0}, {"max_age_s", 59.0}}}}, narrow));
+    EXPECT_EQ(off.getNetworkConfig().fast_engine.max_age_s, 300.0);
     NetworkTestRun slow(off);
     networkFastEngineArm(slow.run());
     EXPECT_FALSE(networkFastEngineOn(slow.run()));
@@ -143,9 +157,9 @@ TEST_F(FastEngineTest, ABreakIsKeptWithItsEpochAndTheCountsOnlyAsLongAsTheyAreNe
     ASSERT_EQ(state().broken[1].size(), 1u);
     EXPECT_EQ(state().broken[1].at(SatSignalId{kG05, kL1C}), t0);
     EXPECT_TRUE(state().broken[0].empty());
-    for (int k = 1; k <= 90; ++k) networkFastEngineNote(fx.run(), epoch(86400.0 + k));
+    for (int k = 1; k <= 200; ++k) networkFastEngineNote(fx.run(), epoch(86400.0 + k));
     EXPECT_EQ(state().broken[1].at(SatSignalId{kG05, kL1C}), t0);
-    EXPECT_EQ(state().windup.size(), 32u);   // 30 s of 1 s epochs, this one, and one to spare
+    EXPECT_EQ(state().windup.size(), 122u);   // back to the oldest solve that may be taken up, this one, and one to spare
     EXPECT_EQ(fx.ctx().counters.fe_breaks, 1);
 }
 
@@ -154,10 +168,13 @@ TEST_F(FastEngineTest, TakesTheHandOverOfItsAgeAndMatchesTheTurns) {
     slowSolve(86430.0, 4.40);
     counted(86400.0, {{kG05, 2.30}, {kG12, 0.10}});
     counted(86430.0, {{kG05, 2.40}, {kG12, 0.20}});
-    networkFastEngineTake(fx.run(), epoch(86430.0));
+    const FastSolveInUse in_use = take(86430.0);
+    EXPECT_EQ(in_use.use, FastSolveUse::TakenUp);
+    EXPECT_EQ(in_use.t_s, at(86400.0));
+    EXPECT_TRUE(in_use.passed_s.empty());
     ASSERT_TRUE(state().held.ok);
     ASSERT_TRUE(state().same.ok);
-    EXPECT_EQ(state().held.values.t_s, TimeUtils::continuousGpsSeconds(GnssTime{2419, 86400.0}));
+    EXPECT_EQ(state().held.values.t_s, at(86400.0));
     EXPECT_EQ(state().held.turns[1], (std::map<SatId, int>{{kG05, -2}}));   // G12 is not in the solve
     EXPECT_NEAR(fx.ctx().counters.fe_max_part_turn, 0.0, 1e-9);
     // The receiver phase bias of the solve is there now, once.
@@ -168,21 +185,104 @@ TEST_F(FastEngineTest, TakesTheHandOverOfItsAgeAndMatchesTheTurns) {
     EXPECT_EQ(fx.ctx().counters.fe_phase_biases, 1);
 }
 
-TEST_F(FastEngineTest, WithoutItsOwnCountOrWithoutTheFileNothingIsMatched) {
+TEST_F(FastEngineTest, WithoutItsOwnCountNothingIsMatched) {
     slowSolve(86400.0, 4.30);
-    networkFastEngineTake(fx.run(), epoch(86430.0));   // no count was kept of the epoch at 86400
+    EXPECT_TRUE(take(86430.0).usable());   // no count was kept of the epoch at 86400
     ASSERT_TRUE(state().held.ok);
     EXPECT_TRUE(state().held.turns[1].empty());
     EXPECT_FALSE(state().same.ok);
-    EXPECT_EQ(fx.ctx().counters.fe_no_file, 0);
-    networkFastEngineTake(fx.run(), epoch(86460.0));   // the slow engine wrote nothing at 86430
+}
+
+TEST_F(FastEngineTest, AtOneSecondASolveGoesOnUntilTheNextIsOldEnough) {
+    for (const double tow : {86400.0, 86430.0, 86460.0}) slowSolve(tow, 4.30);
+    counted(86400.0, {{kG05, 2.30}});
+    counted(86430.0, {{kG05, 1.30}});
+    EXPECT_EQ(take(86429.0).use, FastSolveUse::None);
+    for (double tow = 86430.0; tow < 86490.0; tow += 1.0) {
+        const FastSolveInUse in_use = take(tow);
+        const double solve = tow < 86460.0 ? 86400.0 : 86430.0;
+        EXPECT_EQ(in_use.use, tow == 86430.0 || tow == 86460.0 ? FastSolveUse::TakenUp : FastSolveUse::GoesOn) << tow;
+        EXPECT_EQ(in_use.t_s, at(solve)) << tow;
+        EXPECT_TRUE(in_use.passed_s.empty()) << tow;
+        // The turns belong to the solve and go on with it.
+        EXPECT_EQ(state().held.turns[1].at(kG05), tow < 86460.0 ? -2 : -3) << tow;
+    }
+    EXPECT_EQ(counters().fe_none, 1);
+    EXPECT_EQ(counters().fe_taken, 2);
+    EXPECT_EQ(counters().fe_goes_on, 58);
+    EXPECT_EQ(counters().fe_missing, 0);
+    EXPECT_EQ(counters().fe_oldest_s, 59.0);
+}
+
+TEST_F(FastEngineTest, AMissingOrUnreadableSolveLetsTheLastGoOnAndIsSaid) {
+    slowSolve(86370.0, 4.30);
+    slowSolve(86400.0, 4.30);
+    EXPECT_EQ(take(86430.0).t_s, at(86400.0));
+    EXPECT_EQ(take(86460.0).use, FastSolveUse::Missing);   // nothing was written at 86430
+    EXPECT_TRUE(state().held.ok);
+    unreadable(86460.0);
+    EXPECT_EQ(take(86490.0).use, FastSolveUse::Missing);
+    EXPECT_EQ(take(86491.0).use, FastSolveUse::Missing);
+    EXPECT_EQ(state().held.values.t_s, at(86400.0));
+    EXPECT_EQ(counters().fe_refused, 1);   // looked at once
+    EXPECT_FALSE(counters().fe_refused_why.empty());
+    // Older than one that cannot be read, but newer than the one in use: it is taken up.
+    slowSolve(86490.0, 4.30);
+    unreadable(86500.0);
+    const FastSolveInUse in_use = take(86530.0);
+    EXPECT_EQ(in_use.use, FastSolveUse::TakenUp);
+    EXPECT_EQ(in_use.t_s, at(86490.0));
+    EXPECT_EQ(in_use.passed_s, (std::vector<double>{at(86460.0)}));
+}
+
+TEST_F(FastEngineTest, ASolveThatComesLateIsTakenUpWhenItIsThere) {
+    slowSolve(86370.0, 4.30);
+    slowSolve(86400.0, 4.30);
+    EXPECT_EQ(take(86430.0).t_s, at(86400.0));
+    EXPECT_EQ(take(86460.0).use, FastSolveUse::Missing);
+    slowSolve(86430.0, 4.30);
+    const FastSolveInUse in_use = take(86465.0);
+    EXPECT_EQ(in_use.use, FastSolveUse::TakenUp);
+    EXPECT_EQ(in_use.t_s, at(86430.0));
+    EXPECT_EQ(counters().fe_missing, 1);
+}
+
+TEST_F(FastEngineTest, SolvesFinishedAndNeverUsedAreNamed) {
+    for (const double tow : {86400.0, 86430.0, 86460.0, 86490.0}) slowSolve(tow, 4.30);
+    EXPECT_TRUE(take(86430.0).passed_s.empty());
+    const FastSolveInUse in_use = take(86525.0);   // the epochs between were not there
+    EXPECT_EQ(in_use.t_s, at(86490.0));
+    EXPECT_EQ(in_use.passed_s, (std::vector<double>{at(86430.0), at(86460.0)}));
+    EXPECT_EQ(counters().fe_passed, 2);
+    EXPECT_TRUE(take(86526.0).passed_s.empty());
+}
+
+TEST_F(FastEngineTest, ASolveBeyondTheLimitIsNotUsedAndTheNextOneIs) {
+    slowSolve(86370.0, 4.30);
+    slowSolve(86400.0, 4.30);
+    EXPECT_EQ(take(86430.0).use, FastSolveUse::TakenUp);
+    const FastSolveInUse last = take(86520.0);
+    EXPECT_EQ(last.use, FastSolveUse::Missing);
+    EXPECT_TRUE(last.usable());
+    const FastSolveInUse beyond = take(86521.0);
+    EXPECT_EQ(beyond.use, FastSolveUse::TooOld);
+    EXPECT_FALSE(beyond.usable());
+    EXPECT_EQ(beyond.t_s, at(86400.0));
+    slowSolve(86550.0, 4.30);
+    EXPECT_EQ(take(86579.0).use, FastSolveUse::TooOld);
+    EXPECT_EQ(take(86580.0).use, FastSolveUse::TakenUp);
+    EXPECT_EQ(counters().fe_too_old, 2);
+    EXPECT_EQ(counters().fe_missing, 1);
+    EXPECT_EQ(counters().fe_oldest_s, 120.0);
+}
+
+TEST_F(FastEngineTest, AFirstSolveBeyondTheLimitIsNoneAtAll) {
+    slowSolve(86400.0, 4.30);
+    const FastSolveInUse in_use = take(86700.0);
+    EXPECT_EQ(in_use.use, FastSolveUse::None);
+    EXPECT_FALSE(in_use.usable());
+    EXPECT_EQ(in_use.t_s, -1.0);
     EXPECT_FALSE(state().held.ok);
-    EXPECT_EQ(fx.ctx().counters.fe_no_file, 1);
-    { std::ofstream f(folder() / solveHandOverFileName(TimeUtils::continuousGpsSeconds(GnssTime{2419, 86460.0}))); f << "not a hand-over"; }
-    networkFastEngineTake(fx.run(), epoch(86490.0));
-    EXPECT_FALSE(state().held.ok);
-    EXPECT_EQ(fx.ctx().counters.fe_refused, 1);
-    EXPECT_FALSE(fx.ctx().counters.fe_refused_why.empty());
 }
 
 TEST_F(FastEngineTest, EveryPhaseBiasOfAPresentStationIsShared) {

@@ -200,3 +200,14 @@ TEST(SolveHandOverFile, ItsNameIsItsEpoch) {
     EXPECT_EQ(solveHandOverFileName(2420.0 * 604800.0 + 30.0), "hand_over_2420_000030000.bin");
     EXPECT_EQ(solveHandOverFileName(2420.0 * 604800.0 + 1.25), "hand_over_2420_000001250.bin");
 }
+
+TEST(SolveHandOverFile, AFolderNamesItsEpochsInTheOrderOfTime) {
+    const fs::path folder = gnss_test::tempDir() / "epochs_of_a_folder";
+    EXPECT_TRUE(solveHandOverEpochs(folder).empty());
+    fs::create_directories(folder);
+    const double a = 2420.0 * 604800.0 - 30.0, b = 2420.0 * 604800.0, c = 2420.0 * 604800.0 + 1.25;   // over the end of a week
+    for (const double t_s : {c, a, b}) std::ofstream(folder / solveHandOverFileName(t_s)) << "x";
+    for (const char* other : {"hand_over_2420_000030000.bin.part", "hand_over_2420.bin", "xhand_over_2420_000030000.bin", "products.txt"})
+        std::ofstream(folder / other) << "x";
+    EXPECT_EQ(solveHandOverEpochs(folder), (std::vector<double>{a, b, c}));
+}

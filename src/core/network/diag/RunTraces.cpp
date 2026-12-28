@@ -94,6 +94,7 @@ NetworkRunTraces::NetworkRunTraces(std::filesystem::path log_dir)
       rpb_states_trace_path(log_dir_ / "network_rpb_states.csv"),
       windup_arcs_trace_path(log_dir_ / "network_windup_arcs.csv"),
       fast_solve_trace_path(log_dir_ / "network_fast_solve.csv"),
+      fast_clocks_trace_path(log_dir_ / "network_fast_clocks.csv"),
       station_res_trace_path(log_dir_ / "network_station_residuals.csv"),
       raim_redun_trace_path(log_dir_ / "network_raim_redundancy.csv"),
       station_factor_trace_path(log_dir_ / "network_station_factor.csv"),
@@ -1196,6 +1197,13 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             fast_solve_trace << "week,tow,age_s,sat,diff_mm,sigma_mm,held_mm,change_mm,stations\n";
         else
             log->warn("Network: failed to open fast solve trace {}", fast_solve_trace_path.string());
+    }
+    if (!nc.fast_engine.hand_over_dir.empty()) {
+        fast_clocks_trace.open(fast_clocks_trace_path);
+        if (fast_clocks_trace)
+            fast_clocks_trace << "week,tow,solve_age_s,sat,clock_m,sigma_mm,stations\n";
+        else
+            log->warn("Network: failed to open fast clocks trace {}", fast_clocks_trace_path.string());
     }
     if (nc.trace_station_residuals) {
         station_res_trace.open(station_res_trace_path);

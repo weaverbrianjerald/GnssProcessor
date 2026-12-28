@@ -7,8 +7,8 @@
 - **status:** open
 - **summary:** One engine solves the whole network every 30 s on its own threads; a light one solves the satellite clocks every second from the last solve's values. Four pieces: the light solve, the hand-over, the fast epoch loop, the two side by side. Pre-registered with pieces 1 and 2, the light solve and the hand-over.
 - **dates in the text:** 2026-11-24, 2026-12-27
-- **knobs / posture:** `network.trace_solve_hand_over`, `network.trace_fast_solve` (default false, measure-only); in no reference file.
-- **code:** `network/solve/SolveHandOver` (what one finished solve hands on); `network/solve/FastSolve`, `network/solve/FastRows` (the light solve), `network/diag/FastSolveShadow` (its check).
+- **knobs / posture:** `network.trace_solve_hand_over`, `network.trace_fast_solve` (default false, measure-only), `network.solve_hand_over_dir` (the slow process), `network.fast_engine.hand_over_dir`, `age_s`, `max_age_s` (the fast process; off without a folder); in no reference file.
+- **code:** `network/solve/SolveHandOver` (what one finished solve hands on); `network/solve/FastSolve`, `network/solve/FastRows` (the light solve), `network/diag/FastSolveShadow` (its check); `network/solve/SolveHandOverFile` (the hand-over as a file); `network/solve/FastEngine` (the fast process).
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
 
