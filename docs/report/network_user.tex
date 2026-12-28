@@ -63,9 +63,10 @@ happens in three cases:
 \item The receiver is faster than the network, so some of its epochs lie late in the interval of \SI{30}{s}.
 \item An epoch of the live user arrives before the network's record of the same time, as it usually does in a live run.
 \end{itemize}
-With \texttt{epoch\_wait\_s} above zero such a user runs only when the network emits corrections, and it keeps its states
-in between (\dcref{sec:rt-drivers}{the drivers of the real-time engine}). The live user of a reference configuration needs
-this setting.
+With \texttt{epoch\_wait\_s} above zero, as in the reference and GPS-only configurations, such a user runs only when the
+network emits corrections. It keeps its states in between (\dcref{sec:rt-drivers}{the drivers of the real-time engine}).
+Between two epochs of the network it then gives a position only with \texttt{cadence} set to \texttt{network\_epochs}
+(\dcref{sec:rt-carry}{the positions between network epochs}).
 
 \paragraph{Choice of signals.}
 At the first epoch of a constellation the user chooses one code signal and one phase signal per band and keeps them for
@@ -456,6 +457,7 @@ Key & Default & Reference & Role \\
 % corrections
 \texttt{code\_latch\_bias\_coverage} & off & on & choice of the code and phase signals \\
 \texttt{signal\_rule} & \texttt{count} & \texttt{count} & rule of the choice of signals \\
+\texttt{epoch\_wait\_s} & 0 & \SI{90}{s} & longest wait for an epoch of the network \\
 \texttt{drop\_unrecorded} & off & on & clock corrections required \\
 \texttt{drop\_unrecorded\_phase\_bias} & off & on & phase biases required \\
 \texttt{estimation.defer\_until\_corrections\_ready.min\_satellites} & 5 & 5 & fewest corrected satellites \\

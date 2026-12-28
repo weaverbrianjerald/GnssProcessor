@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-28: **ready 3 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 16 (oldest 72 days), in hand 15 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 2 in hand for over 3 days.
+As of 2026-12-28: **ready 3 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 15 (oldest 72 days), in hand 15 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 2 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -20,7 +20,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/new-user-first-faults-2026-12-27 (61fa12a)` | repair | fixed size | 2026-12-27 | 1 | Merge this branch into main? Six faults of a new user, the false tide grid in the four starting files among them (it replaces fix/starting-configs-ocean-loading-2026-12-07): ready, read twice, whole suite passed (page newuser_fixes_1222/FOR_THE_AUTHOR.md). No word of his on the merge yet. | twice |  |
 
-## One run missing (16)
+## One run missing (15)
 
 | what | kind | its test | since | days | the run: days, base, bar | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -34,7 +34,6 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | branch `net/whole-solve-resume-2026-11-23` | repair | none | 2026-12-27 | 1 | Nobody has it. One restart on 2026 day 144 with today's files, then the merge with its keys off. Bar: clocks within 0.2 mm at 95 % of the run that never stopped, no integer different. A saved state grows to 47 to 56 MB. Only a live network gains. | twice |  |
 | `estimation.ambiguity_resolution.fix_by_constellation` | feature | none | 2026-12-27 | 1 | userside: a full set on networks with BeiDou, which counts first fixes by two systems against the third (integers) and joins while the third refuses for over 30 minutes. Read: twelve starts (two systems: the record's digits; three: no fix by one alone). |  | [FBC-FIX-BY-CONSTELLATION-part2](cards/user-ar/FBC-FIX-BY-CONSTELLATION-part2.md) |
 | `network.closed_loop.cadence` | feature | fixed size | 2026-12-27 | 1 | userside: one receiver of the record with the key (products equal: none of 292 lies off the 30 s grid), then COVL at 1 s on today's files, on against off; bar the adoption rule. Known (card U1S): run at every second, a receiver passes three stated sigmas for 238 minutes in 14 h. | twice | [U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY](cards/user-ar/U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY.md) |
-| `network.closed_loop.epoch_wait_s` | repair | none | 2026-12-27 | 1 | The full set of 868 receiver starts once at 90 s against 0, with the next arming group (managing session, 2026-12-27). Twelve starts: the same bytes. Second reader newuser-fixes: agree. To tell the author: it changes two of his armings (2026-11-23, 2026-12-17). | twice | [RGW-REGIONAL-PAIR-ON-THE-WIRE](cards/user-ar/RGW-REGIONAL-PAIR-ON-THE-WIRE.md) |
 | `network.closed_loop.iono_file` | feature | statistical | 2026-12-27 | 1 | Nobody has it: a regional file of its own, the global files do not take it. Oregon days 316 and 318, 98 starts on networks of today's files, on against off, with network.closed_loop.zwd_prior; bar the adoption rule. Known: first fix after 8.5 min for 14.0. The link screen it needs is armed. | twice | [IOF-USER-IONOSPHERE-FROM-NETWORK](cards/user-ar/IOF-USER-IONOSPHERE-FROM-NETWORK.md) |
 | `network.closed_loop.zwd_prior` | feature | fixed size | 2026-12-27 | 1 | Goes with network.closed_loop.iono_file, the same starts (1.0 to 1.5 min of the gain). First its 9 mm, 20 mm and 75 km, fixed sizes, are replaced by the near stations' own stated accuracy. | twice | [UWD-USER-WET-DELAY-WUH2](cards/user-ar/UWD-USER-WET-DELAY-WUH2.md) |
 | `network.raim_postfit_code` | new check | statistical | 2026-12-27 | 1 | Nobody has it. GPS alone, days 146 and 147 with their receivers, on against off beside network.gross_los_tested_edges; bar the adoption rule. On 2026-12-02: 45.4 for 43.9 % of epochs with a hold in 85 starts, one start 2.1 cm worse. For two systems it first needs one scale a system. | twice | [PSF2-HELD-MONITOR-SETTLE](cards/slip/PSF2-HELD-MONITOR-SETTLE.md) |
