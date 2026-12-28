@@ -2,16 +2,15 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 2 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 17 (oldest 71 days), in hand 10 (oldest 5 days), found and not mended 8 (oldest 50 days).** Waiting too long: 4 in hand for over 3 days.
+As of 2026-12-27: **ready 1 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 18 (oldest 71 days), in hand 10 (oldest 5 days), found and not mended 8 (oldest 50 days).** Waiting too long: 4 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
-## Ready (2)
+## Ready (1)
 
 | what | kind | its test | since | days | the proof: card and section | counted on the record's products | gate folders searched | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/ppp-week-roll-and-event-records-2026-12-18 (bd1b2d0)` | repair | none | 2026-12-27 | 0 | Exact epoch time in the four starting files, for round 52 or 53; nobody has it. The author's "Yes, add it" of 2026-12-21 stands; the commit merges on int 5479a8b without a conflict (text only). ppp_rtk_internal.json then fixes 1.0 % of the Nome epochs for 2.2 %, at 1.26 cm for 1.34. | D:/GnssProcessorSupport/gates/card_census_1222/scratch/ready1_count.py, output ready1_count.txt (runs_rB, GE11 and BA11): exact time is already on in 18 of 18 networks, and 0 of 18 run the standard PPP loop that the four files start. | 2026-12-22 | twice |  |
-| `network.ring_fix.link_iono_screen_refuse_at_zero` | new check | statistical | 2026-12-27 | 0 | Bars met on the armed files: card LIS, section 16; page gates/link_iono_screen_1221/ARM_READY_zero_rule.md. The managing session arms it with the next group, after the second reader. | two systems: simulator 0 of 1,625 decisions put off, day 154 1 of 1,716; GPS alone: day 153 2 of 928 (rerun F's files, 6 h) | 2026-12-27 | once | [LIS-LINK-IONOSPHERE-SCREEN](cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md) |
 
 ## With the author (1)
 
@@ -19,7 +18,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/new-user-first-faults-2026-12-27 (61fa12a)` | repair | fixed size | 2026-12-27 | 0 | Merge this branch into main? Six faults of a new user, the false tide grid in the four starting files among them (it replaces fix/starting-configs-ocean-loading-2026-12-07): ready, read twice, whole suite passed (page newuser_fixes_1222/FOR_THE_AUTHOR.md). No word of his on the merge yet. | twice |  |
 
-## One run missing (17)
+## One run missing (18)
 
 | what | kind | its test | since | days | the run: days, base, bar | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -38,6 +37,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.closed_loop.iono_file` | feature | statistical | 2026-12-27 | 0 | Nobody has it: a regional file of its own, the global files do not take it. Oregon days 316 and 318, 98 starts on networks of today's files, on against off, with network.closed_loop.zwd_prior; bar the adoption rule. Known: first fix after 8.5 min for 14.0. The link screen it needs is armed. | twice | [IOF-USER-IONOSPHERE-FROM-NETWORK](cards/user-ar/IOF-USER-IONOSPHERE-FROM-NETWORK.md) |
 | `network.closed_loop.zwd_prior` | feature | fixed size | 2026-12-27 | 0 | Goes with network.closed_loop.iono_file, the same starts (1.0 to 1.5 min of the gain). First its 9 mm, 20 mm and 75 km, fixed sizes, are replaced by the near stations' own stated accuracy. | twice | [UWD-USER-WET-DELAY-WUH2](cards/user-ar/UWD-USER-WET-DELAY-WUH2.md) |
 | `network.raim_postfit_code` | new check | statistical | 2026-12-27 | 0 | Nobody has it. GPS alone, days 146 and 147 with their receivers, on against off beside network.gross_los_tested_edges; bar the adoption rule. On 2026-12-02: 45.4 for 43.9 % of epochs with a hold in 85 starts, one start 2.1 cm worse. For two systems it first needs one scale a system. | twice | [PSF2-HELD-MONITOR-SETTLE](cards/slip/PSF2-HELD-MONITOR-SETTLE.md) |
+| `network.ring_fix.link_iono_screen_refuse_at_zero` | new check | statistical | 2026-12-27 | 0 | vrs-rover: the end of Oregon day 314 on the files and engine of int 47879cf, key off and on, from one saved state (gates/link_iono_screen_1221/FORECAST_form_b_armed.md, sixth addendum). Then the managing session arms it: bars met, second reader agrees. | twice | [LIS-LINK-IONOSPHERE-SCREEN](cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md) |
 | `network.sat_health` | new check | none | 2026-12-27 | 0 | Nobody has it. 2026 day 155, two systems, 09:00 to 15:00, exclude against the armed file, 17 receivers from 10:00; bar the adoption rule. It shows what leaving out E14, E18, E32 and G13 costs, and G17's change at 12:00. No harm from keeping them is known, so its first line is open too. | twice | [HLT](record/refound/HLT_broadcast_health_2026-09-25.md) |
 | `network.station_verdict_up_check` | new check | fixed size | 2026-12-27 | 0 | verdict-up: the two-system simulator and 2026 day 147 with the key on, against rerun F. Bar: products equal (the record's one settled proof, +1.6 cm, is under the 5 cm). Proven on its case: a height 8 cm too high is refused. 5 cm is a level of 1 % (card SVD3). Of use once operator commands are used. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 

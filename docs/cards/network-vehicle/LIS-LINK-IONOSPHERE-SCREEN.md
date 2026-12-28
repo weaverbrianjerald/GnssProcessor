@@ -5,9 +5,9 @@
 - **id:** LIS
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one. The record's 18 rows are byte-identical with it on. It should not be armed beside the wide-lane window test. Armed 2026-12-22 in the 14 reference files (section 12). On eight Oregon days on the armed files: 129.7 hours on wrong integers without it, 3.8 with it (section 13). After a stop of the whole network it costs no integer beside the test of the held integers; without that test the two runs lose different stations (section 14). Its zero rule, a sharper refusal of new links, is read on the armed files and ready to be armed (section 16).
+- **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one. The record's 18 rows are byte-identical with it on. It should not be armed beside the wide-lane window test. Armed 2026-12-22 in the 14 reference files (section 12). On eight Oregon days on the armed files: 129.7 hours on wrong integers without it, 3.8 with it (section 13). After a stop of the whole network it costs no integer beside the test of the held integers; without that test the two runs lose different stations (section 14). Its zero rule, a sharper refusal of new links, is read with and without it (section 16); one run on the files of 2026-12-27 is missing before it is armed.
 - **dates in the text:** 2026-12-21 to 2026-12-27
-- **knobs / posture:** `network.ring_fix.link_iono_screen` (default false), `network.ring_fix.link_iono_screen_false_per_day` (default 1.6). The first is ARMED since 2026-12-22 (the 14 GPS and Galileo and GPS-only reference files), the second PARAM and in no reference file. Form B's key (`link_iono_screen_refuse_at_zero`, the zero rule, section 11) is merged since round 51 and off; ready to be armed since 2026-12-27 (section 16).
+- **knobs / posture:** `network.ring_fix.link_iono_screen` (default false), `network.ring_fix.link_iono_screen_false_per_day` (default 1.6). The first is ARMED since 2026-12-22 (the 14 GPS and Galileo and GPS-only reference files), the second PARAM and in no reference file. Form B's key (`link_iono_screen_refuse_at_zero`, the zero rule, section 11) is merged since round 51 and off (section 16).
 - **code:** branch `net/link-iono-screen-2026-12-21` from `int/2026-12-01` at d6ee868. `network/qc/LinkIonoScreen` (the test), `network/ar/RingFixScreen` (what it reads and does).
 - **run dirs:** `D:/GnssProcessorSupport/runs_lis/_rap_LS{0,1}_*` (the proof, and the unseen days with the screen on), `D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{315,317,319}_24` (the unseen days, screen off), `runs_lis/_rap_LB_*` (with the window test), `runs_pair/_rap_LIS_*` (the record's rows). **The run folders of sections 6 to 14 were deleted on 2026-12-27** (cleanup of drive D). Each one's `arm.json` and `launch.json` are in `D:/GnssProcessorSupport/gates/week_1221/cleanup_1227/kept_arms/`, the list in `vrs-rover.tsv` beside it. Still there: `runs_lis/_rap_LA1_n{316,318}_24`, `runs_lis/_rap_LN4_w1_n317_24` and the cut observation files. Desk readings: `D:/GnssProcessorSupport/gates/vrs_rover_1221/` (the cases) and `D:/GnssProcessorSupport/gates/link_iono_screen_1221/` (the test on paper, the forecast).
 - **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/link_ionosphere_screen_order.md`), after the desk report `gates/week_1221/reports/vrs-rover_02.md`.
@@ -349,15 +349,21 @@ test of the held integers after a stop as well (`network.ring_fix.network_stop_s
 
 - Three runs with `network.ring_fix.link_iono_screen_refuse_at_zero` on (`runs_lis/_rap_FB_{GE15_sim,GE15_n154,BA15_n153}_6`) kept the record's product path and wrote over `products.txt` of the same rows in `runs_rF` (12:20 to 12:24; for the first two rows `station_adopted.csv` as well). They count as no result of the rule and are run again in folders of their own (`runs_lis/_rap_FC_*`); the record's three rows are run again from its own settings and checked against its untouched traces.
 
-## 16. Results, 2026-12-27: the zero rule on the armed files, with and without it
+## 16. Results, 2026-12-27: the zero rule, with and without it
 
-`network.ring_fix.link_iono_screen_refuse_at_zero` (form B of section 11), engine `gnss_processor_m1227r51.exe` (b50ee597a135b7da), the reference files as armed until that day. Oregon, 45 stations, two systems: days 311, 313 and 314 for 24 hours, day 315 from a saved state, 16:00:30 to 17:15. The record: simulator and day 154 with two systems, day 153 with GPS alone, six hours each. The bars were frozen before (`gates/link_iono_screen_1221/FORECAST_form_b_armed.md`, five addenda).
+`network.ring_fix.link_iono_screen_refuse_at_zero` (form B of section 11).
+
+- **Oregon,** 45 stations, two systems, on the reference files of int b306dd8, which lack the nine keys armed on 2026-12-27: days 311, 313 and 314 for 24 hours with `gnss_processor_vrszero1226.exe` (b3d683969a3dd562), day 315 from a saved state, 16:00:30 to 17:15, with `gnss_processor_m1227r51.exe` (b50ee597a135b7da).
+- **The record,** on the files of rerun F (three of the nine keys) with m1227r51: simulator and day 154 with two systems, day 153 with GPS alone, six hours each.
+
+The bars were frozen before (`gates/link_iono_screen_1221/FORECAST_form_b_armed.md`, five addenda).
 
 | Read | Bar | Result |
 |---|---|---|
 | Key off, day 313, 24 h | equal to the byte | products and 34 of 37 traces equal; the other three differ in columns of milliseconds only |
+| Products up to the key's first refusal, four Oregon pairs | equal | equal |
 | Wrong decisions not taken | one of two | both: ONAB E25 (day 314, 23:29) and ONAB E16 (day 311, 23:17) |
-| Time on wrong integers, all four Oregon pairs | less | 152 to 117 minutes |
+| Time on wrong integers, all four Oregon pairs | less | 152 to 117 minutes; 23.5 of the 35 are sure (E25), 11.5 likely (E16) |
 | Links wrong for over 30 minutes with it only | 0 | 0 |
 | Stations taken out or opened with it only | 0 | 0, in seven pairs |
 | Held share | not lower by over 0.05 points | lowest: -0.012 (day 315), -0.008 (day 153) |
@@ -367,9 +373,10 @@ test of the held integers after a stop as well (`network.ring_fix.network_stop_s
 | Twelve receiver starts of two hours, the last hour's middle 3D error | median within 3 mm, none worse by over 1 cm | median 0.00 mm, worst +0.05 mm |
 
 - **E25 was wrong, shown without the screen.** Its arc runs over midnight, and the network of day 315 was started cold. All 127 Galileo links over midnight keep their wide lane between the two runs if E25 stood on (-231, -182), the pair taken with the key at 23:56. With (-234, -186), held for 23.5 minutes without it, E25 alone is one lane off.
-- **E16 was probably wrong.** Its arc ends with the day. The code over the arc asks for lane 226.35 with an error of 0.34: 227 was held without the key, 226 with it.
+- **E16 was probably wrong.** Its arc ends with the day. The code over the arc asks for lane 226.35 with an error of 0.34: 227 was held without the key, 226 with it. If 226 is not right either, the last 14.5 minutes of that day are wrong ones with the key: the run without it asks for a third pair there.
 - **The four links put off in Oregon were right** (KFRC G20 and LKVW G20 on day 313, SEAS E21 on 311, SEAS E02 on 315): over each arc the code asks for the lane that was held within 0.06 of a lane, with errors of 0.04 to 0.21. For the three of the record only the same pair five minutes later says so.
 - **No receiver gains by it.** A wrong link at ONAB for 23 minutes moves the nearest receiver, 102 km away, by 0.1 mm in the middle and by 2 mm at one epoch. The forecast had expected 1 to 10 mm. What the key saves is time on wrong integers in the network.
 - **In a global network it has only put decisions off.** The screen itself cannot test there; the key can refuse, and three times did.
-- **Not read together with the five keys adopted on 2026-12-27.** Every pair ran on the files before them.
-- By the adoption rule (it addresses its case, no harm measured) it is ready to be armed: `gates/link_iono_screen_1221/ARM_READY_zero_rule.md`.
+- **Small effects beside the refusals:** HRPR E25 held 6 minutes later on day 314 (it follows from ONAB E25), KFRC G15 1.5 minutes later on 313, ONAB E05 and CUSV E26 (day 154) one minute later, ONAB G01 3 minutes less on 314 and 12.5 minutes earlier on 311. No held integer differs at any epoch where both runs hold the link.
+- **Second reader (netstop-next): agrees, no harm found,** and confirms E25 by double differences of its own over the midnight (`gates/link_iono_screen_1221/READER_zero_rule.md`). The reader found the files and the engine of the Oregon pairs misstated in the first form of this section; they stand right above.
+- **Missing before it is armed:** the case is shown on files nine keys old. The end of day 314 is run again on the files and the engine of int 47879cf, key off and on, bars frozen before (forecast, sixth addendum).
