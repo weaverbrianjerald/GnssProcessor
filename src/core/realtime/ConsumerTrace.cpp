@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace GnssProcessor {
 
@@ -82,17 +83,24 @@ void fillConsumerTraceAr(ConsumerTraceRow& row, bool ar_ran, const AmbiguityReso
     row.n_held_by_sys  = consumerHeldBySystemLabel(ar_ran, ar);
 }
 
+namespace {
+
+/// The sigma of a variance; not a number for a negative one, so that a lost covariance never reads as a perfect fix.
+double statedSigma(double variance) {
+    return variance < 0.0 ? std::numeric_limits<double>::quiet_NaN() : std::sqrt(variance);
+}
+
+}  // namespace
+
 Eigen::Vector3d enuSigmaFromEcefCovariance(const Eigen::Matrix3d& p_ecef,
                                            const Coordinates::Llh& ref) {
     const Eigen::Matrix3d r = Coordinates::enuToEcefMatrix(ref.lat_rad, ref.lon_rad);
     const Eigen::Matrix3d p_enu = r.transpose() * p_ecef * r;
-    return Eigen::Vector3d(std::sqrt(std::max(0.0, p_enu(0, 0))),
-                           std::sqrt(std::max(0.0, p_enu(1, 1))),
-                           std::sqrt(std::max(0.0, p_enu(2, 2))));
+    return Eigen::Vector3d(statedSigma(p_enu(0, 0)), statedSigma(p_enu(1, 1)), statedSigma(p_enu(2, 2)));
 }
 
 double sigma3dFromCovariance(const Eigen::Matrix3d& p_ecef) {
-    return std::sqrt(std::max(0.0, p_ecef.trace()));
+    return statedSigma(p_ecef.trace());
 }
 
 std::string formatConsumerTraceRow(const ConsumerTraceRow& r) {

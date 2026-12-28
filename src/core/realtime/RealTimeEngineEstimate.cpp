@@ -460,6 +460,9 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (config_.enableBetweenSatelliteSd() && meas_model_)   // silent on an undifferenced user
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   meas_model_->getPivotManager().statelessPivotRunEndLine());
+    if (config_.enableBetweenSatelliteSd() && meas_model_)
+        if (const std::string line = meas_model_->getPivotManager().roundingPivotRunEndLine(); !line.empty())
+            log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, line);
     if (!ambiguity_resolver_) return;   // ar_mode 0: no resolver, no line
     log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                               ambiguity_resolver_->fixQualityRunEndLine());

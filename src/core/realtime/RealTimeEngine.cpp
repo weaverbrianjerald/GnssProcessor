@@ -422,6 +422,7 @@ void RealTimeEngine::flush() {
     logGrossRowTestSummary("end of run");
     logCodeBiasGapSummary("end of run");
     logCovAuditSummary("end of run");
+    logCovarianceGuardSummary("end of run");
     logRxSatCodeBiasSummary("end of run");
     logThreeCarrierSummary("end of run");
     logGfJumpSummary("end of run");
@@ -705,6 +706,9 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     // No-op unless processing.amb_level_check.
     checkAmbiguityLevel_(ctx);
     auditCovariance_("checkAmbiguityLevel_");
+
+    guardCovariance_(ctx);   // after the last step that writes the covariance; reads only while it is valid
+    auditCovariance_("guardCovariance_");
 
     // Harvest the per-satellite readout last (after the update, the
     // pseudo-observation constraints and AR), so the ambiguity / slant-iono

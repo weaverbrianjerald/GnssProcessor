@@ -206,6 +206,14 @@ public:
     /// The run-end line with the two counts.
     std::string statelessPivotRunEndLine() const;
 
+    /// Choices of a satellite that would round held pairs away (@ref markRoundingPivots) for which the constellation has
+    /// a better one: refused, or counted only with @c estimation.between_satellite_sd.pivot_keeps_held_pairs off.
+    int roundingRefusals() const { return n_rounding_refusals_; }
+    /// Such choices left as they are, because no satellite of the constellation has better states.
+    int roundingChoicesLeft() const { return n_rounding_left_; }
+    /// The run-end line with the two counts; empty where both are zero.
+    std::string roundingPivotRunEndLine() const;
+
     /// Get the current pivot satellite map (constellation name -> satellite ID).
     const std::map<std::string, std::string>& getPivotSatellites() const {
         return pivot_sat_;
@@ -365,6 +373,9 @@ private:
         /// Whether a handover to this satellite would convert its
         /// constellation's states (@ref markStateHolders).
         bool        has_states{true};
+        /// The smallest variance of a difference of two pairs of its constellation (m^2), set where this satellite as
+        /// the pivot would bring rounding of over a hundredth of it (@ref markRoundingPivots); 0 where it would not.
+        double      rounds_pairs_of{0.0};
     };
 
     /** Per-constellation aggregated info for the current epoch. */
@@ -539,8 +550,54 @@ private:
         const std::set<std::string>& exclude_sats,
         const std::string& epoch_prefix);
 
-    /// Apply @ref pivotHoldingStates to the pivot chosen for each constellation that already has one.
-    void keepPivotsWithStates(
+    /**
+     * @brief Mark in @p sat_info which satellites, made the pivot, would round held pairs away.
+     *
+     * A handover gives every pair of the constellation the new pivot's variance in common, and an update leaves rounding
+     * of @ref updateRounding of that variance (filter/CovarianceRounding.hpp).  A satellite whose ambiguity was started
+     * anew this epoch brings 1e6 m^2, and the rounding is as large as what held pairs know of each other.  Marked is a
+     * satellite whose rounding, from its largest ambiguity variance, is over a hundredth of the smallest variance of a
+     * difference of two pairs of its constellation on one signal, the pivot counted as a pair of variance 0.  With
+     * nothing held those differences stand at 1e-4 m^2 and more, and no satellite is marked.  Per-band basis only: under
+     * NL/WL the variances are in cycles and none is read.
+     */
+    void markRoundingPivots(
+        const StateManager& state_manager,
+        std::map<std::string, SatInfo>& sat_info) const;
+
+    /**
+     * @brief The pivot to take in place of one that would round held pairs away (@ref markRoundingPivots).
+     *
+     * A @p choice that is not marked, or no change of pivot, is returned as it is.  Otherwise, of the satellites that are
+     * not marked, in this order:
+     *   1. the best with states, above the pivot elevation threshold with @p above_threshold;
+     *   2. the present pivot, if it is observed, not excluded and above @c kLowPivotElevationDeg, also below the threshold;
+     *   3. the best with states at any elevation;
+     *   4. @p choice: every other satellite is marked too, or has no states.
+     * Results 1 to 3 are counted and logged as a refusal and taken with
+     * @c estimation.between_satellite_sd.pivot_keeps_held_pairs on; with it off @p choice is returned all the same.
+     *
+     * @param cons            Constellation name.
+     * @param present         The present pivot.
+     * @param choice          The satellite chosen without the rule.
+     * @param above_threshold Whether result 1 asks for the pivot elevation threshold.
+     * @param sat_info        Per-satellite info.
+     * @param exclude_sats    Satellites that must not become the pivot.
+     * @param epoch_prefix    Log prefix.
+     * @return The pivot.
+     */
+    std::string pivotKeepingHeldPairs(
+        const std::string& cons,
+        const std::string& present,
+        const std::string& choice,
+        bool above_threshold,
+        const std::map<std::string, SatInfo>& sat_info,
+        const std::set<std::string>& exclude_sats,
+        const std::string& epoch_prefix);
+
+    /// Apply @ref pivotHoldingStates (with pivot_needs_state) and @ref pivotKeepingHeldPairs to the pivot chosen for each
+    /// constellation that already has one.
+    void keepPivotsWithGoodStates(
         std::map<std::string, std::string>& chosen,
         const std::map<std::string, SatInfo>& sat_info,
         const std::set<std::string>& exclude_sats,
@@ -559,7 +616,8 @@ private:
      *
      * Searches the constellation for a replacement (any satellite other
      * than the disturbed pivot and not in @p exclude_sats, ranked by
-     * (coverage, score); with pivot_needs_state, see @ref pivotHoldingStates).
+     * (coverage, score); with pivot_needs_state, see @ref pivotHoldingStates;
+     * see @ref pivotKeepingHeldPairs for one started anew).
      * If one is found, updates @p pivot and returns
      * true.  If none exists, re-zeroes the disturbed pivot's carrier-ambiguity
      * columns (@ref satelliteAmbiguityColumns) in place (value and covariance
@@ -749,6 +807,8 @@ private:
     int n_third_sd_refloats_{ 0 };       ///< Single differences refloated by those responses.
     int n_stateless_handovers_{ 0 };     ///< Handovers to a satellite without states.
     int n_stateless_refusals_{ 0 };      ///< Handovers to a satellite without states that were refused (pivot_needs_state).
+    int n_rounding_refusals_{ 0 };       ///< Choices that would round held pairs away, with a better satellite there.
+    int n_rounding_left_{ 0 };           ///< Such choices without a better satellite.
 };
 
 } // namespace GnssProcessor

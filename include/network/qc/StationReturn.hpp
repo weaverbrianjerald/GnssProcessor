@@ -52,8 +52,9 @@
  *   @c network.station_verdict_plant).  Until then it is out by the operator's word: no station-user, so no
  *   return, and no settle limit (@ref stationPlantedBackWaits); from then on it is under proof as any station
  *   out, with its full settle limit (@ref stationPlantedBackStartProof).
- * Besides: @c sta_user_started (a station-user made, or its engine failed) and, measure only, @c sta_antenna_like (an
- * up-only offset not adopted) and @c sta_user_window (a closed window's ratios, the last windows' and the failed bars).
+ * Besides: @c sta_user_started (a station-user made, or its engine failed) and, measure only, @c sta_user_signals (the
+ * signals its engine has taken, at the proof's first epoch), @c sta_antenna_like (an up-only offset not adopted) and
+ * @c sta_user_window (a closed window's ratios, the last windows' and the failed bars).
  *
  * **The adoption in the station's record.**  At an adoption the station's verdict record
  * (@c net::StationVerdictRecord, the station table) is written at the epoch of the move: @c adoptions
@@ -298,6 +299,7 @@ struct StationUser {
     Eigen::Vector3d held_arp{Eigen::Vector3d::Zero()};   ///< The held coordinate at the antenna reference point (ECEF, m).
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
     double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s).
+    std::string     signals_named;            ///< The signals its last sta_user_signals row named.
     StationUserProof proof;                   ///< The settle test.
 };
 

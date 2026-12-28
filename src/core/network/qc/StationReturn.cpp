@@ -394,6 +394,13 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         }
         StationUser& u = *slot;
         const std::optional<StationUserEpoch> solved = stationUserEpoch(u, w->second, sol);
+        // The signals its receiver has taken: once at the proof's start, again where a constellation is decided later.
+        if (std::string signals = u.engine ? u.engine->chosenSignalsText() : std::string();
+            topo && !signals.empty() && signals != u.signals_named) {
+            traces.emitEvent(se.time, "TOPOLOGY", "sta_user_signals", "", sta.name, std::nullopt, std::nullopt,
+                             "measure_only", signals);
+            u.signals_named = std::move(signals);
+        }
         if (!solved) continue;
         const StationUserEpoch& e = *solved;
         const Eigen::Vector3d pos = u.engine->getPosition();

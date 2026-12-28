@@ -9477,6 +9477,16 @@ namespace GnssProcessor {
          */
         bool bssdPivotNeedsState() const { return bssd_pivot_needs_state_; }
 
+        /// @brief Refuse a satellite as the BSSD pivot whose ambiguity variance would round held pairs away
+        ///        (JSON @c estimation.between_satellite_sd.pivot_keeps_held_pairs).
+        ///
+        /// A satellite started anew this epoch brings the initial variance (1e6 m^2) into every pair of its
+        /// constellation, and an update in double precision then loses what held pairs know of each other
+        /// (@c PivotManager::markRoundingPivots).  With this on the present pivot is kept, also below the pivot elevation
+        /// threshold, or a better satellite taken; with nothing held it never acts.
+        /// @return True when such a satellite is refused; false (default) takes it and counts it.
+        bool bssdPivotKeepsHeldPairs() const { return bssd_pivot_keeps_held_pairs_; }
+
         /**
          * @brief Minimum |median SD residual|, in cycles of the band's
          *        wavelength, required to flag a pivot slip.
@@ -12066,6 +12076,7 @@ namespace GnssProcessor {
         bool enable_sun_frame_correction_{false};         ///< De-precess the of-date Sun/Moon ECI vectors to J2000 before the ECI→ECEF rotation, cancelling the inherited RTKLIB precession double-count (20.41' in 2024, the precession accumulated since J2000). Default off: fixing it moves solid tides, satellite attitude/PCO, wind-up and the eclipse gate on every existing lineage.
         double bssd_pivot_min_elevation_deg_;              ///< Elevation threshold below which the BSSD pivot is handed over (degrees).
         bool bssd_pivot_needs_state_{false};               ///< A satellite without states in the filter is refused as the BSSD pivot.
+        bool bssd_pivot_keeps_held_pairs_{false};          ///< A satellite that would round held pairs away is refused as the BSSD pivot.
         double pivot_slip_min_cycles_;                     ///< Minimum |median SD residual| in band-wavelength cycles for pivot-slip detection.  0 disables.
         double persistent_bias_min_cycles_;                ///< Min EWMA |mean| (in cycles) before a phase row's R is inflated to downweight persistent bias.  0 disables.
         double phase_huber_sres_threshold_;                 ///< In-update Huber R-inflation threshold on |sres| for sub-cycle phase rows.  0 disables.

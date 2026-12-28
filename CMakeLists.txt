@@ -104,6 +104,7 @@ add_library(gnss_core STATIC
     src/core/corrections/WindUpGapBridge.cpp
     src/core/filter/KalmanFilter.cpp
     src/core/filter/CovarianceAudit.cpp
+    src/core/filter/CovarianceRounding.cpp
     src/core/filter/KalmanKernels.cpp
     src/core/filter/KalmanResidualQc.cpp
     src/core/filter/KalmanPostFitQc.cpp
@@ -299,6 +300,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngine.cpp
     src/core/realtime/RealTimeEngineAdmit.cpp
     src/core/realtime/RealTimeEngineSsrDiag.cpp
+    src/core/realtime/RealTimeEngineCovariance.cpp
     src/core/realtime/RealTimeEnginePredict.cpp
     src/core/realtime/RealTimeEnginePrepare.cpp
     src/core/realtime/RealTimeEngineUnrecorded.cpp
@@ -978,6 +980,8 @@ add_executable(gnss_tests
     tests/test_pivot_avoided_satellites.cpp
     tests/test_pivot_column_resolver.cpp
     tests/test_pivot_needs_state.cpp
+    tests/test_pivot_keeps_held_pairs.cpp
+    tests/test_covariance_guard.cpp
     tests/test_filter_core.cpp
     tests/test_rtcm.cpp
     tests/test_rtcm_ssr_phase_bias.cpp
