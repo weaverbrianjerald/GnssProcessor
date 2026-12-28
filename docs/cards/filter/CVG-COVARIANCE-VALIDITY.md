@@ -9,7 +9,8 @@
   stays small and heals, on another it runs away two hours later: 84 m off at a stated error of zero. The first loss is rounding in the
   ordinary measurement update, at an epoch in which a satellite is made the reference and reset at once, so that all pairs share its
   1e6 m2. Every update is of Joseph's form and symmetrized; that does not help. Proposed: such a satellite is not made the reference,
-  and a check of the whole matrix at the end of every epoch, with a count and an answer. Nothing is built.
+  and a check of the whole matrix at the end of every epoch, with a count and an answer. Read by a second
+  session: the proof holds, both proposals in its form (last section). Nothing is built.
 - **knobs / posture:** measured with `processing.cov_audit` (off in every file). Proposed: two keys, off.
 - **source:** the managing session's order of 2026-12-28; found by the HPC session with the parked third rule of card
   [PLB](../user-ar/PLB-PHASE-CHOSEN-ON-THE-STREAMS-BIASES.md); pages `D:/GnssProcessorSupport/gates/userside_1221/covvalid/` and
@@ -179,3 +180,38 @@ in a row or more. Judged is the last row of every epoch, scaled, against the bou
 - Not covered: the hourly starts with a shorter back and forth, and the simulator with L2W but for one start (s27, valid).
 
 The HPC session agrees with the step of the first loss as decided in the section before.
+
+## 2026-12-28: the second reading, and both proposals in its form
+
+Read by the session newuser-fixes (`covvalid/READER_newuser.md`): the proof holds, by another formula in 50 digits, and more directly: the
+same losing update in double precision, with the pairs moved to another reference before it and back after, is off by 6e-14 m2 in place of
+7e-9. Only the shared 1e6 m2 is taken out, and nothing is lost. That is also the proof that A works.
+
+**The size of the loss follows a law:** about 20 x 2.2e-16 x the shared variance, for 10 to 1e6 m2.
+
+**A valid matrix is not a right one.** At the losing epoch the variances of the differences of held pairs are off by up to 20 and 33 %
+(30 % on the cluster), none of them negative. The guard cannot see that. **So A is the mend and B the alarm.**
+
+Section 3 changes in two places. Both rules were tried on the three damaged matrices, two of Windows and one of the cluster
+(`reader_rules.py`):
+
+| | section 3 | now |
+|---|---|---|
+| A: which satellite is refused as the reference | one whose variance is over a quarter of the initial one | one for which 20 x 2.2e-16 x its largest ambiguity variance is over a hundredth of the smallest variance of a difference of two pairs |
+| B: the small answer | the negative eigenvalues go to the bound of rounding | 20 x 2.2e-16 x the largest variance that an update of the epoch has read is added to the variance of every ambiguity |
+
+- **A in this form** refuses over 3,700 to 5,300 m2 in the three cases: E25 with 1e6, and a quarter of it, which would still cost half of
+  a held difference. A settled satellite with 0.06 m2 is taken. **With nothing held it never acts,** so a receiver's first half hour and
+  every start without holds stay as they are.
+- **B in this form** makes all three valid (scaled smallest eigenvalue 7e-8 and more). It errs to the safe side: held differences come out
+  1.6 to 6.4 times their exact size, while no ambiguity's variance grows by more than 7e-7 of itself. The lift of section 3 left the
+  damaged direction 30,000 to 100,000 times too sure. If the matrix is not valid after the small answer, the states start anew.
+
+**Taken up as well:**
+
+1. A present reference that has sunk below 20 degrees is given up for the best settled satellite; it is not kept without end.
+2. Where every other satellite is fresh, a forced change goes as today; it gets its unit case, and so does a held pair beside 2.5e5 m2.
+3. One function asks for "good states", for this rule and for `pivot_needs_state` (card PNS).
+4. The guard counts its longest run of small answers in a row: more than a few epochs mean that A does not catch the source.
+
+Not checked by the reader: the runaway, the Linux matrices (tried here), the 45 starts of today's receivers.
