@@ -263,3 +263,36 @@ other trace the same bytes; the manifest differs in paths and time, the saved st
 | time an epoch, 4 threads | 0.23 of a plain solve (0.18 to 0.30) | the same |
 
 - **The simulator's odds** are lower for one known reason: piece 1 read 4.24 mm there, most of it from the two epochs after the warm start, and those are in this number too.
+
+## 2026-12-27, 17:20: how the difference grows with the age; forecast for 120, 180 and 300 s in the fast process (before its runs)
+
+**The question** comes from the design of the one product (`buildtime`, `gates/full_network_1227/ONE_PRODUCT.md` section 4): how long may the last solve be used when the next one is missing?
+
+**A correction to the reading of piece 1's repeat above.** 60 s does not read better than 30 s. The two numbers stand on different epochs: at 30 s the run's second epoch after the warm start is in, at 60 s it is not. On the epochs that all ages share (51, from
+300 s into the run) the difference grows at every step. Tables `gates/full_network_1227/fast/p3/age_inside.txt` and `age_law.txt`, runs `runs_fast/evleg_p2_on_GE_{sim,n146}`.
+
+| between satellites, rms (mm), shared epochs | simulator | day 146 |
+|---|---:|---:|
+| values 0 s old | 1.22 | 1.01 |
+| 30 s | 1.87 | 1.35 |
+| 60 s | 2.36 | 1.58 |
+| 300 s | 4.69 | 3.11 |
+| differences over 5 mm at 300 s | 26 % | 10 % |
+| part from the age, per root second, at 30, 60, 300 s | 0.260, 0.261, 0.261 | 0.162, 0.156, 0.170 |
+
+- **The part from the age grows like its square root** on both beds, as a random walk does. By that law 5 mm is reached at about 345 s on the simulator and 830 s on day 146.
+- **Single satellites are worse.** Simulator G25, there for 22 of the 51 epochs, reads 19.6 mm at 300 s; why was not looked for. On day 146 E18 (2.3 links on average) reads 6.3 mm and E15 (5.3 links) 5.7 mm.
+- **These are differences from the network's clocks of the same epoch and the same data,** not errors against the truth.
+
+**The runs:** the fast process at `age_s` 120, 180 and 300 on the hand-over files of the slow runs of piece 3, engine `gnss_processor_fast3.exe`, 30 minutes each, both beds. Read on the shared epochs of all five ages by `fast/read_age.py apart`, and only if check 2 of piece 3 is met.
+
+| rms (mm), shared epochs, fast process | simulator | day 146 |
+|---|---|---|
+| 30 s | 1.9 (1.7 to 3) | 1.4 (1.2 to 3) |
+| 60 s | 2.4 (2.1 to 3.5) | 1.7 (1.4 to 3) |
+| 120 s | 3.1 (2.7 to 4.5) | 2.2 (1.8 to 3.5) |
+| 180 s | 3.8 (3.3 to 5.5) | 2.6 (2.1 to 4) |
+| 300 s | 4.8 (4.2 to 7) | 3.3 (2.8 to 5.5) |
+| data rows left out at 300 s | 2 % (0.5 to 8) | 3 % (0.5 to 10) |
+
+What the fast process can add to the numbers above is rows left out: with the age, more arcs broke since the solve, and more signals are new since it.
