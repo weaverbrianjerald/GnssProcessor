@@ -115,3 +115,22 @@ Three systems are better in the mean on eight days of eight (0.1 to 1.9 mm). Bei
 | the later float lies where the error asks for | 13 of 18 | 11 of 18, **missed** |
 
 A part of the effect is not excluded: 44 for 22 % comes up by chance in about 3 of 100 draws. No mend follows from it. Counted twice, with two readers. Pages `RESULT_fair.md` (`full_network_1227/signals/reader_regional/wetlat/`) and `READING.md` (`returned/` beside it).
+
+## Results, 2026-12-28: the ionosphere and the wrong decisions near the equator
+
+**Not shown as the main cause either.** Bars frozen before the count (`FORECAST.md`, sha256 2522ccfc138ac500); 29 wrong decisions of GPS and Galileo links in today's network over the eight whole days, after its first two hours, against the good holds of the same station-day within 5 degrees of elevation. The links' slant delay is read from the raw phases of the half hour before the decision. No run.
+
+| | bar | found | controls |
+|---|---|---|---|
+| decided between sunset and local midnight | 15 of 29 | 6 of 29, **missed** | 24 % |
+| scatter of the slant delay in the upper sixth of the controls | 14 of 28 | 7 of 28, **missed** | 18 % |
+| its rate of change, the same | 14 of 28 | 2 of 28, **missed** | 18 % |
+| the link's own part of the second-order term, 10 mm or more | half | 0 of 27, largest 5.3 mm, **missed** | largest 8.7 mm |
+| the later float lies where that term asks for | 20 of 29 | 14 of 27, **missed** | half |
+
+- The evening makes at most a fifth of these decisions, a restless link at most a third (97.5 % limits). A test that lets restless links wait would catch one wrong decision in four and stop one good link in six. No mend follows.
+- The second-order term, which the reference files leave out, is excluded by its size: a wrong decision needs a float at least half a cycle off, 54 mm.
+- 31 wrong decisions of BeiDou links, as a second set: evening 10 of 31 against 22 %, scatter 8 of 31 against 20 %, rate 7 of 31 against 21 %.
+- Seen afterwards: three of the 29 (YKRO00CIV G19 and E25, MAJU00MHL E09, all on day 145 between 20:58 and 22:22 local time) had 7 to 35 breaks of the phase in the half hour, as scintillation makes them.
+
+Counted once so far. Page `RESULT.md`, programs beside it (`D:/GnssProcessorSupport/gates/full_network_1227/signals/reader_regional/ionlat/`).
