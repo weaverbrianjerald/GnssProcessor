@@ -411,3 +411,19 @@ So the miss is a slower start, for quiet satellites as much as for restless ones
 
 **Still to come before the key may be offered for arming:** the proof that a run with the key can be stopped and started from its saved state. Its second reader is slipmove-r50b.
 
+## 21. 2026-12-28: a run with the key saves its state (branch `net/clock-follow-saved-state-2026-12-28`, not in round 55; forecast `gates/clock_follow_1228/FORECAST_saved.md`)
+
+**What the state holds more** (station section, version 6, only where the key acts): the value each reference clock is pinned at, its level, each satellite's last readings and the time of the last one. A run that cannot hold a moved reference clock refuses the state. Second reader: slipmove-r50b (`SECOND_READING_slipmove_saved_state.md`), whose three points are built: readings are counted in the reader's epoch interval, a damaged line of a reference clock refuses the state in every run, and a unit case saves the state while a jump is still being followed.
+
+**First proof** (engine of 639beeb): a cold run beside the ignorant clock file writes its state at 01:04:30; a second one starts from it at 01:05:00.
+
+| | simulator, clocks move | day 146 |
+|---|---|---|
+| links held in the first epoch, both runs | 531, the same | 575, the same |
+| other integers in links held by both | 0 of 11,386 | 0 of 22,946 |
+| the clocks' readings | 1,197, every field the same | 2,499: the same for 3.5 minutes, then up to 0.7 mm apart |
+| forecast ("every one within 0.001 mm") | met | **missed** |
+
+**The miss is not the clocks' memory.** The start called one step a slip that the run without the stop did not, because the state lacked each station's noise scale of the slip test (card SVM, last section; mended). **A second line is missed as worded:** a run without the key refused the state, but by the older check of the settings, which tells the two apart already. The proof is repeated with the mend, and with a run that passes the older check.
+
+The engine's truth audit counts 2,292 links wrong in the start on the simulator. It cannot judge a start (`docs/onboarding/warm_start.md`); the same links are right in the run without the stop, with the same integers.

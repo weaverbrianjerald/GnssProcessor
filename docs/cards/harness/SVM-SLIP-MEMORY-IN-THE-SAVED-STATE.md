@@ -137,3 +137,11 @@ netstop-next has read the restore of the detector in 83a78ee: right and complete
 | day 154 from the same state, altered to say that it was written at 1 s | one warning; 1,656 lines of the slip tests left; two answers missing, as the forecast said they would differ; no integer differs in 20 minutes |
 
 **Second reader:** netstop-next has read 4981605 as well: nothing to change.
+
+## 2026-12-28, 10:25: one more thing was missing, each station's own noise scale of the ionosphere-free test
+
+**A correction.** The comparisons above judge the jump test, and for that test they hold. For the ionosphere-free slip test a start did not yet judge as the run without a stop. Its bar comes from each station's own noise scale for each signal pair and the number of samples behind it (`NetStation::if_pair_scale`). Both began anew, so for the first ten minutes the bar leaned on the network's scale.
+
+**Seen** in the stop-and-start proof of card CFS (day 146, a clock file that does not know the clocks): over 20 minutes all 34,436 rows of the test agree in what was measured, and all of them differ in the count. At one the bar matters: a clock step of 117 mm at GOP600CZE stands under a bar of 141 mm without the stop and over one of 116 mm after it, and the start lets a good link go. With precise clocks such steps do not occur, which is why the four comparisons above showed nothing.
+
+**Mended** (a1b1268, on `net/clock-follow-saved-state-2026-12-28`): one line `IP,<station>,<pair>,<samples>,<scale>` per pair, under the same settings and epoch interval as the other lines of the slip tests. **Not in round 55:** its saved state is without this line, as every state before it. A build of round 55 that reads a newer state counts these lines as malformed, warns, and leaves them.
