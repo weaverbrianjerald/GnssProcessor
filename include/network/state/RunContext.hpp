@@ -1741,10 +1741,9 @@ namespace GnssProcessor {
         // si_arc: moved to net::LosState::si_arc (network/state/Entities.hpp).
         // Resume warm-up countdown (spec addendum).  Set to `sig_revet_ep` by a successful
         // warm resume under knobs.sig_resume_warmup and decremented by each classifier pass; while positive, every
-        // present line of sight is demoted regardless of its own band state.  A resume restores tight carries but
-        // neither MW Welford counts nor IF-TD arc history (of the slip detectors' state the station memory section
-        // brings back only the raw slip history and the geometry-free arcs), so the first epochs have no
-        // working MW or IF-TD detector anywhere in the network against fully warm state.  That is the
+        // present line of sight is demoted regardless of its own band state.  A resume restores tight carries; without
+        // the slip tests' memory the first epochs have no working test anywhere in the network against fully warm
+        // state.  Where the station memory section brings that memory back, the restore sets this to 0.  That is the
         // flicker hazard at scale, and the one case the per-arc rule cannot see, because
         // every arc looks like a first sighting to an empty si_arc.  0 on every cold start,
         // so cold starts are exempt.

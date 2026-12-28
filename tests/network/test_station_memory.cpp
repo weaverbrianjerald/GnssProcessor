@@ -630,8 +630,11 @@ TEST(StationMemoryRestore, TheIonosphereFreeDetectorGoesOnFromTheWritersLastEpoc
     auto& r = leg.fx->setup().stations[1].if_slip;
     r = detector();
     leg.fx->ctx().carry.resume.station_memory = text;
+    leg.fx->ctx().carry.si_resume_warmup_ep = 3;
     networkStationMemoryRestore(leg.fx->run());
     EXPECT_EQ(leg.fx->ctx().counters.station_memory_if_chains_restored, 1);
+    EXPECT_EQ(leg.fx->ctx().carry.si_resume_warmup_ep, 0);   // the tests know the last epoch: no warm-up of the signal check
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_warmup_left_out, 1);
     EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0) << leg.text.str();
     EXPECT_EQ(r->memory().epoch_counter, 3);
     EXPECT_EQ(r->memory().shortest_step_s, kEpoch);
@@ -654,6 +657,48 @@ TEST(StationMemoryRestore, TheIonosphereFreeDetectorGoesOnFromTheWritersLastEpoc
         EXPECT_EQ(got.at(sat).since_s, j.since_s) << sat;
     }
     EXPECT_FALSE(fresh->getLastIfJumps().count("G07") && fresh->getLastIfJumps().at("G07").valid);
+}
+
+// The signal check's warm-up after a start stays wherever the slip tests did not get their memory back.
+TEST(StationMemoryRestore, TheWarmUpStaysWithoutTheSlipTestsMemory) {
+    const Loaded cfg = loadConfig("res_warm", kBothKeys, kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    LogManager lm;
+    StationRun writer("w_warm", cfg.config, { "AAAA" }, true);
+    auto& w = writer.fx->setup().stations[0].if_slip;
+    w = std::make_unique<IfPhaseSlipDetector>(cfg.config, lm);
+    w->setDeferFlagging(true);
+    for (int k = 0; k < 3; ++k) {
+        w->setEpochStamp(continuousSeconds(kEpoch * k));
+        (void)w->detect(phaseEpoch(k, { 0.001 * k, 0.4, -0.3, 0.1 }));
+    }
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(writer.fx->run(), n);
+    const auto lineOf = [&](const std::string& tag) {
+        const std::size_t at = text.find("\n" + tag + ",") + 1;
+        return text.substr(at, text.find('\n', at) + 1 - at);
+    };
+    const auto without = [](std::string s, const std::string& what, const std::string& by) { return s.replace(s.find(what), what.size(), by); };
+    const std::string older = without(without(without(without(text, "STMEM,v5,", "STMEM,v4,"), lineOf("IM"), ""), lineOf("IE"), ""), lineOf("IC"), "");
+    const struct { const char* what; std::string section; bool detector; int left; } cases[] = {
+        { "the memory is there", text, true, 0 },
+        { "a state of the version before", older, true, 3 },
+        { "other slip settings", without(text, "\nIM,", "\nIM,9"), true, 3 },
+        { "no chain in the state", without(text, lineOf("IC"), ""), true, 3 },
+        { "a damaged line", without(text, "SMEND", "IE,AAAA,3\nSMEND"), true, 3 },
+        { "another fingerprint", without(text, "STMEM,v5,", "STMEM,v5,0"), true, 3 },
+        { "no such test in this run", text, false, 3 },
+        { "no section", "", true, 3 },
+    };
+    for (const auto& c : cases) {
+        StationRun leg("r_warm", cfg.config, { "AAAA" }, true);
+        if (c.detector) leg.fx->setup().stations[0].if_slip = std::make_unique<IfPhaseSlipDetector>(cfg.config, lm);
+        leg.fx->ctx().carry.resume.station_memory = c.section;
+        leg.fx->ctx().carry.si_resume_warmup_ep = 3;
+        networkStationMemoryRestore(leg.fx->run());
+        EXPECT_EQ(leg.fx->ctx().carry.si_resume_warmup_ep, c.left) << c.what;
+        EXPECT_EQ(leg.fx->ctx().counters.station_memory_warmup_left_out, c.left == 0 ? 1 : 0) << c.what;
+    }
 }
 
 // The wet delay that the detector takes out of a difference over missed epochs: the resumed one corrects as the writer does.

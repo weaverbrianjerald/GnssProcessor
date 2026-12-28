@@ -10951,10 +10951,10 @@ namespace GnssProcessor {
                           "begins once an arc has something to protect.");
                 if (si.resume_warmup_vet)
                     log->info("Network (signal integrity RESUME WARMUP): a warm resume "
-                              "vets EVERY arc for {} epoch(s).  The snapshot restores "
-                              "TIGHT carries but NO detector state (no MW Welford count "
-                              "and no IF-TD arc history is serialized), so the first "
-                              "epochs of a resumed run carry fully-warm state with zero "
+                              "vets EVERY arc for {} epoch(s), except where the saved state "
+                              "brings the slip tests' memory back (its station memory, "
+                              "same slip settings, same epoch interval).  Without that "
+                              "memory the first epochs carry fully-warm state with zero "
                               "time-difference coverage — the flicker hazard at network "
                               "scale.  Grading note: this perturbs the first {} epoch(s) "
                               "of a replay leg relative to the continuous run, so a "
@@ -10963,7 +10963,7 @@ namespace GnssProcessor {
                 else
                     log->warn("Network (signal integrity RESUME WARMUP): DISABLED — a "
                               "warm resume will run its first epochs with fully-warm "
-                              "carries and no detector history at all.  That is the one "
+                              "carries, whether or not the state holds the slip tests' memory.  Without it that is the one "
                               "situation this warm-up exists for, at network scale; "
                               "disable only for a branch-faithful byte comparison.");
                 if (si.refloat_on_regain)

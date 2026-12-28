@@ -518,6 +518,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     SlipQcChannel& qc = run.engines.slip_qc;                        // written: the epoch counter, the slip histories
     net::NetworkEntities& entities = run.ctx.entities;              // written: the gross line-of-sight, verdict states
     std::string& staged = run.ctx.carry.resume.station_memory;     // written: consumed here
+    int& warmup_ep = run.ctx.carry.si_resume_warmup_ep;             // written: 0 where the slip tests have their memory back
     auto& counters = run.ctx.counters;                              // written: the restore's counters
     const std::shared_ptr<spdlog::logger>& log = run.log;
     // ---- End of the bindings ----
@@ -1046,6 +1047,12 @@ void networkStationMemoryRestore(NetworkRun& run) {
     counters.station_memory_refused_station += n_unknown;
     counters.station_memory_refused_malformed += n_malformed;
     counters.station_memory_refused_fractional += n_fractional;
+    // The signal check's warm-up is for a start whose slip tests know nothing: for some epochs it takes every phase at a fraction of its weight,
+    // since no test could find a slip.  With their memory back the tests judge the first epoch as the run that did not stop does.
+    if (warmup_ep > 0 && slip_memory_ours && n_if > 0 && n_malformed == 0) {
+        warmup_ep = 0;
+        ++counters.station_memory_warmup_left_out;
+    }
     log->info("Network (station memory restore): the station memory section restored at the resume (fingerprint "
               "{}): {} wind-up accumulator(s) at {} station(s) continue the writer's unwrapped angles; {} GF arc-jump "
               "arc(s), {} gradient chain(s) of the ionosphere-free slip detectors, {} constellation(s) parked by the band identity check, {} raw "
