@@ -387,3 +387,27 @@ The simulator with moving clocks, day 146 beside today's file and the storm day 
 ## 19. The measure for observed days (managing session, 2026-12-28)
 
 **The holds that their own post-fit phase lets go,** by sign or size, each network judged by itself; days 146 and 153 together (section 16): 49 with today's file, with and without `step`; beside the ignorant file 200 with today's tie and **48 with `step`**. It takes the place of the count of differing integers of section 7, which called 1,420 link-epochs different on the simulator where all links are right: it takes off one offset for each satellite and one for each station, and where the held links fall into groups with frames of their own such a pair does not exist.
+
+## 20. 2026-12-28: the managing session's rulings on report 34
+
+**The departure from the base form is accepted.** A restless clock that cannot be read in an epoch gets a tie of its own motion for that epoch. It fits the rule on three conditions, and all three hold:
+
+1. **A clock is called restless only on its own earlier readings.**
+2. **Without such readings the answer is today's tie.**
+3. **The planted jump on a quiet clock gives the bytes of the key off** (section 18).
+
+**The storm day of section 17 is outside the evaluation's days.** It is a look at a hard case and not a bar.
+
+**What its miss is made of** (`gates/clock_follow_1228/storm_miss.py`). Beside the ignorant file `step` lacks 9,089 link-epochs that the run with today's file holds, and holds 1,336 that it does not:
+
+| the lacking link-epochs | storm day | day 146 |
+|---|---:|---:|
+| of links that `step` holds later | 6,032 (66 %) | 1,724 |
+| of links that it does not hold within the 75 minutes | 2,535 (28 %) | 383 |
+| of links that it held before and let go | 522 (6 %) | 1,256 |
+| first hold later by, middle: restless; quiet satellites | 4.0; 5.5 minutes | 0; 0 |
+
+So the miss is a slower start, for quiet satellites as much as for restless ones, and not integers that were lost. Why the start is slower in the storm than on day 146 is not known.
+
+**Still to come before the key may be offered for arming:** the proof that a run with the key can be stopped and started from its saved state. Its second reader is slipmove-r50b.
+
