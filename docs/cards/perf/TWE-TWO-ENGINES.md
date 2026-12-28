@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
 
-**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time; its own answer to slips and second codes leaves 0.2 % of the data rows out. On 1 s and 5 s data of the simulator they differ by 3.2 mm one hour after a cold start. At 1 s the wide-lane slip test needs `mw_detect_reference` `time_difference`, or it cuts falsely; with it, and at 5 s, the fast process's slips need no way to the slow engine. Open: data with slips at 1 s. Piece 4, the one product, is card TWP.
+**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time; its own answer to slips and second codes leaves 0.2 % of the data rows out. On 1 s and 5 s data of the simulator they differ by 3.2 mm one hour after a cold start. At 1 s the wide-lane slip test cuts falsely; kept silent (`mw_wait_s` longer than the run) nothing is cut falsely and 120 of 120 planted slips are found at once. Open: whether the slow engine finds the same slips at 30 s, and observed data at 1 s. Piece 4, the one product, is card TWP.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -608,3 +608,12 @@ Runs `runs_fast/evleg_1s_slips_{td,mean}`, exit 0, table `gates/full_network_122
 
 **So the test can stay silent at 1 s, without the setting the ledger warns of.** `network.fast_engine.mw_wait_s` already holds it back after the start; with a time longer than the run it only notes. **Forecast,** the same files, `mw_wait_s` 100000, frozen before the run: 120 of 120 (118 to 120), arcs cut falsely 0 (0 to 2), clocks 3.25 mm
 (3.15 to 3.35).
+
+## 2026-12-27, 23:51: the wide-lane test kept silent at 1 s: no false cut, every slip found
+
+Run `runs_fast/evleg_1s_slips_silent`, `mw_wait_s` 100000, everything else as today, exit 0, table `gates/full_network_1227/fast/one/RESULT_slips.txt`. All in the forecast: **120 of 120 slips cut at their own epoch, 0 arcs cut falsely, clocks 3.25 mm.** The 240 cuts of the run are the two signals of each planted slip and nothing else.
+
+**For 1 s this is the setting to take:** a key of this card, no code, and none of the doubt about `time_difference` on observed data. At 5 s and 30 s the default of 150 s stays.
+
+**Does the slow engine meet these slips itself?** A slip stays in the data, so its next epoch, at most 30 s later, holds it. Whether its tests at 30 s find all that the tests at 1 s find decides what a way in for the fast process's slips would be worth. To be read: the network's own run on the 30 s copy of the same files (`slips_1s.py slow`).
+**Forecast, frozen before the run:** 118 of 120 (110 to 120) cut at the next epoch of 30 s; those missed, if any, of the kind "both". Bar: a kind of which more than 2 of 30 are missed asks for the way in.
