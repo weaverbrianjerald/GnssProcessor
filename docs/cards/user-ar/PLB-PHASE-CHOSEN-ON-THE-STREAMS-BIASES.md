@@ -143,3 +143,27 @@ f4c0b2411e826792, Windows), at a wait of 0 and of 90 s: every table the same byt
 starts. The forecast was frozen before (`D:/GnssProcessorSupport/gates/userside_1221/latch/FORECAST_wait_and_latch.md`) and is met. The
 reason: the satellites' biases reach the receiver at the handover of each network epoch, before it computes that epoch, with the wait and
 without it.
+
+## 2026-12-28: the two starts of the line on harm, looked into
+
+The condition of the ruling of 01:45. The HPC session ran both starts again with full traces, on both sides, and the mended starts one hour
+before and after (`gates/hpc_1227/keepplb/`); readers `gates/userside_1221/latch/kokb.py` and `same_hour.py`. Medians in the same hour of
+the day, epochs with held integers:
+
+| | the receiver | 3D, mm | height, mm | stated 3D, mm |
+|---|---|---|---|---|
+| KOKB, day 146, 17:00 to 18:00 | 15:00, before the mend (Galileo alone) | 12.2 | -5 | 27.3 |
+| | 15:00, mended | 22.1 | -20 | 18.8 |
+| | 16:00, both systems all along | 20.4 | -19 | 18.9 |
+| IISC, day 145, 14:00 to 15:00 | 12:00, before the mend (Galileo, at times one or two of GPS) | 49.7 | +48 | 42.1 |
+| | 12:00, mended | 38.2 | +37 | 23.0 |
+| | 13:00, both systems all along | 25.4 | +25 | 24.3 |
+
+- **KOKB's 8.6 mm are not a fault of the mend.** The mended start stands where the start of 16:00 stands, within 2 mm, with the same
+  integers: of the satellites held in both, none differs, nor against 14:00 or the start before the mend. With GPS the height is about
+  20 mm too low in that hour, whatever the begin. Galileo alone stood nearer to the truth there, inside its larger stated error.
+- **IISC fixes 11 minutes later because more is asked.** Before the mend six Galileo pairs pass at minute 54.5. With the mend 11 or 12
+  pairs of both systems are searched, their test refuses until minute 65.5, and 11 satellites are held at 66. The integers are the
+  same as before the mend and as in the start of 13:00. The error from then on is smaller.
+
+So neither start shows harm by the mend. What is not explained is why GPS lowers the height at KOKB in that hour.
