@@ -456,3 +456,16 @@ Rerun G is the record's 18 networks on the files with the five keys adopted that
 - **Its price:** no integer changes, the network of the day holds 8,668 link-epochs more all the same, and the three nearest receivers change by 1 mm at the most in the median of that hour. The station came back 5.6 mm from its held coordinate.
 
 The adoption stands with this cost named (int 47879cf).
+
+## 2026-12-27: what the old trigger's false alarms did to a station's wet delay (SYOG00ATA, day 146)
+
+Read on reruns F and G while tracing a wrong integer in the run with BeiDou (card [GCB part 3](../network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part3.md); page `gates/full_network_1227/beidou/drift/WHY_THE_FLOAT_DRIFTS.md`).
+
+| SYOG00ATA, two systems | old trigger (rerun F) | this key at 4 (rerun G) |
+|---|---|---|
+| arcs cut in the first 45 minutes | 224, the most of 429 station-days | 4 |
+| wet delay at 10, 20, 30 minutes, mm (stated sd) | 250 (57), 172 (41), 112 (25) | -25 (46), -10 (21), -15 (6) |
+| its settled value | -17 | -14 |
+| first held link | 00:47 | 00:23 |
+
+GPS alone: 574, 318, 228 mm against 24, 11, -4. The ionosphere flickered (steps of 5 to 50 cm in 30 s on many satellites); no slip was there. With its arcs cut the station's wet delay followed its GPS code, which is off by 0.3 m per unit of mapping. The floats drifted by up to a cycle in 25 minutes, and with BeiDou's integers in the network five GPS and Galileo links were fixed one cycle off. Rerun G changes five keys at once; that this one does it is read from the cuts, not from a run of its own.
