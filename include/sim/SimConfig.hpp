@@ -695,6 +695,24 @@ struct SimConfig {
         /// value is q_phys ~ 3e-8 (about 0.9 mm per 30 s epoch); the armed carry q sits
         /// far above it.
         double rw_q_m2ps{ 0.0 };
+        /**
+         * @brief The clock of one satellite, where it differs from the others'.
+         *
+         * Satellite clocks are not one population.  In the 30 s final clocks the noisy GPS clocks swing
+         * smoothly within bounds over about a minute, beside a small random walk; a random walk with their
+         * change in 30 s would be several times too rough within a few seconds and would leave the bounds
+         * within minutes.  The bounded part is the stationary second-order process with the covariance
+         * sigma^2 (1 + |t| / tau) exp(-|t| / tau): it has a rate, so its change over a short time grows with
+         * the time and not with its root.
+         */
+        struct SatelliteForm {
+            double rw_q_m2ps{ 0.0 };        ///< The satellite's random walk (m^2/s), in place of @c SatClock::rw_q_m2ps.
+            double bounded_sigma_m{ 0.0 };  ///< 1-sigma of the bounded process (m); 0 = none.
+            double bounded_tau_s{ 0.0 };    ///< Its time constant (s); > 0 where @c bounded_sigma_m is.
+        };
+        /// The satellites with a form of their own (@c sat_clock.by_satellite), by id; the others take
+        /// @c rw_q_m2ps.  Empty = every satellite alike.
+        std::map<std::string, SatelliteForm> by_satellite;
         std::uint64_t seed{ 20240315ULL ^ 0x5A7C10CBull }; ///< Dedicated stream (must be >= 0).
         /// Deterministic hand-authored clock steps layered on top (G-B events).
         std::vector<ScriptedSatClockStep> steps;

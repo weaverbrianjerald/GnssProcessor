@@ -906,6 +906,31 @@ bool loadSimConfig(const std::filesystem::path& path, SimConfig& cfg,
             return fail("sim config 'sat_clock.seed' must be a non-negative integer");
         cfg.sat_clock.seed = static_cast<std::uint64_t>(sd->get<double>());
     }
+    if (const nlohmann::json* forms = resolvePath(s, "sat_clock.by_satellite")) {
+        if (!forms->is_object())
+            return fail("sim config 'sat_clock.by_satellite' must be an object, satellite id to clock form");
+        for (const auto& [sat, el] : forms->items()) {
+            const std::string where = "sim config 'sat_clock.by_satellite." + sat + "'";
+            if (sat.size() != 3 || (sat[0] != 'G' && sat[0] != 'E' && !(cfg.signals.beidou && sat[0] == 'C')) ||
+                !std::isdigit(static_cast<unsigned char>(sat[1])) || !std::isdigit(static_cast<unsigned char>(sat[2])))
+                return fail(where + " is no satellite of the signals made");
+            if (!el.is_object()) return fail(where + " must be an object");
+            SimConfig::SatClock::SatelliteForm form;
+            for (const auto& [name, v] : el.items()) {
+                double* field = name == "rw_q_m2ps"         ? &form.rw_q_m2ps
+                                : name == "bounded_sigma_m" ? &form.bounded_sigma_m
+                                : name == "bounded_tau_s"   ? &form.bounded_tau_s
+                                                            : nullptr;
+                if (!field) return fail(where + " has an unknown entry '" + name + "'");
+                if (!v.is_number() || !std::isfinite(v.get<double>()) || v.get<double>() < 0.0)
+                    return fail(where + "." + name + " must be a finite number >= 0");
+                *field = v.get<double>();
+            }
+            if (form.bounded_sigma_m > 0.0 && !(form.bounded_tau_s > 0.0))
+                return fail(where + " has a bounded_sigma_m and no bounded_tau_s");
+            cfg.sat_clock.by_satellite.emplace(sat, form);
+        }
+    }
     if (const nlohmann::json* arr = resolvePath(s, "sat_clock.steps")) {
         if (!arr->is_array())
             return fail("sim config 'sat_clock.steps' must be an array");
