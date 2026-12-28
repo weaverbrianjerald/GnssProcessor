@@ -88,3 +88,12 @@ Offered for round 55 on the managing session's ruling of 2026-12-28, with the mi
 | equality set, `_rap_ESoff_GE9_n153_0612` | 08:06:30 | DJIG00DJI G32 | 93, 123 | 93, 124 |
 
 No case in the other 16 rows of the record nor in the other six networks of the equality set. Held links that enter on (0, 0) after one missing epoch of their station (WIND00NAM, ULAB00MNG; days 147, 153, 154, 155) are another matter: they have no carried value to round, and those networks are equal to the byte with the mend.
+
+## Results, 2026-12-28: eight whole days, two systems
+
+Same two engines, on the cluster (`.../hpc_1227/tree_entry/partB/`; page `RESULT_B.md` in the gate folder).
+
+- **All 13 cases enter on the decided pair,** none is left; the run end names 5, 8, 3, 2 and 3 pins on days 143, 144, 153, 154 and 155, as forecast. Days 145, 146 and 147 are equal to the byte.
+- **No integer really unlike** on any day, the same 19 stations out, the built-in receiver within 0.2 mm, the same number of marks in the product.
+- **Not foreseen: a station's return moves.** On day 153 KIT300UZB is out when MRO100AUS E05 enters the tree (08:40:30). The receiver that proves the station runs on the network's product, whose L5 phase biases of four satellites now step by a whole cycle less. Its proof is complete at 09:08:30 for 09:03:00, 4.8 mm from the held place for 7.7. From there on other links are held on the two sides: 320 link-epochs more, 0.019 % (**missed:** 0.01 % on every day). On the other seven days the held link-epochs are the same.
+- So the mend does reach receivers, a little. Whether for better or worse, one return cannot say.
