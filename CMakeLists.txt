@@ -1149,6 +1149,7 @@ add_executable(gnss_tests
     tests/network/test_network_time_windows.cpp
     tests/network/test_network_layout_flags.cpp
     tests/network/test_network_epoch_contract.cpp
+    tests/network/test_setup_nav_records.cpp
     tests/network/test_network_station_build.cpp
     tests/network/test_network_anchor_level_hold.cpp
     tests/network/test_network_harvest_layout.cpp

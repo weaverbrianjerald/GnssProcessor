@@ -22,6 +22,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <vector>
 
 namespace spdlog { class logger; }
 
@@ -31,6 +32,7 @@ class GlobalIonosphereMap;
 class GnssConfig;
 class LogManager;
 class ProductParser;
+struct BroadcastEphemeris;
 struct NetworkSetupResult;
 
 /// @brief What every stage of the setup reads: the configuration, the application's managers and the log.
@@ -47,7 +49,7 @@ struct NetworkSetupEnv {
  * @brief A stage of the network setup.
  * @param env   What the setup reads.
  * @param setup The setup's result; the stage writes its own members.
- * @return 0, or 1 after logging the error that ends the setup and the run.  Two stages throw instead (said below).
+ * @return 0, or 1 after logging the error that ends the setup and the run.  No stage throws for an input it refuses.
  */
 using NetworkSetupStage = int (*)(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
@@ -66,7 +68,7 @@ int networkSetupUserAndApriori(const NetworkSetupEnv& env, NetworkSetupResult& s
 int networkSetupSync(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 /// @brief Sets the code renames of the phase families (@c network.phase_families) on the producer stations' parsers,
-///        before the load.  Throws when a table is given to a streamed run.
+///        before the load.  Fails when a table is given to a streamed run.
 int networkSetupPhaseFamilyIntake(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 /// @brief Clips the parse to the processing window, loads the observation files and aligns their epochs.
@@ -83,6 +85,16 @@ int networkSetupWindow(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 int networkSetupSatHealth(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 // ---- src/core/network/driver/SetupProducts.cpp ----
+
+/**
+ * @brief The records of the broadcast navigation file, for every stage that reads them: the satellite health, the a
+ *        priori of the two broadcast sources and the group delays.  The file is parsed once a run.
+ * @param env   What the setup reads; @c files.navigation_path names the file, and the caller has refused an empty name.
+ * @param setup Keeps the records (@c setup.nav_records) until the setup ends.
+ * @return The records in file order, empty when the file cannot be read or holds none.  A stage that sorts or filters
+ *         them takes a copy.
+ */
+const std::vector<BroadcastEphemeris>& networkSetupNavRecords(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 /// @brief Loads the product cache and, under @c brdc_rts, stages the broadcast records the epoch loop feeds (@c
 ///        setup.brdc_nav_staged).
@@ -102,7 +114,7 @@ int networkSetupIonoAndCodeBias(const NetworkSetupEnv& env, NetworkSetupResult& 
 int networkSetupStations(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 /// @brief Reports, per phase family, the receivers that track the identity, the member or both, and keeps each
-///        station's tracking for its trace.  Throws when a file declares both.
+///        station's tracking for its trace.  Fails when a file declares both.
 int networkSetupPhaseFamiliesAsArmed(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
 /// @brief Writes the station roster's table for the viewers (@c network.trace_stations).
