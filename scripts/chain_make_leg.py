@@ -33,6 +33,7 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
+from event_leg import fixture_first_obs_s  # noqa: E402 - one owner of the first epoch
 from gnss_config_chain import load_config, ConfigChainError  # noqa: E402
 
 # First synced epoch of DOY-129 = 2024-05-08 00:00:00 GPS, in continuous GPS
@@ -72,29 +73,6 @@ def start_offset_hours(week, tow, anchor_s=None):
         anchor_s = DAY_ANCHOR_S
     continuous_s = week * 604800.0 + tow
     return (continuous_s - anchor_s + HALF_EPOCH_BACKOFF_S) / 3600.0
-
-
-def fixture_first_obs_s(cfg):
-    """Continuous GPS seconds of the TIME OF FIRST OBS record in the first
-    station's RINEX header; falls back to DAY_ANCHOR_S with a warning when
-    unreadable."""
-    import datetime as _dt
-    try:
-        path = cfg.get("network", {}).get("stations", [])[0]["rinex_path"]
-        with open(path, "r", encoding="utf-8", errors="replace") as fh:
-            for _ in range(200):
-                line = fh.readline()
-                if not line or "END OF HEADER" in line:
-                    break
-                if "TIME OF FIRST OBS" in line:
-                    f = line.split()
-                    y, mo, d, h, mi = (int(x) for x in f[:5])
-                    t = _dt.datetime(y, mo, d, h, mi) - _dt.datetime(1980, 1, 6)
-                    return t.total_seconds() + float(f[5])
-    except Exception as e:  # noqa: BLE001
-        print(f"WARNING: cannot read TIME OF FIRST OBS ({e})")
-    print("WARNING: anchoring the resume offset on the GPS day start (DAY_ANCHOR_S)")
-    return DAY_ANCHOR_S
 
 
 def main():

@@ -6,7 +6,9 @@
 #include "network/carry/StationPositionPrior.hpp"   // the position records, the pull, the open test
 #include "network/diag/RunTraces.hpp"
 #include "network/qc/Congruence.hpp"      // CongruenceHit (the screen's statistic)
+#include "network/qc/Raim.hpp"            // StationPhaseMisfit and its test
 #include "network/qc/StationReturn.hpp"   // stationPastMovedFloors (the floors of moved)
+#include "network/slip/StationMove.hpp"   // stationMoveLevel
 #include "network/driver/RunTypes.hpp"    // NetStation, StationAssembly
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
@@ -43,45 +45,6 @@ bool stationOpenGuarded(const net::StationPositionCarry* pc, double now_s) {
     if (pc == nullptr || pc->first_s < 0.0) return true;
     const double from = pc->reborn_s >= 0.0 ? std::max(pc->first_s, pc->reborn_s) : pc->first_s;
     return now_s - from < kGuardS;
-}
-
-/// The candidates of one reading (the stations at the bar only, with the frame's size).
-std::vector<StationOpenCandidate> stationOpenCandidates(const NetworkRunContext& ctx,
-                                                        const std::vector<NetStation>& stations,
-                                                        const std::map<int, double>& stat, double bar, double now_s,
-                                                        int& frame_stations,
-                                                        const std::set<int>* counts = nullptr) {
-    std::vector<StationOpenCandidate> out;
-    frame_stations = 0;
-    bool any = false;
-    for (const auto& [s, v] : stat)
-        if (v >= bar && s >= 0 && static_cast<std::size_t>(s) < stations.size()) any = true;
-    if (!any) return out;
-    const double last_h = stationPositionLastHarvestS(ctx);
-    std::vector<char> in_frame(stations.size(), 0);
-    for (std::size_t i = 0; i < stations.size(); ++i) {
-        const net::StationPositionCarry* pc =
-            net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::pos);
-        if (stationPositionPull(ctx.knobs, pc, stations[i].name, now_s, last_h).in_frame_set) {
-            in_frame[i] = 1;
-            ++frame_stations;
-        }
-    }
-    for (const auto& [s, v] : stat) {
-        if (!(v >= bar) || s < 0 || static_cast<std::size_t>(s) >= stations.size()) continue;
-        const std::size_t us = static_cast<std::size_t>(s);
-        const net::StationPositionCarry* pc =
-            net::get(ctx.entities.stations, StationId{s}, &net::StationState::pos);
-        StationOpenCandidate c;
-        c.station = s;
-        c.stat = v;
-        c.guarded = stationOpenGuarded(pc, now_s);
-        c.open = stationPositionIsOpen(ctx.knobs, pc, stations[us].name, now_s);
-        c.in_frame = in_frame[us] != 0;
-        c.counts = counts == nullptr || counts->count(s) > 0;
-        out.push_back(c);
-    }
-    return out;
 }
 
 /// The phase arcs of a station the slip test restarted this epoch, and its arcs.
@@ -124,7 +87,7 @@ void stationOpenStartWindow(const NetworkKnobs& k, StationOpenState& sos, long l
 /// group.  @p event_s: the event's epoch (-1: route A); routes B and C other than a restart take the rule for arcs
 /// born since it, and the station's holds decided since it are released here.
 void stationOpenWrite(NetworkRun& run, const NetworkEpoch& ep, int s, char route, double open_s, int group,
-                      double stat, bool restart, bool member, double event_s) {
+                      double stat, double bar, bool restart, bool member, double event_s, bool position = false) {
     NetworkRunContext& ctx = run.ctx;
     net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
     const std::vector<NetStation>& stations = run.setup.stations;
@@ -148,13 +111,13 @@ void stationOpenWrite(NetworkRun& run, const NetworkEpoch& ep, int s, char route
         c.since_holds += holds;
     }
     const auto [n_free, n_arcs] = stationOpenRestartedArcs(ep, s);
-    run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open", "", stations[static_cast<std::size_t>(s)].name, stat,
-                         route == 'A' ? ctx.knobs.open_prom_bar : ctx.knobs.open_screen_bar,
+    run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open", "", stations[static_cast<std::size_t>(s)].name, stat, bar,
                          restart ? "open_restart" : "open",
                          fmt::format("route={};stat={:.2f};group={};sigma_h_m={:.3f};sigma_u_m={:.3f};"
                                      "from={};arcs_restarted={}/{};count={}",
                                      route, stat, group, o.sigma_h_m, o.sigma_u_m,
                                      route == 'A' ? "this_epoch" : "next_epoch", n_free, n_arcs, o.count)
+                         + (position ? ";read=position" : "")
                          + (o.since_event ? fmt::format(";since_event=1;event_tow={:.1f};holds_released={}",
                                                         std::fmod(o.event_s, 604800.0), holds)
                                           : std::string()));
@@ -181,6 +144,43 @@ void stationOpenRefusals(NetworkRun& run, const NetworkEpoch& ep, const StationO
 
 }  // namespace
 
+std::vector<StationOpenCandidate> stationOpenCandidates(const NetworkRunContext& ctx,
+                                                        const std::vector<NetStation>& stations,
+                                                        const std::map<int, double>& stat, double bar, double now_s,
+                                                        int& frame_stations, const std::set<int>* counts) {
+    std::vector<StationOpenCandidate> out;
+    frame_stations = 0;
+    bool any = false;
+    for (const auto& [s, v] : stat)
+        if (v >= bar && s >= 0 && static_cast<std::size_t>(s) < stations.size()) any = true;
+    if (!any) return out;
+    const double last_h = stationPositionLastHarvestS(ctx);
+    std::vector<char> in_frame(stations.size(), 0);
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        const net::StationPositionCarry* pc =
+            net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::pos);
+        if (stationPositionPull(ctx.knobs, pc, stations[i].name, now_s, last_h).in_frame_set) {
+            in_frame[i] = 1;
+            ++frame_stations;
+        }
+    }
+    for (const auto& [s, v] : stat) {
+        if (!(v >= bar) || s < 0 || static_cast<std::size_t>(s) >= stations.size()) continue;
+        const std::size_t us = static_cast<std::size_t>(s);
+        const net::StationPositionCarry* pc =
+            net::get(ctx.entities.stations, StationId{s}, &net::StationState::pos);
+        StationOpenCandidate c;
+        c.station = s;
+        c.stat = v;
+        c.guarded = stationOpenGuarded(pc, now_s);
+        c.open = stationPositionIsOpen(ctx.knobs, pc, stations[us].name, now_s);
+        c.in_frame = in_frame[us] != 0;
+        c.counts = counts == nullptr || counts->count(s) > 0;
+        out.push_back(c);
+    }
+    return out;
+}
+
 bool stationOpenPastFloor(const Eigen::Vector3d& delta_enu) {
     return stationPastMovedFloors(std::hypot(delta_enu.x(), delta_enu.y()), std::abs(delta_enu.z())).horizontal;
 }
@@ -195,6 +195,32 @@ std::map<int, double> stationOpenScreenStats(const std::vector<CongruenceHit>& c
         if (stationOpenPastFloor(h.solve.delta)) past_floor.insert(h.station);
     }
     return out;
+}
+
+double stationOpenSweepScale(const std::vector<double>& t, double bar) {
+    if (t.empty()) return 1.0;
+    // The quantile of a sorted sample, linear between its members.
+    const auto quantile = [](const std::vector<double>& sorted, double q) {
+        const double at = q * static_cast<double>(sorted.size() - 1);
+        const std::size_t i = static_cast<std::size_t>(at);
+        const double hi = sorted[std::min(i + 1, sorted.size() - 1)];
+        return sorted[i] + (at - static_cast<double>(i)) * (hi - sorted[i]);
+    };
+    const double fifth = chiSquareUpperQuantile(0.8, 3) / 3.0, median = chiSquareUpperQuantile(0.5, 3) / 3.0;
+    std::vector<double> s = t;
+    std::sort(s.begin(), s.end());
+    double k = std::max(1.0, quantile(s, 0.2) / fifth);
+    // The stations left out are the largest ones, so their number says which they are.
+    std::vector<std::size_t> seen;
+    for (int round = 0; round < 20; ++round) {
+        const std::size_t kept = static_cast<std::size_t>(
+            std::lower_bound(s.begin(), s.end(), bar, [k](double v, double b) { return v / k < b; }) - s.begin());
+        if (std::find(seen.begin(), seen.end(), kept) != seen.end()) break;   // the same stations as in a round before
+        seen.push_back(kept);
+        if (kept >= 5)
+            k = std::max(1.0, quantile(std::vector<double>(s.begin(), s.begin() + static_cast<std::ptrdiff_t>(kept)), 0.5) / median);
+    }
+    return k;
 }
 
 const char* stationOpenRefusalName(StationOpenRefusal r) {
@@ -260,7 +286,8 @@ bool stationOpenRejoinStable(const std::vector<std::array<double, 3>>& marks, co
 }
 
 StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch& ep,
-                                             const std::map<int, double>& prominence) {
+                                             const std::map<int, double>& prominence,
+                                             const std::function<StationPhaseMisfit(int)>& misfit_of) {
     NetworkRunContext& ctx = run.ctx;
     if (!ctx.knobs.station_open) return {};
     // ---- From the run and the epoch ----
@@ -274,10 +301,39 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
     const bool d_here = sos.d_ep == static_cast<long long>(ctx.counters.n_loop_epochs);
     const int group_min = std::max(1, ctx.knobs.open_group_min - (d_here ? sos.d_opened : 0));
     int frame_n = 0;
-    const std::vector<StationOpenCandidate> cands =
+    std::vector<StationOpenCandidate> cands =
         stationOpenCandidates(ctx, stations, prominence, ctx.knobs.open_prom_bar, now_s, frame_n);
-    const StationOpenDecision d = stationOpenDecide(cands, ctx.knobs.open_prom_bar, group_min, frame_n,
-                                                    ctx.knobs.open_frame_floor);
+    const auto decide = [&] {
+        return stationOpenDecide(cands, ctx.knobs.open_prom_bar, group_min, frame_n, ctx.knobs.open_frame_floor);
+    };
+    StationOpenDecision d = decide();
+    // The ratio alone makes a group: its stations are asked whether anything is wrong with them.
+    if (ctx.knobs.station_misfit_test && d.group && misfit_of) {
+        const double level = stationMisfitLevel(
+            stationMoveLevel(ctx.knobs.open_move_false_per_day, ep.clock.dt, /*readings=*/1),
+            static_cast<int>(prominence.size()), ctx.knobs.open_group_min);
+        const int by_ratio = d.held_at_bar;
+        std::string named;
+        const auto fits = [&](const StationOpenCandidate& cand) {
+            if (cand.open || cand.guarded) return false;   // not of the group: refused, with its cause, when one stands
+            const StationPhaseMisfit m = misfit_of(cand.station);
+            double needed = 0.0;
+            const bool stands = stationMisfitStands(m, level, &needed);
+            named += fmt::format("{}{}:{:.3g}/{:.3g}/{:.1f}{}", named.empty() ? "" : "+",
+                                 stations[static_cast<std::size_t>(cand.station)].name, m.misfit, m.redundancy, needed,
+                                 stands ? "*" : "");
+            return !stands;
+        };
+        cands.erase(std::remove_if(cands.begin(), cands.end(), fits), cands.end());
+        d = decide();
+        ++c.a_tested;
+        c.a_fit += by_ratio - d.held_at_bar;
+        if (!d.group) ++c.a_fit_groups;
+        run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_misfit", "", "", static_cast<double>(d.held_at_bar),
+                             static_cast<double>(group_min), d.group ? "group" : "none",
+                             fmt::format("route=A;by_ratio={};level={:.3g};misfit/redundancy/needed={}", by_ratio, level,
+                                         named));
+    }
     c.a_cold += d.cold;
     if (d.held_at_bar == 1) ++c.a_epochs_1;
     if (d.held_at_bar == 2) ++c.a_epochs_2;
@@ -289,7 +345,7 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
 }
 
 void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, const StationOpenDecision& d,
-                                    const std::map<int, double>& prominence) {
+                                    const std::map<int, double>& stat, const std::map<int, double>& needed, bool window) {
     NetworkRunContext& ctx = run.ctx;
     if (!ctx.knobs.station_open) return;
     // ---- From the run and the epoch ----
@@ -298,12 +354,13 @@ void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, con
     const long long loop_ep = static_cast<long long>(ctx.counters.n_loop_epochs);
     // ---- End of the bindings ----
     for (const int s : d.open) {
-        const auto it = prominence.find(s);
-        stationOpenWrite(run, ep, s, 'A', now_s, d.held_at_bar, it != prominence.end() ? it->second : 0.0, false,
-                         false, -1.0);
+        const auto it = stat.find(s);
+        const auto bar = needed.find(s);
+        stationOpenWrite(run, ep, s, 'A', now_s, d.held_at_bar, it != stat.end() ? it->second : 0.0,
+                         bar != needed.end() ? bar->second : ctx.knobs.open_prom_bar, false, false, -1.0, !needed.empty());
     }
-    stationOpenRefusals(run, ep, d, 'A', prominence);
-    if (d.open.empty()) return;
+    stationOpenRefusals(run, ep, d, 'A', stat);
+    if (d.open.empty() || !window) return;
     // Route B's window: this epoch and the next route_b_epochs - 1.  A's group: every station at the bar.  Route
     // A's epoch is the event's epoch of route B's openings in the window.
     stationOpenStartWindow(ctx.knobs, sos, loop_ep, now_s);
@@ -384,7 +441,8 @@ bool stationOpenShields(const NetworkKnobs& k, const net::StationPositionCarry* 
 bool stationOpenCloseByVerdict(NetworkRun& run, const GnssTime& time, int station, double now_s, bool planted) {
     NetworkRunContext& ctx = run.ctx;
     if (!ctx.knobs.station_open) return false;
-    net::StationPositionCarry* pc = net::get(ctx.entities.stations, StationId{station}, &net::StationState::pos);
+    net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
+    net::StationPositionCarry* pc = net::get(sta_rows, StationId{station}, &net::StationState::pos);
     if (pc == nullptr || !pc->opening) return false;
     net::StationPositionOpening& o = *pc->opening;
     if (planted) o.closed_by_plant = true;
@@ -458,9 +516,31 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         int frame_n = 0;
         const std::vector<StationOpenCandidate> cands = stationOpenCandidates(
             ctx, stations, stat, ctx.knobs.open_screen_bar, now_s, frame_n, b ? nullptr : &past);
-        const StationOpenDecision d = stationOpenDecide(cands, ctx.knobs.open_screen_bar,
-                                                        b ? 0 : ctx.knobs.open_group_min, frame_n,
-                                                        ctx.knobs.open_frame_floor);
+        StationOpenDecision d = stationOpenDecide(cands, ctx.knobs.open_screen_bar,
+                                                  b ? 0 : ctx.knobs.open_group_min, frame_n,
+                                                  ctx.knobs.open_frame_floor);
+        // Route C's group against the sweep's own scale: it stands when enough of its members do at the bar times it.
+        if (!b && d.group && ctx.knobs.open_c_scale) {
+            std::vector<double> swept;
+            for (const CongruenceHit& h : cg_hits)
+                if (h.station >= 0 && !h.null_geom && std::isfinite(h.t)) swept.push_back(h.t);
+            const double k = stationOpenSweepScale(swept, ctx.knobs.open_screen_bar);
+            const int members = stationOpenDecide(cands, ctx.knobs.open_screen_bar * k, ctx.knobs.open_group_min, frame_n,
+                                                  ctx.knobs.open_frame_floor).held_at_bar;
+            const bool stands = members >= ctx.knobs.open_group_min;
+            ++c.c_scaled;
+            c.c_scale_max = std::max(c.c_scale_max, k);
+            run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_scale", "", "", k,
+                                 static_cast<double>(ctx.knobs.open_group_min), stands ? "group" : "none",
+                                 fmt::format("route=C;swept={};at_bar={};at_bar_times_scale={}", swept.size(), d.held_at_bar,
+                                             members));
+            if (!stands) {
+                ++c.c_scaled_out;
+                d.group = false;
+                d.open.clear();
+                d.refused.clear();
+            }
+        }
         if (b) {
             c.b_named += d.held_at_bar;
         } else {
@@ -481,8 +561,8 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
             const double event_s =
                 stationOpenEventS(route, now_s, sos.a_event_s, pc != nullptr ? pc->screen_under_s : -1.0);
             stationOpenWrite(run, ep, s, route, now_s + kOpenAfterS, d.held_at_bar,
-                             it != stat.end() ? it->second : 0.0, member && !ctx.knobs.open_c_since_event, member,
-                             event_s);
+                             it != stat.end() ? it->second : 0.0, ctx.knobs.open_screen_bar,
+                             member && !ctx.knobs.open_c_since_event, member, event_s);
         }
         stationOpenRefusals(run, ep, d, route, stat);
         // The stations reported (over congruence_report_sigma) yet under the bar: route C dates a later event from now.
@@ -594,6 +674,10 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                 c.a_rows_edited, c.a_rewhiten, c.a_rewhiten_fail, c.b_sweeps, c.b_named, c.c_sweeps,
                 c.c_sweeps_1, c.c_sweeps_2, c.c_groups, c.c_group_max, c.c_under_floors, c.c_cold, kGuardS,
                 c.restarts, c.restart_arcs, ctx.knobs.open_c_since_event ? "since_event" : "restart");
+    if (ctx.knobs.station_misfit_test)
+        v.log->info("Network (earthquake response): route A asked at {} epoch(s) with a group by RAIM's ratio alone whether "
+                    "its stations' phases misfit beyond their own stated noise: {} station-epoch(s) did not and were left "
+                    "out, at {} epoch(s) no group was left.", c.a_tested, c.a_fit, c.a_fit_groups);
     v.log->info("Network (earthquake response): opened by route A {}, B {}, C {} (restarted), {} (members, form "
                 "since_event) and {} (under the horizontal floor); refused: first {:g} s {}, frame "
                 "floor {}, already open {}; {} rejoined, {} closed by the {:g}-hour limit (not settled), {} closed by "
@@ -609,6 +693,10 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                 best >= 0.0 ? fmt::format("{:.4f} m horizontal at {}", best, best_sta) : std::string("none"),
                 c.since_openings, c.since_arcs, c.since_holds,
                 c.prom_checks, c.prom_mismatch, c.prom_max_diff);
+    if (ctx.knobs.open_c_scale)
+        v.log->info("Network (earthquake response, route C's scale): {} group(s) at the bar read against the sweep's own "
+                    "scale (the largest {:.2f}), {} of them did not stand and opened nobody.",
+                    c.c_scaled, c.c_scale_max, c.c_scaled_out);
     if (ctx.knobs.open_move) {
         const auto byCause = [](const std::map<std::string, long long>& m) {
             std::string out;

@@ -30,8 +30,9 @@ namespace GnssProcessor {
  *
  * @param v               The PASS A view of the epoch.  The drain writes through it to the stations
  *                        (pending-reseed marks), the slipped-ambiguity set and the slip-QC channel.
- * @param mw_carry_warm   True when the drain may refloat the carry; false (a cold carry, or the
- *                        first epochs after a warm resume) makes it diagnostic-only.
+ * @param mw_carry_warm   True when a wide-lane step may refloat the carry; false (a cold carry, or the
+ *                        first epochs after a warm resume) makes that answer diagnostic-only.  The
+ *                        receiver's own loss-of-lock flag follows the view's @c carry_warm.
  * @param datum_detect_on True when the datum-station slip detect is armed: the drain then also takes
  *                        the datum re-reference queues (copied in from the satellite table and
  *                        written back after the drain), the reference-satellite mark set and the
@@ -109,6 +110,20 @@ StationMoveEpoch passAStationMoveReadStage(const PassAView& v);
  * @param moves The epoch's readings (@ref passAStationMoveReadStage); written: settled, with the values left.
  */
 void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves);
+
+/**
+ * @brief At the first epoch after a stop of the whole network: route D reads the stations' moves over the stop.
+ *
+ * With the test of the held integers the slip detectors start anew there (@ref networkStopReturn), and the epoch's own
+ * readings are empty.  The detectors as they were before the stop are run on the epoch's observations, the moves are read from
+ * them and answered as at any other epoch (@ref passAStationMoveSettleStage), and the copies are dropped.  Only the openings
+ * and their records stay: the stations' own detectors, their resets and the epoch's readings are left as they were, so no
+ * arc is restarted for a difference that spans the stop.  The test of the held integers takes the stations opened here as
+ * moved (network/ar/RingFixStopStation.hpp).
+ *
+ * @param v The PASS A view of the epoch.
+ */
+void passAStopMoveStage(const PassAView& v);
 
 /**
  * @brief Reads each satellite's own between-epoch step from the IF-TD pools as the slip test sees it, once per epoch: the
@@ -313,6 +328,32 @@ bool passAArcBornSince(const LocalCarry& lc, double event_s);
  */
 std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& params, const net::ArcTable& arc_rows,
                                                    double event_s);
+
+/**
+ * @brief Lends the slip tests of the first epoch after a warm resume the arcs of the last epoch before it.
+ *
+ * A slip test answers for the live ambiguity columns of its station.  After a warm resume there are none until the epoch
+ * builds them, which it does after the scan, so without this a slip at that epoch is reported with the action "no_arc" and
+ * the carried level and the held integers of the arc stay, wrong by the slip.  The columns an uninterrupted run would have
+ * are the last epoch's: the arcs whose leveling carry was last stashed then, and the pinned edges of the phase datum's
+ * tree, which are never carried.  They enter the stations' ambiguity maps without a slot (index @ref kLentAmbiguity) and
+ * must be taken back before anything but the tests reads the maps (@ref passATakeBackResumedArcs).
+ *
+ * Consumes @c ctx.carry.resume.slip_arcs, so it does nothing on any other epoch and in a run that was not resumed.  The
+ * wind-up restart and the gap re-entry find a missing column's arc by its carry themselves and run without the loan.
+ * @param ctx      The run context (written: the resume's hand-off, the counter).
+ * @param stations The stations (written: their ambiguity maps).
+ * @return The arcs lent.
+ */
+int passALendResumedArcs(NetworkRunContext& ctx, std::vector<NetStation>& stations);
+
+/// The slot index of an arc @ref passALendResumedArcs lent: no slot.
+inline constexpr int kLentAmbiguity = -1;
+
+/// @brief Takes the lent arcs out of the stations' ambiguity maps again.  A reseed mark a test set on one stays, and the
+///        birth of its column at this epoch consumes it, as in any epoch.
+/// @param stations The stations (written: their ambiguity maps).
+void passATakeBackResumedArcs(std::vector<NetStation>& stations);
 
 /**
  * @brief Latches the phase arcs of one station (every one, or the listed ones) as a detected slip on each of them is

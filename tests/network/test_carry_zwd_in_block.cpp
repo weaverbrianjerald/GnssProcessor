@@ -42,6 +42,7 @@
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 #include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
+#include "../support/PendingCouplingRows.hpp"
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -190,12 +191,12 @@ TEST(CarryZwdInBlockTest, ZwdColumnJoinsTheWhitenedBlockAndCarriesItsHarvestedCr
     ASSERT_TRUE(cb.buildLocalBlock(bc));
 
     // k + 1 = 4 whitened rows, one per column, all unit weight.
-    ASSERT_EQ(cb.crows.size(), 4u);
-    for (const PendCplRow& row : cb.crows) {
+    ASSERT_EQ(pendingRows(cb).size(), 4u);
+    for (const PendingRow& row : pendingRows(cb)) {
         EXPECT_DOUBLE_EQ(row.w, 1.0);
         EXPECT_FALSE(row.local.empty());   // a block row (dense L⁻¹), not a scalar +1 row
     }
-    EXPECT_EQ(cb.crows[3].local_col, 3);   // the ZWD row's primary column is the ZWD column
+    EXPECT_EQ(pendingRows(cb)[3].local_col, 3);   // the ZWD row's primary column is the ZWD column
 
     // Σ: 4×4, diagonal = each column's σ² (var_eff here, no departed/tu terms),
     // off-diagonals = the harvested cross terms, the ZWD's included.
@@ -219,10 +220,11 @@ TEST(CarryZwdInBlockTest, ZwdColumnJoinsTheWhitenedBlockAndCarriesItsHarvestedCr
     Eigen::MatrixXd Hr = Eigen::MatrixXd::Zero(4, f.R.A_r.cols());
     Eigen::MatrixXd Hs = Eigen::MatrixXd::Zero(4, f.R.A_s.cols());
     Eigen::VectorXd z(4);
+    const std::vector<PendingRow> pending = pendingRows(cb);
     for (int k = 0; k < 4; ++k) {
-        for (const auto& lc : cb.crows[static_cast<std::size_t>(k)].local) Hr(k, lc.first) = lc.second;
-        for (const auto& sc : cb.crows[static_cast<std::size_t>(k)].shared) Hs(k, sc.first) = sc.second;
-        z(k) = cb.crows[static_cast<std::size_t>(k)].y;
+        for (const auto& lc : pending[static_cast<std::size_t>(k)].local) Hr(k, lc.first) = lc.second;
+        for (const auto& sc : pending[static_cast<std::size_t>(k)].shared) Hs(k, sc.first) = sc.second;
+        z(k) = pending[static_cast<std::size_t>(k)].y;
     }
     // Raw: +1 on each column, the border regressor M_r, and the RHS
     // (value_abs − x_lin) + Σ M_rj·ŝ_prev,j.  The ZWD row is built by the same
@@ -258,15 +260,15 @@ TEST(CarryZwdInBlockTest, IsZwdFlagChangesTelemetryOnlyNotTheAlgebra) {
                                       LocalBlockCol{1, 0.15, &zw, cdiag[1], 30.0, 1.0, true}}));
     ASSERT_TRUE(noflag.buildLocalBlock({LocalBlockCol{0, 0.5, &a0, cdiag[0], 30.0, 1.0},
                                         LocalBlockCol{1, 0.15, &zw, cdiag[1], 30.0, 1.0, false}}));
-    ASSERT_EQ(flag.crows.size(), noflag.crows.size());
-    for (std::size_t k = 0; k < flag.crows.size(); ++k) {
-        EXPECT_EQ(flag.crows[k].w, noflag.crows[k].w);
-        EXPECT_EQ(flag.crows[k].y, noflag.crows[k].y);
-        EXPECT_EQ(flag.crows[k].local_col, noflag.crows[k].local_col);
-        ASSERT_EQ(flag.crows[k].local.size(), noflag.crows[k].local.size());
-        for (std::size_t j = 0; j < flag.crows[k].local.size(); ++j) {
-            EXPECT_EQ(flag.crows[k].local[j].first, noflag.crows[k].local[j].first);
-            EXPECT_EQ(flag.crows[k].local[j].second, noflag.crows[k].local[j].second);
+    ASSERT_EQ(pendingRows(flag).size(), pendingRows(noflag).size());
+    for (std::size_t k = 0; k < pendingRows(flag).size(); ++k) {
+        EXPECT_EQ(pendingRows(flag)[k].w, pendingRows(noflag)[k].w);
+        EXPECT_EQ(pendingRows(flag)[k].y, pendingRows(noflag)[k].y);
+        EXPECT_EQ(pendingRows(flag)[k].local_col, pendingRows(noflag)[k].local_col);
+        ASSERT_EQ(pendingRows(flag)[k].local.size(), pendingRows(noflag)[k].local.size());
+        for (std::size_t j = 0; j < pendingRows(flag)[k].local.size(); ++j) {
+            EXPECT_EQ(pendingRows(flag)[k].local[j].first, pendingRows(noflag)[k].local[j].first);
+            EXPECT_EQ(pendingRows(flag)[k].local[j].second, pendingRows(noflag)[k].local[j].second);
         }
     }
     EXPECT_EQ(flag_f.R.pl_blk_zwd_cols, 1);     // the only difference
@@ -297,15 +299,15 @@ TEST(CarryZwdInBlockTest, KnobOffLeavesKBlockRowsAndTheZwdAsTheDiagonalB9Row) {
     ASSERT_TRUE(cb.buildLocalBlock({LocalBlockCol{0, 0.5,   &a0, cdiag[0], 30.0, 1.0},
                                     LocalBlockCol{1, -0.25, &a1, cdiag[1], 30.0, 1.0},
                                     LocalBlockCol{2, 1.0,   &a2, cdiag[2], 30.0, 1.0}}));
-    ASSERT_EQ(cb.crows.size(), 3u);                 // k rows, not k+1
+    ASSERT_EQ(pendingRows(cb).size(), 3u);                 // k rows, not k+1
     EXPECT_EQ(f.R.pl_blk.Sigma.rows(), 3);
     EXPECT_EQ(f.R.pl_blk_zwd_cols, 0);
     EXPECT_EQ(f.R.pl_blk_zwd_missing_cross, 0);
 
     // Then the B9 diagonal row, as ApplicationNetworkAssembly emits it.
     cb.buildCplRow(/*col=*/3, /*x_lin_val=*/0.15, zw, zvar_eff, /*gap=*/30.0);
-    ASSERT_EQ(cb.crows.size(), 4u);
-    const PendCplRow& zrow = cb.crows[3];
+    ASSERT_EQ(pendingRows(cb).size(), 4u);
+    const PendingRow zrow = pendingRows(cb)[3];
     EXPECT_TRUE(zrow.local.empty());                // scalar row: the implicit +1 at local_col
     EXPECT_EQ(zrow.local_col, 3);
     EXPECT_EQ(zrow.w, 1.0 / zvar_eff);              // bitwise: the legacy B9 expression
@@ -319,11 +321,11 @@ TEST(CarryZwdInBlockTest, KnobOffLeavesKBlockRowsAndTheZwdAsTheDiagonalB9Row) {
     ZwdBlockFixture g;
     auto solo = g.make();
     solo.buildCplRow(/*col=*/3, /*x_lin_val=*/0.15, zw, zvar_eff, /*gap=*/30.0);
-    ASSERT_EQ(solo.crows.size(), 1u);
-    EXPECT_EQ(solo.crows[0].w, zrow.w);
-    EXPECT_EQ(solo.crows[0].y, zrow.y);
-    EXPECT_EQ(solo.crows[0].local_col, zrow.local_col);
-    EXPECT_EQ(solo.crows[0].shared[0].second, zrow.shared[0].second);
+    ASSERT_EQ(pendingRows(solo).size(), 1u);
+    EXPECT_EQ(pendingRows(solo)[0].w, zrow.w);
+    EXPECT_EQ(pendingRows(solo)[0].y, zrow.y);
+    EXPECT_EQ(pendingRows(solo)[0].local_col, zrow.local_col);
+    EXPECT_EQ(pendingRows(solo)[0].shared[0].second, zrow.shared[0].second);
 }
 
 // =============================================================================
@@ -347,7 +349,7 @@ TEST(CarryZwdInBlockTest, NonSpdBlockBuffersNothingAndTheZwdTakesTheDiagonalFall
     const bool ok = cb.buildLocalBlock({LocalBlockCol{0, 0.5,  &a0, cdiag[0], 30.0, 1.0},
                                         LocalBlockCol{1, 0.15, &zw, cdiag[1], 30.0, 1.0, true}});
     EXPECT_FALSE(ok);                      // driver: ++R.pl_blk_fallback, per-column route
-    EXPECT_TRUE(cb.crows.empty());         // nothing buffered ⇒ no double inject
+    EXPECT_TRUE(pendingRows(cb).empty());         // nothing buffered ⇒ no double inject
     EXPECT_EQ(f.R.pl_blk_blocks, 0);
     EXPECT_EQ(f.R.pl_blk_rows, 0);
     // The ZWD column was admitted to the block (it passed the scalar screen) even
@@ -360,10 +362,10 @@ TEST(CarryZwdInBlockTest, NonSpdBlockBuffersNothingAndTheZwdTakesTheDiagonalFall
     const double zvar_eff = cdiag[1] + 1e-9 * 30.0;
     cb.buildCplRow(/*col=*/0, /*x_lin_val=*/0.5,  a0, cdiag[0], /*gap=*/30.0);
     cb.buildCplRow(/*col=*/1, /*x_lin_val=*/0.15, zw, zvar_eff, /*gap=*/30.0);
-    ASSERT_EQ(cb.crows.size(), 2u);
-    EXPECT_TRUE(cb.crows[0].local.empty());
-    EXPECT_TRUE(cb.crows[1].local.empty());
-    EXPECT_EQ(cb.crows[1].w, 1.0 / zvar_eff);
+    ASSERT_EQ(pendingRows(cb).size(), 2u);
+    EXPECT_TRUE(pendingRows(cb)[0].local.empty());
+    EXPECT_TRUE(pendingRows(cb)[1].local.empty());
+    EXPECT_EQ(pendingRows(cb)[1].w, 1.0 / zvar_eff);
 }
 
 // =============================================================================
@@ -390,7 +392,7 @@ TEST(CarryZwdInBlockTest, ZwdWithoutAHarvestBlockZeroesItsPairsAndIsCountedSepar
                                     LocalBlockCol{1, -0.25, &a1, cdiag[1], 30.0, 1.0},
                                     LocalBlockCol{2, 1.0,   &a2, cdiag[2], 30.0, 1.0},
                                     LocalBlockCol{3, 0.15,  &zw, 0.0090,   30.0, 1.0, true}}));
-    ASSERT_EQ(cb.crows.size(), 4u);            // the block still builds: 4 rows
+    ASSERT_EQ(pendingRows(cb).size(), 4u);            // the block still builds: 4 rows
     EXPECT_EQ(f.R.pl_blk_zwd_cols, 1);
     EXPECT_EQ(f.R.pl_blk_zwd_missing_cross, 3);  // ZWD ↔ each of the 3 ambiguities
     EXPECT_EQ(f.R.pl_blk_pair_missing, 3);       // the ZWD's share is the whole total here

@@ -79,6 +79,7 @@ void expectSameRow(const CouplingExactRow& a, const CouplingExactRow& b) {
     same_vec(a.z, b.z, "z");
     same_vec(a.u_d, b.u_d, "u_d");
     same_vec(a.m_s, b.m_s, "m_s");
+    same_vec(a.g, b.g, "g");
     const auto same_pairs = [](const std::vector<std::pair<int, double>>& x,
                                const std::vector<std::pair<int, double>>& y, const char* name) {
         ASSERT_EQ(x.size(), y.size()) << name;
@@ -87,7 +88,6 @@ void expectSameRow(const CouplingExactRow& a, const CouplingExactRow& b) {
             EXPECT_EQ(bitsOf(x[i].second), bitsOf(y[i].second)) << name << " " << i;
         }
     };
-    same_pairs(a.g, b.g, "g");
     same_pairs(a.m_d, b.m_d, "m_d");
     EXPECT_EQ(bitsOf(a.var_add), bitsOf(b.var_add));
     EXPECT_EQ(bitsOf(a.var_raw), bitsOf(b.var_raw));

@@ -21,13 +21,16 @@
 #include "network/ar/RingFix.hpp"              // NetworkRingFix: the slip mask's arc and counters
 #include "network/diag/RunTraces.hpp"          // the mask's event row
 #include "network/qc/StationOpen.hpp"          // StationOpenCounters (route C's restart), route D
+#include "network/slip/StopReturn.hpp"         // the detectors as they were before a stop (route D over it)
 #include "network/state/StationParams.hpp"     // markPendingReseed
+#include "slip/IfPhaseSlipDetector.hpp"
 #include <cmath>
 #include <fmt/format.h>
 
 #include <algorithm>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <utility>
@@ -85,7 +88,9 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
                               ctx.carry.slip_oracle.get(),
                               common_band_ptr,
                               // The MW re-flag rule reads each band's last re-level.
-                              &arc_rows);
+                              &arc_rows,
+                              // The receiver's flag needs no reference of ours: the resume warm-up does not hold it back.
+                              v.carry_warm);
     if (datum_detect_on) {
         net::assignSatFlags(entities, &net::SatelliteState::datum_reref_pb, datum_reref_pb_sats);
         net::assignSatFlags(entities, &net::SatelliteState::datum_reref_amb, datum_reref_amb_sats);
@@ -260,6 +265,33 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
               fmt::format(";arcs_kept={};arcs_slipped={};references_kept={};references_added={}", kept, slipped, refs_kept,
                           refs_added));
     }
+}
+
+void passAStopMoveStage(const PassAView& v) {
+    if (v.ctx.carry.stop_return.detectors_before.empty()) return;
+    std::map<int, std::shared_ptr<IfPhaseSlipDetector>> before;
+    before.swap(v.ctx.carry.stop_return.detectors_before);   // written: read once
+    if (!v.ctx.knobs.open_move) return;
+    const std::vector<std::vector<std::string>> resets = v.pa.sta_if_resets;
+    std::map<int, std::unique_ptr<IfPhaseSlipDetector>> own;
+    for (const auto& [i, detector] : before) {
+        const std::size_t u = static_cast<std::size_t>(i);
+        if (u >= v.stations.size() || u >= v.modeled.size() || v.modeled[u].empty() || !v.stations[u].if_slip) continue;
+        NetStation& st = v.stations[u];
+        own[i] = std::move(st.if_slip);
+        st.if_slip = std::make_unique<IfPhaseSlipDetector>(*detector);
+        v.pa.sta_if_resets[u].clear();
+        try {
+            st.if_slip->setEpochStamp(v.pl_now_s);
+            v.pa.sta_if_resets[u] = st.if_slip->detect(v.modeled[u], 0.0, st.ecef);
+        } catch (const std::exception& ex) {
+            v.log->warn("Network (earthquake response, route D): {}: no reading over the stop ({}).", st.name, ex.what());
+        }
+    }
+    StationMoveEpoch moves = passAStationMoveReadStage(v);
+    passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
+    for (auto& [i, detector] : own) v.stations[static_cast<std::size_t>(i)].if_slip = std::move(detector);
+    v.pa.sta_if_resets = resets;
 }
 
 SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out) {
@@ -604,6 +636,29 @@ std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& p
         if (lc != nullptr && passAArcBornSince(*lc, event_s)) out.push_back(net::ambKey(arc));
     }
     return out;
+}
+
+int passALendResumedArcs(NetworkRunContext& ctx, std::vector<NetStation>& stations) {
+    if (!std::exchange(ctx.carry.resume.slip_arcs, false)) return 0;
+    // The last epoch that stored a solution: its harvest stamped the entries it stashed with its time.
+    const double last_s = static_cast<double>(ctx.counters.prev_week) * 604800.0 + ctx.counters.prev_tow;
+    constexpr double kSameEpochS = 0.5;
+    int lent = 0;
+    for (const auto& [arc, row] : ctx.entities.arcs) {
+        const std::size_t i = static_cast<std::size_t>(arc.station.index);
+        if (arc.station.index < 0 || i >= stations.size()) continue;
+        const bool carried = row.amb && std::abs(row.amb->last_seen_s - last_s) < kSameEpochS;
+        if (!carried && !row.eq34_prev_target) continue;
+        if (stations[i].params.amb.emplace(SatSignalId{arc.sat, arc.signal}, kLentAmbiguity).second) ++lent;
+    }
+    ctx.counters.n_resume_slip_arcs += lent;
+    return lent;
+}
+
+void passATakeBackResumedArcs(std::vector<NetStation>& stations) {
+    for (NetStation& st : stations)
+        for (auto it = st.params.amb.begin(); it != st.params.amb.end();)
+            it = it->second == kLentAmbiguity ? st.params.amb.erase(it) : std::next(it);
 }
 
 int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bool carry_warm,

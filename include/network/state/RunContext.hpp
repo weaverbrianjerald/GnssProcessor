@@ -530,9 +530,14 @@ namespace GnssProcessor {
         /// network.station_open_route_c_form "since_event": route C's members past the floor re-birth only the arcs
         /// born since the event (false: "restart", every arc).
         bool   open_c_since_event{false};
+        bool   open_c_scale{false};   ///< network.station_open_route_c_scale: route C's group against the sweep's own scale.
         /// network.station_open_move: route D, a station's own move read from the slip test (network/slip/StationMove.hpp).
         bool   open_move{false};
-        double open_move_false_per_day{0.0288};   ///< network.station_open_move_false_per_day: route D's one number.
+        /// network.station_open_move_false_per_day: route D's one number, and the level of the misfit test
+        /// (stationMisfitLevel, network/qc/Raim.hpp).  Read from the file whether the response is on or not.
+        double open_move_false_per_day{0.0288};
+        /// network.station_misfit_test: route A and the station verdict's first rule ask whether a station's phases misfit.
+        bool   station_misfit_test{false};
         double rx_cb_q{};   ///< rx-CB carry RW process noise (m²/s).
         double rx_ebd_q{};  ///< Its receiver IFB (extra-band delay) columns' own (m²/s; network.rx_extra_band_delay_q); 0: rx_cb_q.
         double zwd_q{};   ///< network.zwd_carry_q: ZWD carry random-walk process noise (m^2/s)
@@ -1412,6 +1417,10 @@ namespace GnssProcessor {
         /// election, on this run's own ledger and flags (@c arcRestoredLifeContinues), and that election clears it.
         /// Set by @c networkChainMemoryRestore, the warm resume's second half, before the first epoch.
         bool chain_pin_lives{false};
+        /// The first slip scan after a warm resume finds no live ambiguity column at any station: the columns are not
+        /// saved, and the epoch builds them only after the scan.  Set by @ref networkTryWarmResume and consumed by that
+        /// scan, which lends the slip tests the last epoch's arcs (@c passALendResumedArcs).
+        bool slip_arcs{false};
     };
 
     /// @brief The cross-epoch state of the network run: what one epoch leaves for the next, apart from the entity tables and the counters.

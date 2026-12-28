@@ -97,7 +97,7 @@ void networkAssemblyTally(NetworkRun& run, const NetworkEpoch& ep,
 //     first, and so the order of the sum and the tag kept, follows from the whole insertion order;
 //   - local-block columns: ambiguity, wet delay, ionosphere, receiver clock, receiver code bias, receiver
 //     phase bias, phase colour, station position (declared as spans in Contributions.cpp kBlk*);
-//   - pending coupling rows (CouplingRowBuilder::crows): the ambiguity rows on the inline route (no block), or
+//   - pending coupling rows (CouplingRowBuilder::crows, ::block): the ambiguity rows on the inline route (no block), or
 //     the block's whitened rows, or, when the block fails to factor, the phase-colour, the station position
 //     and then the ambiguity fallback rows (all built by local_block, in that order); then the wet-delay row,
 //     when the wet delay is not a column of the block.

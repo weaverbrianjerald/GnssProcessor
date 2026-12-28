@@ -14,6 +14,8 @@ What: config/golden/golden_manifest.json lists one entry per lineage:
                  exactly as the loader does; scripts/gnss_config_chain.py)
     pins/values  knobs set on top of the base (dotted keys)
     unset        keys removed (e.g. retired hand-tunings that a promoted gate supersedes)
+    repoint      {old folder: new folder}: every path of the base below the old folder is read
+                 below the new one (a data set that replaces another with the same file names)
     exceptions   ledger recommendations that are deliberately left unarmed, each with the
                  reason (the verify step accepts exactly these and nothing else)
     pins_from, exceptions_from
@@ -103,6 +105,19 @@ def _rewrite_run_paths(cfg, name):
     return walk(cfg)
 
 
+def _repoint(cfg, old, new):
+    """Every string of the configuration below the folder `old` moved below `new`.  -> (configuration, how many)"""
+    if isinstance(cfg, dict):
+        moved = {k: _repoint(v, old, new) for k, v in cfg.items()}
+        return {k: v for k, (v, _n) in moved.items()}, sum(n for _v, n in moved.values())
+    if isinstance(cfg, list):
+        moved = [_repoint(v, old, new) for v in cfg]
+        return [v for v, _n in moved], sum(n for _v, n in moved)
+    if isinstance(cfg, str) and (cfg == old or cfg.startswith(old + "/")):
+        return new + cfg[len(old):], 1
+    return cfg, 0
+
+
 def _sha(path):
     """sha256[:16] of the file with CRLF read as LF, so a CRLF checkout records the same hash."""
     return hashlib.sha256(io.open(path, "rb").read().replace(b"\r\n", b"\n")).hexdigest()[:16]
@@ -129,6 +144,11 @@ def generate(entry, ledger_path, when):
     if not isinstance(cfg, dict):
         raise SystemExit(f"{entry['base']} is not a config object")
     cfg.pop("extends", None)
+    cfg.pop("_comment", None)
+    for old, new in (entry.get("repoint") or {}).items():
+        cfg, moved = _repoint(cfg, old, new)
+        if not moved:
+            raise SystemExit(f"{entry['name']}: repoint names a folder the base does not read: {old}")
     for k, v in (entry.get("pins") or {}).items():
         _set_dotted(cfg, k, v)
     for k, v in (entry.get("values") or {}).items():
@@ -146,6 +166,8 @@ def generate(entry, ledger_path, when):
         "exceptions (deliberately unarmed ledger recommendations): " + json.dumps(entry.get("exceptions") or {}, ensure_ascii=False),
         "To make an arm: copy this file, change ONLY the knob under test and the run paths; keep every other line.",
     ]
+    if entry.get("repoint"):
+        prov.insert(5, "repoint (input folders of the base read elsewhere): " + json.dumps(entry["repoint"], ensure_ascii=False))
     cfg = {"_comment": prov, **{k: v for k, v in cfg.items() if k != "_comment"}}
     out = os.path.join(ROOT, entry["out"])
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -189,6 +211,10 @@ def verify(entry, ledger):
         found, got = cpc.resolve(cfg, k)
         if not found or got != v:
             fails.append(f"{entry['name']}: pin not honoured — {k} = {got!r} (wanted {v!r})")
+    for old, new in (entry.get("repoint") or {}).items():
+        left = _repoint({k: v for k, v in cfg.items() if k != "_comment"}, old, new)[1]
+        if left:
+            fails.append(f"{entry['name']}: {left} path(s) still below {old} (wanted {new})")
     for k in entry.get("unset") or []:
         found, _ = cpc.resolve(cfg, k)
         if found:
@@ -239,6 +265,22 @@ def selftest():
         generate(arm, lp, "selftest")
         fails = verify(arm, colour)
         assert len(fails) == want and all("UNARMED" in f and state in f for f in fails), (pins, fails)
+    # repoint moves every input path of a folder, no other string; a path left behind fails; a folder nobody reads stops
+    sets = os.path.join(tmp, "sets.json")
+    io.open(sets, "w").write(json.dumps({"network": {"stations": [{"name": "S1", "rinex_path": "C:/x/set_a/S1/o.rnx"},
+        {"name": "S2", "rinex_path": "C:/x/set_a_more/S2/o.rnx"}], "ring_fix": {"truth_root": "C:/x/set_a"}}}))
+    moved = {"name": "m", "out": entry["out"], "base": os.path.relpath(sets, ROOT), "repoint": {"C:/x/set_a": "D:/y/set_b"}}
+    net = json.load(io.open(generate(moved, lp, "selftest")))["network"]
+    assert [s["rinex_path"] for s in net["stations"]] == ["D:/y/set_b/S1/o.rnx", "C:/x/set_a_more/S2/o.rnx"], net
+    assert net["ring_fix"]["truth_root"] == "D:/y/set_b" and verify(moved, {"knobs": []}) == [], net
+    generate({**moved, "repoint": {}}, lp, "selftest")
+    fails = verify(moved, {"knobs": []})
+    assert len(fails) == 1 and "2 path(s) still below" in fails[0], fails
+    try:
+        generate({**moved, "repoint": {"C:/nobody": "D:/y"}}, lp, "selftest")
+        raise AssertionError("a folder nobody reads must stop")
+    except SystemExit:
+        pass
     # an entry takes another's pins and exceptions, its own on top; an unknown name or a loop stops
     by_name = {"day": {"name": "day", "pins": {"a.x": 1, "a.y": 2}, "exceptions": {"k": "why"}},
                "user": {"name": "user", "pins_from": "day", "exceptions_from": "day", "pins": {"a.y": 3}},

@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 661 public const getters without arguments; 1718 dump statements.
+// 663 public const getters without arguments; 1723 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1219,6 +1219,7 @@ add("getNetworkConfig.ring_fix.entry_revalidate", cfg.getNetworkConfig().ring_fi
 add("getNetworkConfig.ring_fix.resume_response", cfg.getNetworkConfig().ring_fix.resume_response);
 add("getNetworkConfig.ring_fix.network_stop_s", cfg.getNetworkConfig().ring_fix.network_stop_s);
 add("getNetworkConfig.ring_fix.network_stop_test_level", cfg.getNetworkConfig().ring_fix.network_stop_test_level);
+add("getNetworkConfig.ring_fix.network_stop_test_stations", cfg.getNetworkConfig().ring_fix.network_stop_test_stations);
 add("getNetworkConfig.ring_fix.window_monitor", cfg.getNetworkConfig().ring_fix.window_monitor);
 add("getNetworkConfig.ring_fix.lock_alarm", cfg.getNetworkConfig().ring_fix.lock_alarm);
 add("getNetworkConfig.ring_fix.link_iono_screen", cfg.getNetworkConfig().ring_fix.link_iono_screen);
@@ -1602,8 +1603,10 @@ if (cfg.getNetworkConfig().station_open != nullptr) {
     add("getNetworkConfig.station_open.sigma_u_m", (*cfg.getNetworkConfig().station_open).sigma_u_m);
     add("getNetworkConfig.station_open.frame_floor", (*cfg.getNetworkConfig().station_open).frame_floor);
     add("getNetworkConfig.station_open.route_c_since_event", (*cfg.getNetworkConfig().station_open).route_c_since_event);
+    add("getNetworkConfig.station_open.route_c_scale", (*cfg.getNetworkConfig().station_open).route_c_scale);
     add("getNetworkConfig.station_open.move", (*cfg.getNetworkConfig().station_open).move);
     add("getNetworkConfig.station_open.move_false_per_day", (*cfg.getNetworkConfig().station_open).move_false_per_day);
+    add("getNetworkConfig.station_open.misfit_test", (*cfg.getNetworkConfig().station_open).misfit_test);
 }
 add("getNetworkConfig.station_way_back.set", cfg.getNetworkConfig().station_way_back != nullptr);
 if (cfg.getNetworkConfig().station_way_back != nullptr) {
@@ -1747,8 +1750,10 @@ add("getArPrimaryBands", cfg.getArPrimaryBands());
 add("getArNlSigmaFloorCyc", cfg.getArNlSigmaFloorCyc());
 add("getArHoldReleaseCyc", cfg.getArHoldReleaseCyc());
 add("getArSearchUnheldOnly", cfg.getArSearchUnheldOnly());
+add("getArFixByConstellation", cfg.getArFixByConstellation());
 add("getPhaseScaleMeasure", cfg.getPhaseScaleMeasure());
 add("getFloatPhaseScale", cfg.getFloatPhaseScale());
+add("getThirdSignalPhaseSigmaScale", cfg.getThirdSignalPhaseSigmaScale());
 add("getArRefloatPartnerSignal", cfg.getArRefloatPartnerSignal());
 add("getArActiveSystems", cfg.getArActiveSystems());
 add("getLoggingConfig.enable_main_log", cfg.getLoggingConfig().enable_main_log);

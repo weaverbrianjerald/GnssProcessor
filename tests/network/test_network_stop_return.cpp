@@ -357,6 +357,26 @@ TEST(NetworkStopReturn, TheDetectorsStartAnewOnlyWithTheTestAndBeyondTheCarry) {
         r.back(c.stop_s, c.stop_s);
         EXPECT_EQ(r.state().stops, 1) << c.tag;
         EXPECT_EQ(r.state().detectors_cleared, c.cleared) << c.tag;
+        EXPECT_TRUE(r.state().detectors_before.empty()) << c.tag << ": nobody asks the stations";
+    }
+}
+
+// Where the test asks the stations whether they moved, route D reads the moves over the stop from the detectors as they were.
+TEST(NetworkStopReturn, TheDetectorsAreKeptOnceForRouteD) {
+    struct Case { const char* tag; bool stations; std::size_t kept; };
+    for (const Case& c : {Case{"keep_on", true, 1}, Case{"keep_no_question", false, 0}}) {
+        WalkRun r(c.tag);
+        r.seed();
+        if (HasFatalFailure()) return;
+        r.fx->setup().stations[0].if_slip = std::make_unique<IfPhaseSlipDetector>(r.loaded.config, r.lm);
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        r.fx->ctx().carry.ring_fix->max_gap_s = 900.0;
+        r.fx->ctx().carry.ring_fix->network_stop_s = 300.0;
+        r.fx->ctx().carry.ring_fix->network_stop_test_level = 0.001;
+        r.fx->ctx().carry.ring_fix->network_stop_test_stations = c.stations;
+        r.back(kStopS, kStopS);
+        EXPECT_EQ(r.state().detectors_cleared, 1) << c.tag << ": they start anew all the same";
+        EXPECT_EQ(r.state().detectors_before.size(), c.kept) << c.tag;
     }
 }
 

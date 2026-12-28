@@ -14,6 +14,7 @@ namespace GnssProcessor {
 /// @brief Run-scope counters of PassASlipScan, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct PassASlipScanCounters {
     long long n_resume_slip_warmup_epochs = 0; ///< epochs the MW/LLI drain ran diagnostic-only post-resume
+    long long n_resume_slip_arcs = 0;          ///< arcs lent to the slip tests of the first epoch after a warm resume
     /// MW detect-only admission census (network.cycle_slip.mw_evidence_refloat), in detector results: a flagged pair
     /// gives two, one for each of its signals, and each is one "flag" below.  Reduced serially from
     /// PassABuffers::sta_mw_admit after the parallel scan, whatever the knob, on purpose.  legacy: admitted by the

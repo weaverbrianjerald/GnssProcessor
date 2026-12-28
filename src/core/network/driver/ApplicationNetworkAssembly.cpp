@@ -318,6 +318,8 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     bool mw_carry_warm = carry_warm;
     passAResumeSlipWarmup(v, mw_carry_warm);
     passAThreeCarrierTestStage(v);  // the three-carrier test: read by the verdict's code-outlier rule
+    // The first epoch after a stop whose held integers are tested: the moves over the stop.
+    passAStopMoveStage(v);
     // The stations' own moves since the epoch before (network.station_open_move), read first: a moved
     // station is left out of the satellites' steps.
     StationMoveEpoch moves = passAStationMoveReadStage(v);
@@ -336,6 +338,9 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     // moves left of their arcs' values.
     passAStationMoveSettleStage(v, slip_test_steps, moves);
     const StationMoveEpoch* station_moves = moves.armed ? &moves : nullptr;
+    // The first scan after a warm resume: the four slip answers below, and the verdict that scopes them, find their arcs in
+    // the stations' live columns, and there are none yet.
+    const int lent = passALendResumedArcs(ctx, stations);
     CommonBandEpoch common_band;
     passACommonBandVerdict(v, common_band, slip_test_steps, station_moves);
     const CommonBandEpoch* common_band_ptr = common_band.armed ? &common_band : nullptr;
@@ -361,6 +366,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     passAClockStepReleaseStage(v, clock_steps);   // after the driver: see the stage
     passAGfArcJumpStage(v, relevel_ptr, relevel_pend, common_band_ptr);
     passAThreeCarrierStage(v, relevel_ptr, relevel_pend, common_band_ptr);
+    if (lent > 0) passATakeBackResumedArcs(stations);
     passAWindupRestartStage(v, relevel_ptr, relevel_pend);
     passAGapReentryStage(v, relevel_ptr, relevel_pend);
     passAInjectedFreeStage(v, relevel_ptr, relevel_pend);

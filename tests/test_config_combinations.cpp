@@ -286,6 +286,5 @@ TEST(ConfigCombinationsTest, TheShippedFilesMayStart) {
     EXPECT_GE(n, 27);
     // A form to fill in: it names no station, and the loader refuses that.
     EXPECT_EQ(unread, std::set<std::string>{ "baseline_multi.json" });
-    // This one still takes a reference satellite with the wind-up in fractions of a cycle.
-    EXPECT_EQ(stopped, std::set<std::string>{ "ppp_rtk_kinematic_multi.json" });
+    EXPECT_EQ(stopped, std::set<std::string>{});
 }
