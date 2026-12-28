@@ -81,7 +81,7 @@ def build(duration_s: float, tag: str, roster: list) -> dict:
             "Truth ECEF is ITRF2020 from the SSC via scripts/resolve_itrf_ecef.py and is",
             "consumed nowhere in the engine, so grading stays solver-independent.",
         ],
-        "extends": [str(PARENT).replace("\\", "/")],
+        "extends": [PARENT.name],
         "processing": {"max_duration_s": duration_s},
         "network": {
             "max_duration_s": duration_s,
