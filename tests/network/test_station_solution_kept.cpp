@@ -102,12 +102,21 @@ long long bitsApart(const Eigen::MatrixXd& a, const Eigen::MatrixXd& b) {
     return n;
 }
 
+/// A covariance of the shared states small enough that a row redundancy stays inside its bounds.  The reader clamps
+/// it to [0, 1], and with a covariance of size one every row would read 0 whatever the station's solution is.
+Eigen::MatrixXd sharedCovariance() {
+    std::mt19937_64 rng(5);
+    const Eigen::MatrixXd c = random(rng, kShared, kShared);
+    return 0.002 / static_cast<double>(kShared) * (c * c.transpose());
+}
+
+/// Number of values strictly between 0 and 1: the redundancies that no bound has replaced.
+Eigen::Index insideTheBounds(const Eigen::VectorXd& r) { return ((r.array() > 0.0) && (r.array() < 1.0)).count(); }
+
 /// Every reader of station @p k gives the same bits in both systems.
 void expectSameReadings(const NetworkNormalEquations& kept, const NetworkNormalEquations& solved, std::size_t k,
                         const Observations& s, const std::string& at) {
-    std::mt19937_64 rng(5);
-    const Eigen::MatrixXd c = random(rng, kShared, kShared);
-    const Eigen::MatrixXd cov = c * c.transpose() / static_cast<double>(kShared);
+    const Eigen::MatrixXd cov = sharedCovariance();
     ASSERT_FALSE(solved.stationLocalSolutionKept(k)) << at;
     const auto redundancy = [&](const NetworkNormalEquations& n) { return n.rowRedundancy(k, s.A_s, s.A_r, s.w, cov); };
     const auto whole = [&](const NetworkNormalEquations& n) {
@@ -120,6 +129,7 @@ void expectSameReadings(const NetworkNormalEquations& kept, const NetworkNormalE
         return n.reconstructStationCovariance(k, cov, false);
     };
     EXPECT_EQ(bitsApart(redundancy(kept), redundancy(solved)), 0) << at;
+    EXPECT_GT(2 * insideTheBounds(redundancy(solved)), s.w.size()) << at << ": the comparison sees clamped rows";
     EXPECT_EQ(bitsApart(whole(kept), whole(solved)), 0) << at;
     EXPECT_EQ(bitsApart(block(kept), block(solved)), 0) << at;
     EXPECT_EQ(bitsApart(covariance(kept), covariance(solved)), 0) << at;
@@ -160,8 +170,7 @@ TEST(StationSolutionKept, APriorEndsTheKeepingOfItsStationOnly) {
     const std::vector<Eigen::Index> cols = {1, 4};
     const Eigen::VectorXd info = Eigen::VectorXd::Constant(2, 3.0), rhs = Eigen::VectorXd::Constant(2, 0.7);
     const auto redundancy = [&] {
-        return kept.rowRedundancy(1, stations[1].A_s, stations[1].A_r, stations[1].w,
-                                  Eigen::MatrixXd::Identity(kShared, kShared));
+        return kept.rowRedundancy(1, stations[1].A_s, stations[1].A_r, stations[1].w, sharedCovariance());
     };
     const Eigen::MatrixXd before = redundancy();
     kept.addStationPrior(1, cols, info, rhs);
