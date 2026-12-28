@@ -56,3 +56,6 @@ The sentence above went too far; the count by start hour (card FBC) shows it. Wi
 
 Against it stand GPS or Galileo integers shown wrong at four starts and first fixes by one system alone at 15. The key is not armed; it is mended for the second and run again, and the word on BeiDou at receivers comes after that.
 
+## Correction, 2026-12-28: the count of holds that end far off
+
+The count above (86 against 68) mixes wrong decisions with holds that were right for an hour or more and ended in a disturbance. Wrong from the decision on are 45 of 42,028 GPS and Galileo holds with BeiDou and 36 of 42,066 without. Seven of the 45 are SOLO00SLB on day 145 after its early return, so without them the two networks are alike. BeiDou's own: 58 of 18,953, 15 of them at WIND00NAM.
