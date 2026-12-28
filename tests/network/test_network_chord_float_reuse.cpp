@@ -199,7 +199,7 @@ TEST(NetworkChordFloatReuseTest, TheChordTableAsksForTheRingFixesOwnList) {
     bool ok = false;
     std::vector<ChainChordRow> table = chainStationChordRows(1, "AAAA", cols, {}, signals, rf.formedPairs());
     EXPECT_TRUE(ringFixChordFloatsRecall(m, 2313, 259230.0, 1, 0, table, filled, ok));
-    std::vector<ChainChordRow> without = chainStationChordRows(1, "AAAA", cols, {}, signals);
+    std::vector<ChainChordRow> without = chainStationChordRows(1, "AAAA", cols, {}, signals, nullptr);
     ASSERT_EQ(without.size(), 1u);   // G01 alone
     EXPECT_FALSE(ringFixChordFloatsRecall(m, 2313, 259230.0, 1, 0, without, filled, ok));
 }
