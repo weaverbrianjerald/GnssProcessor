@@ -212,7 +212,7 @@ namespace GnssProcessor {
 
         result[is_first_pair ? sys_key : (sys_key + "|" + synth_key)].push_back(
             { obs.satellite, synth_key, sig1, sig2,
-              phi_if_omc, obs.elevation, lambda_if, obs.system, obs.los });
+              phi_if_omc, obs.elevation, lambda_if, obs.system, obs.los, obs.mf_w });
         }  // b: second band of the pair
         }  // a: first band of the pair
     }
@@ -994,6 +994,8 @@ namespace GnssProcessor {
             for (const auto& sd : sat_vec)
                 grad_phi_if[sd.satellite] = sd.phi_if_omc - ref_data->phi_if_omc;
 
+            if (wet_delay_m_) carryWetDelay(sat_vec, cs);
+
             // The chain's epoch: the input of the double-difference step.
             const ChainEpoch chain{ sys_str, sat_vec, grad_phi_if, lambda_if, ref_changed,
                                     delta_pos, position_sigma_3d };
@@ -1021,6 +1023,10 @@ namespace GnssProcessor {
 
             storeChainGradients(chain, cs, reset_keys);
             cs.prev_s = epoch_stamp_s_;
+            if (wet_delay_m_) {
+                cs.prev_mf_w.clear();
+                for (const auto& sd : sat_vec) cs.prev_mf_w[sd.satellite] = sd.mf_w;
+            }
 
             // Store receiver position for geometry correction on next epoch.
             if (receiver_position.norm() > 1e-6) {
@@ -1080,6 +1086,27 @@ namespace GnssProcessor {
             if (!info.sig1.empty() && !info.sig2.empty())
                 last_if_jumps_all_[{ sat, info.sig1 + "_" + info.sig2 }] = info;
             if (first_pair_chain) last_if_jumps_[sat] = info;
+        }
+    }
+
+    void IfPhaseSlipDetector::carryWetDelay(const std::vector<SatData>& sat_vec, ConstellationState& cs) {
+        if (!std::isfinite(*wet_delay_m_)) return;
+        // Per satellite of both epochs, the change of its slant wet delay.
+        std::map<std::string, double> change;
+        for (const auto& sd : sat_vec) {
+            const auto before = cs.prev_mf_w.find(sd.satellite);
+            if (before == cs.prev_mf_w.end() || !(sd.mf_w > 0.0) || !(before->second > 0.0)) continue;
+            change[sd.satellite] = *wet_delay_m_ * (sd.mf_w - before->second);
+        }
+        // The gradients are differences against the reference.  One that was not there before is not known; what it leaves
+        // is common to the chain, and the change of the reference takes it out with its median.
+        const auto   ref    = change.find(cs.ref_satellite);
+        const double common = ref == change.end() ? 0.0 : ref->second;
+        for (auto& [sat, prev_g] : cs.prev_grad) {
+            const auto it = change.find(sat);
+            if (it == change.end()) continue;
+            prev_g += it->second - common;
+            wet_delay_largest_m_ = std::max(wet_delay_largest_m_, std::abs(it->second - common));
         }
     }
 

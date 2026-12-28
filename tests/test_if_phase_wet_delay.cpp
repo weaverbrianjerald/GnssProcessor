@@ -1,0 +1,143 @@
+/**
+ * @file test_if_phase_wet_delay.cpp
+ * @brief The wet delay in the IF-phase slip test's values (IfPhaseSlipDetector::setWetDelay,
+ *        network.cycle_slip.if_phase_td_wet_delay).
+ *
+ * The modelled phases hold no wet delay.  Over a gap of an hour the slant wet delay of a line of sight changes by the zenith
+ * value times the change of the mapping function, decimetres at low elevation, and nothing has slipped.  Each case builds two
+ * epochs of six satellites whose observed less modelled phase is that slant delay, and reads the published differences.
+ */
+
+#include <gtest/gtest.h>
+
+#include "common/PppObservation.hpp"
+#include "config/GnssConfig.hpp"
+#include "logging/LogManager.hpp"
+#include "slip/IfPhaseSlipDetector.hpp"
+
+#include <Eigen/Dense>
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace GnssProcessor {
+namespace {
+
+constexpr double kZenithM  = 0.14;     // the network's middle on 2026 day 146
+constexpr double kUnknown  = std::numeric_limits<double>::quiet_NaN();
+constexpr double kDegToRad = 0.017453292519943295;
+
+double mapping(double elev_deg) { return 1.0 / std::sin(elev_deg * kDegToRad); }
+
+using Elevations = std::map<std::string, double>;
+
+/// Before the gap, and an hour later: three satellites sink, two rise, the reference stays the highest.
+const Elevations kBefore{ { "G01", 80.0 }, { "G02", 60.0 }, { "G03", 40.0 }, { "G04", 35.0 }, { "G05", 16.0 }, { "G06", 22.0 } };
+const Elevations kAfter{ { "G01", 75.0 }, { "G02", 35.0 }, { "G03", 18.0 }, { "G04", 15.0 }, { "G05", 40.0 }, { "G06", 50.0 } };
+
+struct Bed {
+    LogManager          log_manager;
+    GnssConfig          config;
+    IfPhaseSlipDetector det{ config, log_manager };
+
+    Bed() { det.setDeferFlagging(true); }
+
+    /// One epoch: each phase holds a constant of its satellite, the slant wet delay and @p slip.
+    void step(double tow, const Elevations& elev, std::optional<double> given, const std::map<std::string, double>& slip = {}) {
+        std::vector<PppObservation> epoch;
+        for (const auto& [sat, e] : elev) {
+            PppObservation obs{};
+            obs.satellite = sat;
+            obs.system    = System::GPS;
+            obs.time      = GnssTime{ 2400, tow };
+            obs.elevation = e;
+            obs.mf_w      = mapping(e);
+            obs.los       = Eigen::Vector3d(0.0, 0.0, 1.0);
+            const double own = 0.01 * static_cast<double>(sat.back() - '0');
+            for (const char* sig : { "L1C", "L2W" }) {
+                obs.modeled[sig]  = 0.0;
+                obs.observed[sig] = own + kZenithM * mapping(e) + (slip.count(sat) ? slip.at(sat) : 0.0);
+            }
+            epoch.push_back(std::move(obs));
+        }
+        if (given) det.setWetDelay(*given);
+        det.detect(epoch);
+    }
+    double value(const std::string& sat) const { return det.getLastIfJumps().at(sat).delta_grad_m; }
+    double largest() const {
+        double m = 0.0;
+        for (const auto& [sat, j] : det.getLastIfJumps())
+            if (std::isfinite(j.delta_grad_m)) m = std::max(m, std::abs(j.delta_grad_m));
+        return m;
+    }
+};
+
+// Over an hour the values hold decimetres that are no slip; with the carried wet delay they hold nothing.
+TEST(IfPhaseWetDelay, AnHoursChangeIsTakenOut) {
+    Bed without;
+    without.step(0.0, kBefore, std::nullopt);
+    without.step(3600.0, kAfter, std::nullopt);
+    EXPECT_GT(without.largest(), 0.107) << "over the bar of the network's slip test with nothing slipped";
+    EXPECT_EQ(without.det.wetDelayLargest(), 0.0);
+
+    Bed with;
+    with.step(0.0, kBefore, kZenithM);
+    with.step(3600.0, kAfter, kZenithM);
+    EXPECT_LT(with.largest(), 1e-9);
+    EXPECT_NEAR(with.det.wetDelayLargest(),
+                kZenithM * std::abs((mapping(15.0) - mapping(35.0)) - (mapping(75.0) - mapping(80.0))), 1e-9);
+}
+
+// What slipped is still there, at its own size.
+TEST(IfPhaseWetDelay, ASlipKeepsItsSize) {
+    Bed b;
+    b.step(0.0, kBefore, kZenithM);
+    b.step(3600.0, kAfter, kZenithM, { { "G04", 0.19 } });
+    EXPECT_NEAR(b.value("G04"), 0.19, 1e-9);
+    EXPECT_NEAR(b.value("G05"), 0.0, 1e-9);
+}
+
+// The reference of the epoch before is gone: the chain takes another one and is moved by the median of its differences.
+TEST(IfPhaseWetDelay, HoldsWhenTheReferenceChanges) {
+    Elevations later = kAfter;
+    later.erase("G01");
+    Bed without, with;
+    without.step(0.0, kBefore, std::nullopt);
+    without.step(3600.0, later, std::nullopt);
+    EXPECT_GT(without.largest(), 0.1);
+    with.step(0.0, kBefore, kZenithM);
+    with.step(3600.0, later, kZenithM);
+    EXPECT_LT(with.largest(), 1e-9);
+}
+
+// A satellite that was not there before becomes the reference: its own change is not known, the others still agree.
+TEST(IfPhaseWetDelay, HoldsWithANewSatelliteAsReference) {
+    Elevations later = kAfter;
+    later.erase("G01");
+    later["G07"] = 85.0;
+    Bed b;
+    b.step(0.0, kBefore, kZenithM);
+    b.step(3600.0, later, kZenithM);
+    for (const char* sat : { "G02", "G03", "G04", "G05", "G06" }) EXPECT_NEAR(b.value(sat), 0.0, 1e-9) << sat;
+}
+
+// A station without a carried wet delay is as before, and one that has its value only later is corrected from then on.
+TEST(IfPhaseWetDelay, AnUnknownValueTakesNothingOut) {
+    Bed plain, unknown, later;
+    plain.step(0.0, kBefore, std::nullopt);
+    plain.step(3600.0, kAfter, std::nullopt);
+    unknown.step(0.0, kBefore, kUnknown);
+    unknown.step(3600.0, kAfter, kUnknown);
+    for (const auto& [sat, e] : kAfter)
+        if (std::isfinite(plain.value(sat))) EXPECT_EQ(unknown.value(sat), plain.value(sat)) << sat;
+    later.step(0.0, kBefore, kUnknown);
+    later.step(3600.0, kAfter, kZenithM);
+    EXPECT_LT(later.largest(), 1e-9) << "the mapping functions of the epoch before were kept";
+}
+
+} // namespace
+} // namespace GnssProcessor

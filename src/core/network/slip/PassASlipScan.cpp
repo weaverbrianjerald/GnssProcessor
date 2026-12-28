@@ -147,6 +147,7 @@ void passAScanStations(const PassAView& v) {
             if (st.if_slip) {
                 try {
                     st.if_slip->setEpochStamp(v.pl_now_s);
+                    passASetWetDelay(v, i, *st.if_slip);
                     sta_if_resets[i] = st.if_slip->detect(modeled[i], 0.0, st.ecef);
                 } catch (...) { /* best-effort: no IF-phase flags this epoch */ }
             }
@@ -156,6 +157,13 @@ void passAScanStations(const PassAView& v) {
             a_err[i] = "unknown exception";
         }
     }
+}
+
+void passASetWetDelay(const PassAView& v, int i, IfPhaseSlipDetector& detector) {
+    if (!v.config_.getNetworkConfig().slip_qc.if_phase_td_wet_delay) return;
+    const net::StationTable& sta_rows = v.ctx.entities.stations;
+    const LocalCarry* z = net::get(sta_rows, StationId{i}, &net::StationState::zwd);
+    detector.setWetDelay(z ? z->value_abs : std::numeric_limits<double>::quiet_NaN());
 }
 
 void passAScanMw(const PassAView& v, int i, NetStation& st) {

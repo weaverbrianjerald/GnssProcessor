@@ -7754,6 +7754,21 @@ namespace GnssProcessor {
                               "a flag is evaluated and a slip repeated there is seen.  "
                               "SOLVE-AFFECTING through those evaluations; not fingerprinted.");
             }
+            // The wet delay in the IF-TD values: taken out with the zenith wet delay the network carries.  Changes the
+            // solve through the flags and the readings of the values; default off.
+            sq.if_phase_td_wet_delay =
+                jval<bool>(json, "network.cycle_slip.if_phase_td_wet_delay",
+                           "network_cycle_slip_if_phase_td_wet_delay", false);
+            if (sq.if_phase_td_wet_delay) {
+                if (!network_cycle_slip_if_phase_td_ || !network_carry_zwd_)
+                    log->warn("Network (IF-TD wet delay): network.cycle_slip.if_phase_td_wet_delay needs "
+                              "network.cycle_slip.if_phase_td and network.carry_zwd; one of them is off, so nothing is "
+                              "taken out: the knob is INERT.");
+                else
+                    log->info("Network (IF-TD wet delay): ON.  The change of the slant wet delay between the two epochs "
+                              "of a difference is taken out of the IF-TD values, with the zenith wet delay the network "
+                              "carries for the station.  SOLVE-AFFECTING; not fingerprinted.");
+            }
             // IF-TD satellite clock event: a coherent satellite-wide flag set is a clock
             // step, not a slip at every station.  Removes flags only; acts only on an
             // event, so it is not fingerprinted.  Changes the solve; default off.

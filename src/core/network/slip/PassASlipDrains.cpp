@@ -281,6 +281,7 @@ void passAStopMoveStage(const PassAView& v) {
         v.pa.sta_if_resets[u].clear();
         try {
             st.if_slip->setEpochStamp(v.pl_now_s);
+            passASetWetDelay(v, i, *st.if_slip);
             v.pa.sta_if_resets[u] = st.if_slip->detect(v.modeled[u], 0.0, st.ecef);
         } catch (const std::exception& ex) {
             v.log->warn("Network (earthquake response, route D): {}: no reading over the stop ({}).", st.name, ex.what());

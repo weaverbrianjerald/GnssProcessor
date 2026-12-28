@@ -813,6 +813,7 @@ add_executable(gnss_tests
     tests/test_ledger_emit.cpp
     tests/network/test_slip_oracle.cpp
     tests/test_if_phase_slip_detector.cpp
+    tests/test_if_phase_wet_delay.cpp
     tests/test_if_phase_ref_gate_defaults.cpp
     tests/test_if_td_pair_width.cpp
     tests/test_if_td_reseed_on_flag.cpp
