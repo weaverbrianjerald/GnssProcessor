@@ -2,15 +2,16 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 1 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 17 (oldest 71 days), in hand 13 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 5 in hand for over 3 days.
+As of 2026-12-27: **ready 2 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 17 (oldest 71 days), in hand 12 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 4 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
-## Ready (1)
+## Ready (2)
 
 | what | kind | its test | since | days | the proof: card and section | counted on the record's products | gate folders searched | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/ppp-week-roll-and-event-records-2026-12-18 (bd1b2d0)` | repair | none | 2026-12-27 | 0 | Exact epoch time in the four starting files, for round 52 or 53; nobody has it. The author's "Yes, add it" of 2026-12-21 stands; the commit merges on int 5479a8b without a conflict (text only). ppp_rtk_internal.json then fixes 1.0 % of the Nome epochs for 2.2 %, at 1.26 cm for 1.34. | D:/GnssProcessorSupport/gates/card_census_1222/scratch/ready1_count.py, output ready1_count.txt (runs_rB, GE11 and BA11): exact time is already on in 18 of 18 networks, and 0 of 18 run the standard PPP loop that the four files start. | 2026-12-22 | twice |  |
+| `network.ring_fix.link_iono_screen_refuse_at_zero` | new check | statistical | 2026-12-27 | 0 | Bars met on the files of 2026-12-27 too, second reader agrees: card LIS, section 16; page gates/link_iono_screen_1221/ARM_READY_zero_rule.md. The managing session arms it with the next group. | two systems: simulator 0 of 1,625 decisions put off, day 154 1 of 1,716; GPS alone: day 153 2 of 928 (rerun F's files, 6 h) | 2026-12-27 | twice | [LIS-LINK-IONOSPHERE-SCREEN](cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md) |
 
 ## With the author (1)
 
@@ -40,13 +41,12 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.sat_health` | new check | none | 2026-12-27 | 0 | Nobody has it. 2026 day 155, two systems, 09:00 to 15:00, exclude against the armed file, 17 receivers from 10:00; bar the adoption rule. It shows what leaving out E14, E18, E32 and G13 costs, and G17's change at 12:00. No harm from keeping them is known, so its first line is open too. | twice | [HLT](record/refound/HLT_broadcast_health_2026-09-25.md) |
 | `network.station_verdict_up_check` | new check | fixed size | 2026-12-27 | 0 | verdict-up: the two-system simulator and 2026 day 147 with the key on, against rerun F. Bar: products equal (the record's one settled proof, +1.6 cm, is under the 5 cm). Proven on its case: a height 8 cm too high is refused. 5 cm is a level of 1 % (card SVD3). Of use once operator commands are used. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 
-## In hand (13)
+## In hand (12)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `estimation.innovation_identification_pivot_handover` | repair | statistical | 2026-12-22 | 5 | userside, stub 12 as changed at 15:20 (reports/cards-census_16.md), no branch: simulator receiver SZZ000SIM, 1 cycle up and down on E1 and on E5a of E09 at 02:01:30 and of E24 at 02:35:30, key off first. All eight answered: the key can go. One missed: key on, and BAKE day 145 for harm. | twice | [GL5U2-USER-THREE-CARRIER-AND-FIRST-FIX](cards/user-ar/GL5U2-USER-THREE-CARRIER-AND-FIRST-FIX.md) |
 | estimation-16, UB5: softened phase rows stop just above the gate, and their raised variances are never cleared: `KalmanPostFitQc.cpp:991` | repair | fixed size | 2026-12-22 | 5 | verdict-up: built behind estimation.phase_huber_rule (card SPR), off. The shipped baseline misses its bar with it (two of five pairs 10 and 13 mm worse). In the gate: the record's 868 starts; they decide for the network's receivers. Then the author's table on the quarter-cycle rule. | twice |  |
-| `network.ring_fix.link_iono_screen_refuse_at_zero` | new check | statistical | 2026-12-22 | 5 | vrs-rover: the pairs with and without it on the armed files, Oregon days 311, 313, 314 and 315, are being graded; adopted if they show a gain and no harm. | once | [LIS-LINK-IONOSPHERE-SCREEN](cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md) |
 | `network.ring_fix.network_stop_s` | new check | fixed size | 2026-12-23 | 4 | Alone it leaves more wrong integers (card ESU, line 473). It goes on only with network.ring_fix.network_stop_test_level, as the length of a stop. | twice | [ESU-EPOCH-SCHEDULE-UNION](cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md) |
 | `network.ring_fix.network_stop_test_level` | new check | statistical | 2026-12-23 | 4 | slipmove-r50b and netstop-next. Not alone: with an earthquake of 52 cm inside the stop it leaves 7,438 wrong link readings for 468. As one unit with the position test at the first epoch, form d, the two mends and route C's scale: 17 runs and the record's rows, then the adoption rule. | twice | [ESU-EPOCH-SCHEDULE-UNION](cards/network-vehicle/ESU-EPOCH-SCHEDULE-UNION.md) |
 | `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 1 | verdict-up: the pair of 84 hours, in the gate after the cleanup; no longer behind the rejoin (card SRJ, section 6). Then the adoption rule. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
