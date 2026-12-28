@@ -59,3 +59,7 @@ Against it stand GPS or Galileo integers shown wrong at four starts and first fi
 ## Correction, 2026-12-28: the count of holds that end far off
 
 The count above (86 against 68) mixes wrong decisions with holds that were right for an hour or more and ended in a disturbance. Wrong from the decision on are 45 of 42,028 GPS and Galileo holds with BeiDou and 36 of 42,066 without. Seven of the 45 are SOLO00SLB on day 145 after its early return, so without them the two networks are alike. BeiDou's own: 58 of 18,953, 15 of them at WIND00NAM.
+
+## Results, 2026-12-28: the simulator over 24 hours
+
+Bar 4 holds for the whole day: 0 wrong of 2,809,929 held values (BeiDou 953,544, Galileo 803,945, GPS 1,052,440), and none of 1,717,671 GPS and Galileo integers differs from the control. BeiDou is held at 92.0 % or more in every hour from the third. No station is out, no BeiDou satellite is off for half an hour. None of the troubles of the observed days shows up on this bed, so it cannot prove a mend for them. The set is complete.
