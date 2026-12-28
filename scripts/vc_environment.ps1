@@ -24,8 +24,11 @@
 
   Two builds at once: each maker writes a file of its own under a name nobody
   else uses and gives it its final name in one step, so a build reads a whole
-  file or does not see it.  A file is never written twice.  The newest is used;
-  older ones go after a day.
+  file or does not see it.  A file is never written twice.  The newest is used.
+  An older one goes when the file made after it has stood for a day: by then a
+  build that chose the older one has long read it, however old it was.  Files made
+  for something else (another compiler, an earlier state of the machine) stay: a
+  build may be using them, and they take 6 kB each.
 
   vcvars64.bat itself runs when the caller already has a compiler environment
   (INCLUDE, LIB or LIBPATH), or when the answer cannot be made or looks wrong.
@@ -107,7 +110,13 @@ try {
     $file  = Join-Path $dir "${name}_$(Get-Date -Format 'yyyyMMdd-HHmmss')_$PID.bat"
     [System.IO.File]::WriteAllText("$file.part", ($text -join "`r`n") + "`r`n", [System.Text.Encoding]::Default)
     Move-Item "$file.part" $file                       # no -Force: the name is this process's own
-    Get-ChildItem $dir -Filter 'gnss_vc_environment_*' | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
+    # the age of the file made after it counts, not its own: a build may have chosen this one a moment ago
+    $all = @(Get-ChildItem $dir -Filter "${name}_*.bat" | Sort-Object Name)
+    for ($i = 0; $i -lt $all.Count - 1; $i++) {
+        if ($all[$i + 1].LastWriteTime -lt (Get-Date).AddDays(-1)) { Remove-Item $all[$i].FullName -ErrorAction SilentlyContinue }
+    }
+    # what a maker that was stopped left unfinished: no build reads it
+    Get-ChildItem $dir -Filter 'gnss_vc_environment_*.part' | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
         Remove-Item -ErrorAction SilentlyContinue
     return Use-Kept (Get-Item $file) $what
 }

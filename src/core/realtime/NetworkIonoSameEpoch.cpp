@@ -90,14 +90,18 @@ void planeSameEpoch(const IonoFileSettings& st, const NetworkIonoEpoch& links, c
             ref = i;
         }
     }
-    // error_state: the held reference stays while it is offered and usable at kIonoMinSites sites or more.
+    // error_state: the held reference stays while it is offered and usable at kIonoMinSites sites or more with the user
+    // inside their hull. Every plane uses only sites that have the reference, so once a setting reference is left with
+    // the sites on one side of the user, every satellite would be refused until it had sunk at all but a few of them.
     if (held) {
         for (const std::size_t i : idx) {
             if (held->empty() || sats[i].sat != *held) continue;
             std::set<std::string> sites_r;
             for (const auto& r : rx)
                 if (usable(networkIonoLinkOf(links, r, sats[i].sat))) sites_r.insert(site_of.at(r));
-            if (sites_r.size() >= kIonoMinSites) ref = i;
+            std::vector<std::array<double, 2>> pts;
+            for (const auto& site : sites_r) pts.push_back(offsets.at(site));
+            if (sites_r.size() >= kIonoMinSites && ionoInsideHull({ 0.0, 0.0 }, pts)) ref = i;
         }
         *held = sats[ref].sat;
     }

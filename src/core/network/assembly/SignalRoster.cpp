@@ -1436,7 +1436,7 @@ namespace GnssProcessor {
         ScopedAccum watch(true, &ctr.audit_ms);
         // The N3b site census (network/assembly/SignalRosterSites.cpp): the rule sites
         // against this epoch's roster, after the IF pin wrote its datum role.
-        signalRosterSiteCensus(rs, ctr.n3b);
+        signalRosterSiteCensus(rs, ctr.n3b, config_.getNetworkConfig().sat_gf_bds_tgd1);
         // The epoch's continuous-GPS seconds, the unit every carry horizon is in.
         const double now_s = TimeUtils::continuousGpsSeconds(se.time);
 

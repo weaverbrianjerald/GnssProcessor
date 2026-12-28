@@ -75,6 +75,31 @@ namespace GnssProcessor {
         bool loadFromJson(const std::filesystem::path& path, LogManager& log_manager);
 
         /**
+         * @brief The settings of this configuration that must not be on together, each with what to change.
+         *
+         * The application asks once, after the load and before it reads any data, prints every text and stops when
+         * there is one (@c Application::initLoggingAndConfig).  The loader accepts such a file, so a tool or a test
+         * can still read it.  The rules stand in @c GnssConfigCombinations.cpp.
+         *
+         * @return One text per refused combination; empty when the run may start.
+         */
+        std::vector<std::string> refusedCombinations() const;
+
+        /**
+         * @brief The settings of the loaded file that the program does not know (dotted paths).
+         *
+         * The load names them in a warning.  With @c processing.config_key_check "refuse" they also stop the run
+         * (@ref refusedCombinations).
+         *
+         * @return Their dotted paths; empty when every setting of the file is read.
+         */
+        const std::vector<std::string>& unknownSettings() const { return unknown_settings_; }
+
+        /// @brief Whether an unknown setting stops the run (@c processing.config_key_check "refuse"; default "warn").
+        /// @return True under "refuse".
+        bool refusesUnknownSettings() const { return refuse_unknown_settings_; }
+
+        /**
          * @brief Gets the zenith hydrostatic delay pressure.
          * @return Pressure in millibars.
          */
@@ -180,7 +205,7 @@ namespace GnssProcessor {
          * coordinate (network/qc/StationReturn.hpp).
          *
          * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
-         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0.
+         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0 and the file's elevation mask.
          */
         GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path) const;
 
@@ -9405,6 +9430,15 @@ namespace GnssProcessor {
         bool enableSunFrameCorrection() const { return enable_sun_frame_correction_; }
 
         /**
+         * @brief Sets @ref enableSunFrameCorrection for a config built in code.
+         *
+         * The simulator's truth model takes its Sun from here (recipe key
+         * @c corrections.sun_frame_correction); a run sets the key in its file.
+         * @param on Whether the Sun and Moon are de-precessed.
+         */
+        void setSunFrameCorrection(bool on) { enable_sun_frame_correction_ = on; }
+
+        /**
          * @brief Get the BSSD pivot minimum elevation (degrees).
          *
          * The current pivot satellite is retained as long as its elevation
@@ -11262,6 +11296,12 @@ namespace GnssProcessor {
         // -------------------------------------------------------------
         void loadProcessingSection_(const nlohmann::json& json, LogManager& log_manager);
         void loadEstimationSection_(const nlohmann::json& json, LogManager& log_manager);
+        /// Names the settings that are useless or worse together in a warning, after every section is loaded, and
+        /// switches off what cannot act (GnssConfigCombinations.cpp).
+        void settleCombinations_(LogManager& log_manager);
+        /// Names, in one warning each, the settings of the file that the program does not know, those whose main switch
+        /// is off, and those given by an old short name (KnownConfigKeys.hpp); keeps the unknown ones.
+        void reportSettings_(const nlohmann::json& json, LogManager& log_manager);
         /// The three keys of the receiver-satellite code-bias family (called by
         /// loadEstimationSection_): parses them, and turns the family off with a warning on
         /// a run that cannot carry it (not uncombined, baseline, network producer).
@@ -11446,6 +11486,8 @@ namespace GnssProcessor {
         void loadLoggingSection_(const nlohmann::json& json, LogManager& log_manager);
         void logConfigurationSummary_(LogManager& log_manager) const;
 
+        std::vector<std::string> unknown_settings_;        ///< Settings of the loaded file that the program does not know.
+        bool refuse_unknown_settings_{ false };            ///< processing.config_key_check "refuse": an unknown setting stops the run.
         ProcessingMode processing_mode_; ///< Processing mode (PPP or PPP-RTK).
         FrequencyMode   frequency_mode_;       ///< KF frequency band scope.
         ChannelMode     channel_mode_;         ///< KF tracking-mode channel multiplicity per band.
