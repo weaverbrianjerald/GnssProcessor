@@ -8,8 +8,8 @@
     "arm set from _golden0729_allon_delta.json.  Runs BEHIND the 50-station arm."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_net305_timing_gps_allon_10ep.json",
-    "C:/GnssProcessor/config/test_suite/_golden0729_allon_delta.json"
+    "_net305_timing_gps_allon_10ep.json",
+    "_golden0729_allon_delta.json"
   ],
 
   "processing": {

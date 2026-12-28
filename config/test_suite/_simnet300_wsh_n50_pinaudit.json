@@ -25,7 +25,7 @@
     "under audit, and the audit counters accumulate before the gate runs."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet300_wsh_n50.json"
+    "_simnet300_wsh_n50.json"
   ],
   "processing": {
     "max_duration_s": 570.0

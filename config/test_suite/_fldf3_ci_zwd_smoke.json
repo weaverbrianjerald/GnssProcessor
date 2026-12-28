@@ -3,7 +3,7 @@
     "SMOKE (40 epochs) of _fldf3_ci_zwd.json: does the ZWD carry inject on the carry_invariant vehicle (carried=1)?"
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

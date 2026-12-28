@@ -9,7 +9,7 @@
   "census instrument (trace-only, solve-neutral).  FRESH lineage; run alone."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": { "max_duration_s": 10800.0 },
  "network": {

@@ -20,7 +20,7 @@
     "project_why_non_integer_rootcause predicts - NL is 99.3% iono)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+    "_ft63_pdfix_v3.json"
   ],
   "estimation": {
     "global_vtec_sh": {

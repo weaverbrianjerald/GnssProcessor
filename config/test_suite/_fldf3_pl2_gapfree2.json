@@ -5,7 +5,7 @@
     "ARM gapfree: the pl2 CONTROL verbatim + the ONE knob under test, network.cycle_slip.gap_reentry_relevel (Card G RESPONSE, SPEC_slip_qc_hardening §G3/W1).  Sub-knobs at their defaults (_lli TRUE, _unmeasurable FALSE).  Everything else — including cycle_slip.relevel_free_epoch, which the response needs to deliver the free epoch on this leveling vehicle — is byte-identical to _fldf3_pl2.json; only the run paths differ.  Pre-registered predictions P1-P8 in runs/fldf3_pl2_gapfree2/VERDICT.md.  ROUND 2 (2026-09-09): identical knobs, re-run after the drain's wiring fix - it walked the LIVE ambiguity map, which a re-entering arc does not have until PASS B's pre-pass re-creates it, so round 1 freed 0 of 396 verdicts and came back byte-identical to its control."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

@@ -25,7 +25,7 @@
     "epoch-emitted count should be compared before reading the integer grade."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet60_ab_e_eq34.json"
+    "_simnet60_ab_e_eq34.json"
   ],
   "network": {
     "carry_invariant": true,

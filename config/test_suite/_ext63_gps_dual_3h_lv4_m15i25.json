@@ -56,7 +56,7 @@
   "from pf_keyed, congruence sigma0, and (3 h, partially) block-Baarda."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": {
   "max_duration_s": 10800.0

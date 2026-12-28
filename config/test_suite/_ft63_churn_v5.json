@@ -29,7 +29,7 @@
     "INERT, not benign (standing invariant #4)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_base.json"
+    "_ft63_churn_base.json"
   ],
   "network": {
     "carry_invariant_innov_carried_only": true,

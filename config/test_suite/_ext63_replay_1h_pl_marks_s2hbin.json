@@ -10,7 +10,7 @@
   "for the first time in batch replay history)."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_replay_1h_pl_marks.json"
+  "_ext63_replay_1h_pl_marks.json"
  ],
  "network": {
   "product_output_path": "C:/GnssProcessor/runs/replay_1h_pl_marks_s2hbin/products.txt",

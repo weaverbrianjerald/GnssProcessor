@@ -58,7 +58,7 @@
   "10 epochs at 30 s: max_duration_s 271 covers t = 0..270 inclusive."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu305_gps.json"
+  "_agu305_gps.json"
  ],
  "processing": {
   "max_duration_s": 271.0,

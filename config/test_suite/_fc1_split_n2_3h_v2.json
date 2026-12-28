@@ -13,7 +13,7 @@
     "cannot beat ZOH 5x while the emitted clock is ~98% churn) is expected to STAND."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_fc1_split_n2_3h.json"
+    "_fc1_split_n2_3h.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/fc1_split_n2_3h_v2/products.txt"

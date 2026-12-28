@@ -6,7 +6,7 @@
     "ARM bridge (2026-09-09, Fable manager): pl2 CONTROL + the lane-preserving re-level, bridge v3 (network.cycle_slip.relevel_delta_bridge + relevel_bridge_gf; SPEC_slip_relevel_walk §8.2/§8.3, validated on the sim campaign bed at 74% yield / 0 integer-class errors, field-smoked σ̂₀ −29%, not adopted because of a withhold-era deadlock that the converging posture (0 withholds) may not reproduce). Single knob family vs _fldf3_pl2_ctl_new; graded on consumer settled ≥ h6 (ctl 3.178 rms / 2.418 p50), fleet ZWD span, DD arc wander, T4a, bridge counters (pends/replaced/expired/corroboration), withholds. Exe gnss_processor_gapfree2.exe (its new response knob is OFF here; OFF path byte-identical to HEAD)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

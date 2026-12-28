@@ -20,7 +20,7 @@
     "0.25), same build, and compare per-band med|e| and EWL-at-true-integer."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet60_tri_slant_trio_480.json"
+    "_simnet60_tri_slant_trio_480.json"
   ],
   "network": {
     "carry_invariant_innov_gate": true,

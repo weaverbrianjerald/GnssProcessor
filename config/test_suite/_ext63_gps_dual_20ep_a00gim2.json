@@ -28,7 +28,7 @@
   "is the 1 h arm for the settled-window grade (walk saturation, consumer, prires)."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": { "max_duration_s": 600.0 },
  "estimation": {

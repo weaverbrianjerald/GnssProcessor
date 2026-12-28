@@ -19,7 +19,7 @@
     "rather than leave it resting on a guard that only caught two thirds of its target."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_v5.json"
+    "_ft63_churn_v5.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/churn_v5b/products.txt",

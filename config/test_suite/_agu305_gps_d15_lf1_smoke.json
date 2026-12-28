@@ -28,7 +28,7 @@
   "merely hoisted.  That is a code card with its own LF-1 gates, not a config arm."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu305_gps_d15_smoke.json"
+  "_agu305_gps_d15_smoke.json"
  ],
  "network": {
   "lane_carry": {

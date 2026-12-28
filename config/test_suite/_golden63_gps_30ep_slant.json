@@ -46,7 +46,7 @@
   "FRESH LINEAGE ONLY.  Own paths; never resume onto another arm's snapshot."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_30ep_shon.json"
+  "_golden63_gps_30ep_shon.json"
  ],
  "network": {
   "estimate_iono_sh": false,

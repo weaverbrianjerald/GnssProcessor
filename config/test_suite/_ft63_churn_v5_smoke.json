@@ -4,7 +4,7 @@
     "config are the 300 s duration and its own output/snapshot paths."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_v5.json"
+    "_ft63_churn_v5.json"
   ],
   "processing": {
     "max_duration_s": 300.0

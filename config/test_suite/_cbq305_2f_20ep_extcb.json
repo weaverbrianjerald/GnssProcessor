@@ -7,7 +7,7 @@
   "_cbq305_2f_20ep withholds every epoch."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_cbq305_2f_20ep.json"
+  "_cbq305_2f_20ep.json"
  ],
  "network": {
   "estimate_sat_code_bias": false,

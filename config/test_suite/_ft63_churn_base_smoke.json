@@ -11,7 +11,7 @@
     "be read from it.  That is what the 3 h legs are for."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_base.json"
+    "_ft63_churn_base.json"
   ],
   "processing": {
     "max_duration_s": 300.0

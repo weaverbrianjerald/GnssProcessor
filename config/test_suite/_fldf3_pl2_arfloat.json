@@ -6,7 +6,7 @@
     "ARM arfloat (2026-09-10, Fable manager, CONSUMER-side probe): pl2 CONTROL + network.closed_loop.ar_mode: 0 (float-only consumer, as the sim golden). The field consumer runs ar_mode 1 and never fixes (num_fixed max 0, ratio battery fails); this arm tests whether the AR machinery's attempts themselves move the float (partial-AR/hold side effects). Producer identical; graded on the consumer only (ctl settled 3.178/2.418, UP 2.854). Pre-registered: no change (|Δrms| < 0.1) unless the AR path leaks."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

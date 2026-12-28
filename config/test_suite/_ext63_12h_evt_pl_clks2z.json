@@ -12,7 +12,7 @@
   "P4 solve changes expected (the knob is not outputs-only) — grade datum-invariant."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": { "max_duration_s": 43200.0, "elevation_mask_deg": 15.0 },
  "estimation": {

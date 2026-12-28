@@ -21,7 +21,7 @@
     "of the FLOOR, so the floor has to be in the arm for the mechanism to be exercised."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_mdb_raimlive.json"
+    "../../test_suite/_ft63_mdb_raimlive.json"
   ],
   "processing": {
     "max_duration_s": 3600.0

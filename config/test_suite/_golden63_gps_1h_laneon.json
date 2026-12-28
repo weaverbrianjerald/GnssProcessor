@@ -41,7 +41,7 @@
   "paths are its own — never resume it onto another arm's snapshot."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu63.json"
+  "_agu63.json"
  ],
  "processing": { "max_duration_s": 3600.0 },
  "network": {

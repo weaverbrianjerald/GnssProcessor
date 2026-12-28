@@ -6,7 +6,7 @@
     "ARM ionoscale3 (2026-09-10, Fable manager, CONSUMER-side probe #3): pl2 CONTROL + estimation.ionosphere_weighting.std_scale 1.0 -> 3.0 — loosens the network SH-VTEC slant-iono pseudo-observations at the CONSUMER (the 305-sta record: honest σ (scale 1) zeroed the vertical median, scale 0.1 over-corrected to +2.14 m; on the 61-station FLD63 field the SH field is coarser, so the honest σ may be larger). Producer identical (products.txt must equal runs/fldf3_pl2_ctl_new/products.txt). Graded on the consumer: settled >= h6 3D rms/p50 (ctl 3.178/2.418), UP rms (2.854), hourly. Pre-registered: if the vertical sink is an over-tight iono supply, UP rms drops below 1.5 m; if it is iono starvation, it rises."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

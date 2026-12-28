@@ -27,7 +27,7 @@
     "Exe: gnss_processor_matrix.exe sha256 DA2F9AC0… (the §13.5 matrix snapshot)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet60_m_c_tri_slant.json"
+    "_simnet60_m_c_tri_slant.json"
   ],
   "processing": {
     "max_duration_s": 3570.0

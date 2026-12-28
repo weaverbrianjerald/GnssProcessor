@@ -10,7 +10,7 @@
     "arm's delta cannot be attributed to the gate."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_rawstep_smoke.json"
+    "../../test_suite/_rawstep_smoke.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/corrob_off/products.txt"

@@ -4,7 +4,7 @@
     "Purpose: does the BSHM00ISR ZWD/congruence fault pollute the shared wire (consumer, other stations' ZWD spans, prires/congruence tails)?"
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "processing": {
     "max_duration_s": 10800.0

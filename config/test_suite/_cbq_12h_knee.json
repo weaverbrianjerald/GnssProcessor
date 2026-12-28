@@ -24,7 +24,7 @@
   "rung 2 KNEE \u2014 q*dt = the measured settled cb fold variance 2.2e-4 m^2."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": {
   "max_duration_s": 43200.0

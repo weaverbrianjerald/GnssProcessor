@@ -18,7 +18,7 @@
     "78 % figure the snapshot audit inferred, and ddfold_transitions dates the freeze."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_base.json"
+    "_ft63_churn_base.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/pdfix_off/products.txt",

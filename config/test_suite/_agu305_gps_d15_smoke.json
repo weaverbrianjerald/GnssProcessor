@@ -18,7 +18,7 @@
   "the rate from epoch 4 onward."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu305_gps_smoke.json"
+  "_agu305_gps_smoke.json"
  ],
  "processing": {
   "frequency_mode": "all",

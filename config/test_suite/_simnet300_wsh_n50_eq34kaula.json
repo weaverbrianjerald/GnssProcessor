@@ -22,7 +22,7 @@
     "station_pd_pin_aware rides along (loader recommendation with eq34)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet300_wsh_n50.json"
+    "_simnet300_wsh_n50.json"
   ],
   "processing": {
     "max_duration_s": 570.0

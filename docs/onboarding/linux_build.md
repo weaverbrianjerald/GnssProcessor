@@ -115,10 +115,10 @@ Five forms compile with MSVC and fail, or hang, on Linux. Each was found in this
 On the cluster, 2026-12-27 and 2026-12-28, the sources of `main` b370dc0 with GCC 14.3:
 
 - **Build.** Release and Debug compile and link completely, about 15 min each on 20 cores.
-- **Unit tests,** Release and Debug: 7,480 cases, 7,410 passed, 69 skipped, 1 failed.
-  `ActiveSystemAdmission.ArchivedGpsOnlyConfigsLoadWithTheWarning` reads an archived config whose
-  base file exists only under `C:/GnssProcessor/config/test_suite`. `gnss_simulator_selftest`
-  passes.
+- **Unit tests.** The sources of `main` 10941e0 (round 55), Release: 7,722 cases, 7,665 passed,
+  57 skipped, 0 failed. On b370dc0, Release and Debug: 7,480 cases, 1 failed, an archived config
+  that named its base file under `C:/GnssProcessor`; its bases are relative paths now.
+  `gnss_simulator_selftest` passes.
 - **The record against Windows** (round 53, 18 networks of 6 h): no held integer differs. The
   largest difference of a product value is 0.0012 mm on the simulator and 0.23 mm on the observed
   days. The built-in receiver and 624 receiver replays agree to the printed 0.1 mm.
@@ -134,4 +134,6 @@ path: a folder `C:` in the checkout with a link `GnssProcessor` to the folder th
 
 On Windows, before the first build on the cluster (2026-12-21): the generated `build.ninja` was
 identical before and after the build-file edits, for Release, Debug, Release with unity batches and
-Release with SSE2. A Windows build and test run of the branch as it stands is still to be done.
+Release with SSE2. With the branch merged (round 55, 2026-12-28) the Debug suite on Windows gives
+7,722 cases, 7,629 passed, 93 skipped, 0 failed, and the record's networks are unchanged by the
+fixed cache sizes.

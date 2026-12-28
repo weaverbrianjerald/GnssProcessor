@@ -4,7 +4,7 @@
     "PRE-REGISTERED (2026-09-09 18:55): withholds 82 -> ~0 in the first 3 h WITH the solve intact (no gate_ok=1/solved=0 epochs beyond arm 1's 1); h1-h3 ZWD span below arm 1's 14.4 m; if withholds persist the coupling rows pin the gauge through a channel the projection does not cover."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "processing": {
     "max_duration_s": 10800.0

@@ -12,7 +12,7 @@
     "measurement in docs/SPEC_fast_clock_split_cadence.md §13.1/§13.2 survives the fix untouched."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_fc1_shadow_3h.json"
+    "_fc1_shadow_3h.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/fc1_shadow_3h_v2/products.txt"

@@ -6,7 +6,7 @@
     "ARM nosh (2026-09-10, Fable manager): pl2 CONTROL + network.estimate_iono_sh: false — a DIAGNOSTIC single-knob arm (non-negotiable #2 stands for product configs): the sim golden runs FREE slant iono (its documented exception) and is honest at 7 mm ZWD; the converging field posture still sinks 0.8 m p50. Question: is the SH deg-15 pin the field's (I,N,ZWD) opener on the leveling vehicle? Graded on consumer settled >= h6 (ctl 3.178 / 2.418), fleet ZWD span p50 (0.797), DD arc wander, clock spread, withholds. Exe gnss_processor_gapfree2.exe (new knob OFF; OFF path byte-identical to HEAD)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

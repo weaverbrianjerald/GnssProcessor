@@ -5,7 +5,7 @@
   "Logging-only vs _cta4_q1e7 \u2014 products must stay byte-identical."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": {
   "max_duration_s": 10800.0

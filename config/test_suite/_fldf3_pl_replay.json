@@ -3,7 +3,7 @@
     "FLOAT-ONLY cold-consumer REPLAY of the pl arm wire (Application::runConsumerReplay; producer never runs). ar_mode 0 so the FAIL-UNSAFE AR family cannot mask the wire; WTZZ00DEU hold-out inherited from the chain; consumer starts at the first product record (h0)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

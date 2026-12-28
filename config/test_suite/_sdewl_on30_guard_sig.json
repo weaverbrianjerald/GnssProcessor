@@ -18,7 +18,7 @@
     "sigma is an artifact and the knob stays off."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_sdewl_on30_guard.json"
+    "_sdewl_on30_guard.json"
   ],
   "network": {
     "sd_ewl": { "sigma_floor_m": 1.0 },

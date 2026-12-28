@@ -22,7 +22,7 @@
     "/ n_d5_retaps(19) / n_chord_births(20) / n_slip_refloats(21) are off by one."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_24h_conv.json"
+    "_ft63_24h_conv.json"
   ],
   "processing": {
     "max_duration_s": 10800.0

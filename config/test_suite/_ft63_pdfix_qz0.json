@@ -18,7 +18,7 @@
     "total_IF for where that lands."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+    "_ft63_pdfix_v3.json"
   ],
   "network": {
     "carry_invariant_qz": 0.0,

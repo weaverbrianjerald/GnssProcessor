@@ -3,7 +3,7 @@
     "SMOKE (20 epochs = processing.max_duration_s 600) of _fldf3_pl.json - identical knobs, sibling of the arm (not a child: the chain is at the extends depth limit).  RE-RUN 2026-09-09 into a FRESH dir after the gap_reentry_relevel wiring fix (state->carry re-partition): this is the OFF-path byte-identity control for that fix (invariant #6)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "processing": {
     "max_duration_s": 600.0

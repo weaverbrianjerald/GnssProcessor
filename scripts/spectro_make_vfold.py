@@ -149,7 +149,7 @@ def main():
                 'bit-identical across the legs (no rows exist yet), which is the pair\'s '
                 'own validity check.',
             ],
-            'extends': [args.base],
+            'extends': [os.path.relpath(args.base, CFG_DIR).replace('\\', '/')],
             'processing': {'max_duration_s': max_dur},
             'network': {
                 'start_offset_hours': offset_h,

@@ -49,7 +49,7 @@
   "FRESH LINEAGE ONLY.  Own paths; never resume onto another arm's snapshot."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden305_gps_30ep_dual.json"
+  "_golden305_gps_30ep_dual.json"
  ],
  "network": {
   "estimate_sat_code_bias": false,

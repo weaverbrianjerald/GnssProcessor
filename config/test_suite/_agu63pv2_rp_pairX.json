@@ -7,7 +7,7 @@
   "engine consumes nowhere, so grading stays solver-independent."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu63_pbv2.json"
+  "_agu63_pbv2.json"
  ],
  "processing": {
   "signal_priorities": {

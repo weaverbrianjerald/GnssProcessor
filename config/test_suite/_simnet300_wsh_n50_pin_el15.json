@@ -22,7 +22,7 @@
     "(never a single GIM-style number — SPEC §6 / level-card trap)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet300_wsh_n50_pin.json"
+    "_simnet300_wsh_n50_pin.json"
   ],
   "estimation": {
     "ionosphere_weighting": {

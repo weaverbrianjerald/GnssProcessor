@@ -40,7 +40,7 @@
     "     shows up as a raised sigma0 before it shows up anywhere else."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_qz0.json"
+    "_ft63_pdfix_qz0.json"
   ],
   "estimation": {
     "global_vtec_sh": {

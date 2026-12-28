@@ -17,7 +17,7 @@
     "cardsArmed() is equal against any control twin."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_lv6g1_wsh50_smoke.json"
+    "_lv6g1_wsh50_smoke.json"
   ],
   "network": {
     "level_authority_csgf": true,

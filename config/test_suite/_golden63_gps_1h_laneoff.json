@@ -69,7 +69,7 @@
   "explicitly (_golden63_{20ep,12h}_clkr_ctl.json do)."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu63.json"
+  "_agu63.json"
  ],
  "processing": { "max_duration_s": 3600.0 },
  "network": {

@@ -49,7 +49,7 @@
     "tune the reduction."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_lv6g1_wsh50.json"
+    "_lv6g1_wsh50.json"
   ],
   "network": {
     "rank_gate_tol": 1e-12,

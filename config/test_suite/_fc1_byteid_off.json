@@ -15,7 +15,7 @@
     "it is the isolation contract (SPEC section 7.1) rather than just the arming contract."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep.json"
+    "_golden0729_net50_30ep.json"
   ],
   "processing": {
     "max_duration_s": 300.0

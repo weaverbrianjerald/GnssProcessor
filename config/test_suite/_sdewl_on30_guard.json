@@ -13,7 +13,7 @@
     "plateau, the lift WAS the tail."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_sdewl_on30.json"
+    "_sdewl_on30.json"
   ],
   "network": {
     "sd_ewl": { "max_abs_z_m": 10.0 },

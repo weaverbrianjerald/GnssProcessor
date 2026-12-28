@@ -20,7 +20,7 @@ import json
 import os
 import sys
 
-BASE = "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+BASE = "_golden63_gps_1h_laneoff.json"      # beside the arms, in CFG
 CFG = r"C:\GnssProcessor\config\test_suite"
 DUR = 10800.0
 

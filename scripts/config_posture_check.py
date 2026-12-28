@@ -32,6 +32,7 @@ whose roster and arm set live three files up, and unflattened it reads as "0 sta
     python scripts/config_posture_check.py <cfg> --tier all
     python scripts/config_posture_check.py <cfg> --tier all --show-suppressed
     python scripts/config_posture_check.py --verify-loader     # ledger <-> loader coverage
+    python scripts/config_posture_check.py --verify-bases      # every "extends" is found from its own checkout
 """
 import argparse
 import ast
@@ -39,12 +40,13 @@ import json
 import os
 import glob
 import re
+import subprocess
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:                       # importable however the script is invoked
     sys.path.insert(0, _HERE)
-from gnss_config_chain import load_config, ConfigChainError  # noqa: E402
+from gnss_config_chain import load_config, parse_config_file, ConfigChainError  # noqa: E402
 
 LEDGER = os.path.join(_HERE, "..", "docs", "CONFIG_promotion_ledger.json")
 # logNetworkPosture_ and its items-table helpers are defined in GnssConfigNetworkPosture.cpp.
@@ -399,6 +401,44 @@ def verify_loader(led, loader_path=LOADER):
 
 
 # ----------------------------------------------------------------------------------
+def base_problems(path, cfg):
+    """What is wrong with the "extends" entries of one config: a base named by an absolute path, or one not found
+    beside the file that names it.
+
+    An absolute path loads the base of another checkout when the config is read in a worktree, and nothing on a machine
+    without that folder.  The loader resolves a relative entry from the declaring file, then from the working directory;
+    the second is refused here too, since it holds only for a run started in the repository's root.
+    """
+    raw = cfg.get("extends", []) if isinstance(cfg, dict) else []
+    out = []
+    for base in [raw] if isinstance(raw, str) else raw:
+        if re.match(r"[A-Za-z]:|[/\\]", base):
+            out.append(f"base named by an absolute path: {base}")
+        elif not os.path.exists(os.path.join(os.path.dirname(path), base)):
+            out.append(f"base not found beside the file: {base}")
+    return out
+
+
+def verify_bases():
+    """Every config under config/ that git tracks: its bases are relative paths and exist."""
+    root = os.path.normpath(os.path.join(_HERE, ".."))
+    files = subprocess.run(["git", "-C", root, "ls-files", "-z", "config/*.json"], capture_output=True, text=True,
+                           encoding="utf-8", check=True).stdout.split("\0")
+    n = n_with = n_bad = 0
+    for f in filter(None, files):
+        path = os.path.join(root, f)
+        if not os.path.exists(path):
+            continue                      # deleted in the working copy, not committed yet
+        cfg = parse_config_file(path)
+        n += 1
+        n_with += isinstance(cfg, dict) and "extends" in cfg
+        for problem in base_problems(path, cfg):
+            n_bad += 1
+            print(f"FAIL  {f}: {problem}")
+    print(f"config bases: {n} config file(s), {n_with} with bases, {n_bad} problem(s)")
+    return 1 if n_bad else 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("config", nargs="?")
@@ -410,6 +450,8 @@ def main():
                     help="disable regime filtering (the pre-Jul-2026 over-reporting behaviour)")
     ap.add_argument("--verify-loader", action="store_true",
                     help="cross-check ledger coverage against GnssConfig::logNetworkPosture_")
+    ap.add_argument("--verify-bases", action="store_true",
+                    help="refuse a base (\"extends\") named by an absolute path or not found beside its file")
     a = ap.parse_args()
 
     # The ledger's evidence/interlock prose carries non-cp1252 characters, and a Windows
@@ -420,11 +462,13 @@ def main():
     except (AttributeError, ValueError):
         pass
 
+    if a.verify_bases:
+        return verify_bases()
     led = json.load(open(a.ledger, encoding="utf-8"))
     if a.verify_loader:
         return verify_loader(led)
     if not a.config:
-        ap.error("a config path is required (or use --verify-loader)")
+        ap.error("a config path is required (or use --verify-loader or --verify-bases)")
 
     # Flatten "extends" first, as the loader does before any section loader runs; every
     # regime variable below is derived from the merged document, never from the delta.

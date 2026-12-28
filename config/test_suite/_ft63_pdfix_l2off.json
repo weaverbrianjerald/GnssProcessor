@@ -16,7 +16,7 @@
     "even if one existed.  This re-asks it on a carry that can move."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+    "_ft63_pdfix_v3.json"
   ],
   "estimation": {
     "global_vtec_sh": {
