@@ -1106,6 +1106,25 @@ namespace GnssProcessor {
          */
         bool   if_phase_td_reseed_on_flag{ false };
 
+        // --- The wet delay in the IF-TD values ------------------------------
+        /**
+         * @brief Arm (@c network.cycle_slip.if_phase_td_wet_delay) for taking the change of the station's slant wet delay
+         *        out of the IF-TD values (IfPhaseSlipDetector::setWetDelay).
+         *
+         * The modelled phases hold no wet delay.  Between two epochs 30 s apart its change is some millimetres at low
+         * elevation; over an hour without data it is decimetres, so arcs that did not slip pass their bars, and route D of
+         * the earthquake response reads a westward displacement common to all stations.  Armed, the zenith wet delay the
+         * network carries for the station (net::StationState::zwd) times the change of the mapping function is taken out,
+         * in every epoch and in route D's reading over a stop.  What is not known of it goes into the value's bar, and a
+         * value not known better than its own size stays in.  A station whose carried value was pruned in an absence is
+         * corrected with the last one; one that never had any is as before.
+         *
+         * Solve-affecting through the flags and through what reads the values (the satellites' steps, the stations' moves);
+         * default off (byte-identical).  Not fingerprinted: the detector's gradient chains are never serialized.  Inert
+         * without @c network.cycle_slip.if_phase_td or without @c network.carry_zwd.
+         */
+        bool   if_phase_td_wet_delay{ false };
+
         // --- IF-TD satellite clock event ---------------------------
         /**
          * @brief Arm (@c network.cycle_slip.if_phase_td_sat_clock_event) for reading a
