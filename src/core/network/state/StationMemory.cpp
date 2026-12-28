@@ -22,7 +22,9 @@
 #include "network/state/Entities.hpp"
 #include "network/slip/RawObservables.hpp"
 #include "network/state/RunContext.hpp"
+#include "math/TimeUtils.hpp"
 #include "products/NetworkStateSnapshot.hpp"   // NetworkStateSnapshotIO::fnv1a64
+#include "rinex/MultiRinexSync.hpp"             // SyncedEpoch
 #include "slip/IfPhaseSlipDetector.hpp"        // its chains' states
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
@@ -133,11 +135,18 @@ struct IfDetectorMemory {
 };
 
 /// The settings that the slip tests' lines (GH, IE, IC) depend on: a state written under others keeps its other lines, and these begin anew.
-/// They stand on a line of their own (IM) and not in the section's fingerprint, which refuses the whole resume.
+/// They stand on a line of their own (IM), the run's epoch interval behind them, and not in the section's fingerprint, which
+/// refuses the whole resume.
 std::string slipMemorySettings(const GnssConfig& config) {
     const auto& sq = config.getNetworkConfig().slip_qc;
     return fmt::format("{},{},{},{}", sq.gf_arc_jump_hybrid_m, config.networkCycleSlipIfPhaseTdPairs() == NetworkIfPhaseTdPairs::All ? 1 : 0,
                        sq.ref_elev_norm ? 1 : 0, sq.ref_elev_norm ? sq.ref_elev_clamp_deg : 0.0);
+}
+
+/// The run's interval between two processed epochs (s), known before its first one; 0: not known.
+double runEpochStepS(const NetworkRun& run) {
+    if (run.nc.streaming.enable) return run.nc.streaming.epoch_interval_s;
+    return run.setup.sync ? networkEpochStepS(run.setup.sync->getSyncedEpochs(), run.ctx.knobs.epoch_decimation_n) : 0.0;
 }
 
 /// The detector's own line.
@@ -335,6 +344,23 @@ std::string stationMemoryTokenDifference(const std::string& saved, const std::ve
     return {};
 }
 
+double networkEpochStepS(const std::vector<SyncedEpoch>& epochs, std::size_t every_n) {
+    std::vector<double> steps;
+    for (std::size_t k = 1; k < epochs.size(); ++k)
+        steps.push_back(TimeUtils::continuousGpsSeconds(epochs[k].time) - TimeUtils::continuousGpsSeconds(epochs[k - 1].time));
+    if (steps.empty()) return 0.0;
+    const auto middle = steps.begin() + static_cast<std::ptrdiff_t>(steps.size() / 2);
+    std::nth_element(steps.begin(), middle, steps.end());
+    return *middle * static_cast<double>(std::max<std::size_t>(every_n, 1));
+}
+
+bool networkSlipMemoryFits(const std::string& saved, const std::string& settings, double step_s) {
+    const std::size_t last = saved.rfind(',');
+    double saved_step = 0.0;
+    if (last == std::string::npos || saved.substr(0, last) != settings || !parseExact(saved.substr(last + 1), saved_step)) return false;
+    return !(saved_step > 0.0) || !(step_s > 0.0) || std::abs(saved_step - step_s) < 1.0e-3;
+}
+
 std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_records) {
     const GnssConfig& config = run.config;
     const std::vector<NetStation>& stations = run.setup.stations;
@@ -354,7 +380,7 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
     // The slip channel's processed-epoch counter, so the arcs' epoch stamps below keep their meaning in the resumed
     // run (its counter continues instead of restarting at 0).
     os << fmt::format("SQE,{}\n", qc.epoch_idx);
-    os << "IM," << slipMemorySettings(config) << '\n';
+    os << fmt::format("IM,{},{:.3f}\n", slipMemorySettings(config), runEpochStepS(run));
     // The GF arc-jump trigger's arcs (network.cycle_slip.gf_arc_jump), by station and satellite: the last sample, the
     // reference step, the flag run and the clean residuals of the robust scale.
     if (qc.params.gf_jump.armed) {
@@ -639,7 +665,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
             continue;
         }
         if (!f.empty() && f[0] == "IM") {   // it stands before the lines it speaks of
-            slip_memory_ours = line == "IM," + slipMemorySettings(config);
+            slip_memory_ours = networkSlipMemoryFits(line.size() > 3 ? line.substr(3) : std::string{}, slipMemorySettings(config), runEpochStepS(run));
             continue;
         }
         if (!f.empty() && (f[0] == "GH" || f[0] == "IE" || f[0] == "IC") && !slip_memory_ours) {
@@ -946,7 +972,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
     for (auto& [sat, sizes] : step_sizes_by_sat) net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes) = std::move(sizes);
     if (n_other_settings > 0)
         log->warn("Network (station memory restore): {} line(s) of the slip tests' memory were written under other settings (hybrid window, band pairs, "
-                  "reference gate) and are not taken: those parts begin anew.", n_other_settings);
+                  "reference gate) or at another epoch interval than this run's {:.3f} s and are not taken: those parts begin anew.", n_other_settings,
+                  runEpochStepS(run));
     // The band identity check's memory: a constellation parked before the seam stays parked.
     long long n_parked = 0;
     for (std::size_t i = 0; i < stations.size(); ++i) {

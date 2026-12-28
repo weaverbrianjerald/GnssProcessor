@@ -711,6 +711,31 @@ TEST(StationMemoryRestore, SlipLinesOfOtherSettingsAreLeft) {
     EXPECT_TRUE(contains(leg.text.str(), "written under other settings"));
 }
 
+// The slip tests' lines go to a run with the same epoch interval only: the wet delay's rule knows a missed epoch by it.
+TEST(StationMemoryRestore, SlipLinesOfAnotherEpochIntervalAreLeft) {
+    EXPECT_TRUE(networkSlipMemoryFits("5,1,0,0,30.000", "5,1,0,0", 30.0));
+    EXPECT_FALSE(networkSlipMemoryFits("5,1,0,0,1.000", "5,1,0,0", 30.0));
+    EXPECT_FALSE(networkSlipMemoryFits("5,1,0,0,30.000", "5,1,0,0", 1.0));
+    EXPECT_FALSE(networkSlipMemoryFits("5,0,0,0,30.000", "5,1,0,0", 30.0));
+    EXPECT_TRUE(networkSlipMemoryFits("5,1,0,0,0.000", "5,1,0,0", 30.0));   // the writer's is not known
+    EXPECT_TRUE(networkSlipMemoryFits("5,1,0,0,30.000", "5,1,0,0", 0.0));   // this run's is not known
+    EXPECT_FALSE(networkSlipMemoryFits("5,1,0,0", "5,1,0,0", 30.0));        // no interval in the line
+    EXPECT_FALSE(networkSlipMemoryFits("5,1,0,0,x", "5,1,0,0", 30.0));
+    EXPECT_FALSE(networkSlipMemoryFits("", "5,1,0,0", 30.0));
+}
+
+TEST(StationMemoryRestore, TheEpochIntervalIsTheMiddleStep) {
+    std::vector<SyncedEpoch> epochs;
+    EXPECT_EQ(networkEpochStepS(epochs, 1), 0.0);
+    for (double t : { 604740.0, 604770.0, 604800.0, 604831.0, 604832.0, 604860.0, 604890.0, 606000.0, 606030.0 }) {   // over a week's end, a gap
+        epochs.emplace_back();
+        epochs.back().time = t < 604800.0 ? GnssTime{ 2420, t } : GnssTime{ 2421, t - 604800.0 };
+        if (epochs.size() == 1) EXPECT_EQ(networkEpochStepS(epochs, 1), 0.0);
+    }
+    EXPECT_EQ(networkEpochStepS(epochs, 1), 30.0);
+    EXPECT_EQ(networkEpochStepS(epochs, 2), 60.0);
+}
+
 TEST(StationMemoryRestore, TheSatellitesStepSizesCrossTheSeam) {
     const Loaded cfg = loadConfig("res_cs", kBothKeys, kAccumulate);
     ASSERT_TRUE(cfg.ok) << cfg.text;

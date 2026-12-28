@@ -25,8 +25,8 @@
  *    resumed DOY 129 leg).  One line @c GH,<station>,<satellite>,<has_prev_step>,<prev_step_m>,<last_mw_m>,<last_mw_epoch>
  *    and six lists (each its length and its values: the recent steps, the two wide-lane windows, and the arc's own values of the
  *    test's three terms) follows it: without them the test judges the first epochs in the network's scale and not in the arc's own;
- *  - the settings those slip tests' lines depend on, one line @c IM before them: written under others, @c GH, @c IE and @c IC are
- *    not taken and those parts begin anew;
+ *  - the settings those slip tests' lines depend on, one line @c IM before them, with the run's epoch interval (s) as the last value:
+ *    written under others or at another interval, @c GH, @c IE and @c IC are not taken and those parts begin anew;
  *  - the ionosphere-free slip detector of every station that has one: one line @c IE,<station>,<detect() calls>,<last epoch>,
  *    <shortest step>,<wet delay given>,<its value, variance, epoch and growth> and one line
  *    @c IC,<station>,<chain>,... per gradient chain, with the epoch, the reference and its gate, and every satellite's last
@@ -83,6 +83,7 @@ namespace GnssProcessor {
 class GnssConfig;
 struct NetworkEpoch;
 struct NetworkRun;
+struct SyncedEpoch;
 
 /**
  * @brief The tokens of the station memory section's fingerprint: the configuration keys that
@@ -149,6 +150,24 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
  *                    counter and histories, the gross and verdict states, the last command and the counters.
  */
 void networkStationMemoryRestore(NetworkRun& run);
+
+/**
+ * @brief The interval between two processed epochs of a run over files: the middle one of the steps between its epochs, so that
+ *        gaps and single short steps do not count.
+ * @param epochs  The run's synchronized epochs, in time order.
+ * @param every_n Every how many of them one is processed (network.epoch_decimation_n).
+ * @return Seconds; 0 with fewer than two epochs.
+ */
+double networkEpochStepS(const std::vector<SyncedEpoch>& epochs, std::size_t every_n);
+
+/**
+ * @brief Whether the slip tests' lines of a section mean in this run what they meant in the writer's.
+ * @param saved    What the section's line @c IM holds behind its name: the writer's settings and, last, its epoch interval.
+ * @param settings This run's settings, in the same form.
+ * @param step_s   This run's epoch interval (s); 0: not known.
+ * @return The settings are equal, and the intervals are equal or one of them is not known.
+ */
+bool networkSlipMemoryFits(const std::string& saved, const std::string& settings, double step_s);
 
 /**
  * @brief Why a station memory section cannot be restored, or empty when it can: its header must carry this build's
