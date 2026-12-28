@@ -83,6 +83,7 @@
 #include "network/qc/GrossLosTypes.hpp"   // GrossLosLeftOut
 #include "network/assembly/RowClassify.hpp"   // kNetDataClasses
 #include "network/slip/SatelliteStep.hpp"   // ClockStepNoise
+#include "network/slip/HeldSide.hpp"        // HeldSideValue
 #include "common/PppObservation.hpp"
 #include <Eigen/Core>
 #include <map>
@@ -212,6 +213,10 @@ struct EpochEvents {
         /// with the most non-reference samples (network.cycle_slip.if_phase_td_sat_centre);
         /// filled only under network.apriori_clock_track, whose seam reads it.
         std::map<std::string, double> sat_centre_col;
+        /// The slip test's values over a stop of the whole network, every arc of every station, at the first epoch after
+        /// it (passAStopMoveStage); empty at every other epoch and with network.ring_fix.network_stop_test_stations off.
+        /// Read by the test of the held integers, which asks them which side of the network moved (network/slip/HeldSide.hpp).
+        std::vector<HeldSideValue> stop_values;
     };
     /// The measurement admission's epoch summary, stamped with the epoch's TOW.
     struct Admission {

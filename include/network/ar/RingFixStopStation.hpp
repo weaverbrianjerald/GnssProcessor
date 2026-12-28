@@ -35,13 +35,25 @@
  * unknown in the test, and their integers follow the same two rules.  Route D measures each station by itself, so it knows which
  * side of a region moved as one block; the rest of the block is then the minority that the test can name.
  *
- * Not seen: a move under about four stated sigmas of the displacement (6 to 8 cm after an hour's stop); a region of which more
- * than half moves as one block, where the stations at rest are named in place of the others, since the satellites' clocks take
- * up what is common; with GPS alone, a receiver that restarted at a station of four arcs or fewer in a few cases of a hundred.
+ * ## Which side is at rest
+ *
+ * The integers hold the move of one side against the other.  Of a region that moved as one block the test names the smaller
+ * side, whichever it is.  So before a named station is opened, the stations that stay held are asked together, by the slip test's
+ * values over the stop (network/slip/HeldSide.hpp): are they at rest, or did they move by the same the other way?  The station
+ * is opened where the first is likelier by one over the test's level.  Where the second is by as much, or neither, nobody is
+ * opened for it: it keeps its position and gives up its links, as where the floor refuses, and the response's other routes ask
+ * it again from the next epoch.  The held side is read once for each stop, at the first epoch after it; a station whose data come
+ * back later is compared with that reading.  The values are right only with the change of the wet delay taken out
+ * (@c network.cycle_slip.if_phase_td_wet_delay, which the loader asks for).  With broadcast clocks the satellites' parts are
+ * decimetres, and little is decided.
+ *
+ * Not seen: a move under about four stated sigmas of the displacement (6 to 8 cm after an hour's stop); with GPS alone, a
+ * receiver that restarted at a station of four arcs or fewer in a few cases of a hundred.
  */
 
 #include "network/ar/RingFixStopTest.hpp"   // RingFixStopTestInput, RingFixStopMoved
 #include "network/qc/StationOpen.hpp"       // StationOpenDecision
+#include "network/slip/HeldSide.hpp"         // HeldSideFit
 
 #include <map>
 #include <set>
@@ -86,6 +98,54 @@ RingFixStopAsk networkRingFixStopStationsToAsk(const NetworkRun& run, const Netw
  */
 void networkRingFixStopAskStations(const NetworkRun& run, const NetworkEpoch& ep, const RingFixStopAsk& ask,
                                    const std::vector<std::pair<int, std::string>>& arcs, RingFixStopTestInput& in);
+
+/// What the held side says of one station named as moved.
+enum class RingFixStopSide {
+    HeldSideAtRest,   ///< The held side is at rest: the station moved.
+    HeldSideMoved,    ///< The held side moved by the same the other way: the station is at rest.
+    Undecided,        ///< Neither answer is likelier by one over the level, or nothing could be asked.
+};
+
+/// The held side's answers at one epoch.
+struct RingFixStopSides {
+    std::map<int, std::pair<RingFixStopSide, double>> verdict;   ///< Station -> the answer and log10 of the ratio.
+    /// Whether the held side is at rest against @p station.
+    bool cleared(int station) const {
+        const auto it = verdict.find(station);
+        return it != verdict.end() && it->second.first == RingFixStopSide::HeldSideAtRest;
+    }
+    /// log10 of the ratio for @p station (0: not asked).
+    double lg(int station) const {
+        const auto it = verdict.find(station);
+        return it == verdict.end() ? 0.0 : it->second.second;
+    }
+    /// The answer's name in the event of a station that is not cleared.
+    const char* name(int station) const {
+        const auto it = verdict.find(station);
+        return it != verdict.end() && it->second.first == RingFixStopSide::HeldSideMoved ? "held_side_moved" : "undecided";
+    }
+    /// How many stations got the answer @p side.
+    long long count(RingFixStopSide side) const {
+        long long n = 0;
+        for (const auto& [station, v] : verdict) n += v.first == side ? 1 : 0;
+        return n;
+    }
+};
+
+/**
+ * @brief Asks the stations that stay held whether they are at rest, against each station the test named.
+ *
+ * At the first epoch after the stop the held side is read from the epoch's values over the stop, without the stations in
+ * @p moved, and kept in @p held for the stations that come back later.
+ * @param run   The run (the stations' coordinates).
+ * @param ep    The epoch (@c events.slip.stop_values).
+ * @param moved The stations named, and those route D read, which are not asked about.
+ * @param level The test's level.
+ * @param held  The held side's displacement at this stop.  Written at the first epoch.
+ * @return An answer for every station named; Undecided for all while the held side could not be read.
+ */
+RingFixStopSides networkRingFixStopAskSides(const NetworkRun& run, const NetworkEpoch& ep, const std::vector<RingFixStopMoved>& moved,
+                                            double level, HeldSideFit& held);
 
 /**
  * @brief Which of the stations named as moved are opened (a pure function).

@@ -17,6 +17,7 @@
 #include "config/GnssConfig.hpp"
 #include "filter/InnovationIdentification.hpp"
 #include "logging/LogManager.hpp"
+#include "math/Coordinates.hpp"
 #include "math/TimeUtils.hpp"
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixStop.hpp"
@@ -265,6 +266,10 @@ TEST(RingFixStopStation, ThreeMovesAreFoundOneAfterTheOther) {
     EXPECT_NEAR(r.moved[1].T / 74.226449, 1.0, 1e-6);
     EXPECT_NEAR(r.moved[2].T / 78.842126, 1.0, 1e-6);
     EXPECT_LT((r.moved[2].offset_enu - Eigen::Vector3d(0.15, 0.10, 0.0)).norm(), 1e-6) << "the last one, given the others";
+    EXPECT_GT((r.moved[0].offset_enu - Eigen::Vector3d(-0.12, 0.12, 0.05)).norm(), 1e-3) << "the first, with the others still held";
+    EXPECT_LT((r.moved[0].joint_enu - Eigen::Vector3d(-0.12, 0.12, 0.05)).norm(), 1e-6);
+    EXPECT_LT((r.moved[1].joint_enu - Eigen::Vector3d(0.03, -0.20, 0.0)).norm(), 1e-6);
+    EXPECT_LT((r.moved[2].joint_enu - Eigen::Vector3d(0.15, 0.10, 0.0)).norm(), 1e-6);
     EXPECT_TRUE(r.named.empty());
     EXPECT_EQ(n.of(r.moved_unproven), (Arcs{{2, 5}, {2, 7}, {5, 4}, {5, 6}, {5, 8}, {6, 2}, {6, 4}}));
     EXPECT_EQ(kept(r), 49);
@@ -451,6 +456,7 @@ bool load(GnssConfig& cfg, const std::function<void(nlohmann::json&)>& set, std:
     n["ring_fix"]["network_stop_s"]             = 300.0;
     n["ring_fix"]["network_stop_test_level"]    = 0.001;
     n["ring_fix"]["network_stop_test_stations"] = true;
+    n["cycle_slip"]["if_phase_td_wet_delay"]    = true;
     set(n);
     const fs::path p = gnss_test::tempDir() / "gnss_ring_fix_stop_station.json";
     { std::ofstream out(p); out << j.dump(2); }
@@ -531,6 +537,20 @@ struct Bed {
         epochAt(kTow, kHourS);
         networkRingFixNetworkStop(fx->run(), fx->ep());
         build();
+        heldSide(Eigen::Vector3d::Zero());
+    }
+    /// The slip test's values over the stop at twenty more stations, which the bed does not solve: the side that stays held, moved
+    /// by @p enu.
+    void heldSide(const Eigen::Vector3d& enu) {
+        std::vector<HeldSideValue>& values = fx->ep().events.slip.stop_values;
+        values.clear();
+        const auto llh = Coordinates::ecefToLlh(fx->setup().stations.front().ecef);
+        for (int i = 0; i < 20; ++i)
+            for (int k = 0; k < kSat; ++k) {
+                const Eigen::Vector3d e = sky(1 + i % 4, k).e;
+                values.push_back({100 + i, satName(k), -e.dot(enu) + 0.01 * i + 0.002 * std::sin(12.9898 * i + 78.233 * k),
+                                  Coordinates::enuToEcef(e, llh), 1.0});
+            }
     }
     NetworkRingFix& rf() { return *fx->ctx().carry.ring_fix; }
     void epochAt(double tow, double dt) {
@@ -746,6 +766,38 @@ TEST(RingFixStopStationStage, NothingMovedChangesNothing) {
     EXPECT_EQ(bed.rf().stop.accepted, 4 * Bed::kSat);
 }
 
+// The other stations moved and station 2 is at rest: the integers are the same and name station 2 all the same.  The held side's own
+// values say that it moved, so nobody is opened; station 2 keeps its position and gives up its links.
+TEST(RingFixStopStationStage, WhereTheHeldSideMovedNobodyIsOpened) {
+    Bed bed(kMoveAt2);
+    bed.heldSide(-kMoveAt2[2]);
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    const RingFixStopState& S = bed.rf().stop;
+    EXPECT_TRUE(S.held_side.solved);
+    EXPECT_EQ(S.stations_moved, 1);
+    EXPECT_EQ(S.stations_side_moved, 1);
+    EXPECT_EQ(S.stations_undecided, 0);
+    EXPECT_EQ(S.stations_opened, 0);
+    EXPECT_EQ(S.stations_refused, 0) << "the floor did not refuse it";
+    EXPECT_TRUE(bed.fx->ep().ws.positions_opened.empty());
+    EXPECT_FALSE(bed.carry(2)->opening.has_value());
+    EXPECT_EQ(bed.held(2), 0);
+    for (const int s : {1, 3, 4}) EXPECT_EQ(bed.held(s), Bed::kSat) << s;
+}
+
+// Without a value over the stop nothing decides, and nobody is opened on the size of a side.
+TEST(RingFixStopStationStage, WithoutValuesOverTheStopNobodyIsOpened) {
+    Bed bed(kMoveAt2);
+    bed.fx->ep().events.slip.stop_values.clear();
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    const RingFixStopState& S = bed.rf().stop;
+    EXPECT_FALSE(S.held_side.solved);
+    EXPECT_EQ(S.stations_undecided, 1);
+    EXPECT_EQ(S.stations_opened, 0);
+    EXPECT_TRUE(bed.fx->ep().ws.positions_opened.empty());
+    EXPECT_EQ(bed.held(2), 0);
+}
+
 // Station 2 is opened already at this epoch, as route D opens one before the solve.  It is taken as moved and not asked; its
 // record is route D's and stays so.
 TEST(RingFixStopStationStage, AStationRouteDOpenedIsTakenAsMoved) {
@@ -814,6 +866,8 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     s.stations_slipped = 1;
     s.stations_opened = 2;
     s.stations_refused = 1;
+    s.stations_undecided = 3;
+    s.stations_side_moved = 2;
     s.moved_released = 12;
     s.moved_unproven = 4;
     s.moved_edges = 5;
@@ -824,19 +878,21 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     EXPECT_EQ(on.substr(0, off.size()), off);
     EXPECT_EQ(on.substr(off.size()),
               "  Stations taken as moved from route D 7.  Stations asked whether they moved 54: 3 named (1 with an arc of their own named beside it), 2 opened, 1 refused "
-              "by the frame's floor; 12 link(s) released with them, 4 more unproven with the displacement unknown, 5 tree edge(s) given up "
+              "by the frame's floor, 3 left as they were with the stations that stayed held not shown at rest and 2 with those shown to have "
+              "moved; 12 link(s) released with them, 4 more unproven with the displacement unknown, 5 tree edge(s) given up "
               "with them and 1 still pinned; route A of the "
               "earthquake response did not ask at 1 epoch(s).");
 }
 
 TEST(RingFixStopStationReport, WhatTheKeyNeeds) {
-    GnssConfig ok, off, no_level, no_response, up_held;
+    GnssConfig ok, off, no_level, no_response, up_held, wet_left_in;
     EXPECT_TRUE(load(ok, [](nlohmann::json&) {}));
     EXPECT_TRUE(ok.getNetworkConfig().ring_fix.network_stop_test_stations);
     EXPECT_TRUE(load(off, [](nlohmann::json& n) { n["ring_fix"].erase("network_stop_test_stations"); }));
     EXPECT_FALSE(off.getNetworkConfig().ring_fix.network_stop_test_stations);
     EXPECT_FALSE(load(no_level, [](nlohmann::json& n) { n["ring_fix"].erase("network_stop_test_level"); }));
     EXPECT_FALSE(load(no_response, [](nlohmann::json& n) { n["station_open_response"] = false; }));
+    EXPECT_FALSE(load(wet_left_in, [](nlohmann::json& n) { n["cycle_slip"].erase("if_phase_td_wet_delay"); }));
     EXPECT_FALSE(load(up_held, [](nlohmann::json& n) {
         n["station_position_sigma_u_m"] = 0.0;
         n["station_open_sigma_u_m"]     = 0.0;

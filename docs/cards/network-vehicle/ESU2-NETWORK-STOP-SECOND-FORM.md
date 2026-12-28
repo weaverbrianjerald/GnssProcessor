@@ -325,3 +325,14 @@ Route D opens 22, all moved; the test 8 moved and one at rest (P739). Route D re
 **The keys off:** rerun G's nine rows on that engine, the first 90 minutes, are the beginning of rerun G's to the byte but for files of counts written at the end of a run (`runs_fr/_rap_FU_*`). On days 147 and 155 `gross_row_test.csv` differs too: the station test's own receiver writes that file anew when it starts later in the long run.
 
 **State, 2026-12-27, evening:** in hand, offered as one unit with `network.station_misfit_test` and `network.station_open_route_c_scale`, on `net/stop-unit-keyed-2026-12-27`. Report `gates/week_1221/reports/netstop-next_20.md`.
+
+## 2026-12-27: before a station is opened, the stations that stay held are asked whether they are at rest (built, not run)
+
+Ordered by the managing session: "'The larger side is at rest' is an assumption, not a test; where no test decides, the unit should not open stations on the size of a side alone." Paper and desk: `gates/stop_form_d_1227/WHICH_SIDE_IS_AT_REST.md`; second reading by slipmove-r50b beside it.
+
+- **What was so:** the integers hold the move of one side against the other. The test names the smaller side, and every station named was opened as far as the frame's floor allows. Of Oregon's block of 30 of 45 stations moved by 20 cm, route D reads 11 and 12 of the 15 at rest were opened (`runs_bf/_rap_SB_20_u`).
+- **The question** (`include/network/slip/HeldSide.hpp`): one fit over the slip test's values over the stop at all stations that stay held, the wet delay's change out (card IFW). A common displacement, an offset for every station and constellation, a part for every satellite as noise with a spread read from the parts. Is the held side at rest, or did it move by the named displacement the other way? The two likelihoods are compared with each other, at the test's own level.
+- **What follows:** at rest likelier by a thousand: the station is opened. Moved likelier by a thousand, or neither: nobody is opened for it; it gives up its links and tree edges, and routes A to C ask it again from the next epoch. The displacement comes from one estimate with everything named unknown.
+- **On the desk,** stops of an hour cut into days without one: with all stations held the right side in every one of 65 stops on five global networks from 3 cm on; in Oregon in 98 % of 225 stops at 5 cm and in all from 7 cm (slipmove-r50b). On the values of kept runs all 28 stations that had moved each its own way and were named are cleared, and S390, URUM00CHN and HKSL00HKG as before.
+- **With broadcast clocks little is decided:** 0 % up to 10 cm, 13 % at 20 cm, 89 % at 50 cm in Oregon. Nobody at rest is opened, and most moves inside a stop go unanswered by this test there.
+- **It needs** `network.cycle_slip.if_phase_td_wet_delay`; the loader stops without it. No key of its own: it is part of `network.ring_fix.network_stop_test_stations`, off everywhere.

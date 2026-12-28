@@ -151,6 +151,9 @@ struct RingFixStopMoved {
     int             dof{0};        ///< The directions asked about, its degrees of freedom.
     double          bar{0.0};      ///< The value it had to exceed.
     Eigen::Vector3d offset_enu{Eigen::Vector3d::Zero()};   ///< The displacement along them, given what was named before it (m).
+    /// The displacement from one estimate with everything named unknown (m).  The one above is off where other stations that
+    /// moved were still held at the station's round.
+    Eigen::Vector3d joint_enu{Eigen::Vector3d::Zero()};
     bool            slipped{false};   ///< An arc of its own is named as well.
     bool            known{false};     ///< Not named here: one of @ref RingFixStopTestInput::opened.
 };
