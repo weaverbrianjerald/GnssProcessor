@@ -1102,6 +1102,8 @@ namespace GnssProcessor {
         ConstellationState& cs) {
         std::map<std::string, double> sigma;
         if (!wet_delay_) return sigma;
+        // Between neighbouring epochs nothing is taken out (as ZwdEdge, more than one and a half steps is a missed epoch).
+        if (!(epoch_stamp_s_ - cs.prev_s > 1.5 * shortest_step_s_)) return sigma;
         const double var = wet_delay_->var_m2 + wet_delay_->q_m2_s * std::max(0.0, epoch_stamp_s_ - wet_delay_->at_s);
         if (!std::isfinite(wet_delay_->zenith_m) || !(var >= 0.0) || !std::isfinite(var)) return sigma;
         // The square of the true delay is on average the value's square less var: taken out it leaves var, left in it leaves

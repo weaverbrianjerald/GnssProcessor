@@ -689,10 +689,16 @@ namespace GnssProcessor {
          *
          * The stored gradients are dated by it (@ref IfJumpInfo::since_s).  The stations of one network epoch
          * differ in their own time tags; dated by the driver, two stations whose differences run from the same
-         * epoch say so exactly.  Read by nothing in the detector.
+         * epoch say so exactly.  In the detector it is read by the wet delay alone (@ref setWetDelay), which asks whether a
+         * difference spans missed epochs: more than one and a half times the shortest step between two calls so far.
          * @param seconds Continuous GPS seconds; 0 until the first call.
          */
-        void setEpochStamp(double seconds) { epoch_stamp_s_ = seconds; }
+        void setEpochStamp(double seconds) {
+            const double step = seconds - epoch_stamp_s_;
+            if (epoch_stamp_s_ > 0.0 && step > 0.0 && !(shortest_step_s_ > 0.0 && shortest_step_s_ <= step))
+                shortest_step_s_ = step;
+            epoch_stamp_s_ = seconds;
+        }
 
         /// @brief A station's zenith wet delay as the caller carries it.
         struct WetDelay {
@@ -708,8 +714,13 @@ namespace GnssProcessor {
          * The modelled phases hold no wet delay, so a between-epoch difference holds its change along each line of sight:
          * the zenith wet delay times the change of the wet mapping function.  Over 30 s that is some millimetres at low
          * elevation.  Over an hour it is decimetres, up in the east and down in the west, and reads as slips on many arcs
-         * or as a westward move of the station.  With a value given, that change is taken out of every difference before
-         * the reference is judged and the values are published; the value is taken as constant between the two epochs.
+         * or as a westward move of the station.  With a value given, that change is taken out of every difference that spans
+         * missed epochs (@ref setEpochStamp), before the reference is judged and the values are published; the value is taken
+         * as constant between the two epochs.
+         *
+         * A difference between neighbouring epochs is left as it is.  Its millimetres are far below every bar, and taking them
+         * out moves the scale of the values, and with it decisions that stand at their bar under a disturbed ionosphere: over
+         * whole days that changed which stations the network lost, with nothing gained.
          *
          * The value is not known exactly, least of all at a station that has just started.  Its sigma at the epoch of the
          * call (its variance grown since it was estimated) times the change of the mapping function is published with each
@@ -881,6 +892,7 @@ namespace GnssProcessor {
         bool wet_delay_armed_{ false };       ///< @ref setWetDelay has been called.
         std::optional<WetDelay> wet_delay_;   ///< The last value given.
         WetDelayLargest wet_delay_largest_;   ///< @ref wetDelayLargest.
+        double shortest_step_s_{ 0.0 };       ///< The shortest step between two calls of @ref setEpochStamp; 0 before the second.
 
         /** @brief Per-satellite data collected during observation grouping. */
         struct SatData {
@@ -901,7 +913,8 @@ namespace GnssProcessor {
         struct ChainResult;  ///< The step's double differences, reset keys and reference-arm outcome.
         struct ChainWork;    ///< The working value of one call, shared by the steps D1 to D7.
 
-        /// Move a chain's stored gradients by the change of the slant wet delay since they were stored (@ref setWetDelay).
+        /// Move a chain's stored gradients by the change of the slant wet delay since they were stored (@ref setWetDelay), if
+        /// epochs were missed since.
         /// @return By satellite, what the uncertainty of the zenith wet delay adds to its difference (m).
         std::map<std::string, double> carryWetDelay(const std::vector<SatData>& sat_vec, ConstellationState& cs);
 

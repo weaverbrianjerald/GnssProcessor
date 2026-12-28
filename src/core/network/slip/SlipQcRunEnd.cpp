@@ -987,8 +987,8 @@ static int networkIfTdWetDelayRunEnd(const NetworkRunEndView& v) {
         if (m.change_m > 0.0) ++with;
         if (m.change_m > largest.change_m) { largest = m; where = st.name; }
     }
-    v.log->info("Network (IF-TD wet delay): taken out at {} of {} station(s); the largest change in one difference "
-                "{:.3f} m{}{}, over {:.0f} s.  0 stations is inert wiring.",
+    v.log->info("Network (IF-TD wet delay): taken out over missed epochs at {} of {} station(s); the largest change in one "
+                "difference {:.3f} m{}{}, over {:.0f} s.  0 stations: none missed an epoch, or the wiring is inert.",
                 with, detectors, largest.change_m, where.empty() ? "" : " at ", where, largest.over_s);
     return 0;
 }
