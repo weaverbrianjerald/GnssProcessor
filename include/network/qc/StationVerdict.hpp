@@ -10,7 +10,11 @@
  *
  * - **RAIM's attribution** (@c network.raim_attribution) decomposes the epoch's post-fit phase
  *   residuals into station, satellite and arc effects; a station effect with a robust prominence over
- *   @ref StationVerdictRule::kSuspectProminence makes the station **SUSPECT**.  From the next epoch a
+ *   @ref StationVerdictRule::kSuspectProminence makes the station **SUSPECT**; with @c network.station_misfit_test only if
+ *   its phase residuals are larger than their own stated noise allows (stationMisfitStands, network/qc/Raim.hpp).  A
+ *   prominence is a ratio over the spread of all stations' effects, which goes to nothing where nearly every row fits by
+ *   itself: when half a network came back from a gap, healthy stations stood over the bar with residuals well under their
+ *   stated noise.  From the next epoch a
  *   suspect station is neither the datum receiver of a component nor the host of a satellite in the chain's
  *   election while another station can be; its observations stay in: the confirmation reads its own residuals.
  * - **The congruence screen** (@c network.congruence_screen) tests, at each swept epoch, whether the
@@ -239,6 +243,7 @@ struct StationVarianceReading {
 struct StationVerdictCounters {
     long long sv_namings = 0;              ///< Station-epochs RAIM named over the suspect bar and the verdict read.
     long long sv_guarded = 0;              ///< Station-epochs named over the bar, or swept over the out bar, that the guard did not read.
+    long long sv_fit = 0;                  ///< Station-epochs over the suspect bar whose phases fit their noise: not named.
     long long sv_suspect_episodes = 0;     ///< in -> suspect edges.
     long long sv_cleared = 0;              ///< suspect -> in edges (no naming for the clearing time).
     long long sv_chronic = 0;              ///< Suspect episodes reported for lasting over an hour.
@@ -356,7 +361,8 @@ double stationVerdictPlantedBackOf(const std::vector<std::string>& plants, const
 /// One station's evidence at one epoch.
 struct StationVerdictInput {
     double                now_s = 0.0;        ///< The epoch (continuous GPS seconds, TimeUtils::continuousGpsSeconds).
-    std::optional<double> prominence;         ///< RAIM attribution's station prominence this epoch (absent: not attributed).
+    /// RAIM attribution's station prominence this epoch (absent: not attributed, or over the bar at a station that fits).
+    std::optional<double> prominence;
     bool                  swept = false;      ///< The congruence screen swept the station this epoch.
     bool                  calibrated = false; ///< ...against a calibrated sigma0 (not raw formal).
     double                t = 0.0;            ///< ...its t.
@@ -377,6 +383,14 @@ struct StationVerdictEdges {
     bool guarded = false;   ///< The epoch named the station over a bar and the guard did not read it.
     bool out_withheld = false;   ///< Rule F would have taken the station out; the response's shield withheld it.
 };
+
+/**
+ * @brief Whether rule F reads a station at an epoch: it is not out, the congruence screen is calibrated for it (a sweep of
+ *        this epoch included), and it is past its first @ref StationVerdictRule::kStationGuardS of sweeps.
+ * @param rec The station's record, before or after @ref stationVerdictStep took this epoch's sweep into it.
+ * @param in  The station's evidence at this epoch.
+ */
+bool stationVerdictReads(const net::StationVerdictRecord& rec, const StationVerdictInput& in);
 
 /**
  * @brief One station's verdict at one epoch: the state machine of the file's comment.  Within the epoch a plant is

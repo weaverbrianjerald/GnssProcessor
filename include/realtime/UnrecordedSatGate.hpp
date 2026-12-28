@@ -248,6 +248,8 @@ struct SignalRuleState {
     long long unsettled_phase_rows{ 0 };                  ///< Observables left out.
     long long unsettled_phase_entered{ 0 };               ///< Keys that entered the rule.
     long long unsettled_phase_left{ 0 };                  ///< Keys that returned settled (not: set or lost).
+    // Third signals' phases stated less accurate (filter.measurement_noise.third_signal_phase_sigma_scale).
+    long long third_phase_scaled{ 0 };                    ///< Phase rows whose stated sigma was scaled.
 };
 
 } // namespace GnssProcessor

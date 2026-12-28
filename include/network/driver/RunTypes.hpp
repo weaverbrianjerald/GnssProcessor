@@ -2477,6 +2477,10 @@ struct EpochWorkspace {
     /// The tree edges whose pins are loosened for the rest of this epoch, by the same identity, written and read as
     /// @ref hold_rows_out: the edges the same test named and the next election unseats.
     std::set<std::tuple<int, std::string, std::string>> pins_loosened;
+    /// The stations opened for the rest of this epoch, (roster index -> the opened sigmas, horizontal and up, m), written and
+    /// read as @ref hold_rows_out: those the same test named as moved.  Apart from @ref WithinEpochCulprits::pos_open, which
+    /// the T2 block empties when it starts.
+    std::map<int, std::array<double, 2>> positions_opened;
 };
 
 /**

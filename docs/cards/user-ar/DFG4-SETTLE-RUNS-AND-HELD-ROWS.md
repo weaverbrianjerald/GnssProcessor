@@ -11,7 +11,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_uszs` (`_rap_LM_*`, `_rap_S7V_*`, `_rap_HE_*`; copies of the record's starts are listed with their hashes in `D:/GnssProcessorSupport/gates/userside_1221/list/KEPT_LIST_receiver_starts.tsv` and deleted), engines `gnss_processor_list1227b_eq.exe` (b7f7b82873e6cd18, the settle test) and `gnss_processor_list1227c_eq.exe` (4c3a6a04722bc755, both).
 - **source:** `D:/GnssProcessorSupport/gates/latex_docs_1222/CODE_FINDINGS_2.md`; forecasts and readings `D:/GnssProcessorSupport/gates/userside_1221/list/FORECAST_list.md`; second reader newuser-fixes, `READER_newuser.md` in that folder.
 
-**Outcome.** Both mended, no key. The settle test: on 442 of the record's 868 receiver starts 436 are the same bytes as rerun E's and six differ in the resolver's log alone, with no refusal, fix or position moved; in planted outages 2 of 8 met cases fix 1.5 minutes sooner. The held rows: a planted case at BAKE shows the fault (a reference without its code bias puts ten differences 2 m off for the epoch) and its end; the record's four starts with a forced change are the same bytes. Small faults, seldom met.
+**Outcome.** Both mended, no key. The settle test: on 442 of the record's 868 receiver starts 436 are the same bytes as rerun E's and six differ in the resolver's log and, at two, in the settle test's own count of refusals (last section), with no fix, hold or position moved; in planted outages 2 of 8 met cases fix 1.5 minutes sooner. The held rows: a planted case at BAKE shows the fault (a reference without its code bias puts ten differences 2 m off for the epoch) and its end; the record's four starts with a forced change are the same bytes. Small faults, seldom met.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -49,3 +49,7 @@
 The position moves by 0.7 mm at most in any arm, the held pairs stay 13. The record's four starts with a forced change (BAKE day 145 twice, WUH2 day 154 twice): rerun F's bytes. As forecast.
 
 **Not covered** (second reader): an ordinary change of the reference, by elevation, can still take a satellite with a held row; that costs one signal's differences for one epoch.
+
+## 2026-12-27: correction to section 1, the settle test's own count of refusals
+
+Section 1 says "no refusal changes". That holds for the fixing as a whole and not for the count of the settle test itself, as the round's integration found when it compared every line of the logs. At two of the six starts the count moves by one: BL14r4 145 BAKE 44 refusals in place of 45, BL14r4 145 UTQI 18 in place of 17. The number stands in the run-end line of `rt_engine.log` and in `stdout.txt`. Each is one call, read in the resolver's log: BAKE at second 99870 of the week, refused with and without the mend by the odds of a small call (ln odds 8.74, 13.8 asked); UTQI at 104880, refused both times by the common fraction. So no fix, no hold and no position moves; `closed_loop_trace.csv` is the same to the byte.
