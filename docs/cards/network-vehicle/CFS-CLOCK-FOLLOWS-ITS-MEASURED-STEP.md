@@ -334,3 +334,24 @@ The simulator's set holds no slip at all, so its 22 flags are all false (`false_
 Beside today's file nothing moves. Beside the ignorant file `step` has as many contradicted holds as today's file has, up to 3 in 3,593. Whether that is "no more than chance allows" is the managing session's to say; 5 against 2 in some 3,500 is well within the chance of two counts of that size.
 
 **Not covered by the record:** the storm days of May 2024, named in section 13 as what could speak against `step`. They are not on the cluster.
+
+## 17. 2026-12-28: a storm day (forecast `gates/clock_follow_1228/FORECAST_storm.md`; code before the mends of section 18)
+
+Day 132 of 2024, 11 May from 00:00, 75 minutes, 55 stations, today's field reference file; beside the day's own clock file and beside one made ignorant (straight lines over two hours). Section 13 names this as what could speak against `step`.
+
+| | forecast | found | |
+|---|---|---|---|
+| today's file: quiet clocks called restless at the end | at most 3 | 0 | met |
+| today's file: held values moved | under 5 % of the readings, none over 30 mm | 6 of 8,375, at most 3.7 mm | met |
+| today's file: link-epochs that do not fit one frame a group | 0 | 0 of 23,944 | met |
+| today's file: held links | within 1 % of `off` | 24,250 against 23,973, +1.2 % | missed, upward |
+| ignorant file: held links | over `off`, within 6 % of today's file | 16,497, `off` 11,758, today's file 23,973 | over `off`; the second half **missed by far** |
+| ignorant file: link-epochs that do not fit, against today's file | `step` no more than `off` | `step` 25, `off` 4 | **missed** |
+| stated error of a reading | 3 to 6 mm | 2.3 mm GPS, 2.1 Galileo, as on a quiet day | missed: the storm does not make the readings noisier |
+
+**The bar is met:** beside today's file nothing that does not fit, and no links lost. The storm does not make a quiet clock look restless.
+
+**The two misses beside the ignorant file:**
+- **Fewer links than hoped is the start.** In the last ten minutes 292 links an epoch are held with `step`, 309 with today's file and 209 with today's tie. On day 146 the start with `step` runs beside that with today's file; in the storm it lags by about ten minutes.
+- **The 25 link-epochs are one link,** G03 at MAJU00MHL, which stands (1, 1) from the run with today's file for the last quarter of an hour. With today's tie the same link stands (1, 1) off as well. The count names the other links of the station because its frame starts at the wrong one. Which of the two integers is right is not known. It does not come from `step`.
+
