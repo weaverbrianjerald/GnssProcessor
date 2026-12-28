@@ -116,7 +116,7 @@ Many estimation problems are found faster from the traces than from a breakpoint
 | Position jumps or diverges | `logs\state_trace.csv`, then `logs\measurement_residuals.csv` at the jump epoch |
 | A satellite is missing or unused | `logs\satellite_status_trace.csv` |
 | Ambiguities reset too often | `logs\cycle_slip_manager.log`, `logs\ambiguity_trace.csv` |
-| A setting seems to have no effect | `logs\gnss_config.log` (parsed values are logged there; a misspelled key is silently ignored) |
+| A setting seems to have no effect | `logs\gnss_config.log` (parsed values are logged there; one warning each names the keys the program does not know, those whose main switch is off and those given by an old short name; `processing.config_key_check` "refuse" stops the run on an unknown key) |
 
 A log file is empty unless its logger is enabled **and** its level in `logging.levels`
 is below `"warn"`.

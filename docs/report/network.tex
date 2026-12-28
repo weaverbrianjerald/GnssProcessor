@@ -321,6 +321,8 @@ Setting & Default & Reference & Effect \\
 \texttt{sticky\_pivot} & off & on & keeps the clock pivot while the network observes it \\
 \texttt{scoped\_handover\_response} & off & on & limits a change of the pivot to its constellation \\
 \texttt{handover\_stransform} & off & on & moves the carried clocks to the new pivot, \Cref{eq:net-handover-s} \\
+\texttt{handover\_stransform\_dense} & off & on & moves their covariance with them, exactly \\
+\texttt{clock\_anchor\_datum\_keep} & off & on & keeps the clocks held through the change \\
 \addlinespace
 \multicolumn{4}{@{}l}{\emph{Code-bias datum} (\Cref{sec:net-cbdatum})} \\
 \texttt{estimate\_sat\_code\_bias} & off & on & satellite code biases as shared parameters \\
@@ -395,9 +397,9 @@ x_i \leftarrow x_i - x_q,
 The right-hand sides hold the values in the old datum. Differences between satellites do not change. The code and phase
 biases need no transformation, because their datum does not depend on the pivot. The product declares the new clock
 datum of the constellation (\dcref{sec:net-wire-steps}{the section on declared steps}).
-\deviation{Unless \texttt{network.handover\_stransform\_dense} (default off) is on, the network leaves out the
-covariance term and keeps the stored covariances. In the prior of this epoch the variance of a clock difference between
-two satellites other than $q$ is then too large by $2\operatorname{Var}(x_q)$.}
+Unless \texttt{network.handover\_stransform\_dense} (default off, on in the reference configurations) is on, the
+network leaves out the covariance term and keeps the stored covariances. In the prior of this epoch the variance of a
+clock difference between two satellites other than $q$ is then too large by $2\operatorname{Var}(x_q)$.
 
 Without \texttt{network.handover\_stransform} the carried clocks and biases of the constellation drop out for one epoch.
 Without \texttt{network.scoped\_handover\_response} those of all constellations do.
@@ -1018,8 +1020,8 @@ after the gate (\dcref{sec:net-carry-doors}{the section on the kinds of priors})
 \paragraph{S-basis completion.}
 A satellite can lose the observations that separate its biases, which adds a null direction that the datum does not
 cover. Before the gate runs, \texttt{network.sbasis\_complete} holds each such direction at its last value.
-It adds one row along the eigenvector, with the weight \SI{1e3}{\per\metre\squared}. After a change of any clock
-pivot every target is 0. The completion has three limits:
+It adds one row along the eigenvector, with the weight \SI{1e3}{\per\metre\squared}. At a change of a clock
+pivot the targets of that constellation's clocks are 0. The completion has three limits:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
 \item It leaves a direction alone whose eigenvalue is less than ten times the largest eigenvalue of the clock
       directions, because the eigenvectors of close eigenvalues mix.

@@ -12,7 +12,7 @@
   the symptom (`UA12` ends at -0.643865 m) since October. Mended without a key: a baseline run with the state moves,
   one without it does not, and no network or PPP run has the state. None of the 18 networks of the record and none of
   the 87 runs of round 50f's equality sets is a baseline.
-- **dates:** 2026-12-22 (finding, mend, unit cases, runs), 2026-12-26 (the runs read).
+- **dates:** 2026-12-22 (finding, mend, unit cases, runs), 2026-12-26 (the runs read), 2026-12-27 (the start sigma, the arms of the user gate, the stated phase noise).
 - **knobs / posture:** none of its own. `baseline.estimate_differential_tropo` is on in `config/baseline_single.json`
   and `config/baseline_multi.json` and off in the loader.
 - **code:** `src/core/measurement/MeasurementModelDd.cpp` (`ddInnovations`, `ddEnsureAmbiguities`, `ddWetDelayColumn`,
@@ -23,8 +23,10 @@
   of 2026-12-22 09:42.
 
 **Outcome.** Mended and proven. On five IGS pairs of 2026 day 145 the state agrees with the difference of two PPP wet delays within 10 mm in 10 of 10
-runs, where it ran up to 11.6 m away before, and the rover ends the day within 32 mm of its published place. One line of the forecast
-was missed and is explained (section 5): in the first hours two pairs are worse than before the mend, because the float still converges there.
+runs, where it ran up to 11.6 m away before, and the rover ends the day within 32 mm of its published place. Two lines of the
+forecast were missed (section 5): in the first hours two pairs and `UA12` are worse than before the mend. The east error of CEBR-MADR has no
+known cause (section 6). In round 51 nothing else moves a baseline run (section 7). The two
+baseline files state 2 mm of phase noise in place of 1 (section 8).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -121,3 +123,48 @@ Section 5 named `baseline.differential_tropo_init_std_m` as the next thing to lo
 The forecast had the east error within 40 mm of the run without the state. The other four pairs do not move either (STR1-TID1 by up to 4 mm at 2 hours). By then the phases alone decide the state, whatever it starts from.
 
 **So the cause of the east error is open.** Two known faults act in that first hour, on the engines before and after this mend: a phase row weakened once stays weak to the end of the run (register row UB5), and a slip of any satellite makes every constellation choose its reference again (UB13). Both are mended on branches for a later round. This pair is run again on them.
+
+## 7. 2026-12-27: the four baseline arms of the user gate, on round 51's engine
+
+Section 3 declares that four arms of `scripts/uom_gate.py` move. All four are run now, on m1223r50h (before), on b306dd8 with this mend alone, and on round 51's engine m1227r51. Forecast `gates/baseline_dzwd_1222/FORECAST_uom4.md`, frozen before the runs; readers `read_uom4.py`, `uom4_dist.py`; read once. All are the shipped file on 2024 day 129: what moves, not an evaluation.
+
+| arm | length | wet delay at the end, before, after (mm) | rover from the antenna reference point, before, after (3D, mm) |
+|---|---|---|---|
+| `u_baseline` | 10 min | -534, -41 | 1793, 381 |
+| `u_baseline_if` | 10 min | +7, +80 | 549, 269 |
+| `UA12` | 2 h | -636, -20 | 87, 111 |
+| `UA13` | 2 h | -636, -20 | 87, 111 |
+
+- **Declared as moving, and moving:** all four, in the ambiguity, baseline, residual and state traces; the other seven of eleven are equal.
+- **No other piece of round 51 moves a baseline run:** the engine with this mend alone and the round's engine give the same 44 of 44 traces, and the gate's own comparison says identical.
+- **Missed:** the wet delay of `u_baseline_if` was forecast to be larger before the mend than after. It is +7 mm before and +80 after, with sigmas of 42 and 26 mm: after ten minutes of ionosphere-free rows it is not settled in either run.
+- **`UA13` is `UA12` to the byte,** before the mend and after it. It switches the integer search on (`ambiguity_resolution.mode` 1), and in two hours no fix is accepted. So the gate has no arm in which a baseline's integers are fixed. Why none is accepted is not looked into.
+
+## 8. 2026-12-27: the two baseline files state 2 mm of phase noise
+
+`config/baseline_single.json` and `config/baseline_multi.json` stated `filter.measurement_noise.phase_std_m` 0.001 m. The reference files, `ppp_internal.json` and `ppp_rtk_internal.json` state 0.002. On the five pairs of this card the phase residuals are 1.5 to 2.7 times as large as 1 mm would give, on both bands and at every stated size. The two files now state 0.002; nothing else changes. Seven more files in `config/` state 0.001 and are not judged here: `ppp_prod`, `ppp_rtk_prod`, `ppp_rtk_kinematic_multi`, `realtime_igs_ntrip`, `realtime_ppp_rtk`, `realtime_ppp_rtk_AR` and `sbf_replay_covl145`.
+
+**Five pairs, 2026 day 145, 24 h, shipped form** (engine of round 51's base; forecasts `gates/softened_1227/FORECAST_day2mm.md` and `FORECAST_starts.md`, frozen before the runs; read once). Errors in mm.
+
+| pair | 3D rms of hours 2 to 24, 1 mm, 2 mm | at 24 h | phase rows left out | ambiguity resets |
+|---|---|---|---|---|
+| SEYG-SEY2 | 37.0, 41.3 | 31.5, 27.2 | 233, 56 | 170, 139 |
+| WAB2-ZIM3 | 14.1, 14.0 | 10.2, 8.6 | 174, 7 | 18, 13 |
+| OUS2-DUND | 9.2, 9.2 | 6.1, 6.9 | 201, 23 | 20, 4 |
+| STR1-TID1 | 19.5, 21.4 | 14.7, 17.6 | 263, 75 | 96, 49 |
+| CEBR-MADR | 52.8, 37.4 | 28.8, 23.7 | 274, 60 | 105, 79 |
+
+- **Twenty starts** of six hours (the five pairs from 00, 06, 12 and 18 h): the error of hours 2 to 6 is better by over 5 mm in five and worse in two; the median change is -0.6 mm.
+- **Against it:** SEYG-SEY2 and STR1-TID1 are 4.3 and 1.9 mm worse over the day, and the two-hour arm below is 36 mm worse.
+- **Not cured:** the east error of CEBR-MADR two hours after the start is -75 mm (-83 with 1 mm; section 6). The stated position sigma stays too small: 3 to 11 mm at two hours, where the errors are 8 to 81.
+
+**Runs that move, all on the shipped fixture** (2024 day 129; what moves, not an evaluation; engine m1227r51; `uom2mm.py`): the rover from its antenna reference point, 3D, with 1 mm and 2 mm.
+
+| run | length | 1 mm | 2 mm |
+|---|---|---|---|
+| `u_baseline` | 10 min | 381 | 368 |
+| `u_baseline_if` | 10 min | 269 | 219 |
+| `UA12`, `UA13` | 2 h | 111 | 147 |
+| the shipped file, whole day | 24 h | 25 | 27 |
+
+No network, PPP or PPP-RTK run reads the two files.
