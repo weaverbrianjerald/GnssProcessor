@@ -15,7 +15,7 @@
  * The pairs of a setting and the member that holds it are generated from the loader's source
  * (scripts/gen_settings_in_effect.py).  A setting that is parsed into another type, converted, or read into a local
  * first is not followed; the script lists those with @c --left.  Passwords, account names and addresses, in which a
- * login can stand, are left out on purpose.
+ * login can stand, are left out on purpose (other log lines name a host by logging/HostForLog.hpp).
  * What a part of the network decides later for itself (@c NetworkKnobs) is not in the tables either.
  */
 

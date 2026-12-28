@@ -4,6 +4,7 @@
  */
 
 #include "realtime/RealtimeStream.hpp"
+#include "logging/HostForLog.hpp"
 
 #include <fmt/format.h>
 
@@ -32,7 +33,7 @@ std::unique_ptr<RealtimeStream> openPrimary(const RealTimeConfig& rt,
         cfg.use_tls           = rt.ntrip_use_tls;
         cfg.tls_insecure      = rt.ntrip_tls_insecure;
         log->info("Realtime primary: NTRIP {}://{}:{}/{}",
-                  cfg.use_tls ? "https" : "http", cfg.host, cfg.port, cfg.mountpoint);
+                  cfg.use_tls ? "https" : "http", hostForLog(cfg.host), cfg.port, cfg.mountpoint);
         auto s = RealtimeStream::openNtrip("primary", cfg, lm);
         if (!s) log->error("Failed to start primary NTRIP client");
         return s;
@@ -43,7 +44,7 @@ std::unique_ptr<RealtimeStream> openPrimary(const RealTimeConfig& rt,
         cfg.port              = rt.tcp_port;
         cfg.reconnect_delay_s = rt.reconnect_delay_s;
         cfg.silent_timeout_s  = rt.tcp_silent_timeout_s;
-        log->info("Realtime primary: TCP {}:{}", cfg.host, cfg.port);
+        log->info("Realtime primary: TCP {}:{}", hostForLog(cfg.host), cfg.port);
         auto s = RealtimeStream::openTcp("primary", cfg, lm);
         if (!s) log->error("Failed to start primary TCP client");
         return s;
@@ -75,7 +76,7 @@ std::unique_ptr<RealtimeStream> openAuxRtcmStream(
         cfg.use_tls           = cc.ntrip_use_tls;
         cfg.tls_insecure      = cc.ntrip_tls_insecure;
         log->info("Realtime {}: NTRIP {}://{}:{}/{}", label,
-                  cfg.use_tls ? "https" : "http", cfg.host, cfg.port, cfg.mountpoint);
+                  cfg.use_tls ? "https" : "http", hostForLog(cfg.host), cfg.port, cfg.mountpoint);
         auto s = RealtimeStream::openNtrip(label, cfg, lm);
         if (!s) log->error("Failed to start {} NTRIP client", label);
         return s;
@@ -86,7 +87,7 @@ std::unique_ptr<RealtimeStream> openAuxRtcmStream(
         cfg.port              = cc.tcp_port;
         cfg.reconnect_delay_s = cc.reconnect_delay_s;
         cfg.silent_timeout_s  = cc.tcp_silent_timeout_s;
-        log->info("Realtime {}: TCP {}:{}", label, cfg.host, cfg.port);
+        log->info("Realtime {}: TCP {}:{}", label, hostForLog(cfg.host), cfg.port);
         auto s = RealtimeStream::openTcp(label, cfg, lm);
         if (!s) log->error("Failed to start {} TCP client", label);
         return s;

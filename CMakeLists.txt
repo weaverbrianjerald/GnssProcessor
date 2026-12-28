@@ -975,6 +975,7 @@ add_executable(gnss_tests
     tests/test_realtime_defects.cpp
     tests/test_tcp_client_silence.cpp
     tests/test_ntrip_credentials.cpp
+    tests/test_login_in_address.cpp
     tests/network/test_network_streaming.cpp
     tests/network/test_network_epoch_schedule.cpp
     tests/test_rtcm_logger_lifetime.cpp
