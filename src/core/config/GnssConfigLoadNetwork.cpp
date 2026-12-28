@@ -7808,8 +7808,8 @@ namespace GnssProcessor {
                               "network.cycle_slip.if_phase_td and network.carry_zwd; one of them is off, so nothing is "
                               "taken out: the knob is INERT.");
                 else
-                    log->info("Network (IF-TD wet delay): ON.  The change of the slant wet delay between the two epochs "
-                              "of a difference is taken out of the IF-TD values, with the zenith wet delay the network "
+                    log->info("Network (IF-TD wet delay): ON.  Where a difference of the IF-TD test spans missed epochs, the "
+                              "change of the slant wet delay is taken out of it, with the zenith wet delay the network "
                               "carries for the station.  SOLVE-AFFECTING; not fingerprinted.");
             }
             // IF-TD satellite clock event: a coherent satellite-wide flag set is a clock
@@ -13116,6 +13116,11 @@ namespace GnssProcessor {
                 throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.station_open_sigma_u_m above "
                                          "0: it reads the displacement in every direction, and a station with its up held could "
                                          "not take up what is read there.");
+            if (!network_cycle_slip_if_phase_td_ || !network_config_->slip_qc.if_phase_td_wet_delay)
+                throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.cycle_slip.if_phase_td and "
+                                         "network.cycle_slip.if_phase_td_wet_delay: before a station is opened, the others are "
+                                         "asked whether they are at rest, by the slip test's values over the stop, and those "
+                                         "are right only with the wet delay's change taken out.");
         }
         if (network_config_->ring_fix.network_stop_test_level > 0.0) {
             if (!network_config_->stop_windup_walk || !accumulate_phase_windup_)

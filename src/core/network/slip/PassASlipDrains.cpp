@@ -8,6 +8,7 @@
 #include "network/slip/GfArcJump.hpp"          // networkSlipDrainGfArcJump
 #include "network/slip/ThreeCarrier.hpp"       // networkSlipDrainThreeCarrier
 #include "network/slip/SlipQc.hpp"             // the drain seams
+#include "network/slip/HeldSide.hpp"           // the values over a stop
 #include "network/assembly/Responses.hpp"     // prmRespond, ResponseSite
 #include "network/assembly/SignalRoster.hpp"  // signalRosterModelledArcs
 #include "network/state/ArcLedger.hpp"        // ArcReentryEpoch, the re-entry population
@@ -267,11 +268,27 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
     }
 }
 
+/// The slip test's values over the stop, from the detectors that were run on it (@p own names their stations).
+static std::vector<HeldSideValue> stopValues(const PassAView& v, const std::map<int, std::unique_ptr<IfPhaseSlipDetector>>& own) {
+    std::vector<HeldSideValue> out;
+    for (const auto& [i, detector] : own) {
+        const std::size_t u = static_cast<std::size_t>(i);
+        std::map<std::string, const Eigen::Vector3d*> los;
+        for (const PppObservation& o : v.modeled[u])
+            if (o.los.allFinite() && o.los.squaredNorm() > 0.5) los[o.satellite] = &o.los;
+        for (const auto& [sat, j] : v.stations[u].if_slip->getLastIfJumps()) {
+            const auto e = los.find(sat);
+            if (!j.valid || !std::isfinite(j.delta_grad_m) || e == los.end()) continue;
+            out.push_back({i, sat, j.delta_grad_m, *e->second, ifElevMap(j.elevation_deg)});
+        }
+    }
+    return out;
+}
+
 void passAStopMoveStage(const PassAView& v) {
     if (v.ctx.carry.stop_return.detectors_before.empty()) return;
     std::map<int, std::shared_ptr<IfPhaseSlipDetector>> before;
     before.swap(v.ctx.carry.stop_return.detectors_before);   // written: read once
-    if (!v.ctx.knobs.open_move) return;
     const std::vector<std::vector<std::string>> resets = v.pa.sta_if_resets;
     std::map<int, std::unique_ptr<IfPhaseSlipDetector>> own;
     for (const auto& [i, detector] : before) {
@@ -289,8 +306,11 @@ void passAStopMoveStage(const PassAView& v) {
             v.log->warn("Network (earthquake response, route D): {}: no reading over the stop ({}).", st.name, ex.what());
         }
     }
-    StationMoveEpoch moves = passAStationMoveReadStage(v);
-    passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
+    v.slip_ev.stop_values = stopValues(v, own);   // written
+    if (v.ctx.knobs.open_move) {
+        StationMoveEpoch moves = passAStationMoveReadStage(v);
+        passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
+    }
     for (auto& [i, detector] : own) {
         std::unique_ptr<IfPhaseSlipDetector>& at = v.stations[static_cast<std::size_t>(i)].if_slip;
         if (detector && at) detector->foldWetDelayLargest(*at);

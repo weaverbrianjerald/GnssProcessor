@@ -44,6 +44,8 @@
  * resume) per cascade link; a run-end line.  Off (0, default): nothing is read or written.
  */
 
+#include "network/slip/HeldSide.hpp"   // HeldSideFit
+
 #include <cstdint>
 #include <optional>
 #include <set>
@@ -103,6 +105,10 @@ struct RingFixStopState {
     long long stations_slipped{0};  ///< ...of those, with an arc of their own named beside it.
     long long stations_opened{0};   ///< ...opened.
     long long stations_refused{0};  ///< ...refused by the frame's floor, their links released.
+    long long stations_taken_back{0};   ///< Names taken back after the last round: not over the bar with all others unknown.
+    HeldSideFit held_side;          ///< The stations that stayed held at the last stop: their common displacement over it.
+    long long stations_undecided{0};    ///< ...not opened, the held side not shown at rest; their links released.
+    long long stations_side_moved{0};   ///< ...not opened, the held side shown to have moved; their links released.
     long long moved_released{0};    ///< Links released with such a station: every one (an arc of it named, or its opening refused).
     long long moved_unproven{0};    ///< Links released there because their own arc is unproven with the displacement unknown.
     long long moved_edges{0};       ///< Tree edges given up with their station, among @ref edges_named.

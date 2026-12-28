@@ -1101,6 +1101,9 @@ namespace GnssProcessor {
     std::map<std::string, double> IfPhaseSlipDetector::carryWetDelay(const std::vector<SatData>& sat_vec,
         ConstellationState& cs) {
         std::map<std::string, double> sigma;
+        // Between neighbouring epochs nothing is taken out (as ZwdEdge, more than one and a half steps is a missed epoch).
+        if (cs.prev_grad.empty() || !(epoch_stamp_s_ - cs.prev_s > 1.5 * shortest_step_s_)) return sigma;
+        ++wet_delay_largest_.spans;
         if (!wet_delay_) return sigma;
         const double var = wet_delay_->var_m2 + wet_delay_->q_m2_s * std::max(0.0, epoch_stamp_s_ - wet_delay_->at_s);
         if (!std::isfinite(wet_delay_->zenith_m) || !(var >= 0.0) || !std::isfinite(var)) return sigma;
@@ -1118,15 +1121,20 @@ namespace GnssProcessor {
         // is common to the chain, and the change of the reference takes it out with its median.
         const auto   ref    = change.find(cs.ref_satellite);
         const double common = ref == change.end() ? 0.0 : ref->second;
+        bool any = false;
         for (auto& [sat, prev_g] : cs.prev_grad) {
             const auto it = change.find(sat);
             if (it == change.end()) continue;
             const double taken_out = zenith_m * (it->second - common);
             prev_g += taken_out;
+            any = any || taken_out != 0.0;
             sigma[sat] = std::sqrt(var) * std::abs(it->second - common);
-            if (std::abs(taken_out) > wet_delay_largest_.change_m)
-                wet_delay_largest_ = { std::abs(taken_out), epoch_stamp_s_ - cs.prev_s };
+            if (std::abs(taken_out) > wet_delay_largest_.change_m) {
+                wet_delay_largest_.change_m = std::abs(taken_out);
+                wet_delay_largest_.over_s = epoch_stamp_s_ - cs.prev_s;
+            }
         }
+        if (any) ++wet_delay_largest_.corrected;
         return sigma;
     }
 
