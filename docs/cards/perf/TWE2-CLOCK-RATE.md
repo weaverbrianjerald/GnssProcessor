@@ -224,3 +224,5 @@ Exit 0 each. Tables: `fast/tie/STEP.txt`, `MARKS_step.txt`, `ONE_BY_ONE_step.txt
 
 **Limits.** As in section 9, but for the list, which this form does not need.
 
+**Added 2026-12-28 07:15, on G24:** the reference clock is the cause. In a run of session `buildtime` with the same form and the reference elected by coverage (`network.pivot_election`, G26 in place of the restless G01; 75 minutes, the network alone) no counter of a quiet GPS satellite moves in the last ten minutes. By that session's six hours the elected reference brings nothing for the held links, so it is not proposed for this alone (card CFS). These are that session's figures.
+
