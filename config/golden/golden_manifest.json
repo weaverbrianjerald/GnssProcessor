@@ -145,7 +145,8 @@
   "2026-12-27 (by the managing session, on the author's word of 2026-12-27: 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt.', orders/adopt_1227.md; card SFB, docs/cards/sim-bed/SFB-SIMULATOR-FIELD-BED.md): the simulator's reference data set changes. golden_sim_refound and through it golden_sim_gps_refound read C:/GnssProcessor/runs/simnet60_field_24h (key repoint, and the pin network.ring_fix.truth_root) in place of runs/simnet60_quiet_col_24h. The new set dates its orbit and clock files exactly, reads the days before and after, and is made with the conventions of the field files, so both files take model_corrections.satellite_pcv_azimuth_from_y, model_corrections.solid_tide_iers_2007_sign, estimation.enable_sun_frame_correction, processing.enable_noon_turn_attitude and processing.enable_eclipse_attitude true and lose those five exceptions, and network.start_offset_hours is no longer pinned: a copy starts with the data at 00:00:30. The frozen lineage golden_sim_rf0hv18 keeps the earlier set and its settings. No state saved on the earlier set is resumed on the new one.",
   "2026-12-27 (by the managing session, 17:20, on the author's word of 2026-12-27, 'adopt everything that is helpful', orders/adopt_1227.md; card LIS, docs/cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md, section 16): network.ring_fix.link_iono_screen_refuse_at_zero true in golden_field_refound and golden_sim_refound and through them in the day files and the GPS-only files (14 files). A new link is refused as soon as the test excludes a zero difference and a whole step of the pair fits, also where its neighbours scatter too much to tell half a step; it is asked again five minutes later. Links already held are treated as before. The frozen, BeiDou and retired files are unchanged.",
   "2026-12-28 (by the managing session, on the author's word of 2026-12-27, 'adopt everything that is helpful', orders/adopt_1227.md; card ESU2, docs/cards/network-vehicle/ESU2-NETWORK-STOP-SECOND-FORM.md, last section): the stop unit, six settings as one, network.ring_fix.network_stop_s 300, network.ring_fix.network_stop_test_level 0.001, network.ring_fix.network_stop_test_stations true, network.station_open_route_c_scale true, network.station_misfit_test true, network.cycle_slip.if_phase_td_wet_delay true in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound (7 files). After more than five minutes without data the network keeps its integers, tests them together at the first epoch back and asks each station whether it moved. Not in the GPS-only files, which carry no earthquake response. Known costs: a good station whose receiver loses its satellites inside the stop is lost (URUM00CHN on 2026 day 154); with stations that come back minutes apart it is about as without it, and in one order of return it holds more wrong integers. The frozen, BeiDou and retired files are unchanged.",
-  "2026-12-28 (by the managing session, on the author's word of 2026-12-27: 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt.', orders/adopt_1227.md; card RGW, docs/cards/user-ar/RGW-REGIONAL-PAIR-ON-THE-WIRE.md): network.closed_loop.epoch_wait_s 90 in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound and in the GPS-only files golden_field_gps_refound, golden_sim_gps_refound and golden_field_gps_n143..n147_refound (14 files). It acts at the replay and the live user only: one missing network epoch no longer costs them every integer. No product changes. The frozen and BeiDou lineages are unchanged."
+  "2026-12-28 (by the managing session, on the author's word of 2026-12-27: 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt.', orders/adopt_1227.md; card RGW, docs/cards/user-ar/RGW-REGIONAL-PAIR-ON-THE-WIRE.md): network.closed_loop.epoch_wait_s 90 in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound and in the GPS-only files golden_field_gps_refound, golden_sim_gps_refound and golden_field_gps_n143..n147_refound (14 files). It acts at the replay and the live user only: one missing network epoch no longer costs them every integer. No product changes. The frozen and BeiDou lineages are unchanged.",
+  "2026-12-28 (by the managing session, on the author's word of 2026-12-27: 'I think it is also time to adopt everything that is helpful. If an implementation addresses a problem and doesn't overall harm the network at a few millimeters, then we adopt.', orders/adopt_1227.md; card UOS, docs/cards/user-ar/UOS-USER-OWN-SETTINGS.md): network.closed_loop.elevation_mask_deg 10 in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound (7 files): the built-in user works at the mask of the record's receivers. Not in the GPS-only files, whose user keeps processing.elevation_mask_deg 15: on 2026 day 154 with GPS alone the low satellites pull it 16 mm off. The stations' mask and every product are unchanged. The frozen and BeiDou lineages are unchanged."
  ],
  "goldens": [
   {
@@ -684,6 +685,7 @@
     "estimation.ambiguity_resolution.wl_rounding_adds": true,
     "estimation.ambiguity_resolution.wl_rounding_receiver_scale": true,
     "network.closed_loop.code_latch_bias_coverage": true,
+    "network.closed_loop.elevation_mask_deg": 10,
     "network.closed_loop.epoch_wait_s": 90,
     "estimation.phase_colour_state": true,
     "network.closed_loop.user_colour_sigma_zen_m": 0.0049,
@@ -975,6 +977,7 @@
     "estimation.ambiguity_resolution.wl_rounding_adds": true,
     "estimation.ambiguity_resolution.wl_rounding_receiver_scale": true,
     "network.closed_loop.code_latch_bias_coverage": true,
+    "network.closed_loop.elevation_mask_deg": 10,
     "network.closed_loop.epoch_wait_s": 90,
     "estimation.phase_colour_state": true,
     "network.closed_loop.user_colour_sigma_zen_m": 0.0041,
@@ -1588,7 +1591,8 @@
     "network.ring_fix.network_stop_test_stations",
     "network.station_open_route_c_scale",
     "network.station_misfit_test",
-    "network.cycle_slip.if_phase_td_wet_delay"
+    "network.cycle_slip.if_phase_td_wet_delay",
+    "network.closed_loop.elevation_mask_deg"
    ],
    "exceptions_from": "golden_field_refound",
    "exceptions": {
@@ -1651,7 +1655,8 @@
     "network.ring_fix.network_stop_test_stations",
     "network.station_open_route_c_scale",
     "network.station_misfit_test",
-    "network.cycle_slip.if_phase_td_wet_delay"
+    "network.cycle_slip.if_phase_td_wet_delay",
+    "network.closed_loop.elevation_mask_deg"
    ],
    "exceptions_from": "golden_sim_refound",
    "exceptions": {
