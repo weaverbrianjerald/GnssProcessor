@@ -68,6 +68,7 @@
 #include "network/solve/ChainFrame.hpp"     // chainEventRowEntries / chainEventRowEntryBuilt (the event rows' grammar)
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/RetiredConfigKeys.hpp"           // warnRetiredConfigKeys (the retired-key tombstone)
+#include "model/PppModel.hpp"                     // getAllowedBandDigits (network.closed_loop.frequency_mode)
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3 per-λ log line)
 #include "products/NetworkProductEmitter.hpp"   // kDefaultDiscThresholdM (R9 single source of truth)
 #include "products/StationInfoFile.hpp"         // resolveRosterCoordinate (RTA-12 SIF roster)
@@ -371,15 +372,25 @@ namespace GnssProcessor {
         }
 
         /**
-         * @brief Parse the user's elevation mask (@c network.closed_loop.elevation_mask_deg) into @p clc.
+         * @brief Parse the user's own elevation mask and bands (@c network.closed_loop.elevation_mask_deg and
+         *        @c network.closed_loop.frequency_mode) into @p clc.
          *
-         * An absent key stays negative (the default): the user has @c processing.elevation_mask_deg.  A present key is
-         * refused (thrown) when it is not a number or lies outside [0, 90) degrees.
+         * An absent key keeps its default (negative, empty): the user has the file's @c processing.elevation_mask_deg
+         * and @c processing.frequency_mode.  A present key is refused (thrown) when the mask is not a number or lies
+         * outside [0, 90) degrees, and when the bands are anything but "dual".
          *
          * @param cl   The @c network.closed_loop object.
          * @param clc  The closed-loop settings being filled.
          */
-        void loadClosedLoopUserMask(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+        void loadClosedLoopUserMaskAndBands(const nlohmann::json& cl, ClosedLoopConfig& clc) {
+            if (cl.contains("frequency_mode")) {
+                const nlohmann::json& bands = cl["frequency_mode"];
+                if (!bands.is_string() || bands.get<std::string>() != "dual")
+                    throw std::runtime_error("network.closed_loop.frequency_mode must be \"dual\" (the user on the "
+                                             "two primary bands) or absent (processing.frequency_mode), got "
+                                             + bands.dump());
+                clc.frequency_mode = "dual";
+            }
             if (!cl.contains("elevation_mask_deg")) return;
             const nlohmann::json& key = cl["elevation_mask_deg"];
             if (!key.is_number()) throw std::runtime_error("network.closed_loop.elevation_mask_deg must be a number");
@@ -15558,7 +15569,7 @@ namespace GnssProcessor {
             // network key's value (stored negative), byte-identical; never in the producer's solve or its
             // resume fingerprint.  A present value out of range is refused here.
             loadClosedLoopUserColourDose(cl, clc);
-            loadClosedLoopUserMask(cl, clc);
+            loadClosedLoopUserMaskAndBands(cl, clc);
             // The receiver-satellite code-bias family in the built-in user (derived into the
             // consumer engine's config only).  Same contract: default false, byte-identical,
             // never in the producer's solve or its resume fingerprint.
@@ -16014,6 +16025,18 @@ namespace GnssProcessor {
         c.user_colour_elev_floor_deg_ = cl.user_colour_elev_floor_deg;
         // The user's elevation mask: a set key replaces the file's, which masks the network's stations as well.
         if (cl.elevation_mask_deg >= 0.0) c.elevation_mask_deg_ = cl.elevation_mask_deg;
+        // The user's bands: "dual" keeps every user on the two primary bands while the network estimates more.  Its
+        // signal list is cut to them as well: a third band left in it would still seed the emission time of an epoch
+        // at which a satellite lacks its second band.
+        if (cl.frequency_mode == "dual") {
+            c.frequency_mode_ = FrequencyMode::Dual;
+            for (auto& [system, signals] : c.signal_priorities_) {
+                const std::set<char> digits = getAllowedBandDigits(system, FrequencyMode::Dual);
+                if (digits.empty()) continue;   // a constellation without a band table keeps its list
+                signals.erase(std::remove_if(signals.begin(), signals.end(), [&](const std::string& s) {
+                    return s.size() < 2 || digits.count(s[1]) == 0; }), signals.end());
+            }
+        }
         // The receiver-satellite code-bias family (card RSCB) lives on the consumer only: the
         // family's flag and the consumer-only mark that opens its network-mode gates.  Never set
         // on the producer's configuration.

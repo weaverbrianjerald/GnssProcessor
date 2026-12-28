@@ -591,7 +591,8 @@ struct AmbiguityResolverConfig {
      * single-difference pivot, so a pivot without L5 leaves every pair without such a row until its next handover.
      * The first epoch at which some satellite of a constellation carries the third carrier and its pivot does not,
      * the engine asks the pivot manager for one forced handover excluding every satellite without it (the request
-     * the post-fit detector uses); once per constellation per run, counted.  Off (default): byte-identical.
+     * the post-fit detector uses); once per constellation per run, counted.  The request waits while no satellite
+     * with the third carrier can take over (PivotManager::forcedHandoverCanLand).  Off (default): byte-identical.
      */
     bool   ewl_pivot_handover{ false };
     /**

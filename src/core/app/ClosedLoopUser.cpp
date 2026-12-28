@@ -168,6 +168,14 @@ std::string closedLoopUserReplacedLine(const GnssConfig& file, const GnssConfig&
     const auto age = [](const GnssConfig& c) {
         return c.enableSsrBiasMaxAge() ? fmt::format("{:g} s", c.getSsrBiasMaxAge()) : std::string("none");
     };
+    const auto bands = [](const GnssConfig& c) {
+        switch (c.getFrequencyMode()) {
+            case FrequencyMode::Dual:   return std::string("dual");
+            case FrequencyMode::Triple: return std::string("triple");
+            case FrequencyMode::All:    return std::string("all");
+            default:                    return std::string("independent");
+        }
+    };
     const auto item = [](const char* name, const std::string& user, const std::string& asked) {
         return user == asked ? fmt::format("{} {} (as the file)", name, user)
                              : fmt::format("{} {} (the file: {})", name, user, asked);
@@ -177,7 +185,8 @@ std::string closedLoopUserReplacedLine(const GnssConfig& file, const GnssConfig&
                 fmt::format("{:g}", file.noBiaCodeDownweight())) + "; "
          + item("(c) age limit on the network's biases", age(user_config), age(file)) + "; "
          + item("(d) elevation mask", fmt::format("{:g} deg", user_config.getElevationMaskDeg()),
-                fmt::format("{:g} deg", file.getElevationMaskDeg()));
+                fmt::format("{:g} deg", file.getElevationMaskDeg()))
+         + (bands(user_config) == bands(file) ? "" : "; " + item("(e) bands", bands(user_config), bands(file)));
 }
 
 bool closedLoopUserCheckContract(const GnssConfig& file, const SbasisContract& file_contract,

@@ -110,7 +110,7 @@ void PivotManager::buildEpochMaps(
     const std::vector<PppObservation>& observations,
     const StateManager& state_manager,
     std::map<std::string, SatInfo>& sat_info,
-    std::map<std::string, ConstellationInfo>& cons_info) {
+    std::map<std::string, ConstellationInfo>& cons_info) const {
 
     sat_info.clear();
     cons_info.clear();
@@ -790,6 +790,22 @@ void PivotManager::requestForcedHandover(const std::string& constellation,
         rf.insert(reinflate_sats.begin(), reinflate_sats.end());
     }
     if (!avoid_sats.empty()) forced_handover_avoid_[constellation].insert(avoid_sats.begin(), avoid_sats.end());
+}
+
+bool PivotManager::forcedHandoverCanLand(const std::string& constellation,
+                                         const std::vector<PppObservation>& observations,
+                                         const StateManager& state_manager,
+                                         const std::set<std::string>& exclude_sats) const {
+    std::map<std::string, SatInfo> sat_info;
+    std::map<std::string, ConstellationInfo> cons_info;
+    buildEpochMaps(observations, state_manager, sat_info, cons_info);
+    markStateHolders(observations, state_manager, sat_info);
+    // The election adds what a request still pending bars (handlePivotHandover).  With none left above the elevation
+    // threshold it takes the best one with states at any elevation (pivotHoldingStates), so any elevation counts here.
+    std::set<std::string> barred = exclude_sats;
+    const auto pending = forced_handover_exclude_.find(constellation);
+    if (pending != forced_handover_exclude_.end()) barred.insert(pending->second.begin(), pending->second.end());
+    return !bestCandidate(constellation, sat_info, barred, false, true).empty();
 }
 
 void PivotManager::handlePivotHandover(
