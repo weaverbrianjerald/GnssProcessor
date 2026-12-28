@@ -57,6 +57,7 @@
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
+#include "network/qc/StationAsk.hpp"      // stationAskFormOf
 #include "network/carry/CarryVce.hpp"       // parseComponents (prior-residual census family list)
 #include "network/carry/CarryVceApply.hpp"  // familySlot (M2 v2 apply-family validation)
 #include "network/slip/OraclePinScope.hpp" // oraclePinParseScope (the one grammar for the oracle_pin scope)
@@ -4301,6 +4302,42 @@ namespace GnssProcessor {
             jval<bool>(json, "network.trace_rpb_states", "trace_rpb_states", false);
         network_config_->trace_windup_arcs =
             jval<bool>(json, "network.trace_windup_arcs", "trace_windup_arcs", false);
+        network_config_->trace_fast_solve =
+            jval<bool>(json, "network.trace_fast_solve", "trace_fast_solve", false);
+        network_config_->trace_solve_hand_over =
+            jval<bool>(json, "network.trace_solve_hand_over", "trace_solve_hand_over", false);
+        network_config_->solve_hand_over_dir =
+            jval<std::string>(json, "network.solve_hand_over_dir", "solve_hand_over_dir", std::string{});
+        {
+            NetworkConfig::FastEngine& fast = network_config_->fast_engine;
+            fast.hand_over_dir = jval<std::string>(json, "network.fast_engine.hand_over_dir", "fast_engine_hand_over_dir", std::string{});
+            fast.age_s = jval<double>(json, "network.fast_engine.age_s", "fast_engine_age_s", 30.0);
+            fast.max_age_s = jval<double>(json, "network.fast_engine.max_age_s", "fast_engine_max_age_s", 300.0);
+            fast.slow_product = jval<std::string>(json, "network.fast_engine.slow_product", "fast_engine_slow_product", std::string{});
+            if (!fast.slow_product.empty()) {
+                const std::string out = jval<std::string>(json, "network.product_output_path", "product_output_path", std::string{});
+                if (fast.hand_over_dir.empty())
+                    throw std::runtime_error("network.fast_engine.slow_product without network.fast_engine.hand_over_dir: only the fast "
+                                             "process writes its clocks into another run's product");
+                if (out.empty())
+                    throw std::runtime_error("network.fast_engine.slow_product without network.product_output_path: nothing says where the "
+                                             "product goes");
+                if (std::filesystem::weakly_canonical(out) == std::filesystem::weakly_canonical(fast.slow_product))
+                    throw std::runtime_error("network.fast_engine.slow_product and network.product_output_path are one file: the slow run's "
+                                             "product would be overwritten");
+            }
+            fast.mw_wait_s = jval<double>(json, "network.fast_engine.mw_wait_s", "fast_engine_mw_wait_s", 150.0);
+            if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.age_s) && fast.age_s > 0.0))
+                throw std::runtime_error("network.fast_engine.age_s must be above 0: an epoch's own solve is not there yet when "
+                                         "the epoch is solved");
+            if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.max_age_s) && fast.max_age_s >= fast.age_s))
+                throw std::runtime_error("network.fast_engine.max_age_s is below network.fast_engine.age_s: no solve could be used");
+            if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.mw_wait_s) && fast.mw_wait_s >= 0.0))
+                throw std::runtime_error("network.fast_engine.mw_wait_s must not be negative");
+            if (!fast.hand_over_dir.empty() && !network_config_->solve_hand_over_dir.empty())
+                throw std::runtime_error("network.fast_engine.hand_over_dir and network.solve_hand_over_dir are both set: the "
+                                         "fast process solves no network and has no hand-over to write");
+        }
         if (network_config_->trace_chain_datum)
             log->info("Network: eq34 chain-frame observatory ENABLED — network_chain_edges.csv "
                       "(every tree edge with its chain-event row and legacy step), "
@@ -4319,6 +4356,10 @@ namespace GnssProcessor {
         if (network_config_->trace_windup_arcs)
             log->info("Network: wind-up arc trace ENABLED: network_windup_arcs.csv, each station's wind-up "
                       "accumulator at every arc start and every anchor epoch (network/diag/WindupArcs.hpp).");
+        if (network_config_->trace_fast_solve)
+            log->info("Network: fast solve trace ENABLED: network_fast_solve.csv, the satellite clocks solved alone with "
+                      "everything else held at values 0, 30, 60 and 300 s old, against the network's "
+                      "(network/diag/FastSolveShadow.hpp); measure-only.");
         // Sink dependency (deferred from its arming block above,
         // because this toggle is parsed only here).  Invariant #4: an armed instrument
         // whose output has nowhere to go has to say so.
@@ -5355,6 +5396,9 @@ namespace GnssProcessor {
                               "(precise SP3/CLK a-priori).", src);
                 network_apriori_source_ = NetworkAprioriSource::Sp3;
             }
+            if (!network_config_->fast_engine.slow_product.empty() && network_apriori_source_ != NetworkAprioriSource::Sp3)
+                throw std::runtime_error("network.fast_engine.slow_product needs network.apriori_source sp3: with a broadcast clock the two "
+                                         "processes may stand on different records at one epoch");
         }
         // Ephemeris selection rule of the native broadcast clock a priori.
         // ttom is the only rule; anything else is a hard error under sp3_brdc_clock and a
@@ -7765,6 +7809,21 @@ namespace GnssProcessor {
                               "a flag is evaluated and a slip repeated there is seen.  "
                               "SOLVE-AFFECTING through those evaluations; not fingerprinted.");
             }
+            // The wet delay in the IF-TD values: taken out with the zenith wet delay the network carries.  Changes the
+            // solve through the flags and the readings of the values; default off.
+            sq.if_phase_td_wet_delay =
+                jval<bool>(json, "network.cycle_slip.if_phase_td_wet_delay",
+                           "network_cycle_slip_if_phase_td_wet_delay", false);
+            if (sq.if_phase_td_wet_delay) {
+                if (!network_cycle_slip_if_phase_td_ || !network_carry_zwd_)
+                    log->warn("Network (IF-TD wet delay): network.cycle_slip.if_phase_td_wet_delay needs "
+                              "network.cycle_slip.if_phase_td and network.carry_zwd; one of them is off, so nothing is "
+                              "taken out: the knob is INERT.");
+                else
+                    log->info("Network (IF-TD wet delay): ON.  Where a difference of the IF-TD test spans missed epochs, the "
+                              "change of the slant wet delay is taken out of it, with the zenith wet delay the network "
+                              "carries for the station.  SOLVE-AFFECTING; not fingerprinted.");
+            }
             // IF-TD satellite clock event: a coherent satellite-wide flag set is a clock
             // step, not a slip at every station.  Removes flags only; acts only on an
             // event, so it is not fingerprinted.  Changes the solve; default off.
@@ -9480,6 +9539,22 @@ namespace GnssProcessor {
                           "after a return at its held coordinate, it stays out to the end, or until its next retry "
                           "while network.station_verdict_retry leaves it one; its reference starts again after an "
                           "adoption.");
+            }
+            vnc.station_verdict_ask = jval<std::string>(json, "network.station_verdict_ask", "station_verdict_ask", "off");
+            if (!stationAskFormOf(vnc.station_verdict_ask))
+                throw std::runtime_error("network.station_verdict_ask must be \"off\", \"links\" or \"by_system\", got \""
+                                         + vnc.station_verdict_ask + "\".");
+            if (vnc.station_verdict_ask != "off") {
+                if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_verdict_fraction)
+                    throw std::runtime_error("network.station_verdict_ask requires network.station_verdict, "
+                                             "network.station_verdict_return and network.station_verdict_fraction: it reads "
+                                             "rule K's rows in the verdict's windows, and a station out is proven by the "
+                                             "return.");
+                log->info("Network: network.station_verdict_ask \"{}\": rule K takes nobody out.  A station with more "
+                          "refused links than the other stations' rate explains is asked: it stays in, with no new integer "
+                          "and no datum role, while its own receiver answers with a new position at every epoch; out when "
+                          "the position contradicts the held coordinate, or without an answer in 3 hours.",
+                          vnc.station_verdict_ask);
             }
             // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
             vnc.station_way_back = loadNetworkStationWayBackConfig(json);
@@ -13069,6 +13144,11 @@ namespace GnssProcessor {
                 throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.station_open_sigma_u_m above "
                                          "0: it reads the displacement in every direction, and a station with its up held could "
                                          "not take up what is read there.");
+            if (!network_cycle_slip_if_phase_td_ || !network_config_->slip_qc.if_phase_td_wet_delay)
+                throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.cycle_slip.if_phase_td and "
+                                         "network.cycle_slip.if_phase_td_wet_delay: before a station is opened, the others are "
+                                         "asked whether they are at rest, by the slip test's values over the stop, and those "
+                                         "are right only with the wet delay's change taken out.");
         }
         if (network_config_->ring_fix.network_stop_test_level > 0.0) {
             if (!network_config_->stop_windup_walk || !accumulate_phase_windup_)
@@ -15500,6 +15580,32 @@ namespace GnssProcessor {
             // still gates the station validation below), so a config that sets it is
             // a consumer-only run.
             clc.replay_products_path     = cl.value("replay_products_path", std::string{});
+            // The virtual reference station: the replay writes a base station's observations.
+            if (cl.contains("virtual_station")) {
+                const nlohmann::json& vj = cl.at("virtual_station");
+                VirtualStationConfig vs;
+                vs.output       = vj.value("output", std::string{});
+                vs.wait_s       = vj.value("wait_s", vs.wait_s);
+                vs.max_leverage = vj.value("max_leverage", vs.max_leverage);
+                if (vs.output.empty() || clc.replay_products_path.empty())
+                    throw std::runtime_error("network.closed_loop.virtual_station needs 'output' (the RINEX file to "
+                                             "write) and network.closed_loop.replay_products_path");
+                if (!(vs.wait_s >= 0.0) || !(vs.max_leverage > 0.0) || !std::isfinite(vs.wait_s)
+                    || !std::isfinite(vs.max_leverage))
+                    throw std::runtime_error("network.closed_loop.virtual_station: wait_s must not be negative and "
+                                             "max_leverage must be above 0");
+                clc.virtual_station = vs;
+                // A virtual station is a place: no observation file and no antenna.  Its entry gives the coordinates
+                // of the antenna reference point, and the header a file would give follows from them.
+                if (clc.station.rinex_path.empty() && clc.station.has_position) {
+                    if (clc.station.antenna.empty()) clc.station.antenna = "ADVNULLANTENNA";
+                    if (!clc.station.has_approx_position) {
+                        clc.station.approx_position_ecef = clc.station.position_ecef;
+                        clc.station.has_approx_position = true;
+                    }
+                    clc.station.has_header = true;
+                }
+            }
             // The handover of the user's epochs (card RGW version 2): the wait on the receiver's clock and the
             // replay's test delay.  Consumer side only, default 0, byte-identical.
             clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);
@@ -15567,9 +15673,10 @@ namespace GnssProcessor {
             }
             if (clc.enable) {
                 // A live user's receiver without an observation file gives its header in the station's keys in
-                // place of rinex_path (closedLoopUserStationProblem checks them at the user's start).
-                const bool header_from_keys =
-                    clc.live && clc.station.rinex_path.empty() && clc.station.has_header;
+                // place of rinex_path (closedLoopUserStationProblem checks them at the user's start); a virtual
+                // station's follows from its place.
+                const bool header_from_keys = (clc.live || clc.virtual_station.has_value())
+                                              && clc.station.rinex_path.empty() && clc.station.has_header;
                 if (clc.station.name.empty() || (clc.station.rinex_path.empty() && !header_from_keys)
                     || !clc.station.has_position) {
                     log->error("Network closed_loop.enable=true but the consumer station is "
@@ -16129,10 +16236,11 @@ namespace GnssProcessor {
         return c;
     }
 
-    GnssConfig GnssConfig::deriveStationUserConfig(const std::filesystem::path& rinex_path) const {
+    GnssConfig GnssConfig::deriveStationUserConfig(const std::filesystem::path& rinex_path, bool still) const {
         GnssConfig c = deriveClosedLoopConsumerConfig();
         c.observation_path_ = rinex_path;    // the station's header seeds its antenna and approximate position
-        c.process_noise_.position = 0.0;     // a still user: one position for the whole proof
+        // A still user has one position for the whole proof; the question's receiver a new one at every epoch.
+        if (still) c.process_noise_.position = 0.0;
         // The proof is about the network's own observations of the station, so the network's mask holds here whatever the
         // user's own is (network.closed_loop.elevation_mask_deg).
         c.elevation_mask_deg_ = elevation_mask_deg_;

@@ -378,7 +378,8 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
         const double shrink_kappa = config_.networkCycleSlipIfPhaseTdShrinkKappa();
 
         struct PrevSample { int sta; std::string sat, sig1, sig2;
-                            double dd, el, lambda; bool is_ref; };
+                            double dd, el, lambda; bool is_ref;
+                            double wet_sigma{ 0.0 }; };   // the wet delay's share of the value's noise (m)
         std::map<std::string, std::vector<PrevSample>> by_pair;
         for (int i = i_lo; i < n_sta_total; ++i) {
             if (i < 0 || static_cast<std::size_t>(i) >= stations.size()) continue;
@@ -391,7 +392,7 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                     if (jp.sig1.empty() || jp.sig2.empty()) continue;
                     by_pair[jp.sig1 + "_" + jp.sig2].push_back(
                         { i, sat, jp.sig1, jp.sig2, jp.delta_grad_m,
-                          jp.elevation_deg, jp.lambda_if_m, jp.is_reference });
+                          jp.elevation_deg, jp.lambda_if_m, jp.is_reference, jp.wet_sigma_m });
                 }
             } else {
                 for (const auto& [key, jp] : stations[i].if_slip->getLastIfJumpsAllPairs()) {
@@ -399,7 +400,7 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                     if (jp.sig1.empty() || jp.sig2.empty()) continue;
                     by_pair[key.second].push_back(
                         { i, key.first, jp.sig1, jp.sig2, jp.delta_grad_m,
-                          jp.elevation_deg, jp.lambda_if_m, jp.is_reference });
+                          jp.elevation_deg, jp.lambda_if_m, jp.is_reference, jp.wet_sigma_m });
                 }
             }
         }
@@ -463,7 +464,9 @@ void networkCommonBandVerdictEpoch(const PassABuffers& pa,
                 for (const PrevSample* sp : plist) {
                     const double emap    = ifElevMap(sp->el);
                     const double floor_m = floor_frac * sp->lambda;
-                    const double thr     = std::max(k_mad * s_eff * emap, floor_m);
+                    const double thr     = std::max(sp->wet_sigma > 0.0 ? k_mad * ifTdSigma(s_eff, emap, sp->wet_sigma)
+                                                                        : k_mad * s_eff * emap,
+                                                    floor_m);
                     const bool   flagged = std::abs(sp->dd - pstat.med) > thr;
                     iftd[{ sp->sta, sp->sat }].push_back(
                         IfTdPreview{ { sp->sig1, sp->sig2 }, flagged, sp->is_ref });

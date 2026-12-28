@@ -16,8 +16,9 @@
  *  - a line at warn level or above names the key.
  * A case where the value in effect differs from the request and no such line exists is kept as
  * a skip whose message names the key, what was asked and what is in effect.  It passes on its
- * own once the loader announces the change or lets the request stand.  The loud cases fail when
- * the line that names the key disappears while the value still differs.
+ * own once the loader announces the change or lets the request stand, or when the table of settings
+ * in effect at the end of the load (config/SettingsInEffect.hpp, info level) names the key.  The loud
+ * cases fail when the line that names the key disappears while the value still differs.
  *
  * Runtime: the reference configuration is parsed once per process, and its station registry
  * (parsed whole by every load under ocean tide loading from the registry, about 13 s of a load in
@@ -189,6 +190,13 @@ bool loudAbout(const LoadResult& r, std::initializer_list<const char*> spellings
         for (const char* s : spellings)
             if (namesKey(rec.text, s)) return true;
     }
+    return false;
+}
+
+/// True when the table of settings in effect at the end of the load has a row for @p key.
+bool inTheTable(const LoadResult& r, const std::string& key) {
+    for (const LogRecord& rec : r.records)
+        if (rec.text.find("    " + key + ": ") == 0 && rec.text.find(", in effect ") != std::string::npos) return true;
     return false;
 }
 
@@ -498,7 +506,8 @@ TEST(ConfigAskedVsInEffectNetwork, PhaseClockForcedOffUnderSatelliteCodeBias) {
     const LoadResult r = loadCapturing(j);
     ASSERT_TRUE(r.ok) << r.log;
     const bool in_effect = r.cfg.estimatePhaseClock();
-    if (!in_effect && !loudAbout(r, {"estimation.estimate_phase_clock", "estimate_phase_clock"}))
+    if (!in_effect && !loudAbout(r, {"estimation.estimate_phase_clock", "estimate_phase_clock"})
+        && !inTheTable(r, "estimation.estimate_phase_clock"))
         GTEST_SKIP() << "estimation.estimate_phase_clock: asked true with "
                         "network.estimate_sat_code_bias on; in effect false (the satellite "
                         "code-bias estimation forces it off) and no line at warn level or above "
@@ -549,7 +558,7 @@ TEST(ConfigAskedVsInEffectNetwork, RaimForcedByTheCodeIonoScreen) {
     ASSERT_TRUE(r.ok) << r.log;
     EXPECT_TRUE(r.cfg.networkRaimWithinEpoch());
     const bool in_effect = r.cfg.networkRaim();
-    if (in_effect && !loudAbout(r, {"network.raim"}))
+    if (in_effect && !loudAbout(r, {"network.raim"}) && !inTheTable(r, "network.raim"))
         GTEST_SKIP() << "network.raim: asked false with network.raim_we_code_iono true; in effect "
                         "true (the screen arms the within-epoch tier, which arms the post-fit tier) "
                         "and no line at warn level or above names network.raim; the warn names "
@@ -563,7 +572,8 @@ TEST(ConfigAskedVsInEffectNetwork, DdFractionalMaxPairsNegative) {
     const LoadResult r = loadCapturing(j);
     ASSERT_TRUE(r.ok) << r.log;
     const int in_effect = r.cfg.getNetworkConfig().trace_dd_fractional_max_pairs;
-    if (in_effect != -1 && !loudAbout(r, {"network.trace_dd_fractional_max_pairs"}))
+    if (in_effect != -1 && !loudAbout(r, {"network.trace_dd_fractional_max_pairs"})
+        && !inTheTable(r, "network.trace_dd_fractional_max_pairs"))
         GTEST_SKIP() << "network.trace_dd_fractional_max_pairs: asked -1; in effect " << in_effect
                      << " (0 means no cap) and no line at warn level or above names the key.";
 }

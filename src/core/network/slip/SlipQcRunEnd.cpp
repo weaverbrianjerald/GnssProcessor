@@ -970,6 +970,40 @@ static int networkIfTdReseedRunEnd(const NetworkRunEndView& v) {
 }
 
 /**
+ * @brief Run-end section: slip QC: the wet delay taken out of the IF-TD values.
+ *
+ * The telemetry of @c network.cycle_slip.if_phase_td_wet_delay: how many readings of a chain spanned missed epochs and in how
+ * many of them a change was taken out, at how many stations, and the largest change of one difference with the time it spans
+ * (IfPhaseSlipDetector::wetDelayLargest), route D's readings over a stop included.
+ *
+ * Gate: @c network.cycle_slip.if_phase_td and the wet-delay knob both armed; prints nothing otherwise.
+ *
+ * @param v The run at its end (network/runend/RunEnd.hpp).
+ * @return 0 (this report does not set the exit code).
+ */
+static int networkIfTdWetDelayRunEnd(const NetworkRunEndView& v) {
+    if (!v.config.networkCycleSlipIfPhaseTd() || !v.config.getNetworkConfig().slip_qc.if_phase_td_wet_delay) return 0;
+    int with = 0, detectors = 0;
+    long long spans = 0, corrected = 0;
+    IfPhaseSlipDetector::WetDelayLargest largest;
+    std::string where;
+    for (const NetStation& st : v.setup.stations) {
+        if (!st.if_slip) continue;
+        ++detectors;
+        const IfPhaseSlipDetector::WetDelayLargest& m = st.if_slip->wetDelayLargest();
+        spans += m.spans;
+        corrected += m.corrected;
+        if (m.change_m > 0.0) ++with;
+        if (m.change_m > largest.change_m) { largest = m; where = st.name; }
+    }
+    v.log->info("Network (IF-TD wet delay): taken out in {} of {} reading(s) that spanned missed epochs, at {} of {} "
+                "station(s); the largest change in one difference {:.3f} m{}{}, over {:.0f} s.  0 of 0: no station missed an "
+                "epoch.  0 of more: inert wiring, or no wet delay known.",
+                corrected, spans, with, detectors, largest.change_m, where.empty() ? "" : " at ", where, largest.over_s);
+    return 0;
+}
+
+/**
  * @brief Run-end section: slip QC: the IF-TD satellite clock event.
  *
  * The ON-path telemetry (invariant #4) of
@@ -1150,6 +1184,7 @@ int networkSlipQcRunEnd(const NetworkRunEndView& v) {
         networkSlipWindupMwRunEnd,
         networkSlipBandResponsesRunEnd,
         networkIfTdReseedRunEnd,
+        networkIfTdWetDelayRunEnd,
         networkIfTdSatClockRunEnd,
         networkIfTdSatCentreRunEnd,
         networkClockStepReleaseRunEnd,

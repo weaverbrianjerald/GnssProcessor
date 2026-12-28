@@ -56,6 +56,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config_posture_check as cpc  # noqa: E402
 import gen_known_keys  # noqa: E402
+import gen_settings_in_effect  # noqa: E402
 
 JSON_PATH = os.path.join(ROOT, "docs", "CONFIG_promotion_ledger.json")
 MD_PATH = os.path.join(ROOT, "docs", "CONFIG_promotion_ledger.md")
@@ -360,6 +361,8 @@ def main():
         bad = problems(today)
         if gen_known_keys.main(["--check"]):   # the table the program names unknown and idle settings with
             bad.append("src/core/config/KnownConfigKeysGenerated.inc is stale: python scripts/ledger_render.py")
+        if gen_settings_in_effect.main(["--check"]):   # the members the program prints the settings in effect from
+            bad.append("src/core/config/SettingsInEffectGenerated.inc is stale: python scripts/ledger_render.py")
         for b in bad:
             print(b)
         if not bad:
@@ -375,6 +378,7 @@ def main():
         write(MD_PATH, new)
         print(f"wrote {MD_PATH} ({len(new.encode('utf-8'))} bytes, {len(led['knobs'])} keys)")
         gen_known_keys.main([])
+        gen_settings_in_effect.main([])
     if entries is None:
         print("LEFT_OFF.md: no ledger row carries a state yet")
         return 0

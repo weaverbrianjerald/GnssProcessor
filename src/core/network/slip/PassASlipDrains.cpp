@@ -8,6 +8,7 @@
 #include "network/slip/GfArcJump.hpp"          // networkSlipDrainGfArcJump
 #include "network/slip/ThreeCarrier.hpp"       // networkSlipDrainThreeCarrier
 #include "network/slip/SlipQc.hpp"             // the drain seams
+#include "network/slip/HeldSide.hpp"           // the values over a stop
 #include "network/assembly/Responses.hpp"     // prmRespond, ResponseSite
 #include "network/assembly/SignalRoster.hpp"  // signalRosterModelledArcs
 #include "network/state/ArcLedger.hpp"        // ArcReentryEpoch, the re-entry population
@@ -267,11 +268,27 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
     }
 }
 
+/// The slip test's values over the stop, from the detectors that were run on it (@p own names their stations).
+static std::vector<HeldSideValue> stopValues(const PassAView& v, const std::map<int, std::unique_ptr<IfPhaseSlipDetector>>& own) {
+    std::vector<HeldSideValue> out;
+    for (const auto& [i, detector] : own) {
+        const std::size_t u = static_cast<std::size_t>(i);
+        std::map<std::string, const Eigen::Vector3d*> los;
+        for (const PppObservation& o : v.modeled[u])
+            if (o.los.allFinite() && o.los.squaredNorm() > 0.5) los[o.satellite] = &o.los;
+        for (const auto& [sat, j] : v.stations[u].if_slip->getLastIfJumps()) {
+            const auto e = los.find(sat);
+            if (!j.valid || !std::isfinite(j.delta_grad_m) || e == los.end()) continue;
+            out.push_back({i, sat, j.delta_grad_m, *e->second, ifElevMap(j.elevation_deg)});
+        }
+    }
+    return out;
+}
+
 void passAStopMoveStage(const PassAView& v) {
     if (v.ctx.carry.stop_return.detectors_before.empty()) return;
     std::map<int, std::shared_ptr<IfPhaseSlipDetector>> before;
     before.swap(v.ctx.carry.stop_return.detectors_before);   // written: read once
-    if (!v.ctx.knobs.open_move) return;
     const std::vector<std::vector<std::string>> resets = v.pa.sta_if_resets;
     std::map<int, std::unique_ptr<IfPhaseSlipDetector>> own;
     for (const auto& [i, detector] : before) {
@@ -283,14 +300,22 @@ void passAStopMoveStage(const PassAView& v) {
         v.pa.sta_if_resets[u].clear();
         try {
             st.if_slip->setEpochStamp(v.pl_now_s);
+            passASetWetDelay(v, i, *st.if_slip);
             v.pa.sta_if_resets[u] = st.if_slip->detect(v.modeled[u], 0.0, st.ecef);
         } catch (const std::exception& ex) {
             v.log->warn("Network (earthquake response, route D): {}: no reading over the stop ({}).", st.name, ex.what());
         }
     }
-    StationMoveEpoch moves = passAStationMoveReadStage(v);
-    passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
-    for (auto& [i, detector] : own) v.stations[static_cast<std::size_t>(i)].if_slip = std::move(detector);
+    v.slip_ev.stop_values = stopValues(v, own);   // written
+    if (v.ctx.knobs.open_move) {
+        StationMoveEpoch moves = passAStationMoveReadStage(v);
+        passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
+    }
+    for (auto& [i, detector] : own) {
+        std::unique_ptr<IfPhaseSlipDetector>& at = v.stations[static_cast<std::size_t>(i)].if_slip;
+        if (detector && at) detector->foldWetDelayLargest(*at);
+        at = std::move(detector);
+    }
     v.pa.sta_if_resets = resets;
 }
 
@@ -692,6 +717,43 @@ int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bo
         }
     }
     return static_cast<int>(keys.size());
+}
+
+void passAStationAskRestartStage(const PassAView& v, RelevelEpochState* relevel_ptr,
+                                 std::map<net::ArcTuple, RelevelPend>& relevel_pend) {
+    NetworkRunContext& ctx = v.ctx;
+    if (ctx.knobs.station_ask == StationAskForm::Off) return;
+    auto& stations = v.stations;   // written: pending-reseed marks
+    const std::vector<bool>& present = v.present;
+    std::set<std::pair<int, std::string>>& carry_slipped_ambs = v.carry_slipped_ambs;   // written
+    net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
+    SlipQcCounters& qc_cnt = v.qc.counters;   // written
+    NetworkRunTraces& traces = v.traces;
+    const SyncedEpoch& se = v.se;
+    const int i_lo = v.i_lo;
+    const bool carry_warm = v.carry_warm;
+    const bool carry_invariant = v.carry_invariant;
+    const int n = std::min(v.n_sta_total, static_cast<int>(stations.size()));
+    // ---- End of the bindings ----
+    for (int i = i_lo; i < n; ++i) {   // the legacy pivot station's ambiguities are gauge-pinned
+        const net::StationVerdictRecord* seen = net::get(sta_rows, StationId{i}, &net::StationState::verdict);
+        if (seen == nullptr || seen->ask.restart_system == 0) continue;
+        const std::size_t ui = static_cast<std::size_t>(i);
+        if (ui >= present.size() || !present[ui]) continue;   // waits for its next record
+        const char system = seen->ask.restart_system;
+        net::put(sta_rows, StationId{i}, &net::StationState::verdict).ask.restart_system = 0;
+        std::vector<std::string> keys;
+        for (const auto& [arc, slot] : stations[ui].params.amb) {
+            (void)slot;
+            std::string key = net::ambKey(arc);
+            if (!key.empty() && key.front() == system) keys.push_back(std::move(key));
+        }
+        const int arcs = passAStationOpenLatch(i, stations[ui].params, carry_invariant, carry_warm, carry_slipped_ambs,
+                                               relevel_ptr, relevel_ptr != nullptr ? &relevel_pend : nullptr, &keys);
+        if (carry_warm && relevel_ptr != nullptr) qc_cnt.relevel_free_marked += arcs;
+        traces.emitEvent(se.time, "TOPOLOGY", "sta_first_link_restart", "", stations[ui].name, static_cast<double>(arcs),
+                         std::nullopt, "free_epoch", fmt::format("system={};arcs={}", system, arcs));
+    }
 }
 
 void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel_ptr,

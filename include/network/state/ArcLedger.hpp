@@ -235,6 +235,9 @@ namespace GnssProcessor {
         /// return (withheld, left out by the decimation, or without rows of the station): Reentered then becomes
         /// Tracking later.
         long long ep_adm_run_start{ -1 };
+        /// The time of that birth or return (continuous GPS seconds), for a reader that has no epoch count of the ledger
+        /// (network/solve/SolveHandOver.hpp).  Written with it.  -1: never admitted.
+        double    t_adm_run_start_s{ -1.0 };
         double    t_last_admitted_s{ 0.0 };         ///< continuous GPS seconds of the most recent admitted row.
         int       adm_gap_len_ep{ 0 };              ///< epochs missed by the current or last admitted gap.
         int       adm_generation{ 0 };              ///< increments at every admitted birth.

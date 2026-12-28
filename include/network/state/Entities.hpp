@@ -68,6 +68,7 @@
 #include "network/ar/ArcLife.hpp"        // ArcLifeStamp (the pinned life of an eq34 tree edge)
 #include "network/ar/ArCycleBasis.hpp"   // ArFamilyKey, ArBasisMemory
 #include "network/qc/GrossLos.hpp"       // GrossLosState
+#include "network/qc/StationAskState.hpp"   // StationAskState (a question to a station that stays in)
 #include "network/emit/PbHoldClone.hpp"    // PbHoldClone
 #include "network/emit/PhaseFrameHold.hpp" // PhaseFrameSample
 #include "network/solve/Sbasis.hpp"         // NetworkSbasis::PinPairHold
@@ -906,6 +907,7 @@ struct StationVerdictRecord {
     double v_max_signal{0.0};        ///< The largest reading of a read window, min(phase ratio / 4, code ratio / 5).
     double v_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
     StationWayBack way;              ///< The way back from a final edge (network.station_verdict_retry).
+    StationAskState ask;             ///< The question that stands at the station (network.station_verdict_ask); not in the snapshot.
 };
 
 /// A station's entry bookkeeping (network.station_single_band_park, network.station_entry_cold):
@@ -938,6 +940,10 @@ struct StationPositionOpening {
     double joined_s{-1.0};    ///< When the station rejoined the frame; -1: the opening stands.
     /// The offsets (east, north, up; m) at the rejoin: the point about which the pull is read after it.
     std::array<double, 3> joined_enu{0.0, 0.0, 0.0};
+    /// Their stated sigmas then (m; 0 where nothing was carried).  The pull after the rejoin counts them, since the
+    /// estimate goes on from that point to the station's position as the data improve.  Offset and sigma of an axis are
+    /// taken once more when the station is known well enough (@ref stationOpenOriginStep).
+    std::array<double, 3> joined_sigma_enu{0.0, 0.0, 0.0};
     /// Route C: every arc of the station is to enter PASS A's free-epoch latch at its first epoch from @c open_s
     /// (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.
     bool   restart{false};

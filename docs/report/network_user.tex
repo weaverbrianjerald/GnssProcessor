@@ -73,8 +73,9 @@ the whole run. It takes the signal that most satellites carry. With \texttt{sign
 takes instead the first signal in the file's order of preference that enough satellites carry. This setting belongs to
 the built-in user. The rule of the network's stations has its own key, \texttt{processing.canonical\_signal\_rule}.
 With \texttt{code\_latch\_bias\_coverage} a satellite
-counts for a code signal only when the corrections contain its bias for this signal. The user then chooses a code that
-the network corrects. With \texttt{roster\_latch} (default off) it takes the signals from the network's own list, the
+counts for a code or a phase signal only when the corrections contain its bias for this signal. The user then chooses
+signals that the network corrects. When the corrections contain no bias for any code of a band, or for any phase of it, all
+satellites count for that choice. With \texttt{roster\_latch} (default off) it takes the signals from the network's own list, the
 \texttt{N} record of the product file (\dcref{sec:net-wire-contract}{the section on the product file}).
 \codenote{\texttt{NetworkProductEmitter::emitToStore} in \texttt{products/NetworkProductEmitter.cpp},
 \texttt{addSsrBias} in \texttt{measurement/ObservationEquation.cpp},
@@ -453,7 +454,7 @@ data and the second for the simulation. The two sigmas of widened states matter 
 Key & Default & Reference & Role \\
 \midrule
 % corrections
-\texttt{code\_latch\_bias\_coverage} & off & on & choice of the code signals \\
+\texttt{code\_latch\_bias\_coverage} & off & on & choice of the code and phase signals \\
 \texttt{signal\_rule} & \texttt{count} & \texttt{count} & rule of the choice of signals \\
 \texttt{drop\_unrecorded} & off & on & clock corrections required \\
 \texttt{drop\_unrecorded\_phase\_bias} & off & on & phase biases required \\
