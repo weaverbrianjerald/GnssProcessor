@@ -361,7 +361,7 @@ TEST(RingFixStopStation, AStationOfFourArcsKeepsNoInteger) {
     const RingFixStopTestResult r = slipped.test();
     EXPECT_TRUE(r.moved.empty());
     EXPECT_EQ(r.taken_back, std::vector<int>{7});
-    EXPECT_EQ(slipped.named(r), (Arcs{{7, 2}, {7, 1}}));
+    EXPECT_EQ(slipped.named(r), (Arcs{{7, 2}, {7, 1}})) << "without the name both arcs have both bands, and nothing is left over";
     EXPECT_EQ(slipped.keptAt(r, 7), 0);
     EXPECT_EQ(kept(r), 48);
 

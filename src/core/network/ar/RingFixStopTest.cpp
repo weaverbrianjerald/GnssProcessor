@@ -146,6 +146,7 @@ struct UnknownColumns {
     int             station{-1};                               ///< The station named; -1: an arc.
     Eigen::Matrix3d direction{Eigen::Matrix3d::Zero()};        ///< Its directions, one a column.
     double          bar{0.0};                                  ///< What its statistic had to exceed; 0: known to have moved.
+    int             arc{-1};                                   ///< The arc named; -1: a station.
 };
 
 /// The arc's shift made an unknown.
@@ -468,25 +469,38 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
             named[a] = 1;
             out.named.push_back(e);
             Eigen::MatrixXd C = projectOut(of_arc[a], worst_stat, P, Pw);
-            if (asks) unknown.push_back({std::move(C), -1, Eigen::Matrix3d::Zero(), 0.0});
+            if (asks) unknown.push_back({std::move(C), -1, Eigen::Matrix3d::Zero(), 0.0, worst});
         }
     };
     nameWhatIsOver();
 
     // A station named while others that moved were still held may stand at rest once they are not: with everything named unknown
     // the name least over its bar is taken back while it is no longer over it, one after the other.  Then the rest is read again.
+    // An arc named beside a station was given the columns that the station's displacement had left it.  Without the name it has
+    // both bands again: else what slipped on the other band would be put down to an arc beside it.
+    const auto unknownsFromTheStart = [&] {
+        P = P_start;
+        Pw = Pw_start;
+        for (UnknownColumns& u : unknown) {
+            if (u.arc < 0) {
+                projectOutColumns(u.C, P, Pw);
+                continue;
+            }
+            const std::size_t a = static_cast<std::size_t>(u.arc);
+            const ArcStatistic st = arcStatistic(arcProjection(of_arc[a], P, Pw), at_start[a]);
+            u.C = st.dof > 0 ? projectOut(of_arc[a], st, P, Pw) : Eigen::MatrixXd(P.rows(), 0);
+        }
+    };
     JointEstimate joint = jointEstimate(unknown, P_start, Pw_start);
     for (int k = nameToTakeBack(unknown, joint); k >= 0; k = nameToTakeBack(unknown, joint)) {
         const int station = unknown[static_cast<std::size_t>(k)].station;
         out.taken_back.push_back(station);
         out.moved.erase(std::find_if(out.moved.begin(), out.moved.end(), [station](const RingFixStopMoved& e) { return e.station == station; }));
         unknown.erase(unknown.begin() + k);
+        unknownsFromTheStart();
         joint = jointEstimate(unknown, P_start, Pw_start);
     }
     if (!out.taken_back.empty()) {
-        P = P_start;
-        Pw = Pw_start;
-        for (const UnknownColumns& u : unknown) projectOutColumns(u.C, P, Pw);
         nameWhatIsOver();   // those taken back are not asked again
         joint = jointEstimate(unknown, P_start, Pw_start);
     }
