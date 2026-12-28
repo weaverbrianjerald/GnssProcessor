@@ -477,7 +477,9 @@ Setting & What it adds \\
 \texttt{postfit\_monitor} & Replaces the bound of \SI{30}{mm} by robust tests against the other held links of the epoch.
   \\ \addlinespace[2pt]
 \texttt{link\_iono\_screen} & Compares the slant ionosphere of a link with that of neighboring links. It refuses or releases
-  a pair of integers when the difference fits a wrong pair. It is on in the reference configurations. \\
+  a pair of integers when the difference fits a wrong pair. It is on in the reference configurations. With
+  \texttt{link\_iono\_screen\_refuse\_at\_zero} (default off, on in the reference configurations) it refuses a new pair as
+  soon as the test excludes a zero difference and a whole step of the pair fits. \\
 \bottomrule
 \end{tabular}
 \caption{Extensions of the ring fix, all off by default.}
