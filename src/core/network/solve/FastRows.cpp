@@ -69,7 +69,8 @@ bool usedBySolve(const std::map<SatId, HandOverSight>& sights, const std::vector
     const RowTag& tag = tags[static_cast<std::size_t>(r)];
     const auto s = sights.find(tag.sat);
     if (s == sights.end()) return false;
-    const std::vector<SignalId>& used = tag.kind == ContributionKind::DataPhase ? s->second.phase : s->second.code;
+    const bool phase = tag.kind == ContributionKind::DataPhase || tag.kind == ContributionKind::DataPhaseSecond;
+    const std::vector<SignalId>& used = phase ? s->second.phase : s->second.code;
     return std::find(used.begin(), used.end(), tag.signal) != used.end();
 }
 

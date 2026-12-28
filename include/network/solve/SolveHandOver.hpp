@@ -98,8 +98,8 @@ struct HandOverSight {
     std::vector<ParamRef>       ref;       ///< Its held states (ambiguities, phase colours), the order of @ref cov.
     Eigen::MatrixXd             cov;       ///< Their covariance (m^2; the file banner says given what); empty when not formed.
     std::vector<HandOverArc>    arcs;      ///< Its arcs, one per ambiguity.
-    std::vector<SignalId>       code;      ///< The code signals of its data rows, one per band used.
-    std::vector<SignalId>       phase;     ///< The phase signals of its data rows.
+    std::vector<SignalId>       code;      ///< The code signals of its data rows, a band's second one included.
+    std::vector<SignalId>       phase;     ///< The phase signals of its data rows, a band's second one included.
     double windup_cyc{0.0};                ///< Accumulated phase wind-up in the values (cycles).
     double windup_s{-1.0};                 ///< The epoch it was last advanced to (continuous GPS seconds); -1: none kept.
 };

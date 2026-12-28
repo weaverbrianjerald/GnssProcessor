@@ -335,6 +335,16 @@ TEST_F(SolveHandOverTest, StartsReleasesSignalsAndWholeNumbersComeFromTheirOwner
     EXPECT_EQ(H.links[0].decided_s, t_s - 300.0);
 }
 
+TEST_F(SolveHandOverTest, ABandsSecondCodeAndPhaseAreAmongItsSignals) {
+    std::vector<RowTag>& tags = ep->assembly.asm_res[1].row_tags;   // G05: C1C, L1C, C2W, L2W, then G12
+    tags[0] = makeRowTag(ContributionKind::DataCodeCompanion, "G05", "C1W");
+    tags[1] = makeRowTag(ContributionKind::DataPhaseSecond, "G05", "L1W");
+    const SolveHandOver H = taken();
+    const HandOverSight& sight = H.sights[1].at(sat(0));
+    EXPECT_EQ(sight.code, (std::vector<SignalId>{*SignalId::fromObsCode(System::GPS, "C1W"), *SignalId::fromObsCode(System::GPS, "C2W")}));
+    EXPECT_EQ(sight.phase, (std::vector<SignalId>{*SignalId::fromObsCode(System::GPS, "L1W"), *SignalId::fromObsCode(System::GPS, "L2W")}));
+}
+
 // ---- An arc pinned as an edge of the phase datum's tree: never harvested, and the best known of all ----
 
 TEST_F(SolveHandOverTest, APinnedArcWithoutACarriedEntryIsHeld) {

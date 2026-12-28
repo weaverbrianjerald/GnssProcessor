@@ -344,6 +344,32 @@ TEST(NetworkFastRows, ASignalTheSolveDidNotUseIsLeftOutByAReaderApart) {
     EXPECT_EQ(e.out.no_local, 2);           // and its two phases
 }
 
+TEST(NetworkFastRows, ABandsSecondSignalIsTheSolvesToo) {
+    const Scene s;
+    const SignalId c1w = gnss_test::signalOf(System::GPS, "C1W"), l1w = gnss_test::signalOf(System::GPS, "L1W");
+    const SatId g12 = gnss_test::satOf("G12");
+    std::vector<StationAssembly> e = s.epoch();
+    int changed = 0;
+    for (RowTag& tag : e[1].row_tags) {   // the first band's rows as those of a second code and a second phase
+        if (!(tag.sat == g12) || tag.signal.digit != '1') continue;
+        const bool phase = tag.kind == ContributionKind::DataPhase;
+        tag.kind = phase ? ContributionKind::DataPhaseSecond : ContributionKind::DataCodeCompanion;
+        tag.signal = phase ? l1w : c1w;
+        ++changed;
+    }
+    ASSERT_EQ(changed, 2);
+    const std::vector<std::map<SatId, int>> turns = noTurns(s);
+    SolveHandOver h = s.handOver();
+    const auto left_out = [&] {
+        return fastSolveEpoch(knobs(), s.stations, e, s.places(), h, fastClockIndex(h), kT0 + 30.0, false, 1, FastReader{true, nullptr, &turns}).out;
+    };
+    EXPECT_EQ(left_out().other_signal, 2);   // the solve had neither
+    h.sights[1].at(g12).code.push_back(c1w);
+    EXPECT_EQ(left_out().other_signal, 1);
+    h.sights[1].at(g12).phase.push_back(l1w);
+    EXPECT_EQ(left_out().total(), 0);
+}
+
 TEST(NetworkFastRows, ASatelliteTheSolveDidNotHaveWaitsForTheNext) {
     const Scene s;
     const SolveHandOver h = s.handOver();

@@ -126,8 +126,10 @@ void stationSights(const NetStation& st, const StationAssembly& R, const Network
         const RowTag& tag = R.row_tags[static_cast<std::size_t>(r)];
         const auto it = sights.find(tag.sat);
         if (it == sights.end()) continue;
-        if (tag.kind == ContributionKind::DataCode) addOnce(it->second.code, tag.signal);
-        else if (tag.kind == ContributionKind::DataPhase) addOnce(it->second.phase, tag.signal);
+        const bool code = tag.kind == ContributionKind::DataCode || tag.kind == ContributionKind::DataCodeCompanion;
+        const bool phase = tag.kind == ContributionKind::DataPhase || tag.kind == ContributionKind::DataPhaseSecond;
+        if (code) addOnce(it->second.code, tag.signal);
+        else if (phase) addOnce(it->second.phase, tag.signal);
     }
 }
 
