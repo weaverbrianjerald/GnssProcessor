@@ -283,12 +283,14 @@ void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, 
 /**
  * @brief Stage 7: the old hosts, last epoch's tree edges that are chords of their pair family now,
  *        held at their previous targets moved by the known steps of this epoch's cuts
- *        (@ref ringFixInherit).
+ *        (@ref ringFixInherit).  At a station with an open question (network.station_verdict_ask) an old
+ *        host keeps no integer and its float is opened.
  *
  * Returns at once without previous targets or without an armed record.
  *
- * @param run     The run. Written: the ring fix's links and counters, run.traces (RINGFIX hold
- *                events with the action inherit). Read: run.setup.stations.
+ * @param run     The run. Written: the ring fix's links and counters, the question's counter, the opened
+ *                floats (networkRingFixReopenCarry), run.traces (RINGFIX hold events with the action
+ *                inherit, not_inherited). Read: run.setup.stations, the station table.
  * @param ep      The epoch: ep.se.time, ep.clock.pl_now_s, ep.events.phase_datum.chain.
  * @param facts   The chain record's facts (tree arcs, chords, rings and roots).
  * @param latched This epoch's latched arcs.

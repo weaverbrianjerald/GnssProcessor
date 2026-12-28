@@ -58,6 +58,8 @@ class  PppUtils;             // common/PppUtils.hpp (decomposition INC-7)
 struct SlipQcChannel;        // network/slip/RawObservables.hpp (slip-QC hardening)
 enum class EpochAction;      // network/driver/RunTypes.hpp, opaque enum declaration (decomposition INC-7)
 struct NetworkRun;           // network/driver/Run.hpp
+struct NetworkProductRecord; // products/NetworkProductIO.hpp
+struct ClosedLoopUserWire;   // app/ClosedLoopUser.hpp
 struct NetworkEpoch;         // network/driver/Epoch.hpp
 struct EpochEvents;             // network/driver/Epoch.hpp
 struct EpochPassA;           // network/driver/Epoch.hpp
@@ -1254,6 +1256,19 @@ private:
      * @return 0 on clean shutdown, non-zero on error.
      */
     int runConsumerReplay();
+
+    /**
+     * @brief The virtual reference station (@c network.closed_loop.virtual_station): the replay's product
+     *        file and user engine, without the filter; writes the observations of a base station at the user's place.
+     *
+     * Called by @ref runConsumerReplay once the product file is read and its contract checked.  Implemented in
+     * @c ApplicationVirtualStation.cpp.
+     *
+     * @param records The product file's epochs.
+     * @param wire    The file as the user engine takes it (its feeds are taken).
+     * @return 0, or 1 after a logged error or without a written epoch.
+     */
+    int runVirtualStation(const std::vector<NetworkProductRecord>& records, ClosedLoopUserWire& wire);
 
     /**
      * @brief The live user of a network-mode file (@c network.closed_loop.live): the replay's user

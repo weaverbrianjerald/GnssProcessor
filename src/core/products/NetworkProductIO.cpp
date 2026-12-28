@@ -264,6 +264,12 @@ struct LineAssembler {
                 // key=value token, which the legend lets a reader ignore, never the set.
                 if (f.size() > 7 && f[7].find('=') == std::string::npos)
                     for (char ch : f[7]) cur.datum_consts.insert(ch);
+                for (std::size_t k = 7; k < f.size(); ++k)   // the epoch of the solve the biases belong to
+                    if (f[k].rfind("solve=", 0) == 0)
+                        if (const std::size_t colon = f[k].find(':'); colon != std::string::npos) {
+                            cur.epoch.solve_time.week = parseIntField(f[k].substr(6, colon - 6));
+                            cur.epoch.solve_time.tow  = parseDoubleField(f[k].substr(colon + 1));
+                        }
                 if (pending_s_valid) {   // the S line preceding this epoch (RTA-5)
                     cur.contract_refresh = pending_s;
                     pending_s_valid      = false;
@@ -1054,8 +1060,14 @@ std::size_t NetworkProductWriter::writeSignalDeclaration(
 void NetworkProductWriter::write(const NetworkSolutionEpoch& sol, bool datum_changed,
                                  const std::set<char>& datum_consts,
                                  const std::set<std::string>& retro_sats,
-                                 const NetworkProductEmitter* disc_source) {
+                                 const NetworkProductEmitter* disc_source,
+                                 const FiledDiscCounters* filed) {
     if (!out_) return;
+    const bool with_counters = disc_source != nullptr || filed != nullptr;
+    const auto filedCounter = [](const std::map<std::string, int>& of, const std::string& key) {
+        const auto it = of.find(key);
+        return it != of.end() ? it->second : 0;
+    };
 
     out_ << "E," << sol.epoch_time.week << ',' << fmt::format("{}", sol.epoch_time.tow)
          << ',' << sol.iod_ssr << ',' << sol.provider_id << ',' << sol.solution_id
@@ -1066,6 +1078,8 @@ void NetworkProductWriter::write(const NetworkSolutionEpoch& sol, bool datum_cha
     // (A2).
     if (!datum_consts.empty())
         out_ << ',' << std::string(datum_consts.begin(), datum_consts.end());
+    if (sol.solve_time.week != 0)   // a clock solved between two network solves: the biases' own epoch
+        out_ << ",solve=" << sol.solve_time.week << ':' << fmt::format("{}", sol.solve_time.tow);
     out_ << '\n';
     // Optional per-epoch wall-clock time of generation as a separate G record
     // ("G,week,tow"), written only when the producer stamped it
@@ -1100,9 +1114,9 @@ void NetworkProductWriter::write(const NetworkSolutionEpoch& sol, bool datum_cha
     for (const auto& s : sol.sats) {
         if (s.has_clock) {
             out_ << "C," << s.sat << ',' << fmt::format("{}", s.clock_c0_m);
-            if (disc_source) {
+            if (with_counters) {
                 out_ << ',' << fmt::format("{}", s.clock_c1_m_s)
-                     << ',' << disc_source->clockDiscontinuityCounter(s.sat);
+                     << ',' << (disc_source ? disc_source->clockDiscontinuityCounter(s.sat) : filedCounter(filed->clock, s.sat));
             } else if (s.clock_c1_m_s != 0.0) {  // optional drift field 4, only when clock_model emits it (B3b)
                 out_ << ',' << fmt::format("{}", s.clock_c1_m_s);
             }
@@ -1148,8 +1162,9 @@ void NetworkProductWriter::write(const NetworkSolutionEpoch& sol, bool datum_cha
         }
         for (const auto& [signal, bias_m] : s.code_bias_m) {
             out_ << "B," << s.sat << ',' << signal << ',' << fmt::format("{}", bias_m);
-            if (disc_source)
-                out_ << ',' << disc_source->codeBiasDiscontinuityCounter(s.sat, signal);
+            if (with_counters)
+                out_ << ',' << (disc_source ? disc_source->codeBiasDiscontinuityCounter(s.sat, signal)
+                                            : filedCounter(filed->code, s.sat + "|" + signal));
             // A separate per-record token, not an overload of an existing one (RF-0f).
             // It states that this code bias is `b(pinned band-2 signal) + ISC^s` with
             // the ISC estimated: some station tracked both signals of this satellite,
@@ -1174,8 +1189,9 @@ void NetworkProductWriter::write(const NetworkSolutionEpoch& sol, bool datum_cha
         for (const auto& [signal, pb] : s.phase_bias) {
             out_ << "P," << s.sat << ',' << signal << ',' << fmt::format("{}", pb.bias_m)
                  << ',' << (pb.signal_integer ? 1 : 0) << ',' << pb.wide_lane_integer;
-            if (disc_source)
-                out_ << ',' << disc_source->discontinuityCounter(s.sat, signal);
+            if (with_counters)
+                out_ << ',' << (disc_source ? disc_source->discontinuityCounter(s.sat, signal)
+                                            : filedCounter(filed->phase, s.sat + "|" + signal));
             // Optional trailing σ as a key=value token, so it never collides with the
             // positional disc field (T3d, B1b).  pb.sigma_m is nonzero only when
             // emit_phase_bias_sigma is armed, so a run with it off emits no token and

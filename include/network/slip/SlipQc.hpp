@@ -140,6 +140,17 @@ inline double ifTdShrunkScale(long count, double ewma_scale,
     return s_eff;
 }
 
+/// @brief One sigma of an IF-TD value (m): the station-pair's scale at the satellite's elevation and, where the wet delay
+///        was taken out of the value, what the wet delay's own uncertainty adds.
+/// @param s_eff        The effective scale (zenith-equivalent m; @ref GnssProcessor::ifTdShrunkScale "ifTdShrunkScale").
+/// @param emap         The elevation map.
+/// @param wet_sigma_m  IfPhaseSlipDetector::IfJumpInfo::wet_sigma_m; 0 leaves the scale times the map as it is.
+/// @return The sigma (m).
+inline double ifTdSigma(double s_eff, double emap, double wet_sigma_m) {
+    const double own = s_eff * emap;
+    return wet_sigma_m > 0.0 ? std::hypot(own, wet_sigma_m) : own;
+}
+
 /// One sample of an IF-TD signal pair's pool as the two-way centring reads it.
 struct IfTdCentreSample {
     int         sta{ 0 };         ///< Station index (the table's row).

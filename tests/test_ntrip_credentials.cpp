@@ -9,7 +9,7 @@
  *   - NetrcLocate: the file search order, which DataDownloader shares;
  *   - NtripCredentialsOrder: the lookup order and what each rung leaves in the result;
  *   - NtripClientLogin: the Authorization header a client really sends to a loopback caster,
- *     one case per rung of the order;
+ *     one case per rung of the order, and one with the login inside the host, which is sent and not logged;
  *   - TrackedRealtimeConfigs: the shipped config/realtime_*.json keep every password empty.
  * Every login, password and host below is synthetic.
  */
@@ -22,6 +22,8 @@
 #include "realtime/NtripCredentials.hpp"
 #include "support/TestTempDir.hpp"
 
+#include <spdlog/spdlog.h>
+
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -32,6 +34,7 @@
 #include <mutex>
 #include <regex>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -585,6 +588,47 @@ TEST_F(NtripClientLogin, AnonymousStreamWithNoNetrcEntrySendsNoAuthorization) {
     const std::string head = requestHeadOf(cfg);
     ASSERT_FALSE(head.empty());
     EXPECT_TRUE(authorizationOf(head).empty());
+}
+
+// A host given as "user:password@host" is a login to libcurl: it is sent.  No line of the client's log holds it.
+TEST_F(NtripClientLogin, ALoginInsideTheHostIsSentAndNotLogged) {
+    RecordingCaster caster;
+    ASSERT_TRUE(caster.ok());
+    NtripConfig cfg;
+    cfg.host = "someuser:topsecret@127.0.0.1";
+    cfg.port = caster.port();
+    cfg.mountpoint = "TEST00XXX0";
+    cfg.reconnect_delay_s = 0;
+    const std::filesystem::path dir = gnss_test::tempDir() / "login_inside_the_host";
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+    for (const char* name : { "gnss_processor", "ntrip" }) spdlog::drop(name);
+    std::string head;
+    {
+        LogManager lm;
+        lm.initialize(dir, LogLevel::Debug);
+        NtripClient client(cfg, lm);
+        EXPECT_TRUE(client.start());
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (head.empty() && std::chrono::steady_clock::now() < end) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            head = caster.firstRequest();
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));   // the end of the stream is logged too
+        client.stop();
+        lm.getLogger("ntrip")->flush();
+    }
+    for (const char* name : { "gnss_processor", "ntrip" }) spdlog::drop(name);
+    EXPECT_EQ(authorizationOf(head), "Basic " + base64("someuser:topsecret"));
+
+    std::string text;
+    for (const auto& e : std::filesystem::recursive_directory_iterator(dir)) {
+        std::ifstream f(e.path(), std::ios::binary);
+        text.append(std::istreambuf_iterator<char>(f), {});
+    }
+    EXPECT_NE(text.find("Connecting to NTRIP caster http://127.0.0.1:"), std::string::npos) << text;
+    EXPECT_EQ(text.find("someuser"), std::string::npos) << text;
+    EXPECT_EQ(text.find("topsecret"), std::string::npos) << text;
 }
 
 // ---------------------------------------------------------------------------

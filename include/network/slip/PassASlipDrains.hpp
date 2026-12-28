@@ -382,6 +382,18 @@ int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bo
                           const std::vector<std::string>* only = nullptr);
 
 /**
+ * @brief A wrong first link opened (network.station_verdict_ask, network/qc/StationAsk.hpp): the station's arcs of the
+ *        named constellation are latched by @ref passAStationOpenLatch at its next epoch with data, so that this epoch's
+ *        inject, the float vehicle's drop, the ring fix and the chain read them as slipped, and its flag is cleared.
+ *        A no-op with the key off.
+ * @param v            The PASS A view of the epoch.
+ * @param relevel_ptr  The epoch's free-epoch latch, or nullptr when the latch is off.
+ * @param relevel_pend The epoch's bridge pends, updated in place.
+ */
+void passAStationAskRestartStage(const PassAView& v, RelevelEpochState* relevel_ptr,
+                                 std::map<net::ArcTuple, RelevelPend>& relevel_pend);
+
+/**
  * @brief The earthquake response at PASS A (network/qc/StationOpen.hpp): at the first epoch from its opening, a
  *        station route C restarts has every arc latched by @ref passAStationOpenLatch, and a station opened by route
  *        B or C under the rule for arcs born since the event has those arcs latched

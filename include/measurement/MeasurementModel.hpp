@@ -17,6 +17,7 @@
 #include "aiding/AidingTypes.hpp"
 #include <Eigen/Dense>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <string>
 #include <set>
@@ -28,6 +29,9 @@ namespace GnssProcessor {
     struct RxSatCodeBiasStore;
     struct ObsInput;
     struct ObservationEquation;
+    class ParamLookup;
+    struct ObsEffects;
+    struct ObsTermValues;
 
     /**
      * @file MeasurementModel.hpp
@@ -451,6 +455,22 @@ namespace GnssProcessor {
          * @param store Non-owning store pointer (must outlive this object) or @c nullptr.
          */
         void setRxSatCodeBiasStore(const RxSatCodeBiasStore* store) { rx_sat_store_ = store; }
+
+        /**
+         * @brief One code or phase row's prediction on parameters of the caller's choice.
+         *
+         * The observation equation with this model's inputs (configuration, tables, SSR store), for a caller that
+         * has no filter behind it: the network's own values at a place stand in for the states.
+         *
+         * @param obs     The satellite's modeled observation.
+         * @param signal  The signal (a RINEX code).
+         * @param params  The caller's parameters.
+         * @param effects The terms to add up.
+         * @param terms   Out: the value of each term.
+         * @return The predicted observable (m), or nothing when the row cannot be built.
+         */
+        std::optional<double> predictRow(const PppObservation& obs, const std::string& signal, const ParamLookup& params,
+                                         ObsEffects effects, ObsTermValues& terms) const;
 
     private:
         // -------------------------------------------------------------------

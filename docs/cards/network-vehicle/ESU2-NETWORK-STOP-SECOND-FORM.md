@@ -26,6 +26,9 @@
 18 of 18 runs without a stop are identical to the runs of record, and a stop of every station under the armed schedule comes out as on the older one. The
 joint test finds the receivers' real slips and gains for the users. It kept a wrong integer at URUM00CHN on 2026 day 154; the remedy releases it, and the four
 observed days stand at 80 link-epochs unlike the uncut days (415 before, bar 203). The clock rule changes the clocks and hardly anything else, and does no harm.
+**Since 2026-12-28** the joint test with its question to the stations, the misfit test, route C's scale and the wet delay key are one unit of six settings, off, ready for the
+managing session's decision: at seven stops no more stations at rest opened than with today's files, no wrong link-epoch (493 today), an earthquake without a stop unchanged to the byte
+(last heading). Its cost is a good station whose receiver loses its satellites inside the stop.
 
 The first runs, the sixteen users and the four observed days are on card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) (headings of 2026-12-22).
 
@@ -325,3 +328,49 @@ Route D opens 22, all moved; the test 8 moved and one at rest (P739). Route D re
 **The keys off:** rerun G's nine rows on that engine, the first 90 minutes, are the beginning of rerun G's to the byte but for files of counts written at the end of a run (`runs_fr/_rap_FU_*`). On days 147 and 155 `gross_row_test.csv` differs too: the station test's own receiver writes that file anew when it starts later in the long run.
 
 **State, 2026-12-27, evening:** in hand, offered as one unit with `network.station_misfit_test` and `network.station_open_route_c_scale`, on `net/stop-unit-keyed-2026-12-27`. Report `gates/week_1221/reports/netstop-next_20.md`.
+
+## 2026-12-27: before a station is opened, the stations that stay held are asked whether they are at rest (built, not run)
+
+Ordered by the managing session: "'The larger side is at rest' is an assumption, not a test; where no test decides, the unit should not open stations on the size of a side alone." Paper and desk: `gates/stop_form_d_1227/WHICH_SIDE_IS_AT_REST.md`; second reading by slipmove-r50b beside it.
+
+- **What was so:** the integers hold the move of one side against the other. The test names the smaller side, and every station named was opened as far as the frame's floor allows. Of Oregon's block of 30 of 45 stations moved by 20 cm, route D reads 11 and 12 of the 15 at rest were opened (`runs_bf/_rap_SB_20_u`).
+- **The question** (`include/network/slip/HeldSide.hpp`): one fit over the slip test's values over the stop at all stations that stay held, the wet delay's change out (card IFW). A common displacement, an offset for every station and constellation, a part for every satellite as noise with a spread read from the parts. Is the held side at rest, or did it move by the named displacement the other way? The two likelihoods are compared with each other, at the test's own level.
+- **Names are taken back first** (asked for by slipmove-r50b): after the last round every displacement comes from one estimate with everything named unknown; the name least over its bar and no longer over it is taken back, one after the other, and the rest is read again. A station at rest that was named while others that moved were still held loses its name.
+- **What follows:** at rest likelier by a thousand: the station is opened. Moved likelier by a thousand, or neither: nobody is opened for it; it gives up its links and tree edges, and routes A to C ask it again from the next epoch. Each answer is an event with its ratio, the held side one line with its displacement, stated sigma and satellites' spread.
+- **On the desk,** stops of an hour cut into days without one: with all stations held the right side in every one of 65 stops on five global networks from 3 cm on; in Oregon in 98 % of 225 stops at 5 cm and in all from 7 cm (slipmove-r50b). On the values of kept runs all 28 stations that had moved each its own way and were named are cleared, and S390, URUM00CHN and HKSL00HKG as before.
+- **With few stations held** the scatter between them says too little, since each pulls the fit to itself: with 8 held after two hours 12 of 500 answers were wrong. Each station's residuals are now those it has when it is left out of the fit. Two hours, five global networks, five sizes of the move from 3 to 20 cm: 8 held 3 wrong of 2,500, 10 held 3 of 2,500, 15 held none; the level is 0.001. Oregon, five days, 6 to 30 held, one and two hours: 2 wrong of 26,400, both at 3 cm (`gates/stop_form_d_1227/which_side_sign.py`, `out/few_*.txt`, `out/fewO_*.txt`). The answer refused where the fit without one station turns round (slipmove-r50b) gave none wrong and decided less; an unknown wet delay for each station made it worse.
+- **With broadcast clocks little is decided:** 0 % up to 10 cm, 13 % at 20 cm, 89 % at 50 cm in Oregon. Nobody at rest is opened, and most moves inside a stop go unanswered by this test there.
+- **It needs** `network.cycle_slip.if_phase_td_wet_delay`; the loader stops without it. No key of its own: it is part of `network.ring_fix.network_stop_test_stations`, off everywhere.
+
+## 2026-12-28: the question which side is at rest is built; a flaw in taking names back, mended
+
+- **Built** (Windows, engine 0caabc90979c7bb0, and GCC 14.3). Everything off: products equal to the byte in 18 of 18 networks at six hours, and on day 154 over an hour's stop 38 of 41 traces line for line, the others counts of the run's length. The six settings on nine networks with two systems at six hours: equal to the wet delay key alone, since no row holds a stop of the whole network.
+- **The flaw:** an arc named beside a station was made unknown only in the band that the station's displacement had left it. With the name taken back, the slip on its other band was put down to the next arc. It named too many, never too few. Two readings had missed it; a unit case under GCC found it (`AStationOfFourArcsKeepsNoInteger`, a third arc at 14 against 13.8). Mended in fdd1aa8: after a name is taken back all unknowns are made so again from the start.
+- **Two places of the same kind stay** (found by slipmove-r50b): a station named after the one taken back keeps the directions it was given beside it, and names given in the second reading are not looked at again. No difference in 480 draws, 253 of them with a name taken back (`gates/earthquake_r46/which_side/second_pass/`).
+- **What taking names back does** (`gates/stop_form_d_1227/take_back6.py`, one station of 8, 40 draws): moves alone never need it. Six arcs, two slipped, moved by 50 cm: named 33 for 34 without the step, at rest 0 for 4. All six slipped, a restarted receiver: at rest 24 for 33, moved by 50 cm 16 for 27. Whether such a receiver moved cannot be told from its phases, with or without the step.
+- **Armed with the wet delay key as one group** (managing session): six settings. On ordinary data the group does no harm: over eight whole days with two systems the same 19 stations out at the same times, 0 integers unlike (card IFW). The runs of the unit at stops on this form are slipmove-r50b's.
+
+## 2026-12-28: the unit at seven stops on the files of int fef870c: the bar is kept in all
+
+Six settings (the unit's five and `network.cycle_slip.if_phase_td_wet_delay`) against today's files, both on 1bd2694's reference files, engine of fdd1aa8. Forecast frozen before the engine existed (`gates/earthquake_r46/stop_quake/FORECAST_unit_zero.md`). The hour after a stop of one hour:
+
+| case | at rest opened: today, unit | moved opened: today, unit | wrong link-epochs, free of frames | links held |
+|---|---|---|---|---|
+| simulator, 20 of 60 moved by 2 to 52 cm | 1, 1 | 8, 12 | 493, 0 | 42,270, 62,029 |
+| Oregon, 30 of 45 moved together by 50 cm | 12, 0 | 28, 30 | no truth | 15,105, 46,197 |
+| the same by 20 cm | 3, 0 | 26, 30 | no truth | 12,289, 46,145 |
+| 2026 day 146, nothing moved | 16, 0 | | no truth | 50,699, 70,358 |
+| day 147 | 18, 0 | | no truth | 45,594, 68,422 |
+| day 154, links to 06:00 | 15, 2 | | no truth | 191,843, 207,648 |
+| day 155 | 20, 0 | | no truth | 37,322, 63,954 |
+
+- **The cost stands:** URUM00CHN on day 154, opened at 03:00, out by rule K at 04:20, 0 link-epochs to 06:00 for 3,173. HKSL00HKG is the other one; today's files lose it too.
+- **The simulator's eight stations that stay closed** moved by 2.1 to 4.1 cm; every one that moved by 5 cm or more is opened. S550, at rest, is opened by route B on both sides, which the question which side is at rest does not reach.
+- **The built-in user,** middle of the 3D error in the first half hour: 39 to 74 cm with today's files, 3 to 17 with the unit. Day 147's second half hour is 1.5 cm worse with it.
+- **With the pull mend of card SPC3, section 16,** the simulator's case to 05:00: 0 wrong link-epochs for 1,038 with today's files; the unit alone 0 too. The mend keeps S320 and S550, which the pull takes out of the unit alone.
+- **Two compilers** (Windows, GCC 14.3) give the same decisions and events, 3 of 1.4 million rows apart; so does today's engine with the keys off against int's own code.
+- **Forecast missed for today's side:** Oregon at 20 cm, 3 at rest where 11 to 17 was written.
+- **An earthquake without a stop** (two of the settings act there too): products and ring-fix table equal to the byte with and without the unit, on the simulator (18 of 20 moved opened, 0 at rest, 0 wrong) and in Oregon (28 of 30, 0 at rest), `runs_fr/_rap_FQ_*quake_*`.
+- **Not claimed:** a block smaller than 20 cm (at 10 cm 25 of 30 and 8 at rest on the files of 2026-12-27); stops of other lengths, GPS L5 in the files.
+
+Runs: `runs_hpc_uz/_rap_*` (cluster), `runs_bf/_rap_UZ_*`, `_rap_UP_simstop`, today's side `runs_fr/_rap_FZ_*_n`. Page: `gates/earthquake_r46/stop_d/final/ARM_READY_stop_unit.md`; second reading by netstop-next beside it.
