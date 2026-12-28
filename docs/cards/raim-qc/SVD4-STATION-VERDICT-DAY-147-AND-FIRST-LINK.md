@@ -234,3 +234,20 @@ hours, about 2,600 link-epochs while they are out.
 - With BeiDou's integers a satellite refused at most stations holds the bar to the answer. A rule for it is on paper and passed its test on days 145 and 147
   (`gates/ruleK_1227/RULE_shared_satellite_2.md`); not built.
 - Each case was run once. The whole unit suite has not run on this branch; 205 of 205 named cases pass, and `nom_n4_verify.py --whole` passes.
+
+### 7.1 2026-12-27, evening: the second reading of the 14 runs, the products, and a satellite that hung on one station
+
+Second reader's page: `gates/card_census_1222/SECOND_READING_station_ask.md`, eleventh note, with scripts of its own. It finds the numbers of section 7: 0 wrong after the
+question but for S05's 46; no decision at a planted station after its question; 0 of 695,827 integers different on days 146, 147 and 155.
+
+- **The network holds no fewer links there.** Over all stations, from the first question on: 665 and 128 more on days 155 and 147, 146 fewer on day 146. Together 647 link-epochs
+  **more** than rerun G. The two sound stations that stay in outweigh the bars in these three windows. The other 23 questions of the observed days have not run.
+- **The products** differ from rerun G by about 1 to 2 mm at the 95 % level and by 3 mm at most, but for one satellite.
+- **G04 on day 146: up to 42 mm, and rerun G is the wrong one.** There G04 hangs on GUAM alone. From 00:40 to 02:40 nearly all other links to it are refused, by one common
+  fraction (0.4 cycle, 0.25 at the end), and none is held before 02:30. GUAM's question at 01:40 bars it as a host; G04 moves to MAC1, the refusals stop at that epoch, and
+  6 to 9 of 6 to 10 links are held from 02:00 on. (`gates/ruleK_1227/g04.py`)
+- **What this shows about the record:** a satellite that stands wrong through its only host has no response of its own. It is the only case in the three windows.
+- Of 13 ended bars one rests on links that had only just begun (P154 at 08:20, after its answer and after the ordered restart). A quiet window could ask for links that came as
+  far as the fraction test: a follow-up.
+
+Open: twelve receivers on the products of day 146 (the second reader runs them; no receiver has run on these products so far).
