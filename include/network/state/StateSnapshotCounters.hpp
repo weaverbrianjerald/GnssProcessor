@@ -100,6 +100,12 @@ struct StateSnapshotCounters {
     long long clock_step_records_restored       = 0;   ///< lines of the clocks' steps put back at the start
     long long clock_step_records_malformed      = 0;   ///< such lines that could not be read
     long long clock_steps_refused               = 0;   ///< resumes refused for a reference clock the run cannot stand on
+    // The stations' learned positions in the state (network/state/StationPositionMemory.hpp).
+    long long snap_station_positions_last       = 0;   ///< stations in the last state written
+    long long station_positions_restored        = 0;   ///< stations that went on at their learned position at the start
+    long long station_positions_moved_held      = 0;   ///< of those, stations held at another coordinate than when the state was written
+    long long station_positions_damaged         = 0;   ///< stations with a damaged line: begun anew
+    long long station_positions_refused         = 0;   ///< sections not read: another version, or a damaged line of the parameters
 };
 
 } // namespace GnssProcessor

@@ -272,6 +272,12 @@ void NetworkStateSnapshotIO::serialize(std::ostream& os, const NetworkStateSnaps
         std::string kl;
         while (std::getline(ks, kl)) put(kl);
     }
+    // The stations' learned positions: verbatim lines from networkStationPositionMemoryWrite (PSMEM header .. PSEND).
+    if (!snap.station_positions.empty()) {
+        std::istringstream ps(snap.station_positions);
+        std::string pl;
+        while (std::getline(ps, pl)) put(pl);
+    }
     // Emitter blob: verbatim, already newline-terminated lines from
     // NetworkProductEmitter::serializeState (EMITTER header .. EEND).
     {
@@ -303,6 +309,7 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
     bool in_chain = false, chain_done = false;
     bool in_stmem = false, stmem_done = false;
     bool in_ckmem = false, ckmem_done = false;
+    bool in_psmem = false, psmem_done = false;
     // The §18.12 coupling records are staged and spliced after the loop, so the record
     // dispatch stays independent of line order (a QL may legally precede its L row).
     // Resolving a QL into s.local_carry inline would make correctness depend on the
@@ -353,6 +360,14 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
             if (line == "CKEND") { in_ckmem = false; ckmem_done = true; }
             continue;
         }
+        if (in_psmem) {
+            // Verbatim section of the stations' positions through its PSEND terminator.
+            ++n_lines;
+            s.station_positions += line;
+            s.station_positions += '\n';
+            if (line == "PSEND") { in_psmem = false; psmem_done = true; }
+            continue;
+        }
         if (line.rfind("END,", 0) == 0) {
             unsigned long long expect = 0;
             if (!parseU(line.substr(4), expect)) return fail("malformed END line");
@@ -396,6 +411,13 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
             in_ckmem = true;
             s.clock_steps += line;
             s.clock_steps += '\n';
+            continue;
+        }
+        if (line.rfind("PSMEM,", 0) == 0) {   // the stations' learned positions
+            if (psmem_done) return fail("duplicate section of the stations' positions");
+            in_psmem = true;
+            s.station_positions += line;
+            s.station_positions += '\n';
             continue;
         }
         const std::vector<std::string> f = splitCsv(line);
@@ -798,6 +820,7 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
     if (in_chain)   return fail("truncated chain memory section (no CHEND)");
     if (in_stmem)   return fail("truncated station memory section (no SMEND)");
     if (in_ckmem)   return fail("truncated section of the clocks' steps (no CKEND)");
+    if (in_psmem)   return fail("truncated section of the stations' positions (no PSEND)");
     if (!saw_end)   return fail("missing END terminator (truncated file)");
     if (!saw_meta || !saw_counters || !saw_ramp)
         return fail("missing mandatory metadata (M/N/U) line");

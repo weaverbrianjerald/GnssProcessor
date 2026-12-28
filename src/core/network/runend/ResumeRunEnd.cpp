@@ -390,6 +390,13 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
                  "Network (clock steps in the state): last snapshot carried {} line(s); at the resume: {} put back, {} malformed; {} start(s) "
                  "refused for a reference clock this run cannot stand on.",
                  C.snap_clock_step_records_last, C.clock_step_records_restored, C.clock_step_records_malformed, C.clock_steps_refused);
+    // The stations' learned positions in the state (network/state/StationPositionMemory.hpp): printed where one was written or read.
+    if (const auto& C = ctx.counters; C.snap_station_positions_last + C.station_positions_restored + C.station_positions_damaged + C.station_positions_refused > 0)
+        log->log(C.station_positions_damaged + C.station_positions_refused > 0 ? spdlog::level::warn : spdlog::level::info,
+                 "Network (station positions in the state): last snapshot carried {} station(s); at the resume: {} went on at the learned position, {} of "
+                 "them held at another coordinate than before, {} begun anew for a damaged line, {} section(s) not read.",
+                 C.snap_station_positions_last, C.station_positions_restored, C.station_positions_moved_held, C.station_positions_damaged,
+                 C.station_positions_refused);
     // The parked carries (network.state_snapshot_park_capture, network.resume_park_restore), beside the station
     // memory line.  The re-admissions they seed are counted by the READMIT lines of the run.
     if (config_.networkStateSnapshotParkCapture() || config_.networkResumeParkRestore()) {

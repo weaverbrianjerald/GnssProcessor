@@ -245,6 +245,7 @@ add_library(gnss_core STATIC
     src/core/network/state/CouplingSnapshotTerm.cpp
     src/core/network/state/ChainMemory.cpp
     src/core/network/state/ClockStepMemory.cpp
+    src/core/network/state/StationPositionMemory.cpp
     src/core/network/state/StationMemory.cpp
     src/core/network/state/BorderPrior.cpp
     src/core/network/state/BorderStash.cpp
@@ -929,6 +930,7 @@ add_executable(gnss_tests
     tests/network/test_network_zwd_birth_prior.cpp
     tests/network/test_network_station_position.cpp
     tests/network/test_network_station_position_return.cpp
+    tests/network/test_station_position_memory.cpp
     tests/network/test_network_station_verdict_back.cpp
     tests/network/test_network_station_verdict_week_roll.cpp
     tests/network/test_network_station_position_pull.cpp
