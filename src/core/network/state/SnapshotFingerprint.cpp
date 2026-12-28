@@ -637,6 +637,11 @@ const FingerprintToken kFingerprintTokens[] = {
     // the token carries the value.  Armed-only, as for the two arms above.
     {"network.code_family_birth_prior_sigma_m", [](Scope s) { return s.config.networkCodeFamilyBirthPriorSigmaM() > 0.0; },
      [](Scope s) { return Tokens{fmt::format("cbfambirth={:g}", s.config.networkCodeFamilyBirthPriorSigmaM())}; }},
+    // BeiDou's group-delay pin sets the level of a satellite's B1I less B3I code bias, metres away from the level
+    // without it.  The geometry-free row is time-linked, so the satellites of a snapshot would keep the old level
+    // after a flip while every satellite first seen later takes the new one.  Appended only when armed.
+    {"network.sat_gf_bds_tgd1", [](Scope s) { return s.nc.sat_gf_bds_tgd1; },
+     [](Scope) { return Tokens{"gfbdstgd1=1"}; }},
     // The border time update changes what an injected coupling row means (a
     // κ-shrunk, re-independenced pseudo-observation of the moved border against the raw
     // harvest-epoch row), and the κ inputs (per-column P_prev and the q ladder) are not

@@ -1,0 +1,25 @@
+{
+ "about": "Card GCB stage 1: the truth audit split by constellation (truth.py runend --view split). One run with held rows of GPS, Galileo and BeiDou in the ring-fix trace (one BeiDou row wrong, one refused row ignored), RINGFIX hold events with truth tokens (one would_hold ignored), and the run-end truth line whose sums the split must equal.",
+ "files": {
+  "_rap_split_run/logs/network_ring_fix.csv": [
+   "week,tow,station,sat,sig1,sig2,ring,candidate,state,refused,n1,n2,audit",
+   "2420,0.000,S1AAAASIM,G05,L1C,L2W,1,1,held,,1,2,right",
+   "2420,0.000,S1AAAASIM,E04,L1C,L5Q,1,1,held,,3,4,right",
+   "2420,0.000,S2BBBBSIM,C19,L2I,L6I,1,1,held,,5,6,right",
+   "2420,0.000,S2BBBBSIM,C20,L2I,L6I,1,1,refused,window,7,8,",
+   "2420,30.000,S1AAAASIM,G05,L1C,L2W,1,1,held,,1,2,right",
+   "2420,30.000,S2BBBBSIM,C20,L2I,L6I,1,1,held,,7,8,wrong"
+  ],
+  "_rap_split_run/logs/network_events.csv": [
+   "week,tow,tier,event,sat,station,statistic,threshold,action,detail",
+   "2420,0.000,RINGFIX,hold,G05,S1AAAASIM,0.1,0.1,decide,sig1=L1C sig2=L2W ring=1 n1=1 n2=2 audit=unlisted truth=right",
+   "2420,0.000,RINGFIX,hold,E04,S1AAAASIM,0.1,0.1,decide,sig1=L1C sig2=L5Q ring=1 n1=3 n2=4 audit=unlisted truth=none",
+   "2420,30.000,RINGFIX,hold,C20,S2BBBBSIM,0.1,0.1,decide,sig1=L2I sig2=L6I ring=1 n1=7 n2=8 audit=unlisted truth=WRONG",
+   "2420,30.000,RINGFIX,would_hold,C21,S2BBBBSIM,0.1,0.1,decide,sig1=L2I sig2=L6I ring=1 n1=9 n2=9 audit=unlisted truth=right",
+   "2420,30.000,RAIM,flag,G05,S1AAAASIM,4.0,3.0,withhold,truth=right"
+  ],
+  "_rap_split_run/logs/main_log.log": [
+   "[1, 30.000] [main_log] [warning] Network (ring fix truth audit, in each epoch's frame): held link-epochs right 4, WRONG 1, without a true integer 0; decisions WRONG 1; 0 branch(es) started without a wind-up row."
+  ]
+ }
+}

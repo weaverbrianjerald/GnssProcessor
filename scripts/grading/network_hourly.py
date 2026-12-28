@@ -3,7 +3,7 @@ lost satellite-samples (card GRA, plan step G2; bars B1, B2, B3 and B8).
 
     py -3.14 scripts/grading/network_hourly.py table <run> --xfile <list> [--hours 24] [--view legacy|exact|d24]
     py -3.14 scripts/grading/network_hourly.py compare <arm> <control> --xfile <list> [--hours 24] [--first 3]
-                                               [--last 24] [--view legacy|exact]
+                                               [--last 24] [--view legacy|exact] [--families]
     py -3.14 scripts/grading/network_hourly.py families <run> [<run> ...] [--hours 6]
     py -3.14 scripts/grading/network_hourly.py --selftest
 
@@ -27,6 +27,9 @@ The views:
           withheld rows of d24_hourly.py
   exact   the same counts unrounded (two decimals), the RAIM rows by constellation, the lost samples by both rules;
           compare takes the worst hour and the mean from the unrounded shares (card GRA, defect D1)
+--families (exact compare only): after the fixed rows, one row per pair family found in either run (a BeiDou family
+          such as C:L2I/L6I among them; card GCB stage 1), compared over the hours both runs have it; without the flag the
+          printout is unchanged
 Legacy quirks kept in the legacy view only: the last epoch of the stream is not read for the lost samples (it is read
 when the next E record appears, and none follows); families counts hours from the first ring-fix row's exact time.
 """
@@ -210,10 +213,13 @@ def legacy_compare(text_a, text_b, first, last):
     return "\n".join(out) + "\n"
 
 
-def exact_compare(A, B, na, nb, first, last):
+def exact_compare(A, B, na, nb, first, last, families=False):
     hs = range(first, last + 1)
     out = [f"== {na} against {nb} (hours {first} to {last}, exact shares)"]
-    for row in ("GPS", "Galileo all", "Galileo pilot-mode receivers", "Galileo combined-mode receivers"):
+    rows = ("GPS", "Galileo all", "Galileo pilot-mode receivers", "Galileo combined-mode receivers")
+    if families:
+        rows += tuple(sorted(set(A.families()) | set(B.families())))
+    for row in rows:
         d = [(A.share(row, h) - B.share(row, h), h) for h in hs if A.tot[(row, h)] and B.tot[(row, h)]]
         if not d:
             out.append(f"   {row}: missing")
@@ -298,6 +304,9 @@ def selftest():
         lc = legacy_compare(legacy_table(A, "arm"), legacy_table(B, "ctl"), 1, 2)
         check("GPS: worst -16 points (hour 1: 67 against 83 %)" in lc, "legacy compare from the rounded tables")
         check("RAIM rows E: 1 against 0" in e, "exact compare RAIM rows by constellation")
+        ef = exact_compare(A, B, "arm", "ctl", 1, 2, families=True)
+        check("E:L7Q/L5Q:" in ef and "G:L1C/L2W:" in ef and "E:L7Q/L5Q:" not in e,
+              "--families adds one row per family found; without it the printout is unchanged")
         f = legacy_families(["arm", "ctl"], 2)
         check("G:L1C/L2W: held link-epochs by hour, total, ratio to arm" in f, "families header")
     print("selftest:", "PASS" if ok else "FAIL")
@@ -323,6 +332,7 @@ def main():
     c.add_argument("--first", type=int, default=3)
     c.add_argument("--last", type=int, default=24)
     c.add_argument("--view", choices=("legacy", "exact"), default="exact")
+    c.add_argument("--families", action="store_true")
     f = sub.add_parser("families")
     f.add_argument("runs", nargs="+")
     f.add_argument("--hours", type=int, default=6)
@@ -339,7 +349,7 @@ def main():
     if a.view == "legacy":
         sys.stdout.write(legacy_compare(legacy_table(A, a.arm), legacy_table(B, a.ctl), a.first, a.last))
     else:
-        sys.stdout.write(exact_compare(A, B, a.arm, a.ctl, a.first, a.last))
+        sys.stdout.write(exact_compare(A, B, a.arm, a.ctl, a.first, a.last, a.families))
     return 0
 
 

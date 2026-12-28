@@ -24,6 +24,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "products/LiveEphemerisStore.hpp"   // the wire's stamped broadcast records (A records)
 #include "products/NetworkProductIO.hpp"
+#include "products/ProductCache.hpp"         // whether a precise clock file is loaded
 #include "products/SsrCorrectionStore.hpp"
 #include "realtime/PaceClock.hpp"     // the shared clock of a live rehearsal (network.pace.*)
 #include "realtime/PacedFrames.hpp"   // the SBF file's blocks passed on at the clock
@@ -233,6 +234,17 @@ void checkConsumerContract(WireProducts& wire, const SbasisContract& file_contra
                    "Stopping.", file_contract.apriori_product_id,
                    file_contract.galileo_source.empty() ? std::string()
                                                         : ", Galileo " + file_contract.galileo_source);
+        g_stop_requested.store(true, std::memory_order_relaxed);
+        return;
+    }
+    // A product on precise files: its clocks are corrections to that clock file.  Without one the engine would add them
+    // to the broadcast clock, so the run stops rather than start on wrong clocks.
+    if ((!ncc.enable || ncc.clock) && isPreciseAprioriId(file_contract.apriori_product_id)
+        && ProductCache::getInstance().getClockCount() == 0) {
+        log->error("Network products: the S line names precise files a priori ('{}'), and this run has loaded no clock "
+                   "file, so the network's clock corrections would be added to the broadcast clock.  Give the run that "
+                   "clock file (a live socket or a corrections stream skips it), or leave the network's clocks out "
+                   "(processing.network_consumer.clock false).  Stopping.", file_contract.apriori_product_id);
         g_stop_requested.store(true, std::memory_order_relaxed);
         return;
     }

@@ -1,8 +1,8 @@
 /**
  * @file test_closed_loop_live_user.cpp
  * @brief The live user of a network-mode file is the replay's user (network.closed_loop.live, app/ClosedLoopUser.hpp):
- *        one configuration for both, the key's loader rules, the settings line, the loss-of-lock carry over skipped
- *        epochs and the join of a receiver's blocks into epochs (realtime/ObsEpochAssembly.hpp).
+ *        one configuration for both, the key's loader rules, the settings line, the line of the user beside its
+ *        file, the user's own elevation mask, the loss-of-lock carry over skipped epochs and the join of a receiver's blocks into epochs (realtime/ObsEpochAssembly.hpp).
  */
 
 #include <gtest/gtest.h>
@@ -148,6 +148,47 @@ TEST(ClosedLoopLiveUser, TheSettingsLineNamesTheTenSettings) {
                               "(5) station check off", "(6) cadence: every_epoch (an epoch off the network's grid",
                               "(7) wait 30 s", "(8) outage after 120 s", "(9) elevation mask", "(10) fixing mask" })
         EXPECT_NE(line.find(item), std::string::npos) << item << " in: " << line;
+}
+
+TEST(ClosedLoopLiveUser, TheUserIsPrintedBesideItsFile) {
+    // The field reference file asks for the priority rule, full weight of a code without a bias and no age limit; its
+    // user runs without all three.
+    const fs::path src = fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_field_refound.json";
+    if (!fs::exists(src)) GTEST_SKIP() << "no " << src.string();
+    GnssConfig file;
+    ASSERT_TRUE(loadJson(gnss_test::referenceConfigWithRosterStationInfo("golden/golden_field_refound.json"), "beside", file));
+    const std::string line = closedLoopUserReplacedLine(file, closedLoopUserConfig(file));
+    EXPECT_EQ(line, "(a) tracking signal of a band by count (the file: priority); "
+                    "(b) variance factor of a code without a bias 100 (the file: 1); "
+                    "(c) age limit on the network's biases 20 s (the file: none); "
+                    "(d) elevation mask 15 deg (as the file)");
+}
+
+TEST(ClosedLoopLiveUser, TheUsersOwnElevationMask) {
+    using TestSupport::contains;
+    using TestSupport::loadNetworkConfigCapturing;
+    const auto unset = loadNetworkConfigCapturing("mask_unset", "");
+    ASSERT_TRUE(unset.ok) << unset.text;
+    EXPECT_LT(unset.config.getNetworkConfig().closed_loop.elevation_mask_deg, 0.0);
+    EXPECT_DOUBLE_EQ(closedLoopUserConfig(unset.config).getElevationMaskDeg(), unset.config.getElevationMaskDeg());
+
+    const auto set = loadNetworkConfigCapturing("mask_set", "    \"closed_loop\": { \"elevation_mask_deg\": 7.5 },\n");
+    ASSERT_TRUE(set.ok) << set.text;
+    EXPECT_DOUBLE_EQ(set.config.getElevationMaskDeg(), unset.config.getElevationMaskDeg());   // the network keeps its own
+    const GnssConfig user = closedLoopUserConfig(set.config);
+    EXPECT_DOUBLE_EQ(user.getElevationMaskDeg(), 7.5);
+    // The still user that proves a station's return sees the station as the network does.
+    EXPECT_DOUBLE_EQ(set.config.deriveStationUserConfig("station.rnx").getElevationMaskDeg(), set.config.getElevationMaskDeg());
+    EXPECT_DOUBLE_EQ(user.getArElevationMask(), set.config.getArElevationMask());
+    EXPECT_NE(closedLoopUserReplacedLine(set.config, user).find("(d) elevation mask 7.5 deg (the file: "),
+              std::string::npos);
+
+    for (const char* bad : { "-1", "90", "\"ten\"" }) {
+        const auto refused = loadNetworkConfigCapturing(
+            "mask_bad", std::string("    \"closed_loop\": { \"elevation_mask_deg\": ") + bad + " },\n");
+        EXPECT_FALSE(refused.ok) << bad;
+        EXPECT_TRUE(contains(refused.text, "network.closed_loop.elevation_mask_deg")) << refused.text;
+    }
 }
 
 // The rule of the 30 s files decimated from 1 s ones (os_decimate.py): the loss-of-lock flags of a skipped epoch are
