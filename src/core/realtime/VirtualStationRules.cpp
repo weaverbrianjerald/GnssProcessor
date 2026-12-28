@@ -12,6 +12,12 @@
 
 namespace GnssProcessor {
 
+namespace {
+
+constexpr std::size_t kRawSteps = 5;   // two wrong ones among five do not move their median to a whole cycle
+
+}  // namespace
+
 double virtualStationSharedStep(std::vector<double> steps) {
     if (steps.size() < 3) return 0.0;
     const auto mid = steps.begin() + static_cast<std::ptrdiff_t>(steps.size() / 2);
@@ -56,29 +62,74 @@ VirtualStationPublisher::SharedSteps VirtualStationPublisher::sharedSteps_(
     return shared;
 }
 
+std::optional<std::array<double, 2>> VirtualStationPublisher::usualStep_(
+    const std::vector<std::array<double, 2>>& raw, double dt_s) {
+    if (raw.empty()) return std::nullopt;
+    const auto size = [](const std::array<double, 2>& r) { return std::max(std::abs(r[0]), std::abs(r[1])); };
+    if (raw.size() < 3) {
+        const std::array<double, 2>& least =
+            *std::min_element(raw.begin(), raw.end(), [&](const auto& a, const auto& b) { return size(a) < size(b); });
+        if (size(least) * dt_s >= 0.5) return std::nullopt;
+        return least;
+    }
+    std::array<double, 2> out{};
+    for (std::size_t b = 0; b < 2; ++b) {
+        std::vector<double> band;
+        for (const std::array<double, 2>& r : raw) band.push_back(r[b]);
+        out[b] = virtualStationSharedStep(std::move(band));   // the median, from three on
+    }
+    return out;
+}
+
+void VirtualStationPublisher::centerDrifts_(const std::vector<VirtualSatInput>& sats) {
+    std::map<char, std::vector<Kept*>> by_system;
+    for (const VirtualSatInput& in : sats)
+        if (const auto it = kept_.find(in.sat); it != kept_.end() && in.integer && in.has_ionosphere && it->second.drift)
+            by_system[in.sat[0]].push_back(&it->second);
+    for (auto& [system, kept] : by_system)
+        for (std::size_t b = 0; b < 2; ++b) {
+            std::vector<double> drifts;
+            for (const Kept* k : kept) drifts.push_back((*k->drift)[b]);
+            const double common = virtualStationSharedStep(std::move(drifts));   // 0 with fewer than three
+            for (Kept* k : kept) {
+                (*k->drift)[b] -= common;
+                if (k->other_drift) (*k->other_drift)[b] -= common;
+                for (std::array<double, 2>& r : k->raw_steps) r[b] -= common;
+            }
+        }
+}
+
 bool VirtualStationPublisher::readStep_(Kept& k, const VirtualSatInput& in, const std::array<double, 2>& shared,
                                         double dt_s) {
-    std::array<double, 2> step{};
-    for (std::size_t b = 0; b < 2; ++b) step[b] = in.correction_cyc[b] - k.correction_cyc[b] - shared[b];
-    // How far the step is from whole cycles beside a drift, at the worse band.
+    std::array<double, 2> step{}, raw{};
+    for (std::size_t b = 0; b < 2; ++b) {
+        step[b] = in.correction_cyc[b] - k.correction_cyc[b] - shared[b];
+        raw[b] = step[b] / dt_s;
+    }
+    std::optional<std::array<double, 2>> usual = usualStep_(k.raw_steps, dt_s);
+    k.raw_steps.push_back(raw);
+    if (k.raw_steps.size() > kRawSteps) k.raw_steps.erase(k.raw_steps.begin());
+    if (!usual) usual = usualStep_(k.raw_steps, dt_s);   // the first steps of a satellite
+    if (!usual) {
+        k.drift.reset();
+        k.other_drift.reset();
+        return false;
+    }
+    std::array<double, 2> whole{}, seen{};
+    for (std::size_t b = 0; b < 2; ++b) {
+        whole[b] = std::round(step[b] - (*usual)[b] * dt_s);
+        seen[b] = (step[b] - whole[b]) / dt_s;
+    }
+    // How far the step, less its whole cycles, is from a drift, at the worse band (cycles).
     const auto misfit = [&](const std::array<double, 2>& drift) {
-        double worst = 0.0;
-        for (std::size_t b = 0; b < 2; ++b) {
-            const double rest = step[b] - drift[b] * dt_s;
-            worst = std::max(worst, std::abs(rest - std::round(rest)));
-        }
-        return worst;
+        return dt_s * std::max(std::abs(seen[0] - drift[0]), std::abs(seen[1] - drift[1]));
     };
-    // At the first step of a satellite no drift stands: it is read against zero, and what it shows is the other one.
-    if (!k.drift) k.drift = std::array<double, 2>{};
+    if (!k.drift) k.drift = usual;
     else if (k.other_drift && misfit(*k.other_drift) < misfit(*k.drift)) k.drift = k.other_drift;
     const bool own_step = misfit(*k.drift) > rule_.step_cyc;
-    std::array<double, 2> seen{};
     for (std::size_t b = 0; b < 2; ++b) {
-        const double whole = std::round(step[b] - (*k.drift)[b] * dt_s);
-        seen[b] = (step[b] - whole) / dt_s;
-        if (own_step || whole == 0.0) continue;
-        k.whole[b] += static_cast<long long>(whole);
+        if (own_step || whole[b] == 0.0) continue;
+        k.whole[b] += static_cast<long long>(whole[b]);
         if (k.written) ++counters_.whole_steps;
     }
     if (own_step) {
@@ -121,6 +172,7 @@ std::map<std::string, VirtualSatOutput> VirtualStationPublisher::step(double now
         if (!tracked) {
             k.drift.reset();
             k.other_drift.reset();
+            k.raw_steps.clear();
         }
         if (in.integer && in.has_ionosphere) {
             const bool own_step = tracked && readStep_(k, in, shared[in.sat[0]], now_s - k.last_s);
@@ -145,6 +197,7 @@ std::map<std::string, VirtualSatOutput> VirtualStationPublisher::step(double now
         ++counters_.written;
         out[in.sat] = VirtualSatOutput{ k.whole, lost_lock };
     }
+    centerDrifts_(sats);
     if (!out.empty()) ++counters_.epochs;
     return out;
 }

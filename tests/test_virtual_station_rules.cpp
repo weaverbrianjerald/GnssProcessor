@@ -226,6 +226,53 @@ TEST(VirtualStationRules, AnUnsettledSatelliteTeachesNoDrift) {
     EXPECT_EQ(p.counters().marked_steps, 0);
 }
 
+TEST(VirtualStationRules, WhatAllDriftsShareDoesNotGrowOverADay) {
+    // Satellites rise one after another.  The drift of each falls from +0.25 to -0.25 cycle an epoch on its way across
+    // the sky, so at every epoch all of them change the same way.
+    VirtualStationPublisher p{ VirtualStationRule{} };
+    constexpr int kArc = 100, kEvery = 12;
+    std::map<std::string, double> correction;
+    std::map<std::string, int> written;
+    for (int k = 0; k < 1200; ++k) {
+        std::vector<VirtualSatInput> sats;
+        for (int s = 0; s * kEvery <= k; ++s) {
+            const int age = k - s * kEvery;
+            if (age >= kArc) continue;
+            VirtualSatInput in;
+            in.sat = "G" + std::to_string(100 + s);
+            in.integer = in.has_ionosphere = true;
+            double& c = correction[in.sat];
+            c += 0.25 - 0.5 * age / kArc;
+            in.correction_cyc = { c, 1.28 * c };
+            sats.push_back(in);
+        }
+        for (const auto& [sat, o] : p.step(kStart + kStep * k, 1, sats)) {
+            EXPECT_EQ(o.whole, (std::array<long long, 2>{ 0, 0 })) << sat << " at " << k;
+            EXPECT_EQ(o.lost_lock, written[sat]++ == 0) << sat << " at " << k;
+        }
+    }
+    EXPECT_GT(written.size(), 90u);
+    EXPECT_EQ(p.counters().whole_steps, 0);
+    EXPECT_EQ(p.counters().marked_steps, 0);
+}
+
+TEST(VirtualStationRules, AWrongWholeNumberDoesNotFeedItself) {
+    // One satellite's correction truly moves by 0.6 cycle an epoch, more than a whole number could be told from at once.
+    VirtualStationPublisher p{ VirtualStationRule{} };
+    int written = 0;
+    for (int k = 0; k <= 60; ++k) {
+        auto sats = sky(k);
+        sats[1].correction_cyc[0] += 0.6 * k;
+        const auto out = p.step(kStart + kStep * k, 1, sats);
+        const auto it = out.find("G02");
+        if (it == out.end()) continue;
+        EXPECT_EQ(it->second.whole, (std::array<long long, 2>{ 0, 0 })) << k;
+        EXPECT_EQ(it->second.lost_lock, written++ == 0) << k;
+    }
+    EXPECT_GT(written, 20);
+    EXPECT_EQ(p.counters().whole_steps, 0);
+}
+
 TEST(VirtualStationRules, TheIonospheresLevelIsHeldStill) {
     VirtualIonosphereLevel level;
     EXPECT_EQ(level.shift('G', { { "G01", 3.0 }, { "G02", 4.0 }, { "G03", 5.0 } }), 0.0);

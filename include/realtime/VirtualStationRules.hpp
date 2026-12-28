@@ -21,8 +21,13 @@
  * satellite's own drift of the epoch before.  The part that all satellites of a constellation share (a change of the
  * clock datum, of the ionosphere's level) is taken out as the median of what is left: a rover differences between
  * satellites and does not see it.  Steps and drifts are read between epochs with both integer marks only: before that
- * the stream moves a phase freely, and a drift learned there would turn into whole steps that nobody made.  A satellite
- * whose drift is not known yet is not written.
+ * the stream moves a phase freely.  A satellite whose drift is not known yet is not written.
+ *
+ * Two things keep whole steps from being read where nobody made one.  The whole number of a step is read against the
+ * satellite's usual step, the median of its last five as they came, with nothing taken off: a whole number taken off
+ * by mistake would otherwise become part of the drift and be taken off again at every epoch.  And the drifts of a
+ * constellation are kept against their median: over a day they all change the same way, and what they share would grow
+ * until a new satellite is a whole cycle away from the others.
  *
  * Plain values, no filter, no files.  The epoch loop that fills the inputs is app/ApplicationVirtualStation.cpp.
  */
@@ -119,6 +124,8 @@ private:
         std::array<double, 2> correction_cyc{};   ///< The correction then (cycles).
         /// The correction's drift, less what all share (cycles per second); empty before two epochs in a row.
         std::optional<std::array<double, 2>> drift;
+        /// The last steps, less what all share (cycles per second), whole cycles left in; the newest last.
+        std::vector<std::array<double, 2>> raw_steps;
         /// After a mark: the drift the marked step would mean, if it was no step but a new drift.
         std::optional<std::array<double, 2>> other_drift;
         std::array<long long, 2> whole{};         ///< The kept whole numbers.
@@ -128,10 +135,14 @@ private:
     /// The shared part of the epoch's steps: the median over the satellites whose drift is known, or over all of them
     /// where fewer than three have one.
     SharedSteps sharedSteps_(double now_s, const std::vector<VirtualSatInput>& sats) const;
-    /// Reads one satellite's step: whole cycles go to the kept numbers, the rest renews the drift.  A drift of half a
-    /// cycle an epoch or more cannot be told from whole steps (at 30 s: 7 cm of slant ionosphere on L1).
+    /// The usual step of a satellite (cycles per second): the median of the last ones.  Of one or two the smaller, and
+    /// nothing where it is half a cycle or more over @p dt_s: it could be a whole step.
+    static std::optional<std::array<double, 2>> usualStep_(const std::vector<std::array<double, 2>>& raw, double dt_s);
+    /// Reads one satellite's step: whole cycles beside its usual step go to the kept numbers, the rest renews the drift.
     /// @return True where the rest is a step of its own (the mark).
     bool readStep_(Kept& k, const VirtualSatInput& in, const std::array<double, 2>& shared, double dt_s);
+    /// Takes the median of the epoch's drifts out of the drifts of each constellation.
+    void centerDrifts_(const std::vector<VirtualSatInput>& sats);
 
     VirtualStationRule rule_;
     VirtualStationCounters counters_;
