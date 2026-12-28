@@ -65,8 +65,11 @@ if(MSVC)
 else()
     # GCC and Clang.  -O2 as on Windows, not CMake's -O3.  -ffp-contract=off: GCC
     # otherwise fuses a*b+c into one rounding wherever it can, which the Windows
-    # build does not do outside Eigen's own kernels.
-    set(CMAKE_CXX_FLAGS_RELEASE "-O2 -g -DNDEBUG")
+    # build does not do outside Eigen's own kernels.  -g1 keeps the line numbers for
+    # stack traces and profiles; with full debug information the engine library alone is
+    # 9 GB, and every program that links it waits on that.  Debug takes -g1 for the same reason.
+    set(CMAKE_CXX_FLAGS_RELEASE "-O2 -g1 -DNDEBUG")
+    set(CMAKE_CXX_FLAGS_DEBUG "-g1")
     add_compile_options(-ffp-contract=off)
 endif()
 
