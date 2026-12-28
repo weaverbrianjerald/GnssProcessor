@@ -2,17 +2,16 @@
 
 # Built and not switched on
 
-As of 2026-12-28: **ready 3 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 16 (oldest 72 days), in hand 16 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 4 in hand for over 3 days.
+As of 2026-12-28: **ready 2 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 16 (oldest 72 days), in hand 17 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 4 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
-## Ready (3)
+## Ready (2)
 
 | what | kind | its test | since | days | the proof: card and section | counted on the record's products | gate folders searched | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/ppp-week-roll-and-event-records-2026-12-18 (bd1b2d0)` | repair | none | 2026-12-27 | 1 | Exact epoch time in the four starting files, for round 52 or 53; nobody has it. The author's "Yes, add it" of 2026-12-21 stands; the commit merges on int 5479a8b without a conflict (text only). ppp_rtk_internal.json then fixes 1.0 % of the Nome epochs for 2.2 %, at 1.26 cm for 1.34. | D:/GnssProcessorSupport/gates/card_census_1222/scratch/ready1_count.py, output ready1_count.txt (runs_rB, GE11 and BA11): exact time is already on in 18 of 18 networks, and 0 of 18 run the standard PPP loop that the four files start. | 2026-12-22 | twice |  |
 | `network.closed_loop.elevation_mask_deg` | feature | none | 2026-12-27 | 1 | The managing session arms it at 10 in the seven two-system files with the next arming group (2026-12-27). The GPS-only files keep 15: on day 154 the low satellites pull their built-in user 16 mm off. | the built-in user of all 18 networks at 10 beside 15 (nine of nine better with two systems, seven of nine with GPS alone, 0 integers different); both simulator networks with the key off: the same product bytes; the producer never reads it | 2026-12-27 | twice | [UOS-USER-OWN-SETTINGS](cards/user-ar/UOS-USER-OWN-SETTINGS.md) |
-| `network.station_verdict_ask` | feature | statistical | 2026-12-27 | 1 | The managing session arms it at "links" in the seven two-system files with round 54, once the unit suite has passed on its branch. Card SVD4, sections 7 to 7.3; page gates/ruleK_1227/ARM_READY_station_question.md. Not in the GPS-alone files. | two systems: days 146, 147, 155 to 03:00, 05:30, 03:00: 0 of 695,827 integers different from rerun G, 647 held link-epochs more; simulator without a fault: one sound station asked, 0 wrong; desk count on all eight days: 28 questions in 48 hours. GPS alone: not run, not armed there | 2026-12-27 | twice | [SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK](cards/raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md) |
 
 ## With the author (1)
 
@@ -41,7 +40,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.sat_health` | new check | none | 2026-12-27 | 1 | Nobody has it. 2026 day 155, two systems, 09:00 to 15:00, exclude against the armed file, 17 receivers from 10:00; bar the adoption rule. It shows what leaving out E14, E18, E32 and G13 costs, and G17's change at 12:00. No harm from keeping them is known, so its first line is open too. | twice | [HLT](record/refound/HLT_broadcast_health_2026-09-25.md) |
 | `network.station_verdict_up_check` | new check | fixed size | 2026-12-27 | 1 | verdict-up: the two-system simulator and 2026 day 147 with the key on, against rerun F. Bar: products equal (the record's one settled proof, +1.6 cm, is under the 5 cm). Proven on its case: a height 8 cm too high is refused. 5 cm is a level of 1 % (card SVD3). Of use once operator commands are used. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 
-## In hand (16)
+## In hand (17)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -61,6 +60,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.ring_fix.settle_test` | new check | statistical | 2026-12-27 | 1 | netstop-next: read only together with network.ring_fix.postfit_monitor and never alone; its next step is that key's. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.sat_gf_bds_tgd1` | feature |  | 2026-12-27 | 1 | regional-loss: judged with BeiDou's integers (steps D and E of the BeiDou plan). It matters for a receiver that takes the broadcast group delay, not for ours. | once | [GCB-GPS-BEIDOU-REFERENCE](cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE.md) |
 | `network.station_misfit_test` | repair | statistical | 2026-12-27 | 1 | slipmove-r50b and netstop-next: one unit of five with the test after a stop that asks the stations, never alone. The final engine's stops with everything off and the record's nine rows with all five on, then the adoption rule. | twice | [SPC3-MISFIT-TEST-2026-12-22](cards/network-vehicle/SPC3-MISFIT-TEST-2026-12-22.md) |
+| `network.station_verdict_ask` | feature | statistical | 2026-12-28 | 0 | Not to be armed: eight whole days break two lines of the frozen forecast (card SVD4, section 7.4). Session verdict-up: the answer "moved" needs a test that knows how long the receiver's errors last, the bar an end tied to the disturbance; paper first, then whole days again. | twice | [SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK](cards/raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md) |
 
 ## Found and not mended (9)
 

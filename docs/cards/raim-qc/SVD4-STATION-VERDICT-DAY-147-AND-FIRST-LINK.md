@@ -10,8 +10,9 @@
   03:20 to 05:00, in both systems and in every direction, so the removal at 04:20 was right for the data although the station
   had not moved. Part two: a station with one wrong first link looks alike to rule K. Part three (sections 5 to 7): LCK400IND on
   day 155, a good station, was taken out; since then rule K's count only asks and the station's own position answers. Built behind
-  a setting, default off, and proven on 14 short runs.
-- **dates in the text:** 2026-12-27
+  a setting, default off, and proven on 14 short runs. **Eight whole days (section 7.4) speak against arming it:** two stations at rest went
+  out by the answer "moved", and the network held 0.12 % fewer links.
+- **dates in the text:** 2026-12-27, 2026-12-28
 - **knobs / posture:** `network.station_verdict_ask` ("off", "links", "by_system"), default "off", not armed. Rule K is
   `network.station_verdict_fraction`, armed.
 - **code:** `network/qc/StationAsk`, with its places in `RingFixDecide`, `RingFixHold`, `ChainDatum`, `PassASlipDrains`, `StationReturn`.
@@ -26,6 +27,8 @@ GPS and Galileo satellites that stand in the same direction. No rule is changed.
 record holds no such case, and the armed ionosphere screen removes it in the dense network. LCK4's removal on day 155 (section 5)
 took out a station whose data were quiet. The answer (section 7): a station that rule K's count names stays in, barred from new
 integers until its links are quiet, and goes out only when its own position says that it has moved or cannot answer in three hours.
+Over eight whole days (section 7.4) that answer is not safe: the receiver states 7 mm while its error passes the 0.1 % level in 8 % of the windows.
+Not armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -289,3 +292,68 @@ The managing session's condition for its word on the arming: since L5 goes into 
 - **G26 also holds L5 for the same 66 epochs.** It was decided at 00:48:30, before S05's last ordinary window ended (01:51), so the question leaves it; the sign monitor ends it at 03:04:30.
 - One word of the forecast is wrong: it says the offset would be named "to the east". The receiver names 0.49 m to the west, and the run without L5
   names 0.50 m to the west for the same plant.
+
+### 7.4 2026-12-28: eight whole days, and why rule K names a station
+
+**The question is not ready to be armed.** Eight observed days of 24 hours with two systems on the cluster, one Linux engine of 71eeb4c, files of
+1bd2694: side Q with `network.station_verdict_ask` "links", side Z without. Forecast `gates/ruleK_1227/FORECAST_day24.md` (sha256 begins
+cbc3116b469e1afb) with its addendum (b1181088058a7848), both frozen before the runs. Files: `gates/hpc_1227/question24/`.
+
+| line | forecast | result |
+|---|---|---|
+| questions | 80 to 220 | met: 112 |
+| rule K's 19 stations asked, at most 20 minutes after rule K | all | **missed:** 16; KIT3 day 144 and GUAM day 153 not asked, SGOC day 145 an hour late |
+| answered "moved" though at rest | none of the 15, in all at most 1 | **broken: 2** (COCO day 143 11:21, DJIG day 154 10:20) |
+| out without an answer in three hours | 0 to 6 | met at the edge: 6 |
+| station-hours out | under 15 | met: 11.6 (side Z 44.2) |
+| bar, middle | 20 to 40 minutes | met: 40 |
+| held link-epochs of the pairs | 0.05 to 0.5 % more | **broken:** 13,556,581 for 13,573,072, 0.12 % fewer |
+| integers unlike where both hold | at most 2 links | **missed:** 22 links; not decided which side is right |
+| wrong first links opened | 0 to 6 | met: 4 |
+| every epoch emitted | yes | met |
+
+**Why "moved" was wrong.** The receiver that answers has a new position at every epoch. With integers held it states 7 and 6 mm. In the 101 ten-minute
+windows of all questions, at stations at rest, 8 % of its errors pass the 0.1 % level, and the mean of the squared error over the stated variance is
+5.2 where 2 is due (`gates/ruleK_1227/why_moved/scatter.py`). The errors last: COCO stood 4.9 cm off, ten minutes later 1.7, then 5.8. Twenty epochs in a row are
+therefore not twenty tests. A station that has moved stands still at its new place; the answer does not ask for that. Both cases lie in a
+disturbance of the station's own data.
+
+**Where the links go** (`why_moved/loss.py`, held link-epochs, Q less Z):
+
+| place | difference |
+|---|---|
+| while a bar stands (97 bars, 82 station-hours) | -28,209, or 291 a bar |
+| in the two hours after a bar | +12,667 |
+| while side Z has the station out, and the hour after | +18,793 |
+| while side Q has the station out, and the hour after | -6,111 |
+| in the two hours after an outage of side Z | -1,483 |
+| at all other stations and times | -12,148, or 0.01 link a station |
+
+The price of a bar is what the desk had estimated (260 to 310). The gain is smaller than expected (`loss2.py`): in the 44.2 station-hours in which side Z
+has a station out, side Q holds 29,262 link-epochs more, where a rough count had given 45,000. In 15.1 of these hours a bar stands on side Q (2.7 links a
+station), in 6.2 the station is out there as well, and in the other 22.8 it holds 8.9.
+
+**Does the bar last as long as the disturbance?** No. At the nine disturbed stations (below) the question comes 50 minutes after the beginning in the
+middle (forecast 20 to 60), a bar reaches the end or beyond in 5 of 9 (forecast two of three), and the bars cover 36 % of the disturbance in the middle.
+"Not moved" and one ordinary window end the bar while the air is still disturbed.
+
+**Why did rule K name the 19 stations of side Z?** Signs and limits frozen before the reading (`gates/ruleK_1227/why19/FORECAST.md`, 8dd0a9af7996434b).
+Each station alone over the whole day, with published orbits, clocks and biases, beside 19 stations that rule K did not name; and the network's own traces.
+
+| kind | stations |
+|---|---|
+| moved | 0: 15 came back at the held coordinate, the other four ran on later days at the same one |
+| disturbed for a while | **9**, against 1 of 19 controls: COCO 143 and 147, MBAR 143, CUSV 144, 153 and 154, SOLO 145, MAJU 147, DJIG 154 |
+| one wrong first link | by the frozen limit 2 (KIT3 144, FFMJ 145), but the sign comes by chance in 34 % of comparable windows (13 of 38), so they are not counted |
+| standing error | 0 |
+| nothing shown | 8 by the frozen limits, 10 with the two above |
+
+MBAR and SOLO are the ionosphere (its rate 14 and 6 times the station's middle, late evening and midnight there). At the other seven the ionosphere was quiet;
+six of them lie between 12:40 and 17:20 local time. The disturbances last 100 to 320 minutes. So rule K was right to suspect the data in nine of 19 cases;
+no station that it took out had moved.
+
+**Correction to section 5.** LCK4's low links do not lean to one side over a whole day: 28 of 52 link-hours. The 33 of 36 came from the first six hours of
+eight days, in which the same satellites pass at the same places. A standing error of the station is not shown. What section 5 says of its height stands.
+
+**Before a next form is built:** the answer "moved" needs a test that knows how long the receiver's errors last, and the bar needs an end tied to the
+disturbance itself. Nothing is proposed as a build here.
