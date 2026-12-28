@@ -726,6 +726,10 @@ struct NetworkStateSnapshot {
     /// @c networkStationPositionMemoryWrite and restored by @c networkStationPositionMemoryRestore (network/state/StationPositionMemory.hpp).
     /// Empty without the station position prior.
     std::string station_positions;
+    /// Verbatim section of the stations' joint covariances (its @c JCMEM header through its @c JCEND terminator, newline-separated), written by
+    /// @c networkStationJointMemoryWrite and restored by @c networkStationJointMemoryRestore (network/state/StationJointMemory.hpp).  Empty where
+    /// the stations' values are not carried as a block.
+    std::string station_joint;
 };
 
 /**
