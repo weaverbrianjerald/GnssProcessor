@@ -11,7 +11,9 @@
  *  2. the shapes it declines, and the network's own shape, which it must accept;
  *  3. a kernel whose stations are all committed before their shared blocks are added, against the serial add; a
  *     station that is not plain (a negative weight) in between takes the dense product and keeps its place;
- *  4. the shared normals cannot be read while blocks are due.
+ *  4. a rejected station, stations deeper than one depth panel, and stations with values that are not finite or
+ *     too large, each between stations that owe their blocks: the same results and the same messages;
+ *  5. the shared normals cannot be read while blocks are due.
  *
  * On a build without fused multiply-add the product declines every shape: cases 1 and 2 are skipped there.
  */
@@ -21,6 +23,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -187,6 +190,91 @@ TEST(OrderedProductTest, DueBordersEqualTheSerialAdds) {
         EXPECT_TRUE(sameBits(serial.reducedSharedNormals(), formed.reducedSharedNormals())) << threads << " threads";
         EXPECT_EQ(formed.parallelStageCounts().by_columns, orderedProductOnThisBuild() ? 8 : 0);
     }
+}
+
+/// Adds @p st to a serial kernel and, formed together, to another; expects the same messages, blocks and counts.
+/// @return The stations whose blocks were added by columns.
+long long compareStations(const std::vector<Station>& st, Eigen::Index ns, const std::string& what) {
+    std::vector<NetworkNormalEquations::StationObservations> in;
+    for (const Station& s : st) in.push_back({&s.A_s, &s.A_r, &s.w, &s.y, &s.prior});
+    NetworkNormalEquations serial(ns), formed(ns);
+    formed.formStations(in, 4);
+    for (std::size_t k = 0; k < st.size(); ++k) {
+        std::string a, b;
+        try { serial.addStationObservations(st[k].A_s, st[k].A_r, st[k].w, st[k].y, st[k].prior); }
+        catch (const std::exception& e) { a = e.what(); }
+        try { formed.commitStation(k); }
+        catch (const std::exception& e) { b = e.what(); }
+        EXPECT_EQ(a, b) << what << ", station " << k;
+    }
+    formed.addDueBorders();
+    EXPECT_EQ(serial.numStations(), formed.numStations()) << what;
+    EXPECT_TRUE(sameBits(serial.sharedNormals(), formed.sharedNormals())) << what;
+    EXPECT_TRUE(sameBits(serial.sharedRhs(), formed.sharedRhs())) << what;
+    for (std::size_t k = 0; k < std::min(serial.numStations(), formed.numStations()); ++k)
+        EXPECT_TRUE(sameBits(serial.stationCrossBlock(k), formed.stationCrossBlock(k))) << what << ", station " << k;
+    return formed.parallelStageCounts().by_columns;
+}
+
+TEST(OrderedProductTest, ARejectedStationBetweenOthersLeavesNoTrace) {
+    const PinnedEigen pin;
+    std::mt19937_64 rng(21);
+    std::vector<Station> st;
+    for (int k = 0; k < 5; ++k) st.push_back(stationOf(rng, 150, 24, 60, 20));
+    st[2].A_r.col(3).setZero();
+    st[2].prior = {};                 // a local column that nothing informs
+    NetworkNormalEquations alone(150);
+    EXPECT_THROW(alone.addStationObservations(st[2].A_s, st[2].A_r, st[2].w, st[2].y, st[2].prior),
+                 std::invalid_argument);
+    EXPECT_EQ(compareStations(st, 150, "a rejected station"), orderedProductOnThisBuild() ? 4 : 0);
+}
+
+TEST(OrderedProductTest, StationsDeeperThanOneDepthPanel) {
+    const PinnedEigen pin;
+    std::mt19937_64 rng(22);
+    std::vector<Station> st;
+    for (const int data : {150, 230, 300, 520}) st.push_back(stationOf(rng, 163, 24, data, 40));
+    EXPECT_EQ(compareStations(st, 163, "deep stations"), orderedProductOnThisBuild() ? 4 : 0);
+}
+
+TEST(OrderedProductTest, ValuesThatAreNotPlainTakeTheDenseProduct) {
+    const PinnedEigen pin;
+    const double inf = std::numeric_limits<double>::infinity(), nan = std::numeric_limits<double>::quiet_NaN();
+    for (const double v : {inf, -inf, nan, 1e120, 1e200}) {
+        for (const int where : {0, 1, 2}) {   // a shared entry, a local entry, a weight
+            std::mt19937_64 rng(23);
+            std::vector<Station> st;
+            for (int k = 0; k < 4; ++k) st.push_back(stationOf(rng, 130, 20, 50, 20));
+            if (where == 0) st[1].A_s(3, 7) = v;
+            if (where == 1) st[1].A_r(3, 7) = v;
+            if (where == 2) st[1].w(3) = v;
+            const std::string what = std::to_string(v) + " in place " + std::to_string(where);
+            const long long by_columns = compareStations(st, 130, what);
+            if (orderedProductOnThisBuild()) EXPECT_EQ(by_columns, 3) << what;
+        }
+    }
+    // Products so small that they leave the range of a double: signed zeros and lost digits, the same on both ways.
+    std::mt19937_64 rng(24);
+    std::vector<Station> st;
+    for (int k = 0; k < 3; ++k) st.push_back(stationOf(rng, 130, 20, 50, 20));
+    for (Eigen::Index k = 0; k < st[1].A_s.rows(); k += 2) st[1].A_s.row(k) *= 1e-160;
+    EXPECT_EQ(compareStations(st, 130, "underflow"), orderedProductOnThisBuild() ? 3 : 0);
+}
+
+TEST(OrderedProductTest, ANetworkWithoutSharedColumns) {
+    const PinnedEigen pin;
+    std::mt19937_64 rng(25);
+    std::vector<Station> st(2);
+    for (Station& s : st) {
+        s.A_s.resize(9, 0);
+        s.A_r = rowsOf(rng, 9, 12, "sssh");
+        s.w = Eigen::VectorXd::Constant(9, 2.0);
+        s.y = Eigen::VectorXd::Constant(9, 0.5);
+        for (int c = 0; c < 12; ++c) s.prior.cols.push_back(c);
+        s.prior.dNrr = Eigen::VectorXd::Constant(12, 50.0);
+        s.prior.dur = Eigen::VectorXd::Constant(12, 0.1);
+    }
+    EXPECT_EQ(compareStations(st, 0, "no shared columns"), 0);
 }
 
 TEST(OrderedProductTest, WhatIsDueIsAddedByTheReductionAndDroppedByAReset) {

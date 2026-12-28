@@ -451,8 +451,8 @@ public:
      * commits, by blocks of columns over the threads of the last @ref formStations.  Every element is the sum the
      * serial add makes, so the result is byte-identical.  No station's block is ever stored whole.
      *
-     * Everything in this class that changes the border calls it first.  A caller that changes the rows it gave to
-     * @ref formStations calls it before that: they are read here.
+     * Everything in this class that adds to the border or reduces it does this first; @ref reset drops what is
+     * due.  A caller that changes the rows it gave to @ref formStations calls it before that: they are read here.
      */
     void addDueBorders();
 
@@ -1921,9 +1921,12 @@ private:
         Eigen::Index blocks{0};   ///< number of blocks
         Eigen::Index last{0};     ///< columns of the last block
     };
-    /// @brief The cut for @p n shared columns on @p n_threads threads: about one block per thread, none wider than
-    ///        128 columns (a block, its station's prepared rows and the border under it then fit a thread's own cache).
+    /// @brief The cut for @p n shared columns on @p n_threads threads: about one block per thread, of at most 128
+    ///        columns (a block, a station's prepared rows and the border under it then fit a thread's own cache).  A
+    ///        rest of fewer than 8 columns is added to the last block.
     static ColumnCut columnCut_(Eigen::Index n, int n_threads);
+    /// The work of @ref addDueBorders, for callers whose own timer already runs.
+    void addDueBorders_();
 
     /// Form slot @p f from one station's inputs: the first half of the diagonal-weight
     /// @ref addStationObservations.  Writes only @p f (and the calling thread's own sparse scratch).

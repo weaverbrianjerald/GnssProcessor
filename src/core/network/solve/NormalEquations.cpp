@@ -335,7 +335,7 @@ bool weightRows(const RowLists& f, const Eigen::VectorXd& w, RowLists& out) {
 /// 1e-12 of it; the check allows 1e-8.
 bool plainRows(const Eigen::MatrixXd& A_s, const Eigen::VectorXd& w, const Eigen::MatrixXd& WA_s,
                const Eigen::MatrixXd& WA_r) {
-    if (A_s.rows() == 0 || A_s.rows() > 100000 || !(w.minCoeff() >= 0.0)) return false;
+    if (A_s.size() == 0 || A_s.rows() > 100000 || !(w.minCoeff() >= 0.0)) return false;
     if (!WA_s.allFinite() || !WA_r.allFinite()) return false;
     const double a = A_s.cwiseAbs().maxCoeff();
     const double x = std::max(WA_s.cwiseAbs().maxCoeff(), WA_r.size() ? WA_r.cwiseAbs().maxCoeff() : 0.0);
@@ -694,7 +694,7 @@ std::size_t NetworkNormalEquations::addStationImpl_(const Eigen::MatrixXd* N_ss_
     // A station that throws below leaves n_active_ unadvanced and N_ss_/u_s_
     // untouched, so its partially written slot is overwritten by the next addStation
     // and the singular station leaves no trace.
-    addDueBorders();
+    addDueBorders_();
     dropHeldStationSolutions_();   // stations_ (a new slot) and n_active_ change below
     if (n_active_ >= stations_.size()) {
         stations_.emplace_back();
@@ -1095,8 +1095,9 @@ void NetworkNormalEquations::formStation_(const StationObservations& in, Station
 
         // The dense products.  Where Eigen's kernel sums as OrderedProduct.hpp describes, N_sr is formed without the
         // zero terms and N_ss is left to addDueBorders: the same sums, bit for bit.
+        const std::vector<Eigen::Index> products{n_shared_, border_cut_.width, border_cut_.last, A_r.cols()};
         f.owes_border = by_columns && plainRows(A_s, w_diag, WA_s, WA_r)
-                        && orderedRowsPrepare(A_s, {border_cut_.width, border_cut_.last, A_r.cols()}, f.ordered);
+                        && orderedRowsPrepare(A_s, products, f.ordered);
         Eigen::MatrixXd N_sr_r;
         if (f.owes_border) {
             f.A_s = in.A_s;
@@ -1167,6 +1168,11 @@ NetworkNormalEquations::ColumnCut NetworkNormalEquations::columnCut_(Eigen::Inde
 void NetworkNormalEquations::addDueBorders() {
     if (border_due_.empty()) return;
     ScopedAccum _perf(perf_timing_, &timers_.add_station_ms);  // part of the station-add time (D0)
+    addDueBorders_();
+}
+
+void NetworkNormalEquations::addDueBorders_() {
+    if (border_due_.empty()) return;
     const OneEigenThread pin;   // the products of the forming were cut for one thread
     const std::vector<std::size_t> due = std::move(border_due_);
     border_due_.clear();
@@ -1232,7 +1238,7 @@ std::size_t NetworkNormalEquations::commitStation(std::size_t k) {
     // The border additions of addStationImpl_: the dense block whole, or the touched square of the
     // sparse formation (every entry outside it is exactly zero).  A slot formed without its block owes it; a slot
     // that has one is added after what is owed, so that the additions keep the order of the commits.
-    if (!f.owes_border) addDueBorders();
+    if (!f.owes_border) addDueBorders_();
     if (f.owes_border) {
         border_due_.push_back(k);
     } else if (f.sparse) {
