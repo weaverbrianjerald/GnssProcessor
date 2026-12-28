@@ -10,7 +10,7 @@
  * restores in the writer's frame sit a whole turn off in the resumed run's frame.  With
  * @c network.state_snapshot_station_memory_capture the snapshot carries that memory as one
  * section of its own, from its header line @c STMEM,v5,<fingerprint> through @c SMEND (a section of v4, without the
- * lines @c GH, @c IE, @c IC and @c BI, is read too):
+ * lines @c GH, @c IM, @c IE, @c IC, @c BI and @c CS, is read too):
  *  - the wind-up accumulator of every satellite each station has seen, one line
  *    @c WU,<station>,<satellite>,<angle_rad>,<epoch_s>,<start_epoch_s> per entry, in station
  *    order and then satellite order.  The angle is in radians (never cycles: the conversion does
@@ -25,9 +25,12 @@
  *    resumed DOY 129 leg).  One line @c GH,<station>,<satellite>,<has_prev_step>,<prev_step_m>,<last_mw_m>,<last_mw_epoch>
  *    and six lists (each its length and its values: the recent steps, the two wide-lane windows, and the arc's own values of the
  *    test's three terms) follows it: without them the test judges the first epochs in the network's scale and not in the arc's own;
- *  - the ionosphere-free slip detector of every station that has one: one line @c IE,<station>,<detect() calls> and one line
+ *  - the settings those slip tests' lines depend on, one line @c IM before them: written under others, @c GH, @c IE and @c IC are
+ *    not taken and those parts begin anew;
+ *  - the ionosphere-free slip detector of every station that has one: one line @c IE,<station>,<detect() calls>,<last epoch>,
+ *    <shortest step>,<wet delay given>,<its value, variance, epoch and growth> and one line
  *    @c IC,<station>,<chain>,... per gradient chain, with the epoch, the reference and its gate, and every satellite's last
- *    gradient: without them no satellite has a double difference in the first epoch, so the jump test lacks the term that tells
+ *    gradient and wet mapping function (chains without their detector's line are not taken): without them no satellite has a double difference in the first epoch, so the jump test lacks the term that tells
  *    a slip of many cycles from the ionosphere;
  *  - the raw slip history of every station: one line @c RH (the step scales and the LLI credibility),
  *    one line @c RP per satellite (its previous raw row and the epoch it came from) and one line @c RS per
@@ -37,6 +40,8 @@
  *    and the cold-bound flag) and one line @c GT per station (the station tier): without them a line of
  *    sight or station declared before the seam folds at full weight in the resumed run until the evidence
  *    is re-earned;
+ *  - the sizes of each satellite's last steps (@c network.clock_anchor_step_release): one line @c CS,<satellite>,<n>,<sizes>: without
+ *    them the release of a held clock takes its floor alone for ten epochs;
  *  - the band identity check (@c network.band_identity): one line
  *    @c BI,<station>,<constellation>,<failing since>,<failing epochs>,<clean since>,<parked since>,<third band firing>,<n>,<satellites>
  *    per constellation with a memory at a station: without them a constellation parked for a wrong second band is back in the

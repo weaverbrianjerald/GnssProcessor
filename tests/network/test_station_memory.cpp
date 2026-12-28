@@ -554,15 +554,24 @@ TEST(StationMemoryRestore, AnArcsRestThatDoesNotFitIsRefusedAlone) {
     const Loaded cfg = loadConfig("res_gh", std::string(kBothKeys) + "    \"cycle_slip\": { \"gf_arc_jump\": true },\n", kAccumulate);
     ASSERT_TRUE(cfg.ok) << cfg.text;
     const std::string arc = "GA,AAAA,G05,361,1399170000,L1C,L2W,12.25,1,-0.001,30,0,0\n";
+    const std::string settings = [&] {   // the line a writer of this configuration puts before them
+        StationRun w("w_gh", cfg.config, { "AAAA" }, true);
+        long long n = 0;
+        const std::string text = networkStationMemoryWrite(w.fx->run(), n);
+        const std::size_t at = text.find("IM,");
+        return text.substr(at, text.find('\n', at) + 1 - at);
+    }();
     for (const char* rest : { "GH,AAAA,G05,1,0.5,4.25,361,2,0.1,0,0,0,0,0\n",          // a list longer than the line
                               "GH,AAAA,G05,1,0.5,4.25,361,1,0.1,0,0,0,0,0,7\n",        // a field too many
                               "GH,AAAA,G05,1,nan,4.25,361,0,0,0,0,0,0\n",              // no number
                               "GH,AAAA,G09,1,0.5,4.25,361,0,0,0,0,0,0\n",              // an arc that is not there
                               "BI,AAAA,Q,-1,0,-1,1399170000,0,0\n",                    // no such constellation
+                              "IE,AAAA,3,1399170000,30,1,0.1,0.01,1399170000\n",         // a field too few
+                              "CS,G05,3,0.01,0.02\n",
                               "IC,AAAA,GPS,1399170000,0,0,0,0,G05,60,0,0,,-1,0,0,,2,G05,0,G07\n" }) {
         StationRun leg("r_gh", cfg.config, { "AAAA" }, true);
         leg.fx->ctx().carry.resume.station_memory =
-            fmt::format("STMEM,v5,{:016x}\n", networkStationMemoryFingerprint(cfg.config)) + "SQE,361\n" + arc + rest + "SMEND\n";
+            fmt::format("STMEM,v5,{:016x}\n", networkStationMemoryFingerprint(cfg.config)) + "SQE,361\n" + settings + arc + rest + "SMEND\n";
         networkStationMemoryRestore(leg.fx->run());
         EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 1) << rest;
         const GfArcJumpArc& r = leg.fx->run().engines.slip_qc.hist.at(0).gf_arcs.at("G05");
@@ -624,7 +633,9 @@ TEST(StationMemoryRestore, TheIonosphereFreeDetectorGoesOnFromTheWritersLastEpoc
     networkStationMemoryRestore(leg.fx->run());
     EXPECT_EQ(leg.fx->ctx().counters.station_memory_if_chains_restored, 1);
     EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0) << leg.text.str();
-    EXPECT_EQ(r->epochCounter(), 3);
+    EXPECT_EQ(r->memory().epoch_counter, 3);
+    EXPECT_EQ(r->memory().shortest_step_s, kEpoch);
+    EXPECT_EQ(r->memory().epoch_stamp_s, w->memory().epoch_stamp_s);
     auto fresh = detector();
     const std::vector<PppObservation> next = phaseEpoch(3, { 0.003, 0.4 + 0.006 + 1.0, -0.3, 0.1 });   // G07 steps by a metre, the two others stay
     for (IfPhaseSlipDetector* d : { w.get(), r.get(), fresh.get() }) {
@@ -643,6 +654,76 @@ TEST(StationMemoryRestore, TheIonosphereFreeDetectorGoesOnFromTheWritersLastEpoc
         EXPECT_EQ(got.at(sat).since_s, j.since_s) << sat;
     }
     EXPECT_FALSE(fresh->getLastIfJumps().count("G07") && fresh->getLastIfJumps().at("G07").valid);
+}
+
+// The wet delay that the detector takes out of a difference over missed epochs: the resumed one corrects as the writer does.
+TEST(StationMemoryRestore, TheDetectorsWetDelayCrossesTheSeam) {
+    const Loaded cfg = loadConfig("res_wet", kBothKeys, kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    LogManager lm;
+    const auto detector = [&] {
+        auto d = std::make_unique<IfPhaseSlipDetector>(cfg.config, lm);
+        d->setDeferFlagging(true);
+        return d;
+    };
+    const auto epoch = [](IfPhaseSlipDetector& d, int k, double low) {   // G07 comes down: its mapping function grows
+        std::vector<PppObservation> obs = phaseEpoch(k, { 0.0, 0.1, 0.2, 0.3 });
+        for (auto& o : obs) o.mf_w = 1.2;
+        obs[1].mf_w = low;
+        const IfPhaseSlipDetector::WetDelay wet{ 0.25, 1.0e-4, continuousSeconds(kEpoch * k), 1.0e-8 };
+        d.setEpochStamp(continuousSeconds(kEpoch * k));
+        d.setWetDelay(&wet);
+        (void)d.detect(obs);
+    };
+    StationRun writer("w_wet", cfg.config, { "AAAA" }, true);
+    auto& w = writer.fx->setup().stations[0].if_slip;
+    w = detector();
+    for (int k = 0; k < 3; ++k) epoch(*w, k, 2.0);
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(writer.fx->run(), n);
+    StationRun leg("r_wet", cfg.config, { "AAAA" }, true);
+    auto& r = leg.fx->setup().stations[0].if_slip;
+    r = detector();
+    leg.fx->ctx().carry.resume.station_memory = text;
+    networkStationMemoryRestore(leg.fx->run());
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0) << leg.text.str();
+    for (IfPhaseSlipDetector* d : { w.get(), r.get() }) epoch(*d, 6, 3.0);   // three epochs missed
+    EXPECT_EQ(w->wetDelayLargest().corrected, 1);
+    EXPECT_EQ(r->wetDelayLargest().corrected, 1);
+    EXPECT_GT(r->wetDelayLargest().change_m, 0.1);
+    ASSERT_TRUE(r->getLastIfJumps().count("G07") && w->getLastIfJumps().count("G07"));
+    EXPECT_EQ(r->getLastIfJumps().at("G07").delta_grad_m, w->getLastIfJumps().at("G07").delta_grad_m);
+}
+
+// Lines written under other settings, and chains whose detector's line is damaged, are not taken; the rest of the section is.
+TEST(StationMemoryRestore, SlipLinesOfOtherSettingsAreLeft) {
+    const std::string armed = std::string(kBothKeys) + "    \"cycle_slip\": { \"gf_arc_jump\": true },\n";
+    const Loaded cfg = loadConfig("res_im", armed, kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    const std::string head = fmt::format("STMEM,v5,{:016x}\nSQE,361\n", networkStationMemoryFingerprint(cfg.config));
+    const std::string arc  = "GA,AAAA,G05,361,1399170000,L1C,L2W,12.25,1,-0.001,30,0,0\nGH,AAAA,G05,1,0.5,4.25,361,1,0.1,0,0,0,0,0\n";
+    StationRun leg("r_im", cfg.config, { "AAAA" }, true);
+    leg.fx->ctx().carry.resume.station_memory = head + "IM,99,1,1,5\n" + arc + "SMEND\n";
+    networkStationMemoryRestore(leg.fx->run());
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0);
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_gf_arcs_restored, 1);
+    EXPECT_FALSE(leg.fx->run().engines.slip_qc.hist.at(0).gf_arcs.at("G05").has_prev_step);
+    EXPECT_TRUE(contains(leg.text.str(), "written under other settings"));
+}
+
+TEST(StationMemoryRestore, TheSatellitesStepSizesCrossTheSeam) {
+    const Loaded cfg = loadConfig("res_cs", kBothKeys, kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    StationRun writer("w_cs", cfg.config, { "AAAA" }, true);
+    const std::vector<double> sizes{ 0.001, 1.0 / 3.0, 0.02 };
+    net::putSat(writer.fx->ctx().entities, "G05", &net::SatelliteState::clock_step_sizes) = sizes;
+    long long n = 0;
+    StationRun leg("r_cs", cfg.config, { "AAAA" }, true);
+    leg.fx->ctx().carry.resume.station_memory = networkStationMemoryWrite(writer.fx->run(), n);
+    networkStationMemoryRestore(leg.fx->run());
+    const std::vector<double>* got = net::getSat(leg.fx->ctx().entities.sats, "G05", &net::SatelliteState::clock_step_sizes);
+    ASSERT_NE(got, nullptr);
+    EXPECT_EQ(*got, sizes);
 }
 
 // A constellation parked for a wrong second band stays parked; one that never failed has no line.

@@ -423,8 +423,8 @@ struct SatelliteState {
     /// Sizes of the satellite's last between-epoch steps in the pooled phase (m), oldest first, at most 60:
     /// its ordinary step, for the clock anchor's release on a step (network.clock_anchor_step_release,
     /// network/slip/SatelliteStep.hpp) and for a step applied to the clock itself
-    /// (network/solve/ClockStepMove.hpp).  Empty where neither reads it.  ColdStart: a resumed run reads the bar's
-    /// floor until it has 10 again.
+    /// (network/solve/ClockStepMove.hpp).  Empty where neither reads it.  ColdStart, but carried in the station memory
+    /// section (CS); without that a resumed run reads the bar's floor until it has 10 again.
     std::optional<std::vector<double>> clock_step_sizes;
     /// The measured steps of this satellite's clock that its value has moved by since its last emission (m, in the
     /// clock's own sign; network/solve/ClockStepMove.hpp): the emitter's continuity tests read across them

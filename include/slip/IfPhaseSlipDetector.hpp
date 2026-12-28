@@ -811,23 +811,31 @@ namespace GnssProcessor {
             std::string ref_exclude;
         };
 
-        /// @brief What the detector remembers between epochs, by gradient chain (for the station memory of the snapshot).
-        /// @return The chains' states, by chain key.
-        const std::map<std::string, ConstellationState>& chainStates() const { return constellation_state_; }
+        /// What the detector remembers between epochs, whole (for the station memory of the snapshot).  Its counts and largest values for the
+        /// run's end are not in it.
+        struct Memory {
+            std::map<std::string, ConstellationState> chains;   ///< The gradient chains' states, by chain key.
+            long long epoch_counter{ 0 };                       ///< The detect() calls so far, the unit of ConstellationState::ref_last_fire_epoch.
+            double epoch_stamp_s{ 0.0 };                        ///< The epoch of the last call (@ref setEpochStamp).
+            double shortest_step_s{ 0.0 };                      ///< The shortest step between two calls; 0 before the second.
+            std::optional<WetDelay> wet_delay;                  ///< The last wet delay given (@ref setWetDelay).
+        };
 
-        /// @brief The number of detect() calls so far, the unit of ConstellationState::ref_last_fire_epoch.
-        /// @return The count.
-        long long epochCounter() const { return epoch_counter_; }
+        /// @brief The detector's memory.
+        /// @return A copy.
+        Memory memory() const { return { constellation_state_, epoch_counter_, epoch_stamp_s_, shortest_step_s_, wet_delay_ }; }
 
         /**
-         * @brief Put a saved memory back, before the first detect() call of a resumed run: the next double differences then
-         *        run from the writer's last epoch, as they do in the run that was not interrupted.
-         * @param chains        The chains' states (@ref chainStates of the writer).
-         * @param epoch_counter The writer's @ref epochCounter.
+         * @brief Put a saved memory back, before the first @ref setEpochStamp and detect() call of a resumed run: the next double
+         *        differences then run from the writer's last epoch, as they do in the run that was not interrupted.
+         * @param m The writer's @ref memory.
          */
-        void restoreMemory(std::map<std::string, ConstellationState> chains, long long epoch_counter) {
-            constellation_state_ = std::move(chains);
-            epoch_counter_ = epoch_counter;
+        void restoreMemory(Memory m) {
+            constellation_state_ = std::move(m.chains);
+            epoch_counter_ = m.epoch_counter;
+            epoch_stamp_s_ = m.epoch_stamp_s;
+            shortest_step_s_ = m.shortest_step_s;
+            wet_delay_ = m.wet_delay;
         }
 
     private:
