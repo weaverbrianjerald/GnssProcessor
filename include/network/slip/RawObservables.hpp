@@ -918,8 +918,8 @@ struct SlipQcCounters {
     /// extra set is empty.
     long long gap_reentry_extra_channel{0};
     /// Arcs on the bands beside the pair's two (a third signal) that the row-level gap re-entry tier handed to its
-    /// responder because they broke with the satellite's row, summed over the run.  Structurally 0 on a network of two
-    /// bands.
+    /// responder because they broke with the satellite's row and came back with it, summed over the run.  Expected 0 on a
+    /// network of two bands.
     long long gap_reentry_further_band{0};
     /// The decoupling half of the key mismatch: (station, satellite,
     /// epoch, band) cells at which the arc-level tracker's chosen signal differs

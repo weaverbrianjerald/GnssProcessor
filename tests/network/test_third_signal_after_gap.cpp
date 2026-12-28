@@ -8,9 +8,10 @@
  * a break of 12 m, the wide lane of L1 and L2 stood six cycles off and crept back over two hours, and the pair was held
  * on a wrong integer for 90 minutes.
  *
- * The cases: the third signal is freed with the pair; one that was tracked while the pair was gone keeps its level; a
- * clean return frees nothing; another channel of a band of the pair is not taken for a further band; a network of two
- * bands answers as before; the same for Galileo.
+ * The cases: the third signal is freed with the pair; one that was tracked while the pair was gone keeps its level; so
+ * does one that is still missing, and the L2 of a satellite that returns on L1 alone; a clean return frees nothing;
+ * another channel of a band of the pair is not taken for a further band; a network of two bands answers as before; no
+ * arc is named without the list of the signals that are back; the same for Galileo.
  */
 
 #include <gtest/gtest.h>
@@ -78,8 +79,18 @@ struct WholeReturn {
         params.gap_reentry = params.gap_reentry_per_signal = true;
     }
 
-    /// The satellite returns whole; @p shifted: the pair's level moved across the gap.
-    void returns(const std::string& sig1, const std::string& sig2, bool shifted) {
+    /// The satellite returns with the signals @p back; @p shifted: the pair's level moved across the gap.
+    void returns(const std::string& sig1, const std::string& sig2, bool shifted, const std::vector<std::string>& back) {
+        RawSlipObs row;
+        row.satellite = sat;
+        row.sig1      = sig1;
+        row.sig2      = sig2;
+        for (const std::string& s : back) {
+            RawSigObs o;
+            o.sig = s;
+            row.sigs.push_back(o);
+        }
+        raw.rows[0].push_back(row);
         GapResumption g;
         g.station    = 0;
         g.satellite  = sat;
@@ -99,42 +110,64 @@ struct WholeReturn {
 
 TEST(ThirdSignalAfterGap, ItIsFreedWithThePairItBrokeWith) {
     WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}, {"L5Q", kSeen}});
-    r.returns("L1C", "L2W", /*shifted=*/true);
+    r.returns("L1C", "L2W", /*shifted=*/true, {"L1C", "L2W", "L5Q"});
     for (const char* sig : {"L1C", "L2W", "L5Q"}) EXPECT_TRUE(r.freed(sig)) << sig;
     EXPECT_EQ(r.counters.gap_reentry_further_band, 1);
 }
 
 TEST(ThirdSignalAfterGap, ItIsFreedWhereItWasGoneLongerThanThePair) {
     WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}, {"L5Q", kSeen - 120.0}});
-    r.returns("L1C", "L2W", true);
+    r.returns("L1C", "L2W", true, {"L1C", "L2W", "L5Q"});
     EXPECT_TRUE(r.freed("L5Q"));
 }
 
 TEST(ThirdSignalAfterGap, OneTrackedWhileThePairWasGoneKeepsItsLevel) {
     WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}, {"L5Q", kNow - 30.0}});
-    r.returns("L1C", "L2W", true);
+    r.returns("L1C", "L2W", true, {"L1C", "L2W", "L5Q"});
     EXPECT_TRUE(r.freed("L1C"));
     EXPECT_TRUE(r.freed("L2W"));
     EXPECT_FALSE(r.freed("L5Q"));
     EXPECT_EQ(r.counters.gap_reentry_further_band, 0);
 }
 
+TEST(ThirdSignalAfterGap, OneThatIsStillMissingIsLeftToItsOwnReturn) {
+    WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}, {"L5Q", kSeen}});
+    r.returns("L1C", "L2W", true, {"L1C", "L2W"});
+    EXPECT_TRUE(r.freed("L2W"));
+    EXPECT_FALSE(r.freed("L5Q"));
+}
+
+TEST(ThirdSignalAfterGap, TheMissingL2OfAReturnOnL1AloneIsNoFurtherBand) {
+    WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}});
+    r.returns("L1C", "", true, {"L1C"});
+    EXPECT_TRUE(r.freed("L1C"));
+    EXPECT_FALSE(r.freed("L2W"));
+    EXPECT_EQ(r.counters.gap_reentry_further_band, 0);
+}
+
+TEST(ThirdSignalAfterGap, WithoutTheListOfSignalsNoFurtherBandIsNamed) {
+    WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}, {"L5Q", kSeen}});
+    r.returns("L1C", "L2W", true, {});
+    EXPECT_TRUE(r.freed("L1C"));
+    EXPECT_FALSE(r.freed("L5Q"));
+}
+
 TEST(ThirdSignalAfterGap, ACleanReturnFreesNothing) {
     WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}, {"L5Q", kSeen}});
-    r.returns("L1C", "L2W", /*shifted=*/false);
+    r.returns("L1C", "L2W", /*shifted=*/false, {"L1C", "L2W", "L5Q"});
     for (const char* sig : {"L1C", "L2W", "L5Q"}) EXPECT_FALSE(r.freed(sig)) << sig;
 }
 
 TEST(ThirdSignalAfterGap, AnotherChannelOfThePairsBandIsNoFurtherBand) {
     WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}, {"L2L", kSeen}});
-    r.returns("L1C", "L2W", true);
+    r.returns("L1C", "L2W", true, {"L1C", "L2W", "L2L"});
     EXPECT_FALSE(r.freed("L2L"));
     EXPECT_EQ(r.counters.gap_reentry_further_band, 0);
 }
 
 TEST(ThirdSignalAfterGap, ANetworkOfTwoBandsAnswersAsBefore) {
     WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}});
-    r.returns("L1C", "L2W", true);
+    r.returns("L1C", "L2W", true, {"L1C", "L2W", "L5Q"});   // L5 is tracked and not carried
     EXPECT_TRUE(r.freed("L1C"));
     EXPECT_TRUE(r.freed("L2W"));
     EXPECT_EQ(r.relevel.free_ambs.size(), 2u);
@@ -143,7 +176,7 @@ TEST(ThirdSignalAfterGap, ANetworkOfTwoBandsAnswersAsBefore) {
 
 TEST(ThirdSignalAfterGap, GalileoE5bIsFreedWithE1AndE5a) {
     WholeReturn r("E10", {{"L1C", kSeen}, {"L5Q", kSeen}, {"L7Q", kSeen}});
-    r.returns("L1C", "L5Q", true);
+    r.returns("L1C", "L5Q", true, {"L1C", "L5Q", "L7Q"});
     for (const char* sig : {"L1C", "L5Q", "L7Q"}) EXPECT_TRUE(r.freed(sig)) << sig;
     EXPECT_EQ(r.counters.gap_reentry_further_band, 1);
 }

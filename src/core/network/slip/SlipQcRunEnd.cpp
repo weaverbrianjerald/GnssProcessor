@@ -703,7 +703,7 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
                 log->info("{}", grk_line);
         }
         // ---- Third signals that broke with their satellite ------------------
-        // Printed only where such an arc was answered: a network of two bands has none.
+        // Printed only where such an arc was answered.
         if (qcc.gap_reentry_further_band > 0)
             log->info("Network (slip-QC / further bands): {} arc(s) [unit: (station, satellite, signal)] on a band "
                       "beside the pair's two broke with their satellite's row and got the row's response.",

@@ -2759,17 +2759,21 @@ void coresumedShareTally(CoresumedShareLedger& sh, const GapArcOutcome& out,
 /// each satellite this tier owns to it, so nothing else answers for them.  Left alone, such an arc folds its old level
 /// across the break and drags the pair's wide lane with it.
 ///
-/// An arc counts as broken with the row when it was last seen no later than the pair's arcs; one that was still tracked
-/// while the pair was gone has no break here.  Empty on a network of two bands, where no such arc is carried.
+/// An arc counts as broken with the row when its signal is back at this epoch and was last seen no later than the pair's
+/// arcs.  One that was still tracked while the pair was gone has no break here, and one that is still missing (the L2 of
+/// a satellite that returns on L1 alone) has its own return later, which the per-signal tier answers.
 ///
 /// @param arcs      The leveling carry (the arc table).
 /// @param i         App station index.
 /// @param satellite Satellite id.
 /// @param sig1      First signal of the pair at the return.
 /// @param sig2      Second signal of the pair (empty when the return row is single-band).
+/// @param present   The satellite's phase signals tracked this epoch with a matching code (gapReentryPresentSignals);
+///                  empty without the per-signal list, and then no arc is named.
 /// @return The phase signals of those arcs, in the table's order.
 std::vector<std::string> gapReentryFurtherBands(const net::ArcTable& arcs, int i, const std::string& satellite,
-                                                const std::string& sig1, const std::string& sig2) {
+                                                const std::string& sig1, const std::string& sig2,
+                                                const std::set<std::string>& present) {
     const System sys = systemOfSat(satellite);
     const auto band1 = SignalId::fromObsCode(sys, sig1);
     const auto band2 = SignalId::fromObsCode(sys, sig2);
@@ -2783,7 +2787,7 @@ std::vector<std::string> gapReentryFurtherBands(const net::ArcTable& arcs, int i
         const double seen_s = it->second.amb->last_seen_s;
         if ((band1 && id->digit == band1->digit) || (band2 && id->digit == band2->digit))
             pair_seen_s = std::max(pair_seen_s.value_or(seen_s), seen_s);
-        else
+        else if (present.count(sig) != 0)
             further.emplace_back(sig, seen_s);
     }
     std::vector<std::string> out;
@@ -2930,7 +2934,8 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
             }
         }
         // The satellite's arcs on further bands broke with the row and get the same response.
-        for (const std::string& s : gapReentryFurtherBands(arcs, i, g.satellite, g.sig1, g.sig2)) {
+        for (const std::string& s : gapReentryFurtherBands(arcs, i, g.satellite, g.sig1, g.sig2,
+                                                           present_sigs)) {
             sigs6b.push_back(s);
             ++qc_cnt.gap_reentry_further_band;
         }
