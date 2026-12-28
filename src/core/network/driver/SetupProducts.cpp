@@ -40,6 +40,11 @@
 
 namespace GnssProcessor {
 
+const std::vector<BroadcastEphemeris>& networkSetupNavRecords(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
+    if (!setup.nav_records) setup.nav_records = RinexNavParser::parse(env.config.getNavigationPath().string());
+    return *setup.nav_records;
+}
+
 // The broadcast records of the brdc_rts a priori, staged for the epoch loop's feed (setup.brdc_nav_staged), and the
 // refusal of any precise product beside them.
 static int stageBroadcastRecords(const NetworkSetupEnv& env, NetworkSetupResult& setup) {
@@ -56,8 +61,8 @@ static int stageBroadcastRecords(const NetworkSetupEnv& env, NetworkSetupResult&
     // their orders cannot drift apart.  (replay parity)
     auto& brdc_nav_staged = setup.brdc_nav_staged;
 
-    // The a-priori is broadcast ephemeris, not SP3/CLK.  The RINEX navigation file
-    // is parsed here and its records are fed, from the epoch loop, into the shared
+    // The a-priori is broadcast ephemeris, not SP3/CLK.  The records of the RINEX
+    // navigation file (networkSetupNavRecords) are fed, from the epoch loop, into the shared
     // LiveEphemerisStore, the store the real-time engine fills from RTCM
     // 1019/1042/1044/1046, so replay resolves satellite orbit and clock through the
     // same code path as a live run (frame consistency, conventions §1 / plan D4).
@@ -73,7 +78,7 @@ static int stageBroadcastRecords(const NetworkSetupEnv& env, NetworkSetupResult&
                    "covering the observation day.");
         return 1;
     }
-    // Parse first so a per-constellation loaded-satellite summary is available.
+    // The records come first, so a per-constellation loaded-satellite summary is available.
     //
     // The whole day is not inserted at once.  LiveEphemerisStore keeps only the
     // current and previous record per satellite (live streaming semantics),
@@ -89,7 +94,7 @@ static int stageBroadcastRecords(const NetworkSetupEnv& env, NetworkSetupResult&
     // about two hours later than live, a Galileo record about eleven minutes earlier, because it is
     // transmitted after its toc (products/BrdcRecordFeed.hpp).  The transmission rule below uses
     // the transmission time the file carries.  (replay parity)
-    std::vector<BroadcastEphemeris> nav = RinexNavParser::parse(nav_path.string());
+    std::vector<BroadcastEphemeris> nav = networkSetupNavRecords(env, setup);   // a copy: it is sorted below
     std::map<char, std::set<std::string>> nav_by_const;
     for (const auto& e : nav)
         if (!e.satellite.empty())
@@ -231,8 +236,8 @@ int networkSetupBroadcastClock(const NetworkSetupEnv& env, NetworkSetupResult& s
                        "broadcast navigation file (files.navigation_path is empty).");
             return 1;
         }
-        std::vector<BroadcastEphemeris> nav = RinexNavParser::parse(nav_path.string());
-        nav = BrdcClockApriori::aprioriRecords(std::move(nav), brdc_galileo);
+        std::vector<BroadcastEphemeris> nav =
+            BrdcClockApriori::aprioriRecords(networkSetupNavRecords(env, setup), brdc_galileo);
         if (nav.empty()) {
             log->error("Network: parsed 0 GPS{} broadcast records from '{}'.",
                        brdc_galileo ? " or Galileo F/NAV" : "", nav_path.string());
@@ -293,7 +298,7 @@ static void setupShIonosphere(const NetworkSetupEnv& env, NetworkSetupResult& se
 // --- Latch the broadcast group delays once, for the right-hand side of the geometry-free pin ---
 // The navigation message is signal in space, not an external product, so reading
 // it here does not bring back the dependence on external data that the self-contained datum removed.
-// It is parsed independently of `brdc_rts` (that mode concerns the orbit/clock
+// It is read independently of `brdc_rts` (that mode concerns the orbit/clock
 // a-priori; this is a datum value) and latched: T_GD is a hardware constant the
 // control segment updates rarely, and a datum that moved mid-run would step the
 // emitted code biases and the estimable ionosphere together with nothing on the
@@ -313,8 +318,7 @@ static int latchGroupDelays(const NetworkSetupEnv& env, NetworkSetupResult& setu
                    "sat_gf_datum = zero (which needs no navigation data).");
         return 1;
     }
-    const std::vector<BroadcastEphemeris> nav =
-        RinexNavParser::parse(nav_path.string());
+    const std::vector<BroadcastEphemeris>& nav = networkSetupNavRecords(env, setup);
     // Latch the value in force during the processing window, not the file's first
     // record: the first record is the value in force when the file starts, which is
     // right only for a run that starts there.  The rule and its reasons are in

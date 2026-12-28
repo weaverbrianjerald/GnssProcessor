@@ -179,13 +179,17 @@ struct PoolScale {
     double median_m{0.0}, s_pool_m{0.0};
     double k{0.0}, floor_frac{0.0}, kappa{0.0};
 
-    std::pair<double, double> of(const NetStation& st, const std::string& pair, double el_deg, double lambda_m) const {
+    /// The wet delay's share @p wet_sigma_m is in the bar, as in the slip test, and not in the scale: its error is one number
+    /// for the whole station.  Written into every row as if each had its own, it would widen the stated noise without showing
+    /// in what the fit leaves, and the ratio of the two would name stations at rest.
+    std::pair<double, double> of(const NetStation& st, const std::string& pair, double el_deg, double lambda_m,
+                                 double wet_sigma_m = 0.0) const {
         const auto it = st.if_pair_scale.find(pair);   // read only: the slip test owns the entry
         const double s = it == st.if_pair_scale.end()
                              ? ifTdShrunkScale(0, 0.0, s_pool_m, kappa)
                              : ifTdShrunkScale(it->second.count, it->second.ewma_scale, s_pool_m, kappa);
         const double sigma = s * ifElevMap(el_deg);
-        const double thr   = std::max(k * sigma, floor_frac * lambda_m);
+        const double thr   = std::max(k * ifTdSigma(s, ifElevMap(el_deg), wet_sigma_m), floor_frac * lambda_m);
         return { sigma > 0.0 ? sigma : 0.25 * thr, thr };
     }
 };
@@ -342,7 +346,7 @@ StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations,
             const IfPhaseSlipDetector::IfJumpInfo& j = *s->jump;
             if (j.is_reference) continue;
             const PoolScale& ps = scale.at(*pair);
-            const auto [sigma, thr] = ps.of(st, *pair, j.elevation_deg, j.lambda_if_m);
+            const auto [sigma, thr] = ps.of(st, *pair, j.elevation_deg, j.lambda_if_m, j.wet_sigma_m);
             const double seen = s->dd_m - ps.median_m;
             if (std::abs(seen) > thr) ++r.in.over_bar;
             const auto rit = refs.find(j.state_key);

@@ -22,6 +22,7 @@
 #include "app/Application.hpp"
 #include "app/StopRequest.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/SettingsInEffect.hpp"
 #include "products/LiveEphemerisStore.hpp"   // the wire's stamped broadcast records (A records)
 #include "products/NetworkProductIO.hpp"
 #include "products/ProductCache.hpp"         // whether a precise clock file is loaded
@@ -84,8 +85,13 @@ bool applyConsumerProfile(GnssConfig& config, LogManager& log_manager) {
         log->warn("processing.network_consumer.enable is set but "
                   "realtime.network_products_path is empty — no product source; "
                   "the profile is NOT applied.");
-    if (consumer_profile_on)
+    if (consumer_profile_on) {
+        const std::vector<SettingInEffect> of_the_file = config.settingsInEffect();
         config.applyNetworkConsumerProfile(log_manager);
+        logReplacedSettings(settingsThatDiffer(of_the_file, config.settingsInEffect()),
+                            "The network-consumer profile's settings in effect otherwise than the file", "the file",
+                            *log);
+    }
 
     // One-time warnings for a file-tail consumer profile: some correction channels
     // reach the wire only conditionally (σ) or not at all (in-process iono).  (T3d)

@@ -470,6 +470,21 @@ SsrCorrectionStore::getPhaseBias(const std::string& sat,
     return std::nullopt;
 }
 
+bool SsrCorrectionStore::hasPhaseBias(const std::string& sat, const std::string& rinex_obs_code) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = by_sat_.find(sat);
+    return it != by_sat_.end() && it->second.phase_bias && it->second.phase_bias->bias_per_signal.count(rinex_obs_code) != 0;
+}
+
+bool SsrCorrectionStore::hasPhaseBias(const std::string& sat, const std::string& rinex_obs_code,
+                                      const GnssTime& query_time, double max_age_s) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = by_sat_.find(sat);
+    return it != by_sat_.end() && it->second.phase_bias
+        && freshEnough(it->second.phase_bias->received_time, query_time, max_age_s)
+        && it->second.phase_bias->bias_per_signal.count(rinex_obs_code) != 0;
+}
+
 void SsrCorrectionStore::setCodeBiasBandFallback(bool enable) {
     std::lock_guard<std::mutex> lock(mutex_);
     code_bias_band_fallback_ = enable;

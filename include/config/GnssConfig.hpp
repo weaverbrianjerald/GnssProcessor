@@ -26,6 +26,7 @@ namespace GnssProcessor {
 
     // The network section's types are defined in config/NetworkConfigTypes.hpp.
     struct NetworkConfig;
+    struct SettingInEffect;
 
     /**
      * @brief The network section of the configuration, held behind a declared type.
@@ -84,6 +85,13 @@ namespace GnssProcessor {
          * @return One text per refused combination; empty when the run may start.
          */
         std::vector<std::string> refusedCombinations() const;
+
+        /**
+         * @brief Every setting whose member the generated table names, with the value in effect
+         *        (config/SettingsInEffect.hpp; the start prints where it differs from the file).
+         * @return The settings in the order of their paths.
+         */
+        std::vector<SettingInEffect> settingsInEffect() const;
 
         /**
          * @brief The settings of the loaded file that the program does not know (dotted paths).
@@ -205,9 +213,11 @@ namespace GnssProcessor {
          * coordinate (network/qc/StationReturn.hpp).
          *
          * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
-         * @return A PPP-RTK consumer @c GnssConfig with position process noise 0 and the file's elevation mask.
+         * @param still      One position for the whole proof; false: the built-in user's position process noise, a new
+         *                   position at every epoch (the question's receiver, network/qc/StationAsk.hpp).
+         * @return A PPP-RTK consumer @c GnssConfig, its position process noise 0 when @p still, with the file's elevation mask.
          */
-        GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path) const;
+        GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path, bool still = true) const;
 
         /**
          * @brief Shared network-consumer coupling logic (RTA-7(a)).
@@ -11183,9 +11193,9 @@ namespace GnssProcessor {
          * See AmbiguityResolverConfig::fix_by_constellation.  The loader refuses it
          * together with @c search_unheld_only or @c enable_partial_ar.
          *
-         * @return True when a refused set is followed by the largest set of whole
-         *         constellations that passes; false (default) searches every
-         *         constellation's candidates as one set.
+         * @return True when a refused set is followed by the largest set of two or
+         *         more whole constellations that passes; false (default) searches
+         *         every constellation's candidates as one set.
          */
         bool getArFixByConstellation() const { return ar_fix_by_constellation_; }
 

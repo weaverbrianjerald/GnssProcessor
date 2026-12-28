@@ -9,6 +9,7 @@
  */
 
 #include "realtime/TcpClient.hpp"
+#include "logging/HostForLog.hpp"
 #include "logging/SafeLogger.hpp"
 #include <algorithm>
 #include <chrono>
@@ -96,7 +97,7 @@ SOCKET dialTcp(const std::string& host, int port, LogManager& lm) {
     addrinfo* result = nullptr;
     const std::string port_str = std::to_string(port);
     if (getaddrinfo(host.c_str(), port_str.c_str(), &hints, &result) != 0 || !result) {
-        log->error("TcpClient: getaddrinfo failed for {}:{}", host, port);
+        log->error("TcpClient: getaddrinfo failed for {}:{}", hostForLog(host), port);
         return INVALID_SOCKET;
     }
 
@@ -113,9 +114,9 @@ SOCKET dialTcp(const std::string& host, int port, LogManager& lm) {
     freeaddrinfo(result);
 
     if (sock == INVALID_SOCKET) {
-        log->warn("TcpClient: connect failed for {}:{}", host, port);
+        log->warn("TcpClient: connect failed for {}:{}", hostForLog(host), port);
     } else {
-        log->info("TcpClient: connected to {}:{}", host, port);
+        log->info("TcpClient: connected to {}:{}", hostForLog(host), port);
     }
     return sock;
 }
@@ -218,7 +219,7 @@ void TcpClient::receiveLoop() {
                         && std::chrono::steady_clock::now() - last_rx >= silent_limit) {
                         silent_drops_.fetch_add(1);
                         log->warn("TcpClient: no data from {}:{} for {:.1f} s; treating the "
-                                  "connection as lost", cfg_.host, cfg_.port,
+                                  "connection as lost", hostForLog(cfg_.host), cfg_.port,
                                   cfg_.silent_timeout_s);
                         break;
                     }
@@ -244,7 +245,7 @@ void TcpClient::receiveLoop() {
 
         if (running_.load()) {
             log->warn("TcpClient: connection to {}:{} lost; reconnecting in {} s",
-                      cfg_.host, cfg_.port, cfg_.reconnect_delay_s);
+                      hostForLog(cfg_.host), cfg_.port, cfg_.reconnect_delay_s);
             std::this_thread::sleep_for(std::chrono::seconds(cfg_.reconnect_delay_s));
         }
     }

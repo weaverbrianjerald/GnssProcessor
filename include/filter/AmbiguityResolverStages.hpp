@@ -256,7 +256,9 @@ struct FixQualityCounters {
 struct ConstellationEnding {
     char     system{ '?' };              ///< RINEX letter of the constellation ('G', 'E', 'C', ...).
     int      n_candidates{ 0 };          ///< Narrow-lane candidates of the constellation.
-    /// A refusal, Fixed, or None: it passed, in a set that was not the one taken.
+    int      n_fixed{ 0 };               ///< Of them, those in the accepted set.
+    /// A refusal, Fixed, or None: it passed, in a set that was not the one taken.  A set accepted only on the rule's own
+    /// lanes can leave out every lane of a constellation: that one carries the refusal of the search with its lanes.
     ArEnding ending{ ArEnding::None };
     double   ratio{ 0.0 };               ///< s2/s1 of that set's search (0 when the search failed).
     double   p_s{ 0.0 };                 ///< Bootstrap success rate of that set when it was accepted, else 0.
@@ -284,10 +286,10 @@ struct ConstellationHeldEvent {
  */
 struct ConstellationSplitCounters {
     long long searched{ 0 };                    ///< Calls with candidates of the constellation.
-    long long fixed{ 0 };                       ///< Of them, those that fixed it, whole.
+    long long fixed{ 0 };                       ///< Of them, those that fixed lanes of it.
     long long fixed_apart{ 0 };                 ///< Of those, the ones that had refused every constellation together.
     long long endings[kArEndingCount]{};        ///< Calls by its ending (@ref ConstellationEnding).
-    long long candidates_fixed{ 0 };            ///< Its narrow-lane candidates in the calls that fixed it.
+    long long candidates_fixed{ 0 };            ///< Its narrow-lane candidates accepted in those calls.
     long long census_epochs{ 0 };               ///< Census epochs with DD pairs of the constellation.
     long long held_pair_epochs{ 0 };            ///< Held satellite pair-epochs of the constellation.
     long long held_starts{ 0 };                 ///< Starts of the constellation's held set.

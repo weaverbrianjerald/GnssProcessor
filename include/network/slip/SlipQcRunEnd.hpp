@@ -24,6 +24,7 @@ struct NetworkRunEndView;
  *   - networkSlipWindupMwRunEnd: wind-up, anchor-slip handover, MW admission (printed on every run), MW pair scope.
  *   - networkSlipBandResponsesRunEnd: IF-TD pairs.
  *   - networkIfTdReseedRunEnd: the IF-TD post-flag re-seed.
+ *   - networkIfTdWetDelayRunEnd: the wet delay taken out of the IF-TD values.
  *   - networkIfTdSatClockRunEnd: the IF-TD satellite clock event.
  *   - networkIfTdSatCentreRunEnd: the IF-TD two-way centring, or the satellites' own steps.
  *   - networkClockStepReleaseRunEnd: the clock anchor's release on a satellite's own step.
