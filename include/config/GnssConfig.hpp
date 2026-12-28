@@ -26,6 +26,7 @@ namespace GnssProcessor {
 
     // The network section's types are defined in config/NetworkConfigTypes.hpp.
     struct NetworkConfig;
+    struct SettingInEffect;
 
     /**
      * @brief The network section of the configuration, held behind a declared type.
@@ -84,6 +85,13 @@ namespace GnssProcessor {
          * @return One text per refused combination; empty when the run may start.
          */
         std::vector<std::string> refusedCombinations() const;
+
+        /**
+         * @brief Every setting whose member the generated table names, with the value in effect
+         *        (config/SettingsInEffect.hpp; the start prints where it differs from the file).
+         * @return The settings in the order of their paths.
+         */
+        std::vector<SettingInEffect> settingsInEffect() const;
 
         /**
          * @brief The settings of the loaded file that the program does not know (dotted paths).

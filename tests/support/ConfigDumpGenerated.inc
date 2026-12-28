@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 663 public const getters without arguments; 1723 dump statements.
+// 664 public const getters without arguments; 1723 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -24,6 +24,7 @@
 //   getNetworkConfig.closed_loop.station.transport.password
 //
 // NOT PRINTED (type the dump cannot print):
+//   settingsInEffect (std::vector<SettingInEffect>)
 //   deriveClosedLoopConsumerConfig (GnssConfig)
 //   getStationInfo (std::shared_ptr<const StationInfoFile>)
 //

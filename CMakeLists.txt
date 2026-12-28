@@ -79,6 +79,7 @@ add_library(gnss_core STATIC
     src/core/config/GnssConfigNetworkPosture.cpp
     src/core/config/GnssConfigCombinations.cpp
     src/core/config/KnownConfigKeys.cpp
+    src/core/config/SettingsInEffect.cpp
     src/core/config/RetiredConfigKeys.cpp
     src/core/logging/LogManager.cpp
     src/core/logging/GatedSink.cpp
@@ -892,6 +893,7 @@ add_executable(gnss_tests
     tests/test_config_extends.cpp
     tests/test_config_combinations.cpp
     tests/test_known_config_keys.cpp
+    tests/test_settings_in_effect.cpp
     tests/test_config_member_dump.cpp
     tests/test_config_signal_priorities.cpp
     tests/test_ambiguity_initial_std.cpp
@@ -975,6 +977,7 @@ add_executable(gnss_tests
     tests/test_realtime_defects.cpp
     tests/test_tcp_client_silence.cpp
     tests/test_ntrip_credentials.cpp
+    tests/test_login_in_address.cpp
     tests/network/test_network_streaming.cpp
     tests/network/test_network_epoch_schedule.cpp
     tests/test_rtcm_logger_lifetime.cpp
@@ -1154,6 +1157,7 @@ add_executable(gnss_tests
     tests/network/test_network_time_windows.cpp
     tests/network/test_network_layout_flags.cpp
     tests/network/test_network_epoch_contract.cpp
+    tests/network/test_setup_nav_records.cpp
     tests/network/test_network_station_build.cpp
     tests/network/test_network_anchor_level_hold.cpp
     tests/network/test_network_harvest_layout.cpp

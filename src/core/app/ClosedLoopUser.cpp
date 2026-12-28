@@ -9,6 +9,7 @@
 #include "app/ClosedLoopUser.hpp"
 
 #include "config/NetworkConfigTypes.hpp"
+#include "config/SettingsInEffect.hpp"
 #include "config/UserCarryConfig.hpp"        // the cadence, the outage bound and the network interval (card U1S)
 #include "config/UserZwdPriorConfig.hpp"     // zwd_prior_source (card RGW)
 #include "config/BandIdentityConfig.hpp"     // the station check (network.band_identity)
@@ -446,6 +447,8 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     const GnssConfig& consumer_config = u.config;
     log->info("{}: user settings: {}", who, closedLoopUserSettingsLine(consumer_config));
     log->info("{}: the user beside its file: {}", who, closedLoopUserReplacedLine(file, consumer_config));
+    logReplacedSettings(settingsThatDiffer(file.settingsInEffect(), consumer_config.settingsInEffect()),
+                        who + ": the user's settings in effect otherwise than its file", "the file", *log);
 
     const ClosedLoopConfig& ccl = consumer_config.getNetworkConfig().closed_loop;
     const bool wire_sources = ccl.iono_source == "wire" || (ccl.zwd_prior && ccl.zwd_prior->fromWire());
