@@ -432,6 +432,18 @@ namespace GnssProcessor {
          */
         double        elevation_mask_deg{ -1.0 };
         /**
+         * @brief The user's frequency bands (key @c network.closed_loop.frequency_mode; unset =
+         *        @c processing.frequency_mode).
+         *
+         * One setting, @c processing.frequency_mode, gives the bands to the network's stations and to its user.
+         * "dual" here keeps every user on the two primary bands while the network estimates more: the built-in user
+         * of a network run, the replay user, the live user, and the still user that proves a station's return (all
+         * through @c GnssConfig::deriveClosedLoopConsumerConfig).  The wide-lane slip test follows
+         * (@c processing.mw_frequency_mode mirror).  Unset (empty, the default) the user has the file's bands,
+         * byte-identical.  No other value is accepted.  Never read by the producer's solve or its resume fingerprint.
+         */
+        std::string   frequency_mode{};
+        /**
          * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
          *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
          *

@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 663 public const getters without arguments; 1722 dump statements.
+// 663 public const getters without arguments; 1723 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1080,6 +1080,7 @@ add("getNetworkConfig.closed_loop.user_colour_sigma_zen_m", cfg.getNetworkConfig
 add("getNetworkConfig.closed_loop.user_colour_tau_s", cfg.getNetworkConfig().closed_loop.user_colour_tau_s);
 add("getNetworkConfig.closed_loop.user_colour_elev_floor_deg", cfg.getNetworkConfig().closed_loop.user_colour_elev_floor_deg);
 add("getNetworkConfig.closed_loop.elevation_mask_deg", cfg.getNetworkConfig().closed_loop.elevation_mask_deg);
+add("getNetworkConfig.closed_loop.frequency_mode", cfg.getNetworkConfig().closed_loop.frequency_mode);
 add("getNetworkConfig.closed_loop.rx_sat_code_bias", cfg.getNetworkConfig().closed_loop.rx_sat_code_bias);
 add("getNetworkConfig.closed_loop.state_snapshot", cfg.getNetworkConfig().closed_loop.state_snapshot);
 add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().closed_loop.replay_products_path);

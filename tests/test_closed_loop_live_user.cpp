@@ -191,6 +191,39 @@ TEST(ClosedLoopLiveUser, TheUsersOwnElevationMask) {
     }
 }
 
+TEST(ClosedLoopLiveUser, TheUsersOwnBands) {
+    using TestSupport::contains;
+    using TestSupport::loadNetworkConfigCapturing;
+    const std::string three = "    \"frequency_mode\": \"triple\",\n";
+    const auto unset = loadNetworkConfigCapturing("bands_unset", "    \"closed_loop\": { },\n", three);
+    ASSERT_TRUE(unset.ok) << unset.text;
+    ASSERT_EQ(unset.config.getFrequencyMode(), FrequencyMode::Triple);
+    EXPECT_TRUE(unset.config.getNetworkConfig().closed_loop.frequency_mode.empty());
+    EXPECT_EQ(closedLoopUserConfig(unset.config).getFrequencyMode(), FrequencyMode::Triple);
+    EXPECT_EQ(unset.config.deriveStationUserConfig("station.rnx").getFrequencyMode(), FrequencyMode::Triple);
+    EXPECT_EQ(closedLoopUserReplacedLine(unset.config, closedLoopUserConfig(unset.config)).find("(e) bands"),
+              std::string::npos);
+
+    const auto dual = loadNetworkConfigCapturing("bands_dual",
+                                                 "    \"closed_loop\": { \"frequency_mode\": \"dual\" },\n", three);
+    ASSERT_TRUE(dual.ok) << dual.text;
+    EXPECT_EQ(dual.config.getFrequencyMode(), FrequencyMode::Triple);   // the network keeps its three
+    const GnssConfig user = closedLoopUserConfig(dual.config);
+    EXPECT_EQ(user.getFrequencyMode(), FrequencyMode::Dual);
+    EXPECT_EQ(user.getResolvedMwFrequencyMode(), FrequencyMode::Dual);   // the wide-lane slip test follows
+    // The still user that proves a station's return stands on two bands as well.
+    EXPECT_EQ(dual.config.deriveStationUserConfig("station.rnx").getFrequencyMode(), FrequencyMode::Dual);
+    EXPECT_NE(closedLoopUserReplacedLine(dual.config, user).find("; (e) bands dual (the file: triple)"),
+              std::string::npos);
+
+    for (const char* bad : { "\"triple\"", "\"two\"", "2" }) {
+        const auto refused = loadNetworkConfigCapturing(
+            "bands_bad", std::string("    \"closed_loop\": { \"frequency_mode\": ") + bad + " },\n", three);
+        EXPECT_FALSE(refused.ok) << bad;
+        EXPECT_TRUE(contains(refused.text, "network.closed_loop.frequency_mode")) << refused.text;
+    }
+}
+
 // The rule of the 30 s files decimated from 1 s ones (os_decimate.py): the loss-of-lock flags of a skipped epoch are
 // OR-ed into the same satellite's same observable at the next epoch that runs where it holds a value.
 TEST(ClosedLoopLiveUser, LossOfLockFlagsOfSkippedEpochsReachTheNextEpochThatRuns) {
