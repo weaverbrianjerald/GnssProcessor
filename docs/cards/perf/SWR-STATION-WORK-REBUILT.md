@@ -5,7 +5,7 @@
 - **id:** SWR
 - **topic:** perf
 - **status:** open
-- **summary:** Pre-registered 2026-12-27 on the managing session's order (section 4 of `orders/rapid_1227.md`, the author's aim: the full network at speed). Step 1, first built: a station's carried rows updated together and kept as one matrix, equal to the bit. Step 2: the census reads a station's solution kept from the reduction, equal to the bit, and its epochs take half the time. One leverage matrix per station is not built. A third rebuild, the station's unknowns relative to the shared ones, is judged on its own gain and not started
+- **summary:** Pre-registered 2026-12-27 on the managing session's order (section 4 of `orders/rapid_1227.md`, the author's aim: the full network at speed). Step 1, first built: a station's carried rows updated together and kept as one matrix, equal to the bit. Step 2: the census reads a station's solution kept from the reduction, equal to the bit, and its epochs take half the time. One leverage matrix per station is not built (ruled 2026-12-27). A third rebuild, the station's unknowns relative to the shared ones, is judged on its own gain and not started
 - **dates:** 2026-12-27 (pre-registered; step 1 written, measured and in round 53, `b370dc0`; step 2 written and measured, for round 54)
 - **knobs / posture:** none. Steps 1 and 2 move no output, so they have no key.
 - **code:** step 1 on branch `perf/carried-rows-matrix-2026-12-27`, from round 52 (`fd9a955`): `couplingExactRows` (`network/carry/CouplingExact`), `blockRows` and `PendCplBlock` (`network/carry/Coupling`), `PlBlockRaw::shared` (`network/driver/RunTypes.hpp`); unit file `tests/network/test_coupling_exact_rows_together.cpp`. Step 2 on branch `perf/census-one-matrix-2026-12-27`: `NormalEquations::stationLocalSolutionKept` and `solveStationLocals_` (`network/solve/NormalEquations`); unit file `tests/network/test_station_solution_kept.cpp`
@@ -123,6 +123,6 @@ Left as it is: `network.trace_covariance_identity` summed two terms of a time-up
 
 **Cost.** The runs that reduce the stations in parallel already held these matrices. A run without the parallel reduction now holds them too: 240 to 600 MB at 300 stations and 1,000 shared columns (the reader's estimate, not measured).
 
-**Not built: one leverage matrix per station.** It would take most of what is left of the census, 120 ms with two systems and 385 ms with three in every tenth epoch. In the timing program it took 45 ms where the kept solution took 142. It cannot keep the bits: Eigen rounds a row differently with its place in a block, so the stated accuracy of every run would move by rounding. A live network runs without most of the checks that ask for it.
+**Not built, ruled by the managing session on 2026-12-27: one leverage matrix per station.** What is left of the census is 120 ms with two systems and 385 ms with three in every tenth epoch, so at most 12 and 38 ms an epoch can still be gained. It would shift every stated accuracy by rounding, because Eigen rounds a row differently with its place in a block. A live network runs without most of the checks that ask for it.
 
 **Not shown.** `reconstructStationCovariance` has no caller in the program, so its use of the kept solution is shown by a unit case only.
