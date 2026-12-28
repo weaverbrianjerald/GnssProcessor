@@ -19,7 +19,8 @@
  * **At the question** the station gives up the integers it decided since its last window with an ordinary count
  * (@ref StationAskRule::kOrdinary): the same trouble was at work on them.  Older ones stay.
  *
- * **The bar.**  From the question to its first window with an ordinary count the station gets no new integer (the ring
+ * **The bar.**  From the question on, to the first window without a refused link while the question stands and to the
+ * first with an ordinary count after "not moved", the station gets no new integer (the ring
  * fix refuses with cause "asked", after its fraction test, so the count is not changed by it), and it is neither a
  * component's datum receiver nor a satellite's host while another station can be.  The bar does not end with the answer:
  * a station that has not moved may still have floats that would be fixed wrong, and a sound one is mostly quiet again in

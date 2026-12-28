@@ -396,8 +396,9 @@ TEST(StationAskFirstLink, TheCommonShiftOfOneConstellation) {
     EXPECT_EQ(stationAskCommonShift(one).system, 'G');
 }
 
-// The bar on new integers and datum roles begins with the question and ends at the first ordinary window, whatever the question does.
-TEST(StationAskBar, EndsAtTheFirstOrdinaryWindowWhileTheQuestionStands) {
+// The bar on new integers and datum roles begins with the question.  While that stands it ends at the first window without a
+// refused link; after "not moved" at the first with an ordinary count.
+TEST(StationAskBar, EndsAtAWindowWithoutARefusalWhileTheQuestionStands) {
     AskRun r("bar_quiet");
     r.run(7 * 20 + 1, 4);
     ASSERT_TRUE(r.rec().ask.open());
@@ -411,6 +412,27 @@ TEST(StationAskBar, EndsAtTheFirstOrdinaryWindowWhileTheQuestionStands) {
     EXPECT_TRUE(r.rec().ask.open());     // its receiver goes on
     EXPECT_EQ(r.n().bars_quiet, 1);
     EXPECT_EQ(r.n().bars_other, 0);
+}
+
+TEST(StationAskBar, OneRefusedLinkKeepsItWhileTheQuestionStandsAndNotAfter) {
+    AskRun r("bar_one", [](nlohmann::json& j) { armAsk(j); });
+    // Every station has one refused link of ten, so that one is an ordinary count.
+    const auto step = [&r](int refused) {
+        for (int s = 0; s < 12; ++s)
+            if (s != 3) stationAskTallyLink(r.fx->ctx().carry.station_ask, s, "G30", true);
+        r.step(refused);
+    };
+    for (int i = 0; i < 7 * 20 + 1; ++i) step(8);
+    ASSERT_TRUE(r.rec().ask.open());
+    ASSERT_TRUE(r.rec().ask.barred());
+    for (int i = 0; i < 41; ++i) step(1);
+    EXPECT_GT(r.rec().ask.ordinary_s, r.rec().ask.open_s);   // the count is ordinary
+    EXPECT_TRUE(r.rec().ask.barred());                       // and the bar stands with the question
+    r.rec().ask.open_s = -1.0;                               // answered "not moved"
+    r.rec().ask.p_ask = 1e-12;
+    r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;
+    for (int i = 0; i < 21; ++i) step(1);
+    EXPECT_FALSE(r.rec().ask.barred());
 }
 
 TEST(StationAskBar, OutlivesTheAnswerWhileItsLinksAreRefused) {

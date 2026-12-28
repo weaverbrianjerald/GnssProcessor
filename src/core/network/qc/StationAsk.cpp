@@ -348,7 +348,10 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             if (p > R::kOrdinary) {
                 net::StationAskState& q = net::put(sta_rows, StationId{station}, &net::StationState::verdict).ask;
                 q.ordinary_s = now_s;
-                if (q.barred()) {
+                // While the question stands one refused link is enough to go on: a station that stands wrong comes close to
+                // an ordinary count, and what it fixed then would be wrong.
+                const bool refused_none = std::all_of(own.begin(), own.end(), [](const auto& c) { return c.second.second == 0; });
+                if (q.barred() && (!q.open() || refused_none)) {
                     ++n.bars_quiet;
                     endBar(run, time, topo, station, q, "ordinary");
                 }

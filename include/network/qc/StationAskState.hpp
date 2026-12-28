@@ -44,7 +44,8 @@ struct StationAskState {
 
     /// @return Whether a question stands.
     bool open() const { return open_s >= 0.0; }
-    /// @return Whether the station is barred from new integers and datum roles: from a question to its first ordinary window.
+    /// @return Whether the station is barred from new integers and datum roles: from a question to its first quiet window
+    ///         (network/qc/StationAsk.hpp).
     bool barred() const { return barred_s >= 0.0; }
 };
 
