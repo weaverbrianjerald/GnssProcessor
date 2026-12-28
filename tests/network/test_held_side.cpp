@@ -76,11 +76,11 @@ void expectFit(const HeldSideFit& f, const Eigen::Vector3d& move, const Eigen::V
 // 6 cm is out of the question.
 TEST(HeldSide, ARegionAtRest) {
     const HeldSideFit f = heldSideFit(make({}));
-    expectFit(f, {0.009870, 0.002432, 0.003705}, {0.005979, 0.002359, 0.005087}, 0.002855);
+    expectFit(f, {0.009870, 0.002432, 0.003705}, {0.005955, 0.002345, 0.005061}, 0.002855);
     EXPECT_EQ(f.stations, 20);
     EXPECT_EQ(f.arcs, 320);
-    EXPECT_NEAR(heldSideLogRatio(f, kMove), 14.22, 0.15);
-    EXPECT_NEAR(heldSideLogRatio(f, -kMove), 14.30, 0.15);
+    EXPECT_NEAR(heldSideLogRatio(f, kMove), 14.23, 0.15);
+    EXPECT_NEAR(heldSideLogRatio(f, -kMove), 14.31, 0.15);
 }
 
 // The same region moved: the answer turns round, and only against that move.
@@ -88,8 +88,8 @@ TEST(HeldSide, ARegionThatMoved) {
     Made p;
     p.move = kMove;
     const HeldSideFit f = heldSideFit(make(p));
-    expectFit(f, {0.039870, -0.047568, 0.023705}, {0.005979, 0.002359, 0.005087}, 0.002855);
-    EXPECT_NEAR(heldSideLogRatio(f, kMove), -14.30, 0.15);
+    expectFit(f, {0.039870, -0.047568, 0.023705}, {0.005955, 0.002345, 0.005061}, 0.002855);
+    EXPECT_NEAR(heldSideLogRatio(f, kMove), -14.31, 0.15);
     EXPECT_GT(heldSideLogRatio(f, -kMove), 3.0) << "at rest is still far better than a move the other way";
 }
 
@@ -100,8 +100,8 @@ TEST(HeldSide, ASlipIsWeighedDown) {
     p.move = kMove;
     p.slip_station = 4;
     const HeldSideFit f = heldSideFit(make(p));
-    expectFit(f, {0.032708, -0.049900, 0.018217}, {0.004107, 0.001913, 0.003433}, 0.002912);
-    EXPECT_NEAR(heldSideLogRatio(f, kMove), -14.38, 0.15);
+    expectFit(f, {0.032708, -0.049900, 0.018217}, {0.004054, 0.001899, 0.003389}, 0.002912);
+    EXPECT_NEAR(heldSideLogRatio(f, kMove), -14.39, 0.15);
 }
 
 // Broadcast clocks: the satellites' parts are decimetres, read as such, and neither answer is likelier by a thousand.
@@ -113,6 +113,23 @@ TEST(HeldSide, WithBroadcastClocksNothingIsDecided) {
     EXPECT_GT(f.sat_spread_m, 0.05);
     EXPECT_LT(std::abs(heldSideLogRatio(f, kMove)), 3.0);
     EXPECT_LT(std::abs(heldSideLogRatio(f, -kMove)), 3.0);
+}
+
+// Eight stations, one of them off by 8 cm to one side of the sky: it pulls the fit to itself, and the scatter has to say so.
+TEST(HeldSide, OneStationOfFewDoesNotDecide) {
+    Made p;
+    p.stations = 8;
+    p.region_deg = 40.0;
+    std::vector<HeldSideValue> values = make(p);
+    const HeldSideFit clean = heldSideFit(values);
+    for (HeldSideValue& v : values)
+        if (v.station == 3) v.value_m -= v.los.dot(8.0 * Eigen::Vector3d(0.01, 0.0, 0.0));
+    const HeldSideFit pulled = heldSideFit(values);
+    ASSERT_TRUE(clean.solved);
+    ASSERT_TRUE(pulled.solved);
+    EXPECT_EQ(clean.stations, 8);
+    EXPECT_GT(pulled.cov.trace(), 2.0 * clean.cov.trace());
+    EXPECT_GT(heldSideLogRatio(pulled, pulled.move_m * 2.0), -3.0) << "at rest is not ruled out by one station";
 }
 
 // Too little to ask: no value, five stations, or satellites seen alone in their constellation.

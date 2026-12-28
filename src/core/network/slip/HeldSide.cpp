@@ -17,6 +17,7 @@ constexpr int    kReweights   = 6;      ///< Rounds of weighing the slipped arcs
 constexpr double kBeyond      = 3.0;    ///< An arc further out than this many middle spreads counts by its distance.
 constexpr double kLeastSpread = 1e-6;   ///< Below this the arcs agree to rounding (m).
 constexpr int    kSpreadSteps = 40;     ///< Rounds of reading the satellites' spread.
+constexpr double kTakenUp     = 1e-6;   ///< Below this share a direction of a station's residuals is its own offsets'.
 constexpr double kRidge       = 1e-9;   ///< Ties the constant a constellation's offsets and parts share (relative).
 
 double middle(std::vector<double> v) {
@@ -116,18 +117,39 @@ HeldSideFit heldSideFit(const std::vector<HeldSideValue>& values) {
         if (done) break;
     }
 
-    // The scatter between the stations, and the satellites' parts as noise.
+    // The scatter between the stations, each with the residuals it has when it is left out of the fit: with few of them every
+    // station pulls the fit to itself, and its own residuals say too little.  Then the satellites' parts as noise.
     const Eigen::VectorXd r = y - A * x;
-    Eigen::MatrixXd score = Eigen::MatrixXd::Zero(arcs.stations, n);
-    for (int k = 0; k < m; ++k) score.row(arcs.station[static_cast<std::size_t>(k)]) += w(k) * r(k) * A.row(k);
+    std::vector<std::vector<Eigen::Index>> of_station(static_cast<std::size_t>(arcs.stations));
+    for (int k = 0; k < m; ++k) of_station[static_cast<std::size_t>(arcs.station[static_cast<std::size_t>(k)])].push_back(k);
     const Eigen::Matrix<double, 3, Eigen::Dynamic> top = inverse.topRows(3);
-    const double few = static_cast<double>(arcs.stations) / (arcs.stations - 4);   // the four that the degrees of freedom leave out
-    out.cov = few * top * (score.transpose() * score) * top.transpose()
+    Eigen::Matrix3d between = Eigen::Matrix3d::Zero();
+    for (const std::vector<Eigen::Index>& mine : of_station) {
+        Eigen::MatrixXd B(static_cast<Eigen::Index>(mine.size()), n);   // its rows and residuals in the weights' scale
+        Eigen::VectorXd own(B.rows());
+        for (Eigen::Index q = 0; q < B.rows(); ++q) {
+            const Eigen::Index k = mine[static_cast<std::size_t>(q)];
+            B.row(q) = std::sqrt(w(k)) * A.row(k);
+            own(q) = std::sqrt(w(k)) * r(k);
+        }
+        const Eigen::MatrixXd left = Eigen::MatrixXd::Identity(B.rows(), B.rows()) - B * inverse * B.transpose();
+        const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es((0.5 * (left + left.transpose())).eval());
+        if (es.info() != Eigen::Success) return out;
+        // What the station's own offsets take up entirely has no residual with it or without it.
+        const Eigen::VectorXd back = es.eigenvalues().unaryExpr([](double l) { return l > kTakenUp ? 1.0 / l : 0.0; });
+        const Eigen::VectorXd e = es.eigenvectors() * back.asDiagonal() * es.eigenvectors().transpose() * own;
+        const Eigen::Vector3d pull = top * (B.transpose() * e);
+        between += pull * pull.transpose();
+    }
+    out.cov = between * (static_cast<double>(arcs.stations - 1) / arcs.stations)
               + penalty * penalty * tau2 * top.rightCols(arcs.parts) * top.rightCols(arcs.parts).transpose();
     out.cov = (0.5 * (out.cov + out.cov.transpose())).eval();
     out.move_m = x.head<3>();
     out.sat_spread_m = std::sqrt(tau2);
-    out.solved = out.move_m.allFinite() && out.cov.allFinite() && Eigen::LLT<Eigen::Matrix3d>(out.cov).info() == Eigen::Success;
+    // The covariance is a sum of squares and says nothing of a fit that is all but singular; its inverse does.
+    const Eigen::Matrix3d of_fit = 0.5 * (inverse.topLeftCorner<3, 3>() + inverse.topLeftCorner<3, 3>().transpose());
+    out.solved = out.move_m.allFinite() && out.cov.allFinite() && Eigen::LLT<Eigen::Matrix3d>(out.cov).info() == Eigen::Success
+                 && Eigen::LLT<Eigen::Matrix3d>(of_fit).info() == Eigen::Success;
     return out;
 }
 

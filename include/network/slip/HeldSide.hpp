@@ -18,8 +18,9 @@
  * offset takes the station's reference satellite out.  The satellite's part (its clock and orbit over the stop) is noise with
  * a spread of its own, common to all stations, and that spread is read from the parts themselves.  Left free it would give away
  * what a regional network knows of d; left out it would make an error common to all stations look like a move.  Arcs that
- * slipped are weighed down by their distance from the rest.  The covariance of d adds the scatter between the stations and the
- * spread of the satellites; its degrees of freedom are the fewer of the stations' and the satellites'.
+ * slipped are weighed down by their distance from the rest.  The covariance of d adds the scatter between the stations, each with
+ * the residuals it has when it is left out, and the spread of the satellites; its degrees of freedom are the fewer of the
+ * stations' and the satellites'.
  *
  * ## The question
  *
