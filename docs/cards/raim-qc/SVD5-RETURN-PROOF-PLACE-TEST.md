@@ -230,3 +230,6 @@ disturbed from about 03:20 to 05:00 (card SVD4, section 1). On the desk's eleven
 | over 15 mm | 76 | 0 of 45 | 1.7 % |
 
 Asked only whether it confirms the side on which the proof stands, the epoch says so wrongly in 0.74 % of the cases; the test as built, for any side, in 0.27 %. So the eleven readings are no draws from one rate, and the "3 of 100" above makes the find look rarer than it is. **0.28 % and 1.1 % are averages over mostly quiet hours and not the chance of a wrong move.**
+
+**Two corrections, the same day.** The simulator's stop is a run of five hours, not six: 00:00:30 to 05:00, silent from 01:59:30 to 03:00. Its two stations go out at 04:20 and a proof needs an hour, so none can end in it; the frozen forecast's "by 06:00" is wrong and changes nothing. And the files of these ten runs, copies of
+rerun J's, already hold the stop unit, the wait of 90 s and the mask at 10 degrees; only the engine is that of round 54. The forecast for the rerun after the arming: `gates/ruleK_1227/proof_place/FORECAST_rerun_L.md` (a821bdd62590d39d).
