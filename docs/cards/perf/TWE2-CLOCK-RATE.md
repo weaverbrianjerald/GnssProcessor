@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/full_network_1227/fast/clk/`, runs `D:/GnssProcessorSupport/runs_fast/evleg_1s_clk_*`.
 - **source:** the managing session's ruling of 2026-12-27 on the working rate (5 s for the first form, the rate a setting, the 1 s run goes ahead); the set of card SFB, sections 11 and 12 (branch `sim/satellite-clock-forms-2026-12-27`).
 
-**Outcome.** Read on 2026-12-28. Noisy GPS clocks between satellites, sent every 1, 5 and 30 s without delay, are off by 1.8, 3.0 and 5.9 mm beside a clock file that knows its records and by 2.3, 3.9 and 14.7 mm beside one that knows nothing of the motion. A message 2 s late costs as much as the step from 1 s to 5 s. The rate of 5 s is enough at 5 mm up to 2 s of delay with the first file and only without delay with the second. The forecast missed one cell of 144: each new solve of a network that lags moves the fast clocks. Open: the tie of the network's clocks, real clocks beyond 5 s, the delay of a live chain.
+**Outcome.** Read on 2026-12-28. Noisy GPS clocks between satellites, sent every 1, 5 and 30 s without delay, are off by 1.8, 3.0 and 5.9 mm beside a clock file that knows its records and by 2.3, 3.9 and 14.7 mm beside one that knows nothing of the motion. A message 2 s late costs as much as the step from 1 s to 5 s. The rate of 5 s is enough at 5 mm up to 2 s of delay with the first file and only without delay with the second. The forecast missed one cell of 144: each new solve of a network that lags moves the fast clocks. With a tie set for the blind file (settings S10E and C2P) the slow error of the fast clocks falls from 9.1 to 2.0 and 2.9 mm. Open: what the marks of these settings cost a receiver, real clocks beyond 5 s, the delay of a live chain.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -147,4 +147,35 @@ The session `buildtime` ran fourteen settings of the network's tie for 75 minute
 
 - **A wrong held integer stops a setting.** So does a value of 5 mm or more at one message a second: then the tie does not heal the slow error.
 - **What no tie can do:** at 5 s and 2 s late the motion alone is 4.8 mm, so that cell stays near 5.2 mm.
+
+## 9. Read, 2026-12-28 06:16: the right tie takes the slow error out of the fast clocks
+
+Four runs, exit 0 each, engine fast8. Tables: `fast/tie/RESULT.txt`, `ONE_BY_ONE.txt`, `MARKS.txt`.
+
+| noisy GPS, no delay, rms mm, the ten minutes' mean off | knows | blind, today's tie | C2P | S10E | forecast for both |
+|---|---|---|---|---|---|
+| fast, every 1 s | 1.7 | 9.1 | **2.9** | 2.0 | 1.9 (1.6 to 2.8) |
+| fast, every 5 s | 2.9 | 9.3 | 4.1 | 3.5 | 3.6 (3.2 to 4.2) |
+| fast, every 30 s | 5.7 | 15.5 | 14.4 | 14.2 | 14.5 (13.5 to 15.5) |
+| change of the error at a new solve | 0.9 | 3.5 | 1.2 | 1.0 | 1.2 (0.9 to 2.0) |
+| other GPS, every 1 s | 1.6 | 2.5 | 1.5 | 1.6 | 1.7 (1.5 to 2.5) |
+| Galileo, every 1 s | 1.5 | 2.3 | 2.2 | 2.2 | 1.9 (1.5 to 2.5) |
+| the network's own product at its epochs | 0.8 | 26.7 | 3.0 | 2.4 | |
+| held link-epochs, right / wrong | 39,699 / 0 | 28,850 / 18 | 36,444 / 0 | 39,144 / 0 | the same counts, within 1 % |
+
+- **S10E meets every line. C2P misses one,** printed bold: 2.90 where 2.8 was the limit. One satellite does it, G15, with 8.2 mm; without G15 the group reads 2.06. Neither setting reaches the stop of 5 mm, and none holds a wrong integer.
+- **At 5 s and 2 s late** both stay just over 5 mm (5.1 and 5.6), as forecast: this is the motion of the clocks.
+
+**A fault of the reader, found on C2P.** The first reading gave 8.8 mm for C2P. The biases of G15 stepped by 0.62 and 0.70 of a cycle at 263190, the clock with them, and the script took these for whole cycles, which made a jump of 107 mm. Only steps within a tenth of a whole cycle are taken out now, as section 8 says. The values of the other three runs move by at most 0.05 mm. The sign that something was wrong was the network's own product, 7.4 mm where the other session had read 3.0.
+
+**The price: moved bias counters.** A receiver takes a moved counter of a phase bias as a break and starts that ambiguity anew or tests it.
+
+| share of satellite, signal and epoch with a moved counter, last ten minutes | knows | blind, today's tie | C2P | S10E |
+|---|---|---|---|---|
+| noisy GPS | 0 % | 8 % | 20 % | 33 % |
+| other GPS | 0 % | 6 % | 1 % | 0 % |
+
+C2P writes no clock mark, but its biases still step and are declared. With either setting a receiver on this stream would lose hold of the noisy satellites often. What that costs a receiver has not been run.
+
+**Limits.** Ten minutes of one simulated hour. The list of C2P comes from the model that made the clocks, which no live network has.
 
