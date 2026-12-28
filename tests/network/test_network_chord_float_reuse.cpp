@@ -177,6 +177,33 @@ TEST(NetworkChordFloatReuseTest, AnotherRequestIsNotAnswered) {
     untouched({chordRow("G01"), chordRow("G02")}, 2313, 259260.0, 1, f.slot[1]);
 }
 
+// The chain's chord table asks with the ring fix's own families.  Without them a station with a BeiDou link asks for a shorter
+// list, and nothing of the epoch's floats is taken, not even for its GPS links.
+TEST(NetworkChordFloatReuseTest, TheChordTableAsksForTheRingFixesOwnList) {
+    const std::set<std::string> signals{"G|L1C", "G|L2W", "C|L2I", "C|L6I"};
+    ChainAmbColumns cols;
+    for (const char* sig : {"L1C", "L2W"}) cols[{"G01", sig}] = {0, 0.0};
+    for (const char* sig : {"L2I", "L6I"}) cols[{"C21", sig}] = {0, 0.0};
+    NetworkRingFix rf;
+    EXPECT_EQ(rf.formedPairs(), nullptr);   // the rule alone
+    rf.configured_pairs = {{'C', {{"L2I", "L6I"}}}};
+    EXPECT_EQ(rf.formedPairs(), nullptr);   // named, but not formed
+    rf.form_configured_pairs = true;
+    std::vector<ChainChordRow> asked = chainStationChordRows(1, "AAAA", cols, {}, signals, rf.formedPairs());
+    ASSERT_EQ(asked.size(), 2u);   // C21 and G01
+
+    RingFixChordFloats m;
+    ringFixChordFloatsOpen(m, 2313, 259230.0);
+    ringFixChordFloatsRecord(m, 1, 0, asked, true, {1, 1});
+    std::vector<char> filled;
+    bool ok = false;
+    std::vector<ChainChordRow> table = chainStationChordRows(1, "AAAA", cols, {}, signals, rf.formedPairs());
+    EXPECT_TRUE(ringFixChordFloatsRecall(m, 2313, 259230.0, 1, 0, table, filled, ok));
+    std::vector<ChainChordRow> without = chainStationChordRows(1, "AAAA", cols, {}, signals);
+    ASSERT_EQ(without.size(), 1u);   // G01 alone
+    EXPECT_FALSE(ringFixChordFloatsRecall(m, 2313, 259230.0, 1, 0, without, filled, ok));
+}
+
 TEST(NetworkChordFloatReuseTest, AnUnfilledRowKeepsItsValues) {
     RingFixChordFloats m;
     ringFixChordFloatsOpen(m, 2313, 259230.0);

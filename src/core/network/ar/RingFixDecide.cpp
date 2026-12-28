@@ -573,7 +573,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
     // Each station's chord floats are recorded for the chain frame's chord table of this epoch, which asks the
     // same of the same estimator after the solve (network/ar/RingFix.hpp, RingFixChordFloats).
     ringFixChordFloatsOpen(rf.chord_floats, t.week, t.tow);
-    const ChainConfiguredPairs* extra_pairs = rf.form_configured_pairs ? &rf.configured_pairs : nullptr;
+    const ChainConfiguredPairs* extra_pairs = rf.formedPairs();
     // network.parallel_ring_fix_readings: every station's chord rows, reconstruction and chord floats computed
     // ahead in parallel, each into its own slot, on the kernel and a datum frame built once; the loop below
     // reads the slots in station order and keeps every write (the record, the counters, the readings).

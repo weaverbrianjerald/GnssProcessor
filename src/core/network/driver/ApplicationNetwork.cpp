@@ -75,6 +75,7 @@
  */
 
 #include "app/Application.hpp"
+#include "network/driver/ProcessTime.hpp"   // processCpuMs (the run's timing)
 #include "network/driver/Run.hpp"     // NetworkRun, networkEngineSpec
 #include "network/carry/PhaseBiasQClass.hpp"   // networkPhaseBiasQClassArm
 #include "network/solve/ClockAnchorQClass.hpp"  // networkClockAnchorQClassArm
@@ -324,6 +325,7 @@ int Application::runNetwork() {
     // count and the sub-block totals; the run end reports all of them.
     NetworkRunTiming& timing = run.timing;
     timing.loop_begin = std::chrono::steady_clock::now();
+    timing.loop_begin_cpu_ms = processCpuMs();
 
     networkEstimatorConfigure(run, engine_spec);
 

@@ -177,6 +177,7 @@ add_library(gnss_core STATIC
     src/core/network/driver/ApplicationNetwork.cpp
     src/core/network/driver/ApplicationNetworkEpoch.cpp
     src/core/network/driver/Run.cpp
+    src/core/network/driver/ProcessTime.cpp
     src/core/network/driver/EpochAdmission.cpp
     src/core/network/driver/EpochSchedule.cpp
     src/core/network/driver/ApplicationNetworkSetup.cpp
@@ -1163,6 +1164,7 @@ add_executable(gnss_tests
     tests/network/test_network_rhs_attrib.cpp
     tests/network/test_network_rhs_attrib_refill.cpp
     tests/network/test_network_chord_float_reuse.cpp
+    tests/network/test_process_time.cpp
     tests/network/test_ring_fix_readings_ahead.cpp
     tests/network/test_network_chain_trace_row_text.cpp
     tests/test_rhs_attrib_columns.cpp
