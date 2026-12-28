@@ -8,18 +8,19 @@
 - **summary:** At a simulator start without L2W the receiver's covariance has a negative eigenvalue from minute 94 on. On one build it
   stays small and heals, on another it runs away two hours later: 84 m off at a stated error of zero. The first loss is rounding in the
   ordinary measurement update, at an epoch in which a satellite is made the reference and reset at once, so that all pairs share its
-  1e6 m2. Every update is of Joseph's form and symmetrized; that does not help. Proposed: such a satellite is not made the reference,
-  and a check of the whole matrix at the end of every epoch, with a count and an answer. Read by a second
-  session: the proof holds, both proposals in its form (last section). Nothing is built.
-- **knobs / posture:** measured with `processing.cov_audit` (off in every file). Proposed: two keys, off.
+  1e6 m2. Every update is of Joseph's form and symmetrized; that does not help. Built: such a satellite is not made the reference
+  (behind a key, off, its proof under way), and a check of the whole matrix at the end of every epoch, with a count and an answer (no
+  key).
+- **knobs / posture:** `estimation.between_satellite_sd.pivot_keeps_held_pairs`, off in every file. The guard has no key. Measured with
+  `processing.cov_audit` (off in every file).
 - **source:** the managing session's order of 2026-12-28; found by the HPC session with the parked third rule of card
   [PLB](../user-ar/PLB-PHASE-CHOSEN-ON-THE-STREAMS-BIASES.md); pages `D:/GnssProcessorSupport/gates/userside_1221/covvalid/` and
   `second_latchgaps/REFERENCE_BACK_AND_FORTH.md`.
 
-**Outcome.** Open; desk work and measuring runs only. The cause is proven in 60 digits on the engine's own matrices: the update that loses
-the matrix is off by 7e-9 m2 where held variances are 1e-8, and valid when computed exactly. No receiver of the record is known to be hit:
-0 variances below zero in 100 million rows of hourly starts, and the same start with L2W stays valid through 44 changes of the reference.
-With an initial ambiguity sigma of 100 m in place of 1000 the loss does not occur (both engines, Windows).
+**Outcome.** Open: the mend's proof with its key on. The cause is proven in 60 digits on the engine's own matrices: the update that loses
+the matrix is off by 7e-9 m2 where held variances are 1e-8, and valid when computed exactly. The mend and the guard are built. Of the
+record's 868 receiver starts, 2 (simulator) end some epochs with an invalid matrix on main's engine and none with the guard, which moves
+their position by 0.1 mm at most. The mend would refuse a reference in 19 of them, so it has a key.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -215,3 +216,56 @@ Section 3 changes in two places. Both rules were tried on the three damaged matr
 4. The guard counts its longest run of small answers in a row: more than a few epochs mean that A does not catch the source.
 
 Not checked by the reader: the runaway, the Linux matrices (tried here), the 45 starts of today's receivers.
+
+## 2026-12-28: the mend and the guard built, and the count on the record's starts
+
+Ordered by the managing session: count first how often the refusal would act; none in a standard start, and it goes in without a
+setting; some, and it goes in behind a key, off, and is proven at five shifted start times. The guard has no key either way. Forecast
+`FORECAST_mend.md` (ec4ab33e766403fa), frozen before the build; results `RESULT_mend.md`.
+
+**Built** (6eff6e3, 442428c, bac0cab):
+
+- **The mend,** `estimation.between_satellite_sd.pivot_keeps_held_pairs`, default off. The rule is A of the section above. In place of a
+  refused satellite the filter takes the best one with states above the threshold, else keeps the present reference above 20 degrees, else
+  takes the best one with states at any elevation. **None of them may carry fewer phase signals than the refused one,** since a signal
+  that the reference lacks is lost for the whole constellation; a unit case led to this. Off, the choice is made as before, named and
+  counted.
+- **The guard,** no key. At the end of every epoch the whole matrix is scaled to unit variances and factorized. A valid one is only read.
+  Otherwise: B of the section above; if that is not enough, the satellite that carries most of the loss starts anew; if that is not
+  enough either, the whole covariance. The receiver's satellite table names the event (`cov_rounding`, `cov_restart`), a line at the end
+  of the run counts the epochs. The line is absent where nothing happened.
+- **A negative variance is written as nan.** It used to be written as a stated error of 0, which a station's test would have passed.
+- **`sta_user_signals`:** a row of `network_events.csv` names the signals a station's proving receiver has taken (point 6 of card PLB).
+
+315 of 315 named unit cases, among them the three damaged matrices of section 4: each not valid as it is, valid after the small answer.
+
+**On this PC, simulator start s27, 3 to 8 h, audit on:**
+
+| L2W | key | choice named | guard | reference goes back and forth | invalid at an epoch's end |
+|---|---|---|---|---|---|
+| no | off | 22 epochs | 3 epochs, 4.4e-9 m2 each | 44 times | none |
+| no | on | 44 epochs, E18 kept | silent | never | none |
+| yes | off | 22 epochs | silent | | none; every table but the audit's the same bytes as round 54's engine |
+
+**The count on the cluster, key off, against main's engine** (`gates/hpc_1227/covariance_valid/`):
+
+| | 868 standard starts | 434 without L2W |
+|---|---|---|
+| choice named | 19 starts: 14 of 434 with two systems, 5 of 434 with GPS alone | 3 starts |
+| guard acts | **2 starts,** one epoch each | 3 starts, 6 epochs |
+| tables unlike | the same 2 | the same 3 |
+| choice taken for want of a better one | 0 | 0 |
+
+**The two standard starts.** They are the simulator's GL16sq0r4_s32 and GS16sq0r4_s32, two systems, with L2W. Main's engine ends 4 epochs
+(minutes 215.0 to 216.5, scaled smallest eigenvalue -6.0e-9) and 11 epochs (minutes 90.5 to 97.5, -0.10) with a matrix that is not valid,
+and no variance is below zero at any step. With the guard none does. What moves there: the position by 0.1 mm at most, ambiguities by
+0.016 mm, no held link. This corrects the section on 57 starts: its 45 starts of today's receivers were observed ones, and the record's
+own simulator starts are not among them.
+
+**Against the forecast:** the two standard starts were NOT expected. Cause: I took the standard starts for free of invalid epochs, and
+two are not. Two of its three stop lines were hit; the managing session ruled that the guard goes in without a key: what it changes there
+is a wrong matrix, by one answer each, with no held link changed. Missed as well: the guard's epochs at s27 (3, expected 5 to 40), and
+the starts named without L2W (3, expected 10 to 60).
+
+**So the mend keeps its key.** Its proof, key on against key off, runs on the cluster: the 868 at five shifted start times, the 434, both
+hourly sets. Forecast `FORECAST_step2.md` (efaa0c731e0dfc80), frozen before its runs. The key is not armed.
