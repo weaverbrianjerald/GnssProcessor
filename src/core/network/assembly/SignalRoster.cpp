@@ -731,6 +731,42 @@ namespace GnssProcessor {
                            [](const RosterPlanBand& b) { return b.stations_modelling > 0; });
     }
 
+    void wireCoverageTally(const std::vector<StationRoster>& by_station,
+                           const std::vector<NetworkSatSolution>& sats,
+                           NetworkSignalRosterCounters& c) {
+        // The families a consumer may request are the modelled signals of the
+        // network, so the roster defines the denominator.
+        struct Want { std::set<std::string> phase, code; };
+        std::map<std::string, Want> want;   // constellation -> its modelled signals
+        for (const StationRoster& sr : by_station) {
+            for (const auto& [cons, cells] : sr) {
+                Want& w = want[cons];
+                for (const auto& [band, br] : cells) {
+                    (void)band;
+                    if (!br.modelled_phase.empty()) w.phase.insert(br.modelled_phase);
+                    // A second phase is a family the network models too.
+                    // Without it, the L1W family is never counted on a
+                    // bed where no station latches L1W (the sim with a cloned
+                    // second phase is such a bed), and `wire_pb_missing[L1W]`
+                    // reads zero for the wrong reason.  Empty unless the
+                    // second-phase channel or the all-channel mode is armed.
+                    for (const auto& x : br.modelled_extra) w.phase.insert(x);
+                    if (!br.modelled_code.empty()) w.code.insert(br.modelled_code);
+                }
+            }
+        }
+        for (const NetworkSatSolution& s : sats) {
+            if (!s.has_clock) continue;
+            ++c.wire_sat_epochs;
+            const auto w = want.find(systemName(systemOfSat(s.sat)));
+            if (w == want.end()) continue;
+            for (const std::string& sig : w->second.phase)
+                ++(s.phase_bias.count(sig) ? c.wire_pb_present : c.wire_pb_missing)[sig];
+            for (const std::string& sig : w->second.code)
+                ++(s.code_bias_m.count(sig) ? c.wire_cb_present : c.wire_cb_missing)[sig];
+        }
+    }
+
     RosterPlan signalRosterPlanOf(
             const std::vector<StationRoster>& by_station,
             const std::map<std::string, std::map<std::string, long long>>& datum_votes) {
@@ -1815,42 +1851,7 @@ namespace GnssProcessor {
         }
 
         // --- (g) wire family coverage, from the emitter's own epoch ------------
-        if (emitted) {
-            // The families a consumer may request are the modelled signals of the
-            // network, so the roster defines the denominator.  Built once per
-            // epoch, not once per satellite.
-            std::set<std::string> want_phase, want_code;
-            for (std::size_t i = 0; i < rs.by_station.size(); ++i) {
-                for (const auto& [cons, cells] : rs.by_station[i]) {
-                    (void)cons;
-                    for (const auto& [band, br] : cells) {
-                        (void)band;
-                        if (!br.modelled_phase.empty()) want_phase.insert(br.modelled_phase);
-                        // The wire's coverage denominator is the set of families the
-                        // network models, so a second phase belongs in it.
-                        // Without it, the L1W family is never counted on a
-                        // bed where no station latches L1W (the sim with a cloned
-                        // second phase is such a bed), and `wire_pb_missing[L1W]`
-                        // reads zero for the wrong reason.  Empty unless the
-                        // second-phase channel or the all-channel mode is armed.
-                        for (const auto& x : br.modelled_extra) want_phase.insert(x);
-                        if (!br.modelled_code.empty())  want_code.insert(br.modelled_code);
-                    }
-                }
-            }
-            for (const auto& s : sol.sats) {
-                if (!s.has_clock) continue;
-                ++ctr.wire_sat_epochs;
-                for (const std::string& sig : want_phase) {
-                    if (s.phase_bias.count(sig)) ++ctr.wire_pb_present[sig];
-                    else                         ++ctr.wire_pb_missing[sig];
-                }
-                for (const std::string& sig : want_code) {
-                    if (s.code_bias_m.count(sig)) ++ctr.wire_cb_present[sig];
-                    else                          ++ctr.wire_cb_missing[sig];
-                }
-            }
-        }
+        if (emitted) wireCoverageTally(rs.by_station, sol.sats, ctr);
 
         // --- The answered half, and the carry-side gap census ------------------
         // The `answered` test is defined at the top of this pass (the admitted census
