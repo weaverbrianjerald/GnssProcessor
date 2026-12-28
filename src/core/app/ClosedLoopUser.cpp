@@ -9,6 +9,7 @@
 #include "app/ClosedLoopUser.hpp"
 
 #include "config/NetworkConfigTypes.hpp"
+#include "config/SettingsInEffect.hpp"
 #include "config/UserCarryConfig.hpp"        // the cadence, the outage bound and the network interval (card U1S)
 #include "config/UserZwdPriorConfig.hpp"     // zwd_prior_source (card RGW)
 #include "config/BandIdentityConfig.hpp"     // the station check (network.band_identity)
@@ -17,6 +18,7 @@
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"
 #include "network/solve/Sbasis.hpp"          // kWindUpYawModelId (wind-up model revision pin)
+#include "logging/TraceFile.hpp"
 #include "products/LiveEphemerisStore.hpp"
 #include "products/ProductCache.hpp"
 #include "realtime/ConsumerSatTrace.hpp"
@@ -97,7 +99,7 @@ std::size_t closedLoopSkippedFlags(ClosedLoopLliCarry& carry, const std::vector<
 
 std::string closedLoopUserStationProblem(const ClosedLoopConfig& cl, bool live) {
     // A receiver without an observation file (the live user of a stream): the header from the station's keys.
-    const bool header_from_keys = live && cl.station.rinex_path.empty() && cl.station.has_header;
+    const bool header_from_keys = (live || cl.virtual_station) && cl.station.rinex_path.empty() && cl.station.has_header;
     // Without truth there is nothing to grade against, so this is fatal rather than a "disable the harness" degrade.
     if (cl.station.name.empty() || (cl.station.rinex_path.empty() && !header_from_keys) || !cl.station.has_position)
         return "network.closed_loop.station is incomplete — it needs name + rinex_path + position_ecef (the truth "
@@ -166,6 +168,14 @@ std::string closedLoopUserReplacedLine(const GnssConfig& file, const GnssConfig&
     const auto age = [](const GnssConfig& c) {
         return c.enableSsrBiasMaxAge() ? fmt::format("{:g} s", c.getSsrBiasMaxAge()) : std::string("none");
     };
+    const auto bands = [](const GnssConfig& c) {
+        switch (c.getFrequencyMode()) {
+            case FrequencyMode::Dual:   return std::string("dual");
+            case FrequencyMode::Triple: return std::string("triple");
+            case FrequencyMode::All:    return std::string("all");
+            default:                    return std::string("independent");
+        }
+    };
     const auto item = [](const char* name, const std::string& user, const std::string& asked) {
         return user == asked ? fmt::format("{} {} (as the file)", name, user)
                              : fmt::format("{} {} (the file: {})", name, user, asked);
@@ -175,7 +185,8 @@ std::string closedLoopUserReplacedLine(const GnssConfig& file, const GnssConfig&
                 fmt::format("{:g}", file.noBiaCodeDownweight())) + "; "
          + item("(c) age limit on the network's biases", age(user_config), age(file)) + "; "
          + item("(d) elevation mask", fmt::format("{:g} deg", user_config.getElevationMaskDeg()),
-                fmt::format("{:g} deg", file.getElevationMaskDeg()));
+                fmt::format("{:g} deg", file.getElevationMaskDeg()))
+         + (bands(user_config) == bands(file) ? "" : "; " + item("(e) bands", bands(user_config), bands(file)));
 }
 
 bool closedLoopUserCheckContract(const GnssConfig& file, const SbasisContract& file_contract,
@@ -290,36 +301,25 @@ bool openTraces(ClosedLoopUser& u) {
         return false;
     }
     u.cl_trace << consumerTraceHeader(u.config.getArFixByConstellation());
+    const std::string cannot = who + ": failed to open";
     // Per-satellite companion (network.trace_consumer_sat): the header and the row formatter are the in-process
     // stream's (ConsumerSatTrace.hpp), and the stamp is the (week, tow) of the closed_loop_trace.csv row, so the two
     // files join exactly.  Unarmed, nothing is opened.
     if (nc.trace_consumer_sat) {
         const std::filesystem::path cls_path = log_dir / "closed_loop_sat_trace.csv";
-        u.cl_sat_trace.open(cls_path);
-        if (u.cl_sat_trace)
-            u.cl_sat_trace << kConsumerSatTraceHeader;
-        else
-            log->warn("{}: failed to open {}", who, cls_path.string());
+        openTraceFile(u.cl_sat_trace, cls_path, *log, cannot, kConsumerSatTraceHeader);
     }
     // The detached hold's test trace (estimation.ambiguity_resolution.detached_hold): one row per constellation's
     // held set tested and per entry test, stamped like closed_loop_trace.csv.  Unarmed, nothing is opened.
     if (consumer.detachedHoldActive()) {
         const std::filesystem::path clh_path = log_dir / "closed_loop_held_test.csv";
-        u.cl_held_trace.open(clh_path);
-        if (u.cl_held_trace)
-            u.cl_held_trace << heldTestTraceHeader() << '\n';
-        else
-            log->warn("{}: failed to open {}", who, clh_path.string());
+        openTraceFile(u.cl_held_trace, clh_path, *log, cannot, heldTestTraceHeader() + '\n');
     }
     // The post-fit screen trace (filter.trace_postfit_screen): one row per exclusion, phase action and re-admission
     // of the user filter's post-fit screen, stamped like closed_loop_trace.csv.  Unarmed, nothing is opened.
     if (consumer.postFitScreenTraceActive()) {
         const std::filesystem::path pfs_path = log_dir / "closed_loop_postfit_screen.csv";
-        u.cl_pfs_trace.open(pfs_path);
-        if (u.cl_pfs_trace)
-            u.cl_pfs_trace << kPostFitScreenTraceHeader;
-        else
-            log->warn("{}: failed to open {}", who, pfs_path.string());
+        openTraceFile(u.cl_pfs_trace, pfs_path, *log, cannot, kPostFitScreenTraceHeader);
     }
     // The observe-mode integer search's two files (network.closed_loop.ar_observe with trace_ar_fixes): the headers
     // and the row formatters are the in-process streams' (ArObserve.hpp), the stamp is the (week, tow) of the
@@ -327,12 +327,8 @@ bool openTraces(ClosedLoopUser& u) {
     if (u.observe_on && cl.trace_ar_fixes) {
         const std::filesystem::path fix_path = log_dir / "closed_loop_ar_fixes.csv";
         const std::filesystem::path ep_path  = log_dir / "closed_loop_ar_epoch.csv";
-        u.cl_ar_fix_trace.open(fix_path);
-        u.cl_ar_epoch_trace.open(ep_path);
-        if (u.cl_ar_fix_trace)   u.cl_ar_fix_trace << kArFixTraceHeader;
-        else log->warn("{}: failed to open {}", who, fix_path.string());
-        if (u.cl_ar_epoch_trace) u.cl_ar_epoch_trace << kArEpochTraceHeader;
-        else log->warn("{}: failed to open {}", who, ep_path.string());
+        openTraceFile(u.cl_ar_fix_trace, fix_path, *log, cannot, kArFixTraceHeader);
+        openTraceFile(u.cl_ar_epoch_trace, ep_path, *log, cannot, kArEpochTraceHeader);
     }
     return true;
 }
@@ -446,6 +442,8 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
     const GnssConfig& consumer_config = u.config;
     log->info("{}: user settings: {}", who, closedLoopUserSettingsLine(consumer_config));
     log->info("{}: the user beside its file: {}", who, closedLoopUserReplacedLine(file, consumer_config));
+    logReplacedSettings(settingsThatDiffer(file.settingsInEffect(), consumer_config.settingsInEffect()),
+                        who + ": the user's settings in effect otherwise than its file", "the file", *log);
 
     const ClosedLoopConfig& ccl = consumer_config.getNetworkConfig().closed_loop;
     const bool wire_sources = ccl.iono_source == "wire" || (ccl.zwd_prior && ccl.zwd_prior->fromWire());
@@ -484,13 +482,14 @@ std::unique_ptr<ClosedLoopUser> closedLoopUserOpen(const GnssConfig& file, Close
         }
     }
     // A receiver without an observation file (the live user of a stream): its header from the station's keys.
-    const bool header_from_keys = live && cl.station.rinex_path.empty();
+    const bool header_from_keys = (live || cl.virtual_station) && cl.station.rinex_path.empty();
     if (header_from_keys) consumer.setStationHeader(cl.station);
     if (!consumer.initialize()) {
         log->error("{}: consumer engine initialize() failed.", who);
         return nullptr;
     }
-    if (header_from_keys && !consumer.receiverAntennaMatched()) {
+    // A virtual station has the null antenna: no entry, no correction.
+    if (header_from_keys && !cl.virtual_station && !consumer.receiverAntennaMatched()) {
         log->error("{}: the station's antenna '{}' (network.closed_loop.station.antenna and radome) is not in the "
                    "ANTEX file, with its radome or with radome NONE: a wrong antenna name stops the start.", who,
                    consumer.receiverAntennaType());
@@ -717,13 +716,8 @@ void writeEpochTraces(ClosedLoopUser& u, const ClosedLoopUserEpoch& se, double e
     }
 }
 
-/// One observation epoch through the filter, after the handover of the network records at or before it.
-void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
-    RealTimeEngine& consumer = *u.engine;
-    const double now_s = TimeUtils::continuousGpsSeconds(se.time);
-    LogManager::setCurrentEpochTime(se.time);
-
-    // Hand over the network records of this epoch.
+/// Hands over the network records of an epoch and feeds the broadcast records known by then.
+void handOverUpTo(ClosedLoopUser& u, double now_s) {
     const std::size_t replayed_here = u.handover->handOver(
         now_s, [&u](const NetworkProductRecord& rec) { handOverRecord(u, rec); },
         [&u](const NetworkProducerStatus& st) { handOverStatus(u, st); });
@@ -733,6 +727,16 @@ void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     if (u.nbp_feed) u.nbp_feed->feedStore(LiveEphemerisStore::getInstance(), now_s);
     // The broadcast records whose toc this epoch has reached, as the network fed its store.
     if (u.brdc_feed) u.brdc_feed->feed(LiveEphemerisStore::getInstance(), now_s);
+}
+
+/// One observation epoch through the filter, after the handover of the network records at or before it.
+void processOne(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
+    RealTimeEngine& consumer = *u.engine;
+    const double now_s = TimeUtils::continuousGpsSeconds(se.time);
+    LogManager::setCurrentEpochTime(se.time);
+
+    // Hand over the network records of this epoch.
+    handOverUpTo(u, now_s);
     // The engine buffers observations that arrived ahead of their corrections; a fresh product epoch must wake that
     // buffer exactly as the live tail path does.
     consumer.notifyProductsAdvanced();
@@ -851,6 +855,15 @@ void closedLoopUserAppend(ClosedLoopUser& u, std::vector<NetworkProductRecord> r
     // New records can complete the epochs waiting for them.
     if (u.handover->waits() && !u.window_over && !u.pending.empty()) drain(u, u.newest_obs_s);
 }
+
+std::vector<PredictedSatellite> closedLoopUserPredict(ClosedLoopUser& u, const GnssTime& time,
+                                                      const std::vector<RinexObservation>& wanted) {
+    LogManager::setCurrentEpochTime(time);
+    handOverUpTo(u, TimeUtils::continuousGpsSeconds(time));
+    return u.engine->predictObservations(wanted);
+}
+
+void closedLoopUserPredictEnd(const ClosedLoopUser& u) { u.engine->logUserRunEndReport(u.end_tag.c_str()); }
 
 bool closedLoopUserEpoch(ClosedLoopUser& u, ClosedLoopUserEpoch se) {
     if (u.window_over) return false;

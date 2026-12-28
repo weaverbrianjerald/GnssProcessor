@@ -686,7 +686,8 @@ int networkAmbVehicleRunEnd(const NetworkRunEndView& v) {
     // fell back on more than 1 % of its attempted station-epochs therefore did not run
     // the vehicle its manifest claims, and must not be graded as if it had. A failure
     // sets amb_block_rc, which the run-end walk folds into the run's return code.
-    if (ctx.knobs.pl_blk_from_vehicle) {
+    // The fast process (network/solve/FastEngine.hpp) solves no network and attempts no block.
+    if (ctx.knobs.pl_blk_from_vehicle && ctx.carry.fast_engine == nullptr) {
         const long long attempted = ctx.counters.n_pl_blk_blocks
                                   + ctx.counters.n_pl_blk_fallback;
         const double rate = attempted > 0

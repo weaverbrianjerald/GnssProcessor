@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,18 @@ inline const NetworkIonoLink* networkIonoLinkOf(const NetworkIonoEpoch& links, c
     const auto s = r->second.find(sat);
     return s == r->second.end() ? nullptr : &s->second;
 }
+
+/**
+ * @brief Whether a network run read its slant ionospheres link against link (@c network.ring_fix.link_iono_screen).
+ *
+ * Without that screen a receiver of the network can hold a wrong pair of whole numbers that moves its slant ionosphere
+ * by half a meter (Galileo E1/E5a: 0.565 m) and shows in no phase residual.  A user near that receiver takes the
+ * error over.  The run names the screen once, before its first epoch, in its main log.
+ *
+ * @param logs_dir  The network run's logs folder (holding main_log.log).
+ * @return Whether the log names the screen; nothing when the log cannot be read.
+ */
+std::optional<bool> networkRanLinkIonoScreen(const std::string& logs_dir);
 
 /// What the reader kept, for the run-start line.
 struct NetworkIonoFileCounts {

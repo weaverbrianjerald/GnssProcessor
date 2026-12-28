@@ -270,6 +270,24 @@ Runs `evleg_old_plant` and `evleg_new_plant`, read with `plant.py` against the s
 - **No wrong integers after that:** from minute 18 all six GPS links held at S09000SIM differ by the same (+1, +1) from the truth of the other run. That is one common cycle, a shift of the station's own reference.
 - The truth audit of a restarted run counts wrong links in both runs (9,796 and 9,637): it is not valid after a resume, since its wind-up counts begin with the run.
 
+## 2026-12-28: the library of saved states is complete, and what the jump test does in a start's first epoch
+
+The record's 18 networks now each have a saved state after 02:59:30 (`D:/GnssProcessorSupport/warm/`, `fef870c` with eleven rows and `47879cf` with seven; page `D:/GnssProcessorSupport/gates/full_network_1227/WARM_START.md`). The eleven new ones were written with round 53's engine, which answers slips in the first epoch.
+
+**Seven of the eleven starts hold the same integers as the uninterrupted run, all of them** (3,315 links). In the other four the start lets one or two good links go in its first epoch; every other link is the same, and no integer differs:
+
+| row | link let go | step of the geometry-free phase, m | step before | pair of cycles the test names |
+|---|---|---|---|---|
+| GE_n154, BA_n154 | CHUR00CAN G31, elevation 76 | -0.015 | +0.216 | 27, 22 |
+| BA_n153 | CAS100ATA G15, 43 | +0.213 | -0.126 | -20, -17 |
+| BA_n155 | REYK00ISL G06, 20 | -0.031 | +0.168 | 4, 4 |
+| BA_n155 | PALM00ATA G16, 20 (an edge of the tree; LMMF00MTQ took its place) | +0.012 | +0.003 | 27, 21 |
+
+**The cause is the one named above ("What the mend does not cure"):** in that epoch the test has no ionosphere-free part (`if=0`), because the state does not hold the detector's last value. Pairs such as 27 and 21 cycles move the geometry-free phase by a centimetre and the ionosphere-free one by metres, so that part alone rules them out. The uninterrupted run
+has it and answers none of the five.
+
+**How much it matters.** 5 of 4,842 links, about one in a thousand, at a restart; no wrong integer. Such a link is free for longer than the ten minutes read here. The library's tool names these links and enters the row, since the state itself is right. **Open:** the ionosphere-free step's last value in the state's station section, a change of its format.
+
 ## 2026-12-28: the slip tests' memory has a card of its own
 
 A start still judged its first epochs, and single epochs a quarter of an hour later, otherwise than the run without a stop. What was missing in the saved state, its cure and the proof: card [SVM](SVM-SLIP-MEMORY-IN-THE-SAVED-STATE.md).

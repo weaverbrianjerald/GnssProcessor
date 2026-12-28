@@ -67,6 +67,7 @@
 #include <Eigen/Dense>
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -287,6 +288,9 @@ namespace GnssProcessor {
             /// The epoch this difference runs from, by the driver's clock (@ref setEpochStamp): the last one in which
             /// the station stored the chain, so a station back from an absence names the epoch it left.
             double since_s{ 0.0 };
+            /// What the uncertainty of the zenith wet delay adds to @ref delta_grad_m (m, one sigma): that uncertainty times
+            /// the change of the mapping function less the reference's (@ref setWetDelay).  0 while nothing is taken out.
+            double wet_sigma_m{ 0.0 };
         };
 
         /**
@@ -686,10 +690,73 @@ namespace GnssProcessor {
          *
          * The stored gradients are dated by it (@ref IfJumpInfo::since_s).  The stations of one network epoch
          * differ in their own time tags; dated by the driver, two stations whose differences run from the same
-         * epoch say so exactly.  Read by nothing in the detector.
+         * epoch say so exactly.  In the detector it is read by the wet delay alone (@ref setWetDelay), which asks whether a
+         * difference spans missed epochs: more than one and a half times the shortest step between two calls so far.  The
+         * driver's epochs are taken to be regular: after one short irregular step every later one would count as missed.
          * @param seconds Continuous GPS seconds; 0 until the first call.
          */
-        void setEpochStamp(double seconds) { epoch_stamp_s_ = seconds; }
+        void setEpochStamp(double seconds) {
+            const double step = seconds - epoch_stamp_s_;
+            if (epoch_stamp_s_ > 0.0 && step > 0.0 && !(shortest_step_s_ > 0.0 && shortest_step_s_ <= step))
+                shortest_step_s_ = step;
+            epoch_stamp_s_ = seconds;
+        }
+
+        /// @brief A station's zenith wet delay as the caller carries it.
+        struct WetDelay {
+            double zenith_m{ 0.0 };   ///< The zenith wet delay (m).
+            double var_m2{ 0.0 };     ///< Its variance when it was estimated (m^2).
+            double at_s{ 0.0 };       ///< That epoch, by the clock of @ref setEpochStamp.
+            double q_m2_s{ 0.0 };     ///< What its variance grows by in a second (m^2/s).
+        };
+
+        /**
+         * @brief The station's zenith wet delay for the next detect() call.
+         *
+         * The modelled phases hold no wet delay, so a between-epoch difference holds its change along each line of sight:
+         * the zenith wet delay times the change of the wet mapping function.  Over 30 s that is some millimetres at low
+         * elevation.  Over an hour it is decimetres, up in the east and down in the west, and reads as slips on many arcs
+         * or as a westward move of the station.  With a value given, that change is taken out of every difference that spans
+         * missed epochs (@ref setEpochStamp), before the reference is judged and the values are published; the value is taken
+         * as constant between the two epochs.
+         *
+         * A difference between neighbouring epochs is left as it is.  Its millimetres are far below every bar, and taking them
+         * out moves the scale of the values, and with it decisions that stand at their bar under a disturbed ionosphere: over
+         * whole days that changed which stations the network lost, with nothing gained.
+         *
+         * The value is not known exactly, least of all at a station that has just started.  Its sigma at the epoch of the
+         * call (its variance grown since it was estimated) times the change of the mapping function is published with each
+         * difference (@ref IfJumpInfo::wet_sigma_m) and belongs in every bar.  The value itself is taken out only where it is
+         * larger than the root of two times that sigma: below, the correction adds more than it removes.
+         *
+         * Never called: the detector is as without this function.
+         * @param carried The value; null where the caller carries none, which leaves the last one given in use.
+         */
+        void setWetDelay(const WetDelay* carried) {
+            wet_delay_armed_ = true;
+            if (carried) wet_delay_ = *carried;
+        }
+
+        /// @brief The largest change taken out of one difference, less its reference's share, and how often there was one.
+        struct WetDelayLargest {
+            double change_m{ 0.0 };     ///< The change (m).
+            double over_s{ 0.0 };       ///< The time between the difference's two epochs (s).
+            long long spans{ 0 };       ///< Epochs of a chain whose differences spanned missed epochs.
+            long long corrected{ 0 };   ///< Of those, the ones in which a change was taken out.
+        };
+        /// @brief The largest change and the counts so far, of this detector and of those folded in.
+        const WetDelayLargest& wetDelayLargest() const { return wet_delay_largest_; }
+        /// @brief Take in what a copy of this detector found (route D reads a stop on copies).
+        void foldWetDelayLargest(const IfPhaseSlipDetector& copy) {
+            WetDelayLargest& own = wet_delay_largest_;
+            const WetDelayLargest& other = copy.wet_delay_largest_;
+            own.spans += other.spans;
+            own.corrected += other.corrected;
+            if (other.change_m > own.change_m) {
+                own.change_m = other.change_m;
+                own.over_s = other.over_s;
+            }
+        }
 
         /**
          * @brief Per-constellation persistent state across epochs.
@@ -697,6 +764,10 @@ namespace GnssProcessor {
         struct ConstellationState {
             /** Previous epoch between-satellite IF OMC gradients keyed by satellite ID. */
             std::map<std::string, double> prev_grad;
+
+            /** The wet mapping function of the satellites at the epoch of @c prev_grad (@ref setWetDelay).  Empty until a
+             *  caller gives a wet delay. */
+            std::map<std::string, double> prev_mf_w;
 
             /** The epoch of @c prev_grad, by the driver's clock (@ref setEpochStamp). */
             double prev_s{ 0.0 };
@@ -848,6 +919,10 @@ namespace GnssProcessor {
         std::set<std::string> last_ref_rebased_;
         /// Chains whose reference changed at the last detect() call (@ref getLastRefChanged).
         std::set<std::string> last_ref_changed_;
+        bool wet_delay_armed_{ false };       ///< @ref setWetDelay has been called.
+        std::optional<WetDelay> wet_delay_;   ///< The last value given.
+        WetDelayLargest wet_delay_largest_;   ///< @ref wetDelayLargest.
+        double shortest_step_s_{ 0.0 };       ///< The shortest step between two calls of @ref setEpochStamp; 0 before the second.
 
         /** @brief Per-satellite data collected during observation grouping. */
         struct SatData {
@@ -859,6 +934,7 @@ namespace GnssProcessor {
             double lambda_if;
             System system;
             Eigen::Vector3d los{ Eigen::Vector3d::Zero() }; ///< LOS unit vector for geometry correction.
+            double mf_w{ 0.0 };                             ///< Wet mapping function (@ref setWetDelay).
         };
 
         // --- processDoubleDifferences' values (slip/IfPhaseChainWork.hpp) -----------
@@ -866,6 +942,11 @@ namespace GnssProcessor {
         struct RefArmPlan;   ///< Which reference arm the chain runs (§14.10.4, §22.6).
         struct ChainResult;  ///< The step's double differences, reset keys and reference-arm outcome.
         struct ChainWork;    ///< The working value of one call, shared by the steps D1 to D7.
+
+        /// Move a chain's stored gradients by the change of the slant wet delay since they were stored (@ref setWetDelay), if
+        /// epochs were missed since.
+        /// @return By satellite, what the uncertainty of the zenith wet delay adds to its difference (m).
+        std::map<std::string, double> carryWetDelay(const std::vector<SatData>& sat_vec, ConstellationState& cs);
 
         bool findPhaseIfLabel(const PppObservation& obs, std::string& phase_if_key) const;
         bool splitIfLabel(const std::string& label, std::string& sig1, std::string& sig2) const;

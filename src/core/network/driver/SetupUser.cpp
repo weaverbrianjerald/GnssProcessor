@@ -14,6 +14,7 @@
 #include "app/ClosedLoopUser.hpp"   // closedLoopUserReplacedLine
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/SettingsInEffect.hpp"
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"
 #include "network/driver/SetupResult.hpp"
@@ -113,6 +114,9 @@ int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupResult& s
         consumer_config.setObservationPath(cl.station.rinex_path);
         log->info("Network closed-loop: the user beside its file: {}",
                   closedLoopUserReplacedLine(config_, consumer_config));
+        logReplacedSettings(settingsThatDiffer(config_.settingsInEffect(), consumer_config.settingsInEffect()),
+                            "Network closed-loop: the user's settings in effect otherwise than its file", "the file",
+                            *log);
         consumer = std::make_unique<RealTimeEngine>(consumer_config, log_manager_);
         if (!consumer->initialize()) {
             log->error("Network closed-loop: consumer engine initialize() failed; "

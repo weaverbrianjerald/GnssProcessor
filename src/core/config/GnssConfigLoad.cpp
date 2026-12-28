@@ -26,11 +26,13 @@
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/BaselineFixtures.hpp"
 #include "config/NetworkConfigTypes.hpp"          // network_config_->pace (the shared clock of a live rehearsal)
+#include "config/SettingsInEffect.hpp"
 #include "config/PaceConfig.hpp"                  // loadNetworkPaceConfig
 #include "common/GnssIdentity.hpp"                // systemFromName (the receiver-satellite code-bias systems)
 #include "filter/FixingGateForms.hpp"             // wlPhaseHalfGap (the run-start line of wl_rounding_scope)
 #include "filter/WlReceiverScale.hpp"             // kWlScaleWindowS (the run-start line of wl_rounding_receiver_scale)
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3); unused in this file
+#include "logging/HostForLog.hpp"
 #include "math/Symmetrize.hpp"                 // math::setExactSymmetrize (processing.enable_exact_symmetrize)
 #include "math/TimeUtils.hpp"
 #include "products/NetworkProductEmitter.hpp"   // kDefaultDiscThresholdM (R9); unused in this file
@@ -307,6 +309,9 @@ namespace GnssProcessor {
             }
 
             logConfigurationSummary_(log_manager);
+            logReplacedSettings(settingsReplacedByLoader(json, settingsInEffect()),
+                                "Settings in effect otherwise than the file asks", "the file asks",
+                                *log_manager.getLogger("gnss_config"));
             return true;
         }
         catch (const std::exception& e) {
@@ -4188,7 +4193,7 @@ namespace GnssProcessor {
                           "planned position stream)",
                     realtime_config_.input_type,
                     realtime_config_.ntrip_use_tls ? "https" : "http",
-                    realtime_config_.ntrip_host,
+                    hostForLog(realtime_config_.ntrip_host),
                     realtime_config_.ntrip_port,
                     realtime_config_.ntrip_mountpoint,
                     realtime_config_.output_type);
@@ -4197,7 +4202,7 @@ namespace GnssProcessor {
                     if (c.input_type == "ntrip") {
                         log->info("Real-time corrections: ntrip={}://{}:{}/{}",
                                   c.ntrip_use_tls ? "https" : "http",
-                                  c.ntrip_host, c.ntrip_port, c.ntrip_mountpoint);
+                                  hostForLog(c.ntrip_host), c.ntrip_port, c.ntrip_mountpoint);
                     } else {
                         log->info("Real-time corrections: file={}", c.input_path);
                     }
@@ -4213,7 +4218,7 @@ namespace GnssProcessor {
                     if (e.input_type == "ntrip") {
                         log->info("Real-time ephemeris (nav): ntrip={}://{}:{}/{}",
                                   e.ntrip_use_tls ? "https" : "http",
-                                  e.ntrip_host, e.ntrip_port, e.ntrip_mountpoint);
+                                  hostForLog(e.ntrip_host), e.ntrip_port, e.ntrip_mountpoint);
                     } else {
                         log->info("Real-time ephemeris (nav): file={}", e.input_path);
                     }
@@ -4595,7 +4600,7 @@ namespace GnssProcessor {
         // every cross-section forcing (the W6 / GLONASS estimate_ifb_ promotions, the
         // IMU parse, the real-time overrides), so what this prints is what the run uses.
         // Keep it last: a toggle on this line that a later section could still change
-        // would print a stale value.
+        // would print a stale value.  Only the table of replaced settings follows it, which changes nothing.
         const char* basis_label =
             state_ambiguity_basis_ == StateAmbiguityBasis::NlWl ? "nl_wl" : "per_band";
 

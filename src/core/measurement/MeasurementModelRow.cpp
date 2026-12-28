@@ -235,6 +235,14 @@ namespace GnssProcessor {
                         config_.getStateAmbiguityBasis(), clockRefs()};
     }
 
+    std::optional<double> MeasurementModel::predictRow(const PppObservation& obs, const std::string& signal,
+                                                       const ParamLookup& params, ObsEffects effects,
+                                                       ObsTermValues& terms) const {
+        const ObservationEquation eq = observationEquation(obsInput(), obs, signal, params, effects);
+        if (!eq.usable) return std::nullopt;
+        return evaluate(eq, &terms);
+    }
+
     bool MeasurementModel::buildJacobianRow(const PppObservation& obs,
         const std::string& ref_type,
         const Eigen::VectorXd& x,

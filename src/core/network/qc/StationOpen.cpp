@@ -8,6 +8,7 @@
 #include "network/qc/Congruence.hpp"      // CongruenceHit (the screen's statistic)
 #include "network/qc/Raim.hpp"            // StationPhaseMisfit and its test
 #include "network/qc/StationReturn.hpp"   // stationPastMovedFloors (the floors of moved)
+#include "network/qc/StationVerdict.hpp"  // the pull's bar
 #include "network/slip/StationMove.hpp"   // stationMoveLevel
 #include "network/driver/RunTypes.hpp"    // NetStation, StationAssembly
 #include "network/driver/Epoch.hpp"
@@ -45,6 +46,23 @@ bool stationOpenGuarded(const net::StationPositionCarry* pc, double now_s) {
     if (pc == nullptr || pc->first_s < 0.0) return true;
     const double from = pc->reborn_s >= 0.0 ? std::max(pc->first_s, pc->reborn_s) : pc->first_s;
     return now_s - from < kGuardS;
+}
+
+/// An opening ends at @p now_s: the point the pull is read about from here on is the station's estimate now, with its
+/// stated sigmas.
+/// @return The offsets of that point (east, north, up; m).
+std::array<double, 3> stationOpenEnds(net::StationPositionCarry& pc, double now_s) {
+    net::StationPositionOpening& o = *pc.opening;   // written
+    o.joined_s = now_s;
+    o.joined_enu = {0.0, 0.0, 0.0};
+    o.joined_sigma_enu = {0.0, 0.0, 0.0};
+    for (std::size_t a = 0; a < 3; ++a) {
+        if (!pc.enu[a]) continue;
+        o.joined_enu[a] = pc.enu[a]->value_abs;
+        o.joined_sigma_enu[a] = std::sqrt(std::max(0.0, pc.enu[a]->var));
+    }
+    o.marks.clear();
+    return o.joined_enu;
 }
 
 /// The phase arcs of a station the slip test restarted this epoch, and its arcs.
@@ -273,6 +291,21 @@ StationOpenDecision stationOpenDecide(std::vector<StationOpenCandidate> cands, d
     return d;
 }
 
+void stationOpenOriginStep(net::StationPositionCarry& pc, const StationPositionPull& pull) {
+    if (!pc.opening || !pull.readable) return;
+    const StationMovedFloors past =
+        stationPastMovedFloors(std::hypot(pull.offset_enu[0], pull.offset_enu[1]), std::abs(pull.offset_enu[2]));
+    if (pull.pull >= StationVerdictRule::kPullBar && (past.horizontal || past.vertical)) return;   // the verdict's to name
+    constexpr std::array<double, 3> kFloor{StationUserRule::kFloorHM, StationUserRule::kFloorHM, StationUserRule::kFloorUM};
+    net::StationPositionOpening& o = *pc.opening;   // written
+    for (std::size_t a = 0; a < 3; ++a) {
+        const double known = kFloor[a] / StationVerdictRule::kPullBar, sigma = pull.sigma_enu[a];
+        if (!pc.enu[a] || !(sigma > 0.0) || sigma > known || o.joined_sigma_enu[a] <= known) continue;
+        o.joined_enu[a] = pc.enu[a]->value_abs;
+        o.joined_sigma_enu[a] = sigma;
+    }
+}
+
 bool stationOpenRejoinStable(const std::vector<std::array<double, 3>>& marks, const std::array<double, 3>& now,
                              const std::array<double, 3>& sigma_now, int axes) {
     if (marks.size() < kRejoinMarks) return false;
@@ -447,12 +480,7 @@ bool stationOpenCloseByVerdict(NetworkRun& run, const GnssTime& time, int statio
     net::StationPositionOpening& o = *pc->opening;
     if (planted) o.closed_by_plant = true;
     if (o.joined_s >= 0.0) return false;   // it had ended: nothing stands to close
-    std::array<double, 3> off{0.0, 0.0, 0.0};
-    for (std::size_t a = 0; a < 3; ++a)
-        if (pc->enu[a]) off[a] = pc->enu[a]->value_abs;
-    o.joined_s = now_s;
-    o.joined_enu = off;
-    o.marks.clear();
+    const std::array<double, 3> off = stationOpenEnds(*pc, now_s);
     o.restart = false;       // a latch not yet taken is dropped with the opening
     o.since_event = false;
     StationOpenCounters& c = ctx.carry.station_open.counters;
@@ -575,21 +603,21 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
 
     // The rejoin's stability test, at each window end of a standing opening.
     const int axes = ctx.knobs.pos_sigma_u_m > 0.0 ? 3 : 2;
+    const double last_harvest_s = stationPositionLastHarvestS(ctx);
     for (std::size_t i = 0; i < stations.size(); ++i) {
         net::StationPositionCarry* pc = net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
         if (pc == nullptr || !pc->opening) continue;
         net::StationPositionOpening& o = *pc->opening;
-        if (o.joined_s >= 0.0 || o.open_s < 0.0 || now_s < o.open_s) continue;
+        if (o.joined_s >= 0.0) {
+            stationOpenOriginStep(*pc, stationPositionPull(ctx.knobs, pc, stations[i].name, now_s, last_harvest_s));
+            continue;
+        }
+        if (o.open_s < 0.0 || now_s < o.open_s) continue;
         // The limit: an opening the stability test has not ended in 2 hours is closed whatever its state, as at a
         // rejoin, about the offsets carried now (the verdict's shield ended an hour after the opening's start).
         if (now_s >= o.open_s + kOpenLimitS - 1e-6) {
-            std::array<double, 3> off{0.0, 0.0, 0.0};
-            for (std::size_t a = 0; a < 3; ++a)
-                if (pc->enu[a]) off[a] = pc->enu[a]->value_abs;
-            o.joined_s = now_s;
-            o.joined_enu = off;
+            const std::array<double, 3> off = stationOpenEnds(*pc, now_s);
             o.closed_by_limit = true;
-            o.marks.clear();
             ++c.closed_limit;
             const double minutes = (now_s - o.open_s) / 60.0;
             run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_closed", "", stations[i].name, minutes,
@@ -614,9 +642,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         }
         if (!fresh) continue;   // the mark waits for the station's next harvest
         if (stationOpenRejoinStable(o.marks, est, sig, axes)) {
-            o.joined_s = now_s;
-            o.joined_enu = est;
-            o.marks.clear();
+            stationOpenEnds(*pc, now_s);
             ++c.rejoined;
             const double minutes = (now_s - o.open_s) / 60.0;
             const double h = std::hypot(est[0], est[1]);
