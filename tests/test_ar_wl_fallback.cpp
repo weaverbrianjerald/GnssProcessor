@@ -191,6 +191,7 @@ TEST(ArWlFallback, AConstellationWithNoLaneOfTheRuleIsNotNamedFixed) {
     ArStageRig off(addsConfig()), on(by_constellation);
     ripen(off, lanes);
     ripen(on, lanes);
+    const long long before = on.resolver->splitCounters().at('G').candidates_fixed;   // of the epochs before, GPS alone
     const Said today = step(off, 1120.0, lanes), said = step(on, 1120.0, lanes);
     ASSERT_TRUE(said.result.success);
     EXPECT_EQ(heldBy(said.result), (std::set<std::string>{ "G02", "G05", "G07" }));
@@ -205,7 +206,8 @@ TEST(ArWlFallback, AConstellationWithNoLaneOfTheRuleIsNotNamedFixed) {
     EXPECT_EQ(g.system, 'G');
     EXPECT_EQ(g.ending, ArEnding::Fixed);
     EXPECT_EQ(g.n_fixed, 3);
-    EXPECT_EQ(on.resolver->splitCounters().at('G').candidates_fixed, 3);
+    EXPECT_EQ(on.resolver->splitCounters().at('G').candidates_fixed - before, 3);
+    EXPECT_EQ(on.resolver->splitCounters().at('E').fixed, 0);
 }
 
 TEST(ArWlFallback, AnAcceptedSearchIsNot) {
