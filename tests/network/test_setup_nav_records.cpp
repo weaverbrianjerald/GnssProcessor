@@ -132,7 +132,10 @@ TEST(NetworkSetupNavRecords, AMissingFileIsAskedForOnce) {
 
 TEST(NetworkSetupNavRecords, AStreamedRunWithPhaseFamiliesIsRefusedByItsReturn) {
     for (const bool streamed : {false, true}) {
-        Bed bed([&](nlohmann::json& j) { j["network"]["streaming"]["enable"] = streamed; });
+        Bed bed([&](nlohmann::json& j) {
+            j["network"]["streaming"]["enable"] = streamed;   // the loader wants a station with a transport then
+            j["network"]["stations"][0]["transport"] = { { "input_type", "file" }, { "input_path", "lane.rtcm3" } };
+        });
         ASSERT_TRUE(bed.loaded);
         ASSERT_FALSE(bed.cfg.getNetworkConfig().phase_families.empty());
         NetworkSetupResult setup;
