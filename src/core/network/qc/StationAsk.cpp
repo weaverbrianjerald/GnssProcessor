@@ -286,6 +286,12 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             && !openedByResponse(r.station))
             answered[r.station].push_back(r);
     }
+    // An epoch at which the test is not read ends its run of epochs.
+    for (int si = 0; si < static_cast<int>(stations.size()); ++si) {
+        const net::StationVerdictRecord* rec = net::get(sta_rows, StationId{si}, &net::StationState::verdict);
+        if (rec != nullptr && rec->ask.shift_run > 0 && answered.count(si) == 0)
+            net::put(sta_rows, StationId{si}, &net::StationState::verdict).ask.shift_run = 0;
+    }
     for (const auto& [station, rows] : answered) {
         net::StationAskState& q = net::put(sta_rows, StationId{station}, &net::StationState::verdict).ask;
         const StationAskShift s = stationAskCommonShift(rows);

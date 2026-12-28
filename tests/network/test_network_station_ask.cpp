@@ -409,6 +409,24 @@ TEST(StationAskFirstLink, TheRestartStandsWhenTheWindowClosesAtTheSameEpoch) {
     EXPECT_EQ(r.rec().ask.restart_system, 'G');
 }
 
+TEST(StationAskFirstLink, AnEpochWithoutTheTestEndsItsRunOfEpochs) {
+    AskRun r("first_link_gap");
+    r.run(7 * 20 + 1, 0);
+    r.rec().ask.p_ask = 1e-12;
+    r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;
+    for (int i = 0; i < A::kAnswerEpochs - 1; ++i) r.stepShift(0.30);
+    net::StationPositionCarry& pc = net::put(r.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos);
+    pc.opening = net::StationPositionOpening{};
+    pc.opening->open_s = 2444.0 * 604800.0 + 261060.0;
+    r.stepShift(0.30);
+    EXPECT_EQ(r.rec().ask.shift_run, 0);
+    pc.opening.reset();
+    for (int i = 0; i < A::kAnswerEpochs - 1; ++i) r.stepShift(0.30);
+    EXPECT_EQ(r.n().first_links, 0);
+    r.stepShift(0.30);
+    EXPECT_EQ(r.n().first_links, 1);
+}
+
 TEST(StationAskFirstLink, NotWhileTheEarthquakeResponseHasTheStationOpen) {
     AskRun r("first_link_opened");
     r.run(7 * 20 + 1, 0);
