@@ -35,6 +35,7 @@
   },
 
   "estimation": {
+    "accumulate_phase_windup": true,  // the program refuses the wrapping wind-up with a pivot satellite
     "estimate_velocity": false,
     "estimate_sat_biases": true,
     "between_satellite_sd": {

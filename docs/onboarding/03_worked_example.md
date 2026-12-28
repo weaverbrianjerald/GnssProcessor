@@ -346,8 +346,8 @@ build\x64-Release\gnss_processor.exe config\_my_floor.json
 move logs logs_floor
 ```
 
-**The first check is that the option was used.** A typo in a JSON key is silently
-ignored, and the comparison would then be a run against itself.
+**The first check is that the option was used.** A typo in a JSON key changes
+nothing but a warning in `gnss_config.log`, and the comparison would then be a run against itself.
 
 ```powershell
 findstr /c:"Elevation floor" logs_floor\gnss_config.log

@@ -50,10 +50,11 @@ struct ArWlcStageTestAccess {
         const Epoch ep;
         r.reportFix_(ep, path, n_nl, n_fixed, ratio, p_s, max_frac, pre, post);
     }
-    /// The whole resolver body, as the existing seams call it.
+    /// The whole resolver body, as the existing seams call it, counted as one call of resolve().
     static AmbiguityResolution run(AmbiguityResolver& r, const std::vector<Pair>& pairs,
                                    const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
                                    const std::vector<PppObservation>& obs) {
+        r.countPairCall_();
         return r.resolveWlConstrained(pairs, x, P, {}, obs);
     }
     /// The whole resolver body with the wide-lane map of the Melbourne-Wubbena detector ("SAT_SIGHI_SIGLO" to integer).
@@ -61,6 +62,7 @@ struct ArWlcStageTestAccess {
                                           const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
                                           const std::map<std::string, int>& wl_map,
                                           const std::vector<PppObservation>& obs) {
+        r.countPairCall_();
         return r.resolveWlConstrained(pairs, x, P, wl_map, obs);
     }
     /// The held census, as AmbiguityResolver::resolve runs it ahead of the resolver body.

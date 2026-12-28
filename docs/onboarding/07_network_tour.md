@@ -56,7 +56,7 @@ data's first 30 minutes carry extrapolated satellite positions, and `make` refus
 arm that starts inside them unless `--allow-early-sim-start` says it is meant. A replay arm made
 from a network run takes `network.start_offset_hours` 0 (its products already begin at the run's
 start). Both thread keys default to 4 in an arm (`--threads N` states another count). `make` refuses a `--set` key that the config loader does not read: the loader
-ignores an unknown key without a word, so the arm would run as its base. A key the loader reads
+passes over an unknown key with a warning, so the arm would run as its base. A key the loader reads
 by a route the check cannot see is let through by naming it with `--allow-unread KEY`.
 
 ## Start with the tables

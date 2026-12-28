@@ -83,7 +83,7 @@ inline constexpr std::size_t kIonoPairPoolMin = 20;
 struct IonoSameEpochPools {
     std::map<char, std::deque<std::pair<double, std::vector<double>>>> pair;   ///< Constellation -> recent epochs.
     /// error_state: constellation -> the plane reference, held while it is offered and usable at kIonoMinSites
-    /// sites or more (card IOG).
+    /// sites or more with the user inside their hull.
     std::map<char, std::string> plane_ref;
 };
 

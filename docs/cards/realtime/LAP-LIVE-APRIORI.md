@@ -252,7 +252,7 @@ Desk count before an arming, by the second reader of the key `network.ring_fix.l
 | the other 16, both simulators among them | none | 0 | | |
 
 - **No false name** in 1,835 to 4,499 satellite-epochs read a network. No station holds G04 at any named epoch.
-- **It goes silent before the fault ends:** at 02:08 fewer than 8 float links are left, and in the half hour after at most one link of G04 is held.
+- **It goes silent before the fault ends.** At 02:03:00 seven float links are left where eight are needed. At 02:08:30 nine are left, but two of them have just risen and state wide sigmas (0.23 to 0.29 cycle), so seven of nine lie beyond three sigmas: 78 % where the rule asks 80. The seven older links stand as before. The first link of G04 is held at 02:34, with GPS alone at 02:36.
 - **Forecast, written before the count:** both simulators silent and G04 named were met; G04 for over two hours was missed (72 and 67 minutes).
 - **Still to show:** the products equal with the key on, on day 146 with two systems and with GPS alone. The event trace, the live record (its field `lock` stands at every epoch), the logs and the configuration in the run manifest differ by design.
 - Its limits are fixed sizes. That suits a report; a release built on it needs a test at a stated level.

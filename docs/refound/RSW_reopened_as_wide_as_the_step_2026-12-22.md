@@ -5,10 +5,10 @@
 - **id:** RSW
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Opened 2026-12-22 on the managing session's order: after a slip the network must reopen the carried ambiguity as wide as the phase of that signal moved. In 24 networks it did not at 342 arcs, and in the Oregon network such an arc pulls its satellite at every other station: 35 pulls of 1 m and more in eight days, 16 wrong integers after them. One key, `network.amb_float_drop_jump_by_signal`, default off, with the doors as its cases: doors 1 and 2 here, doors 4 to 8 by the session regional-loss. All are written and in `int` since round 50h, key off. Proven on eight mornings, a network stop and planted returns (section 11); a second reader reads it before it is armed.
+- **summary:** Opened 2026-12-22 on the managing session's order: after a slip the network must reopen the carried ambiguity as wide as the phase of that signal moved. In 24 networks it did not at 342 arcs, and in the Oregon network such an arc pulls its satellite at every other station: 35 pulls of 1 m and more in eight days, 16 wrong integers after them. One key, `network.amb_float_drop_jump_by_signal`, armed since 2026-12-27 in the 14 reference files, with the doors as its cases: doors 1 and 2 here, doors 4 to 8 by the session regional-loss. Proven on eight mornings, a network stop and planted returns (section 11) and on seven Oregon days with a second reader (section 12). Open: the rerun of the record with it.
 - **source:** `D:/GnssProcessorSupport/gates/band_step_1222/` (count, forecasts, arms); reports slipmove-r50b 15 and 16, regional-loss 06, 08 and 09 and cards-census 01, 08 and 10 in `D:/GnssProcessorSupport/gates/week_1221/reports/`; card [BER](../record/refound/BER_bad_epoch_response_2026-11-15.md) (the drop that covers its step, section 6)
 
-**Outcome.** Open. The drop of card BER covers the step of a slipped band, but only a step that somebody recorded and handed to it. Where the record is missing, the arc is reopened to 0.3 to 1 m about its old level, tens or hundreds of metres away, and the network keeps the wrong value too firmly. The ways in which the record gets lost are the doors below. Doors 1 and 2 are written, with their unit cases. Doors 4 to 8 are written too (section 7), door 8 with a limit for a stop of the whole network (section 10). On the eight mornings every wrong old level is given up and no integer changes; the satellite clocks' steps lie in the runs without the key (section 11). The key waits for its second reader and for the Oregon bed's judge.
+**Outcome.** Open. The drop of card BER covers the step of a slipped band, but only a step that somebody recorded and handed to it. Where the record is missing, the arc is reopened to 0.3 to 1 m about its old level, tens or hundreds of metres away, and the network keeps the wrong value too firmly. The ways in which the record gets lost are the doors below. Doors 1 and 2 are written, with their unit cases. Doors 4 to 8 are written too (section 7), door 8 with a limit for a stop of the whole network (section 10). On the eight mornings every wrong old level is given up and no integer changes; the satellite clocks' steps lie in the runs without the key (section 11). On seven Oregon days the hours on a wrong lane fall from 117.9 to 72.2 (section 12). Armed on 2026-12-27; the rerun of the record with it is not read yet.
 
 ## 1. The fault
 
@@ -252,3 +252,29 @@ Found while the forecast for the record's rerun was made (`gates/regional_loss_1
 ## 2026-12-27: armed
 
 `network.amb_float_drop_jump_by_signal` is true in the 14 reference files, by the author's standing word on defect fixes of 2026-12-22, about 11:55, relayed by the managing session: 'a defect fix needs to be activated when we confirm it is helpful, or addresses the case it meant to fix'. Second reader: vrs-rover (`gates/regional_loss_1221/build/SECOND_READER_VERDICT.md`). The frozen and BeiDou lineages stay as they are.
+
+## 14. 2026-12-27, after the arming: the miss of day 318 explained, and what the screen of gross lines of sight declared
+
+**Day 318 has its cause, and it is not this key.** Section 12 left open why G12 stands 0.2 cycle off from 00:48:00 on. At that epoch GPS changes its reference satellite, nine satellite clocks are let go, and G12's level steps by 0.20 cycle at all stations. Eight hours with the key on, 44 stations (`gates/regional_loss_1221/share/FORECAST_share.md`, section 7, frozen before the runs):
+
+| | the slip key alone | with the two keys that keep the clocks through a change |
+|---|---|---|
+| G12's level | 0.27 to 0.32 cycle off to the end of its pass | right |
+| G12 at 01:30 | held at none of 44 stations, and at none later | held at 43 of 44 |
+| GPS held share, hours 2 to 6 | 71.6 to 78.5 % | 86.7 to 90.6 % |
+| held link-epochs on another integer | | 0 of 386,761 |
+
+The two keys are those of card [ZSS2](../cards/network-vehicle/ZSS2-CLOCKS-HELD-THROUGH-A-PIVOT-CHANGE.md). They are not armed: that question is with the author. Until then the 1.43 points of day 318 stay lost.
+
+**Of the 19 gross declarations of rerun E, at least ten are the fault of this card.** The screen of gross lines of sight (card [GLT](../cards/raim-qc/GLT-GROSS-LOS-TESTED-EDGES.md)) looks for wrong code. At nine of the ten the raw data show that the phase had broken and the old level was kept; at E27 they are not conclusive. With the key none of the ten is declared.
+
+| Declared in rerun E | Declarations | L1C phase less code before and after the break | With the key |
+|---|---|---|---|
+| G06 at CUSV00THA, days 145, 146, 147 and 154, two systems and GPS alone | 8 | -36 to +6 m, -40 to 0, -50 to 0, -33 to -17 | none |
+| E07 at GAMB00PYF, day 143 | 1 | -19 to 0 m | none |
+| E27 at KIT300UZB, day 144 | 1 | not conclusive | none |
+| G13 at GCGO00USA, day 147, two systems | 1 | -5 to +10 m | open |
+| E18, day 143; E12, day 145; E33 four times, day 146; E28 and E21, day 153 | 8 | not read as breaks of the phase | declared as before |
+
+- **G13 is most likely the eleventh.** Its phase jumps by 15 m between 02:34:00 and 02:35:30, and in rerun E the old level was reopened to 0.41 m only. The one run with the key (`runs_um/_rap_UF_n147_6`) opens it to 100 m and declares nothing. It proves nothing, because its engine is older and declares nothing there without the key either. Forecast for the rerun, frozen before it ran: not declared (`gates/regional_loss_1221/second_glt/FORECAST_both_g13.md`).
+- **Runs with the key:** `runs_um/_rap_UF_n*_6` and `_rap_UX_n145_6` (two systems), `runs_bs/_rap_BB_n*_6` (GPS alone). Raw data: `gates/regional_loss_1221/second_glt/out/which.txt`.
