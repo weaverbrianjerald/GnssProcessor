@@ -6,13 +6,13 @@
 - **topic:** user-ar
 - **status:** open
 - **summary:** Card FBC continued from [part 1](FBC-FIX-BY-CONSTELLATION.md) (split by rule 4 as part 1 approached 60 KB). Part 1 holds the first two forms of `estimation.ambiguity_resolution.fix_by_constellation` and the 434 two-system starts that refuted the second for an arming: one system alone, fixed against the refusal of both, was wrong at 2 of 16 first fixes. This part holds the third form, in which a smaller set holds at least two whole systems, its registration, the second reader's points and its results.
-- **dates:** 2026-12-27 (built on its branch; twelve starts registered).
+- **dates:** 2026-12-27 (built on its branch; twelve starts registered and read).
 - **knobs / posture:** `estimation.ambiguity_resolution.fix_by_constellation`, default false, armed nowhere.
 - **code:** branch `user/fix-by-system-two-2026-12-27`: 4f62f85 (the bound in `AmbiguityResolver::searchBySystem_`), 23b0378 (the endings per constellation); unit tests `tests/test_ar_fix_by_constellation.cpp`, `tests/test_ar_wl_fallback.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_uszs/_rap_FT_*`; tools, forecasts and readings `D:/GnssProcessorSupport/gates/userside_1221/fbc/`.
 - **source:** [part 1](FBC-FIX-BY-CONSTELLATION.md), its last section before the split; the managing session's ruling of 2026-12-27, 21:45.
 
-**Outcome.** Open. The third form tries the whole set first and then only sets of two or more whole systems. A receiver with two systems therefore has the integers of the key switched off, by construction. A receiver with three keeps the key's purpose: GPS and Galileo are fixed although a bad BeiDou satellite refuses the common set. The second reader agrees to the merge with the key off. Twelve starts are registered and decide whether round 54 carries it. An arming needs a full set on networks with BeiDou.
+**Outcome.** Open. The third form tries the whole set first and then only sets of two or more whole systems. A receiver with two systems therefore has the integers of the key switched off, by construction. A receiver with three keeps the key's purpose: GPS and Galileo are fixed although a bad BeiDou satellite refuses the common set. The second reader agrees to the merge with the key off. Twelve starts meet every line of the forecast: with two systems the record's digits, with three the gain of the second form and no fix by one system alone. Offered for round 54 with the key off. An arming needs a full set on networks with BeiDou.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -43,3 +43,18 @@ Galileo pairs, rightly). This stays as it is. Since 23b0378 the column `ar_gate_
 Six of the 21 starts began that way and none looks wrong; six cannot exclude the rate seen for one system.
 
 **Second reader:** regional-loss, 2026-12-27, agrees to the merge of 4f62f85 and 23b0378 with the key off (code read, not built by it); the points above are its own (`fbc/READER_two_regional.md`).
+
+## 2026-12-27, 23:47: the twelve starts: every line met
+
+Engine `gnss_processor_user54_eq.exe` (1916b8bd6b8686c4, sources of 23b0378 on round 52's int 80f3eb2), twelve of twelve with exit 0. 228 of 228 named unit cases pass on the same sources (beace76; one new case first read a counter over the run as of one epoch, mended in the test).
+
+| line of the forecast | read |
+|---|---|
+| 1. two systems: the record's bytes | 6 of 6: every table the same bytes, the common columns of the trace the same digits, two columns more. The four starts of part 1's last table are among them (WUH2 21.8 mm in the last hour, UTQI 13.4) |
+| 2. three systems, never one alone before: the digits of the earlier run | 3 of 3 |
+| 3. three systems, one alone before at 6, 2 and 3 epochs | those epochs end refused; the first fix, the first lasting hold and the last hour the same at all three. WTZZ on day 143 passes at 238 of 260 epochs (bar 237) and holds at 10.0 minutes (21.0 with the key off) |
+| 4. no fix by one system alone against the refusal of the whole set | 0 epochs at all twelve |
+
+**Not seen in these twelve:** a second search over the rule's own lanes that fixes one system alone; the unit case has it.
+
+**Proven: does nothing with two systems, keeps its gain with three. Missing before an arming:** the full set on networks with BeiDou with the second reader's two counts, and the known cost of day 143 beside them (part 1's last section: 18 mm for 9 in the last half hour, because BeiDou stays out).
