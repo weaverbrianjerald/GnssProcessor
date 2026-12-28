@@ -296,3 +296,20 @@ Order of the managing session; code ded287e (`network/state/StationPositionMemor
 - **Two lines of the forecast are missed.** The heights at the first row differ by up to 7 mm (under 0.5 had been expected; east and north are within 0.6 mm). And of the four stations that settle in the second case within 20 minutes only one does after the restart. The settling test asks for 30 minutes within one stated sigma, and the heights jump by up to one sigma at the start. Such a station stays open longer, the safe side. The likely cause is the matrix of cross terms that the state does not hold yet; not shown by a run.
 - The state of day 146 grows from 19.5 to 21.0 MB, for the regressions.
 - **The adopted station.** With today's settings the earthquake response opens a single moved station and nothing is adopted, so this case has the response off: S48's antenna moves by 20 cm at 02:00, the verdict takes the station out and adopts it at 03:59:00, restart at 05:00. After the start and 20 minutes later the verdict's line, the adopted coordinate and the birth sigma of the return are the same to the last digit; no second adoption.
+
+## 2026-12-28, 14:35: the stations' joint covariances are part of the state; a restart equals the network that did not stop
+
+Branch `net/joint-covariance-in-state-2026-12-28`, on the positions' branch. Code eb85149, ac59dcc (`network/state/StationJointMemory`), no setting. A section of its own holds every matrix that is still referred to, each value's place in it, and the receiver code biases, receiver phase biases and phase colours whole, with their regressions; the long lists are packed. 135 of 135 unit cases in twelve files. Design, forecast and runs: `D:/GnssProcessorSupport/gates/clock_follow_1228/JOINT_COVARIANCE.md` and `joint/`.
+
+| restart against the network that did not stop | simulator, 21 solves: before, **now** | day 146, 41 solves: before, **now** |
+|---|---|---|
+| receiver clocks' stated sigma, first solve, mm (without a stop) | 476, **72.8** (72.8) | 490, **77.1** (77.1) |
+| links fixed new, at the same epoch | 32 of 112, **112 of 112** | 30 of 78, **78 of 78** |
+| what a receiver applies, rms mm, solves 1 to 5; the last | 0.57 to 0.78; 0.57, **0.00; 0.00** | 0.59 to 0.72; 0.66, **0.00; 0.42** |
+| links held in one network only, most at an epoch | 41, **0** | 16, **3** |
+| other integers | 0, **0** | 0, **0** |
+| state, MB | 18.5, **24.2** | 21.0, **27.5** |
+
+- **The bar is met on the simulator:** the products differ by at most 0.05 micrometers in the clocks and 0.26 in the phase biases, by rounding. The stated accuracies (0.8 mm) and sigma0 differ, which the table names.
+- **On day 146 the first five solves are the same, and one hole of the table is seen at work.** At the sixth epoch the running network lets a contradicted hold go by its sign statistic (URUM00CHN G19, later GUAM00GUM G08 and KIT300UZB E26). The restarted network counts that statistic anew and keeps the three. From there the products part, to 0.42 mm after 41 solves; under 0.2 had been forecast. **The sign statistic (`carry.ring_fix.window`) is the next value to save.**
+- **Not run, by the wind-down of this day:** the two earthquake pairs (`joint/cmds_b.txt`: heights at the start, stations that settle), the time of a start and of a write, the second reading of the code.
