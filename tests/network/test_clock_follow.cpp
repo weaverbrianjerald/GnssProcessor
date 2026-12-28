@@ -133,7 +133,7 @@ struct Loaded {
         const std::string lane = extra.find("streaming") != std::string::npos ? ", \"transport\": { \"input_type\": \"file\", \"input_path\": \"lane.rtcm3\" }" : "";
         std::ofstream(path) << "{ \"processing\": { \"mode\": \"ppp-rtk-network\", \"active_systems\": [ \"GPS\", \"Galileo\" ],\n"
                                "    \"signal_priorities\": { \"GPS\": \"WC\", \"Galileo\": \"CQX\" } },\n"
-                               "  \"estimation\": { \"estimate_ifb\": true }, \"filter\": { \"process_noise\": { \"sat_clock_q\": 1e-3 } },\n"
+                               "  \"estimation\": { \"estimate_ifb\": true, \"accumulate_phase_windup\": true }, \"filter\": { \"process_noise\": { \"sat_clock_q\": 1e-3 } },\n"
                                "  \"network\": { \"clock_datum_station\": \"AAAA\", \"clock_temporal_anchor\": true, \"clock_anchor_q\": 2.9e-8,\n"
                                "    \"carry_conditional_coupling\": true, \"carry_coupling_time_update\": true, \"carry_coupling_exact_update\": true,\n"
                                "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_centre\": \"satellite\" },\n"
