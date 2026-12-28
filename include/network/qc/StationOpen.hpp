@@ -27,9 +27,11 @@
  *
  * A group counts the stations at the bar whose positions are held and that are past their first 600 s: an open
  * station is not counted again, and a station in its first 600 s is not counted (its prominence on entry says
- * nothing about a move; it is seen and counted apart).  Route C's group counts a station only when the screen's own
- * estimate of its horizontal offset is also past 2 cm (@ref stationOpenPastFloor, the station return's adoption form
- * of the moved floors): a bar in stated sigmas alone names stations that are loud by habit, three of them in one
+ * nothing about a move; it is seen and counted apart).  With @c network.station_misfit_test route A counts a station
+ * only when its phase residuals are larger than their own stated noise allows (@ref stationMisfitStands): a prominence
+ * says how far a station stands from the others, not that anything is wrong with it.  Route C's group counts a station only when the
+ * screen's own estimate of its horizontal offset is also past 2 cm (@ref stationOpenPastFloor, the station return's
+ * adoption form of the moved floors): a bar in stated sigmas alone names stations that are loud by habit, three of them in one
  * sweep on observed days with no move, and the up is the screen's weak component.  A station at the bar under that
  * floor is counted apart and, when a group stands, opened with it without the restart.  A regional move that is up
  * only, under 2 cm across, never makes a late group: a sudden one is route A's at its epoch, a slow one the pull's.
@@ -74,6 +76,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -92,6 +95,7 @@ struct NetStation;          // network/driver/RunTypes.hpp
 namespace net { struct StationPositionCarry; }   // network/state/Entities.hpp
 struct CongruenceHit;       // network/qc/Congruence.hpp
 struct GnssTime;            // math/TimeUtils.hpp
+struct StationPhaseMisfit;  // network/qc/Raim.hpp
 
 /// Why a station at the bar was not opened.
 enum class StationOpenRefusal : std::uint8_t {
@@ -126,6 +130,22 @@ struct StationOpenDecision {
     std::vector<std::pair<int, StationOpenRefusal>> refused;   ///< The stations at the bar not opened, and why.
 };
 
+/**
+ * @brief The scale of one regular sweep of the congruence screen: how much larger the stations' statistics are than their
+ *        stated errors say, read from the stations that do not stand out.
+ *
+ * With nothing moved and the errors as stated, the statistic is chi-square with three degrees of freedom over 3.  At the
+ * first sweep after a stop of the network the stated errors are short and every station's statistic is too large.  The
+ * scale starts at the 20 % quantile of the statistics over the distribution's own.  Then the stations at @p bar times it
+ * and more are left out and it is the median of the others over the distribution's median, until the stations left out stay
+ * the same.  So stations that moved do not raise it, up to four in five of them.  With fewer than five stations left it
+ * stays as it is.
+ * @param t   The statistics of the swept stations (finite; a station without geometry left out).
+ * @param bar The screen's bar.
+ * @return The scale, at least 1; 1 without a station.
+ */
+double stationOpenSweepScale(const std::vector<double>& t, double bar);
+
 /// The number of the frame's stations an opening may take out of it: @p frame_stations less the share
 /// @p frame_floor of them, rounded up (at least that share stays).
 /// @param frame_stations The stations in the frame set.
@@ -156,6 +176,21 @@ StationOpenDecision stationOpenDecide(std::vector<StationOpenCandidate> cands, d
                                       int frame_stations, double frame_floor);
 
 /**
+ * @brief The stations of one reading at a bar, with what the guards need to know of them.
+ * @param ctx            The run context (the station table, the knobs).
+ * @param stations       The roster.
+ * @param stat           Station index -> its statistic.
+ * @param bar            The statistic at or over which a station is listed.
+ * @param now_s          The epoch (continuous GPS seconds).
+ * @param frame_stations Written: the stations in the frame set (0 when none is listed).
+ * @param counts         The stations that count toward a group; null: all.
+ * @return One candidate per station at the bar.
+ */
+std::vector<StationOpenCandidate> stationOpenCandidates(const NetworkRunContext& ctx, const std::vector<NetStation>& stations,
+                                                        const std::map<int, double>& stat, double bar, double now_s,
+                                                        int& frame_stations, const std::set<int>* counts = nullptr);
+
+/**
  * @brief The rejoin's stability test at one window end.
  * @param marks     The estimates at the earlier window ends (east, north, up; m), the most recent last.
  * @param now       The estimate now.
@@ -173,6 +208,9 @@ struct StationOpenCounters {
     long long a_epochs_1{0};        ///< Of those, epochs with one held station at the bar (no group).
     long long a_epochs_2{0};        ///< ... with two (no group).
     long long a_cold{0};            ///< Station-epochs route A saw at the bar in their first 600 s (not counted).
+    long long a_tested{0};          ///< Epochs with a group by RAIM's ratio alone: its stations were asked for their misfit.
+    long long a_fit{0};             ///< Station-epochs of those groups whose phases fit their own stated noise: left out.
+    long long a_fit_groups{0};      ///< Of the tested epochs, those in which no group was left.
     long long a_groups{0};          ///< Route A groups (station_open_group_min stations or more, route D's included).
     int       a_group_max{0};       ///< The largest route A group.
     long long a_resolves{0};        ///< Route A re-solves that landed.
@@ -190,6 +228,9 @@ struct StationOpenCounters {
     long long c_under_floors{0};    ///< Stations route C's sweeps saw at the bar, held and past their guard, under the horizontal floor (not counted; opened without the restart when a group stood).
     long long c_groups{0};          ///< Route C groups.
     int       c_group_max{0};       ///< The largest route C group.
+    long long c_scaled{0};          ///< Route C groups at the bar read against the sweep's own scale (station_open_route_c_scale).
+    long long c_scaled_out{0};      ///< Of them, those that did not stand at it: nobody opened.
+    double    c_scale_max{0.0};     ///< The largest scale of those sweeps.
     long long opened_a{0};          ///< Stations opened by route A.
     long long opened_b{0};          ///< ... by route B.
     long long opened_c{0};          ///< ... by route C, members of its group (restarted).
@@ -253,15 +294,25 @@ struct StationOpenState {
 /**
  * @brief Route A's decision on the epoch's solve (stage 13, the in-epoch step): the group rule on RAIM's prominence.
  *
- * Reads only, except the reading's counters.  The caller re-solves with the decision's stations opened
+ * A prominence is a ratio, a station's effect over the spread of all stations' effects.  Where nearly every row fits by
+ * itself (the network has just given up its held integers, or half its stations came back from a gap) the spread goes to
+ * nothing, and stations that fit well stand far over the bar.  So with @c network.station_misfit_test, where the ratio alone
+ * makes a group, each of its stations is asked for its misfit, and one whose phases fit their own stated noise (@ref stationMisfitStands) neither counts nor
+ * is opened.  At every other epoch nobody is asked.  An epoch at which they are is the event @c pos_open_misfit: every
+ * station asked with its misfit, its redundancy and the bar it had to exceed, a star where it did.
+ *
+ * Writes nothing but the reading's counters and that event.  The caller re-solves with the decision's stations opened
  * (@c ws.we_culprits.pos_open) and calls @ref networkStationOpenRouteALanded when the re-solve lands.
- * @param run        The run (the knobs, the station table, the counters: written).
- * @param ep         The epoch (its clock).
+ * @param run        The run (the knobs, the station table; the counters and the traces: written).
+ * @param ep         The epoch (its clock and time).
  * @param prominence RAIM's station prominence on the epoch's solve (@ref networkRaimStationProminence).
+ * @param misfit_of  The misfit of one station on that solve (@ref networkRaimStationMisfit).  Empty, or without the key:
+ *                   the ratio alone decides.
  * @return The decision.
  */
 StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch& ep,
-                                             const std::map<int, double>& prominence);
+                                             const std::map<int, double>& prominence,
+                                             const std::function<StationPhaseMisfit(int)>& misfit_of = {});
 
 /**
  * @brief Route A's landing: each opened station's opening written at the epoch's time (the re-solve holds its
@@ -269,10 +320,13 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
  * @param run        The run (the station table, the traces, the state: written).
  * @param ep         The epoch (its clock and time, the slip test's latch for the events' counts).
  * @param d          Route A's decision.
- * @param prominence RAIM's station prominence the decision read.
+ * @param stat       The statistic the decision read: RAIM's station prominence, or that of the test after a stop.
+ * @param needed     From that test: station index -> the value it had to exceed.  Empty: the prominence's bar.
+ * @param window     Whether route B's window opens (fewer than a group's stations opened by that test: false).
  */
 void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, const StationOpenDecision& d,
-                                    const std::map<int, double>& prominence);
+                                    const std::map<int, double>& stat, const std::map<int, double>& needed = {},
+                                    bool window = true);
 
 /**
  * @brief Route D: the stations the slip test's values show to have moved since the epoch before are opened at this

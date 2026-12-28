@@ -453,6 +453,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixScreen.cpp
     src/core/network/ar/RingFixStop.cpp
     src/core/network/ar/RingFixStopTest.cpp
+    src/core/network/ar/RingFixStopStation.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
     src/core/network/ar/RingFixWideLaneWindows.cpp
@@ -1038,6 +1039,7 @@ add_executable(gnss_tests
     tests/test_ar_stage_held_pairs_wide_lane.cpp
     tests/test_ar_fix_quality.cpp
     tests/test_ar_unheld_search.cpp
+    tests/test_ar_fix_by_constellation.cpp
     tests/test_fixing_readout.cpp
     tests/test_float_phase_scale.cpp
     tests/test_network_iono_file.cpp
@@ -1142,6 +1144,7 @@ add_executable(gnss_tests
     tests/network/test_service_mode_clock_refusals.cpp
     tests/network/test_loader_message_conditions.cpp
     tests/network/test_posture_user_colour_state.cpp
+    tests/network/test_posture_phase_families.cpp
     tests/network/test_config_asked_vs_in_effect_network.cpp
     tests/network/test_config_asked_vs_in_effect_derived.cpp
     tests/network/test_run_manifest_toggles.cpp
@@ -1221,6 +1224,7 @@ add_executable(gnss_tests
     tests/network/test_network_run_end.cpp
     tests/network/test_network_entities_records.cpp
     tests/network/test_network_epoch_observers.cpp
+    tests/network/test_slip_after_restart.cpp
     tests/network/test_network_live_record.cpp
     tests/network/test_network_sat_clock_event.cpp
     tests/network/test_network_iftd_sat_centre.cpp
@@ -1264,10 +1268,14 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp
     tests/network/test_network_station_verdict_restart.cpp
+    tests/network/test_network_station_verdict_misfit.cpp
     tests/network/test_network_station_verdict_variance.cpp
     tests/network/test_network_station_way_back.cpp
     tests/network/test_network_station_commands.cpp
+    tests/network/test_network_station_misfit.cpp
     tests/network/test_station_open_response.cpp
+    tests/network/test_station_open_misfit.cpp
+    tests/network/test_station_open_route_c_scale.cpp
     tests/network/test_station_open_since_event.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_station_signal_lines.cpp
@@ -1290,6 +1298,7 @@ add_executable(gnss_tests
     tests/network/test_network_ring_fix_stop.cpp
     tests/network/test_network_stop_return.cpp
     tests/network/test_ring_fix_stop_test.cpp
+    tests/network/test_ring_fix_stop_station.cpp
     tests/network/test_ring_fix_tree_edge.cpp
     tests/network/test_ring_fix_time_keys.cpp
     tests/network/test_ring_fix_withheld_epoch.cpp
@@ -1378,6 +1387,7 @@ add_executable(gnss_tests
     tests/network/test_coupling_snapshot_term.cpp
     tests/network/test_estimator_typed_column.cpp
     tests/network/test_coupling_exact_row_scratch.cpp
+    tests/network/test_coupling_exact_rows_together.cpp
     tests/network/test_coupling_long_horizon.cpp
     tests/network/test_carry_recursion_oracle.cpp
     tests/network/test_network_clock_clone.cpp

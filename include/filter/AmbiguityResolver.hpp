@@ -200,6 +200,17 @@ struct AmbiguityResolution {
     int held_joined{ 0 };
     /// Satellites that left the held set at this call, still observed or absent (held census).
     int held_left{ 0 };
+    /// How each constellation came out of the search per constellation, in letter order
+    /// (AmbiguityResolverConfig::fix_by_constellation); empty with the key off and when
+    /// no search ran.
+    std::vector<ConstellationEnding> split_endings;
+    /// The edges of the constellations' held sets at this call's census
+    /// (AmbiguityResolverConfig::fix_by_constellation); empty with the key off.
+    std::vector<ConstellationHeldEvent> split_events;
+    /// Held satellite pairs per constellation (RINEX letter) at this call's census, every
+    /// constellation in the epoch's DD pairs listed, zero included
+    /// (AmbiguityResolverConfig::fix_by_constellation); empty with the key off.
+    std::map<char, int> held_by_system;
 };
 
 /**
@@ -693,6 +704,29 @@ struct AmbiguityResolverConfig {
      * run-end line "Unheld search"; debug lines UNHELD.
      */
     bool search_unheld_only{ false };
+    /**
+     * @brief When the narrow-lane integers of all constellations are refused together, search and accept them for fewer
+     *        constellations.  Off by default; with it off the WL-constrained path is unchanged.
+     *
+     * One search and one set of acceptance tests judge the candidates of every constellation together, so with partial
+     * fixing off one pair off its integer refuses the whole set, also the pairs of the other constellations.  With this
+     * on, a refused set is followed by its largest subset of whole constellations that passes (@ref
+     * AmbiguityResolver::searchBySystem_): all but one, then all but two, down to each alone.  Every subset is searched
+     * on its block of the float and its covariance and judged by every test the whole set meets, the second search over
+     * the rule's own lanes (@ref wl_rounding_adds) included.  A constellation is fixed whole or stays float, and those
+     * outside the first subset that passes stay float: they were searched on the same float, so nothing would tell
+     * whether their integers fit the position that subset has given.  A set that passes whole gives today's result.
+     *
+     * The whole set comes first because each constellation's floats sharpen the others': GPS and Galileo pass together
+     * minutes before either passes alone.
+     *
+     * The call ends @c fixed when every constellation was fixed, @c fixed_split when some were, and otherwise as the
+     * whole set did; its ratio and success rate are the accepted set's.  The run counters and log lines of the tests
+     * count searches, several in an epoch whose whole set is refused.  Per constellation: @ref AmbiguityResolution::split_endings (trace column @c ar_gate_by_sys),
+     * @ref AmbiguityResolution::split_events and the run-end line "Fix by constellation".  The loader refuses it with
+     * @ref search_unheld_only and with @ref enable_partial_ar.
+     */
+    bool fix_by_constellation{ false };
     /**
      * @brief Refloat the other signal of a satellite when one signal's arc
      *        restarts while the other carries on.  Off by default.
@@ -1510,6 +1544,21 @@ public:
      */
     std::string unheldSearchRunEndLine() const;
 
+    /// True when the search per constellation is in force (fix_by_constellation).
+    bool fixByConstellationActive() const { return config_.fix_by_constellation; }
+
+    /// Run counters of the search per constellation, by RINEX letter (empty with the key off).
+    const std::map<char, ConstellationSplitCounters>& splitCounters() const { return split_counters_; }
+
+    /**
+     * @brief The run-end line of the search per constellation.
+     * @return One line with, per constellation in letter order, the parts searched, fixed
+     *         and refused by cause (non-zero endings), the candidates fixed, the census
+     *         epochs and held pair-epochs, and the held set's starts and ends by cause;
+     *         "no constellation searched" when there is none.
+     */
+    std::string fixByConstellationRunEndLine() const;
+
     /**
      * @brief The run-end line of the resolver's endings and of the held census.
      * @return One line with the resolver calls by ending (non-zero ones, in the order of
@@ -1609,6 +1658,8 @@ private:
     friend struct ArFixQualityTestAccess;
     /// Test seam for the search over the not-yet-held candidates (tests/test_ar_unheld_search.cpp).
     friend struct ArUnheldSearchTestAccess;
+    /// Test seam for the search per constellation (tests/test_ar_fix_by_constellation.cpp).
+    friend struct ArFixByConstellationTestAccess;
     /// Test seam for the pair builder under search_includes_pivot (tests/test_ar_search_pivot.cpp).
     friend struct ArSearchPivotTestAccess;
     /// Test seam for the arc age and information (tests/test_ar_arc_age.cpp).
@@ -2194,6 +2245,26 @@ private:
     int referenceFreeHeldSet_(const std::vector<DdPair>& pairs, const Eigen::MatrixXd& P,
                               std::set<std::string>& held) const;
     UnheldSearchCounters unheld_counters_;     ///< Run counters of search_unheld_only.
+    /// Run counters of fix_by_constellation, by RINEX letter.
+    std::map<char, ConstellationSplitCounters> split_counters_;
+    /// Held satellite pairs per constellation at the previous census epoch (fix_by_constellation).
+    std::map<char, int> held_by_system_prev_;
+
+    /**
+     * @brief The edges of each constellation's held set at one census epoch
+     *        (fix_by_constellation only; measure only).
+     *
+     * Counts the held satellite pairs of each constellation, compares the counts with
+     * those of the previous census epoch, and records a start (zero to more) or an end
+     * (more to zero, the constellation present in the pairs or absent) as an event and in
+     * the counters.  Writes nothing the solution reads.
+     *
+     * @param held_signals  Held signals per satellite pair of the epoch (the census's map).
+     * @param[out] result   split_events and held_by_system are written.
+     */
+    void censusHeldByConstellation_(
+        const std::map<std::pair<std::string, std::string>, int>& held_signals,
+        AmbiguityResolution& result);
 
     // -----------------------------------------------------------------------
     // Partial ambiguity resolution (subset selection)
@@ -2564,14 +2635,57 @@ private:
      * @param ep           The epoch (time and logger).
      * @param problem      The set's problem.
      * @param pairs        The epoch's DD pairs.
-     * @param x            Filter state.
-     * @param P            Filter covariance.
+     * @param x            The state the accepted integers are written into; the search reads @p problem.  The filter
+     *                     state, or with fix_by_constellation the state with the constellations fixed before.
+     * @param P            Its covariance.
      * @param observations The epoch's observations (the time).
      * @return The outcome; its release and reset lists are the caller's to fill.
      */
     WlcSearch searchAndAccept_(const WlcEpoch& ep, const NlSearchProblem& problem, const std::vector<DdPair>& pairs,
                                const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
                                const std::vector<PppObservation>& observations);
+
+    /**
+     * @brief @ref searchAndAccept_ on a set and, when it is refused and lanes of the rounding form are in it, on the
+     *        rule's own lanes at the same epoch (@ref AmbiguityResolverConfig::wl_rounding_adds).
+     * @param ep           The epoch (time and logger).
+     * @param all          The set's problem.
+     * @param by_rule      The problem of its lanes that the rule in force lets in; nullptr or empty for none.
+     * @param pairs        The epoch's DD pairs.
+     * @param x            The state to write into.
+     * @param P            Its covariance.
+     * @param observations The epoch's observations (the time).
+     * @return The first search, or the second where there was one.
+     */
+    WlcSearch searchWithFallback_(const WlcEpoch& ep, const NlSearchProblem& all, const NlSearchProblem* by_rule,
+                                  const std::vector<DdPair>& pairs, const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                                  const std::vector<PppObservation>& observations);
+
+    /**
+     * @brief Some constellations' part of a problem: their candidates, the block of the covariance and the runs.
+     * @param problem The problem.
+     * @param pairs   The epoch's DD pairs.
+     * @param systems RINEX letters of the constellations.
+     * @return The part, in the order of @p problem; empty when they have no candidate.
+     */
+    static NlSearchProblem partOfSystems_(const NlSearchProblem& problem, const std::vector<DdPair>& pairs,
+                                          const std::set<char>& systems);
+
+    /**
+     * @brief The search per constellation (@ref AmbiguityResolverConfig::fix_by_constellation): @ref searchWithFallback_
+     *        on the whole set and, when that is refused, on the largest set of constellations that passes.
+     * @param ep           The epoch (time and logger).
+     * @param all          The problem of every lane let in, not empty.
+     * @param by_rule      The problem of the rule's own lanes; nullptr for none.
+     * @param pairs        The epoch's DD pairs.
+     * @param x            Filter state.
+     * @param P            Filter covariance.
+     * @param observations The epoch's observations (the time).
+     * @return The outcome, with @c split_endings; accepted when at least one constellation is, else the whole set's.
+     */
+    WlcSearch searchBySystem_(const WlcEpoch& ep, const NlSearchProblem& all, const NlSearchProblem* by_rule,
+                              const std::vector<DdPair>& pairs, const Eigen::VectorXd& x, const Eigen::MatrixXd& P,
+                              const std::vector<PppObservation>& observations);
 
     /**
      * @brief Count a second search (@ref AmbiguityResolverConfig::wl_rounding_adds) and write its @c WLFALLBACK line.

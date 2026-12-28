@@ -5,14 +5,14 @@
 - **id:** UOS
 - **topic:** user-ar
 - **status:** open
-- **summary:** Pre-registered and written 2026-12-27 on two of the managing session's small rulings of that day (24 and 26). `network.closed_loop.elevation_mask_deg` gives the user of a network-mode file an elevation mask of its own; unset it has the file's, as before. At its start the user prints four settings beside what its file asks, because three of them are not the file's. No value changes. Built and read on six networks on 2026-12-27: at 10 degrees the built-in user holds sooner in all six.
+- **summary:** Pre-registered and written 2026-12-27 on two of the managing session's small rulings of that day (24 and 26). `network.closed_loop.elevation_mask_deg` gives the user of a network-mode file an elevation mask of its own; unset it has the file's, as before. At its start the user prints four settings beside what its file asks, because three of them are not the file's. No value changes. Built, and read on all 18 networks of the record on 2026-12-27: at 10 degrees the built-in user is better in nine of nine networks with two systems and in seven of nine with GPS alone; it goes into the seven two-system files.
 - **dates:** 2026-12-27 (written).
 - **knobs / posture:** `network.closed_loop.elevation_mask_deg` (default unset, byte-identical; armed nowhere).
 - **code:** `GnssConfig::deriveClosedLoopConsumerConfig` and the loader (`src/core/config/GnssConfigLoadNetwork.cpp`), `closedLoopUserReplacedLine` (`src/core/app/ClosedLoopUser.cpp`), its two call sites (the built-in user in `src/core/network/driver/SetupUser.cpp`, the replay and live user in `ClosedLoopUser.cpp`); unit cases in `tests/test_closed_loop_live_user.cpp`; branch `fix/user-rulings-2026-12-27`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_uszs/_rap_MK15_*` and `_rap_MK10_*`.
 - **source:** `D:/GnssProcessorSupport/gates/card_census_1222/SMALL_RULINGS.md`, rows 24 and 26 (2026-12-27).
 
-**Outcome.** Open. The key and the line are built with their unit cases. Read on six networks (last section): at 10 degrees the built-in user has its first lasting hold sooner in all six, hours 2 to 6 are better in five and 0.6 mm worse in one, and no held integer differs. What is missing before an arming: the record's other networks once, and a second reader.
+**Outcome.** Open. The key and the line are built with their unit cases and merged (round 52). Read on all 18 networks of the record (last section): at 10 degrees hours 2 to 6 are better in nine of nine networks with two systems (middle 2.7 mm) and no held integer differs. With GPS alone seven of nine are better (middle 8.9 mm) and day 154 is 16 mm worse, by the low satellites themselves. Second reader newuser-fixes: agree. The managing session adopts it for the seven two-system files; the GPS-only files keep 15 degrees.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -61,3 +61,31 @@ worse, before any fix. The key itself was not used in these runs: the mask was s
 
 Found by the second reader (cards-census, `D:/GnssProcessorSupport/gates/card_census_1222/SECOND_READING_user_rulings.md`): `GnssConfig::deriveStationUserConfig` starts from the user's configuration, so the key also reached the user that proves
 a station before it returns to the network (`network.station_verdict_return`, on in the reference files). That proof is about the network's own observations of the station. It now has the file's mask whatever the key says; unit case in `ClosedLoopLiveUser.TheUsersOwnElevationMask`.
+
+## 2026-12-27: the built-in user at 10 degrees on all 18 networks of the record
+
+The other twelve networks, replayed as in the section on six. 3D error, middle of hours 2 to 6, mm; "days" are 2026 days:
+
+| | sim | 143 | 144 | 145 | 146 | 147 | 153 | 154 | 155 |
+|---|---|---|---|---|---|---|---|---|---|
+| two systems, 15 degrees | 20.7 | 17.8 | 13.9 | 17.8 | 15.1 | 23.4 | 20.0 | 20.7 | 22.5 |
+| two systems, 10 degrees | 18.9 | 14.7 | 12.3 | 15.1 | 13.3 | 23.0 | 17.2 | 15.4 | 18.3 |
+| GPS alone, 15 degrees | 35.8 | 38.2 | 36.1 | 54.0 | 37.6 | 43.8 | 41.4 | 28.8 | 42.8 |
+| GPS alone, 10 degrees | 36.4 | 28.1 | 29.9 | 37.7 | 30.2 | 32.6 | 32.5 | 45.1 | 32.5 |
+
+- First lasting hold: sooner in 16 of 18, one minute later in one, much later on day 154 with GPS alone. No held integer differs, free of frames.
+- Minutes over three stated sigmas, the nine networks together: 6.0 to 1.0 with two systems, 22.0 to 31.5 with GPS alone, by day 154 alone.
+- Missed in the forecast: "none worse by over 5 mm" (day 154).
+
+**Day 154 with GPS alone, the same receiver at eight masks:**
+
+| mask, degrees | 15 | 14 | 13 | 12 | 11 | 10 | 9 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| minutes 180 to 240, all of them holding, mm | 25.1 | 28.8 | 31.2 | 32.6 | 32.7 | 38.0 | 40.8 | 43.5 |
+| fraction of the pair G18-G29 at 04:42, cycle | 0.192 | 0.193 | 0.205 | 0.213 | 0.220 | 0.235 | 0.255 | 0.264 |
+| fixed again at 04:42 | yes | yes | no | no | no | no | no | no |
+| hours 2 to 6, mm | 28.8 | 28.2 | 40.2 | 41.5 | 43.1 | 45.1 | 51.0 | 50.9 |
+
+The low satellites pull the height with every degree less while the receiver still holds. The same pull takes the pair's fraction over the test's bound between 14 and 13 degrees: a right integer refused, worth 12 of the 16 mm. What the low satellites carry on that day is not known.
+
+**Ruling of the managing session, 2026-12-27:** 10 degrees in the seven two-system files. The GPS-only files keep 15 for now, because their loss on day 154 is the low satellites' doing and not one decision alone. Two masks therefore stand side by side, and a table that holds the GPS-only files' own user beside the record's 17 receivers, which run at 10, says so. Page `D:/GnssProcessorSupport/gates/userside_1221/ARM_READY_mask.md`; tools and forecasts in `adopt/` of that folder.

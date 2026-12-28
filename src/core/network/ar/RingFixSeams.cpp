@@ -437,6 +437,12 @@ void ringFixArmResume(NetworkRingFix& rf, const NetworkConfig& nc, const std::sh
                   "covariance, one arc at a time at the level {:g}; the accepted ones are in that epoch's solution, a named "
                   "link is released, and a named tree edge is unseated by the next election while its links stay.",
                   rf.network_stop_test_level);
+    rf.network_stop_test_stations = nc.ring_fix.network_stop_test_stations;
+    if (rf.network_stop_test_stations)
+        log->warn("Network (ring fix): STATIONS IN THE TEST AFTER A STOP: beside an arc that slipped, a station that moved is an "
+                  "alternative (chi-square over the directions in which the integers know its displacement within the opened "
+                  "sigma, at the stop's part of network.station_open_move_false_per_day over the held stations); a station named "
+                  "is opened in that epoch's solution and keeps its integers, unless an arc of its own is named as well.");
 }
 
 /// The tree-edge test (network.ring_fix.tree_edge_test), named at run start when on.  "cut" acts through the chain's
@@ -963,7 +969,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   C.resume_links.text(linkText));
     }
     if (rf.network_stop_s > 0.0)
-        log->warn("Network (ring fix, stop of the whole network): {}", ringFixStopRunEndText(rf.network_stop_s, rf.stop, rf.network_stop_test_level, rf.stop_pending.size()));
+        log->warn("Network (ring fix, stop of the whole network): {}", ringFixStopRunEndText(rf.network_stop_s, rf.stop, rf.network_stop_test_level, rf.stop_pending.size(), rf.network_stop_test_stations));
     if (rf.tree_edge_mode != RingFixTreeEdgeMode::Off) {
         const RingFixTreeEdgeTest& T = rf.tree_edge;
         long long standing = 0;
