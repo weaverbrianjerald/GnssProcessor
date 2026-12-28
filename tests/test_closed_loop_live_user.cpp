@@ -293,6 +293,7 @@ TEST(ClosedLoopLiveUser, OnTwoBandsTheReceiverIsThatOfATwoBandFile) {
         "getReceiverCodeBiasStandIn", "getNetworkConfig.closed_loop.frequency_mode",
         "getNetworkConfig.estimate_rx_extra_band_code_delay", "getNetworkConfig.sat_gf_extra_band_free",
         "getNetworkConfig.sat_phase_bias_drift.enable", "getNetworkConfig.phase_families",
+        "networkPhaseDatumEq34FamilyPairs",   // network.phase_datum_eq34_family_pairs
         "getNetworkConfig.ring_fix.cascade", "getNetworkConfig.ring_fix.cascade_gate",
         "getNetworkConfig.ring_fix.cascade_consistency_alpha", "getNetworkConfig.ring_fix.cascade_postfit_monitor",
         "getNetworkConfig.ring_fix.cascade_settle_test", "getNetworkConfig.ring_fix.cascade_tree",
