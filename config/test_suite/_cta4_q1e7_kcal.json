@@ -12,7 +12,7 @@
   "Derived from _cta4_q1e7.json -- one knob pair (k, abs) apart."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": {
   "max_duration_s": 10800.0

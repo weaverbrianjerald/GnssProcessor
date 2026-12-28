@@ -9,7 +9,7 @@
   "edge2 rebuild).  Any mismatch = tonight's OFF path is NOT byte-identical → stop."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_1h_evt_off.json"
+  "_ext63_1h_evt_off.json"
  ],
  "network": {
   "product_output_path": "C:/GnssProcessor/runs/ext63_1h_evt_off_s2hbin/products.txt",

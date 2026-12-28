@@ -14,7 +14,7 @@
     "DEFAULT tolerance on purpose; 20 epochs decides a rank question at epoch 1."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet300_wsh_n50.json"
+    "_simnet300_wsh_n50.json"
   ],
   "processing": {
     "max_duration_s": 570.0

@@ -31,7 +31,7 @@
   "One knob vs _cbq305_2f_1h_d10: duration.  FRESH lineage; own paths."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_cbq305_2f_20ep.json"
+  "_cbq305_2f_20ep.json"
  ],
  "processing": {
   "max_duration_s": 43200.0

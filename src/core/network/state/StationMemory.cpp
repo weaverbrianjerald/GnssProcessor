@@ -20,6 +20,7 @@
 #include "network/qc/StationVerdict.hpp"   // stationVerdictPlantedBackOf
 #include "network/slip/GfArcJump.hpp"
 #include "network/state/Entities.hpp"
+#include "network/state/MemoryLines.hpp"
 #include "network/slip/RawObservables.hpp"
 #include "network/state/RunContext.hpp"
 #include "math/TimeUtils.hpp"
@@ -34,12 +35,15 @@
 #include <cstddef>
 #include <deque>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <system_error>
 #include <vector>
 
 namespace GnssProcessor {
+
+using namespace memory_lines;
 
 namespace {
 
@@ -49,84 +53,8 @@ constexpr const char* kStationMemoryVersion = "v5";
 /// memory anew at the resume and no constellation is parked, as with that version.
 constexpr const char* kStationMemoryVersionBefore = "v4";
 
-/// A list of numbers at the end of a line: its length, then the numbers.
-void putList(std::ostringstream& os, const std::deque<double>& v) {
-    os << ',' << v.size();
-    for (const double x : v) os << fmt::format(",{}", x);
-}
-
-/// The fields of one comma-separated line (empty fields kept).
-std::vector<std::string> splitFields(const std::string& line) {
-    std::vector<std::string> f;
-    std::string cur;
-    for (const char c : line) {
-        if (c == ',') {
-            f.push_back(cur);
-            cur.clear();
-        } else {
-            cur += c;
-        }
-    }
-    f.push_back(cur);
-    return f;
-}
-
-/// A double read from the whole of @p s, or false: the exact inverse of the writer's shortest form.
-bool parseExact(const std::string& s, double& out) {
-    if (s.empty()) return false;
-    const char* first = s.data();
-    const char* last = s.data() + s.size();
-    const auto r = std::from_chars(first, last, out);
-    return r.ec == std::errc() && r.ptr == last && std::isfinite(out);
-}
-
-/// An integer read from the whole of @p s through the exact double parser (the writer prints integers as such).
-bool parseInt(const std::string& s, long long& out) {
-    double v = 0.0;
-    if (!parseExact(s, v) || v != std::floor(v)) return false;
-    out = static_cast<long long>(v);
-    return true;
-}
-
-/// The fields of one line read one after the other; @ref ok turns false at the first that is missing or not what is asked for.
-class FieldReader {
-public:
-    FieldReader(const std::vector<std::string>& f, std::size_t first) : f_(f), k_(first) {}
-
-    std::string text() {
-        if (k_ >= f_.size()) { ok = false; return {}; }
-        return f_[k_++];
-    }
-    double number() {
-        double v = 0.0;
-        if (!parseExact(text(), v)) ok = false;
-        return v;
-    }
-    long long whole() {
-        long long v = 0;
-        if (!parseInt(text(), v)) ok = false;
-        return v;
-    }
-    bool flag() { return whole() != 0; }
-    /// The length of a list whose entries take @p width fields each; 0 when it does not fit into the line.
-    std::size_t length(std::size_t width) {
-        const long long n = whole();
-        if (!ok || n < 0 || static_cast<std::size_t>(n) > (f_.size() - k_) / width) { ok = false; return 0; }
-        return static_cast<std::size_t>(n);
-    }
-    std::deque<double> list() {
-        std::deque<double> v(length(1));
-        for (double& x : v) x = number();
-        return v;
-    }
-    bool atEnd() const { return ok && k_ == f_.size(); }
-
-    bool ok{true};
-
-private:
-    const std::vector<std::string>& f_;
-    std::size_t k_;
-};
+/// clocks (NetworkKnobs::cta_step_move): a build without those lines would pin a moved reference clock at 0, so it must refuse it.
+constexpr const char* kStationMemoryVersionClocks = "v6";
 
 /// The ionosphere-free slip detector's memory at one station, as its lines are read.
 struct IfDetectorMemory {
@@ -141,12 +69,6 @@ std::string slipMemorySettings(const GnssConfig& config) {
     const auto& sq = config.getNetworkConfig().slip_qc;
     return fmt::format("{},{},{},{}", sq.gf_arc_jump_hybrid_m, config.networkCycleSlipIfPhaseTdPairs() == NetworkIfPhaseTdPairs::All ? 1 : 0,
                        sq.ref_elev_norm ? 1 : 0, sq.ref_elev_norm ? sq.ref_elev_clamp_deg : 0.0);
-}
-
-/// The run's interval between two processed epochs (s), known before its first one; 0: not known.
-double runEpochStepS(const NetworkRun& run) {
-    if (run.nc.streaming.enable) return run.nc.streaming.epoch_interval_s;
-    return run.setup.sync ? networkEpochStepS(run.setup.sync->getSyncedEpochs(), run.ctx.knobs.epoch_decimation_n) : 0.0;
 }
 
 /// The detector's own line.
@@ -344,6 +266,11 @@ std::string stationMemoryTokenDifference(const std::string& saved, const std::ve
     return {};
 }
 
+double networkRunEpochStepS(const NetworkRun& run) {
+    if (run.nc.streaming.enable) return run.nc.streaming.epoch_interval_s;
+    return run.setup.sync ? networkEpochStepS(run.setup.sync->getSyncedEpochs(), run.ctx.knobs.epoch_decimation_n) : 0.0;
+}
+
 double networkEpochStepS(const std::vector<SyncedEpoch>& epochs, std::size_t every_n) {
     std::vector<double> steps;
     for (std::size_t k = 1; k < epochs.size(); ++k)
@@ -380,7 +307,7 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
     // The slip channel's processed-epoch counter, so the arcs' epoch stamps below keep their meaning in the resumed
     // run (its counter continues instead of restarting at 0).
     os << fmt::format("SQE,{}\n", qc.epoch_idx);
-    os << fmt::format("IM,{},{:.3f}\n", slipMemorySettings(config), runEpochStepS(run));
+    os << fmt::format("IM,{},{:.3f}\n", slipMemorySettings(config), networkRunEpochStepS(run));
     // The GF arc-jump trigger's arcs (network.cycle_slip.gf_arc_jump), by station and satellite: the last sample, the
     // reference step, the flag run and the clean residuals of the robust scale.
     if (qc.params.gf_jump.armed) {
@@ -405,6 +332,12 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
     // differences run from the epoch before, so without them no satellite has one in a resumed run's first epoch.
     for (const NetStation& st : stations) {
         if (!st.if_slip) continue;
+        // Its own noise scale of each signal pair (IP), from which the test's bar comes.  Begun anew, the bar leans on the network's scale
+        // for the first ten minutes, which is too low for a noisy station.
+        for (const auto& [pair, s] : st.if_pair_scale) {
+            os << fmt::format("IP,{},{},{},{}\n", st.name, pair, s.count, s.ewma_scale);
+            ++n_records;
+        }
         const IfPhaseSlipDetector::Memory m = st.if_slip->memory();
         os << detectorLine(st.name, m);
         ++n_records;
@@ -414,7 +347,8 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
         }
     }
     // The sizes of each satellite's last steps, from which the release of a held clock takes its bar (CS; network.clock_anchor_step_release).
-    net::forEach(run.ctx.entities.sats, &net::SatelliteState::clock_step_sizes, [&](const SatId& id, const std::vector<double>& sizes) {
+    // Where the steps move the held clocks, they stand with the clocks (network/state/ClockStepMemory.hpp).
+    if (!run.ctx.knobs.cta_step_move) net::forEach(run.ctx.entities.sats, &net::SatelliteState::clock_step_sizes, [&](const SatId& id, const std::vector<double>& sizes) {
         os << "CS," << net::satKey(id);
         putList(os, {sizes.begin(), sizes.end()});
         os << '\n';
@@ -584,6 +518,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     SlipQcChannel& qc = run.engines.slip_qc;                        // written: the epoch counter, the slip histories
     net::NetworkEntities& entities = run.ctx.entities;              // written: the gross line-of-sight, verdict states
     std::string& staged = run.ctx.carry.resume.station_memory;     // written: consumed here
+    int& warmup_ep = run.ctx.carry.si_resume_warmup_ep;             // written: 0 where the slip tests have their memory back
     auto& counters = run.ctx.counters;                              // written: the restore's counters
     const std::shared_ptr<spdlog::logger>& log = run.log;
     // ---- End of the bindings ----
@@ -605,6 +540,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     std::map<std::string, std::vector<GnssCorrections::WindUpRecord>> by_station;
     std::map<std::string, std::map<std::string, GfArcJumpArc>> gf_by_station;
     std::map<std::string, IfDetectorMemory> if_by_station;
+    std::map<std::string, std::map<std::string, NetStation::IfPairScale>> pair_scale_by_station;
     std::map<std::string, std::vector<double>> step_sizes_by_sat;
     bool slip_memory_ours = false;       // the slip tests' lines were written under this run's settings (IM)
     long long n_other_settings = 0;
@@ -665,11 +601,21 @@ void networkStationMemoryRestore(NetworkRun& run) {
             continue;
         }
         if (!f.empty() && f[0] == "IM") {   // it stands before the lines it speaks of
-            slip_memory_ours = networkSlipMemoryFits(line.size() > 3 ? line.substr(3) : std::string{}, slipMemorySettings(config), runEpochStepS(run));
+            slip_memory_ours = networkSlipMemoryFits(line.size() > 3 ? line.substr(3) : std::string{}, slipMemorySettings(config), networkRunEpochStepS(run));
             continue;
         }
-        if (!f.empty() && (f[0] == "GH" || f[0] == "IE" || f[0] == "IC") && !slip_memory_ours) {
+        if (!f.empty() && (f[0] == "GH" || f[0] == "IE" || f[0] == "IC" || f[0] == "IP" || f[0] == "CS") && !slip_memory_ours) {
             ++n_other_settings;
+            continue;
+        }
+        if (!f.empty() && f[0] == "IP") {
+            FieldReader r(f, 1);
+            const std::string sta = r.text(), pair = r.text();
+            NetStation::IfPairScale s;
+            s.count      = static_cast<long>(r.whole());
+            s.ewma_scale = r.number();
+            if (r.atEnd() && !sta.empty() && !pair.empty() && s.count >= 0) pair_scale_by_station[sta][pair] = s;
+            else if (n_malformed++ == 0) first_malformed = line;
             continue;
         }
         if (!f.empty() && f[0] == "CS") {
@@ -955,6 +901,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
     }
     // The ionosphere-free slip detectors: each station's chains, where this run has a detector there.
     long long n_if = 0;
+    for (NetStation& st : stations)
+        if (const auto it = pair_scale_by_station.find(st.name); it != pair_scale_by_station.end() && st.if_slip) st.if_pair_scale = std::move(it->second);
     for (NetStation& st : stations) {
         const auto it = if_by_station.find(st.name);
         if (it == if_by_station.end()) continue;
@@ -973,7 +921,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     if (n_other_settings > 0)
         log->warn("Network (station memory restore): {} line(s) of the slip tests' memory were written under other settings (hybrid window, band pairs, "
                   "reference gate) or at another epoch interval than this run's {:.3f} s and are not taken: those parts begin anew.", n_other_settings,
-                  runEpochStepS(run));
+                  networkRunEpochStepS(run));
     // The band identity check's memory: a constellation parked before the seam stays parked.
     long long n_parked = 0;
     for (std::size_t i = 0; i < stations.size(); ++i) {
@@ -1099,6 +1047,12 @@ void networkStationMemoryRestore(NetworkRun& run) {
     counters.station_memory_refused_station += n_unknown;
     counters.station_memory_refused_malformed += n_malformed;
     counters.station_memory_refused_fractional += n_fractional;
+    // The signal check's warm-up is for a start whose slip tests know nothing: for some epochs it takes every phase at a fraction of its weight,
+    // since no test could find a slip.  With their memory back the tests judge the first epoch as the run that did not stop does.
+    if (warmup_ep > 0 && slip_memory_ours && n_if > 0 && n_malformed == 0) {
+        warmup_ep = 0;
+        ++counters.station_memory_warmup_left_out;
+    }
     log->info("Network (station memory restore): the station memory section restored at the resume (fingerprint "
               "{}): {} wind-up accumulator(s) at {} station(s) continue the writer's unwrapped angles; {} GF arc-jump "
               "arc(s), {} gradient chain(s) of the ionosphere-free slip detectors, {} constellation(s) parked by the band identity check, {} raw "

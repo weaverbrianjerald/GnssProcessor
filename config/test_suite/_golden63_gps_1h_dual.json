@@ -37,7 +37,7 @@
   "SCOPE: like its parent, 1 h grades wiring + cost.  It cannot grade total_IF."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": { "frequency_mode": "dual" },
  "network": {

@@ -30,7 +30,7 @@
     "  6. Perf: fold_minv_ms / install timers delta < 25 % at 63 sta."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_base.json"
+    "_ft63_churn_base.json"
   ],
   "network": {
     "carry_invariant_pd_safe": true,

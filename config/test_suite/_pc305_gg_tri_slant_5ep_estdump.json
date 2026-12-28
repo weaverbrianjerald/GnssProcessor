@@ -25,7 +25,7 @@
   "config's OWN dump, never globally)."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_pc305_gg_tri_slant_20m.json"
+  "_pc305_gg_tri_slant_20m.json"
  ],
  "processing": {
   "max_duration_s": 121.0

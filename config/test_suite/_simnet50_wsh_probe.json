@@ -38,7 +38,7 @@
     "Own product path + own CWD: it shares the G-A fixture's observations and must",
     "not touch the G-A arm's products.txt."
   ],
-  "extends": [ "C:/GnssProcessor/config/test_suite/_simnet50_wsh.json" ],
+  "extends": [ "_simnet50_wsh.json" ],
 
   "processing": {
     "max_duration_s": 570.0

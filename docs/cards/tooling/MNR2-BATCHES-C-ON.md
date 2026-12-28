@@ -464,6 +464,7 @@ For round 54, without a key by the managing session's rulings of 2026-12-27. Bui
 
 - The 38 were hidden among 3,820: E18's own code bias, from its park to the end of the run.
 - The parked entry read as a residual of exactly zero and pulled the family's scale down. Without it the scale rises from 0.0100 to 0.0101 in that half hour, and one of 72 later reports falls under its bar.
+- The code pin reads the same scale. In the detail of its events (`CB_PIN`, `single_leg`, `recouple`) the figure `t` becomes smaller, and its word can change from "moved" to "kept", never the other way.
 - No product moves. Where no satellite leaves (day 145), the second count moves nothing.
 - The page first missed three places that the short start showed: the live record's events, one line of the entities table and two totals of the global variance.
 

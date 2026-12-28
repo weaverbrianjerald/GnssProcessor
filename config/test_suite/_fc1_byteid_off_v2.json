@@ -8,7 +8,7 @@
     "sidesteps the append-mode service CSVs (network_d5_flags.csv concatenation trap)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_fc1_byteid_off.json"
+    "_fc1_byteid_off.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/fc1_byteid_off_v2/products.txt"

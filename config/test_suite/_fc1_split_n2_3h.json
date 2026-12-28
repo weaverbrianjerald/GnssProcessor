@@ -17,7 +17,7 @@
     "tier-off arm; shadow ticks are computed and discarded."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep.json"
+    "_golden0729_net50_30ep.json"
   ],
   "processing": {
     "max_duration_s": 10800.0

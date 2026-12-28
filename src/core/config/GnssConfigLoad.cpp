@@ -2270,6 +2270,8 @@ namespace GnssProcessor {
                                                       "bssd_pivot_min_elevation", 45.0);
         bssd_pivot_needs_state_ = jval<bool>(json, "estimation.between_satellite_sd.pivot_needs_state",
                                              "bssd_pivot_needs_state", false);
+        bssd_pivot_keeps_held_pairs_ = jval<bool>(json, "estimation.between_satellite_sd.pivot_keeps_held_pairs",
+                                                  "bssd_pivot_keeps_held_pairs", false);
 
         // Pivot-slip detector wavelength floor.  Suppresses false-positive
         // handovers from sub-cycle coherent SD residuals (multipath, PCV

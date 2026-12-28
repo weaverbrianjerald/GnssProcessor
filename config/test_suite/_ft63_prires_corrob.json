@@ -36,7 +36,7 @@
   "Grade on a CONVERGED WARM window -- see the ON arm's convergence-hygiene note."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ft63_prires_on.json"
+  "_ft63_prires_on.json"
  ],
  "network": {
   "prior_residual_corroborate": true,

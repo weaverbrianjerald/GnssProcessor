@@ -13,7 +13,7 @@
   "30 epochs of runs/agu63, never against its converged hours."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu63.json"
+  "_agu63.json"
  ],
  "processing": { "max_duration_s": 900.0 },
  "network": {

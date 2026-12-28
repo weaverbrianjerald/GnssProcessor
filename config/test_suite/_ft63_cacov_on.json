@@ -33,7 +33,7 @@
     "     is the fractional part still uniform?"
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+    "_ft63_pdfix_v3.json"
   ],
   "network": {
     "carry_aware_covariance": true,

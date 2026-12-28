@@ -95,7 +95,7 @@
   "(REASON 3 hard error) and pays with the UWL lane statistic doing so."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_pc305_gg_tri_slant_20m.json"
+  "_pc305_gg_tri_slant_20m.json"
  ],
  "processing": {
   "signal_priorities": {

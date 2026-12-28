@@ -61,7 +61,7 @@
   "FRESH LINEAGE ONLY: LV-1 and LV-2 are fingerprinted.  Own paths; never resume."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": {
   "max_duration_s": 10800.0

@@ -39,6 +39,7 @@ Since 2026-11-22 (the author's adoption of the warm start) `scripts/event_leg.py
 | state | write key | read key |
 |---|---|---|
 | shared carries, satellite records | always | always |
+| the values the reference clocks are pinned at, each clock's last steps (`network/state/ClockStepMemory.hpp`) | always, where measured clock steps are applied | always, there; a run that applies none refuses a state whose reference clock has moved |
 | clock and phase-anchor frame | `state_snapshot_frame_capture` | `resume_frame_restore` |
 | coupling and dense border | `state_snapshot_coupling_capture` | `resume_coupling_restore` |
 | eq34 tree, code-bias datum | `state_snapshot_datum_capture` | `resume_datum_restore` |
@@ -54,6 +55,8 @@ A state goes to a run with the same epoch interval. The station section holds th
 What does not cross: the wide-lane detector's arc statistics (the leg arms `network.resume_slip_warmup_ep` against their cold burst), the per-station covariance block and column order, and some network-level memories on the solve path (receiver phase-bias carry, phase colour, admission records, arc ledger). Through the covariance block the float solution departs slowly from the uninterrupted run's: on DOY 129 the clocks sit 5 to 7 mm median from it after an hour, on the simulator under 1 mm (card WRS). The built-in fixing user of the reference files cannot be saved: the consumer snapshot refuses its state layout, so the leg's built-in user starts cold. A test of a user-side response from a warm start uses a replay user on the leg's products.
 
 A seed belongs to the engine that wrote it: the station memory section carries its format version and its own fingerprint, and a leg of an engine that does not read that version refuses the section (check C2 fails). The present version is v5; v4 is read too, and the slip tests' memory that it does not hold begins anew. After an engine change the seed is written again (`--name` with a new name, or the old seed folder removed).
+
+**Two engines from one state:** the state has to be one that the older engine wrote. An engine does not read a state with a section it does not know (since 2026-12-28 the clocks' `CKMEM`), so the older side would start cold, and only its log says so.
 
 ## What a leg can be compared with
 

@@ -523,6 +523,7 @@ namespace GnssProcessor {
         bool   station_up_check{};       ///< The up check of a settled proof (network.station_verdict_up_check).
         double station_up_bar_m{0.050};  ///< Its bar on the absolute up difference (m; network.station_verdict_up_bar_m).
         double proof_extend_s{0.0};      ///< A proof at its limit on the up sigma alone goes on for this long, once (s; network.station_verdict_extend_s; 0: off).
+        bool   station_place_test{};     ///< A settled proof is adopted elsewhere only on one epoch's own word (network.station_verdict_place_test).
         /// The earthquake response (network.station_open_response, config/StationOpenConfig.hpp) with the position
         /// prior on: a group of stations that moved together is opened (network/qc/StationOpen.hpp).
         bool station_open{};
@@ -1425,6 +1426,9 @@ namespace GnssProcessor {
         /// @c networkStationMemoryRestore in the driver, where the stations' models are in scope.  Empty unless a warm
         /// resume found the section.
         std::string station_memory;
+        /// The snapshot's section of the satellite clocks' measured steps, staged by @ref networkTryWarmResume and consumed by
+        /// @c networkClockStepMemoryRestore in the driver, after the station memory.  Empty unless a warm resume found one.
+        std::string clock_steps;
         /// The chain memory restore put back pinned lives of tree edges: the kept row judges each once, at the first
         /// election, on this run's own ledger and flags (@c arcRestoredLifeContinues), and that election clears it.
         /// Set by @c networkChainMemoryRestore, the warm resume's second half, before the first epoch.
@@ -1738,10 +1742,9 @@ namespace GnssProcessor {
         // si_arc: moved to net::LosState::si_arc (network/state/Entities.hpp).
         // Resume warm-up countdown (spec addendum).  Set to `sig_revet_ep` by a successful
         // warm resume under knobs.sig_resume_warmup and decremented by each classifier pass; while positive, every
-        // present line of sight is demoted regardless of its own band state.  A resume restores tight carries but
-        // neither MW Welford counts nor IF-TD arc history (of the slip detectors' state the station memory section
-        // brings back only the raw slip history and the geometry-free arcs), so the first epochs have no
-        // working MW or IF-TD detector anywhere in the network against fully warm state.  That is the
+        // present line of sight is demoted regardless of its own band state.  A resume restores tight carries; without
+        // the slip tests' memory the first epochs have no working test anywhere in the network against fully warm
+        // state.  Where the station memory section brings that memory back, the restore sets this to 0.  That is the
         // flicker hazard at scale, and the one case the per-arc rule cannot see, because
         // every arc looks like a first sighting to an empty si_arc.  0 on every cold start,
         // so cold starts are exempt.

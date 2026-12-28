@@ -42,7 +42,7 @@ grep -rl '_myarm_name' CLAUDE.md docs scripts tests src include config \
 ```
 
 Then close the result under `extends` — a config's `extends` may be a string or a list,
-and its entries may be bare basenames, repo-relative paths, or absolute paths.
+and its entries are paths relative to the config's own directory.
 
 ## Nine archived configs keep a base that lives here — re-pointed, and verified
 
@@ -50,7 +50,11 @@ and its entries may be bare basenames, repo-relative paths, or absolute paths.
 so an archived arm whose base stayed here would not have loaded from
 `../archive/test_suite/`. Those nine were **re-pointed to the absolute path of their base**
 (`C:/GnssProcessor/config/test_suite/<base>.json` — the convention several other arms
-already use), so they load from the archive unchanged:
+already use), so they load from the archive unchanged.  Since 2026-12-28 every base in
+`config/` is a path relative to the file that names it (here
+`../../test_suite/<base>.json`): an absolute path loads the main checkout's base when the
+config is read in a worktree. `python scripts/config_posture_check.py --verify-bases` refuses
+the absolute form, and `scripts/docs_record.py verify` runs it.
 
 | archived arm | its base (still here) |
 | --- | --- |

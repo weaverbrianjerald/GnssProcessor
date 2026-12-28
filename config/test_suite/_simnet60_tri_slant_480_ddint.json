@@ -6,7 +6,7 @@
     "(eq34+carry_invariant+ewl+seed_round) differing."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet60_tri_slant_1h_ddint.json"
+    "_simnet60_tri_slant_1h_ddint.json"
   ],
   "processing": {
     "max_duration_s": 14370.0

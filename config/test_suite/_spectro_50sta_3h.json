@@ -38,7 +38,7 @@
     "graded window is 02:30-03:30 and no storm-era epoch enters the verdict."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep_wl1off.json"
+    "_golden0729_net50_30ep_wl1off.json"
   ],
 
   "processing": {

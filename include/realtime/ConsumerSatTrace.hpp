@@ -26,6 +26,8 @@
  * allocate, does not record an event and does not open a file.
  */
 
+#include "common/GnssTypes.hpp"   // System
+
 #include <map>
 #include <string>
 #include <vector>
@@ -153,6 +155,26 @@ struct ConsumerSatRow {
     double sd_innov_phase_m{ 0.0 }; ///< Its pre-fit innovation (m).
     double sd_res_phase_m{ 0.0 };   ///< Its post-fit residual (m).
     double sd_sigma_phase_m{ 0.0 }; ///< The root of its measurement variance (m).
+
+    /**
+     * @brief The phase of a differenced consumer against the model at its final state of the epoch, for readers in the
+     *        process: no column of the file.
+     *
+     * Observed minus modelled at the reported position, with the applied phase bias and the ambiguity state taken off;
+     * the slant ionosphere, the receiver clock and the phase-colour state stay in it.
+     */
+    struct PhaseMisfit {
+        bool   usable{ false };         ///< The signal's ambiguity is held to the constellation's reference satellite and the row was in the epoch's update, or the satellite is that reference.
+        bool   reference{ false };      ///< The satellite is its constellation's reference.
+        System system{};                ///< The constellation.
+        double freq_hz{ 0.0 };          ///< The signal's carrier (Hz).
+        double value_m{ 0.0 };          ///< The misfit (m).
+        double var_m2{ 0.0 };           ///< The phase's stated variance (m^2).
+        double colour_var_m2{ 0.0 };    ///< The phase-colour state's stationary variance (m^2; 0 without the state).
+        double azim_deg{ 0.0 };         ///< Azimuth (deg).
+        double mf_wet{ 0.0 };           ///< Wet mapping function.
+    };
+    PhaseMisfit omc;   ///< Unusable for an undifferenced consumer.
 };
 
 /**

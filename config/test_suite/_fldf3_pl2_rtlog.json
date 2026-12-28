@@ -6,7 +6,7 @@
     "ARM rtlog (2026-09-10, Fable manager): pl2 CONTROL + logging.enable_rt_engine: true (LOG-ONLY; the field chain leaves the consumer's rt_engine logger at its loader default FALSE, so its console carries no [RT] lines — the '0 consumer resets' reading of 2026-09-10 00:05 was a logging artifact: the emitter's state snapshot shows 4,839 phase-bias discontinuity bumps on 114 keys, max 280/key). Purpose: a per-(sat,signal) consumer RESET census + correlation with the consumer's error jumps. products.txt must be byte-identical to runs/fldf3_pl2_ctl_new/products.txt (solve untouched)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

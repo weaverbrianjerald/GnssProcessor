@@ -98,6 +98,7 @@ add("estimation.ambiguity_resolution.wl_rounding_receiver_scale", "ar_wl_roundin
 add("estimation.ambiguity_resolution.wl_rounding_settle_test", "ar_wl_rounding_settle_test", ar_wl_rounding_settle_test_, "false");
 add("estimation.between_satellite_sd.enable_glonass", "enable_glonass_bssd", enable_glonass_bssd_, "false");
 add("estimation.between_satellite_sd.enabled", "enable_between_satellite_sd", enable_between_satellite_sd_, "false");
+add("estimation.between_satellite_sd.pivot_keeps_held_pairs", "bssd_pivot_keeps_held_pairs", bssd_pivot_keeps_held_pairs_, "false");
 add("estimation.between_satellite_sd.pivot_min_elevation", "bssd_pivot_min_elevation", bssd_pivot_min_elevation_deg_, "45.0");
 add("estimation.between_satellite_sd.pivot_needs_state", "bssd_pivot_needs_state", bssd_pivot_needs_state_, "false");
 add("estimation.clock_disc_isb_reinflate_std", "clock_disc_isb_reinflate_std", clock_disc_isb_reinflate_std_, "0.0");

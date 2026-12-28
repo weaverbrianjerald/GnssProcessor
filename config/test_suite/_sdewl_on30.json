@@ -18,7 +18,7 @@
     "TELEMETRY: the run-end 'Network (SD pre-reduce EWL)' line + logs/network_sd_ewl.csv."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep_wl1off.json"
+    "_golden0729_net50_30ep_wl1off.json"
   ],
   "network": {
     "sd_ewl": {

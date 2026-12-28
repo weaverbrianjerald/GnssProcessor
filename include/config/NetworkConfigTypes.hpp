@@ -27,7 +27,7 @@ namespace GnssProcessor {
     struct NetworkPaceConfig;   // config/PaceConfig.hpp (network.pace.*)
     struct NetworkStationOpenConfig;   // config/StationOpenConfig.hpp (network.station_open_*)
     struct NetworkStationWayBackConfig;   // config/StationWayBackConfig.hpp (network.station_verdict_retry*)
-    struct NetworkStationReturnConfig;   // config/StationReturnConfig.hpp (network.station_verdict_up_check, network.station_verdict_extend_s)
+    struct NetworkStationReturnConfig;   // config/StationReturnConfig.hpp (network.station_verdict_up_check, network.station_verdict_extend_s, network.station_verdict_place_test)
 
     /// The virtual reference station (@c network.closed_loop.virtual_station).
     struct VirtualStationConfig {
@@ -1441,18 +1441,21 @@ namespace GnssProcessor {
          *        addendum).  Default true when the block is armed.
          *
          * A warm resume is the network-wide analogue of the flicker case.  The
-         * snapshot restores tight carries but no detector state: nothing in
-         * @c NetworkStateSnapshot serializes MW Welford counts or IF-TD arc history,
-         * so both re-converge from scratch.  The first `revet_ep` epochs of every
-         * resumed run therefore have fully warm state and no time-difference
-         * coverage, which is the flicker hazard at network scale.
+         * snapshot restores tight carries.  Without the slip tests' memory those tests
+         * re-converge from scratch: the first `revet_ep` epochs of such a run have fully
+         * warm state and no time-difference coverage, which is the flicker hazard at
+         * network scale.
+         *
+         * Left out, without a setting, where the saved state brings the slip tests' memory
+         * back (the station memory section, written under the same slip settings and at the
+         * same epoch interval): the tests then judge the first epoch as the run that did
+         * not stop does.
          *
          * Trade-off to note when grading: this perturbs the first K epochs of a
          * replay leg relative to the continuous run (a branch-faithfulness cost).
          * That is acceptable for event-replay legs seeded >= K epochs before the
          * event; a byte-grade resume A/B must arm or disarm it identically on both
-         * legs.  The alternative, serializing detector arc state into the RTB-7
-         * snapshot, is a format change and is deferred.
+         * legs.
          */
         bool   resume_warmup_vet{ true };
     };
@@ -3194,8 +3197,7 @@ namespace GnssProcessor {
         /// from its phases at every epoch (network/solve/ClockFollow.hpp).  Quiet clocks keep the anchor's rate.  For a run whose
         /// a priori clock product does not hold the clocks' motion.  Needs what a measured step needs to move a clock
         /// (clockStepMoveOffReason) and network.shared_carry_full_cov; refused with network.clock_anchor_step_release, which answers
-        /// the same step.  Not with a state snapshot, which has no place for a moved reference clock: such a run is refused.  Default off:
-        /// byte-identical.
+        /// the same step.  A saved state holds what it moved (network/state/ClockStepMemory.hpp).  Default off: byte-identical.
         ClockFollowForm clock_anchor_follow{ClockFollowForm::Off};
         /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
         /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
@@ -4825,9 +4827,9 @@ namespace GnssProcessor {
         /// and their defaults are in config/StationWayBackConfig.hpp).  Null outside the network mode; off by
         /// default: a final station stays out to the end of the run, byte-identical.
         std::shared_ptr<const NetworkStationWayBackConfig> station_way_back;
-        /// Two additions to the return of a station out (@c network.station_verdict_up_check,
-        /// @c network.station_verdict_extend_s; the fields and their defaults are in
-        /// config/StationReturnConfig.hpp).  Null outside the network mode; off by default, byte-identical.
+        /// Three additions to the return of a station out (@c network.station_verdict_up_check,
+        /// @c network.station_verdict_extend_s, @c network.station_verdict_place_test; the fields and their defaults
+        /// are in config/StationReturnConfig.hpp).  Null outside the network mode; off by default, byte-identical.
         std::shared_ptr<const NetworkStationReturnConfig> station_return;
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not

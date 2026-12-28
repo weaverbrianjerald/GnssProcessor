@@ -30,7 +30,7 @@
   "toggle (network.rx_cb_carry_demean), byte-identical when off, per the standing rules."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": { "max_duration_s": 600.0 },
  "estimation": {

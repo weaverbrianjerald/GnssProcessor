@@ -29,7 +29,7 @@
   "DIAGNOSTIC, not the reframe."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "estimation": {
   "global_vtec_sh": {

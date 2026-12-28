@@ -18,7 +18,7 @@
     "is armed (alpha2 is not snapshotted), which is why neither arm sets a snapshot path."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_mdb_raimlive.json"
+    "_ft63_mdb_raimlive.json"
   ],
   "processing": {
     "max_duration_s": 3600.0

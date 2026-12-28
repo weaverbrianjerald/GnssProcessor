@@ -26,7 +26,7 @@
   "    at the same hours with ~the same rates as the 10/25 pair showed."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": {
   "max_duration_s": 43200.0

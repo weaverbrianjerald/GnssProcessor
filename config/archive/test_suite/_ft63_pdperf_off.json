@@ -40,7 +40,7 @@
     "'< 25 %' bar is measuring work-volume, not arithmetic overhead."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_off.json"
+    "../../test_suite/_ft63_pdfix_off.json"
   ],
   "network": {
     "product_output_path": "",

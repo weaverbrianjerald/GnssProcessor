@@ -25,7 +25,7 @@
     "  Report BOTH - the ledger row's '< 25 %' wording does not say which it means."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_on.json"
+    "../../test_suite/_ft63_pdfix_on.json"
   ],
   "network": {
     "product_output_path": "",

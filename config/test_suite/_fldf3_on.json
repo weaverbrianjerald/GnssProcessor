@@ -6,7 +6,7 @@
     "ARM 2 / F3: arm 1 + phase_leveling_local_block:true (the station-wide whitened local block at the leveling inject). Single mechanism: F3. Ceiling untouched (chain default phase_datum_handover_max_var_m2 1.0 m2, so the honest-sigma successor interlock of the 1e-4 lineages does not apply); phase_datum_handover_continuous stays at the chain default (false = cold PB-gauge handovers) in every arm."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

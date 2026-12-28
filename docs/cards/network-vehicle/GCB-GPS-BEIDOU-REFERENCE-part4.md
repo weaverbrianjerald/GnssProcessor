@@ -100,3 +100,39 @@ Page `THREE_ANSWERS.md` in the gate folder. No new run.
 Three systems are better in the mean on eight days of eight (0.1 to 1.9 mm). BeiDou satellites are held over 1.5 stated sigmas off in 42 of 24,846 held spans. For 39 of the 42 another receiver held the same satellite within the hour, and it fits there every time (0.9 sigma at the most): these holds are the receivers' own and not the network's.
 
 **A limit of this card:** two networks compared do not show a whole station shifted together. Where the text above says that no integer differs or that none is shown wrong, it excludes single links. What rests on more is the simulator's truth (0 wrong of 641,868 and of 2,809,929) and the receivers.
+
+## Correction and results, 2026-12-28: SOLO00SLB after its return, and the test of the wet delay
+
+**Five wrong decisions at SOLO00SLB on day 145, not three.** Beside E07, G28 and G31 of the section above, BeiDou C23 (17:14) and C07 (18:02) were one cycle off as well: the later number of the same arc shows it. They stood under 5 mm off their phase in their first half, so the count by length and phase took them for right at first. With the later number as a second sign the wrong decisions of the table above are 36 for BeiDou (34) and 35 for GPS and Galileo (33). Each of these counts is a lower one.
+
+**All five lie in the hours in which the station's wet delay was wrong after its return.** At the return the network starts the wet delay from nothing (1,366 mm, sigma 645). Ten minutes later it stands at 339 mm, where the station alone has 383, and it needs three hours to recover. The place is handed over at a return, the wet delay is not. Whether it should be is a question of the station test (card [SVD4](../raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md)).
+
+**A wrong wet delay is not shown to be the main cause of the wrong decisions near the equator.** Test with two bars frozen before the runs (`FORECAST_fair.md`, sha256 01306f40832231db), on 18 wrong decisions not looked at before, with 26 runs of single receivers:
+
+| | bar | found |
+|---|---|---|
+| error of the wet delay of 20 mm or more along the line of sight, against the other decisions at the same elevation | three times as often | 8 of 18 (44 %) against 22 %: 2.0 times, **missed** |
+| the later float lies where the error asks for | 13 of 18 | 11 of 18, **missed** |
+
+A part of the effect is not excluded: 44 for 22 % comes up by chance in about 3 of 100 draws. No mend follows from it. Counted twice, with two readers. Pages `RESULT_fair.md` (`full_network_1227/signals/reader_regional/wetlat/`) and `READING.md` (`returned/` beside it).
+
+## Results, 2026-12-28: the ionosphere and the wrong decisions near the equator
+
+**Not shown as the main cause either.** Bars frozen before the count (`FORECAST.md`, sha256 2522ccfc138ac500); 29 wrong decisions of GPS and Galileo links in today's network over the eight whole days, after its first two hours, against the good holds of the same station-day within 5 degrees of elevation. The links' slant delay is read from the raw phases of the half hour before the decision. No run.
+
+| | bar | found | controls |
+|---|---|---|---|
+| decided between sunset and local midnight | 15 of 29 | 6 of 29, **missed** | 24 % |
+| scatter of the slant delay in the upper sixth of the controls | 14 of 28 | 7 of 28, **missed** | 18 % |
+| its rate of change, the same | 14 of 28 | 2 of 28, **missed** | 18 % |
+| the link's own part of the second-order term, 10 mm or more | half | 0 of 27, largest 5.3 mm, **missed** | largest 8.7 mm |
+| the later float lies where that term asks for | 20 of 29 | 14 of 27, **missed** | half |
+
+- The evening makes at most a fifth of these decisions, a restless link at most a third (97.5 % limits). A test that lets restless links wait would catch one wrong decision in four and stop one good link in six. No mend follows.
+- The second-order term, which the reference files leave out, is excluded by its size: a wrong decision needs a float at least half a cycle off, 54 mm.
+- 31 wrong decisions of BeiDou links, as a second set: evening 10 of 31 against 22 %, scatter 8 of 31 against 20 %, rate 7 of 31 against 21 %.
+- Seen afterwards: three of the 29 (YKRO00CIV G19 and E25, MAJU00MHL E09, all on day 145 between 20:58 and 22:22 local time) had 7 to 35 breaks of the phase in the half hour, as scintillation makes them.
+- Of all 4,487 decisions between 15 and 28 degrees at the eleven stations, 26 of the 29 wrong ones were made on links no more than twice as restless as usual (0.6 %; the more restless ones 3 of 294, 1.0 %).
+- **Limit: the season.** All eight days lie at the end of May and the beginning of June. In most regions near the equator the evening irregularities are strongest around the equinoxes, so nothing is said of March or October.
+
+Lines 1 and 2 were counted twice, with two readers and two measures of restlessness (evening the same six cases, restless links 7 of 28 and 7 of 29); the BeiDou set and the direction of the second-order term once. Page `RESULT.md`, programs beside it (`D:/GnssProcessorSupport/gates/full_network_1227/signals/reader_regional/ionlat/`).

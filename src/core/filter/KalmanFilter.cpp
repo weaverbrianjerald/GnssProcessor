@@ -505,6 +505,8 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         using clk = std::chrono::steady_clock;
         const auto t0 = clk::now();
 
+        if (P.rows() > 0) largest_variance_read_ = std::max(largest_variance_read_, P.diagonal().maxCoeff());
+
         // --- Build per-row sparse view of H once per call ----------------
         // H has ~5 non-zeros / row out of ~n columns (geometry, amb, optional
         // tropo / iono).  The four products below switch from dense O(n²·m)
@@ -1104,6 +1106,16 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
     }
 
     // ===================================================================
+    // The whole covariance anew
+    // ===================================================================
+
+    void KalmanFilter::restartCovariance(const std::string& epoch_prefix) {
+        Eigen::MatrixXd P = state_manager_.getCovariance();
+        resetFilterCovariance(P, epoch_prefix);
+        state_manager_.setCovariance(P);
+    }
+
+    // ===================================================================
     // Pseudo-observation update
     // ===================================================================
 
@@ -1113,6 +1125,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         Eigen::VectorXd x = state_manager_.getStateVector();
         Eigen::MatrixXd P = state_manager_.getCovariance();
         const Eigen::MatrixXd P_before = cov_audit_.armed() ? P : Eigen::MatrixXd();
+        if (P.rows() > 0) largest_variance_read_ = std::max(largest_variance_read_, P.diagonal().maxCoeff());
         josephPseudoUpdate(x, P, H, innovation, R, x, P);
         state_manager_.setStateVector(x);
         state_manager_.setCovariance(P);

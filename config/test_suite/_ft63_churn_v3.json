@@ -24,7 +24,7 @@
     "config already arms it explicitly via the base."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_base.json"
+    "_ft63_churn_base.json"
   ],
   "network": {
     "carry_invariant_innov_corroborate": true,

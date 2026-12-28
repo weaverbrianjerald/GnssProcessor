@@ -125,6 +125,7 @@ void compareFormAndCommit(bool sparse, bool with_prior, int seed) {
         ASSERT_EQ(threw_a, threw_b) << what << ", station " << s;
         if (threw_a) continue;
         ASSERT_EQ(a, b);
+        formed.addDueBorders();
         EXPECT_TRUE(bitEqual(serial.stationCrossBlock(a), formed.stationCrossBlock(b))) << "N_sr, " << what << ", station " << s;
         EXPECT_TRUE(bitEqual(serial.stationLocalNormals(a), formed.stationLocalNormals(b))) << "N_rr, " << what << ", station " << s;
         EXPECT_TRUE(bitEqual(serial.stationLocalRhs(a), formed.stationLocalRhs(b))) << "u_r, " << what << ", station " << s;
@@ -210,6 +211,7 @@ TEST(NeqParallelStagesTest, ARejectedStationThrowsTheSameFromItsCommit) {
         const std::size_t a = serial.addStationObservations(good.A_s, good.A_r, good.w, good.y, prior);
         const std::size_t b = formed.commitStation(1);
         EXPECT_EQ(a, b);
+        formed.addDueBorders();
         EXPECT_TRUE(bitEqual(serial.sharedNormals(), formed.sharedNormals()));
         EXPECT_TRUE(bitEqual(serial.stationLocalNormals(a), formed.stationLocalNormals(b)));
         EXPECT_THROW(formed.commitStation(1), std::out_of_range);   // already committed

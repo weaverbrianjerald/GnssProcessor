@@ -8,8 +8,8 @@
     "holding ~7-8 of this box's 20 logical cores when this was launched."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_dcmp_50sta_10ep_allon.json",
-    "C:/GnssProcessor/config/test_suite/_golden0729_allon_delta.json"
+    "_dcmp_50sta_10ep_allon.json",
+    "_golden0729_allon_delta.json"
   ],
 
   "processing": {

@@ -19,7 +19,7 @@
   "no level verdict is taken here.  FRESH lineage; run alone."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "network": {
   "clock_temporal_anchor": true,

@@ -171,6 +171,17 @@ bool RealTimeEngine::noteFreshnessFlip_(const std::string& key, const std::strin
     return undeclared && config_.consumerRosterLatch();
 }
 
+std::string RealTimeEngine::chosenSignalsText() const {
+    std::map<std::string, std::string> by_constellation;
+    if (ppp_model_)
+        for (const auto& choice : ppp_model_->exportCanonicalSignals())
+            if (ppp_model_->canonicalDecided(choice.constellation)) by_constellation[choice.constellation] += " " + choice.signal;
+    std::string out;
+    for (const auto& [constellation, signals] : by_constellation)
+        out += (out.empty() ? "" : ";") + constellation + signals;
+    return out;
+}
+
 const PppModel::DeclaredLatchCounters& RealTimeEngine::declaredLatchCounters() const {
     return ppp_model_->declaredLatchCounters();
 }

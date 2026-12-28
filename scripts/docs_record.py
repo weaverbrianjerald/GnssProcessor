@@ -1054,7 +1054,8 @@ def cmd_verify(a):
                     and not re.search(r'_part\d+\.md$', p) and p not in listed):
                 print(f'  WARN      {p} is {it.status} but has no entry in {list_page_of(p)}')
     for cmd in (['docs_index_check.py'], ['docs_split.py', '--verify'],
-                ['ledger_render.py', '--check'], ['make_golden_config.py', '--verify']):
+                ['ledger_render.py', '--check'], ['make_golden_config.py', '--verify'],
+                ['config_posture_check.py', '--verify-bases']):
         r = run([sys.executable, os.path.join(HERE, cmd[0])] + cmd[1:], check=False)
         last = (r.stdout.strip().splitlines() or [''])[-1]
         fails = [ln for ln in r.stdout.splitlines() if ln.startswith('FAIL')]

@@ -17,7 +17,7 @@
   "consumed nowhere in the engine, so grading stays solver-independent."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+  "_ft63_pdfix_v3.json"
  ],
  "processing": {
   "max_duration_s": 300.0

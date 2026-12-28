@@ -48,7 +48,7 @@
   ],
 
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net305_3h.json"
+    "_golden0729_net305_3h.json"
   ],
 
   "processing": {

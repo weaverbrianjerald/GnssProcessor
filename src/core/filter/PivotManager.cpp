@@ -6,6 +6,7 @@
 
 #include "filter/PivotManager.hpp"
 #include "filter/CovarianceReReference.hpp"
+#include "filter/CovarianceRounding.hpp"
 #include "common/GnssIdentity.hpp"
 #include "filter/StateKeySchema.hpp"
 #include "measurement/Seeds.hpp"
@@ -21,6 +22,12 @@ namespace {
 
 /// Ephemeris-freshness guardrail for pivot election (s): see @c PivotManager::selectPivotCandidates.
 constexpr double kPivotToeSpreadMaxS = 1200.0;   // 20 min
+
+/// Below this elevation (deg) the troposphere and reflections dominate a satellite's rows: such a pivot is taken last.
+constexpr double kLowPivotElevationDeg = 20.0;
+
+/// The rounding a pivot may bring, as a share of the smallest variance of a difference of two pairs.
+constexpr double kRoundingShareOfPairs = 0.01;
 
 }  // namespace
 
@@ -235,7 +242,7 @@ double PivotManager::scorePivotCandidate(
     // residuals dominate the formal stochastic model, so this hard penalty
     // applies regardless of how well converged the float state looks
     // numerically.
-    if (si.elevation < 20.0)
+    if (si.elevation < kLowPivotElevationDeg)
         score -= 0.5;
 
     return score;
@@ -423,7 +430,100 @@ std::string PivotManager::pivotHoldingStates(
     return taken;
 }
 
-void PivotManager::keepPivotsWithStates(
+void PivotManager::markRoundingPivots(
+    const StateManager& state_manager,
+    std::map<std::string, SatInfo>& sat_info) const {
+
+    if (config_.getStateAmbiguityBasis() == StateAmbiguityBasis::NlWl) return;   // cycles: no variance is read
+
+    // Every constellation's pairs by signal, one group for each column a handover converts together.
+    std::map<std::pair<std::string, std::string>, std::vector<Eigen::Index>> groups;   // (constellation, signal)
+    for (const auto& [key, index] : state_manager.getAmbiguities())
+        if (const auto parts = StateKeys::parseAmbiguityKey(key))
+            groups[{ systemName(systemOfSat(parts->satellite)), parts->signal }]
+                .push_back(static_cast<Eigen::Index>(index));
+    if (groups.empty()) return;
+
+    const Eigen::MatrixXd P = state_manager.getCovariance();
+    std::map<std::string, double> smallest;   // constellation -> smallest variance of a difference of two pairs
+    for (const auto& [group, indices] : groups) {
+        double& low = smallest.try_emplace(group.first, std::numeric_limits<double>::infinity()).first->second;
+        for (std::size_t a = 0; a < indices.size(); ++a) {
+            const Eigen::Index i = indices[a];
+            if (!(P(i, i) > 0.0)) continue;
+            low = std::min(low, P(i, i));   // against the pivot
+            for (std::size_t b = a + 1; b < indices.size(); ++b) {
+                const Eigen::Index j = indices[b];
+                const double difference = P(i, i) + P(j, j) - 2.0 * P(i, j);
+                if (P(j, j) > 0.0 && difference > 0.0) low = std::min(low, difference);
+            }
+        }
+    }
+    for (auto& [sat, si] : sat_info) {
+        const auto low = smallest.find(si.constellation);
+        if (low == smallest.end()) continue;
+        if (updateRounding(si.max_amb_variance) > kRoundingShareOfPairs * low->second) si.rounds_pairs_of = low->second;
+    }
+}
+
+std::string PivotManager::pivotKeepingHeldPairs(
+    const std::string& cons,
+    const std::string& present,
+    const std::string& choice,
+    bool above_threshold,
+    const std::map<std::string, SatInfo>& sat_info,
+    const std::set<std::string>& exclude_sats,
+    const std::string& epoch_prefix) {
+
+    const auto chosen = sat_info.find(choice);
+    if (choice == present || chosen == sat_info.end() || !(chosen->second.rounds_pairs_of > 0.0)) return choice;
+
+    // A pivot without one of the signals would leave the whole constellation without it, which is worse than rounding.
+    std::set<std::string> barred = exclude_sats;
+    for (const auto& [sat, si] : sat_info)
+        if (si.rounds_pairs_of > 0.0 || si.phase_sig_count < chosen->second.phase_sig_count) barred.insert(sat);
+
+    std::string taken = bestCandidate(cons, sat_info, barred, above_threshold, true);
+    const char* which = "taken, the best with states";
+    const auto now = sat_info.find(present);
+    if (taken.empty() && now != sat_info.end() && !barred.count(present)
+        && now->second.elevation >= kLowPivotElevationDeg) {
+        taken = present;
+        which = "kept, the present reference";
+    }
+    if (taken.empty()) {
+        taken = bestCandidate(cons, sat_info, barred, false, true);
+        which = "taken, the best with states at any elevation";
+    }
+
+    const SatInfo& si = chosen->second;
+    auto log = log_manager_.getLogger("pivot_manager");
+    if (taken.empty()) {
+        ++n_rounding_left_;
+        log->info("{}BSSD reference of {}, {} until now: {} (elev={:.1f}, ambiguity variance {:.1e} m2) would round held "
+                  "pairs away (smallest difference {:.1e} m2); taken all the same, none has better states",
+                  epoch_prefix, cons, present, choice, si.elevation, si.max_amb_variance, si.rounds_pairs_of);
+        return choice;
+    }
+    ++n_rounding_refusals_;
+    const bool acts = config_.bssdPivotKeepsHeldPairs();
+    log->info("{}BSSD reference of {}, {} until now: {} (elev={:.1f}, ambiguity variance {:.1e} m2) {}, it would round "
+              "held pairs away (smallest difference {:.1e} m2); {} (elev={:.1f}) {}",
+              epoch_prefix, cons, present, choice, si.elevation, si.max_amb_variance,
+              acts ? "refused" : "taken (pivot_keeps_held_pairs off)", si.rounds_pairs_of,
+              taken, sat_info.at(taken).elevation, acts ? which : "would be the better one");
+    return acts ? taken : choice;
+}
+
+std::string PivotManager::roundingPivotRunEndLine() const {
+    if (n_rounding_refusals_ == 0 && n_rounding_left_ == 0) return {};
+    return fmt::format("BSSD reference satellites that would round held pairs away: {} {} (pivot_keeps_held_pairs {}), {} "
+                       "taken for want of a better one", n_rounding_refusals_,
+                       config_.bssdPivotKeepsHeldPairs() ? "refused" : "taken", config_.bssdPivotKeepsHeldPairs() ? "on" : "off",
+                       n_rounding_left_);
+}
+
+void PivotManager::keepPivotsWithGoodStates(
     std::map<std::string, std::string>& chosen,
     const std::map<std::string, SatInfo>& sat_info,
     const std::set<std::string>& exclude_sats,
@@ -432,9 +532,11 @@ void PivotManager::keepPivotsWithStates(
     for (auto& [cons, pivot] : chosen) {
         const auto present = pivot_sat_.find(cons);
         if (present == pivot_sat_.end()) continue;   // a first pivot: no state is relative to another
-        pivot = pivotHoldingStates(cons, present->second, pivot,
-                                   bestCandidate(cons, sat_info, exclude_sats, true, true),
-                                   sat_info, exclude_sats, epoch_prefix);
+        if (config_.bssdPivotNeedsState())
+            pivot = pivotHoldingStates(cons, present->second, pivot,
+                                       bestCandidate(cons, sat_info, exclude_sats, true, true),
+                                       sat_info, exclude_sats, epoch_prefix);
+        pivot = pivotKeepingHeldPairs(cons, present->second, pivot, true, sat_info, exclude_sats, epoch_prefix);
     }
 }
 
@@ -568,6 +670,8 @@ bool PivotManager::handleDisturbedPivot(
                                               sat_info, exclude_sats, epoch_prefix);
         if (best_replacement == pivot) best_replacement.clear();   // kept: re-zeroed in place below
     }
+    if (!best_replacement.empty())
+        best_replacement = pivotKeepingHeldPairs(cons, pivot, best_replacement, false, sat_info, left_out, epoch_prefix);
 
     if (!best_replacement.empty()) {
         const SatInfo& si = sat_info.at(best_replacement);
@@ -823,6 +927,7 @@ void PivotManager::handlePivotHandover(
     std::map<std::string, ConstellationInfo> cons_info;
     buildEpochMaps(observations, state_manager, sat_info, cons_info);
     markStateHolders(observations, state_manager, sat_info);
+    markRoundingPivots(state_manager, sat_info);
 
     // Reset the per-epoch retired-pivot guard on each epoch's first-pass
     // handover (forced_only == false).  Within the epoch's rebuild loop the
@@ -866,8 +971,7 @@ void PivotManager::handlePivotHandover(
     // skips the disturbed pivot, the detector's co-disturbed outliers, and
     // any satellite already retired this epoch.
     auto new_pivot_sat = selectPivotCandidates(cons_info, sat_info, effective_exclude);
-    if (config_.bssdPivotNeedsState())
-        keepPivotsWithStates(new_pivot_sat, sat_info, effective_exclude, epoch_prefix);
+    keepPivotsWithGoodStates(new_pivot_sat, sat_info, effective_exclude, epoch_prefix);
 
     // First BSSD epoch: just record pivots, no handover needed.
     if (pivot_sat_.empty()) {

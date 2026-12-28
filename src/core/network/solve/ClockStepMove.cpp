@@ -109,8 +109,6 @@ const char* clockStepMoveOffReason(const GnssConfig& config) {
                "would leave the new pivot's step out";
     if (nc.emit_pb_hold)
         return "network.emit_pb_hold would carry a pivot's step into its held phase biases";
-    if (!nc.state_snapshot_path.empty())
-        return "a snapshot (network.state_snapshot_path) has no place for the value a pivot was moved to";
     return nullptr;
 }
 

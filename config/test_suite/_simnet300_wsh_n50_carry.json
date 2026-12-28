@@ -21,7 +21,7 @@
     "carry_invariant is REFUSED by the loader without phase_datum_eq34 (the DD cycle basis is defined only on the eq34 chain datum: RPB split + spanning tree supply the invariant DDs), so this rung is the PAIR.  Rung 2 tested eq34 ALONE and did not emit, which is what makes the pair the clean test of the carry rather than of the datum."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet300_wsh_n50.json"
+    "_simnet300_wsh_n50.json"
   ],
   "processing": {
     "max_duration_s": 570.0

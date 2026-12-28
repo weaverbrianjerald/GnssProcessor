@@ -18,7 +18,7 @@
     "flags/ep vs carried population (chord informational lifetime), mature steps, SF knee."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_on.json"
+    "_ft63_pdfix_on.json"
   ],
   "network": {
     "carry_invariant_innov_carried_only": true,

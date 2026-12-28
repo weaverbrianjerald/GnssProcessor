@@ -32,7 +32,7 @@
   "not the same solve."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ft63_s0g_raimlive.json"
+  "_ft63_s0g_raimlive.json"
  ],
  "network": {
   "raim_redundancy_normalize": false,

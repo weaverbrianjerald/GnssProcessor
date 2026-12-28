@@ -21,7 +21,7 @@
   "needs >=2 h to grade."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu305_gps.json"
+  "_agu305_gps.json"
  ],
  "processing": { "max_duration_s": 3600.0 },
  "network": {

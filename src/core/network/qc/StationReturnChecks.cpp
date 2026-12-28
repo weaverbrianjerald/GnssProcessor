@@ -1,6 +1,7 @@
-// Two additions to the return of a station the verdict took out: the up check of a settled proof
-// (network.station_verdict_up_check) and the proof that goes on once past its settle limit
-// (network.station_verdict_extend_s).  The file comment of include/network/qc/StationReturnChecks.hpp states the rules
+// Three additions to the return of a station the verdict took out: the up check of a settled proof
+// (network.station_verdict_up_check), the proof that goes on once past its settle limit
+// (network.station_verdict_extend_s) and the place test of an adoption (network.station_verdict_place_test).  The file
+// comment of include/network/qc/StationReturnChecks.hpp states the rules
 // and their numbers.
 
 #include "network/qc/StationReturnChecks.hpp"
@@ -10,6 +11,7 @@
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
+#include "network/qc/StationPlaceTest.hpp"
 #include "network/qc/StationReturn.hpp"    // StationUser, StationUserProof, stationUserMoveOf
 #include "network/runend/RunEnd.hpp"
 #include "network/state/Entities.hpp"
@@ -100,9 +102,73 @@ bool stationProofExtend(const StationReturnCheckSinks& sinks, const std::string&
     return true;
 }
 
+bool stationPlaceAsked(const Eigen::Vector3d& offset_enu) {
+    return std::hypot(offset_enu.x(), offset_enu.y()) < kStationPlaceAskedUnderM;
+}
+
+bool stationPlaceProven(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& user,
+                        const std::vector<ConsumerSatRow>& rows) {
+    StationUserProof& p = user.proof;
+    StationReturnCheckCounters& c = sinks.counters;
+    if (!stationPlaceAsked(p.at.offset_enu)) {
+        ++c.rc_place_far;
+        return true;
+    }
+    // Not proven until the test says so: the next epoch settles again, or falls back under the floors.
+    p.settled = false;
+    p.fail |= kStationUserBarPlace;
+    ++c.rc_place_waited;
+    if (p.epochs < user.place_next_epoch) return false;
+    const Eigen::Vector3d &off = p.at.offset_enu, &sig = p.at.sigma_enu;
+    const StationPlaceReading r = stationPlaceTest(stationPlaceRows(rows, off));
+    if (!r.read) {
+        ++c.rc_place_unread;
+        return false;   // no evidence either way: asked again at the next epoch
+    }
+    ++c.rc_place_read;
+    ++user.place_tests;
+    user.place_chance = r.chance;
+    user.place_next_epoch = p.epochs + kStationPlaceEveryEpochs;
+    const bool moved = r.moved();
+    const std::string said =
+        fmt::format("settled at E {:.4f} N {:.4f} m; the epoch alone says E {:.4f} N {:.4f} m (sigma {:.4f} {:.4f}) from "
+                    "{} satellites, {} degree(s) of freedom, chance {:.2e}", off.x(), off.y(), r.move_en.x(),
+                    r.move_en.y(), r.sigma_en.x(), r.sigma_en.y(), r.n, r.dof, r.chance);
+    sinks.report.push_back(fmt::format("PLACE TEST {} at tow {:.1f} (reading {}): {}: {}", name, sinks.time.tow,
+                                       user.place_tests, said,
+                                       moved ? "moved" : "not proven, the proof goes on"));
+    if (sinks.topo)
+        sinks.traces.emitEvent(sinks.time, "TOPOLOGY", "sta_place_test", "", name, r.chance, kStationPlaceLevel,
+                               moved ? "recouple" : "prove",
+                               fmt::format("settled={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f};epoch_move={:.4f},{:.4f};"
+                                           "epoch_sigma={:.4f},{:.4f};n={};dof={};scale={:.3f};reading={}", off.x(),
+                                           off.y(), off.z(), sig.x(), sig.y(), r.move_en.x(), r.move_en.y(),
+                                           r.sigma_en.x(), r.sigma_en.y(), r.n, r.dof, r.scale, user.place_tests));
+    if (!moved) return false;
+    ++c.rc_place_moved;
+    --c.rc_place_waited;
+    p.settled = true;
+    p.fail &= ~static_cast<std::uint32_t>(kStationUserBarPlace);
+    return true;
+}
+
+std::string stationPlaceWords(StationReturnCheckCounters& c, const StationUser& user,
+                              const std::vector<ConsumerSatRow>& rows, bool adopts) {
+    if (adopts)
+        return stationPlaceAsked(user.proof.at.offset_enu)
+                   ? fmt::format(";place_chance={:.2e};place_tests={}", user.place_chance, user.place_tests)
+                   : fmt::format(";place_chance=far;place_tests={}", user.place_tests);
+    const StationPlaceReading r = stationPlaceTest(stationPlaceRows(rows, user.proof.at.offset_enu));
+    c.rc_place_held_read += r.read;
+    c.rc_place_held_low += r.moved();
+    return fmt::format(";place_chance={};place_tests={};place_n={};place_dof={};place_scale={:.3f}",
+                       r.read ? fmt::format("{:.2e}", r.chance) : std::string("unread"), user.place_tests, r.n, r.dof,
+                       r.scale);
+}
+
 int networkStationReturnChecksRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
-    if (!ctx.knobs.station_up_check && ctx.knobs.proof_extend_s <= 0.0) return 0;
+    if (!ctx.knobs.station_up_check && ctx.knobs.proof_extend_s <= 0.0 && !ctx.knobs.station_place_test) return 0;
     const StationReturnCheckCounters& c = ctx.counters;
     if (ctx.knobs.station_up_check)
         v.log->info("Network (station verdict, the up check): ARMED (network.station_verdict_up_check).  {} settled "
@@ -116,6 +182,15 @@ int networkStationReturnChecksRunEnd(const NetworkRunEndView& v) {
         v.log->info("Network (station verdict, the extension): ARMED (network.station_verdict_extend_s {:g} s).  {} "
                     "proof(s) read at the settle limit, {} on the up sigma alone and gone on.",
                     ctx.knobs.proof_extend_s, c.rc_at_limit, c.rc_extended);
+    if (ctx.knobs.station_place_test)
+        v.log->info("Network (station verdict, the place test): ARMED (network.station_verdict_place_test).  {} "
+                    "reading(s) at settled proofs past the floors of moved, level {:g}: {} moved (adopted), {} not proven; "
+                    "{} proof(s) settled {:g} m or more off, adopted without it; "
+                    "{} epoch(s) such a proof went on, {} of them with too few held satellites to read.  At proofs "
+                    "settled under the floors {} reading(s), {} under the level (written, not acted on).",
+                    c.rc_place_read, kStationPlaceLevel, c.rc_place_moved, c.rc_place_read - c.rc_place_moved,
+                    c.rc_place_far, kStationPlaceAskedUnderM,
+                    c.rc_place_waited, c.rc_place_unread, c.rc_place_held_read, c.rc_place_held_low);
     return 0;
 }
 

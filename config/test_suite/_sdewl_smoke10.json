@@ -15,7 +15,7 @@
     "skip_immature vs skip_missing_amb_col) and the status column of network_sd_ewl.csv."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep_wl1off.json"
+    "_golden0729_net50_30ep_wl1off.json"
   ],
   "processing": {
     "max_duration_s": 300.0,

@@ -7,7 +7,7 @@
     "n=50 rank_gate_tol rung (the only 50-station posture that emits), 19 epochs."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet50_wsh_dgtol.json"
+    "_simnet50_wsh_dgtol.json"
   ],
   "network": {
     "trace_sat_bias_states": true,

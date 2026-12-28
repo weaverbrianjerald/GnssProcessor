@@ -28,7 +28,7 @@
     "all, and the arm FAILS regardless of how constant the ambiguities became."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_qz0.json"
+    "_ft63_qz0.json"
   ],
   "estimation": {
     "global_vtec_sh": {

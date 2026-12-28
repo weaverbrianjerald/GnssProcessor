@@ -44,6 +44,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gim_global_mean_series import load_ionex          # noqa: E402
+from gnss_config_chain import load_config_flat         # noqa: E402
 
 WGS84_A, WGS84_E2 = 6378137.0, 6.69437999014e-3
 _GPS_EPOCH_JD = 2444244.5
@@ -123,29 +124,8 @@ def ecef_to_geodetic(x, y, z):
     return math.degrees(lat), math.degrees(lon)
 
 
-def resolve_config(path):
-    """Merge an `extends` chain base-first, child wins (the loader's own rule)."""
-    d = json.load(open(path, encoding="utf-8"))
-    out = {}
-    for e in (d.get("extends") or []):
-        base = resolve_config(e)
-        for k, v in base.items():
-            if isinstance(v, dict) and isinstance(out.get(k), dict):
-                out[k].update(v)
-            else:
-                out[k] = v
-    for k, v in d.items():
-        if k in ("extends", "_comment"):
-            continue
-        if isinstance(v, dict) and isinstance(out.get(k), dict):
-            out[k] = {**out[k], **v}
-        else:
-            out[k] = v
-    return out
-
-
 def station_latlon(config_path):
-    cfg = resolve_config(config_path)
+    cfg = load_config_flat(config_path)
     return [ecef_to_geodetic(*s["position_ecef"])
             for s in cfg.get("network", {}).get("stations", [])
             if len(s.get("position_ecef", [])) == 3]

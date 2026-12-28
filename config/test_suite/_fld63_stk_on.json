@@ -14,7 +14,7 @@
   "consumer/wire cost removed."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+  "_ext63_12h_evt_pl_clkpin.json"
  ],
  "network": {
   "sticky_pivot": true,

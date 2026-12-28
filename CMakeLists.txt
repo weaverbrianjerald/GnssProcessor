@@ -146,6 +146,7 @@ add_library(gnss_core STATIC
     src/core/corrections/WindUpGapBridge.cpp
     src/core/filter/KalmanFilter.cpp
     src/core/filter/CovarianceAudit.cpp
+    src/core/filter/CovarianceRounding.cpp
     src/core/filter/KalmanKernels.cpp
     src/core/filter/KalmanResidualQc.cpp
     src/core/filter/KalmanPostFitQc.cpp
@@ -244,6 +245,7 @@ add_library(gnss_core STATIC
     src/core/network/state/StateSnapshotWrite.cpp
     src/core/network/state/CouplingSnapshotTerm.cpp
     src/core/network/state/ChainMemory.cpp
+    src/core/network/state/ClockStepMemory.cpp
     src/core/network/state/StationMemory.cpp
     src/core/network/state/BorderPrior.cpp
     src/core/network/state/BorderStash.cpp
@@ -342,6 +344,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngine.cpp
     src/core/realtime/RealTimeEngineAdmit.cpp
     src/core/realtime/RealTimeEngineSsrDiag.cpp
+    src/core/realtime/RealTimeEngineCovariance.cpp
     src/core/realtime/RealTimeEnginePredict.cpp
     src/core/realtime/RealTimeEnginePrepare.cpp
     src/core/realtime/RealTimeEngineUnrecorded.cpp
@@ -406,6 +409,7 @@ add_library(gnss_core STATIC
     src/core/filter/DdPivotManager.cpp
     src/core/filter/CovarianceReReference.cpp
     src/core/network/solve/NormalEquations.cpp
+    src/core/network/solve/OrderedProduct.cpp
     src/core/network/solve/NormalEquationsDetached.cpp
     src/core/network/solve/Estimator.cpp
     src/core/network/carry/InvariantCarryDriver.cpp
@@ -457,6 +461,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/StationAsk.cpp
     src/core/network/qc/StationReturn.cpp
     src/core/network/qc/StationReturnChecks.cpp
+    src/core/network/qc/StationPlaceTest.cpp
     src/core/network/qc/StationWayBack.cpp
     src/core/network/qc/StationCommands.cpp
     src/core/network/qc/StationOpen.cpp
@@ -838,6 +843,7 @@ add_executable(gnss_tests
     tests/network/test_neq_sparse_station_normals.cpp
     tests/network/test_network_conditional_variance_frame.cpp
     tests/network/test_neq_parallel_stages.cpp
+    tests/network/test_ordered_product.cpp
     tests/network/test_harvest_coupling_parallel.cpp
     tests/network/test_sbasis_bds_tgd1.cpp
     tests/network/test_sbasis_values_first.cpp
@@ -1031,6 +1037,8 @@ add_executable(gnss_tests
     tests/test_pivot_avoided_satellites.cpp
     tests/test_pivot_column_resolver.cpp
     tests/test_pivot_needs_state.cpp
+    tests/test_pivot_keeps_held_pairs.cpp
+    tests/test_covariance_guard.cpp
     tests/test_filter_core.cpp
     tests/test_rtcm.cpp
     tests/test_rtcm_ssr_phase_bias.cpp
@@ -1346,6 +1354,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_return.cpp
     tests/network/test_network_station_return_variance.cpp
     tests/network/test_network_station_return_checks.cpp
+    tests/network/test_network_station_place_test.cpp
     tests/network/test_network_station_ask.cpp
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp

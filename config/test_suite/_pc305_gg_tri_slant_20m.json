@@ -54,7 +54,7 @@
   "resume from the 10-ep snapshot or any other."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_pc305_tri_slant_10ep.json"
+  "_pc305_tri_slant_10ep.json"
  ],
  "processing": {
   "max_duration_s": 1171.0,

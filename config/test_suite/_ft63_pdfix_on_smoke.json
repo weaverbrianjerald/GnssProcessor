@@ -11,7 +11,7 @@
     "It CANNOT show convergence; that is what the 3 h legs are for."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_on.json"
+    "_ft63_pdfix_on.json"
   ],
   "processing": {
     "max_duration_s": 300.0

@@ -11,6 +11,7 @@
 #include "network/ar/RingFix.hpp"
 #include "network/driver/Run.hpp"
 #include "network/state/Entities.hpp"
+#include "network/state/MemoryLines.hpp"  // memory_lines::splitFields
 #include "network/state/RunContext.hpp"
 #include "products/NetworkProductEmitter.hpp"
 #include "products/NetworkStateSnapshot.hpp"   // NetworkStateSnapshotIO::fnv1a64
@@ -33,22 +34,6 @@ namespace {
 
 /// The section's format version, the second field of its header line.
 constexpr const char* kChainMemoryVersion = "v2";
-
-/// The fields of one comma-separated line (empty fields kept).
-std::vector<std::string> splitFields(const std::string& line) {
-    std::vector<std::string> f;
-    std::string cur;
-    for (const char c : line) {
-        if (c == ',') {
-            f.push_back(cur);
-            cur.clear();
-        } else {
-            cur += c;
-        }
-    }
-    f.push_back(cur);
-    return f;
-}
 
 /// A continuous GPS time as its time of week (s), for the log.
 double towOf(double gps_s) { return std::fmod(gps_s, 604800.0); }
@@ -137,7 +122,7 @@ void networkChainMemoryRestore(NetworkRun& run) {
     staged.clear();
     // The header: the format version and the fingerprint of the keys that shape the memory.
     const std::string header = text.substr(0, text.find('\n'));
-    const std::vector<std::string> h = splitFields(header);
+    const std::vector<std::string> h = memory_lines::splitFields(header);
     const std::string live = fingerprintText(networkChainMemoryFingerprint(config));
     std::string refusal;
     if (h.size() != 3 || h[0] != "CHAIN" || h[1] != kChainMemoryVersion)
@@ -166,7 +151,7 @@ void networkChainMemoryRestore(NetworkRun& run) {
     while (std::getline(is, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty() || line == "CHEND" || line.rfind("CHAIN,", 0) == 0) continue;
-        const std::vector<std::string> f = splitFields(line);
+        const std::vector<std::string> f = memory_lines::splitFields(line);
         const std::string& tag = f[0];
         if (tag == "GW" && f.size() == 3) {
             window_t0_s = std::stod(f[1]);

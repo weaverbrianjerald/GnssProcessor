@@ -28,7 +28,7 @@
   "60 s tier \u2014 the VALIDATED fast tier (carry prediction valid at 60 s)."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_cbq305_2f_20ep.json"
+  "_cbq305_2f_20ep.json"
  ],
  "processing": {
   "max_duration_s": 3600.0

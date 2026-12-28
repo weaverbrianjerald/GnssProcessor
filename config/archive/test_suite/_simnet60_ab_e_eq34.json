@@ -31,7 +31,7 @@
     "no legal carry_invariant-without-eq34 arm."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet60_tri_slant_480_ddint.json"
+    "../../test_suite/_simnet60_tri_slant_480_ddint.json"
   ],
   "network": {
     "phase_datum_eq34": true,

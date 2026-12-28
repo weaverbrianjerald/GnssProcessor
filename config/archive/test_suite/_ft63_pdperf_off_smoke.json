@@ -15,7 +15,7 @@
     "spread 641-902 ms, CV 11.9 %).  A 300 s arm manufactures a false PASS."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdperf_off.json"
+    "_ft63_pdperf_off.json"
   ],
   "processing": {
     "max_duration_s": 300.0

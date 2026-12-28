@@ -3,7 +3,7 @@
     "SMOKE (20 epochs = processing.max_duration_s 600) of _fldf3_ci.json - identical knobs, sibling of the arm (not a child: the chain is at the extends depth limit)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "processing": {
     "max_duration_s": 600.0

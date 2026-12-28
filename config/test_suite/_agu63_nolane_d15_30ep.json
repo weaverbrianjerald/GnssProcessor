@@ -10,7 +10,7 @@
   "⚠️ Same 30-epoch caveat as arm A: this is a structural/wall check, NOT a grade."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu63_nolane_30ep.json"
+  "_agu63_nolane_30ep.json"
  ],
  "estimation": {
   "global_vtec_sh": { "max_degree": 15, "layer2_max_degree": 0 }

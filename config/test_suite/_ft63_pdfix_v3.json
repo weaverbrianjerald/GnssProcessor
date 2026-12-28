@@ -22,7 +22,7 @@
     "A total_IF or clock-QC degradation here is a STOP, not a trade."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_on.json"
+    "_ft63_pdfix_on.json"
   ],
   "network": {
     "carry_invariant_innov_corroborate": true,

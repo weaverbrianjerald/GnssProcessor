@@ -411,3 +411,42 @@ So the miss is a slower start, for quiet satellites as much as for restless ones
 
 **Still to come before the key may be offered for arming:** the proof that a run with the key can be stopped and started from its saved state. Its second reader is slipmove-r50b.
 
+## 21. 2026-12-28: a run with the key saves its state (branch `net/clock-follow-saved-state-2026-12-28`, not in round 55; forecast `gates/clock_follow_1228/FORECAST_saved.md`)
+
+**What the state holds more** (station section, version 6, only where the key acts): the value each reference clock is pinned at, its level, each satellite's last readings and the time of the last one. A run that cannot hold a moved reference clock refuses the state. Second reader: slipmove-r50b (`SECOND_READING_slipmove_saved_state.md`), whose three points are built: readings are counted in the reader's epoch interval, a damaged line of a reference clock refuses the state in every run, and a unit case saves the state while a jump is still being followed.
+
+**First proof** (engine of 639beeb): a cold run beside the ignorant clock file writes its state at 01:04:30; a second one starts from it at 01:05:00.
+
+| | simulator, clocks move | day 146 |
+|---|---|---|
+| links held in the first epoch, both runs | 531, the same | 575, the same |
+| other integers in links held by both | 0 of 11,386 | 0 of 22,946 |
+| the clocks' readings | 1,197, every field the same | 2,499: the same for 3.5 minutes, then up to 0.7 mm apart |
+| forecast ("every one within 0.001 mm") | met | **missed** |
+
+**The miss is not the clocks' memory.** The start called one step a slip that the run without the stop did not, because the state lacked each station's noise scale of the slip test (card SVM, last section; mended). **A second line is missed as worded:** a run without the key refused the state, but by the older check of the settings, which tells the two apart already. The proof is repeated with the mend, and with a run that passes the older check.
+
+The engine's truth audit counts 2,292 links wrong in the start on the simulator. It cannot judge a start (`docs/onboarding/warm_start.md`); the same links are right in the run without the stop, with the same integers.
+
+## 22. 2026-12-28: the second proof of a start with the key (engine of a4d18e4)
+
+| | simulator, clocks move | day 146 |
+|---|---|---|
+| the clocks' readings over the start | 1,197, every field the same | **2,499, every field the same** |
+| rows of the ionosphere-free slip test | | 34,436, every field the same |
+| other integers in links held by both | 0 of 11,386 | 0 of 22,959 |
+| links held at the end, without the stop; in the start | 616; 601 | 565; 566 |
+
+**Forecast met on both beds.** The 15 links on the simulator are those that every start fixes later (card SVM, last section), key or no key.
+
+**The refusal by a run without the key** was not tried: my run had a wrong value in its file and did not load. It is repeated on the next engine.
+
+**The clocks have a section of their own in the state now** (59527b6), because the repair for runs without the key needs it (`gates/clock_follow_1228/FORECAST_repair.md`): the station section is written only with its key. Version 6 of that section was never in use and is gone.
+
+## 23. 2026-12-28: the same proof on the final code (engine of 4e54fe5, the clocks in a section of their own)
+
+Every line of section 22 again: 1,197 and 2,499 readings and 34,436 rows of the slip test the same in every field, no other integer, 531 and 575 links in the first epoch in both runs.
+
+**The refusal by a run without the key does not apply any more:** since the repair for runs that save their state (card SVM, last section) such a run holds a moved reference clock too. Given the simulator's state, whose reference clock stands 71 mm off, it put the value back and went on. Refused is a state with a moved reference clock by a run that applies no measured step, and a damaged line; both are held by unit cases alone, no run has shown them.
+
+**With this the managing session's three conditions of 2026-12-28 are met** (the two holes, a run that saves its state, the measure). What is open before an arming: the clock's own tie through a stop of the network, ordered as part of this card, and the managing session's word.

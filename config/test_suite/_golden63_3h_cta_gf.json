@@ -29,7 +29,7 @@
   "FRESH lineage (fingerprinted: the fold lives on a different subspace); run alone."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": {
   "max_duration_s": 10800.0

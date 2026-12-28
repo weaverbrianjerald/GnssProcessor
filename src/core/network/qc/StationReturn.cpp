@@ -15,7 +15,7 @@
 #include "network/driver/Run.hpp"          // NetworkRun
 #include "network/driver/RunTypes.hpp"     // NetStation, moveStationHeldCoordinate
 #include "network/driver/SetupResult.hpp"
-#include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend
+#include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend, stationPlaceProven, stationPlaceWords
 #include "network/qc/StationVerdict.hpp"   // stationVerdictReturned, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/StationEntry.hpp"  // networkStationColdDrop
@@ -49,7 +49,7 @@ std::string stationUserBarsText(std::uint32_t fail) {
     static const std::pair<std::uint32_t, const char*> kNames[] = {
         {kStationUserBarHold, "hold"},         {kStationUserBarSigma, "sigma"},
         {kStationUserBarSteady, "steady"},     {kStationUserBarIntegers, "integers"},
-        {kStationUserBarVariance, "variance"},
+        {kStationUserBarVariance, "variance"}, {kStationUserBarPlace, "place"},
     };
     std::string s;
     for (const auto& [bit, name] : kNames) {
@@ -394,6 +394,13 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         }
         StationUser& u = *slot;
         const std::optional<StationUserEpoch> solved = stationUserEpoch(u, w->second, sol);
+        // The signals its receiver has taken: once at the proof's start, again where a constellation is decided later.
+        if (std::string signals = u.engine ? u.engine->chosenSignalsText() : std::string();
+            topo && !signals.empty() && signals != u.signals_named) {
+            traces.emitEvent(se.time, "TOPOLOGY", "sta_user_signals", "", sta.name, std::nullopt, std::nullopt,
+                             "measure_only", signals);
+            u.signals_named = std::move(signals);
+        }
         if (!solved) continue;
         const StationUserEpoch& e = *solved;
         const Eigen::Vector3d pos = u.engine->getPosition();
@@ -417,10 +424,14 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         }
         if (!settled) continue;
         // Settled: the station returns, at the settled position when it moved.
-        ++c.sv_settled;
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double minutes = (now_s - u.start_s) / 60.0;
         const StationUserMove move = stationUserMoveOf(off, sig);
+        // The place test (network.station_verdict_place_test): without the epoch's own word the proof goes on.
+        if (ctx.knobs.station_place_test && move.adopt
+            && !stationPlaceProven(checks, sta.name, u, u.engine->consumerSatRows()))
+            continue;
+        ++c.sv_settled;
         // The up check (network.station_verdict_up_check): the operator's coordinate refused, the station stays out.
         if (ctx.knobs.station_up_check
             && stationReturnUpCheck(checks, sta.name, u, ctx.knobs.station_up_bar_m, n_out, rec)) {
@@ -439,6 +450,9 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                                              : "agreed within the floors"));
             rec.way.operator_check = false;
         }
+        std::string words = on_operator;   // the edge's event
+        if (ctx.knobs.station_place_test)
+            words += stationPlaceWords(ctx.counters, u, u.engine->consumerSatRows(), move.adopt);
         if (move.adopt) {
             const Eigen::Vector3d old_ecef = sta.ecef;
             // The learned position becomes the held one: the move is taken against the held coordinate as it stands
@@ -475,7 +489,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                              "var_phase={:.4f}{}",
                                              old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
                                              sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(),
-                                             rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase, on_operator));
+                                             rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase, words));
         } else {
             ++c.sv_returned_held;
             rec.returned_held = true;
@@ -490,7 +504,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                  fmt::format("at=held;enu={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f},{:.4f};minutes={:.1f};"
                                              "out_since={:.1f};var_code={:.4f};var_phase={:.4f}{}", off.x(), off.y(),
                                              off.z(), sig.x(), sig.y(), sig.z(), minutes, stationVerdictTowOf(rec.out_s),
-                                             u.proof.var_code, u.proof.var_phase, on_operator));
+                                             u.proof.var_code, u.proof.var_phase, words));
             // An up-only offset beyond the vertical floor is not adopted (the station-user's up is its weak
             // component); it is reported for whoever keeps the station list (an antenna's height or its
             // calibration, or the station-user's own bias there).

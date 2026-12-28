@@ -26,7 +26,9 @@
  *    and six lists (each its length and its values: the recent steps, the two wide-lane windows, and the arc's own values of the
  *    test's three terms) follows it: without them the test judges the first epochs in the network's scale and not in the arc's own;
  *  - the settings those slip tests' lines depend on, one line @c IM before them, with the run's epoch interval (s) as the last value:
- *    written under others or at another interval, @c GH, @c IE and @c IC are not taken and those parts begin anew;
+ *    written under others or at another interval, @c GH, @c IE, @c IC, @c IP and @c CS are not taken and those parts begin anew;
+ *  - each station's own noise scale in the ionosphere-free slip test, one line @c IP,<station>,<pair>,<samples>,<scale> per signal pair:
+ *    without them the test's bar leans on the network's scale for the first ten minutes;
  *  - the ionosphere-free slip detector of every station that has one: one line @c IE,<station>,<detect() calls>,<last epoch>,
  *    <shortest step>,<wet delay given>,<its value, variance, epoch and growth> and one line
  *    @c IC,<station>,<chain>,... per gradient chain, with the epoch, the reference and its gate, and every satellite's last
@@ -150,6 +152,14 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
  *                    counter and histories, the gross and verdict states, the last command and the counters.
  */
 void networkStationMemoryRestore(NetworkRun& run);
+
+/**
+ * @brief A run's interval between two processed epochs, known before its first one: from its synchronized epochs, on live streams its
+ *        setting (@c network.streaming.epoch_interval_s).
+ * @param run The run, set up.
+ * @return Seconds; 0 where it is not known.
+ */
+double networkRunEpochStepS(const NetworkRun& run);
 
 /**
  * @brief The interval between two processed epochs of a run over files: the middle one of the steps between its epochs, so that

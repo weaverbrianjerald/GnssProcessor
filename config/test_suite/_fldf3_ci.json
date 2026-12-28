@@ -6,7 +6,7 @@
     "ARM 0 / CONTROL: the E3 field posture (_fld63_stk_on) re-run under the ladder exe. Vehicle = carry_invariant (Card-4 invariant DD carry); the phase-leveling inject is skipped there (do_amb_carry needs !carry_invariant), so F3 is structurally inert on this posture. NOTE the post-fit RAIM pool is INERT on this vehicle (raim_carry_invariant default false) - a named asymmetry against the leveling arms, kept deliberately (this is the shipped posture)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

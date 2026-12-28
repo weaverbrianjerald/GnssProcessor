@@ -28,7 +28,7 @@
   "   not leave its band.  Grade against the SAME first 30 epochs of runs/agu63_nolane_30ep."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu63.json"
+  "_agu63.json"
  ],
  "processing": {
   "max_duration_s": 900.0

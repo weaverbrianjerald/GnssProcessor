@@ -115,6 +115,9 @@
  *   STMEM,v1,<fingerprint>                              # station memory section (verbatim,
  *   WU,<station>,<sat>,<angle_rad>,<epoch_s>,<start_s>  #  network.state_snapshot_station_memory_capture;
  *   SMEND                                               #  network/state/StationMemory.hpp)
+ *   CKMEM,v1,<epoch interval>                           # the satellite clocks' measured steps (verbatim;
+ *   ...                                                 #  network/state/ClockStepMemory.hpp), in every state
+ *   CKEND                                               #  of a run that applies them
  *   END,<n_lines>                                       # truncation guard (line count)
  * @endcode
  * @c SV, @c GG and the carry blob are written only when the carry blob is present
@@ -715,6 +718,10 @@ struct NetworkStateSnapshot {
     /// every station's wind-up accumulator.  Empty unless the capture is armed, so a snapshot written without it is
     /// byte-identical.
     std::string station_memory;
+    /// Verbatim section of the satellite clocks' measured steps (its @c CKMEM header through its @c CKEND terminator, newline-separated),
+    /// written by @c networkClockStepMemoryWrite and restored by @c networkClockStepMemoryRestore (network/state/ClockStepMemory.hpp): the
+    /// values the reference clocks are pinned at, on which the carried clocks stand.  Empty where the run applies no measured step.
+    std::string clock_steps;
 };
 
 /**
@@ -736,6 +743,7 @@ enum class WarmResumeRefusal {
     Stale,           ///< Age beyond the carry-validity horizon.
     EmitterRestore,  ///< The emitter section failed to restore (all-or-nothing).
     StationMemory,   ///< The station memory restore is armed under accumulated wind-up and its section is absent or refused.
+    ClockSteps,      ///< The run cannot stand on the state's reference clocks (network/state/ClockStepMemory.hpp).
     Other            ///< Any other refusal (one without a class of its own).
 };
 

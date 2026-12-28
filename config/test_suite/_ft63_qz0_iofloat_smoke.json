@@ -5,7 +5,7 @@
     "the loose-tie + zero-q combination, loader clean of rep_error warnings."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_qz0_iofloat.json"
+    "_ft63_qz0_iofloat.json"
   ],
   "processing": {
     "max_duration_s": 300.0

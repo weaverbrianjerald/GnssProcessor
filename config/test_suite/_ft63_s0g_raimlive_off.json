@@ -23,7 +23,7 @@
   "clean same-build byte-identity A/B with both sides of the statistic live."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ft63_mdb_raimlive.json"
+  "_ft63_mdb_raimlive.json"
  ],
  "processing": {
   "max_duration_s": 600.0

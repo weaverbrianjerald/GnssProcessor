@@ -368,12 +368,13 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
         const auto& C = ctx.counters;
         log->info("Network (station memory): write {} / read {}; last snapshot carried {} wind-up record(s); at the "
                   "resume: restored {}, refused {}, absent {}; {} record(s) put back, refused {} for a station not in "
-                  "this run, {} malformed, {} at a station without an accumulator.",
+                  "this run, {} malformed, {} at a station without an accumulator; the signal check's warm-up left out {} time(s) (it is where the "
+                  "slip tests have their memory back).",
                   config_.networkStateSnapshotStationMemoryCapture() ? "ARMED" : "off",
                   config_.networkResumeStationMemoryRestore() ? "ARMED" : "off", C.snap_station_memory_records_last,
                   C.station_memory_restored, C.station_memory_refused, C.station_memory_absent,
                   C.station_memory_records_restored, C.station_memory_refused_station,
-                  C.station_memory_refused_malformed, C.station_memory_refused_fractional);
+                  C.station_memory_refused_malformed, C.station_memory_refused_fractional, C.station_memory_warmup_left_out);
     }
     // A resume refused whole for the station memory (network/state/StationMemory.hpp): the run started cold.
     if (ctx.counters.station_memory_cold_starts > 0)
@@ -382,6 +383,13 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
                   "wind-up; {} seam event(s).",
                   ctx.counters.station_memory_cold_why == 1 ? "refused" : "absent",
                   ctx.counters.station_memory_cold_events_written);
+    // The satellite clocks' measured steps in the state (network/state/ClockStepMemory.hpp): printed where one was written, put back or
+    // refused.
+    if (const auto& C = ctx.counters; C.snap_clock_step_records_last + C.clock_step_records_restored + C.clock_step_records_malformed + C.clock_steps_refused > 0)
+        log->log(C.clock_step_records_malformed + C.clock_steps_refused > 0 ? spdlog::level::warn : spdlog::level::info,
+                 "Network (clock steps in the state): last snapshot carried {} line(s); at the resume: {} put back, {} malformed; {} start(s) "
+                 "refused for a reference clock this run cannot stand on.",
+                 C.snap_clock_step_records_last, C.clock_step_records_restored, C.clock_step_records_malformed, C.clock_steps_refused);
     // The parked carries (network.state_snapshot_park_capture, network.resume_park_restore), beside the station
     // memory line.  The re-admissions they seed are counted by the READMIT lines of the run.
     if (config_.networkStateSnapshotParkCapture() || config_.networkResumeParkRestore()) {

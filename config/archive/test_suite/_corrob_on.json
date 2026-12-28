@@ -26,7 +26,7 @@
     "permissive.  That warn is the invariant-#4 tripwire for this feature."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_corrob_off.json"
+    "_corrob_off.json"
   ],
   "network": {
     "carry_invariant_innov_corroborate": true,

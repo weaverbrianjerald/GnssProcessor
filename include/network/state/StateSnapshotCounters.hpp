@@ -78,6 +78,7 @@ struct StateSnapshotCounters {
     long long station_memory_records_restored   = 0;   ///< wind-up records put back into a station's model
     long long station_memory_gf_arcs_restored   = 0;   ///< GF arc-jump arcs put back into the slip channel
     long long station_memory_if_chains_restored = 0;   ///< Gradient chains put back into the stations' ionosphere-free slip detectors
+    long long station_memory_warmup_left_out    = 0;   ///< warm resumes whose signal check needs no warm-up, for the slip tests have their memory back
     long long station_memory_parked_restored = 0;      ///< Constellations that stay parked by the band identity check
     long long station_memory_raw_lines_restored = 0;   ///< raw slip history lines (scales, previous rows, per-signal records) put back
     long long station_memory_gross_los_restored = 0;   ///< gross line-of-sight states (per line of sight and per station) put back
@@ -93,6 +94,12 @@ struct StateSnapshotCounters {
     long long snap_parked_written_last = 0;   ///< parked carries the last snapshot wrote (DP lines)
     long long resume_parked_restored   = 0;   ///< parked carries put back at the resume, with their park stamps
     long long resume_parked_sats       = 0;   ///< satellites whose re-admission memory the resume set from them
+
+    // The satellite clocks' measured steps in the state (network/state/ClockStepMemory.hpp).
+    long long snap_clock_step_records_last      = 0;   ///< lines of the clocks' steps in the last state written
+    long long clock_step_records_restored       = 0;   ///< lines of the clocks' steps put back at the start
+    long long clock_step_records_malformed      = 0;   ///< such lines that could not be read
+    long long clock_steps_refused               = 0;   ///< resumes refused for a reference clock the run cannot stand on
 };
 
 } // namespace GnssProcessor

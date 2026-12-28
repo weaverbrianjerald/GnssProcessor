@@ -44,7 +44,7 @@
   "PA stays armed as the backstop.  Default-OFF elsewhere, so no other arm is affected."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_20ep.json"
+  "_ext63_gps_dual_20ep.json"
  ],
  "network": {
   "sbasis_complete": true,

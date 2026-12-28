@@ -67,7 +67,7 @@
     "it is evidence the lane is not the lever."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet60_tri_slant_trio_480.json"
+    "_simnet60_tri_slant_trio_480.json"
   ],
   "network": {
     "mw_wl": {

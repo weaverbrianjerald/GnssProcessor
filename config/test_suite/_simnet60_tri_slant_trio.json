@@ -17,7 +17,7 @@
     "DD integer structure against the float-only §13.6 baseline."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet60_m_c_tri_slant.json"
+    "_simnet60_m_c_tri_slant.json"
   ],
   "processing": {
     "max_duration_s": 570.0

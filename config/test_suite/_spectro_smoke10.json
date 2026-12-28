@@ -28,7 +28,7 @@
     "unguarded 0.05 m floor over-weights by ~13x (SPEC_sd_ewl_prereduce §7.4)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_spectro_50sta_3h.json"
+    "_spectro_50sta_3h.json"
   ],
 
   "processing": {

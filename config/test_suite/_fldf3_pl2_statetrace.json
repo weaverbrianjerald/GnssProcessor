@@ -6,7 +6,7 @@
     "ARM statetrace (2026-09-10, Fable manager, LOG-ONLY): pl2 CONTROL + logging.enable_rt_engine + logging.enable_state_trace — exposes the CONSUMER's own state series (ZWD, rx clock, position) so the settled height wander (UP mean -2.0 m, sd 2.0 m on ctl_new; sign flips across arms; sim slipped bed reproduces -0.7/-2.0 m) can be correlated with the consumer's ZWD (the classic ZWD-height trade) and with the wire's common-mode terms. products.txt must equal runs/fldf3_pl2_ctl_new/products.txt."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,
