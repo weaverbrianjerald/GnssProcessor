@@ -529,3 +529,19 @@ The receivers feel neither.
 
 **Not armed.** Six hours are not enough since L5's whole days: E5b shares the first of the two defects mended in the section above. It
 waits behind L5 and gets whole days of its own with the mends.
+
+## 2026-12-28, 08:00: the two mends on int 95f6162, proven
+
+Branch `fix/third-signal-restart-after-gap-2026-12-28`, code fca3892, no setting. Forecast frozen before the runs:
+`gates/full_network_1227/signals/FORECAST_round55_mends.md`; result `RESULT_round55_mends.md` in the same folder.
+
+- **The 18 networks of the record, without a third signal,** engine of the branch against an engine of 95f6162 built the same way, on
+  the author's cluster: every product equal to the byte, every table too but for three that hold wall-clock times and differ
+  nowhere else. Neither mend acts in any of them.
+- **215 of 215 unit cases** of the 16 suites the change touches.
+- **With L5, day 144 from 19:30 to 21:45:** at 6 of 7 returns that started L1C and L2W anew L5Q was started anew with them, WARK00NZL
+  G25 at 21:13:00 and 21:20:30 among them. At the seventh, URUM00CHN G09 at 21:08:00, L5Q had no level left: a branch of the
+  chain set again at 21:06:00, while the station was away, had deleted it at every station. The wind-up restart started the
+  arc anew in the same epoch, and its stated variance a minute later is that of a new start.
+
+The mends address their cases, and no harm was measured. They carry no key, because the record stays equal to the byte.
