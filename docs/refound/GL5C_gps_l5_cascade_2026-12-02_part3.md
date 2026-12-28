@@ -545,3 +545,26 @@ Branch `fix/third-signal-restart-after-gap-2026-12-28`, code fca3892, no setting
   arc anew in the same epoch, and its stated variance a minute later is that of a new start.
 
 The mends address their cases, and no harm was measured. They carry no key, because the record stays equal to the byte.
+
+## 2026-12-28, 12:20: the two sides of day 144 had different engines; the numbers stay
+
+The section "eight whole days with L5" compares two networks that differ in more than L5. The side with L5 was made with a trial tree of
+round 54 (d3d6f54 with the mends), the side without it with round 53's engine. Between them lies the choice of a receiver's phase on the
+stream's biases (2f9b620), which a station's own receiver uses as well. The two engines give the same networks on seven of the eight days
+(card PLB, the cluster's whole days). On day 144 KIT300UZB is out from 20:00 to midnight with the older engine and back at 21:00 with
+round 54's; with L5 it is out from 21:00 to 22:15.
+
+Day 144 counted again with round 54's network as the side without L5 (`gates/hpc_1227/kit3_144/r54`; first count by the session
+regional-loss, the lines marked * also by the owner of this card with a program of its own):
+
+| | older engine without L5 | round 54 without L5 |
+|---|---|---|
+| minutes off the phase, station in on both sides, eight days | 1.093 | 1.093 |
+| over all epochs | 1.173 | 1.173 |
+| one side alone has a station out, eight days | 1,726 minutes | 1,698 |
+| of these on day 144* | 209 | 180.5 |
+| links one side alone holds there, day 144* | 1,486 link-minutes | 974 |
+
+The minutes off the phase do not move because KIT300UZB's two holds that end far off with L5 (E31 to 20:09, G14 to 20:29)* lie in the hour
+in which it is out in both networks without L5. The ruling stands: not armed. The next reading goes by
+`gates/full_network_1227/signals/MEASURE_next_L5_BeiDou_f.md`.
