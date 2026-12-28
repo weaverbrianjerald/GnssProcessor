@@ -83,3 +83,27 @@ It is read on the hourly starts, whose wrong holds are known (section 2). A rele
 nine proven ones and at most one right satellite in 10,000. The starts at half past each hour stay unread for the proof.
 
 **Beside it stands** card [FBC, part 2](FBC-FIX-BY-CONSTELLATION-part2.md): BeiDou at the receivers waits for this test.
+
+## 2026-12-28: the flagged BeiDou satellites are not the network's
+
+Found by the session regional-loss, counted a second time here with a script of its own (`gates/userside_1221/pohn/bds_whose.py`). Source:
+the hourly starts with BeiDou and the search by system as mended (card [FBC, part 2](FBC-FIX-BY-CONSTELLATION-part2.md)): 24,846 held
+BeiDou satellites, 42 of them over 1.5 of the stated sigma, at 30 starts. CIBG has 25, WUH2 9, POHN 3, QUIN 2, SEY2 2, TONG 1.
+
+**Another receiver holding the same satellite within 60 minutes:** there is one for 39 of the 42, and its worst half hour fits in all 39
+(0.93 at the most, 0.35 in the middle). So neither the satellite's product nor a whole number of the network for that satellite is the
+cause. The other three are WUH2 at 21:00, with no such receiver.
+
+**The same receiver begun at another hour,** within the same 60 minutes:
+
+| | of 42 |
+|---|---|
+| strays the same way, over 1.5 | 20 |
+| strays the other way, over 1.5 | 3 |
+| between 1.0 and 1.5 | 4 |
+| fits, under 1.0 | 8 |
+| no other start | 7 |
+
+"The receiver's own" is therefore not yet "a wrong whole number". The 20 are either the site at that hour (as at CIBG on day
+147 with two systems) or the same wrong number found twice from the same observations. The table holds no integers and cannot tell. A
+test for the receiver has to tell the two apart: a satellite that the site disturbs is not to be released as wrong.
