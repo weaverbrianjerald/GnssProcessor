@@ -82,6 +82,7 @@
 #include "network/carry/ZwdBirthPrior.hpp"      // networkZwdBirthPriorArm
 #include "network/driver/TimeWindows.hpp"   // networkTimeWindowsLog (the run-start table of time windows)
 #include "network/driver/Pace.hpp"          // the shared clock of a live rehearsal (network.pace.*)
+#include "network/emit/FastProduct.hpp"     // networkFastProductArm
 
 #include "rinex/MultiRinexSync.hpp"
 #include "products/ProductCache.hpp"
@@ -200,6 +201,7 @@
 #include "network/qc/CongruenceSetup.hpp"
 #include "network/slip/OraclePinSetup.hpp"
 #include "network/ar/RingFix.hpp"           // networkRingFixArm
+#include "network/solve/FastEngine.hpp"     // networkFastEngineArm
 #include "network/qc/StationReturn.hpp"     // networkStationUsersArm
 #include "config/NetworkConfigTypes.hpp"
 
@@ -290,6 +292,8 @@ int Application::runNetwork() {
     networkSlipOracleArm(run, log_manager_);
     networkOraclePinArm(run, log_manager_);
     networkRingFixArm(run);
+    networkFastEngineArm(run);   // the fast process's run state; null in a run that solves the network
+    networkFastProductArm(run);  // the product it writes (network.fast_engine.slow_product)
     networkPhaseBiasQClassArm(run);   // the phase-bias q classes' blocks (network.sat_phase_bias_q_classes)
     networkClockAnchorQClassArm(run);   // the clock anchor's rate classes' blocks (network.clock_anchor_q_classes)
     networkZwdBirthPriorArm(run, log_manager_);   // the stations' wet-delay climatology (network.zwd_birth_prior_sigma_m, zwd_climatology_alarm_m)

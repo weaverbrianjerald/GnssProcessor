@@ -38,6 +38,8 @@
 #include "network/assembly/SecondPhaseScope.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/diag/FastSolveShadow.hpp"
+#include "network/solve/SolveHandOver.hpp"
 #include "network/carry/ZwdBirthPrior.hpp"
 #include "network/carry/StationPositionPrior.hpp"
 
@@ -65,6 +67,7 @@ const Pinned kPinned[] = {
     {"networkStationMemoryColdStartEvent",  Slot::Admitted,      &networkStationMemoryColdStartEvent},
     {"networkEpochScheduleEdges",           Slot::Admitted,      &networkEpochScheduleEdges},
     {"networkLevelAuthorityCensus",         Slot::BeforeColumns, &networkLevelAuthorityCensus},
+    {"networkSolveHandOverNote",            Slot::BeforeColumns, &networkSolveHandOverNote},
     {"networkPhaseVisibleMonitor",          Slot::AfterClockQc,  &networkPhaseVisibleMonitor},
     {"networkCovarianceIdentity",           Slot::AfterClockQc,  &networkCovarianceIdentity},
     {"networkLedgerEmitFold",               Slot::RosterTail,    &networkLedgerEmitFold},
@@ -90,8 +93,10 @@ const Pinned kPinned[] = {
     {"networkChainFrameObserve",            Slot::StashTail,     &networkChainFrameObserve},
     {"networkEntitiesReachSample",          Slot::StashTail,     &net::networkEntitiesReachSample},
     {"networkWindupArcsTrace",              Slot::StashTail,     &networkWindupArcsTrace},
+    {"networkFastSolveShadow",              Slot::StashTail,     &networkFastSolveShadow},
     {"networkZwdClimatologyAlarm",          Slot::StashTail,     &networkZwdClimatologyAlarm},
     {"networkStationPositionTrace",         Slot::StashTail,     &networkStationPositionTrace},
+    {"networkSolveHandOverCheck",           Slot::StashTail,     &networkSolveHandOverCheck},
     {"networkLiveRecord",                   Slot::StashTail,     &networkLiveRecord},
 };
 

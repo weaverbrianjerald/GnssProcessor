@@ -96,6 +96,11 @@ void RinexObsWriter::writeHeader() {
         l.put(40, hdr_.run_date.substr(0, 20));
         emit(l, "PGM / RUN BY / DATE");
     }
+    for (const std::string& comment : hdr_.comments) {
+        Line60 l;
+        l.put(0, comment);
+        emit(l, "COMMENT");
+    }
     {
         Line60 l;
         l.put(0, hdr_.marker_name);

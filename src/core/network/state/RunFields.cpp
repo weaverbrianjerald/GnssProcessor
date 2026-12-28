@@ -44,10 +44,12 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.slip_oracle", "slip_oracle", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.oracle_pin", "oracle_pin", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix", "ring_fix", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.fast_engine", "", Persist::ColdStart, "", "network.fast_engine.hand_over_dir", nullptr, nullptr, nullptr},
     {"carry.stop_return", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.postfit_slip", "postfit_slip", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.postfit_code", "postfit_code", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.verdict_windows", "verdict_windows", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.station_ask", "station_ask", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.station_open", "station_open", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.station_commands", "station_commands", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     // The members of the ring fix's state (network/ar/RingFix.hpp, NetworkRingFix), one row each: the pointer above

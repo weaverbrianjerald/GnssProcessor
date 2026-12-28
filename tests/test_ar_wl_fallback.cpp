@@ -182,6 +182,34 @@ TEST(ArWlFallback, ARefusedSearchIsRepeatedOverTheRulesLanes) {
     EXPECT_TRUE(contains(said.text, ": 3 NL ambs")) << said.text;
 }
 
+TEST(ArWlFallback, AConstellationWithNoLaneOfTheRuleIsNotNamedFixed) {
+    // The only Galileo lane is the rounding test's, and it refuses the first search: the second fixes GPS alone.  The
+    // search per constellation changes nothing of that and says which constellation was left out, and why.
+    const std::vector<Lane> lanes = with(kRuleLanes, { "E20", kOffRule, 0.45, 0.15 });
+    AmbiguityResolverConfig by_constellation = addsConfig();
+    by_constellation.fix_by_constellation    = true;
+    ArStageRig off(addsConfig()), on(by_constellation);
+    ripen(off, lanes);
+    ripen(on, lanes);
+    const long long before = on.resolver->splitCounters().at('G').candidates_fixed;   // of the epochs before, GPS alone
+    const Said today = step(off, 1120.0, lanes), said = step(on, 1120.0, lanes);
+    ASSERT_TRUE(said.result.success);
+    EXPECT_EQ(heldBy(said.result), (std::set<std::string>{ "G02", "G05", "G07" }));
+    expectSame(said.result, today.result);
+    ASSERT_EQ(said.result.split_endings.size(), 2u);
+    const ConstellationEnding &e = said.result.split_endings[0], &g = said.result.split_endings[1];
+    EXPECT_EQ(e.system, 'E');
+    EXPECT_EQ(e.ending, ArEnding::RatioLow);
+    EXPECT_EQ(e.n_candidates, 1);
+    EXPECT_EQ(e.n_fixed, 0);
+    EXPECT_EQ(e.p_s, 0.0);
+    EXPECT_EQ(g.system, 'G');
+    EXPECT_EQ(g.ending, ArEnding::Fixed);
+    EXPECT_EQ(g.n_fixed, 3);
+    EXPECT_EQ(on.resolver->splitCounters().at('G').candidates_fixed - before, 3);
+    EXPECT_EQ(on.resolver->splitCounters().at('E').fixed, 0);
+}
+
 TEST(ArWlFallback, AnAcceptedSearchIsNot) {
     const std::vector<Lane> lanes = with(kRuleLanes, { "G20", kOffRule });
     ArStageRig rig(addsConfig());

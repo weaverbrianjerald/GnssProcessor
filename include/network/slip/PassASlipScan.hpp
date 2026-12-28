@@ -37,6 +37,7 @@ namespace spdlog { class logger; }
 namespace GnssProcessor {
 
 class GnssConfig;
+class IfPhaseSlipDetector;
 struct SyncedEpoch;
 
 /// The admission predicate of the MW detect branch: whether a pair is in the configured scope.
@@ -79,6 +80,15 @@ struct PassAView {
     bool sid_screens;                           ///< the drop-reason writers are armed
     std::vector<std::map<std::string, DropReason>>& pa_drops;  ///< per-station drop reasons (armed only)
 };
+
+/**
+ * @brief Give station @p i's IF-phase slip detector the zenith wet delay the network carries for it, for its next epoch
+ *        (@c network.cycle_slip.if_phase_td_wet_delay; nothing with the key off).
+ * @param v        The PASS A view (read: the configuration and the carried wet delays).
+ * @param i        The station, by its place in the roster.
+ * @param detector Its detector.
+ */
+void passASetWetDelay(const PassAView& v, int i, IfPhaseSlipDetector& detector);
 
 /**
  * @brief Per-station PASS A tail, parallel over stations when enabled.

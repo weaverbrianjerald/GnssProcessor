@@ -82,6 +82,7 @@
 #include "realtime/RtcmIngest.hpp"           // The RTCM input: parser, lock times, the epoch being put together
 #include "realtime/FloatPhaseScale.hpp"      // The receiver's own phase factor on float satellites' phase rows
 #include "realtime/NetworkIonoConstraint.hpp" // The network's slant ionosphere read from a network run's traces (iono_file)
+#include "realtime/VirtualObservation.hpp"    // What a receiver without errors would observe
 #include "realtime/NetworkRegionalWire.hpp"   // The regional pair from the wire, the wet-delay seed
 #include <Eigen/Dense>
 #include <chrono>
@@ -441,6 +442,20 @@ public:
      * @return What was done.
      */
     CadenceStep submitObservationEpoch(const std::vector<RinexObservation>& obs);
+
+    /**
+     * @brief What a receiver without clock error, bias and noise would observe at the engine's a priori position
+     *        (RealTimeEnginePredict.cpp).
+     *
+     * Uses the correction store as it stands, the network's slant ionosphere (@c network.closed_loop.iono_file) and its
+     * wet delay (@c network.closed_loop.zwd_prior); both must be on.  The filter does not run and is not changed.
+     *
+     * @param wanted One observation record per satellite asked for, with the signals asked for.  Their values are read
+     *        for the first guess of the emission time only: codes of a plausible size (2.3e7 m).  All of one epoch.
+     * @return One entry per satellite with a usable orbit and clock, above the elevation mask; empty when the network
+     *         gave no ionosphere or no wet delay for the epoch.
+     */
+    std::vector<PredictedSatellite> predictObservations(const std::vector<RinexObservation>& wanted);
 
     /**
      * @brief Under "network_epochs": an epoch the consumer replay leaves out (before its window): its flags enter
@@ -1339,8 +1354,8 @@ private:
     // RealTimeEngineCodeBiasGap.cpp) ---
     /// Reads the producer's declared signal roster once per epoch, before computeModels, and hands it to the latch.
     void refreshDeclaredRoster_();
-    /// Before computeModels, while a constellation's signals are undecided: hands the latch the (satellite, code) pairs
-    /// whose code bias is on the stream.  No-op unless network.closed_loop.code_latch_bias_coverage.
+    /// Before computeModels, while a constellation's signals are undecided: hands the latch the (satellite, signal) pairs
+    /// whose code or phase bias is on the stream.  No-op unless network.closed_loop.code_latch_bias_coverage.
     void refreshLatchBiasCoverage_(const std::vector<RinexObservation>& obs);
 
     // --- Measurement-set conditioning (RealTimeEnginePrepare.cpp; the unrecorded satellites

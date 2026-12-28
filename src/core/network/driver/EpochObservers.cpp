@@ -38,6 +38,8 @@
 #include "network/assembly/SecondPhaseScope.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/diag/FastSolveShadow.hpp"   // networkFastSolveShadow
+#include "network/solve/SolveHandOver.hpp"   // networkSolveHandOverCheck
 #include "network/carry/ZwdBirthPrior.hpp"   // networkZwdClimatologyAlarm
 #include "network/carry/StationPositionPrior.hpp"   // networkStationPositionTrace
 
@@ -56,6 +58,8 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
     // ---- BeforeColumns: after PASS A and the receiver phase-bias allocation ----
     {"networkLevelAuthorityCensus", "level-authority census (LV-6)",
      "network/carry/LevelAuthority.cpp", Slot::BeforeColumns, &networkLevelAuthorityCensus},
+    {"networkSolveHandOverNote", "the arcs the slip tests freed, for the hand-over's arc starts",
+     "network/solve/SolveHandOver.cpp", Slot::BeforeColumns, &networkSolveHandOverNote},
     // ---- AfterClockQc: after the epoch's last re-solve ----
     {"networkPhaseVisibleMonitor", "phase-visible consistency",
      "network/diag/PhaseVisibleDiag.cpp", Slot::AfterClockQc, &networkPhaseVisibleMonitor},
@@ -110,10 +114,14 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
      "network/state/Entities.cpp", Slot::StashTail, &net::networkEntitiesReachSample},
     {"networkWindupArcsTrace", "the stations' wind-up accumulators per arc",
      "network/diag/WindupArcs.cpp", Slot::StashTail, &networkWindupArcsTrace},
+    {"networkFastSolveShadow", "the satellite clocks solved alone on held values, against the network's",
+     "network/diag/FastSolveShadow.cpp", Slot::StashTail, &networkFastSolveShadow},
     {"networkZwdClimatologyAlarm", "the wet delay against its climatology (median, largest, time beyond)",
      "network/carry/ZwdBirthPrior.cpp", Slot::StashTail, &networkZwdClimatologyAlarm},
     {"networkStationPositionTrace", "the carried station position offsets, every 10 epochs",
      "network/carry/StationPositionPrior.cpp", Slot::StashTail, &networkStationPositionTrace},
+    {"networkSolveHandOverCheck", "what the solve hands on, taken and put back into its rows",
+     "network/solve/SolveHandOver.cpp", Slot::StashTail, &networkSolveHandOverCheck},
     {"networkLiveRecord", "the live monitor's record, one line per epoch (last: every note is in)",
      "network/diag/LiveRecord.cpp", Slot::StashTail, &networkLiveRecord},
 }};

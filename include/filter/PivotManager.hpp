@@ -152,6 +152,28 @@ public:
                                 const std::set<std::string>& avoid_sats = {});
 
     /**
+     * @brief Whether a forced handover of @p constellation that bars @p exclude_sats has a satellite to land on.
+     *
+     * True when a satellite that neither this request nor one still pending bars has states of its own
+     * (@ref markStateHolders), at any elevation: with one the election never takes a satellite without states
+     * (@c estimation.between_satellite_sd.pivot_needs_state on).  A request
+     * that bars the present pivot together with most of its constellation
+     * (@c estimation.ambiguity_resolution.ewl_pivot_handover bars every satellite without the third carrier) is made
+     * only then.  Where the one satellite left has just come back, it has no states, and the election has nothing
+     * else to take: the handover would convert nothing, and the constellation's states would stay relative to the old
+     * pivot while its rows are differences against the new one.
+     *
+     * @param constellation Constellation name (e.g. "GPS").
+     * @param observations  The epoch's observations, as the election will read them.
+     * @param state_manager State manager (read only).
+     * @param exclude_sats  The satellites the request would bar.
+     */
+    bool forcedHandoverCanLand(const std::string& constellation,
+                               const std::vector<PppObservation>& observations,
+                               const StateManager& state_manager,
+                               const std::set<std::string>& exclude_sats) const;
+
+    /**
      * @brief Freeze pivot ambiguity covariances to zero.
      *
      * Zeroes the covariance rows and columns of every carrier-ambiguity
@@ -385,7 +407,7 @@ private:
         const std::vector<PppObservation>& observations,
         const StateManager& state_manager,
         std::map<std::string, SatInfo>& sat_info,
-        std::map<std::string, ConstellationInfo>& cons_info);
+        std::map<std::string, ConstellationInfo>& cons_info) const;
 
     /**
      * @brief Compute a pivot suitability score for a candidate satellite.

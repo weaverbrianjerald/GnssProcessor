@@ -201,6 +201,10 @@ struct NetworkSatSolution {
 /// One epoch of the network joint solution to serialize.
 struct NetworkSolutionEpoch {
     GnssTime                        epoch_time{0, 0.0}; ///< SSR content reference epoch.
+    /// The epoch of the network solve the biases, flags and counters belong to, when it is another than @c epoch_time: a product whose
+    /// clocks another process solves between two network solves (network/emit/FastProduct.hpp).  Written as the E record's
+    /// @c solve= token.  {0,0}: the epoch's own, no token, byte-identical.
+    GnssTime                        solve_time{0, 0.0};
     /// Wall-clock time of generation (when the producer solved this epoch), distinct
     /// from @c epoch_time (the content reference) (RT0-4).  Left {0,0} unless the
     /// producer stamps it (network.emit_generation_time on); {0,0} means not stamped

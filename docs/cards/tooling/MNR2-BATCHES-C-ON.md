@@ -449,3 +449,26 @@ A direction in which no bias has a share above 0.001 still gets no anchor, and t
 
 **One unit case of the third row was wrong twice** before it was right: the parked entry's case left the epoch's time at zero, and then expected no row of the parked satellite where the monitor pools its rows by
 constellation. The code did not change for it.
+
+## 2026-12-27: the two counts of the measuring code, and one function that opens the trace files
+
+For round 54, without a key by the managing session's rulings of 2026-12-27. Built together on `trial/r54-refactor-1227`, engine `gnss_processor_mnr1227z.exe`. Forecast, masks and readings: `r54/` in the refactor's folder.
+
+**The two counts** (second and third row of the table above) are on `fix/monitor-counts-2026-12-27`, cut from round 53. `r54/MASKS_monitor_counts.md` names every column and line that moves, with the numbers for one row of the record. Predicted before the run and read on 30 minutes of 2026 day 146 from a saved state, where one satellite (E18) leaves with one code bias:
+
+| what | round 53 | now |
+|---|---:|---:|
+| phase biases asked of the wire, missing | 11,346, 3,782 | 7,564, 0 |
+| code biases asked of the wire, missing | 11,346, 3,820 | 7,564, 38 |
+| code-bias priors examined at the epoch of the park | 156 | 155 |
+
+- The 38 were hidden among 3,820: E18's own code bias, from its park to the end of the run.
+- The parked entry read as a residual of exactly zero and pulled the family's scale down. Without it the scale rises from 0.0100 to 0.0101 in that half hour, and one of 72 later reports falls under its bar.
+- No product moves. Where no satellite leaves (day 145), the second count moves nothing.
+- The page first missed three places that the short start showed: the live record's events, one line of the entities table and two totals of the global variance.
+
+**The trace files** (small ruling 49, `refactor/trace-open-once-2026-12-27`): `openTraceFile` (`logging/TraceFile.hpp`) opens a trace, writes its header and warns when it cannot, in place of 86 blocks in the network's run traces, the built-in user, the real-time engine and the baseline. Five traces that failed without a word warn now. The second reader paired all 86 and found no other change.
+
+**Proof.** Seven pairs against round 53's engine (`r54/read54.py`): starts of 30 minutes from saved states (two systems on 2026 days 145 and 146, GPS alone on day 143, the simulator, three systems), the Oregon network with a planted earthquake, and a real-time file with a login in its hosts. Products equal to the byte; every table, trace header and log line equal but for wall times, the lines of the settings table (card [CFA](../../refound/CFA_configuration_audit_set_2026-12-01.md)) and the places the masks page names. In the Oregon run a satellite leaves 24 times, and nothing else moves. The 15 setup arms, a state written and started from, a live user, a user of the record and three starting files hold the same. Unit cases: 2,295 passed, 21 skipped, 1 failed at a test's own setup and mended.
+
+**Not shown.** The six-hour rows of the record are the round's own bar and were not run here.

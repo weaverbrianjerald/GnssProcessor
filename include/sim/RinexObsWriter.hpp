@@ -46,6 +46,7 @@ struct ObsHeaderSpec {
     std::string pgm{ "gnss_simulator" };          ///< Creating program (PGM / RUN BY / DATE, cols 0-19).
     std::string run_by{ "GnssSimExam" };          ///< Run-by agency (cols 20-39).
     std::string run_date{ "00000000 000000 UTC" };///< Creation timestamp (cols 40-59).
+    std::vector<std::string> comments{};          ///< COMMENT lines, 60 characters each at most (none by default).
     std::string marker_name{ "SARV" };            ///< Marker / station name.
     std::string marker_number{ "SARV00FJI" };     ///< Marker number (optional).
     std::string marker_type{ "KINEMATIC" };       ///< Marker type (cosmetic; no parser handler).

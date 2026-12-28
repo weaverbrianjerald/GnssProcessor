@@ -713,7 +713,9 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
                                const std::set<net::ArcTuple>& latched, const std::vector<RingFixCut>& cuts) {
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the counters (ringFixInherit)
-    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX hold events of the old hosts
+    StationAskCounters& ask = run.ctx.counters.ask; // written: the old hosts that keep no integer
+    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX hold and not_inherited events of the old hosts
+    const net::StationTable& sta_rows = run.ctx.entities.stations;
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
@@ -737,6 +739,20 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
             // A tree edge the stop test named and this election unseated returns as an ordinary link, not at its old pins.
             const auto unseated = rf.stop_edges.find({sta, sat, s1});
             if (unseated != rf.stop_edges.end() && unseated->second.unseated_s == now_s) continue;
+            // A station barred by a question (network.station_verdict_ask): its place in the tree may stand on the same
+            // trouble, however old it is, so the link keeps no integer and its float is opened.
+            const net::StationVerdictRecord* verdict = net::get(sta_rows, StationId{sta}, &net::StationState::verdict);
+            const auto own = rf.links.find(RingFixLinkId{sta, sat, s1, s2});
+            if (verdict != nullptr && verdict->ask.barred() && (own == rf.links.end() || !own->second.held)) {
+                const RingFixLinkId id{sta, sat, s1, s2};
+                networkRingFixReopenCarry(run, ep, id, s1, std::numeric_limits<double>::infinity());
+                networkRingFixReopenCarry(run, ep, id, s2, std::numeric_limits<double>::infinity());
+                ++ask.not_inherited;
+                traces.emitEvent(t, "RINGFIX", "not_inherited", sat, ringFixStationName(stations, sta), std::nullopt,
+                                 std::nullopt, "asked",
+                                 fmt::format("sig1={} sig2={} k1={:.3f} k2={:.3f}", s1, s2, sigs.at(s1), sigs.at(s2)));
+                continue;
+            }
             const double k1 = sigs.at(s1), k2 = sigs.at(s2);
             if (std::abs(k1 - std::round(k1)) > 1e-6 || std::abs(k2 - std::round(k2)) > 1e-6) continue;
             RingFixInheritCand c;

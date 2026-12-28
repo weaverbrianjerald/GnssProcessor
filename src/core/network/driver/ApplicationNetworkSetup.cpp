@@ -5,8 +5,8 @@
  *
  * networkSetup_ walks kNetworkSetupStages in order.  A stage fills its members of NetworkSetupResult in place (that
  * header states the address-stability contract).  It returns 0, or logs the error and returns 1, which runNetwork
- * returns unchanged, or throws, which Application::run logs.  The stages stand in the files of their concern and are
- * declared in network/driver/SetupStages.hpp, which lists the files.
+ * returns unchanged; a helper below a stage may throw for a table it refuses, which Application::run logs.  The stages
+ * stand in the files of their concern and are declared in network/driver/SetupStages.hpp, which lists the files.
  */
 
 #include "app/Application.hpp"
@@ -153,7 +153,7 @@ static int networkSetupParallelism(const NetworkSetupEnv& env, NetworkSetupResul
 }
 
 // The stages of the setup, in the order they run.  A stage that fails ends the setup and the run: it logs the error and
-// returns 1, or it throws and Application::run logs the text.
+// returns 1, or a helper below it throws and Application::run logs the text.
 static constexpr NetworkSetupStage kNetworkSetupStages[] = {
     networkSetupRoster,
     networkSetupUserAndApriori,
@@ -186,6 +186,7 @@ int Application::networkSetup_(NetworkSetupResult& setup) {
     const NetworkSetupEnv env{ config_, log_manager_, *product_parser_, log_dir_, gim_, log };
     for (const NetworkSetupStage stage : kNetworkSetupStages)
         if (const int rc = stage(env, setup); rc != 0) return rc;
+    setup.nav_records.reset();   // read by the stages only
     return 0;
 }
 
