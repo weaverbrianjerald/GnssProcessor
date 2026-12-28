@@ -6,7 +6,7 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Card GCB continued from [part 2](GCB-GPS-BEIDOU-REFERENCE-part2.md) (split by rule 4 as part 2 approached 60 KB). [Part 1](GCB-GPS-BEIDOU-REFERENCE.md) holds the question, step 0, the plan and stages 1 to 3 and 5. Part 2 holds stage 4, the user's coverage rule and fixing limit, the second fixture seed, stage 6 with its census, and day 129 with BDS-3 only. This part holds the BDS-3-only setup (its keys, its readings on days 130 and 132 and its census) and the BeiDou readings of the stochastic table's code rows (order step 3, registered 2026-11-23).
-- **dates:** 2026-11-23; 2026-12-27 (the port; steps A and D on the simulator, steps A and E on 2026 day 146).
+- **dates:** 2026-11-23; 2026-12-27 (the port; steps A and D on the simulator, steps A and E on 2026 day 146; step D again on the new simulator set).
 - **code:** branch `net/gps-beidou-2026-11-22`; no code in this part (existing keys only).
 - **run dirs:** `D:/GnssProcessorSupport/runs_bds/` (`RAPID_RUNS_ROOT`): `_rap_gcb6_f<day>_gc3_6`, census `_rap_c6b<day>_*`, `_rap_c6bg<day>_*`; from 2026-12-27 `D:/GnssProcessorSupport/runs_gec/`. Tools and grades: `D:/GnssProcessorSupport/gates/gps_beidou/`.
 - **source:** [part 2](GCB-GPS-BEIDOU-REFERENCE-part2.md); the managing session's order of 2026-11-23 after day 129 with BDS-3 only.
@@ -527,3 +527,18 @@ C24 stands off by the same 0.41 to 0.45 cycle at about 20 stations at a time and
 - The lock alarm names C24 (+0.41 cycle at about 20 stations, 00:48 to the end), C25 (+0.47, from 01:28) and G04, which the control has too. Without C24 and C25 BeiDou would be held at 84.8 % in hour 3.
 - The built-in receiver's common fix was refused by the ratio at 37 of 240 epochs from 01:00 on, in the control at none.
 - **Open before an adoption:** rule K with BeiDou's links; a wrong link in the tree (card [TET](TET-TREE-EDGE-TEST.md)); C24 and C25; the other days.
+
+## Results, 2026-12-27: step D again on the new simulator set: bar held
+
+`runs_gec/_rap_D2_newbed_2`: the set whose orbits are dated right (`sim_sets/simnet60_field_24h`), from midnight, two hours, on the settings adopted that day, with step D's BeiDou settings, against the same start with two systems (`runs_newbed/_rap_GE16_mid`). Forecast frozen before it (`gates/full_network_1227/beidou/newbed/FORECAST_D2.md`).
+
+| | read | forecast |
+|---|---|---|
+| held link-epochs right, wrong (truth audit) | 158,853 (BeiDou 54,425), 0 | met |
+| BeiDou held, hours 1 and 2 | 37.0, 92.9 % | met (25 to 45, 88 to 95) |
+| GPS and Galileo integers that differ, free of frames | 0 of 94,938 compared | met |
+| held share in hour 2 against two systems | GPS +0.30, Galileo +2.17 points | Galileo missed (within 1), to the good side |
+| built-in receiver, hour 2 | 25 mm against 43 | missed (within 10), to the good side |
+| stations out; rule K; lock alarm | none; it began to read after an hour; no satellite named | met |
+
+On the simulator BeiDou's links are clean, and there rule K reads with them; on the observed day 146 it did not. The receiver is one start of one receiver: a sign, no proof of a gain.
