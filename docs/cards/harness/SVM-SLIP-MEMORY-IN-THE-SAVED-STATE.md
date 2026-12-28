@@ -87,3 +87,24 @@ check has seen it fail for 90 s. The same version of the section therefore gets 
 - The run's log says what was put back: 1,497 jump arcs, 106 gradient chains, 1 parked constellation.
 
 **Still begun anew at a start:** the wide-lane detector's averages, the windows of the ring fix, the third-band trigger's stretches of the band identity check, and the memories that the station table declares as cold (`ColdStart` in `include/network/state/Entities.hpp`).
+
+## 2026-12-28, 07:00: after the second reading (netstop-next), on round 54 (`gates/restart_slip_1227/SECOND_READING_netstop-next.md`)
+
+The reader agrees with the design. What it asked for is built (83a78ee, on round 54's tip 9c2e988):
+
+| point | what was done |
+|---|---|
+| Round 54 gives the same detector a wet delay (`network.cycle_slip.if_phase_td_wet_delay`, off). Without its memory a start behind a gap would leave uncorrected what the run without a stop corrects | `IE` now carries the last epoch, the shortest step and the wet delay given; `IC` the mapping functions of the chain's last epoch. A unit case: three missed epochs, the same correction in both |
+| The lines mean something only under the settings they were written with | a line `IM` names the hybrid window, the band pairs and the reference gate's scale. Under others `GH`, `IE` and `IC` are left and begin anew, with a warning; the rest of the state is taken. Not in the fingerprint, which would refuse the whole start and every state of version 4 |
+| Chains without their detector's own line would be taken with the counter at zero | they are left |
+| The sizes of a satellite's last steps, the bar of the step release, begin anew | line `CS`. The reader took that release for armed in the reference files; it is not (`network.clock_anchor_step_release`), so nothing of today depended on it |
+
+**The comparison again, on this code** (engine of 3519d21, joined with cards CFS and PSM; 147 unit cases passed):
+
+| start on | answers of the jump test without a stop, after the start | largest difference of the statistic | links held in the first epoch |
+|---|---|---|---|
+| GPS and Galileo, day 154 | 7, 7 | 0.000 % | 639, 639 |
+| GPS, day 155 | 9, 9 | 0.000 % | 309, 309 |
+| GPS and Galileo, day 146 | 3, 3 | 0.000 % | 640, 640 |
+
+**To be done once more when it lands:** netstop-next's mend of the jump test for round 55 (`net/gf-jump-own-scale-2026-12-28`, key off) keeps no memory of its own. The comparison is run again on the merged code with its key on.
