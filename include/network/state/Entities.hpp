@@ -102,7 +102,7 @@ namespace GnssProcessor::net {
 enum class Persist : std::uint8_t {
     Record,           ///< Written to and restored from a snapshot record.
     ResumeSeeded,     ///< Not a record; seeded by the warm resume from other records.
-    ColdStart,        ///< Starts empty, warm or cold, except what the chain, station or parked-carry restore puts back.
+    ColdStart,        ///< Starts empty, warm or cold, except what the chain, station, clock-step or parked-carry restore puts back.
     Pending,          ///< A hand-off kept until its consumer takes it (a mark waits for the satellite's next emission).
     RunConst,         ///< Set once at setup and read for the run.
     WriterTelemetry,  ///< The snapshot writer's own counters.

@@ -31,6 +31,7 @@
  *   resumeCheckPreconditions   network.state_snapshot_require, network.carry_vce_apply
  *   resumeReadSnapshot, resumeCheckGate   always
  *   resumeCheckStationMemory   network.resume_station_memory_restore under accumulated wind-up
+ *   resumeCheckClockSteps      always: the values the reference clocks are pinned at
  *   resumeEmitterLayer         always
  *   resumeSharedCarry          always: D rows, then V C J K L Z
  *   resumeParkedCarry          network.resume_park_restore: DP rows (after the live carries)
@@ -97,6 +98,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "network/state/CouplingSnapshotTerm.hpp"   // a coupling term from its QS record
+#include "network/state/ClockStepMemory.hpp"  // networkClockStepMemoryRefusal
 #include "network/state/StationMemory.hpp"   // networkStationMemoryResumeRefusal
 
 #include "config/GnssConfig.hpp"
@@ -304,6 +306,26 @@ bool resumeCheckGate(const ResumeSeam& in, ResumeFlow& flow) {
     flow.first_live_s = first_live_s;
     flow.horizon_s = horizon_s;
     return true;
+}
+
+/**
+ * @brief Refuses the whole resume when this run cannot stand on the values the snapshot's reference clocks are pinned at
+ *        (network/state/ClockStepMemory.hpp, networkClockStepMemoryRefusal).  Runs before anything is restored, so the run that goes on is
+ *        a cold start; under state_snapshot_require the run stops instead.
+ * @param in The resume seam.
+ * @return true to go on; false after the cold-start warning (a refusal under state_snapshot_require).
+ */
+bool resumeCheckClockSteps(const ResumeSeam& in) {
+    const auto& nc = in.config.getNetworkConfig();
+    const std::string why = networkClockStepMemoryRefusal(in.snap.clock_steps, in.config);
+    if (why.empty()) return true;
+    const std::string which = "snapshot '" + in.ctx.carry.snap_path.string() + "': " + why;
+    ++in.ctx.counters.clock_steps_refused;
+    if (!nc.state_snapshot_require)
+        in.log->warn("Network (RTB-7): NOT warm-resumable, {}.  Nothing of the snapshot is used: COLD START (a new generation id is minted at "
+                     "first emit as usual).", which);
+    refuseResume(nc, WarmResumeRefusal::ClockSteps, which);
+    return false;
 }
 
 /**
@@ -1900,6 +1922,7 @@ void networkTryWarmResume(NetworkRunContext& ctx, const GnssConfig& config_,
     if (!resumeReadSnapshot(in)) return;
     if (!resumeCheckGate(in, flow)) return;
     if (!resumeCheckStationMemory(in)) return;
+    if (!resumeCheckClockSteps(in)) return;
     if (!resumeEmitterLayer(in)) return;
 
     resumeSharedCarry(in);
@@ -1911,6 +1934,7 @@ void networkTryWarmResume(NetworkRunContext& ctx, const GnssConfig& config_,
     resumeHold(in);
     resumeChainMemoryHandoff(in);
     resumeStationMemoryHandoff(in);
+    in.ctx.carry.resume.clock_steps = in.snap.clock_steps;   // put back by networkClockStepMemoryRestore in the driver
     resumeClockLevel(in);
     resumeStationLayer(in);
     resumeCanonicalSignals(in);

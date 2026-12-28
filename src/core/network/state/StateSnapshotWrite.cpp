@@ -27,6 +27,7 @@
  *   captureHold                network.state_snapshot_hold_capture
  *   captureChainMemory         network.state_snapshot_chain_capture
  *   captureStationMemory       network.state_snapshot_station_memory_capture (STMEM .. SMEND)
+ *   captureClockSteps          where measured steps move the held clocks (CKMEM .. CKEND)
  *   captureStationLayer        network.state_snapshot_station_capture (RC SD)
  *   captureClockLevel          the clock level monitor (LB)
  *   captureCanonicalSignals    network.state_snapshot_signal_capture
@@ -57,6 +58,7 @@
 #include "network/emit/ClockEmitRebase.hpp"       // clock emit re-base held frame, written with the snapshot
 #include "network/emit/EmitRebase.hpp"            // eq34 emit re-base frame, written with the snapshot
 #include "network/state/ChainMemory.hpp"     // the chain memory section (network.state_snapshot_chain_capture)
+#include "network/state/ClockStepMemory.hpp"  // networkClockStepMemoryWrite
 #include "network/state/StationMemory.hpp"   // the station memory section (network.state_snapshot_station_memory_capture)
 #include "network/state/StationParams.hpp"   // the stations' parameter sets: the code-bias linearization points
 #include "network/state/CouplingSnapshotTerm.hpp"   // the QS dictionary and a row's QL entries
@@ -494,6 +496,15 @@ void captureStationMemory(const SnapshotScope& scope) {
 }
 
 /**
+ * @brief Writes what the satellite clocks' measured steps leave behind: the values the reference clocks are pinned at, on which every
+ *        carried clock stands (network/state/ClockStepMemory.hpp).  Always, where the run applies such steps.
+ * @param scope The run, the epoch time and the snapshot being built.
+ */
+void captureClockSteps(const SnapshotScope& scope) {
+    scope.snap.clock_steps = networkClockStepMemoryWrite(scope.run, scope.run.ctx.counters.snap_clock_step_records_last);
+}
+
+/**
  * @brief Writes the station layer: the receiver code-bias carries and the per-line-of-sight deviation entries.
  * @param scope The run, the epoch time and the snapshot being built.
  */
@@ -794,6 +805,7 @@ void networkWriteStateSnapshot(NetworkRun& run, const NetworkEpoch& ep) {
         captureHold(scope);
         captureChainMemory(scope);
         captureStationMemory(scope);
+        captureClockSteps(scope);
         captureStationLayer(scope);
         captureClockLevel(scope);
         captureCanonicalSignals(scope);

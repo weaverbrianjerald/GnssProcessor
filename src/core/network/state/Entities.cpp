@@ -242,7 +242,7 @@ const std::vector<FieldDecl> kConstellationFields = {
      nullptr, nullptr, &constellationRows<&C::elected_pivot>},
     {"cxu_pivot", "cxu_pivot", Persist::ResumeSeeded, "", "",
      nullptr, nullptr, &constellationRows<&C::cxu_pivot>},
-    {"pivot_level", "", Persist::ColdStart, "", "",
+    {"pivot_level", "", Persist::ColdStart, "", "",   // carried with the clocks' steps (state/ClockStepMemory.hpp)
      nullptr, nullptr, &constellationRows<&C::pivot_level>},
     {"clock_follow_pivot_m2", "", Persist::ColdStart, "", "network.clock_anchor_follow",
      nullptr, nullptr, &constellationRows<&C::clock_follow_pivot_m2>},
@@ -561,15 +561,15 @@ const std::vector<FieldDecl> kSatelliteFields = {
      &satRows<&A::apriori_track_m>},
     {"apriori_track_paused", "", Persist::ColdStart, "", "network.apriori_clock_track", nullptr,
      nullptr, &satRows<&A::apriori_track_paused>},
-    {"clock_step_sizes", "", Persist::ColdStart, "", "network.clock_anchor_step_release", nullptr,   // carried in the station memory section (CS)
+    {"clock_step_sizes", "", Persist::ColdStart, "", "network.clock_anchor_step_release", nullptr,   // carried in the station memory section (CS), or with the clocks' steps (CF)
      nullptr, &satRows<&A::clock_step_sizes>},
-    {"clock_stepped_m", "", Persist::ColdStart, "", "", nullptr,
+    {"clock_stepped_m", "", Persist::ColdStart, "", "", nullptr,   // carried with the clocks' steps (state/ClockStepMemory.hpp)
      nullptr, &satRows<&A::clock_stepped_m>},
-    {"clock_read_s", "", Persist::ColdStart, "", "", nullptr,
+    {"clock_read_s", "", Persist::ColdStart, "", "", nullptr,   // carried with the clocks' steps (state/ClockStepMemory.hpp)
      nullptr, &satRows<&A::clock_read_s>},
-    {"clock_follow_past", "", Persist::ColdStart, "", "network.clock_anchor_follow", nullptr,
+    {"clock_follow_past", "", Persist::ColdStart, "", "network.clock_anchor_follow", nullptr,   // carried with the clocks' steps (state/ClockStepMemory.hpp)
      nullptr, &satRows<&A::clock_follow_past>},
-    {"clock_follow_restless", "", Persist::ColdStart, "", "network.clock_anchor_follow", nullptr,
+    {"clock_follow_restless", "", Persist::ColdStart, "", "network.clock_anchor_follow", nullptr,   // carried with the clocks' steps (state/ClockStepMemory.hpp)
      nullptr, &satRows<&A::clock_follow_restless>},
     {"clock_follow_tie_m2", "", Persist::ColdStart, "", "network.clock_anchor_follow", nullptr,
      nullptr, &satRows<&A::clock_follow_tie_m2>},
@@ -1658,6 +1658,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"resumeRxCbLinearization", "network/state/WarmResume.cpp", "stations"},
     {"networkChainMemoryRestore", "network/state/ChainMemory.cpp", "all"},
     {"networkStationMemoryRestore", "network/state/StationMemory.cpp", "all"},
+    {"networkClockStepMemoryRestore", "network/state/ClockStepMemory.cpp", "all"},
 };
 
 }  // namespace GnssProcessor::net

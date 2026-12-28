@@ -93,6 +93,12 @@ struct StateSnapshotCounters {
     long long snap_parked_written_last = 0;   ///< parked carries the last snapshot wrote (DP lines)
     long long resume_parked_restored   = 0;   ///< parked carries put back at the resume, with their park stamps
     long long resume_parked_sats       = 0;   ///< satellites whose re-admission memory the resume set from them
+
+    // The satellite clocks' measured steps in the state (network/state/ClockStepMemory.hpp).
+    long long snap_clock_step_records_last      = 0;   ///< lines of the clocks' steps in the last state written
+    long long clock_step_records_restored       = 0;   ///< lines of the clocks' steps put back at the start
+    long long clock_step_records_malformed      = 0;   ///< such lines that could not be read
+    long long clock_steps_refused               = 0;   ///< resumes refused for a reference clock the run cannot stand on
 };
 
 } // namespace GnssProcessor

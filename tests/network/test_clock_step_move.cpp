@@ -106,8 +106,8 @@ const std::string kDense =
     "    \"handover_stransform_dense\": true,\n";
 const std::string kSource =
     "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_clock_event\": true },\n";
-/// Keeps the answer out and changes nothing else here: a snapshot has no place for a pivot's moved value.
-const std::string kOff = "    \"state_snapshot_path\": \"clock_step_move_snapshot.txt\",\n";
+/// Keeps the answer out and changes nothing else here: the emission's hold would carry a pivot's step into its phase biases.
+const std::string kOff = "    \"emit_pb_hold\": true,\n";
 
 /// A loaded network configuration with the given lines in its network section.
 struct Loaded {
@@ -761,7 +761,8 @@ TEST(ClockStepMove, WhereTheMeasuredStepsAreApplied) {
                                                   "    \"handover_stransform_before_rows\": true,\n"),
                          "network.handover_stransform_before_rows"));
     EXPECT_TRUE(contains(off("pb_hold", kBase + kSource + "    \"emit_pb_hold\": true,\n"), "network.emit_pb_hold"));
-    EXPECT_TRUE(contains(off("snapshot", kBase + kSource + kOff), "network.state_snapshot_path"));
+    // A run that saves its state answers a step as any other: the state holds a moved pivot's value.
+    EXPECT_EQ(off("snapshot", kBase + kSource + "    \"state_snapshot_path\": \"clock_step_move_snapshot.txt\",\n"), "");
     EXPECT_TRUE(contains(off("track", kBase
                                           + "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_centre\": true },\n"
                                             "    \"apriori_source\": \"sp3_brdc_clock\",\n"

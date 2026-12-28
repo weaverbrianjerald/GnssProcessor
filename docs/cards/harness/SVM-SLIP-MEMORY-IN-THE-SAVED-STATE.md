@@ -137,3 +137,98 @@ netstop-next has read the restore of the detector in 83a78ee: right and complete
 | day 154 from the same state, altered to say that it was written at 1 s | one warning; 1,656 lines of the slip tests left; two answers missing, as the forecast said they would differ; no integer differs in 20 minutes |
 
 **Second reader:** netstop-next has read 4981605 as well: nothing to change.
+
+## 2026-12-28, 10:25: one more thing was missing, each station's own noise scale of the ionosphere-free test
+
+**A correction.** The comparisons above judge the jump test, and for that test they hold. For the ionosphere-free slip test a start did not yet judge as the run without a stop. Its bar comes from each station's own noise scale for each signal pair and the number of samples behind it (`NetStation::if_pair_scale`). Both began anew, so for the first ten minutes the bar leaned on the network's scale.
+
+**Seen** in the stop-and-start proof of card CFS (day 146, a clock file that does not know the clocks): over 20 minutes all 34,436 rows of the test agree in what was measured, and all of them differ in the count. At one the bar matters: a clock step of 117 mm at GOP600CZE stands under a bar of 141 mm without the stop and over one of 116 mm after it, and the start lets a good link go. With precise clocks such steps do not occur, which is why the four comparisons above showed nothing.
+
+**Mended** (a1b1268, on `net/clock-follow-saved-state-2026-12-28`): one line `IP,<station>,<pair>,<samples>,<scale>` per pair, under the same settings and epoch interval as the other lines of the slip tests. **Not in round 55:** its saved state is without this line, as every state before it. A build of round 55 that reads a newer state counts these lines as malformed, warns, and leaves them.
+
+## 2026-12-28, 11:10: the mend proven, and what a start still does otherwise
+
+**With the station's noise scale in the state** (engine of a4d18e4, day 146, the case above): all 34,436 rows of the ionosphere-free test are the same in every field over 20 minutes, flags included.
+
+**Not mended, true of every start: no new link is fixed for about six minutes.** Seen on days 154 and 155 with round 55's code and in both proofs of card CFS: a link that was not yet fixed when the state was written is refused for its odds until its float has settled again, then for its persistence. At FFMJ00DEU G25 the float's sigma after the start is 0.97 m, where the run without the stop has 3 mm and holds the link.
+
+| new links fixed, by epoch after the start | first 12 epochs | epochs 13 to 16 |
+|---|---:|---:|
+| day 154, without the stop; in the start | 11; **0** | 4; 13 |
+| day 155, without the stop; in the start | 12; **0** | 1; 11 |
+
+In a settled network that is some 10 links for some minutes. In a network of one hour it is more: on the simulator the start holds up to 80 links fewer of 591 for five minutes. No integer differs in any of these runs. The accuracy of the floats not yet fixed lies in the per-station covariance, which the state does not hold (`docs/onboarding/warm_start.md`). A card of its own if it is wanted; nothing is built.
+
+## 2026-12-28: a run that saves its state answers a large clock step as any other (59527b6, no setting, for round 56)
+
+**The hole** (slipmove-r50b, `SECOND_READING_slipmove_saved_state.md`, section 3): with `network.state_snapshot_path` the engine applied no measured clock step, since the state had no place for the value that a reference clock is moved to. A jump of 0.30 m on the reference clock then left 381 link-epochs wrong and opened 16 stations that stood still. The record saves no state and cannot show it; the short development runs and any live network do.
+
+**The repair.** The state has a section for the clocks, `CKMEM` (`network/state/ClockStepMemory.hpp`): the values the reference clocks are pinned at, their levels, each satellite's last reading and the sizes of its last steps. Every run that applies measured steps writes it, whatever else its state holds, and every resume into such a run puts it back. The first form, in the station section, would have left the reader's own case open: that section is written only with its key. Forecast: `gates/clock_follow_1228/FORECAST_repair.md`; engine of 4e54fe5.
+
+| bar | result |
+|---|---|
+| the planted jump, state saved every ten minutes, nothing else of the state's keys on | **the product bytes of the run that saves no state:** 40,108 right, 0 wrong, 0 stations opened (before: 37,266, 381, 16) |
+| days 154 and 155 from their library states, 60 minutes, against round 55's code | the same product bytes |
+| the jump, a stop 90 s after it, the pinned value still followed | the value (-0.2985 m) and its level continue, the settling at 262230 s is the same to the micrometer; 0 of 18,825 links hold another integer; 0 stations opened |
+| the jump 90 s after a start | answered in its epoch by 0.298536 m, as without the stop; 0 stations opened. **The bar "no differing integer" is missed as worded:** 150 of 16,806 link-epochs differ, all of G25 at every station by one cycle on L2, and one link of G01. That is a frame: counted with one frame for each connected group 0 differ. The same 150 appear in a start without any jump, so they do not come from the repair |
+
+**Two limits** (the second reader's):
+- After a start from an older state, or at another epoch interval, the sizes of the last steps are not known. For about five epochs a jump of a held reference clock then stays unanswered. Every network has that once, at its first start after the change.
+- A state without the station section has no memory of the slip detectors. The first epoch after such a start has no reading, and a jump between the last epoch before the stop and that one stays unanswered.
+
+**For whoever compares engines:** an older engine does not parse the new section and starts cold. Two engines are compared from a state that the older one wrote (`docs/onboarding/warm_start.md`).
+
+## 2026-12-28, 12:00: the property itself (managing session): a table of every value, and the bar
+
+**The bar from here on:** a network stopped at an epoch, saved and resumed gives the products of the network that never stopped, to the byte, or differs only by values that are named, each with its size. The page: `D:/GnssProcessorSupport/gates/clock_follow_1228/SAVED_STATE_TABLE.md`; the table: `state_table.tsv` beside it, 280 values, made from the declared fields.
+
+97 are held, 9 written anew at every epoch, 43 for traces only, 95 off or empty in the reference files; 6 are held in part, 8 cold with a reason, 22 holes. Two make nearly all of what a start shows:
+
+1. **The signal check's warm-up** (`network.signal_integrity.resume_warmup_vet`, default true) takes every phase at a hundredth of its weight for three epochs. With it off, by the setting, no code (forecast `gates/clock_follow_1228/novet/FORECAST.md`):
+
+| what a receiver applies, mm off the run without a stop | solve 1 | 2 | 3 | 4 | 5 |
+|---|---:|---:|---:|---:|---:|
+| day 146, today | 0.85 | 1.48 | 2.07 | 0.89 | 0.75 |
+| day 146, without the warm-up | **0.58** | **0.63** | **0.66** | 0.65 | 0.68 |
+| simulator, today | 0.82 | 1.53 | 2.13 | 1.07 | 0.99 |
+| simulator, without | **0.58** | **0.60** | **0.73** | 0.80 | 0.78 |
+
+   Links held at the 15th epoch: day 146 573 for 559, simulator 587 for 556; no other integer. Two lines of the forecast are missed: the first solve's 1,010 extra rows stay, and its sigma0 is 0.166 where 0.17 to 0.20 was expected. Its reason in the code, that a start has no memory of the slip tests, has not held since round 55.
+
+2. **The stations' joint covariance** (`LocalCarry::blk`) is not in the state. The receiver clocks' sigma goes from 77 to 490 mm at the first solve and is 95 after 20 minutes. This is very likely why no new link is fixed for six minutes (the section above), not shown by a run yet.
+
+**The same warm-up is the cause of the 20 mm after a long stop** that newuser-fixes found (`D:/GnssProcessorSupport/gates/one_product_bars_1228/CAUSES.md`). Its restarts once more, its engine and its saved states, `resume_warmup_vet` off (forecast and runs `gates/clock_follow_1228/stops/`):
+
+| restart after a stop, simulator, mm off the network without a stop | solve 1 | 2 | 3 | 4 | 8 |
+|---|---:|---:|---:|---:|---:|
+| 510 s, today | 20.4 | 17.6 | 16.1 | 1.7 | 2.4 |
+| **510 s, without the warm-up** | **1.9** | 1.6 | 1.8 | 1.8 | 1.5 |
+| one process that waits 510 s | 2.0 | 1.7 | 1.8 | 2.0 | 1.7 |
+| 150 s, today | 19.0 | 18.4 | 14.9 | 1.9 | 1.4 |
+| **150 s, without the warm-up** | **2.2** | 1.9 | 1.9 | 1.9 | 1.6 |
+| 510 s with the stop unit, today | 2.3 | 2.3 | 1.6 | 4.5 | 4.0 |
+| 510 s with the stop unit, without the warm-up | 2.7 | 2.7 | 3.1 | 3.5 | 3.6 |
+
+- The restart is as good as the process that waits, and with the stop unit the step at the fourth solve goes.
+- **Without the warm-up the stop unit makes the solves after a stop worse, not better:** 2.7 to 3.7 mm with it, 1.5 to 1.9 without, at 510 s. What it was seen to mend, the first solves of a restart, was the warm-up. What it does for the integers through a stop is not touched by this.
+  **Corrected by netstop-next the same day: that is one satellite, E14,** which had no held integer at any station and stands 16 to 26 mm off. The unit leaves out carried phase biases and old floats at a stop, for the held integers bring the levels back; for a satellite without one nothing does. Without E14 the unit is the better of the two: 1.7 falling to 1.2 mm against 1.8 to 1.5.
+- One line of the forecast is missed: with the unit after 330 s the first solve is 4.0 mm, 2 to 3.5 was expected.
+
+### Second reading of the table, 2026-12-28: the station positions come first
+
+Reader slipmove-r50b (`D:/GnssProcessorSupport/gates/clock_follow_1228/SECOND_READING_slipmove_state_table.md`, runs `second_reading/quake_restart/`). The table now has 284 values: 97 held, 9 anew, 39 for traces only, 95 off or empty, 6 in part, 13 cold with a reason, 25 holes.
+
+**The size given above for the station positions, 0.3 mm, is wrong after an earthquake.** Simulator, 20 stations moved at 02:30, stopped and resumed at 03:52, after they had settled:
+
+| | not stopped | stopped and resumed |
+|---|---:|---:|
+| east offset of S48000SIM, solve 10 | 44.2 cm | 0.5 cm, stated to 1 mm |
+| links held at solves 4, 5, 41 | 654, 655, 665 | 647, 592, 615 |
+| right links let go at solve 5, stations moved by over 6 cm | 0 | 54 |
+| what a receiver applies, off at solves 3, 5, 10, 40 | | 1.0, 8.5, 11.6, 17.4 mm rms |
+
+- All integers come back right. The ring fix then lets them go, for their phase contradicts the wrong position. No station is opened again.
+- Offset, variance, opening and re-birth stand in no part of the state. They become the first mend.
+- Links held and the millimeters to solve 10 were read again from the products by a script of this card (`quake_check.py`): the same.
+- **The bar gets three cases with an event:** a pair of quiet runs has nothing in the values that only an event fills.
+- The admission screen's flag of the epoch before, the phase biases' level for the S-basis completion and the contract's datum receiver act on the solve or the product. They stood as "traces only".
