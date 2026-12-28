@@ -569,12 +569,14 @@ struct Bed {
         std::vector<HeldSideValue>& values = fx->ep().events.slip.stop_values;
         values.clear();
         const auto llh = Coordinates::ecefToLlh(fx->setup().stations.front().ecef);
-        for (int i = 0; i < 20; ++i)
+        for (int i = 0; i < 20; ++i) {
+            net::put(fx->ctx().entities.stations, StationId{100 + i}, &net::StationState::pos).first_s = now_s - 4.0 * 3600.0;
             for (int k = 0; k < kSat; ++k) {
                 const Eigen::Vector3d e = sky(1 + i % 4, k).e;
                 values.push_back({100 + i, satName(k), -e.dot(enu) + 0.01 * i + 0.002 * std::sin(12.9898 * i + 78.233 * k),
                                   Coordinates::enuToEcef(e, llh), 1.0});
             }
+        }
     }
     NetworkRingFix& rf() { return *fx->ctx().carry.ring_fix; }
     void epochAt(double tow, double dt) {
@@ -807,6 +809,27 @@ TEST(RingFixStopStationStage, WhereTheHeldSideMovedNobodyIsOpened) {
     EXPECT_FALSE(bed.carry(2)->opening.has_value());
     EXPECT_EQ(bed.held(2), 0);
     for (const int s : {1, 3, 4}) EXPECT_EQ(bed.held(s), Bed::kSat) << s;
+}
+
+// Six of the twenty moved and are open already, with no arc under test: they are in no list of the test and are not held.  Counted
+// as held they would mix the side.
+TEST(RingFixStopStationStage, AStationThatIsOpenIsNotHeld) {
+    Bed bed(kMoveAt2);
+    std::vector<HeldSideValue>& values = bed.fx->ep().events.slip.stop_values;
+    const auto llh = Coordinates::ecefToLlh(bed.fx->setup().stations.front().ecef);
+    for (HeldSideValue& v : values)
+        if (v.station >= 114) v.value_m -= v.los.dot(Coordinates::enuToEcef(-kMoveAt2[2], llh));
+    for (int s = 114; s < 120; ++s) {
+        net::StationPositionOpening o;
+        o.open_s = bed.now_s - 7200.0;
+        net::put(bed.fx->ctx().entities.stations, StationId{s}, &net::StationState::pos).opening = o;
+    }
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    const RingFixStopState& S = bed.rf().stop;
+    EXPECT_EQ(S.held_side.stations, 14);
+    EXPECT_LT(S.held_side.move_m.norm(), 0.02);
+    EXPECT_EQ(S.stations_opened, 1);
+    EXPECT_EQ(S.stations_undecided, 0);
 }
 
 // Without a value over the stop nothing decides, and nobody is opened on the size of a side.

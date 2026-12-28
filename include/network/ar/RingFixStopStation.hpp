@@ -136,8 +136,8 @@ struct RingFixStopSides {
  * @brief Asks the stations that stay held whether they are at rest, against each station the test named.
  *
  * At the first epoch after the stop the held side is read from the epoch's values over the stop, without the stations in
- * @p moved, and kept in @p held for the stations that come back later.
- * @param run   The run (the stations' coordinates).
+ * @p moved and without any other whose position is open, and kept in @p held for the stations that come back later.
+ * @param run   The run (the stations' coordinates, their carried positions).
  * @param ep    The epoch (@c events.slip.stop_values).
  * @param moved The stations named, and those route D read, which are not asked about.
  * @param level The test's level.

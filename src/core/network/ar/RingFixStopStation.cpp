@@ -92,14 +92,18 @@ RingFixStopSides networkRingFixStopAskSides(const NetworkRun& run, const Network
     // ---- From the run and the epoch ----
     const std::vector<NetStation>& stations = run.setup.stations;
     const std::vector<HeldSideValue>& values = ep.events.slip.stop_values;
+    const net::StationTable& sta_rows = run.ctx.entities.stations;
     // ---- End of the bindings ----
     RingFixStopSides out;
     std::set<int> named;
     for (const RingFixStopMoved& s : moved) named.insert(s.station);
     if (!values.empty()) {
         std::vector<HeldSideValue> of_held;
-        std::copy_if(values.begin(), values.end(), std::back_inserter(of_held),
-                     [&named](const HeldSideValue& v) { return named.count(v.station) == 0; });
+        // Held: neither named nor open, whoever opened it and whenever, and with a carried position to be held at.
+        std::copy_if(values.begin(), values.end(), std::back_inserter(of_held), [&](const HeldSideValue& v) {
+            const net::StationPositionCarry* pc = net::get(sta_rows, StationId{v.station}, &net::StationState::pos);
+            return named.count(v.station) == 0 && pc != nullptr && !pc->opening;
+        });
         held = heldSideFit(of_held);
     }
     const double bar = -std::log10(level);
