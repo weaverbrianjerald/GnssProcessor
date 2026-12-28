@@ -127,3 +127,10 @@ on the other measure. No start outside the 60 changes. The conditions:
    that starts before its first correction, a receiver that does not track L2W.
 3. **The proof:** hourly starts and starts at five begins on the OSU cluster, both sides built and run on Linux. On Windows six starts
    and 64 unit cases ran, not the whole suite.
+
+**A false warning, mended after the cluster's proof (7f52644).** As built, collecting the phase biases counted a miss at every tracked
+phase the stream has no bias for, so every receiver logged "SSR bias attribute mismatches" for signals it does not use, such as L2S.
+The integrating session found it. The collection now asks `SsrCorrectionStore::hasPhaseBias`, which counts nothing. The six starts of
+section 3 again, on Windows: every table the same bytes as before this change, the line gone at all six. Against the engine without the
+mend the whole log of the four starts whose phase does not move differs in three lines a run, those that now name the phase cells. 161
+of 161 unit cases. The cluster's 10,884 pairs were not run again.
