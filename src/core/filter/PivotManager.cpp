@@ -110,7 +110,7 @@ void PivotManager::buildEpochMaps(
     const std::vector<PppObservation>& observations,
     const StateManager& state_manager,
     std::map<std::string, SatInfo>& sat_info,
-    std::map<std::string, ConstellationInfo>& cons_info) {
+    std::map<std::string, ConstellationInfo>& cons_info) const {
 
     sat_info.clear();
     cons_info.clear();
@@ -790,6 +790,17 @@ void PivotManager::requestForcedHandover(const std::string& constellation,
         rf.insert(reinflate_sats.begin(), reinflate_sats.end());
     }
     if (!avoid_sats.empty()) forced_handover_avoid_[constellation].insert(avoid_sats.begin(), avoid_sats.end());
+}
+
+bool PivotManager::forcedHandoverCanLand(const std::string& constellation,
+                                         const std::vector<PppObservation>& observations,
+                                         const StateManager& state_manager,
+                                         const std::set<std::string>& exclude_sats) const {
+    std::map<std::string, SatInfo> sat_info;
+    std::map<std::string, ConstellationInfo> cons_info;
+    buildEpochMaps(observations, state_manager, sat_info, cons_info);
+    markStateHolders(observations, state_manager, sat_info);
+    return !bestCandidate(constellation, sat_info, exclude_sats, true, true).empty();
 }
 
 void PivotManager::handlePivotHandover(

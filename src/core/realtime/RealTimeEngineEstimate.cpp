@@ -52,7 +52,9 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
     EpochMeasurement& meas_update = ctx.meas_update;
     bool& update_applied = ctx.update_applied;
 
-    // One forced handover to a pivot carrying the third carrier (ewl_pivot_handover), once per constellation.
+    // One forced handover to a pivot carrying the third carrier (ewl_pivot_handover), once per constellation.  It bars
+    // the present pivot with every other satellite that lacks the carrier, so it waits until one that has it can take
+    // over (states of its own, above the elevation threshold): a satellite that came back this epoch cannot.
     if (config_.getArEwlPivotHandover()) {
         auto& pivots = meas_model_->getPivotManager();
         for (const auto& [cons, pivot] : pivots.getPivotSatellites()) {
@@ -62,6 +64,7 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
             std::set<std::string> exclude;
             for (const auto& obs : modeled_obs)
                 if (systemName(obs.system) == cons && !carriers.count(obs.satellite)) exclude.insert(obs.satellite);
+            if (!pivots.forcedHandoverCanLand(cons, modeled_obs, *state_manager_, exclude)) continue;
             pivots.requestForcedHandover(cons, "pivot without the third carrier (ewl_pivot_handover)", exclude);
             ewl_pivot_requested_.insert(cons);
             log_manager_.getLogger("rt_engine")->info(

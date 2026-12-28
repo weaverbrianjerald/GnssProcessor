@@ -361,6 +361,79 @@ TEST_F(PivotNeedsState, ADisturbedReferenceStaysWhenNoOtherHasStates) {
 }
 
 // ---------------------------------------------------------------------------
+// A request that bars every satellite without the third carrier (ewl_pivot_handover)
+// ---------------------------------------------------------------------------
+
+namespace {
+/// SCRZ, 2026 day 145, 02:10:00: the reference (G01 here, G16 there) sends no L5, and the one satellite that does
+/// (G05 here, G27 there) has come back this epoch.
+const std::set<std::string> kWithoutL5 = { "G01", "G02", "G03" };
+}  // namespace
+
+TEST_F(PivotNeedsState, ARequestThatLeavesOnlyASatelliteWithoutStatesCannotLand) {
+    loadKey(true);
+    build();
+    const std::vector<PppObservation> obs = { sat("G01", 60.0), sat("G02", 50.0), sat("G03", 40.0),
+                                              sat("G05", 70.0, true) };
+    EXPECT_FALSE(pivots->forcedHandoverCanLand("GPS", obs, *states, kWithoutL5));
+
+    // Why the engine does not ask then: the election has nothing else left, not even the present reference.
+    const Eigen::VectorXd x0 = states->getStateVector();
+    pivots->requestForcedHandover("GPS", "test", kWithoutL5);
+    epoch(obs);
+    EXPECT_EQ(pivot(), "G05");
+    EXPECT_EQ(states->getStateVector(), x0);   // the states stay relative to G01
+    expectCounts(1, 0);
+}
+
+TEST_F(PivotNeedsState, TheRequestLandsOnceTheSatelliteHasStates) {
+    loadKey(true);
+    build();
+    addStates("G05", 10.0, 12.0, 4.0);
+    const std::vector<PppObservation> obs = { sat("G01", 60.0), sat("G02", 50.0), sat("G03", 40.0),
+                                              sat("G05", 70.0, true) };
+    ASSERT_TRUE(pivots->forcedHandoverCanLand("GPS", obs, *states, kWithoutL5));
+    pivots->requestForcedHandover("GPS", "test", kWithoutL5);
+    epoch(obs);
+    EXPECT_EQ(pivot(), "G05");
+    EXPECT_DOUBLE_EQ(x("G01_L1C"), -10.0);
+    EXPECT_DOUBLE_EQ(x("G02_L2W"), -6.0);
+    EXPECT_DOUBLE_EQ(iono("G03"), -1.0);
+    expectCounts(0, 0);
+}
+
+TEST_F(PivotNeedsState, TheRequestTakesTheSatelliteWithStatesNotTheOneThatCameBack) {
+    loadKey(true);
+    build();
+    const std::vector<PppObservation> obs = { sat("G01", 60.0), sat("G02", 50.0, true), sat("G03", 40.0),
+                                              sat("G05", 70.0, true) };
+    ASSERT_TRUE(pivots->forcedHandoverCanLand("GPS", obs, *states, { "G01", "G03" }));
+    pivots->requestForcedHandover("GPS", "test", { "G01", "G03" });
+    epoch(obs);
+    EXPECT_EQ(pivot(), "G02");
+    EXPECT_DOUBLE_EQ(x("G03_L1C"), 3.0);
+    expectCounts(0, 1);
+}
+
+TEST_F(PivotNeedsState, ARequestDoesNotLandBelowTheElevationThreshold) {   // 45 degrees
+    loadKey(true);
+    build();
+    const std::vector<PppObservation> obs = { sat("G01", 60.0), sat("G02", 50.0), sat("G03", 40.0, true) };
+    EXPECT_FALSE(pivots->forcedHandoverCanLand("GPS", obs, *states, { "G01", "G02" }));
+}
+
+TEST_F(PivotNeedsState, AnotherConstellationIsNoPlaceToLand) {
+    loadKey(true);
+    build();
+    epoch({ sat("G01", 60.0), sat("G02", 50.0), sat("G03", 40.0), sat("E05", 80.0) });
+    states->addAmbiguity(StateKeys::makeAmbiguityKey("E05", "L1C"), 1.0);
+    states->addAmbiguity(StateKeys::makeAmbiguityKey("E05", "L2W"), 1.0);
+    states->addIonosphereState("E05", 1.0);
+    const std::vector<PppObservation> obs = { sat("G01", 60.0), sat("G02", 50.0), sat("G03", 40.0), sat("E05", 80.0) };
+    EXPECT_FALSE(pivots->forcedHandoverCanLand("GPS", obs, *states, kWithoutL5));
+}
+
+// ---------------------------------------------------------------------------
 // The run-end line
 // ---------------------------------------------------------------------------
 
