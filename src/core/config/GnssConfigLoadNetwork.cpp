@@ -4268,11 +4268,14 @@ namespace GnssProcessor {
                     throw std::runtime_error("network.fast_engine.slow_product and network.product_output_path are one file: the slow run's "
                                              "product would be overwritten");
             }
+            fast.mw_wait_s = jval<double>(json, "network.fast_engine.mw_wait_s", "fast_engine_mw_wait_s", 150.0);
             if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.age_s) && fast.age_s > 0.0))
                 throw std::runtime_error("network.fast_engine.age_s must be above 0: an epoch's own solve is not there yet when "
                                          "the epoch is solved");
             if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.max_age_s) && fast.max_age_s >= fast.age_s))
                 throw std::runtime_error("network.fast_engine.max_age_s is below network.fast_engine.age_s: no solve could be used");
+            if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.mw_wait_s) && fast.mw_wait_s >= 0.0))
+                throw std::runtime_error("network.fast_engine.mw_wait_s must not be negative");
             if (!fast.hand_over_dir.empty() && !network_config_->solve_hand_over_dir.empty())
                 throw std::runtime_error("network.fast_engine.hand_over_dir and network.solve_hand_over_dir are both set: the "
                                          "fast process solves no network and has no hand-over to write");

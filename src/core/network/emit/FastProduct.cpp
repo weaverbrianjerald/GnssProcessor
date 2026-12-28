@@ -11,6 +11,8 @@
 #include "network/driver/Run.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/runend/RunEnd.hpp"
+#include "network/solve/FastRows.hpp"           // fastClockIndex
+#include "network/solve/SolveHandOver.hpp"
 #include "network/state/RunContext.hpp"
 #include "rinex/MultiRinexSync.hpp"             // SyncedEpoch
 
@@ -59,6 +61,26 @@ void noteTakenUp(NetworkFastProduct& product, const FastSolveInUse& in_use, Fast
 
 }  // namespace
 
+std::map<SatId, FastClockMove> fastClockMoves(const std::vector<FastClock>& clocks, const SolveHandOver& solve) {
+    std::map<SatId, double> risen_s;   // the start of a satellite's oldest arc, over all stations
+    for (const std::map<SatId, HandOverSight>& station : solve.sights)
+        for (const auto& [sat, sight] : station)
+            for (const HandOverArc& arc : sight.arcs) {
+                const auto [it, fresh] = risen_s.emplace(sat, arc.start_s);
+                if (!fresh) it->second = std::min(it->second, arc.start_s);
+            }
+    const std::map<SatId, double> held = fastClocksOf(solve, fastClockIndex(solve));
+    std::map<SatId, FastClockMove> out;
+    for (const FastClock& clock : clocks) {
+        const auto before = held.find(clock.sat);
+        if (before == held.end()) continue;
+        const auto risen = risen_s.find(clock.sat);
+        const bool young = risen != risen_s.end() && risen->second > solve.t_s - kFastProductYoungS;
+        out[clock.sat] = FastClockMove{clock.clock_m - before->second, clock.stations, young};
+    }
+    return out;
+}
+
 void FastProductMarks::add(const NetworkProductRecord& solve) {
     if (solve.datum_changed) {
         datum_changed = true;
@@ -85,7 +107,7 @@ void FastProductMarks::onlyStanding() {
     code_step_m.clear();
 }
 
-FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::map<SatId, FastClock>& clocks, const GnssTime& now,
+FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::map<SatId, FastClockMove>& clocks, const GnssTime& now,
                                   double age_s, const FastProductMarks* marks) {
     FastProductEpoch out;
     out.epoch = solve.epoch;
@@ -104,10 +126,12 @@ FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::
         const std::optional<SatId> sat = SatId::parse(s.sat);
         const auto clock = sat ? clocks.find(*sat) : clocks.end();
         const bool few = clock != clocks.end() && clock->second.stations < kFastProductMinStations;
-        if (clock == clocks.end() || few || !std::isfinite(clock->second.change_m)) {
+        const bool young = clock != clocks.end() && !few && clock->second.young && age_s > kFastProductYoungLimitS;
+        if (clock == clocks.end() || few || young || !std::isfinite(clock->second.change_m)) {
             s.has_clock = s.has_ura = false;
             ++out.n_without;
             if (few) ++out.n_few;
+            if (young) ++out.n_young;
             continue;
         }
         s.clock_c0_m += clock->second.change_m;
@@ -146,9 +170,9 @@ void networkFastProductRead(NetworkRun& run) {
     }
 }
 
-void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use) {
+void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use, const std::vector<FastClock>& clocks) {
     // ---- From the run and the epoch ----
-    NetworkFastEngineState& state = *run.ctx.carry.fast_engine;
+    const NetworkFastEngineState& state = *run.ctx.carry.fast_engine;
     NetworkFastProduct* product = state.product.get();   // written
     FastProductCounters& c = run.ctx.counters;           // written
     const NetworkConfig& nc = run.config.getNetworkConfig();
@@ -162,7 +186,7 @@ void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const Fast
 
     FastProductEpoch fast;
     if (solve != product->solves.end())
-        fast = fastProductEpoch(solve->second, state.clocks, now, now_s - in_use.t_s, product->marks ? &*product->marks : nullptr);
+        fast = fastProductEpoch(solve->second, fastClockMoves(clocks, state.held.values), now, now_s - in_use.t_s, product->marks ? &*product->marks : nullptr);
     if (fast.n_clocks == 0) {   // the marks wait for an epoch that can carry them
         if (product->out && product->status) {
             product->out->writeEpochStatus(withheldStatus(now));
@@ -205,6 +229,7 @@ void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const Fast
     c.fp_clocks += fast.n_clocks;
     c.fp_without += fast.n_without;
     c.fp_few += fast.n_few;
+    c.fp_young += fast.n_young;
     if (said.datum_changed || !said.retro_sats.empty()) ++c.fp_marked;
 }
 
@@ -212,8 +237,8 @@ int networkFastProductRunEnd(const NetworkRunEndView& v) {
     if (v.ctx.carry.fast_engine == nullptr || v.ctx.carry.fast_engine->product == nullptr) return 0;
     const FastProductCounters& c = v.ctx.counters;
     v.log->info("Network (fast product): {} epoch(s) written with {} clock(s), {} without any; {} satellite(s) left out because the fast solve had "
-                "no clock for them, {} of them seen in phase by fewer than {} stations.",
-                c.fp_epochs, c.fp_clocks, c.fp_withheld, c.fp_without, c.fp_few, kFastProductMinStations);
+                "no clock for them, {} of them seen in phase by fewer than {} stations and {} just risen at a solve older than {:.0f} s.",
+                c.fp_epochs, c.fp_clocks, c.fp_withheld, c.fp_without, c.fp_few, kFastProductMinStations, c.fp_young, kFastProductYoungLimitS);
     v.log->info("Network (fast product): {} solve(s) taken up, {} more never used and their marks joined; {} epoch(s) carried a datum change or "
                 "a bump; {} epoch(s) had a solve without an epoch in the slow product.",
                 c.fp_taken, c.fp_joined, c.fp_marked, c.fp_no_epoch);

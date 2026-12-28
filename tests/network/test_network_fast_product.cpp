@@ -92,7 +92,7 @@ NetworkProductRecord solveAt(double tow) {
     return r;
 }
 
-const std::map<SatId, FastClock> kClocks{{kG05, {0.010, 0.002, 9}}, {kG12, {-0.020, 0.002, 4}}, {kE11, {0.001, 0.002, 1}}};
+const std::map<SatId, FastClockMove> kClocks{{kG05, {0.010, 9}}, {kG12, {-0.020, 4}}, {kE11, {0.001, 1}}};
 
 const NetworkSatSolution& of(const NetworkSolutionEpoch& e, const std::string& sat) {
     for (const NetworkSatSolution& s : e.sats)
@@ -131,9 +131,9 @@ protected:
         SolveHandOver h;
         h.valid = h.complete = true;
         h.t_s = TimeUtils::continuousGpsSeconds(r.epoch.epoch_time);
-        h.shared_label = {"CLK:G05"};
-        h.shared_value = {1.0};
-        h.shared_place = {{"CLK:G05", 0}};
+        h.shared_label = {"CLK:G05", "CLK:G12", "CLK:E11"};
+        h.shared_value = {51.0, 52.0, 53.0};   // the estimator's own values need not be the product's
+        h.shared_place = {{"CLK:G05", 0}, {"CLK:G12", 1}, {"CLK:E11", 2}};
         h.local.resize(2);
         h.sights.resize(2);
         std::string why;
@@ -145,15 +145,18 @@ protected:
         slow->flush();
     }
 
-    /// One epoch of the fast process, its clocks given.
-    FastSolveInUse epoch(double tow, const std::map<SatId, FastClock>& clocks = kClocks) {
+    /// One epoch of the fast process, its clocks given as moves from the solve in use.
+    FastSolveInUse epoch(double tow, const std::map<SatId, FastClockMove>& moves = kClocks) {
         NetworkEpoch& ep = fx.newEpoch(GnssTime{2419, tow});
         ep.clock = EpochClock{1.0, at(tow), true, 1.0};
         ep.pass_a.present = {true, true};
         networkFastProductRead(fx.run());
         const FastSolveInUse in_use = networkFastEngineTake(fx.run(), ep);
-        state().clocks = in_use.usable() ? clocks : std::map<SatId, FastClock>{};
-        networkFastProductWrite(fx.run(), ep, in_use);
+        const std::map<SatId, double> held{{kG05, 51.0}, {kG12, 52.0}, {kE11, 53.0}};
+        std::vector<FastClock> clocks;
+        if (in_use.usable())
+            for (const auto& [sat, m] : moves) clocks.push_back(FastClock{sat, held.at(sat) + m.change_m, 0.002, m.stations, m.stations});
+        networkFastProductWrite(fx.run(), ep, in_use, clocks);
         return in_use;
     }
 
@@ -201,7 +204,7 @@ TEST(FastProduct, AnEpochIsTheSolvesOwnWithItsClocksMoved) {
 }
 
 TEST(FastProduct, ASatelliteOneStationSeesOrNoneHasNoClockAndKeepsItsBiases) {
-    std::map<SatId, FastClock> clocks = kClocks;   // E11: one station
+    std::map<SatId, FastClockMove> clocks = kClocks;   // E11: one station
     clocks.erase(kG12);
     const FastProductEpoch e = fastProductEpoch(solveAt(1000.0), clocks, GnssTime{2419, 1030.0}, 30.0, nullptr);
     EXPECT_FALSE(of(e.epoch, "E11").has_clock);
@@ -211,6 +214,37 @@ TEST(FastProduct, ASatelliteOneStationSeesOrNoneHasNoClockAndKeepsItsBiases) {
     EXPECT_EQ(e.n_clocks, 1);
     EXPECT_EQ(e.n_without, 2);
     EXPECT_EQ(e.n_few, 1);
+}
+
+TEST(FastProduct, ASatelliteThatHadJustRisenNeedsAYoungSolve) {
+    SolveHandOver h;
+    h.t_s = 10000.0;
+    h.shared_label = {"CLK:G05", "CLK:G12"};
+    h.shared_value = {1.0, 2.0};
+    h.shared_place = {{"CLK:G05", 0}, {"CLK:G12", 1}};
+    h.sights.resize(2);
+    const auto arc = [](double start_s) {
+        HandOverSight s;
+        HandOverArc a;
+        a.start_s = start_s;
+        s.arcs = {a};
+        return s;
+    };
+    h.sights[0][kG05] = arc(9700.0);   // in view for five minutes at one station,
+    h.sights[1][kG05] = arc(9800.0);   // less at the other
+    h.sights[0][kG12] = arc(9900.0);   // began anew here after a slip,
+    h.sights[1][kG12] = arc(-1.0);     // there since before the run
+    const std::map<SatId, FastClockMove> m = fastClockMoves({{kG05, 1.01, 0.002, 2, 2}, {kG12, 1.98, 0.002, 2, 2}, {kE11, 0.0, 0.002, 2, 2}}, h);
+    ASSERT_EQ(m.size(), 2u);   // E11 has no clock in the solve
+    EXPECT_NEAR(m.at(kG05).change_m, 0.01, 1e-15);
+    EXPECT_TRUE(m.at(kG05).young);
+    EXPECT_FALSE(m.at(kG12).young);
+    const FastProductEpoch soon = fastProductEpoch(solveAt(1000.0), m, GnssTime{2419, 1060.0}, kFastProductYoungLimitS, nullptr);
+    const FastProductEpoch late = fastProductEpoch(solveAt(1000.0), m, GnssTime{2419, 1061.0}, kFastProductYoungLimitS + 1.0, nullptr);
+    EXPECT_TRUE(of(soon.epoch, "G05").has_clock);
+    EXPECT_FALSE(of(late.epoch, "G05").has_clock);
+    EXPECT_TRUE(of(late.epoch, "G12").has_clock);
+    EXPECT_EQ(late.n_young, 1);
 }
 
 TEST(FastProduct, MarksOfSeveralSolvesAreJoined) {
@@ -257,7 +291,7 @@ TEST_F(FastProductTest, AtOneSecondEveryEpochIsWholeAndSaysItsSolve) {
         const double solve = e.epoch.epoch_time.tow < 1060.0 ? 1000.0 : 1030.0;
         EXPECT_EQ(e.epoch.solve_time.tow, solve) << e.epoch.epoch_time.tow;
         EXPECT_EQ(e.epoch.sats.size(), 3u);
-        EXPECT_DOUBLE_EQ(of(e.epoch, "G05").clock_c0_m, 1.010);
+        EXPECT_NEAR(of(e.epoch, "G05").clock_c0_m, 1.010, 1e-12);
         EXPECT_EQ(e.serialized_disc.phase.at("G05|L1C"), 7);
         EXPECT_EQ(e.serialized_disc.clock.at("G05"), 1);
         EXPECT_FALSE(e.datum_changed);

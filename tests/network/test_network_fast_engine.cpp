@@ -9,6 +9,8 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "math/TimeUtils.hpp"
+#include "common/PppObservation.hpp"
+#include "network/assembly/LatchCauses.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/solve/FastEngine.hpp"
@@ -85,7 +87,7 @@ protected:
     }
 
     /// A hand-over of the epoch at @p tow: station 1 sees G05, its wind-up counted as @p windup_cyc.
-    void slowSolve(double tow, double windup_cyc) {
+    void slowSolve(double tow, double windup_cyc, double arc_start_tow = -1.0) {
         SolveHandOver h;
         h.valid = h.complete = true;
         h.t_s = TimeUtils::continuousGpsSeconds(GnssTime{2419, tow});
@@ -96,7 +98,7 @@ protected:
         h.sights.resize(2);
         h.local[1][rxPhaseBiasRef(System::GPS, kL1C)] = HandOverValue{0.03, 0.0, 0.001};
         HandOverSight s;
-        s.arcs = {HandOverArc{kL1C, h.t_s - 600.0, false}};
+        s.arcs = {HandOverArc{kL1C, arc_start_tow >= 0.0 ? at(arc_start_tow) : h.t_s - 600.0, false}};
         s.phase = {kL1C};
         s.windup_cyc = windup_cyc;
         s.windup_s = h.t_s;
@@ -112,6 +114,26 @@ protected:
     }
 
     static double at(double tow) { return TimeUtils::continuousGpsSeconds(GnssTime{2419, tow}); }
+
+    /// An epoch at which station 1 tracks G05 on the phase signals @p phases, @p dt_s after the one before; L1C breaks when @p slip.
+    void note(double tow, const std::vector<std::string>& phases, bool slip = false, double dt_s = 30.0) {
+        NetworkEpoch& ep = epoch(tow);
+        ep.clock.dt = dt_s;
+        PppObservation o;
+        o.satellite = "G05";
+        for (const std::string& p : phases) o.raw_observed[p] = 1.1e8;
+        o.raw_observed["C1C"] = 2.1e7;
+        ep.pass_a.modeled = {{}, {}};
+        if (!phases.empty()) ep.pass_a.modeled[1] = {o};
+        if (slip) {
+            const std::pair<int, std::string> key{1, net::ambKey(SatSignalId{kG05, kL1C})};
+            ep.events.slip.relevel.free_ambs.insert(key);
+            ep.events.slip.relevel.free_cause[key] = latchCauseBit("mw");
+        }
+        networkFastEngineNote(fx.run(), ep);
+    }
+
+    const FastTracked& tracked(const SignalId& signal) { return state().tracked[1].at(SatSignalId{kG05, signal}); }
 
     FastSolveInUse take(double tow) { return networkFastEngineTake(fx.run(), epoch(tow)); }
 
@@ -129,12 +151,13 @@ protected:
 }  // namespace
 
 TEST(FastEngineKeys, OffByDefaultAndRefusedWhenTheyMakeNoSense) {
-    GnssConfig off, zero, both, narrow;
+    GnssConfig off, zero, both, narrow, back;
     ASSERT_TRUE(load(nlohmann::json::object(), off));
     EXPECT_TRUE(off.getNetworkConfig().fast_engine.hand_over_dir.empty());
     EXPECT_FALSE(load({{"fast_engine", {{"hand_over_dir", "x"}, {"age_s", 0.0}}}}, zero));
     EXPECT_FALSE(load({{"fast_engine", {{"hand_over_dir", "x"}}}, {"solve_hand_over_dir", "y"}}, both));
     EXPECT_FALSE(load({{"fast_engine", {{"hand_over_dir", "x"}, {"age_s", 60.0}, {"max_age_s", 59.0}}}}, narrow));
+    EXPECT_FALSE(load({{"fast_engine", {{"hand_over_dir", "x"}, {"mw_wait_s", -1.0}}}}, back));
     EXPECT_EQ(off.getNetworkConfig().fast_engine.max_age_s, 300.0);
     NetworkTestRun slow(off);
     networkFastEngineArm(slow.run());
@@ -183,6 +206,56 @@ TEST_F(FastEngineTest, TakesTheHandOverOfItsAgeAndMatchesTheTurns) {
     EXPECT_LT(findParam(fx.setup().stations[0].params, rxPhaseBiasRef(System::GPS, kL1C)), 0);
     networkFastEngineTake(fx.run(), epoch(86430.0));
     EXPECT_EQ(fx.ctx().counters.fe_phase_biases, 1);
+}
+
+TEST_F(FastEngineTest, AStretchOfTrackingEndsWithTheFirstMissingEpoch) {
+    note(86400.0, {"L1C", "L2W"});
+    note(86430.0, {"L1C", "L2W"});
+    EXPECT_EQ(tracked(kL1C).since_s, at(86400.0));
+    note(86460.0, {"L1C"});                 // the second band is away for one epoch
+    note(86490.0, {"L1C", "L2W"});
+    EXPECT_EQ(tracked(kL1C).since_s, at(86400.0));
+    EXPECT_EQ(tracked(kL2W).since_s, at(86490.0));
+    note(86520.0, {});                      // the satellite
+    note(86550.0, {"L1C", "L2W"});
+    EXPECT_EQ(tracked(kL1C).since_s, at(86550.0));
+    EXPECT_EQ(tracked(kL1C).last_s, at(86550.0));
+    EXPECT_EQ(state().tracked[1].size(), 2u);   // phases only
+}
+
+TEST_F(FastEngineTest, ABreakGetsItsVerdictFromTheFirstSolveThatCanSpeakOfIt) {
+    slowSolve(86400.0, 4.30);
+    slowSolve(86430.0, 4.30);                   // its arc is ten minutes old: the slow engine saw nothing
+    note(86430.0, {"L1C"}, true);
+    take(86430.0);
+    take(86459.0);
+    EXPECT_EQ(state().unjudged[1].size(), 1u);  // the solve in use is from before the break
+    take(86460.0);
+    EXPECT_EQ(counters().fe_breaks_alone, 1);
+    EXPECT_EQ(counters().fe_breaks_shared, 0);
+    EXPECT_TRUE(state().unjudged[1].empty());
+    // The next one the slow engine cuts too, one epoch later in its own time.
+    note(86470.0, {"L1C"}, true);
+    slowSolve(86490.0, 4.30, 86490.0);
+    take(86520.0);
+    EXPECT_EQ(counters().fe_breaks_alone, 1);
+    EXPECT_EQ(counters().fe_breaks_shared, 1);
+    EXPECT_EQ(counters().fe_breaks, 2);
+}
+
+TEST_F(FastEngineTest, TheWideLaneTestWaitsTheSameTimeAtAnyInterval) {
+    const int ep = 5;                           // the default 150 s
+    ASSERT_EQ(fastConfig().getNetworkConfig().fast_engine.mw_wait_s, 30.0 * ep);
+    int& left = fx.ctx().carry.resume_slip_warmup_left;
+    EXPECT_EQ(left, ep);                        // the first epoch's scan
+    note(86400.0, {"L1C"}, false, 30.0);
+    EXPECT_EQ(left, ep - 1);                    // that many epochs of 30 s are left
+    note(86401.0, {"L1C"}, false, 1.0);
+    EXPECT_EQ(left, 30 * ep - 2);               // and as much time in epochs of 1 s
+    note(86400.0 + 30.0 * ep - 2.0, {"L1C"}, false, 1.0);
+    EXPECT_EQ(left, 1);
+    note(86400.0 + 30.0 * ep - 1.0, {"L1C"}, false, 1.0);
+    EXPECT_EQ(left, 0);
 }
 
 TEST_F(FastEngineTest, WithoutItsOwnCountNothingIsMatched) {

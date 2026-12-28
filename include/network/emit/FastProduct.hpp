@@ -32,6 +32,9 @@
  * solves since the last one taken up and written in the first epoch written after it (@ref FastProductMarks).  Lost, it
  * would leave a receiver on an ambiguity that no longer fits.
  *
+ * A satellite that had just risen when the solve was made is another matter: its values were still settling, and an old solve keeps
+ * them as they were.  Its clock is written only while the solve is young (@ref kFastProductYoungLimitS).
+ *
  * A satellite without a clock at an epoch keeps its biases in it and has no C and U line.  An epoch without any clock is
  * an H line alone, as an epoch the network withholds.
  */
@@ -61,6 +64,28 @@ inline constexpr int kFastProductMinStations = 2;
 /// Growth of a held solve's clock error with its age, as a variance per second (m^2/s): 0.26 mm per root second, the larger of the
 /// two beds on which it was measured (simulator 0.26, day 146 of 2026 0.17).
 inline constexpr double kFastProductClockGrowthM2PerS = 0.26e-3 * 0.26e-3;
+
+/// A satellite in view for less than this at the solve (s) had just risen.
+inline constexpr double kFastProductYoungS = 600.0;
+
+/// The oldest solve (s) on which the clock of such a satellite is written.  Read on one satellite of the simulator (G25, in view for under five
+/// minutes at the solve: 10 mm off at 60 s, 14 at 120, 27 at 300).
+inline constexpr double kFastProductYoungLimitS = 60.0;
+
+/// @brief A satellite clock's move since the solve in use.
+struct FastClockMove {
+    double change_m{0.0};   ///< The clock of this epoch less the solve's (m).
+    int    stations{0};     ///< The stations that give it a phase row at this epoch.
+    bool   young{false};    ///< It had just risen at the solve.
+};
+
+/**
+ * @brief The clocks' moves since the solve in use.
+ * @param clocks The epoch's clocks (@ref networkFastEngineSolve).
+ * @param solve  The solve in use.
+ * @return Per satellite with a clock in both.
+ */
+std::map<SatId, FastClockMove> fastClockMoves(const std::vector<FastClock>& clocks, const SolveHandOver& solve);
 
 /// @brief What the epochs of one or more solves say once, joined.
 struct FastProductMarks {
@@ -96,18 +121,19 @@ struct FastProductEpoch {
     int n_clocks{0};                 ///< Satellites with a clock.
     int n_without{0};                ///< Satellites the solve had a clock for and the fast solve did not.
     int n_few{0};                    ///< Of them, seen in phase by too few stations.
+    int n_young{0};                  ///< Of them, just risen at a solve that is no longer young.
 };
 
 /**
  * @brief Forms an epoch: the solve's own, its clocks moved to this epoch.
  * @param solve  The slow product's epoch of the solve in use.
- * @param clocks The fast solve's changes from that solve, per satellite.
+ * @param clocks The clocks' moves since that solve, per satellite.
  * @param now    This epoch.
  * @param age_s  The age of the solve (s).
  * @param marks  What has to be said once; null when nothing has.
  * @return The epoch.
  */
-FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::map<SatId, FastClock>& clocks, const GnssTime& now,
+FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::map<SatId, FastClockMove>& clocks, const GnssTime& now,
                                   double age_s, const FastProductMarks* marks);
 
 /// @brief Whether the slow product has said anything about an epoch.
@@ -152,8 +178,9 @@ FastProductState fastProductState(const NetworkFastProduct& product, double t_s)
  * @param run    The run, the epoch's clocks solved (written: the product, the run state, the counters).
  * @param ep     The epoch.
  * @param in_use What @ref networkFastEngineTake returned.
+ * @param clocks What @ref networkFastEngineSolve returned.
  */
-void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use);
+void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use, const std::vector<FastClock>& clocks);
 
 /**
  * @brief Run-end report of the one product (one row of kNetworkRunEndReports).

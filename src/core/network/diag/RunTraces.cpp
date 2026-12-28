@@ -1201,7 +1201,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (!nc.fast_engine.hand_over_dir.empty()) {
         fast_clocks_trace.open(fast_clocks_trace_path);
         if (fast_clocks_trace)
-            fast_clocks_trace << "week,tow,solve_age_s,sat,clock_m,sigma_mm,stations\n";
+            fast_clocks_trace << "week,tow,solve_age_s,sat,clock_m,sigma_mm,stations,solve_stations\n";
         else
             log->warn("Network: failed to open fast clocks trace {}", fast_clocks_trace_path.string());
     }

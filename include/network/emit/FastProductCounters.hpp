@@ -14,6 +14,7 @@ struct FastProductCounters {
     long long fp_clocks{0};       ///< Clocks written.
     long long fp_without{0};      ///< Satellites (per epoch) the solve had a clock for and the fast solve did not.
     long long fp_few{0};          ///< Of them, seen in phase by too few stations.
+    long long fp_young{0};        ///< Of them, just risen at a solve that is no longer young.
     long long fp_taken{0};        ///< Solves whose marks were written.
     long long fp_joined{0};       ///< Solves never used whose marks were joined with them.
     long long fp_marked{0};       ///< Epochs that carried a datum change or a retro-bump.

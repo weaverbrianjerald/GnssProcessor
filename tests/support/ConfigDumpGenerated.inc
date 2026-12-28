@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 658 public const getters without arguments; 1716 dump statements.
+// 658 public const getters without arguments; 1717 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1669,6 +1669,7 @@ add("getNetworkConfig.fast_engine.hand_over_dir", cfg.getNetworkConfig().fast_en
 add("getNetworkConfig.fast_engine.age_s", cfg.getNetworkConfig().fast_engine.age_s);
 add("getNetworkConfig.fast_engine.max_age_s", cfg.getNetworkConfig().fast_engine.max_age_s);
 add("getNetworkConfig.fast_engine.slow_product", cfg.getNetworkConfig().fast_engine.slow_product);
+add("getNetworkConfig.fast_engine.mw_wait_s", cfg.getNetworkConfig().fast_engine.mw_wait_s);
 add("getNetworkConfig.zwd_event_inflate_m", cfg.getNetworkConfig().zwd_event_inflate_m);
 add("getNetworkConfig.trace_live_record", cfg.getNetworkConfig().trace_live_record);
 add("getNetworkConfig.trace_events", cfg.getNetworkConfig().trace_events);

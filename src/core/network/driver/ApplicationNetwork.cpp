@@ -81,6 +81,7 @@
 #include "network/carry/ZwdBirthPrior.hpp"      // networkZwdBirthPriorArm
 #include "network/driver/TimeWindows.hpp"   // networkTimeWindowsLog (the run-start table of time windows)
 #include "network/driver/Pace.hpp"          // the shared clock of a live rehearsal (network.pace.*)
+#include "network/emit/FastProduct.hpp"     // networkFastProductArm
 
 #include "rinex/MultiRinexSync.hpp"
 #include "products/ProductCache.hpp"

@@ -1949,7 +1949,8 @@ namespace GnssProcessor {
         /// §18.10): epochs remaining during which the MW/LLI drain is diagnostic only after
         /// a warm resume.  Armed by networkTryWarmResume, decremented once per processed
         /// epoch at the PASS-A drain dispatch, never serialized (each resume is its own
-        /// seam).  0 on every continuous epoch.
+        /// seam).  0 on every continuous epoch.  The fast process sets it after its own start
+        /// (networkFastEngineArm, networkFastEngineNote).
         int resume_slip_warmup_left{0};
         /// network.resume_d5_warmup_ep countdown (SPEC_event_harness §21.6):
         /// processed epochs remaining during which the D5 innovation gate is

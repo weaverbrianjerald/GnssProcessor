@@ -5000,6 +5000,9 @@ namespace GnssProcessor {
             /// the hand-overs.  With it this run writes @c network.product_output_path: its own clocks with everything else of
             /// that file (network/emit/FastProduct.hpp).
             std::string slow_product;
+            /// @c network.fast_engine.mw_wait_s (seconds, default 150, not negative): how long after the start the wide-lane slip
+            /// test only notes and frees no arc, because its mean stands on a few samples then.
+            double mw_wait_s{ 150.0 };
         };
         FastEngine fast_engine;   ///< The fast process; off without a folder.
         /// @c network.zwd_event_inflate_m: the wet delay's event response (a slip latch at the station, a RAIM per-arc
