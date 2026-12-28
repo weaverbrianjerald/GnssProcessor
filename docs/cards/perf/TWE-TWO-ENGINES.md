@@ -296,3 +296,29 @@ other trace the same bytes; the manifest differs in paths and time, the saved st
 | data rows left out at 300 s | 2 % (0.5 to 8) | 3 % (0.5 to 10) |
 
 What the fast process can add to the numbers above is rows left out: with the age, more arcs broke since the solve, and more signals are new since it.
+
+## 2026-12-27, 18:16: the solve in use is kept until the next one may be taken: rule and checks (before its code)
+
+**Why now.** The loop of piece 3 asks for the hand-over that is exactly `age_s` old. On 1 s data that file exists at every thirtieth second only, so 29 of 30 epochs would have no clocks. On 30 s data it never showed. Agreed with `buildtime`: written here, the one product of piece 4 is built on it.
+
+**The rule**
+
+1. An epoch uses **the newest solve that is at least `age_s` old, by its epoch.** On 1 s data a solve is then 30 to 59 s old. What is in use depends on the files' epochs and not on the clock on the wall, so a run on files can be repeated.
+2. The solve in use is kept with its whole turns of wind-up. The process keeps its own wind-up counts back to the oldest solve that may still be taken up.
+3. **An upper limit, `network.fast_engine.max_age_s` (default 300):** an older solve is not used, and the epoch has no clocks. The default is the age to which the difference is measured (4.7 and 3.1 mm on shared epochs, above); it is no result of its own.
+4. A file that cannot be read is passed over once and for all; the solve before it goes on.
+5. **Each epoch says what became of its solve:** none yet, taken up, goes on, goes on although the next is due, too old. With it go the epoch of the solve in use and the epochs of the solves that were finished since and never used, whose marks the one product has to join.
+
+"The next is due" needs the solves' spacing: the shortest between the files that are there.
+
+**A new trace, `network_fast_clocks.csv`,** only in the fast process: every epoch's clocks with the age of their solve and the stations that give each a phase row. The comparison with the network (`network_fast_solve.csv`) exists only where the network has an epoch, which at 1 s is every thirtieth.
+
+**Checks, in this order**
+
+1. Unit cases, one for each of the five states, and for a solve taken back up after a pause.
+2. **With every file there, on 30 s data:** `network_fast_solve.csv` equal to the byte to that of the engine before, at 30 and at 60 s, both beds.
+3. **With every second file taken away, on 30 s data, `age_s` 30:** the solves are 30 and 60 s old in turn. The rows of the first kind must equal the 30 s run's and those of the second the 60 s run's, digit for digit, since a solve's result must not depend on what was in use before it. At the epochs without a new file the state is "the next is due".
+4. **With the files of ten minutes taken away:** no clocks from 300 s after the last solve until the next is taken up, and the same rows as the full run from then on.
+5. Key off: the same bytes.
+
+**Forecast:** 2, 3 and 4 hold to the digit. The one thing that could break 3 is a station state that remembers the epoch before: births and linearization points do, and the values are absolute, so it should not reach the clocks' printed digits (odds 85 %). An epoch without a new solve costs 5 to 10 ms less, the reading of its file.
