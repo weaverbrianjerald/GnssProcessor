@@ -224,3 +224,22 @@ each engine (`gates/restart_slip_1227/plant.py`):
 | S05000SIM E27 | +1 on L5 | (-52, -23) | holds (-52, -24), wrong, the same | the same |
 | S04000SIM G29 | -4 on L1, -5 on L2: only 5 cm in the ionosphere-free phase | (-13, 71) | holds (-9, 76), wrong, **to the end** (80 %) | the same |
 | S03000SIM G01 | +3 on L1, reported by the receiver | (-8, -55) | holds (-11, -55), wrong, in the first epoch; let go later | the same |
+
+## 2026-12-27, 18:13: the twelve starts, read against the same starts without the mend
+
+Six pairs from the saved states of int 47879cf, 30 minutes each, the run without a restart 20: engine `gnss_processor_m1227r52_eq` (int 80f3eb2) and `gnss_processor_restartslip1227`. **The latter is the mend joined with the writing thread of card WTH** (4687fb6, trial branch); the mend's own
+branch does not hold the thread. Runs `gates/restart_slip_1227/runs`, read with `read.py` there. A restarted network's shared integers are the same in all of them.
+
+| start | held links let go in the first epoch by the mend | as forecast | held again | shared integers that differ | largest change of a satellite's clock against the others |
+|---|---|---|---|---|---|
+| day 143 | CAS100ATA G20, E28 | yes: 620 held, all among the uninterrupted run's 621 | both after 15 to 15.5 minutes, the same integers | 0 of 38,238 | 1.2 mm |
+| day 145 | LEIJ00DEU G25, G29, G32; CAS100ATA E09; CHUR00CAN E10 | yes, with a remark below | the first four after 15 to 15.5 minutes, the same integers | 0 of 37,381 | 0.4 mm |
+| day 146 | SCTB00ATA E27 | yes | after 15 minutes, the same integers | 0 of 39,088 | 0.6 mm |
+| simulator | none | yes, products the same bytes | | 0 of 38,735 | 0 |
+| day 146 after a stop of 10 minutes | none at once; CUSV00THA G19 at 03:12:00, as in the uninterrupted run | yes | not by 03:40 | 0 of 37,186 | 0.4 mm |
+| simulator, not restarted | none | yes, products the same bytes | | 0 of 102 | 0 |
+
+- **Not foreseen on day 145:** CHUR00CAN E10 was an edge of the chain's tree and not an ordinary held link. When it is let go, E12, held at zero cycles, takes its place as the edge and so leaves the list of held links. No integer is lost by that, and no mark goes to a receiver.
+- **Correction of what stands above ("Found", 13:45).** CAS100ATA G20 did not slip. Its geometry-free phase jumps by 0.55 m at 03:00:00 and is back within two minutes (-8.93, -8.38, -8.58, -8.75, -8.85 m), and the code minus phase moves the way an ionospheric delay moves it. The uninterrupted run
+  decides 94 and 73 cycles again at 03:14:30, the integers it had let go. The three satellites at LEIJ00DEU with a reported loss of lock come back with their integers too. **So none of these starts held a wrong integer,** and "holds 94 and 73 cycles to its end" was no error of the start.
+  What the four days show is that a restarted network does not answer what the uninterrupted one answers. What a true slip does is shown by the planted ones.
