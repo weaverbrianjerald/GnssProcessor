@@ -17,11 +17,11 @@
   [PLB](../user-ar/PLB-PHASE-CHOSEN-ON-THE-STREAMS-BIASES.md); pages `D:/GnssProcessorSupport/gates/userside_1221/covvalid/` and
   `second_latchgaps/REFERENCE_BACK_AND_FORTH.md`.
 
-**Outcome.** Open: the arming of the mend's key. The cause is proven in 60 digits on the engine's own matrices: the update that loses
-the matrix is off by 7e-9 m2 where held variances are 1e-8, and valid when computed exactly. The mend and the guard are built. Of the
-record's 868 receiver starts, 2 (simulator) end some epochs with an invalid matrix on main's engine and none with the guard, which moves
-their position by 0.1 mm at most. The mend acts in 19 of them, so it has a key; with it on the guard is silent, no integer is wrong and
-no start is worse by over 1.5 mm in 11,322 starts.
+**Outcome.** Open: the arming of the mend's key. The cause is proven in 60 digits on the engine's own matrices: the update that loses the
+matrix is off by 7e-9 m2 where held variances are 1e-8. The guard is built without a key, the mend behind one. Of the record's 868
+receiver starts, 2 (simulator) lost the matrix on 2805f1a and none on round 55's base; the network product's last digits decide. The guard
+answers each with one repair and moves it by 0.1 mm at most. With the mend on, the guard has nothing to do, no integer is wrong and no start
+is worse by over 1.5 mm in 11,322 starts.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -312,3 +312,29 @@ On the cluster, one engine (bac0cab), key off against key on, both sides new. Fo
   matter: it costs nothing here once no held pair is beside it.
 
 The other lines of the forecast are met, and none that stops the arming is hit.
+
+## 2026-12-28: on round 55's base, and what the two standard starts hang on
+
+The code of 5cc55d7 (round 55 merged in, the guard at both steps), key off, against round 55's engine on round 55's files.
+
+- **The 868 standard starts: every table the same bytes in all of them, and the guard acts in none.** The choice is named at the same 19.
+- **The 434 without L2W:** three move, by 0.1 mm at most: GL16sq0r4_s27, GL16sq0r4_s32 and GS16sq0r4_s32 (3, 2 and 1 epochs, all lost before the
+  integer step, all answered by rounding).
+- **19 networks** (eight days and the simulator with two and with three systems, the simulator's run with the stop): the products the same
+  bytes, the guard silent in the built-in and in the testing receivers. New are only the rows `sta_user_signals`.
+
+**The two standard starts stand at the edge.** On the base of this morning (2805f1a) they lost the matrix, on round 55's they do not, with the
+same engine. On Windows, with round 55's engine: on the product of the record before (rerun J) GS16sq0r4_s32 ends 35 epochs with an invalid
+matrix (minutes 87.5 to 105.0, down to -2.0 where a sound one has no eigenvalue below 0) and no variance below zero; the guard answers
+once, and none is left; the position moves by 0.1 mm at 7 epochs. On round 55's product the same start is sound. **So the last digits of the
+network's product decide whether the matrix is lost,** and a count of such starts on one record says little about the next one. The mend takes
+the cause away in either case.
+
+Without L2W the integer step of s27 is handed an invalid matrix at 209 of 600 epochs by round 55's engine, and at none with the guard.
+
+## 2026-12-28: the third latch rule of card PLB on the mended filter
+
+On the cluster's build that rule alone runs GL16sq0r4_s27 without L2W to 84 m: 351 epochs end with an invalid matrix. With the guard alone, and with
+guard and mend, no epoch does; the largest error after the first hour is 0.16 m and the last hour's median 21 mm. That is where this start
+ends without the third rule as well (22 mm), not at millimeters. Of the other 433 starts none is worse by over 5 mm. Its integers against truth
+are not checked yet. The rule comes back on a branch of its own after this card's code is in.
