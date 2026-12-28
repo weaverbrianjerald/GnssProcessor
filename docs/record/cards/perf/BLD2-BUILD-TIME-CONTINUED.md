@@ -4,13 +4,13 @@
 
 - **id:** BLD2
 - **topic:** perf
-- **status:** open
-- **summary:** Continuation of card [BLD](BLD-BUILD-TIME.md) at the 60 KB bar, from 2026-12-27. A Debug build
+- **status:** closed
+- **summary:** Continuation of card [BLD](../../../cards/perf/BLD-BUILD-TIME.md) at the 60 KB bar, from 2026-12-27. A Debug build
   with the test files in batches (`GNSS_UNITY_TESTS`) gave the same suite as the plain build and landed with round 51,
   whose own Debug build stayed plain. The check build of round 51's merged tip is done: no batch failed, all 7,351
-  cases have the plain suite's results, 16.3 min on two slots against 22.4 min on three. Round 52 can use batches for
-  its own build. The kept compiler environment no longer deletes a file that a build may be reading.
-- **dates in the text:** 2026-12-27 (opened; the check build registered, run and read; the kept environment's rule)
+  cases have the plain suite's results, 16.3 min on two slots against 22.4 min on three. Round 52 used batches for
+  its own build: 11.5 min, no batch failed. The kept compiler environment no longer deletes a file that a build may be reading.
+- **dates in the text:** 2026-12-27 (opened; the check build registered, run and read; the kept environment's rule; round 52's own build)
 - **knobs / posture:** no configuration key, no generated golden file and no output changes. CMake option:
   `GNSS_UNITY_TESTS` (on in a Debug tree with `GNSS_UNITY`, off in every other tree).
 - **code:** `CMakeLists.txt`, `scripts/unity_tests.py`, `scripts/unity_scan.py`, `scripts/vc_environment.ps1`,
@@ -18,13 +18,13 @@
   `build/kept-environment-rule-2026-12-27`, worktree `D:/GnssProcessorSupport/worktrees/buildtime`.
 - **run dirs:** `D:/GnssProcessorSupport/gates/buildtime_1221/`.
 - **source:** the managing session's order for the night of 2026-12-26 and its answer to report 16 on 2026-12-27; card
-  [BLD](BLD-BUILD-TIME.md) for everything before.
+  [BLD](../../../cards/perf/BLD-BUILD-TIME.md) for everything before.
 
 **Outcome.** A merge round can use the batched Debug build in place of the plain one. On round 51's merged tip no batch
 failed to compile, and 37 of the round's 41 new or changed test files were compiled together with others at the first try.
 All 7,351 cases have the results of the plain suite. The build took 16.3 min with seven jobs on two slots, against
-22.4 min with ten jobs on three slots: 33 slot-minutes in place of 67. Open: the first round that uses batches for its own
-build (round 52), after which this card can close.
+22.4 min with ten jobs on three slots: 33 slot-minutes in place of 67. Round 52 was the first to use batches for its own build:
+11.5 min on three slots, no batch failed, 7,404 cases and 0 failed. Closed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -106,3 +106,22 @@ call that made a new file (`-Reconfigure`, or a build that asks for another comp
   checks, the old one fails 4. In one of them a build is reading a five-day-old file when a new one is made. With the old rule
   it stops with "The batch file cannot be found"; with the new rule it reads to the end.
 - No build is known to have stopped this way. The way a file is made and chosen is unchanged.
+
+## 6. 2026-12-27: round 52's own Debug build in batches
+
+Tip fd9a955, ten jobs on three slots (`gates/merge_r52`, session `integ-r50`); forecast of 09:16 in `tests_batch/FORECAST.md`.
+
+| | forecast | read |
+|---|---|---|
+| batches that do not compile | 0 (0 to 2) | 0 |
+| build, start to end | 12 min (9 to 16) | 11 min 32 s |
+| suite | 0 failed | 7,404 cases, 7,299 passed, 105 skipped, 0 failed; 372 s on ten shards |
+| cases of round 51 that are still there | the same result | 7,350 of 7,352 the same; **2 passed that were skipped** (missed) |
+
+The two are `ConfigAskedVsInEffectNetwork.TripTriggerWithoutTheTripGeneration` and `.KaulaSigmaWithThePriorOff`. They skip as long as the
+loader names no setting that has no effect, and round 52 added that line (e299e18). It is a change of the program, not of the build.
+
+Round 51's plain build had taken 22 min 26 s on the same three slots, at another hour beside other work.
+
+**The check of changed files alone** (`round_scripts/plain_changed.py`) refused a header under `tests/` that includes "support/...": such a
+header is found from the folder `tests/`, and the script's one-line source lies elsewhere. Found and mended by `integ-r50`, now in the script.

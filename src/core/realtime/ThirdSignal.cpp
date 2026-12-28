@@ -67,6 +67,19 @@ std::set<std::string> thirdSignalCarriers(const std::vector<PppObservation>& obs
     return out;
 }
 
+int scaleThirdSignalPhases(std::vector<PppObservation>& observations,
+                           const std::map<std::string, std::string>& primary_bands, double sigma_scale) {
+    int rows = 0;
+    for (auto& obs : observations)
+        for (auto& [code, variance] : obs.variances) {
+            if (code.size() < 2 || code[0] != 'L' || isIonoFreePairLabel(code)) continue;
+            if (!isThirdSignal(code, systemName(obs.system), primary_bands)) continue;
+            variance *= sigma_scale * sigma_scale;
+            ++rows;
+        }
+    return rows;
+}
+
 std::set<std::string> unsettledPhaseSignals(
     const std::vector<PppObservation>& observations,
     const std::function<std::optional<bool>(const std::string&, const std::string&)>& integer_flag) {

@@ -401,4 +401,4 @@ The open point above was decided the same night: `gnss_core` takes `/bigobj` in 
 
 ## 2026-12-27: continued in card BLD2
 
-Later results are in card [BLD2](BLD2-BUILD-TIME-CONTINUED.md), as this file approaches the 60 KB bar.
+Later results are in card [BLD2](../../record/cards/perf/BLD2-BUILD-TIME-CONTINUED.md), as this file approaches the 60 KB bar.

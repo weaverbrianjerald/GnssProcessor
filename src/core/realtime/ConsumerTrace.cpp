@@ -35,6 +35,36 @@ std::string consumerArGateLabel(bool ar_ran, const AmbiguityResolution& ar) {
     }
 }
 
+std::string consumerTraceHeader(bool by_constellation) {
+    std::string h = kConsumerTraceHeader;
+    if (by_constellation) h.insert(h.size() - 1, ",ar_gate_by_sys,n_held_by_sys");
+    return h;
+}
+
+std::string consumerArGateBySystemLabel(bool ar_ran, const AmbiguityResolution& ar) {
+    std::string out;
+    if (!ar_ran) return out;
+    for (const ConstellationEnding& e : ar.split_endings) {
+        if (!out.empty()) out += ';';
+        out += e.system;
+        out += ':';
+        out += arEndingName(e.ending);
+    }
+    return out;
+}
+
+std::string consumerHeldBySystemLabel(bool ar_ran, const AmbiguityResolution& ar) {
+    std::string out;
+    if (!ar_ran) return out;
+    for (const auto& [sys, n] : ar.held_by_system) {
+        if (!out.empty()) out += ';';
+        out += sys;
+        out += ':';
+        out += std::to_string(n);
+    }
+    return out;
+}
+
 void fillConsumerTraceAr(ConsumerTraceRow& row, bool ar_ran, const AmbiguityResolution& ar) {
     row.ar_ran         = ar_ran;
     row.ar_success     = ar_ran && ar.success;
@@ -48,6 +78,8 @@ void fillConsumerTraceAr(ConsumerTraceRow& row, bool ar_ran, const AmbiguityReso
     row.n_held         = ar_ran ? ar.n_held_pairs : 0;
     row.held_joined    = ar_ran ? ar.held_joined : 0;
     row.held_left      = ar_ran ? ar.held_left : 0;
+    row.ar_gate_by_sys = consumerArGateBySystemLabel(ar_ran, ar);
+    row.n_held_by_sys  = consumerHeldBySystemLabel(ar_ran, ar);
 }
 
 Eigen::Vector3d enuSigmaFromEcefCovariance(const Eigen::Matrix3d& p_ecef,
@@ -64,7 +96,7 @@ double sigma3dFromCovariance(const Eigen::Matrix3d& p_ecef) {
 }
 
 std::string formatConsumerTraceRow(const ConsumerTraceRow& r) {
-    return fmt::format(
+    std::string line = fmt::format(
         "{},{:.3f},{},{},{},{},{},{:.2f},"        // week,tow,n_sats,ar_ran,ar_success,num_fixed,num_candidates,ratio
         "{:.4f},{:.4f},{:.4f},{:.4f},"            // pos_err_3d_m,east_m,north_m,up_m
         "{},{:.6f},"                              // ar_gate,p_succ
@@ -76,6 +108,8 @@ std::string formatConsumerTraceRow(const ConsumerTraceRow& r) {
         r.ar_gate, r.p_succ,
         r.sig_enu_m.x(), r.sig_enu_m.y(), r.sig_enu_m.z(), r.sig_3d_m,
         r.search_ratio, r.n_pairs, r.n_held, r.held_joined, r.held_left);
+    if (r.by_constellation) line.insert(line.size() - 1, "," + r.ar_gate_by_sys + "," + r.n_held_by_sys);
+    return line;
 }
 
 } // namespace GnssProcessor

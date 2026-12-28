@@ -34,6 +34,17 @@
 
 namespace GnssProcessor {
 
+    namespace {
+
+    /// Whether @p list holds every entry of @p wanted, whatever else it holds.
+    bool holdsAll(const std::vector<std::string>& list, const std::vector<std::string>& wanted) {
+        return std::all_of(wanted.begin(), wanted.end(), [&list](const std::string& w) {
+            return std::find(list.begin(), list.end(), w) != list.end();
+        });
+    }
+
+    }  // namespace
+
     // Out of line: GnssConfig.hpp declares NetworkConfig without defining it.
     bool GnssConfig::phaseColourColumnArmed() const {
         return user_phase_colour_armed_
@@ -483,7 +494,8 @@ namespace GnssProcessor {
               "is released in that epoch (the six adopted days: the five folded cases answered at their return, no "
               "hold folded above 3 cm against 5)" },
             { nc.ring_fix.enable,
-              nc.phase_families == std::vector<std::string>{ "E:L1X>L1C", "E:L5X>L5Q" },
+              // Entries of other systems may stand beside the two (GPS L5's "G:L5X>L5Q").
+              holdsAll(nc.phase_families, { "E:L1X>L1C", "E:L5X>L5Q" }),
               Tier::SCOPED, true , "network.phase_families",
               "Galileo's combined-mode signals read under the pilot names: one network per band for both signal "
               "types (DOY 146 and 147: lost satellite-samples 8, 4 and 7 against 495, 431 and 415)" },

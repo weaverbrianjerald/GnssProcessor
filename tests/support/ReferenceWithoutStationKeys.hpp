@@ -24,7 +24,7 @@ inline void withoutStationKeys(nlohmann::json& j) {
     nlohmann::json& network = j["network"];
     std::vector<std::string> found;
     for (const auto& item : network.items())
-        for (const char* family : {"station_position_", "station_verdict", "station_open_", "coupling_absent_",
+        for (const char* family : {"station_position_", "station_verdict", "station_open_", "station_misfit_test", "coupling_absent_",
                                    "epoch_schedule", "station_pd_rank_floor"})
             if (item.key().rfind(family, 0) == 0) found.push_back(item.key());
     for (const std::string& key : found) network.erase(key);
