@@ -107,3 +107,25 @@ By the managing session on the author's word of 2026-12-27 ("adopt everything th
 
 **With GPS alone two networks speak against 10 degrees, not one:** day 154 as before (28.5 to 43.5 mm after the first hour, no lasting hold), and now the simulator on its new data set (28.6 to 46.8 mm, lasting hold at minute 188.5 for 119.0). Seven are better, by 6 to 16 mm. The GPS-only files stay at 15.
 Result files: `D:/GnssProcessorSupport/gates/hpc_1227/results/mask.txt` and `mask.tsv`. Held integers at both masks: 0 of 137,602 differ, free of frames, at 11,110 epochs and signals a system over all nine networks (`adopt/INTS_mask.txt`, the cluster's traces). Compared are the satellites held at both masks; one that is held only below 15 degrees has no partner.
+
+## 2026-12-28: the mask by single hours, read before the merge
+
+Asked by the managing session: the own receiver is better at 10 degrees over hours 2 to 6 in nine of nine networks, but by single hours over
+5 mm worse twice. The cluster's traces of the nine two-system networks (`gates/userside_1221/adopt/mask_hours_cl.py`, `mask_two.py`,
+`mask_lone15.py`):
+
+| 45 single hours after the first | better at 10 degrees | worse |
+|---|---|---|
+| by over 5 mm | 8 | 2 |
+| at all | 35 | 10 |
+
+The middle change is -1.65 mm.
+
+| the two | 15 | 10 | what it is |
+|---|---|---|---|
+| day 143, hour 4 | 12.5 mm | 19.1 mm | the height, 7 to 11 mm lower from hour 2 to 4. It stands too high in hours 2 and 3, which gain, and too low in hour 4 |
+| simulator, hour 2 | 42.9 mm | 50.3 mm | 51 of its 120 epochs come before the fix, at minute 84.5 and 85.0; fixed epochs alone 30.8 and 33.3 mm |
+
+No fix is lost. Where both masks hold a satellite none of 137,778 integers differs. In 233 stretches only the lower mask holds it: the integer
+is the one that the other run held for that satellite at another time of its pass. Why the low satellites move the height: card
+[LSH](LSH-LOW-SATELLITES-AND-THE-HEIGHT.md).
