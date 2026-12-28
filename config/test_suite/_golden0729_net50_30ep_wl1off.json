@@ -20,7 +20,7 @@
     "3.5 and the clock spread keeps descending through epoch 31, the WL-1 float fold is the cause."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep.json"
+    "_golden0729_net50_30ep.json"
   ],
 
   "network": {
