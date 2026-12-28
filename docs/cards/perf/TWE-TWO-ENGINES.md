@@ -447,3 +447,4 @@ Engine `gnss_processor_fast4.exe` (bb4d7b4, sha256[:16] 2f620de778fc0b06), 260 o
 
 - **Check 3 was first read from the wrong trace:** the comparison with the network has a row only where the network's file of the same epoch is there, and those were taken away. It is read from `network_fast_clocks.csv`, which has every epoch.
 - **One statement of the rule's section does not hold:** with every second file missing the state is "goes on" and not "the next is due", because the spacing is taken from the files that are there. A slow engine that leaves out solves here and there is told; one that regularly solves half as often is not. The age of the solve in use shows it.
+- **The time saved could not be read** (forecast 5 to 10 ms an epoch): on the shared machine the same run took 175 to 390 ms an epoch, whatever the number of files.
