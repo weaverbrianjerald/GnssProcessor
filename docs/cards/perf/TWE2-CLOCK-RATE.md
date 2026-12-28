@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/full_network_1227/fast/clk/`, runs `D:/GnssProcessorSupport/runs_fast/evleg_1s_clk_*`.
 - **source:** the managing session's ruling of 2026-12-27 on the working rate (5 s for the first form, the rate a setting, the 1 s run goes ahead); the set of card SFB, sections 11 and 12 (branch `sim/satellite-clock-forms-2026-12-27`).
 
-**Outcome.** Pre-registered on 2026-12-28; no run read yet.
+**Outcome.** Read on 2026-12-28. Noisy GPS clocks between satellites, sent every 1, 5 and 30 s without delay, are off by 1.8, 3.0 and 5.9 mm beside a clock file that knows its records and by 2.3, 3.9 and 14.7 mm beside one that knows nothing of the motion. A message 2 s late costs as much as the step from 1 s to 5 s. The rate of 5 s is enough at 5 mm up to 2 s of delay with the first file and only without delay with the second. The forecast missed one cell of 144: each new solve of a network that lags moves the fast clocks. Open: the tie of the network's clocks, real clocks beyond 5 s, the delay of a live chain.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -71,3 +71,55 @@ Not guessed but computed (`moving.py forecast`): the clock's own motion comes fr
 **What decides, fixed here:** a rate is enough where the noisy GPS satellites stay at or under 5 mm, the bar of card TWE. By the forecast 5 s is enough up to 2 s of delay where the clock file knows its records, and only without delay where it does not. At 5 s of delay no rate is enough in the blind case.
 
 **Limits known before.** The motion within 30 s is a form. Against six hours of one real receiver it is about right at 3 to 5 s and 1.3 to 1.5 times too smooth from 10 s on; single satellites reach 2.6 times. So the columns up to 5 s stand on firmer ground than those from 10 s on, which are likely too low for real clocks. Ten minutes of one simulated hour, an hour after a cold start.
+
+## 5. Read, 2026-12-28 04:14
+
+All six runs ended with exit 0. Tables: `fast/clk/RESULT.txt`, each cell against the forecast in `JUDGED.txt` (`judge.py`).
+
+| noisy GPS, rms mm, by the interval of the messages | 1 s | 2 s | 5 s | 10 s | 15 s | 30 s |
+|---|---|---|---|---|---|---|
+| knows, no delay | 1.8 | 2.1 | 3.0 | 4.3 | 5.4 | 5.9 |
+| knows, 2 s late | 2.9 | 3.2 | 4.0 | 5.2 | 6.1 | 5.9 |
+| knows, 5 s late | 4.5 | 4.7 | 5.4 | 6.3 | 7.0 | 5.9 |
+| blind, no delay | **2.3** | 2.6 | 3.9 | 6.2 | 8.7 | 14.7 |
+| blind, 2 s late | 3.6 | 4.1 | 5.5 | 7.8 | 10.2 | 16.0 |
+| blind, 5 s late | 6.3 | 6.7 | 8.0 | 10.2 | 12.4 | 17.9 |
+
+**The bar was missed.** 143 of 144 cells are inside. The cell printed bold is 24 % above its forecast (2.25 against 1.81 mm), with 20 % allowed.
+
+| the other lines of the forecast | forecast | knows | blind |
+|---|---|---|---|
+| 5 s run against every fifth second of the 1 s run, rms | 0.1 mm | 0.01 | 0.05 |
+| the same, largest | 0.3 mm | 0.29 | **1.09: missed** |
+| fast clocks against the network's at its epochs | 3.3 (2.5 to 4.5); 15 (8 to 25) mm | 3.18 | 14.96 |
+| breaks cut at 1 s / 5 s | at most 5 / 10 | 0 / 2 | 4 / 2 |
+| held integers of the network's run, right / wrong | none wrong; some wrong | 39,699 / 0 | 28,850 / 18 |
+
+**The agreement is partly built in.** The set has the same noise values as the one the noise of the forecast was read on. Independent are the motion of the clocks and the way it passes through the solve.
+
+**Why the cell was missed** (`clk/UPTAKE.txt`). The clocks step when the fast process takes up a new solve: 3.8 mm rms beside the file that knows, 5.3 mm beside the blind one, against 1.2 mm between two seconds on the same solve. The product's phase biases change at the same moment. Clock and biases together step by 1.1 mm in the first case, so a receiver sees nothing of it. In the second 3.3 mm remain: the network lags behind its clocks, and each solve brings a part of what the one before had missed.
+
+## 6. Added after the forecast: the clock together with the phase biases sent with it
+
+A receiver's phase uses the clock less the ionosphere-free sum of the satellite's two phase biases. Read this way (`clk/PHASE_TERM.txt`), each satellite's constant taken off before the median of the epoch, satellites whose bias counter moved left out (blind: 12 of the 15 noisy ones stay, G05 is among those left out):
+
+| noisy GPS, no delay, rms mm | 1 s | 5 s | 10 s | 30 s | the network's own 30 s product |
+|---|---|---|---|---|---|
+| knows, the slow level taken off | 0.9 | 2.5 | 4.0 | 5.6 | 5.5 |
+| knows, only the ten minutes' mean taken off | 1.7 | 2.9 | 4.2 | 5.7 | 5.5 |
+| blind, the slow level taken off | 1.3 | 3.1 | 5.4 | 13.2 | 25.1 |
+| blind, only the ten minutes' mean taken off | 7.5 | 7.6 | 8.4 | 13.7 | 25.4 |
+
+- **The noise of the every-second clock, as a receiver meets it, is about 1 mm,** half of what the clock alone shows.
+- **In the blind case no rate heals the slow part.** 7.5 mm stay at 1 s, against 1.7 beside the file that knows. They come through the values held from a network that lags, whose own product is off by 25 mm.
+
+## 7. What it means
+
+- **5 s stays a sound working rate** beside a clock file that knows its records, with messages up to 2 s old. Going to 1 s gains 1.2 mm on the noisy GPS satellites there and 0.3 mm or less on the others.
+- **Delay and rate belong together.** One message a second that arrives 2 s late (3.6 mm) is no better than one every 5 s without delay (3.9 mm). Beyond about 3.5 s of delay no rate keeps the noisy satellites under 5 mm in the blind case. The delay of a live chain is not measured yet.
+- **An average hides single satellites.** At 5 s and 2 s late, 3 of 15 noisy satellites are over 5 mm beside the file that knows and 7 of 15 in the blind case; the worst is G05 with 5.9 and 9.2 mm.
+- **For a live network the tie of the satellite clocks comes first** (`network.clock_anchor_q`; page `gates/full_network_1227/CLOCK_RATE.md`, session `buildtime`). Its guard does not see the lag: in the last 45 minutes of that session's blind run the noisy clocks moved by 24 mm in 30 s, the guard read 5 to 6 mm against a sigma of 20, and it never tripped in the 75 minutes (`clk/GUARD.txt`).
+
+**A by-product.** One healthy arc was cut at 1 s by the jump test with a test value of 2.9 million (S14000SIM E10). The same signature stands in the record of round 53 at 30 s, once on the simulator, where no slip exists. Handed to the session that owns the test (`clk/JUMP_SCALE.md`).
+
+**Limits.** As in section 4: ten minutes of one simulated hour; the motion is a form, sound up to about 5 s and too smooth beyond; the receivers' positions were not read here. The blind file is a worst case for this motion alone, since nothing of it is in the file; the errors and jumps of real broadcast clocks are not in this set.
