@@ -42,6 +42,7 @@
 // edge when a vertex popped twice before it (pass 2 re-pushes the whole visited set).
 
 #include "network/ar/ArcGraph.hpp"
+#include "network/ar/RingFix.hpp"        // NetworkRingFix (a just-decided link that enters the tree)
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "network/ar/ZStore.hpp"      // ZComponent, the live phase-B oracle
 #include "network/ar/ArSuspect.hpp"   // ArSuspectCornerState, arSuspectCombine (the frozen DDrow)
@@ -6164,6 +6165,67 @@ TEST(NetworkArcGraphOracle, RehostRowReleasesASatelliteThatMovesOntoACarriedArcA
         EXPECT_EQ(rel.pb, 1) << what;
         EXPECT_EQ(bed.ctx->counters.eq34_mismatch_epochs, 0) << what;
     }
+}
+
+// A satellite re-hosts onto an arc whose link the ring fix decided at the epoch before.  The hold has not pulled the
+// carried floats yet: the two bands stand at 27.69 and 14.85 cycles, and the pair decided is 27 and 14.  The pins take
+// that pair and not each band's nearest integer (28 and 15), so nothing behind the edge is renumbered by a cycle.
+TEST(NetworkArcGraphOracle, ALinkThatEntersTheTreeAsItWasDecidedTakesTheDecidedPair) {
+    enum class Link { None, NotHeld, Tripped, Latched, GapUnmeasured, SetFree, Decided, Pulled };
+    struct Band { std::string signal; char digit; double carry; double decided; double nearest; };
+    LogManager lm;
+    const std::vector<std::string> names{"AAAA", "BBBB", "CCCC"};
+    int tag = 8480;
+    for (const Band& b : {Band{"L1C", '1', 27.69, 27.0, 28.0}, Band{"L2W", '2', 14.85, 14.0, 15.0}})
+        for (const Link link : {Link::None, Link::NotHeld, Link::Tripped, Link::Latched, Link::GapUnmeasured,
+                                Link::SetFree, Link::Decided, Link::Pulled}) {
+            const std::string what = b.signal + " case " + std::to_string(static_cast<int>(link));
+            const double lam = nominalWavelengthOfDigitM(System::GPS, b.digit);
+            ASSERT_GT(lam, 0.0) << what;
+            KeptBed bed = makeRowsBed(lm, {"rehost"}, tag++, names);
+            ASSERT_TRUE(bed.cfg && bed.ctx) << what;
+            // G03 hangs under C at epoch 1 and under A at epoch 2 (its arc at C is gone).
+            bed.elect(arcsChainEpoch(3, arcsPlus(kPathArcs, {{2, "G03"}}), b.signal));
+            // Decided at second 30.  The float was last solved then, or an epoch later: with the hold (Pulled), or set
+            // free of it by the second solve of that epoch (SetFree), after which the data's own value counts.
+            LocalCarry lc{};
+            lc.value_abs   = (link == Link::Pulled ? b.decided : b.carry) * lam;
+            lc.var         = 1e-4;
+            lc.last_seen_s = link == Link::Pulled || link == Link::SetFree ? 60.0 : 30.0;
+            net::putArc(bed.ctx->entities, std::make_tuple(0, std::string("G03"), b.signal), &net::ArcState::amb) = lc;
+            if (link != Link::None) {
+                bed.ctx->carry.ring_fix = std::make_unique<NetworkRingFix>();
+                NetworkRingFix& rf = *bed.ctx->carry.ring_fix;
+                rf.rehost_keep_carry = true;
+                const RingFixLinkId id{0, "G03", "L1C", "L2W"};
+                RingFixLink& L = rf.links[id];
+                L.n1 = 27;
+                L.n2 = 14;
+                L.held = link != Link::NotHeld;
+                L.decided_s = 30.0;
+                L.monitor_trip = link == Link::Tripped;
+                if (link == Link::GapUnmeasured) {   // back across a gap this epoch, its pair not measured
+                    rf.entry_revalidate = true;
+                    rf.keep_evidence[id].resumed = true;
+                }
+                RingFixLink& other = rf.links[RingFixLinkId{0, "G02", "L1C", "L2W"}];   // another satellite's link
+                other.held = true;
+                other.n1 = other.n2 = 5;
+            }
+            std::set<std::pair<int, std::string>> freed;
+            if (link == Link::Latched) freed.insert({0, StateKeys::makeAmbiguityKey("G03", b.signal)});
+            const ChainRun r = bed.elect(arcsChainEpoch(3, arcsPlus(kPathArcs, {{0, "G03"}}), b.signal), freed);
+            ASSERT_TRUE(r.events.phase_datum.chain) << what;
+            const ChainEdgeObs* g3 = keptEdge(*r.events.phase_datum.chain, 0, "G03");
+            ASSERT_TRUE(g3) << what;
+            const bool takes = link == Link::Decided || link == Link::Pulled;
+            const double want = (takes ? b.decided : b.nearest) * lam;
+            EXPECT_NEAR(g3->target_m, want, 1e-9) << what;
+            EXPECT_NEAR(r.stations[0].pinned_amb_targets.at("G03_" + b.signal), want, 1e-9) << what;
+            EXPECT_EQ(bed.ctx->counters.eq34_pin_decided, link == Link::Decided ? 1 : 0) << what;
+            // The side behind a link that is not pulled yet is released as before; behind a pulled one it is kept.
+            EXPECT_EQ(bed.ctx->counters.eq34_rh_released, link == Link::Pulled || link == Link::Latched ? 0 : 1) << what;
+        }
 }
 
 // A receiver re-hosts cold (no carry at its new host) with two child satellites, a receiver below one of
