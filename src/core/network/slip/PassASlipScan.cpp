@@ -970,6 +970,8 @@ void passAResumeSlipWarmup(const PassAView& v, bool& mw_carry_warm) {
     // a warm resume the MW/LLI (T0) drain runs diagnostic-only, because its cold
     // reference (two samples at the second warm epoch, no Welford history) declares
     // false integer WL slips and re-levels restored arcs (measured on the §18.9 bed).
+    // The receiver's own loss-of-lock flag needs no reference and is answered from the first
+    // epoch (the stage passes the live carry_warm for it).
     // The T1 IF-TD and wind-up drains below keep their live carry_warm, so a real
     // in-gap slip still gets a response.  Decremented once per processed epoch here
     // (the single dispatch site); the retirement is the decoupling edge of the
@@ -979,7 +981,7 @@ void passAResumeSlipWarmup(const PassAView& v, bool& mw_carry_warm) {
         mw_carry_warm = false;
         ++ctx.counters.n_resume_slip_warmup_epochs;
         if (--ctx.carry.resume_slip_warmup_left == 0)
-            log->info("Network (resume slip warm-up): RETIRED at TOW {:.1f} — the MW/LLI "
+            log->info("Network (resume slip warm-up): RETIRED at TOW {:.1f} — the wide-lane "
                       "drain acted diagnostic-only for {} post-resume epoch(s); it is live "
                       "from the next epoch.",
                       se.time.tow, ctx.counters.n_resume_slip_warmup_epochs);

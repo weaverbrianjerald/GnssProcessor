@@ -550,6 +550,7 @@ public:
             const std::size_t i = static_cast<std::size_t>(r);
             PlBlockRaw blk;
             blk.Sigma = c[i];
+            blk.shared = MatrixXd::Zero(est->numShared(), kCarried);
             for (Index a = 0; a < kCarried; ++a) {
                 const double f = a == kColourRow ? phi : 1.0;
                 std::vector<std::pair<int, double>> terms;
@@ -563,7 +564,7 @@ public:
                 if (a == kZwdRow) blk.Sigma(a, a) += kZwdNoise;
                 CplRowRaw raw;
                 raw.local_col = colOf(a);
-                for (int k = 0; k < 3; ++k) raw.shared.emplace_back(clk[static_cast<std::size_t>(k + 1)], row.m_new(k));
+                for (int k = 0; k < 3; ++k) blk.shared(clk[static_cast<std::size_t>(k + 1)], a) = row.m_new(k);
                 blk.rows.push_back(raw);
             }
             if (how.edit) how.edit(r, blk);
@@ -571,11 +572,11 @@ public:
             VectorXd w;
             data(r, clk, est->numShared(), as, ar, w);
             const Index m0 = as.rows();
-            MatrixXd rows_s = MatrixXd::Zero(kCarried, as.cols()), rows_l = MatrixXd::Zero(kCarried, kLocal);
+            const MatrixXd rows_s = blk.shared.transpose();
+            MatrixXd rows_l = MatrixXd::Zero(kCarried, kLocal);
             for (Index a = 0; a < kCarried; ++a) {
                 const CplRowRaw& raw = blk.rows[static_cast<std::size_t>(a)];
                 rows_l(a, raw.local_col) = 1.0;
-                for (const auto& [col, v] : raw.shared) rows_s(a, col) += v;
             }
             const Eigen::LLT<MatrixXd> f(blk.Sigma);
             ASSERT_EQ(f.info(), Eigen::Success);
@@ -656,7 +657,7 @@ public:
 
     /// Cut a row loose from the border: its coefficients and its covariances cleared, its variance set.
     static void cut(PlBlockRaw& blk, Index a, double var) {
-        blk.rows[static_cast<std::size_t>(a)].shared.clear();
+        blk.shared.col(a).setZero();
         blk.Sigma.row(a).setZero();
         blk.Sigma.col(a).setZero();
         blk.Sigma(a, a) = var;

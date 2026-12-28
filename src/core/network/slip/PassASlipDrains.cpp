@@ -88,7 +88,9 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
                               ctx.carry.slip_oracle.get(),
                               common_band_ptr,
                               // The MW re-flag rule reads each band's last re-level.
-                              &arc_rows);
+                              &arc_rows,
+                              // The receiver's flag needs no reference of ours: the resume warm-up does not hold it back.
+                              v.carry_warm);
     if (datum_detect_on) {
         net::assignSatFlags(entities, &net::SatelliteState::datum_reref_pb, datum_reref_pb_sats);
         net::assignSatFlags(entities, &net::SatelliteState::datum_reref_amb, datum_reref_amb_sats);
@@ -639,6 +641,29 @@ std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& p
         if (lc != nullptr && passAArcBornSince(*lc, event_s)) out.push_back(net::ambKey(arc));
     }
     return out;
+}
+
+int passALendResumedArcs(NetworkRunContext& ctx, std::vector<NetStation>& stations) {
+    if (!std::exchange(ctx.carry.resume.slip_arcs, false)) return 0;
+    // The last epoch that stored a solution: its harvest stamped the entries it stashed with its time.
+    const double last_s = static_cast<double>(ctx.counters.prev_week) * 604800.0 + ctx.counters.prev_tow;
+    constexpr double kSameEpochS = 0.5;
+    int lent = 0;
+    for (const auto& [arc, row] : ctx.entities.arcs) {
+        const std::size_t i = static_cast<std::size_t>(arc.station.index);
+        if (arc.station.index < 0 || i >= stations.size()) continue;
+        const bool carried = row.amb && std::abs(row.amb->last_seen_s - last_s) < kSameEpochS;
+        if (!carried && !row.eq34_prev_target) continue;
+        if (stations[i].params.amb.emplace(SatSignalId{arc.sat, arc.signal}, kLentAmbiguity).second) ++lent;
+    }
+    ctx.counters.n_resume_slip_arcs += lent;
+    return lent;
+}
+
+void passATakeBackResumedArcs(std::vector<NetStation>& stations) {
+    for (NetStation& st : stations)
+        for (auto it = st.params.amb.begin(); it != st.params.amb.end();)
+            it = it->second == kLentAmbiguity ? st.params.amb.erase(it) : std::next(it);
 }
 
 int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bool carry_warm,
