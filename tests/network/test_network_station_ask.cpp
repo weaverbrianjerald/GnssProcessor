@@ -394,9 +394,12 @@ TEST(StationAskFirstLink, TheCommonShiftOfOneConstellation) {
 TEST(StationAskFirstLink, OpenedOnceAfterNotMoved) {
     AskRun r("first_link");
     r.run(7 * 20 + 1, 0);
-    for (int i = 0; i < 25; ++i) r.stepShift(0.30);   // no answer yet: nothing is opened
+    for (int i = 0; i < 25; ++i) r.stepShift(0.30);   // the refused links ask; no answer yet: nothing is opened
+    EXPECT_TRUE(r.rec().ask.open());
     EXPECT_EQ(r.n().first_links, 0);
-    r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;   // answered "not moved"
+    r.rec().ask = net::StationAskState{};   // answered "not moved"
+    r.rec().ask.p_ask = 1e-12;
+    r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;
     for (int i = 0; i < A::kAnswerEpochs - 1; ++i) r.stepShift(0.30);
     EXPECT_EQ(r.rec().ask.restart_system, 0);
     r.stepShift(0.30);
