@@ -295,12 +295,49 @@ and the third windows of 30 minutes. The last two need two windows in a row beyo
       $\chi_\rx=\bigl(\sum_a(\widehat{\delta r}_{\rx,a}/\sigma_a)^2\bigr)^{1/2}$. It fires when $\chi_\rx$ reaches 5 and
       the offset exceeds \SI{2}{cm} horizontally or \SI{4}{cm} in height. The second condition protects a sound station,
       because with the reference values a horizontal offset of \SI{5}{mm} already gives $\chi_\rx=5$. After a return the
-      rule pauses for an hour.
+      rule pauses for an hour. When an opening of the earthquake response ends, the rule measures the offset from the
+      position at that time, and $\sigma_a$ includes the standard deviation that the position had then. The position may
+      still converge by some centimeters. Once $5\sigma$ of an axis is within the limit of \SI{2}{cm} or \SI{4}{cm}, the
+      rule takes the position of that epoch as the new origin of the axis, unless $\chi_\rx$ is at its limit at that time.
 \item \emph{Noise} (\texttt{network.station\_verdict\_variance}, default off, on in the reference configurations with two
       systems). The rule compares the mean weighted squared residual of a station with its level in the station's first
       two hours. It fires when the phase reaches 4
       times and the code 5 times this level in the same window.
 \end{itemize}
+
+\paragraph{A question in place of an exit.}
+A high share of refused links does not say what is wrong. Disturbed air over a sound station, one wrong first link and a
+moved antenna look alike. With \texttt{network.station\_verdict\_ask} (default \texttt{off}) the rule on refused integers
+takes no station out. It asks, and the position of the station answers.
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{The count.} In a window of 10 minutes a station has $n$ links, and $k$ of them were refused for their fraction
+      in at least half of their epochs. The other stations of the window give the mean $m$ and the correlation $\rho$ of a
+      refusal. The program computes the probability of $k$ or more refusals from the beta-binomial distribution with $m$
+      and $\rho$. A question opens at $10^{-3}$ or less. With \texttt{links} all links count alike. With
+      \texttt{by\_system} each refused link has the weight $\ln\bigl((1-m_c)/m_c\bigr)$ of its constellation $c$, because
+      one constellation may have more refusals at every station.
+\item \emph{The bar.} The station gives up the integers that it decided after its last ordinary window, one with a
+      probability above 0.05. It stays in the network. Until its next ordinary window it gets no new integer and holds no
+      datum role. A link that leaves the tree in this time keeps no integer. The bar does not end with the answer, because
+      a station that has not moved may still have floats that the ring fix would fix wrongly. It ends two hours after the
+      answer at the latest.
+\item \emph{The answer.} A receiver processes the data of the station with the products of the network and estimates a new
+      position at every epoch. The statistic $T=\bigl((\widehat{\delta r}_\mathrm{E}/\sigma_\mathrm{E})^2+
+      (\widehat{\delta r}_\mathrm{N}/\sigma_\mathrm{N})^2\bigr)/\max(1,\hat\sigma_0^2)$ compares it with the held
+      coordinate. It follows a $\chi^2$ distribution with two degrees of freedom, and $\hat\sigma_0^2$ is the variance
+      factor of the last 20 epochs of the receiver. The station has moved when $T$ exceeds the $10^{-3}$ quantile at 20
+      epochs in a row with integers held. It then leaves the network. It has not moved when the receiver has held integers
+      and $T$ has stayed inside the quantile for 20 epochs. The receiver must also be precise enough to see a
+      move of \SI{5}{cm}. After three hours without an answer the station leaves the network.
+\item \emph{A wrong first link.} The first link of a constellation sets the level of its phases at the station. A wrong
+      one shifts the floats of the others by one amount. For two hours after the answer that the station has not moved,
+      the program tests whether the free links of one constellation share such a shift. When they do for 20 epochs, it
+      restarts the ambiguities of this constellation at the station.
+\end{itemize}
+The error of the position hardly changes from epoch to epoch. A filter with one position for the whole proof averages it as
+noise and states far less than the real error. The receiver of a question therefore estimates a new position at every epoch.
+\codenote{\texttt{stationAskProbability}, \texttt{stationAskStep}, \texttt{stationAskCommonShift}, and
+\texttt{networkStationAsk} in \texttt{network/qc/StationAsk.cpp}}
 
 \paragraph{Stop of the network.}
 After a stop of the whole network all stations enter again at once, which looks like a fault of each of them. The
@@ -466,6 +503,7 @@ Setting & Default & Reference & Meaning \\
 \texttt{station\_verdict}                    & off & on & residual rule \\
 \texttt{station\_verdict\_fraction}          & off & on & rule on refused integers \\
 \texttt{station\_verdict\_fraction\_windows} & 1   & 2  & windows in a row for this rule \\
+\texttt{station\_verdict\_ask}               & off & off & question in place of the rule on refused integers \\
 \texttt{station\_verdict\_pull}              & off & on & rule on the pull \\
 \texttt{station\_verdict\_return}            & off & on & proof and return of a station \\
 \texttt{station\_verdict\_retry}             & off & on & new proofs after a final exit \\

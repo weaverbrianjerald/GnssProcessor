@@ -6,10 +6,10 @@
 - **topic:** config-ledger
 - **status:** open
 - **summary:** One card in place of six cards of the post-reset program of 2026-11-18 on how a configuration reaches the engines and how the code that reads it is organised: what a configuration asks against what is in effect (CFG), a run-start table and a split of the network loader (CRT), the decision paper on eleven configuration rulings (CRP), report lines that count without naming (CNN), the include fan-out of the configuration and run-state headers (HDR) and the phase map of the network setup function (NSM). Two items were built from them (CNN rows 1, 2 and 4; the configuration member dump and its tests), both in main; the rest are designs and decisions for the author. The six cards are in the record, unchanged.
-- **dates:** 2026-11-18 to 2026-11-21 (the replaced cards); consolidated 2026-12-01
+- **dates:** 2026-11-18 to 2026-11-21 (the replaced cards); consolidated 2026-12-01; the table of settings in effect and one reader of the navigation file, 2026-12-27
 - **source:** the replaced cards (section 5), each commit they name checked as an ancestor of main 98a05f7, the ledger `docs/CONFIG_promotion_ledger.json`, `config/golden/golden_manifest.json` and the reference files `config/golden/golden_{field,sim,field_bds}_refound.json` read on 2026-12-01; extraction notes `D:/GnssProcessorSupport/gates/cards_consolidate/digest_config.md`.
 
-**Outcome.** The loaders read 1,104 distinct keys at 1,243 sites and take 1,417 further decisions, 393 of them with no log line; neither loader checks unknown keys and no run-start line prints a value asked beside the value in effect. At the held-out station four values differ from the file (the signal rule, the no-bias code weight, the bias age gate, the ionosphere request with no supply), and every graded user ran with them. Three keys set in every reference file are read by no loader line and are still there. Built and in main: the named chain and ring-fix rows (067027b) and the member dump with its tests (76b1944). The designs wait for the author.
+**Outcome.** The loaders read 1,104 distinct keys at 1,243 sites and take 1,417 further decisions, 393 of them with no log line; neither loader checks unknown keys and no run-start line prints a value asked beside the value in effect. At the held-out station four values differ from the file (the signal rule, the no-bias code weight, the bias age gate, the ionosphere request with no supply), and every graded user ran with them. Three keys set in every reference file are read by no loader line and are still there. Built and in main: the named chain and ring-fix rows (067027b) and the member dump with its tests (76b1944). Built 2026-12-27 for round 54: the start prints each setting whose value in effect is not the one asked for, and the setup reads the navigation file once (last section). The other designs wait for the author.
 
 > Results are appended TO THIS FILE, below the text, under dated headings. Each replaced card still takes results in the record.
 
@@ -147,3 +147,24 @@ Each moved, whole and unchanged in its text, into `docs/record/refound/` in the 
 | NSM | [NSM_network_setup_phase_map_2026-11-18.md](../record/refound/NSM_network_setup_phase_map_2026-11-18.md) | The phase map of `Application::networkSetup_` and a nine-step identical-output split. |
 
 Related: the configuration ledger and its page [topics/config-ledger.md](../topics/config-ledger.md); card [CAS](CAS_chain_audit_set_2026-12-01.md) (the chain cleanup these cards waited on).
+
+## 2026-12-27: asked beside in effect at the start, one reader of the navigation file, one way to stop
+
+Built on the managing session's small rulings 37 and 46 (branch `refactor/setup-nav-once-2026-12-27`, for round 54, no key). They answer decision 3 of CRP in its first half (print asked beside in effect) and decisions 4 and 5 of NSM in part.
+
+**The table.** The start prints each setting whose value in effect is not the one the file asks for: after the load, at the network's built-in user, and at a live user with the network-consumer profile (`config/SettingsInEffect.hpp`). The pairs of a setting and its member are generated from the loader's source by `scripts/gen_settings_in_effect.py`, which `scripts/ledger_render.py --check` keeps up to date: 1,169 settings. On the field reference file the loader replaces 9 and the built-in user 18.
+
+- **Followed are** settings stored as they are read. The ones parsed into another type are not: `network.apriori_source`, `network.ambiguity_vehicle`, the signal rule and its station list, the channel mode. `--left` lists them.
+- **Not in the table either:** what a part of the network decides later for itself (`NetworkKnobs`).
+- **Never printed:** passwords, account names, credential paths, addresses. A host given as `user:password@host` was printed by 23 log calls of the loader, the live user, the stream lanes and the clients; they print the host alone now (`logging/HostForLog.hpp`).
+- **Unit cases that had been skipped** because no line named a replaced value: 9 of 12 at the held-out station and 3 of 11 at the network are checks now.
+
+**The setup.** The broadcast navigation file is parsed once for all stages (`networkSetupNavRecords`) in place of up to three times. The two phase-family stages that threw log the same text and return 1, as the others do. A table that a helper below a stage refuses still throws, and `Application::run` logs it. The owner of the closed-loop off state (decision 5, second half) is as it was.
+
+**Proof** (`gates/refactor_monoliths_2026-12-21/r54/`, engine of `trial/r54-refactor-1227`, which also holds three other branches of the round).
+
+- **Unit cases:** 167 test files, 2,295 passed, 21 skipped, 1 failed. The failed case gave its streamed file no transport, so the loader refused it before the stage under test; mended, it passes.
+- **Runs.** Seven pairs against round 53's engine (`r54/read54.py`): starts of 30 minutes from saved states (two systems on 2026 days 145 and 146, GPS alone on day 143, the simulator, three systems), the Oregon network with a planted earthquake, and a real-time file with a login in its hosts. Products equal to the byte in the six that write them; the table's lines are the only new ones from this branch.
+- **The login pair:** `user:password@127.0.0.1` stands in three lines of round 53's log and in none of the new one, which names the host in the same three.
+- **The 15 setup arms** and two refusals of the phase-family stages: exit codes, products and tables equal in all 17. The two refusals print the same text and one line more, the closing line about exact symmetrization, as every other refusal does. A state written and started from, a live user, a user of the record and three starting files: tables equal, no line lost.
+- **Second reader** (from the code alone): the setup holds; the table was refuted in one corner, the login inside a host, and had one false row in nine starting files (`velocity_q`, the earlier name of `acceleration_psd_q`). Both are mended, as are four untrue comments.

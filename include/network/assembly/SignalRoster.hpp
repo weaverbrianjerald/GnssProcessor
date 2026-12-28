@@ -95,6 +95,7 @@ namespace GnssProcessor {
     struct GnssTime;                 // math/TimeUtils.hpp
     struct RawSlipEpoch;             // network/slip/RawObservables.hpp
     struct NetworkSolutionEpoch;     // products/NetworkProductEmitter.hpp
+    struct NetworkSatSolution;       // products/NetworkProductEmitter.hpp
 
     /**
      * @brief The role a signal holds at one station, one constellation, one band.
@@ -1293,6 +1294,20 @@ namespace GnssProcessor {
     int networkSignalRosterSitesRunEnd(const NetworkRunEndView& v);
 
     // ---- End of the run-end reports ----
+
+    /**
+     * @brief Count which of the network's signals the epoch's emitted satellites carry a bias for.
+     *
+     * A satellite is asked for the signals the stations model of its own constellation.  A
+     * signal key two constellations share (L1C, C1C) is one entry of the counters.
+     *
+     * @param by_station The roster's cells, one map per station (@c SignalRoster::by_station).
+     * @param sats       The emitted satellites; one without a clock record is not counted.
+     * @param c          The counters @c wire_sat_epochs and @c wire_{pb,cb}_{present,missing}.
+     */
+    void wireCoverageTally(const std::vector<StationRoster>& by_station,
+                           const std::vector<NetworkSatSolution>& sats,
+                           NetworkSignalRosterCounters& c);
 
     // =====================================================================
     // The N3b site census and the roster reads (network/assembly/SignalRosterSites.cpp)

@@ -6,6 +6,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <string_view>
 #include <system_error>
 #include <vector>
@@ -223,6 +224,15 @@ void sortUnique(std::vector<T>& v) {
 
 std::int64_t NetworkIonoFile::keyOf(double gps_seconds) {
     return static_cast<std::int64_t>(std::llround(gps_seconds * 10.0));
+}
+
+std::optional<bool> networkRanLinkIonoScreen(const std::string& logs_dir) {
+    std::ifstream in(logs_dir + "/main_log.log");
+    if (!in) return std::nullopt;
+    std::string line;
+    while (std::getline(in, line))
+        if (line.find("LINK IONOSPHERE SCREEN: every epoch") != std::string::npos) return true;
+    return false;
 }
 
 NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::vector<std::string>& stations,

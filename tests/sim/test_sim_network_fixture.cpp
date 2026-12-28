@@ -387,6 +387,97 @@ TEST(SimNetworkSatClockError, RandomWalkFirstEpochIsUndisturbedAndScalesAsSqrtQd
     EXPECT_NEAR(rms, expect, 0.05 * expect) << "rms=" << rms << " expect=" << expect;
 }
 
+/// Rms of the change of @p e over @p lag epochs of @p dt seconds, over @p n epochs of the satellites @p sats.
+static double changeOver(const SatClockError& e, const std::vector<std::string>& sats, double dt, int n, int lag) {
+    double ss = 0.0;
+    long cnt = 0;
+    for (const auto& s : sats)
+        for (int k = lag; k < n; ++k, ++cnt) {
+            const double d = e.metres(s, t0At(302400.0 + dt * k)) - e.metres(s, t0At(302400.0 + dt * (k - lag)));
+            ss += d * d;
+        }
+    return std::sqrt(ss / static_cast<double>(cnt));
+}
+
+TEST(SimNetworkSatClockError, ABoundedClockSwingsWithinItsSigmaAndIsSmoothAtShortTimes) {
+    // The change over t of the stationary second-order process: sigma sqrt(2 (1 - (1 + x) exp(-x))), x = t / tau.
+    const double sigma = 0.030, tau = 30.0;
+    const auto change = [&](double t) { return sigma * std::sqrt(2.0 * (1.0 - (1.0 + t / tau) * std::exp(-t / tau))); };
+    std::vector<std::string> sats;
+    SimConfig::SatClock cfg;
+    for (int i = 1; i <= 32; ++i) {
+        char id[4];
+        std::snprintf(id, sizeof(id), "G%02d", i);
+        sats.emplace_back(id);
+        cfg.by_satellite[id] = { 0.0, sigma, tau };
+    }
+    for (const double dt : { 1.0, 30.0 }) {      // the same process on either grid
+        const int n = dt == 1.0 ? 20000 : 4000;
+        SatClockError e;
+        std::string err;
+        ASSERT_TRUE(e.build(cfg, sats, t0At(302400.0), dt, n, &err)) << err;
+        double ss = 0.0;
+        for (const auto& s : sats)
+            for (int k = 0; k < n; ++k) ss += std::pow(e.metres(s, t0At(302400.0 + dt * k)), 2);
+        EXPECT_NEAR(std::sqrt(ss / (32.0 * n)), sigma, 0.05 * sigma) << "interval " << dt;
+        EXPECT_NEAR(changeOver(e, sats, dt, n, static_cast<int>(30.0 / dt)), change(30.0), 0.05 * change(30.0)) << "interval " << dt;
+        if (dt == 1.0) {
+            // Twice the time, twice the change (a walk: 1.41 times), and far below a walk's with the same change in 30 s.
+            const double one = changeOver(e, sats, dt, n, 1), two = changeOver(e, sats, dt, n, 2);
+            EXPECT_NEAR(one, change(1.0), 0.05 * change(1.0));
+            EXPECT_GT(two / one, 1.9);
+            EXPECT_LT(one, 0.3 * change(30.0) / std::sqrt(30.0));
+        }
+    }
+}
+
+TEST(SimNetworkSatClockError, AFormOfItsOwnChangesItsSatelliteOnly) {
+    const std::vector<std::string> sats{ "G04", "G05", "E19" };
+    SimConfig::SatClock all, own;
+    all.rw_q_m2ps = own.rw_q_m2ps = 1e-7;
+    own.by_satellite["G05"] = { 4e-7, 0.030, 30.0 };
+    SatClockError a, b;
+    std::string err;
+    ASSERT_TRUE(a.build(all, sats, t0At(302400.0), 30.0, 200, &err)) << err;
+    ASSERT_TRUE(b.build(own, sats, t0At(302400.0), 30.0, 200, &err)) << err;
+    for (int k = 0; k < 200; ++k) {
+        const GnssTime t = t0At(302400.0 + 30.0 * k);
+        EXPECT_DOUBLE_EQ(a.metres("G04", t), b.metres("G04", t));
+        EXPECT_DOUBLE_EQ(a.metres("E19", t), b.metres("E19", t));
+    }
+    EXPECT_NE(a.metres("G05", t0At(302430.0)), b.metres("G05", t0At(302430.0)));
+
+    // The walk of a satellite is drawn from the same stream with the bounded part and without.
+    SimConfig::SatClock walk = own;
+    walk.by_satellite["G05"] = { 4e-7, 0.0, 0.0 };
+    SatClockError c;
+    ASSERT_TRUE(c.build(walk, sats, t0At(302400.0), 30.0, 200, &err)) << err;
+    EXPECT_NEAR(c.metres("G05", t0At(302400.0 + 30.0 * 199)), 2.0 * a.metres("G05", t0At(302400.0 + 30.0 * 199)), 1e-12);
+
+    own.by_satellite["G33"] = { 4e-7, 0.0, 0.0 };
+    EXPECT_FALSE(b.build(own, sats, t0At(302400.0), 30.0, 200, &err)) << "a satellite that is not made";
+}
+
+TEST(SimNetworkSatClockError, ConfigLoaderReadsAndChecksTheFormsBySatellite) {
+    const auto dir = tempDir("satclkforms");
+    const auto load = [&](const std::string& forms, SimConfig& cfg) {
+        const auto p = dir / "c.json";
+        writeText(p, "{\"sat_clock\":{\"by_satellite\":" + forms + "}}");
+        std::string err;
+        return loadSimConfig(p, cfg, &err);
+    };
+    SimConfig ok;
+    ASSERT_TRUE(load(R"({"G05":{"rw_q_m2ps":1e-6,"bounded_sigma_m":0.05,"bounded_tau_s":27},"E19":{"rw_q_m2ps":7e-6}})", ok));
+    ASSERT_EQ(ok.sat_clock.by_satellite.size(), 2u);
+    EXPECT_DOUBLE_EQ(ok.sat_clock.by_satellite.at("G05").bounded_tau_s, 27.0);
+    EXPECT_DOUBLE_EQ(ok.sat_clock.by_satellite.at("E19").rw_q_m2ps, 7e-6);
+    for (const char* bad : { R"({"G05":{"bounded_sigma_m":0.05}})", R"({"G05":{"rw_q_m2ps":-1e-6}})", R"({"G05":{"rw_q":1e-6}})",
+                             R"({"R05":{"rw_q_m2ps":1e-6}})", R"({"C23":{"rw_q_m2ps":1e-6}})", R"({"G05":1e-6})", R"([1])" }) {
+        SimConfig c;
+        EXPECT_FALSE(load(bad, c)) << bad;
+    }
+}
+
 TEST(SimNetworkSatClockError, ScriptedStepIsHeldFromItsEpochOnward) {
     SimConfig::SatClock cfg;
     SimConfig::ScriptedSatClockStep ev;

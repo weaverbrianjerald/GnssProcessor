@@ -9,6 +9,7 @@
  *    harvest.
  *  - A station re-born at the verdict's return divides by the station-user's stated sigma, per
  *    axis; it is readable and out of the frame set, and the time since the re-birth is given.
+ *  - After an earthquake opening has ended the sigma stated at that end counts beside the birth sigma.
  *  - An axis stamped before the network's last harvest (the station out of the solve then), or an
  *    axis without an entry, makes the pull not readable.
  *  - An open station (network.station_position_sigma_by_station with a start time) is read before
@@ -34,6 +35,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -135,6 +137,41 @@ TEST(StationPositionPull, AReBornStationDividesByItsStatedSigma) {
     EXPECT_EQ(p.birth_sigma_enu[0], 0.0022);
     EXPECT_EQ(p.birth_sigma_enu[1], 0.0023);
     EXPECT_EQ(p.birth_sigma_enu[2], 0.0100);
+}
+
+// An earthquake opening ended while the position was known to centimetres (S03000SIM, restarted in an hour's stop and never
+// moved): the station goes on to its true place, and that is no pull.  With a small sigma at that end the same way is one.
+TEST(StationPositionPull, AfterAnOpeningTheSigmaStatedAtItsEndCounts) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadPrior([](nlohmann::json&) {}, cfg, "rejoined"));
+    const NetworkKnobs k = NetworkKnobs::snapshot(cfg, cfg.getNetworkConfig());
+    net::StationPositionCarry pc = three(-0.0035, 0.0047, -0.0086, kNow);
+    pc.opening = net::StationPositionOpening{};
+    pc.opening->open_s     = kNow - 4800.0;
+    pc.opening->joined_s   = kNow - 1500.0;
+    pc.opening->joined_enu = {0.0216, -0.0505, -0.0316};
+    const std::array<double, 3> d{-0.0251, 0.0552, 0.0230}, birth{kSigH, kSigH, kSigU};
+    const auto expected = [&](const std::array<double, 3>& s) {
+        double sum = 0.0;
+        for (std::size_t a = 0; a < 3; ++a) sum += d[a] * d[a] / (birth[a] * birth[a] + s[a] * s[a]);
+        return std::sqrt(sum);
+    };
+    pc.opening->joined_sigma_enu = {0.0181, 0.0349, 0.0555};
+    const StationPositionPull wide = stationPositionPull(k, &pc, "AAAA", kNow, kNow);
+    EXPECT_TRUE(wide.readable);
+    EXPECT_EQ(wide.since_birth_s, 1500.0);
+    EXPECT_NEAR(wide.offset_enu[1], 0.0552, 1e-15);
+    EXPECT_NEAR(wide.pull, expected({0.0181, 0.0349, 0.0555}), 1e-9);
+    EXPECT_LT(wide.pull, 3.0);     // under it
+    pc.opening->joined_sigma_enu = {0.002, 0.002, 0.004};
+    const StationPositionPull narrow = stationPositionPull(k, &pc, "AAAA", kNow, kNow);
+    EXPECT_NEAR(narrow.pull, expected({0.002, 0.002, 0.004}), 1e-9);
+    EXPECT_GT(narrow.pull, 5.0);   // over the verdict's bar: named
+    // A re-birth after the opening: the pull is read about the coordinate of the return, at its own sigmas.
+    stationPositionRebirth(pc, {0.0022, 0.0023, 0.0100}, kNow - 600.0);
+    pc.enu = three(0.0110, 0.0, 0.0, kNow).enu;
+    const StationPositionPull reborn = stationPositionPull(k, &pc, "AAAA", kNow, kNow);
+    EXPECT_NEAR(reborn.pull, 5.0, 1e-12);
 }
 
 TEST(StationPositionPull, AStaleOrMissingAxisIsNotRead) {

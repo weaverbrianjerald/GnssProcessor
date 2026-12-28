@@ -151,6 +151,9 @@ struct RingFixStopMoved {
     int             dof{0};        ///< The directions asked about, its degrees of freedom.
     double          bar{0.0};      ///< The value it had to exceed.
     Eigen::Vector3d offset_enu{Eigen::Vector3d::Zero()};   ///< The displacement along them, given what was named before it (m).
+    /// The displacement from one estimate with everything named unknown (m).  The one above is off where other stations that
+    /// moved were still held at the station's round.
+    Eigen::Vector3d joint_enu{Eigen::Vector3d::Zero()};
     bool            slipped{false};   ///< An arc of its own is named as well.
     bool            known{false};     ///< Not named here: one of @ref RingFixStopTestInput::opened.
 };
@@ -167,6 +170,9 @@ struct RingFixStopTestResult {
     /// Links released without being named, in the links' order: their own arc is unproven and an arc of their station was named.
     std::vector<int>                doubted;
     std::vector<RingFixStopMoved>   moved;              ///< The stations named as moved, in order.
+    /// Stations named while others that moved were still held, and not over their bar any more with everything named unknown: at
+    /// rest as far as the integers know.
+    std::vector<int>                taken_back;
     /// Every other link of a station named as moved with an arc of its own named beside it.  A receiver that restarted in the
     /// stop looks like a move, three numbers explaining part of its slips; such a station keeps no old integer.
     std::vector<int>                with_station;

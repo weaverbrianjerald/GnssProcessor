@@ -21,6 +21,10 @@ hand-written head (procedure, regime vocabulary, bundles, history) and tables re
   is called idle only when its row carries `idle_without_parent`: every reader was looked up, and none
   acts while the `parent` is off. `parent` alone does not say that. A new knob gets its row in
   the commit that adds it.
+- **The start prints what a file asks beside what is in effect**, where the two differ, and the same for the
+  built-in user beside its file (`include/config/SettingsInEffect.hpp`). The settings and their members come from
+  the loader's source (`scripts/gen_settings_in_effect.py`, which `ledger_render.py` runs too; `--left` lists the
+  settings it does not follow). What the network's knob snapshot decides afterwards is not in the table.
 - There is no promotion step separate from the ledger: a RECOMMEND row in regime for a
   golden that the golden does not arm fails `make_golden_config.py --verify`.
 - **A key that no reference file switches on also carries its state** (since 2026-12-26): `state`, `since` (the day it
