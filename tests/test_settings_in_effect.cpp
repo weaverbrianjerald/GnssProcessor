@@ -10,7 +10,7 @@
  *   - a text that is not UTF-8 gives a row and no exception;
  *   - the reference files: every setting in the table is found with a value, and the built-in user's replaced settings
  *     are named;
- *   - no password and no account name is in the table.
+ *   - no password, no account name and no address, in which a login can stand, is in the table.
  *
  * Suite name @c SettingsInEffect is owned solely by this file.
  */
@@ -91,9 +91,10 @@ TEST(SettingsInEffect, AReplacedValueIsNamedByEitherName) {
     const std::vector<SettingInEffect> now = {
         { "a.kept", "", json(5), "1" },          { "a.bounded", "", json(10), "1" },
         { "a.short_one", "old_one", json(false), "false" }, { "a.armed", "", json(true), "false" },
+        { "b.moved", "old_b.moved b.earlier old_b.earlier", json(4), "1" },
         { "a.unnamed", "", json(7), "" },        { "a.default_kept", "", json("x"), "\"x\"" },
     };
-    const json file = { { "a", { { "kept", 5 }, { "bounded", 99 } } }, { "old_one", true } };
+    const json file = { { "a", { { "kept", 5 }, { "bounded", 99 } } }, { "old_one", true }, { "old_b", { { "earlier", 4 } } } };
     const std::vector<ReplacedSetting> rows = settingsReplacedByLoader(file, now);
     ASSERT_EQ(rows.size(), 3u) << text(rows);
     EXPECT_EQ(rows[0].setting, "a.bounded");
@@ -129,6 +130,19 @@ TEST(SettingsInEffect, TheLoaderSwitchesOneOff) {
     EXPECT_EQ(rowOf(rows, "processing.uncombined_enabled"), nullptr);
 }
 
+TEST(SettingsInEffect, AnEarlierNameOfASettingIsTheSameSetting) {
+    // acceleration_psd_q has the earlier name velocity_q, and its section an old name; the three files ask for one value.
+    const json by_name[] = { { { "filter", { { "process_noise", { { "acceleration_psd_q", 1.0 } } } } } },
+                             { { "filter", { { "process_noise", { { "velocity_q", 1.0 } } } } } },
+                             { { "process_noise", { { "acceleration_psd_q", 1.0 } } } } };
+    for (const json& file : by_name) {
+        const auto cfg = loaded(file, "acceleration");
+        const std::vector<ReplacedSetting> rows = settingsReplacedByLoader(file, cfg->settingsInEffect());
+        for (const char* name : { "filter.process_noise.acceleration_psd_q", "filter.process_noise.velocity_q" })
+            EXPECT_EQ(rowOf(rows, name), nullptr) << file.dump() << "\n" << text(rows);
+    }
+}
+
 TEST(SettingsInEffect, TheReferenceFileAndItsBuiltInUser) {
     const json file = gnss_test::referenceConfigWithRosterStationInfo("golden/golden_field_refound.json");
     const auto cfg = loaded(file, "field");
@@ -150,6 +164,7 @@ TEST(SettingsInEffect, TheReferenceFileAndItsBuiltInUser) {
 
 TEST(SettingsInEffect, NoSecretIsInTheTable) {
     for (const SettingInEffect& s : GnssConfig().settingsInEffect())
-        for (const char* word : { "password", "passwd", "secret", "token", "ntrip_user", "netrc" })
+        for (const char* word : { "password", "passwd", "secret", "token", "ntrip_user", "username", "login",
+                                  "credential", "netrc", "_host", "_url" })
             EXPECT_EQ(s.setting.find(word), std::string_view::npos) << s.setting;
 }

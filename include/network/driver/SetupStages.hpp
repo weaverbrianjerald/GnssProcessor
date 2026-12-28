@@ -49,7 +49,9 @@ struct NetworkSetupEnv {
  * @brief A stage of the network setup.
  * @param env   What the setup reads.
  * @param setup The setup's result; the stage writes its own members.
- * @return 0, or 1 after logging the error that ends the setup and the run.  No stage throws for an input it refuses.
+ * @return 0, or 1 after logging the error that ends the setup and the run.  A table that a helper below a stage refuses
+ *         (a phase family or a class pair whose signals do not exist) throws there, and Application::run logs the text
+ *         and returns 1.
  */
 using NetworkSetupStage = int (*)(const NetworkSetupEnv& env, NetworkSetupResult& setup);
 
@@ -88,7 +90,8 @@ int networkSetupSatHealth(const NetworkSetupEnv& env, NetworkSetupResult& setup)
 
 /**
  * @brief The records of the broadcast navigation file, for every stage that reads them: the satellite health, the a
- *        priori of the two broadcast sources and the group delays.  The file is parsed once a run.
+ *        priori of the two broadcast sources and the group delays.  They are parsed once a run (the ionosphere
+ *        coefficients of the file's header are read apart, by the product parser).
  * @param env   What the setup reads; @c files.navigation_path names the file, and the caller has refused an empty name.
  * @param setup Keeps the records (@c setup.nav_records) until the setup ends.
  * @return The records in file order, empty when the file cannot be read or holds none.  A stage that sorts or filters

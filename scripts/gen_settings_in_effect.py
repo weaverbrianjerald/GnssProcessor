@@ -14,7 +14,11 @@ At its start the program prints every setting whose value in effect is not the o
 from the setting to the member.  A local reference (``auto& rf = network_config_->ring_fix``) is resolved inside its
 function.  Followed are only statements that store the value as it was read: a value that is parsed into another type, or
 converted, or read into a local first, has no member to compare with.  Those settings are left out, and ``--left`` names
-them.  A password, an account name or the path of a credentials file never enters the table: its values go into a log.
+them.  A password, an account name, the path of a credentials file or an address (a login can stand in it) never enters
+the table: its values go into a log.
+
+A setting's other names stand beside it, separated by blanks: the old short name, the path under the section's old name,
+and an earlier name whose value goes into the same member.
 
 ``python scripts/ledger_render.py`` runs it too, and ``ledger_render.py --check`` fails when the file is stale.
 """
@@ -29,11 +33,12 @@ SOURCES = ("GnssConfigLoad.cpp", "GnssConfigLoadNetwork.cpp")
 
 _FUNCTION = re.compile(r"^(?:    )?(?:static |inline )?[\w:<>&*, ]+?\b(?:GnssConfig::)?(\w+)\([^;{}]*\)\s*(?:const\s*)?\{", re.M)
 _REFERENCE = re.compile(r"\b(?:auto|[\w:]+)\s*&\s*(\w+)\s*=\s*(\*?)((?:\w+(?:\.|->))*\w+(?:\(\))?)\s*;")
-_SECTION = re.compile(r"&\s*(\w+)\s*=\s*(?:detail::)?jsection\(\s*json\s*,\s*\"([^\"]+)\"")
+_SECTION = re.compile(r"&\s*(\w+)\s*=\s*(?:detail::)?jsection\(\s*json\s*,\s*\"([^\"]+)\"(?:\s*,\s*\"([^\"]*)\")?")
 _SUBSECTION = re.compile(r"&\s*(\w+)\s*=\s*(\w+)\[\"(\w+)\"\]\s*;")
 _STORE = re.compile(r"(?<![\w.>])((?:\w+(?:\.|->))*\w+)\s*=\s*(?:(?:detail::)?jval<[^;()]*?>|(\w+)\.value)\s*\(")
 _LITERAL = re.compile(r"(?:true|false|-?\d[\d.]*(?:[eE][-+]?\d+)?|std::string\{\}|(?:std::string\()?\"[^\"\\]*\"\)?)")
-_SECRET = re.compile(r"password|passwd|secret|token|_user$|netrc", re.I)
+_SECRET = re.compile(r"password|passwd|secret|token|_user$|username|login|credential|netrc"
+                     r"|(?:^|[._])(?:auth|host|url)$", re.I)
 _KEYWORDS = {"if", "for", "while", "switch", "catch", "return"}
 
 
@@ -77,7 +82,7 @@ def default_text(argument):
 
 
 def follow():
-    """(rows, left): rows of (setting, short name, member, default text); left of (function, statement's start)."""
+    """(rows, left): rows of (setting, other names, member, default text); left of (function, statement's start)."""
     rows, left = {}, []
     for name in SOURCES:
         with open(ROOT + "/src/core/config/" + name, encoding="utf-8", newline="") as fh:
@@ -86,23 +91,25 @@ def follow():
         for k, (begin, function) in enumerate(starts):
             body = text[begin:starts[k + 1][0] if k + 1 < len(starts) else len(text)]
             references = {var: (star, to) for var, star, to in _REFERENCE.findall(body)}
-            sections = {"json": ""}
+            sections = {"json": [""]}   # a section's path, then its old one
             if function.startswith("loadNetwork"):
-                sections["nw"] = "network"
-            sections.update(_SECTION.findall(body))
+                sections["nw"] = ["network"]
+            for var, path, old in _SECTION.findall(body):
+                sections[var] = [path] + ([old] if old not in ("", path) else [])
             for _ in range(3):
                 for var, parent, child in _SUBSECTION.findall(body):
                     if parent in sections:
-                        sections[var] = (sections[parent] + "." + child).lstrip(".")
+                        sections[var] = [(p + "." + child).lstrip(".") for p in sections[parent]]
             for m in _STORE.finditer(body):
                 args, end = arguments(body, m.end())
                 if m[2]:   # section.value("setting", default)
                     if m[2] not in sections or len(args) != 2 or not args[0].startswith('"'):
                         left.append((function, body[m.start():end]))
                         continue
-                    setting, short, default = (sections[m[2]] + "." + args[0].strip('"')).lstrip("."), "", args[1]
+                    key, default = args[0].strip('"'), args[1]
+                    setting, *others = [(p + "." + key).lstrip(".") for p in sections[m[2]]]
                 elif len(args) >= 4 and args[0] == "json" and re.fullmatch(r"\"[\w.]+\"", args[1]):
-                    setting, short, default = args[1].strip('"'), args[2].strip('"'), args[3]
+                    setting, others, default = args[1].strip('"'), [args[2].strip('"')], args[3]
                 else:
                     left.append((function, body[m.start():end]))
                     continue
@@ -123,13 +130,25 @@ def follow():
                     left.append((function, setting))
                     continue
                 # A setting read twice into the same member is one row; into two members, it has no single value.
-                row = (short, member, default_text(default))
+                row = ([o for o in others if o], member, default_text(default))
                 if setting in rows and rows[setting] is not None and rows[setting][1] != member:
                     rows[setting] = None
                     left.append((function, setting + " (two members)"))
                 elif setting not in rows:
                     rows[setting] = row
-    return [(s,) + r for s, r in sorted(rows.items()) if r is not None], left
+    # Two settings of one member, one after the other in the loader: the loader reads the first when the file has it, and the
+    # second is its earlier name.
+    first = {}
+    for setting, row in list(rows.items()):
+        if row is None:
+            continue
+        if row[1] in first:
+            first[row[1]][1][0].extend([setting] + row[0])
+            rows[setting] = None
+            left.append(("", "%s (another name of %s)" % (setting, first[row[1]][0])))
+        else:
+            first[row[1]] = (setting, row)
+    return [(s, " ".join(r[0])) + r[1:] for s, r in sorted(rows.items()) if r is not None], left
 
 
 def render():
@@ -138,9 +157,9 @@ def render():
            "// Do not edit: run the script again after a setting is added to the loader or its member changes.",
            "//",
            "// Included by src/core/config/SettingsInEffect.cpp only, inside GnssConfig::settingsInEffect().",
-           "// The setting, its old short name, the member that holds it, its default as JSON (empty: not a literal).", ""]
-    for setting, short, member, default in rows:
-        out.append("add(%s, %s, %s, %s);" % (json.dumps(setting), json.dumps(short), member, json.dumps(default)))
+           "// The setting, its other names, the member that holds it, its default as JSON (empty: not a literal).", ""]
+    for setting, others, member, default in rows:
+        out.append("add(%s, %s, %s, %s);" % (json.dumps(setting), json.dumps(others), member, json.dumps(default)))
     return "\n".join(out) + "\n"
 
 

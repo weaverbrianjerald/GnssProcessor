@@ -14,7 +14,8 @@
  *
  * The pairs of a setting and the member that holds it are generated from the loader's source
  * (scripts/gen_settings_in_effect.py).  A setting that is parsed into another type, converted, or read into a local
- * first is not followed; the script lists those with @c --left.  Passwords and account names are left out on purpose.
+ * first is not followed; the script lists those with @c --left.  Passwords, account names and addresses, in which a
+ * login can stand, are left out on purpose.
  * What a part of the network decides later for itself (@c NetworkKnobs) is not in the tables either.
  */
 
@@ -31,7 +32,7 @@ namespace GnssProcessor {
 /// @brief One setting after the load, with the value its member holds.
 struct SettingInEffect {
     std::string_view setting;      ///< The setting's dotted path.
-    std::string_view short_name;   ///< Its old short name; empty when it has none.
+    std::string_view other_names;  ///< The other names the loader takes it by: paths separated by blanks; often none.
     nlohmann::json   value;        ///< The value in effect.
     std::string_view default_text; ///< The loader's default as JSON text; empty when it is not a plain literal.
 };

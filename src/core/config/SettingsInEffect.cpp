@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <type_traits>
 
 namespace GnssProcessor {
@@ -49,9 +50,9 @@ std::string text(const nlohmann::json& value) {
 
 std::vector<SettingInEffect> GnssConfig::settingsInEffect() const {
     std::vector<SettingInEffect> out;
-    const auto add = [&out](std::string_view setting, std::string_view short_name, const auto& member,
+    const auto add = [&out](std::string_view setting, std::string_view other_names, const auto& member,
                             std::string_view default_text) {
-        out.push_back({ setting, short_name, asJson(member), default_text });
+        out.push_back({ setting, other_names, asJson(member), default_text });
     };
 #include "SettingsInEffectGenerated.inc"
     return out;
@@ -71,12 +72,10 @@ std::vector<ReplacedSetting> settingsReplacedByLoader(const nlohmann::json& file
                                                       const std::vector<SettingInEffect>& in_effect) {
     std::vector<ReplacedSetting> out;
     for (const SettingInEffect& s : in_effect) {
-        // The loader's own order: the path, then the old short name.
+        // The loader's own order: the path, then the other names.
         const nlohmann::json* asked = detail::resolvePath(file, std::string(s.setting));
-        if (asked == nullptr && !s.short_name.empty()) {
-            const auto it = file.find(std::string(s.short_name));
-            if (it != file.end()) asked = &*it;
-        }
+        std::istringstream others{ std::string(s.other_names) };
+        for (std::string name; asked == nullptr && others >> name;) asked = detail::resolvePath(file, name);
         if (asked == nullptr && s.default_text.empty()) continue;
         const nlohmann::json value = asked ? *asked : nlohmann::json::parse(s.default_text);
         if (!sameSettingValue(value, s.value))

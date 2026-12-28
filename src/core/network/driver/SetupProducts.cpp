@@ -61,8 +61,8 @@ static int stageBroadcastRecords(const NetworkSetupEnv& env, NetworkSetupResult&
     // their orders cannot drift apart.  (replay parity)
     auto& brdc_nav_staged = setup.brdc_nav_staged;
 
-    // The a-priori is broadcast ephemeris, not SP3/CLK.  The RINEX navigation file
-    // is parsed here and its records are fed, from the epoch loop, into the shared
+    // The a-priori is broadcast ephemeris, not SP3/CLK.  The records of the RINEX
+    // navigation file (networkSetupNavRecords) are fed, from the epoch loop, into the shared
     // LiveEphemerisStore, the store the real-time engine fills from RTCM
     // 1019/1042/1044/1046, so replay resolves satellite orbit and clock through the
     // same code path as a live run (frame consistency, conventions §1 / plan D4).

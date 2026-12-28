@@ -4599,7 +4599,7 @@ namespace GnssProcessor {
         // every cross-section forcing (the W6 / GLONASS estimate_ifb_ promotions, the
         // IMU parse, the real-time overrides), so what this prints is what the run uses.
         // Keep it last: a toggle on this line that a later section could still change
-        // would print a stale value.
+        // would print a stale value.  Only the table of replaced settings follows it, which changes nothing.
         const char* basis_label =
             state_ambiguity_basis_ == StateAmbiguityBasis::NlWl ? "nl_wl" : "per_band";
 
