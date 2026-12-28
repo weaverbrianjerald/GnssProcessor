@@ -144,3 +144,9 @@ Counted at the run's end: rows with their own motion, with the common part, as b
    product to the record.
 2. Key off, and key on with a 30 s product: the carry's file the same bytes.
 3. Receivers at 1 s on the simulator's set whose satellite clocks move within 30 s (`one_product_1227/one_s_rx.py`), against the network's 30 s product. Its forecast is frozen before the runs.
+
+**Built** (6b4bd0e): 159 unit cases with those of the one product. **Second reading** by the session that owns the receiver (`D:/GnssProcessorSupport/gates/userside_1221/carry_clock/READING.md`): agreed, key off. Three points before the gain is judged:
+
+- **The stated error is too large with the key.** The row's variance holds the a priori clock's error between its 30 s records (7.4 mm for GPS, 1.9 for Galileo in the middle). A row with its own clock motion does not have that error, but that of the fast clocks, about 1.4 to 1.9 mm. To be measured first and then set. Until then GPS weighs too little.
+- **A late product switches the key off without a word.** The update at the full 30 s then reads the solve before, and the whole span is carried as by default. `epoch_wait_s` has to cover the delay (said at the key). To be shown with `replay_latency_s` 3, with and without the wait.
+- **Two instruments cannot show the gain:** the step at a change of anchor and the span trace both cross two solves. The positions of the seconds between, against the truth, can.

@@ -122,7 +122,9 @@ namespace GnssProcessor {
         /// @c network.fast_engine.slow_product).  The anchor's end of the carry then takes the clock correction that
         /// the anchor's update used and not the second's, within one network solve and for a whole system or none
         /// (realtime/CarryClock.hpp), so the carry follows the clock's motion since the anchor.  On a product whose
-        /// every epoch is a solve of its own nothing changes.
+        /// every epoch is a solve of its own nothing changes.  The update has to read the record of its own second:
+        /// @c network.closed_loop.epoch_wait_s must cover the product's delay, or the anchor holds the solve before
+        /// and its whole span is carried as by default.
         bool clock_each_second{ false };
 
         /// @brief True under the cadence "network_epochs".
