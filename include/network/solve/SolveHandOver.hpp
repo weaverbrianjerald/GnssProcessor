@@ -17,11 +17,11 @@
  *
  * | step | when | what |
  * |---|---|---|
- * | @ref handOverValues | the solve is accepted, before the emit rewrites the solution | the values, the solution |
+ * | @ref handOverValues | the solve is accepted | the values, the solution |
  * | @ref handOverSights | the end of the epoch | how sure they are, each arc's start, the wind-up, the whole numbers |
  *
- * The second waits for the end because the post-fit screens (RAIM, the gross line-of-sight screen) may still let an arc
- * go, and the harvest writes when an arc's level was last let go.
+ * The second needs the end of the epoch, because the post-fit screens (RAIM, the gross line-of-sight screen) may still let an arc
+ * go, and the harvest writes when an arc's level was last let go.  Today both are taken there, one after the other.
  *
  * ### How sure a value is
  *

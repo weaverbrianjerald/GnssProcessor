@@ -669,6 +669,7 @@ add("network.fast_engine.age_s", "fast_engine_age_s", network_config_->fast_engi
 add("network.fast_engine.hand_over_dir", "fast_engine_hand_over_dir", network_config_->fast_engine.hand_over_dir, "\"\"");
 add("network.fast_engine.max_age_s", "fast_engine_max_age_s", network_config_->fast_engine.max_age_s, "300.0");
 add("network.fast_engine.mw_wait_s", "fast_engine_mw_wait_s", network_config_->fast_engine.mw_wait_s, "150.0");
+add("network.fast_engine.slow_product", "fast_engine_slow_product", network_config_->fast_engine.slow_product, "\"\"");
 add("network.frame_id", "frame_id", network_config_->frame_id, "\"\"");
 add("network.h_sigma0_classes", "network_h_sigma0_classes", network_h_sigma0_classes_, "\"code,sh,other\"");
 add("network.h_sigma0_prefit_census", "network_h_sigma0_prefit_census", network_h_sigma0_prefit_census_, "false");

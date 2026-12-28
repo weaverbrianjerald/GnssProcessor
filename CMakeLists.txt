@@ -413,6 +413,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/PriorResidual.cpp
     src/core/network/emit/SolPrep.cpp
     src/core/network/emit/EmitStore.cpp
+    src/core/network/emit/FastProduct.cpp
     src/core/network/emit/LinkIono.cpp
     src/core/network/emit/PbHold.cpp
     src/core/network/emit/BrdcWire.cpp
@@ -1237,6 +1238,7 @@ add_executable(gnss_tests
     tests/network/test_network_epoch_observers.cpp
     tests/network/test_network_fast_solve.cpp
     tests/network/test_network_fast_engine.cpp
+    tests/network/test_network_fast_product.cpp
     tests/network/test_network_fast_rows.cpp
     tests/network/test_network_solve_hand_over.cpp
     tests/network/test_network_solve_hand_over_file.cpp

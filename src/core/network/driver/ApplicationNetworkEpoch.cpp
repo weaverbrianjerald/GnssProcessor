@@ -28,6 +28,7 @@
 #include "network/driver/EpochAdmission.hpp"     // networkFastForward, networkAdmitEpoch
 #include "network/slip/SlipFunnel.hpp"       // the slip funnel's drains
 #include "network/slip/StopReturn.hpp"       // the wind-up walked through a stop of the network
+#include "network/emit/FastProduct.hpp"      // the one product, written by the fast process
 #include "network/solve/FastEngine.hpp"      // the fast process's seams
 #include "network/solve/PhaseAnchorEpoch.hpp" // the phase datum of the epoch
 #include "network/slip/GapResumeCensus.hpp"    // the arc-resumption bridge census
@@ -380,11 +381,13 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // solve.  No-op unless network.fast_engine.hand_over_dir.
     if (networkFastEngineOn(run)) {
         networkFastEngineNote(run, ep);
+        networkFastProductRead(run);   // what the slow process has written; the choice of the solve asks for it
         const FastSolveInUse in_use = networkFastEngineTake(run, ep);
         networkFastEngineLayout(run, ep, ep.pass_a);
         if (networkAssemblyRegisterColumns_(run, ep, ep.columns) == EpochAction::SkipEpoch) return LoopSignal::Next;
         networkFastEngineRows(run, ep, ep.assembly);
-        networkFastEngineSolve(run, ep, in_use);
+        const std::vector<FastClock> clocks = networkFastEngineSolve(run, ep, in_use);
+        networkFastProductWrite(run, ep, in_use, clocks);   // no-op unless network.fast_engine.slow_product
         networkFastEngineClose(run, ep);
         networkSubEnd(run, SB_PREASM);
         networkSectionTimersReadout(run, ep, sec);

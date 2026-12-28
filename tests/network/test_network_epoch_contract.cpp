@@ -101,6 +101,7 @@
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
 #include "network/diag/FastSolveShadow.hpp"
+#include "network/emit/FastProduct.hpp"
 #include "network/solve/FastEngine.hpp"
 #include "network/solve/SolveHandOver.hpp"
 #include "network/carry/ZwdBirthPrior.hpp"
@@ -389,6 +390,10 @@ using SigFastEngineTake = FastSolveInUse (*)(NetworkRun&, const NetworkEpoch&); 
 static_assert(std::is_same_v<decltype(static_cast<SigFastEngineTake>(&networkFastEngineTake)), SigFastEngineTake>);
 using SigFastEngineSolve = std::vector<FastClock> (*)(NetworkRun&, const NetworkEpoch&, const FastSolveInUse&);   // the fast process, direct
 static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSolve>(&networkFastEngineSolve)), SigFastEngineSolve>);
+using SigFastProductWrite = void (*)(NetworkRun&, const NetworkEpoch&, const FastSolveInUse&, const std::vector<FastClock>&);   // the one product, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastProductWrite>(&networkFastProductWrite)), SigFastProductWrite>);
+using SigFastProductRead = void (*)(NetworkRun&);   // the one product, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastProductRead>(&networkFastProductRead)), SigFastProductRead>);
 using SigFastEngineLayout = void (*)(NetworkRun&, const NetworkEpoch&, EpochPassA&);   // the fast process, direct
 static_assert(std::is_same_v<decltype(static_cast<SigFastEngineLayout>(&networkFastEngineLayout)), SigFastEngineLayout>);
 using SigFastEngineRows = void (*)(NetworkRun&, const NetworkEpoch&, EpochAssembly&);   // the fast process, direct

@@ -16,6 +16,7 @@
 #include "network/driver/Run.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
+#include "network/emit/FastProduct.hpp"         // fastProductState
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/Estimator.hpp"
 #include "network/solve/FastRows.hpp"
@@ -97,7 +98,10 @@ FastSolveInUse chooseSolve(const NetworkConfig::FastEngine& config, NetworkFastE
     for (auto it = std::upper_bound(state.there.begin(), state.there.end(), newest_s); it != state.there.begin();) {
         const double t_s = *--it;
         if (t_s <= looked_s + kOneEpochS || t_s < oldest_s) break;
+        const FastProductState written = state.product ? fastProductState(*state.product, t_s) : FastProductState::Written;
+        if (written == FastProductState::NotYet) continue;     // its biases are not there yet: looked at again
         state.looked_s = std::max(state.looked_s, t_s);
+        if (written == FastProductState::Withheld) continue;   // the network did not emit it
         FastHandOver next;
         takeHandOver(config, state, t_s, next, c);
         if (!next.ok) continue;   // unreadable: the one before it, or the last

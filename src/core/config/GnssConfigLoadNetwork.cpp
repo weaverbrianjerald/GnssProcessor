@@ -4301,6 +4301,19 @@ namespace GnssProcessor {
             fast.hand_over_dir = jval<std::string>(json, "network.fast_engine.hand_over_dir", "fast_engine_hand_over_dir", std::string{});
             fast.age_s = jval<double>(json, "network.fast_engine.age_s", "fast_engine_age_s", 30.0);
             fast.max_age_s = jval<double>(json, "network.fast_engine.max_age_s", "fast_engine_max_age_s", 300.0);
+            fast.slow_product = jval<std::string>(json, "network.fast_engine.slow_product", "fast_engine_slow_product", std::string{});
+            if (!fast.slow_product.empty()) {
+                const std::string out = jval<std::string>(json, "network.product_output_path", "product_output_path", std::string{});
+                if (fast.hand_over_dir.empty())
+                    throw std::runtime_error("network.fast_engine.slow_product without network.fast_engine.hand_over_dir: only the fast "
+                                             "process writes its clocks into another run's product");
+                if (out.empty())
+                    throw std::runtime_error("network.fast_engine.slow_product without network.product_output_path: nothing says where the "
+                                             "product goes");
+                if (std::filesystem::weakly_canonical(out) == std::filesystem::weakly_canonical(fast.slow_product))
+                    throw std::runtime_error("network.fast_engine.slow_product and network.product_output_path are one file: the slow run's "
+                                             "product would be overwritten");
+            }
             fast.mw_wait_s = jval<double>(json, "network.fast_engine.mw_wait_s", "fast_engine_mw_wait_s", 150.0);
             if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.age_s) && fast.age_s > 0.0))
                 throw std::runtime_error("network.fast_engine.age_s must be above 0: an epoch's own solve is not there yet when "
@@ -5371,6 +5384,9 @@ namespace GnssProcessor {
                               "(precise SP3/CLK a-priori).", src);
                 network_apriori_source_ = NetworkAprioriSource::Sp3;
             }
+            if (!network_config_->fast_engine.slow_product.empty() && network_apriori_source_ != NetworkAprioriSource::Sp3)
+                throw std::runtime_error("network.fast_engine.slow_product needs network.apriori_source sp3: with a broadcast clock the two "
+                                         "processes may stand on different records at one epoch");
         }
         // Ephemeris selection rule of the native broadcast clock a priori.
         // ttom is the only rule; anything else is a hard error under sp3_brdc_clock and a

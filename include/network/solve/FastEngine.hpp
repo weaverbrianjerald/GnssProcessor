@@ -57,6 +57,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -65,6 +66,7 @@ namespace GnssProcessor {
 struct EpochAssembly;
 struct EpochPassA;
 struct NetworkEpoch;
+struct NetworkFastProduct;   // network/emit/FastProduct.hpp
 struct NetworkRun;
 struct NetworkRunEndView;
 
@@ -130,6 +132,7 @@ struct NetworkFastEngineState {
     double looked_s{-1.0};                                        ///< The newest epoch whose file was looked at, taken up or not.
     FastHandOver held;                                            ///< The solve in use.
     FastHandOver same;                                            ///< The hand-over of this very epoch, where it is there: the comparison.
+    std::shared_ptr<NetworkFastProduct> product;                  ///< The product it writes; null when none is asked for.
 };
 
 /// @brief Counters of the fast process (a base of NetworkServiceCounters).

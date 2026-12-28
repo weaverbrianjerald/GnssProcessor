@@ -25,7 +25,7 @@
 | 1 | the light solve as a function: a station's data rows and the held values in, the fast values out, satellite clocks as shared columns, held values with their uncertainty | session `newuser-fixes` | the unit case of the plan; the whole solve of the same epoch on the simulator |
 | 2 | the hand-over of one finished solve | session `buildtime` | a round trip in a unit case; the slow engine's products equal to the byte |
 | 3 | the fast engine's epoch loop on files | `newuser-fixes` | satellite clocks of the fast epochs against the whole solve, from a saved state |
-| 4 | side by side: two sets of threads, one product with its own time per record, a late or missing solve | `buildtime` | the paced clock of the rehearsals |
+| 4 | side by side: two sets of threads, one product with its own time per record, a late or missing solve (the product: [card TWP](TWP-ONE-PRODUCT-OF-TWO-ENGINES.md)) | `buildtime` | the paced clock of the rehearsals |
 
 **The number that stops the form (piece 3):** between-satellite clocks of the fast epochs more than 5 mm from the whole solve, read at 30 s and at 60 s after a solve.
 

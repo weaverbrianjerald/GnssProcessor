@@ -47,6 +47,9 @@
  *   E,...,<datum_changed>[,<datum_consts>]  # A2: field 8, the constellation letters whose
  *                                           #   datum re-referenced; a field holding '='
  *                                           #   there is a key=value token, not the set
+ *     [,solve=<week>:<tow>]                 #   the epoch of the network solve the B, P and U records
+ *                                           #   belong to, when it is not the line's own (the C records
+ *                                           #   always are of the line's own; network.fast_engine.slow_product)
  *   R,<sat>[,<sat>...]                      # B1 per-satellite discontinuity bump; a field
  *                                           #   holding '=' is a key=value token, not a sat
  *   U,<sat>,<clock_ura_m>                   # B1 per-satellite URA (1-sigma, m)
@@ -687,10 +690,13 @@ public:
     ///        empty omits the record.
     /// @param disc_source   Emitter to query for the post-emit discontinuity counters, or
     ///        nullptr (default) to write none.  Not retained.
+    /// @param filed         Counters to write in place of an emitter's, for an epoch made from another product's record (a key
+    ///        absent writes 0); read only without @p disc_source.  Not retained.
     void write(const NetworkSolutionEpoch& sol, bool datum_changed = false,
                const std::set<char>& datum_consts = {},
                const std::set<std::string>& retro_sats = {},
-               const NetworkProductEmitter* disc_source = nullptr);
+               const NetworkProductEmitter* disc_source = nullptr,
+               const FiledDiscCounters* filed = nullptr);
 
 
     /// @brief Append a current machine-parseable "S" contract line mid-file (the periodic /
