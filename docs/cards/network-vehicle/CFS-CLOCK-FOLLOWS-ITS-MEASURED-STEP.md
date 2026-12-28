@@ -11,7 +11,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/clock_follow_1228/`; the finding that asks for it: `D:/GnssProcessorSupport/gates/full_network_1227/CLOCK_RATE.md`.
 - **source:** managing session, 2026-12-28 05:16, on reports 30 and 31 of session `buildtime`.
 
-**Outcome.** Open. Built and tested, off by default. Six hours beside a clock file that does not know the clocks: on the simulator 0 of 409,656 links are wrong, with today's tie 1,967; the error a receiver sees on restless satellites is 2.3 instead of 28 to 34 mm, on two observed days 1.4 to 2.1 instead of 23 to 31. The receivers meet all their bars. One frozen bar, missed on day 153, is replaced because its measure failed on truth (section 15). The key goes to round 55 switched off. Beside a file that knows the clocks no integer differs. Open: the record with today's files, and a run that saves its state cannot use the key yet.
+**Outcome.** Open; off, not to be armed yet. Beside a clock file that does not know the clocks, six simulated hours hold 0 of 409,656 links wrong (today's tie 1,967), and the error a receiver sees on restless satellites is 2.3 instead of 28 to 34 mm. Beside today's files 18 networks and 3,120 receiver starts show no harm, nor does a storm day. The second reading found two clock steps that nobody answered with the key on; both are mended, and the reader's planted jumps then give the bytes of the key off. Next: a run that saves its state with the key.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -354,4 +354,60 @@ Day 132 of 2024, 11 May from 00:00, 75 minutes, 55 stations, today's field refer
 **The two misses beside the ignorant file:**
 - **Fewer links than hoped is the start.** In the last ten minutes 292 links an epoch are held with `step`, 309 with today's file and 209 with today's tie. On day 146 the start with `step` runs beside that with today's file; in the storm it lags by about ten minutes.
 - **The 25 link-epochs are one link,** G03 at MAJU00MHL, which stands (1, 1) from the run with today's file for the last quarter of an hour. With today's tie the same link stands (1, 1) off as well. The count names the other links of the station because its frame starts at the wrong one. Which of the two integers is right is not known. It does not come from `step`.
+
+## 18. 2026-12-28: the second reading (slipmove-r50b, `gates/clock_follow_1228/SECOND_READING_slipmove.md`) and its mends
+
+With the key off the reader found nothing against round 55. With it on, two kinds of clock step went unanswered. **Both were errors of this rule, and none of the runs above could show them.**
+
+1. **A single jump of a quiet clock.** The key switched the single moves (`networkClockStepMove`) off for every clock, and the rule's own answer is for restless clocks alone. They now run for every clock that the rule has not moved in the epoch (23e7a1e).
+2. **A restless clock without a reading.** A large step of its clock can flag most of a satellite's arcs, and fewer than five are left. It kept today's tie. It now gets a tie of its own motion for that epoch, in both forms and for a reference clock too. This departs from the base form of the order of 05:16 ("read by too few stations: today's tie"), for restless clocks only.
+3. **A step that its stations do not share** no longer moves a restless clock (the reader's third point, seen in no run).
+4. **What the loose tie lets the solve take is not read a second time** (81f2225, found by the reader in the mend).
+
+**The planted jumps,** 0.30 m, 45 minutes into the straight set of the simulator (forecast `FORECAST_holes.md`):
+
+| | key off | `step` before | `step` mended |
+|---|---:|---:|---:|
+| on the reference clock G01: links right; wrong | 40,108; 0 | 37,266; **381** | 40,108; **0** |
+| stations opened, none of which moved | 0 | 16 | 0 |
+| on the carried clock G26: links right; wrong | 40,107; 0 | 40,107; 0 | 40,107; 0 |
+| product against the key off | | differs | **the same bytes, both jumps** |
+
+**G05 at 176190 s of day 146, ignorant file,** six of ten arcs flagged, no reading:
+
+| | before | mended |
+|---|---:|---:|
+| emitted clock takes, of 119 mm | 15 | **117** |
+| its bias counter afterwards | moves at every epoch | moves once, then stands |
+| error of what a receiver applies, restless GPS, last 40 minutes | 8.1 mm | **3.1** |
+| links held; link-epochs that do not fit one frame a group | 41,201; 0 | 41,288; 0 |
+
+The simulator with moving clocks, day 146 beside today's file and the storm day beside both files hold neither kind of step: their products are the bytes of before the mends. **Every line of the forecast is met.** So part of what section 10 puts down to the slip test in hour 2 of day 146 came from this.
+
+## 19. The measure for observed days (managing session, 2026-12-28)
+
+**The holds that their own post-fit phase lets go,** by sign or size, each network judged by itself; days 146 and 153 together (section 16): 49 with today's file, with and without `step`; beside the ignorant file 200 with today's tie and **48 with `step`**. It takes the place of the count of differing integers of section 7, which called 1,420 link-epochs different on the simulator where all links are right: it takes off one offset for each satellite and one for each station, and where the held links fall into groups with frames of their own such a pair does not exist.
+
+## 20. 2026-12-28: the managing session's rulings on report 34
+
+**The departure from the base form is accepted.** A restless clock that cannot be read in an epoch gets a tie of its own motion for that epoch. It fits the rule on three conditions, and all three hold:
+
+1. **A clock is called restless only on its own earlier readings.**
+2. **Without such readings the answer is today's tie.**
+3. **The planted jump on a quiet clock gives the bytes of the key off** (section 18).
+
+**The storm day of section 17 is outside the evaluation's days.** It is a look at a hard case and not a bar.
+
+**What its miss is made of** (`gates/clock_follow_1228/storm_miss.py`). Beside the ignorant file `step` lacks 9,089 link-epochs that the run with today's file holds, and holds 1,336 that it does not:
+
+| the lacking link-epochs | storm day | day 146 |
+|---|---:|---:|
+| of links that `step` holds later | 6,032 (66 %) | 1,724 |
+| of links that it does not hold within the 75 minutes | 2,535 (28 %) | 383 |
+| of links that it held before and let go | 522 (6 %) | 1,256 |
+| first hold later by, middle: restless; quiet satellites | 4.0; 5.5 minutes | 0; 0 |
+
+So the miss is a slower start, for quiet satellites as much as for restless ones, and not integers that were lost. Why the start is slower in the storm than on day 146 is not known.
+
+**Still to come before the key may be offered for arming:** the proof that a run with the key can be stopped and started from its saved state. Its second reader is slipmove-r50b.
 
