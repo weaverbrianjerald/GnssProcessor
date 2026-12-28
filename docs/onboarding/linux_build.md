@@ -23,7 +23,10 @@ same integers as on Windows, and no product value differs by more than 0.23 mm. 
 `-ffp-contract=off` keeps GCC from fusing `a*b+c` into one rounding outside Eigen's own
 kernels. The two builds still differ in the compiler and in the math library, so the output
 files differ in their last digits. **Both sides of a comparison run on the same build.** One
-Linux binary gives the same bytes on every node type tried and with 4 or 16 threads.
+Linux binary gives the same bytes on every node type tried and with 4 or 16 threads, because
+`CMakeLists.txt` fixes the cache sizes that Eigen cuts its matrix products by. Without that,
+Eigen reads them from the processor, and a node with a 48 KB first-level cache (AMD EPYC 9005)
+gives other last digits than one with 32 KB.
 
 `-g1` keeps the line numbers for stack traces and profiles. With `-g` the engine library alone
 is 9 GB, and every program that links it waits on that.
@@ -120,6 +123,10 @@ On the cluster, 2026-12-27 and 2026-12-28, the sources of `main` b370dc0 with GC
   largest difference of a product value is 0.0012 mm on the simulator and 0.23 mm on the observed
   days. The built-in receiver and 624 receiver replays agree to the printed 0.1 mm.
 - **Repeatability.** The same bytes on Broadwell and Skylake nodes and with 4, 8 and 16 threads.
+  On ten nodes of eight processor types, 2026-12-28, one receiver start gave the same bytes on
+  eight; the two with AMD EPYC 9005 differed beyond the printed digits. With the
+  fixed cache sizes two starts and two networks of 6 h run there are equal to the byte to the
+  runs of the other nodes.
 
 The unit tests load reference files that name `C:/GnssProcessor/...`. On Linux that is a relative
 path: a folder `C:` in the checkout with a link `GnssProcessor` to the folder that holds `data` and

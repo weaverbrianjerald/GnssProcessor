@@ -92,6 +92,17 @@ elseif(NOT GNSS_ARCH STREQUAL "SSE2")
 endif()
 message(STATUS "GNSS_ARCH: ${GNSS_ARCH}")
 
+# Eigen cuts a large matrix product into blocks that fit the processor's cache, and it
+# reads the cache sizes when the program starts.  Other blocks add in another order, so
+# a processor with a 48 KB first-level cache (AMD EPYC 9005; many Intel ones since 2021)
+# gave other last bits than one with 32 KB.  Fixed sizes make every machine cut alike;
+# these are the sizes of the machine on which the reference runs are made.
+add_compile_definitions(
+    EIGEN_NO_CPUID
+    EIGEN_DEFAULT_L1_CACHE_SIZE=32768
+    EIGEN_DEFAULT_L2_CACHE_SIZE=1048576
+    EIGEN_DEFAULT_L3_CACHE_SIZE=17301504)
+
 # Core library
 add_library(gnss_core STATIC
     src/core/atmosphere/Troposphere.cpp
