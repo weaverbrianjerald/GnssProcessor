@@ -55,7 +55,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.ring_fix.postfit_monitor` | new check | statistical | 2026-12-27 | 0 | netstop-next: build it beside the fixed 30 mm rule (either lets a hold go), then planted holds and planted hold D, the record's 18 networks and the receivers; when the managing session gives the word. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.ring_fix.settle_test` | new check | statistical | 2026-12-27 | 0 | netstop-next: read only together with network.ring_fix.postfit_monitor and never alone; its next step is that key's. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.sat_gf_bds_tgd1` | feature |  | 2026-12-27 | 0 | regional-loss: judged with BeiDou's integers (steps D and E of the BeiDou plan). It matters for a receiver that takes the broadcast group delay, not for ours. | once | [GCB-GPS-BEIDOU-REFERENCE](cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE.md) |
-| `network.station_verdict_ask` | feature | none | 2026-12-27 | 0 | verdict-up: the short proof runs (the code clock step first), then the managing session. | once | [SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK](cards/raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md) |
+| `network.station_verdict_ask` | feature | none | 2026-12-27 | 0 | cards-census: yes or no to the arming, on the runs of card SVD4, section 7; then the managing session. | once | [SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK](cards/raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md) |
 
 ## Found and not mended (8)
 
