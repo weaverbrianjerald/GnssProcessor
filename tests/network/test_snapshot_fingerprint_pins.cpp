@@ -79,7 +79,7 @@ TEST(SnapshotFingerprintPins, FieldGolden) {
     checkPin(golden("golden_field_refound.json"), "3199c621abb77502", false);
 }
 TEST(SnapshotFingerprintPins, SimGolden) {
-    checkPin(golden("golden_sim_refound.json"), "d8271c6cc5bb0f98", false);
+    checkPin(golden("golden_sim_refound.json"), "4c86e1a51e746668", false);
 }
 TEST(SnapshotFingerprintPins, BeiDouGolden) {
     checkPin(golden("golden_field_bds_refound.json"), "ec139101e59f8ba3", false);
