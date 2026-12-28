@@ -5057,6 +5057,34 @@ namespace GnssProcessor {
         /// (network/diag/WindupArcs.hpp).  Measure-only; empty unless
         /// @c estimation.accumulate_phase_windup.  Off by default, byte-identical when off.
         bool trace_windup_arcs{ false };
+        /// Emit @c network_fast_solve.csv: at every epoch the satellite clocks of the fast solve, with the nearly constant
+        /// values held at this epoch's own and at 30, 60 and 300 s old ones, against the network's
+        /// (network/diag/FastSolveShadow.hpp).  Measure-only.  Off by default, byte-identical when off.
+        bool trace_fast_solve{ false };
+        /// @c network.trace_solve_hand_over (bool, default false): at every epoch, take what the finished solve hands on
+        /// (network/solve/SolveHandOver.hpp), put its values back into the solve's own rows by name and count.  One
+        /// report at the run end.  Measure-only.
+        bool trace_solve_hand_over{ false };
+        /// @c network.solve_hand_over_dir (string, default empty: off): the folder every finished solve's hand-over is written
+        /// to, one file a solve (network/solve/SolveHandOverFile.hpp), for the engine that solves the satellite clocks beside
+        /// this one.  Relative to the run's working folder.  Measure-only here.
+        std::string solve_hand_over_dir;
+        /// The fast process (@c network.fast_engine.*, network/solve/FastEngine.hpp): this run solves no network, only every
+        /// epoch's satellite clocks, on the hand-overs another run writes with @c network.solve_hand_over_dir.
+        struct FastEngine {
+            /// @c network.fast_engine.hand_over_dir (string, default empty: off, byte-identical): the folder of the hand-overs.
+            std::string hand_over_dir;
+            /// @c network.fast_engine.age_s (seconds, default 30, above 0): an epoch uses the newest solve that is at least
+            /// this old by its epoch, whatever else is there already, so that a run can be repeated.
+            double age_s{ 30.0 };
+            /// @c network.fast_engine.max_age_s (seconds, default 300, not below @c age_s): a solve older than this is not used,
+            /// and the epoch has no clocks.
+            double max_age_s{ 300.0 };
+            /// @c network.fast_engine.mw_wait_s (seconds, default 150, not negative): how long after the start the wide-lane slip
+            /// test only notes and frees no arc, because its mean stands on a few samples then.
+            double mw_wait_s{ 150.0 };
+        };
+        FastEngine fast_engine;   ///< The fast process; off without a folder.
         /// @c network.zwd_event_inflate_m: the wet delay's event response (a slip latch at the station, a RAIM per-arc
         /// attribution, a RAIM flag on the wet delay's own prior row) keeps the carried wet delay and adds this
         /// standard deviation (m) to it in quadrature, instead of erasing it and re-seeding it from one epoch.  0

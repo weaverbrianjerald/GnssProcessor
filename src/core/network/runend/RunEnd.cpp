@@ -83,6 +83,7 @@
 #include "network/assembly/MeasurementAdmission.hpp"
 #include "network/assembly/MultiGnss.hpp"
 #include "network/slip/OraclePin.hpp"
+#include "network/solve/SolveHandOver.hpp"
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixScreen.hpp"   // networkRingFixScreenRunEnd
 #include "network/assembly/ParamInventory.hpp"
@@ -117,6 +118,8 @@
 #include "network/carry/ZwdCarry.hpp"
 #include "network/emit/ClockEmitRebase.hpp"
 #include "network/emit/EmitRebase.hpp"
+#include "network/diag/FastSolveShadow.hpp"
+#include "network/solve/FastEngine.hpp"
 #include "network/slip/CommonBandScope.hpp"
 #include "network/state/Entities.hpp"
 #include "network/slip/GfArcJump.hpp"
@@ -266,6 +269,10 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/diag/FrameDiag.cpp", networkFrameDiagRunEnd},
     {"the ZP station-block trace",
      "network/diag/StationBlock.cpp", networkStationBlockRunEnd},
+    {"the fast solve's satellite clocks against the network's, by the age of the held values",
+     "network/diag/FastSolveShadow.cpp", networkFastSolveShadowRunEnd},
+    {"the fast process: the hand-overs it read and its satellite clocks against the network's",
+     "network/solve/FastEngine.cpp", networkFastEngineRunEnd},
     {"the ambiguity vehicle and the joint-block PD-fallback bar",
      "network/ar/AmbFloat.cpp", networkAmbVehicleRunEnd},
     {"the phase datum: the held S-basis (RF-2), the prioritized drop and heal, the anchored-union gate and its drop edge",
@@ -274,6 +281,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/solve/AnchorLevelHold.cpp", networkAnchorLevelHoldRunEnd},
     {"the ambiguity-state trace",
      "network/diag/AmbStateTrace.cpp", networkAmbStateTraceRunEnd},
+    {"what each solve hands on, put back into its rows",
+     "network/solve/SolveHandOver.cpp", networkSolveHandOverRunEnd},
     {"the emit-layer frame re-base",
      "network/emit/EmitRebase.cpp", networkEmitRebaseRunEnd},
     {"the clock emission re-base and frame hold",

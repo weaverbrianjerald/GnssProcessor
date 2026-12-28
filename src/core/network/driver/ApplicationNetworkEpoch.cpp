@@ -28,6 +28,7 @@
 #include "network/driver/EpochAdmission.hpp"     // networkFastForward, networkAdmitEpoch
 #include "network/slip/SlipFunnel.hpp"       // the slip funnel's drains
 #include "network/slip/StopReturn.hpp"       // the wind-up walked through a stop of the network
+#include "network/solve/FastEngine.hpp"      // the fast process's seams
 #include "network/solve/PhaseAnchorEpoch.hpp" // the phase datum of the epoch
 #include "network/slip/GapResumeCensus.hpp"    // the arc-resumption bridge census
 #include "network/driver/EpochObservers.hpp"  // the measure-only instruments, a declared table
@@ -291,7 +292,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // ambiguity onto a contaminated cold-start value would propagate that value.
     // n_emitted here excludes the current epoch, which is not yet emitted.
     const double pl_now_s   = TimeUtils::continuousGpsSeconds(se.time);
-    const bool   carry_warm = pl_on && (static_cast<int>(n_emitted) >= pl_warmup);
+    // The fast process (network/solve/FastEngine.hpp) emits nothing and holds a converged network's values from its first
+    // epoch: it is warm from the start, or its slip scan would see breaks and not act on them.
+    const bool   carry_warm = pl_on && (static_cast<int>(n_emitted) >= pl_warmup || networkFastEngineOn(run));
     ep.clock = EpochClock{ dt, pl_now_s, carry_warm, carry_dt };
 
     // The first epoch after a stop of the whole network: the wind-up accumulators walked through it, before any station
@@ -371,6 +374,23 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // leave the ≥ 2-station code-bias coverage gate counting a station that feeds it
     // nothing.  No-op unless network.adm_screen or network.adm_trace.
     networkMeasurementAdmission(run, ep, ep.pass_a, ep.funnel, ep.events);
+
+    // The fast process (network/solve/FastEngine.hpp): this epoch's satellite clocks alone, on another process's solve.
+    // Here, where the station models, the slip scan and the screens are done and everything below belongs to a network
+    // solve.  No-op unless network.fast_engine.hand_over_dir.
+    if (networkFastEngineOn(run)) {
+        networkFastEngineNote(run, ep);
+        const FastSolveInUse in_use = networkFastEngineTake(run, ep);
+        networkFastEngineLayout(run, ep, ep.pass_a);
+        if (networkAssemblyRegisterColumns_(run, ep, ep.columns) == EpochAction::SkipEpoch) return LoopSignal::Next;
+        networkFastEngineRows(run, ep, ep.assembly);
+        networkFastEngineSolve(run, ep, in_use);
+        networkFastEngineClose(run, ep);
+        networkSubEnd(run, SB_PREASM);
+        networkSectionTimersReadout(run, ep, sec);
+        return LoopSignal::Next;
+    }
+
     // The phase datum (network/solve/PhaseAnchorEpoch.cpp): the final shared phase-bias set
     // and the station that anchors each (sat,signal).  After the admission screen, whose
     // withholds prune the states an election could otherwise pin.

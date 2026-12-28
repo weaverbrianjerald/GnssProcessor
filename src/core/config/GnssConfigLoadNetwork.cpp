@@ -4290,6 +4290,29 @@ namespace GnssProcessor {
             jval<bool>(json, "network.trace_rpb_states", "trace_rpb_states", false);
         network_config_->trace_windup_arcs =
             jval<bool>(json, "network.trace_windup_arcs", "trace_windup_arcs", false);
+        network_config_->trace_fast_solve =
+            jval<bool>(json, "network.trace_fast_solve", "trace_fast_solve", false);
+        network_config_->trace_solve_hand_over =
+            jval<bool>(json, "network.trace_solve_hand_over", "trace_solve_hand_over", false);
+        network_config_->solve_hand_over_dir =
+            jval<std::string>(json, "network.solve_hand_over_dir", "solve_hand_over_dir", std::string{});
+        {
+            NetworkConfig::FastEngine& fast = network_config_->fast_engine;
+            fast.hand_over_dir = jval<std::string>(json, "network.fast_engine.hand_over_dir", "fast_engine_hand_over_dir", std::string{});
+            fast.age_s = jval<double>(json, "network.fast_engine.age_s", "fast_engine_age_s", 30.0);
+            fast.max_age_s = jval<double>(json, "network.fast_engine.max_age_s", "fast_engine_max_age_s", 300.0);
+            fast.mw_wait_s = jval<double>(json, "network.fast_engine.mw_wait_s", "fast_engine_mw_wait_s", 150.0);
+            if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.age_s) && fast.age_s > 0.0))
+                throw std::runtime_error("network.fast_engine.age_s must be above 0: an epoch's own solve is not there yet when "
+                                         "the epoch is solved");
+            if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.max_age_s) && fast.max_age_s >= fast.age_s))
+                throw std::runtime_error("network.fast_engine.max_age_s is below network.fast_engine.age_s: no solve could be used");
+            if (!fast.hand_over_dir.empty() && !(std::isfinite(fast.mw_wait_s) && fast.mw_wait_s >= 0.0))
+                throw std::runtime_error("network.fast_engine.mw_wait_s must not be negative");
+            if (!fast.hand_over_dir.empty() && !network_config_->solve_hand_over_dir.empty())
+                throw std::runtime_error("network.fast_engine.hand_over_dir and network.solve_hand_over_dir are both set: the "
+                                         "fast process solves no network and has no hand-over to write");
+        }
         if (network_config_->trace_chain_datum)
             log->info("Network: eq34 chain-frame observatory ENABLED — network_chain_edges.csv "
                       "(every tree edge with its chain-event row and legacy step), "
@@ -4308,6 +4331,10 @@ namespace GnssProcessor {
         if (network_config_->trace_windup_arcs)
             log->info("Network: wind-up arc trace ENABLED: network_windup_arcs.csv, each station's wind-up "
                       "accumulator at every arc start and every anchor epoch (network/diag/WindupArcs.hpp).");
+        if (network_config_->trace_fast_solve)
+            log->info("Network: fast solve trace ENABLED: network_fast_solve.csv, the satellite clocks solved alone with "
+                      "everything else held at values 0, 30, 60 and 300 s old, against the network's "
+                      "(network/diag/FastSolveShadow.hpp); measure-only.");
         // Sink dependency (deferred from its arming block above,
         // because this toggle is parsed only here).  Invariant #4: an armed instrument
         // whose output has nowhere to go has to say so.

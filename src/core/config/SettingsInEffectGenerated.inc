@@ -665,6 +665,10 @@ add("network.estimate_tropo_gradients", "", network_config_->estimate_tropo_grad
 add("network.exclude_unmodeled_antenna_stations", "network_exclude_unmodeled_antenna_stations", network_exclude_unmodeled_antenna_stations_, "false");
 add("network.extra_band_code_sigma_scale", "extra_band_code_sigma_scale", network_config_->extra_band_code_sigma_scale, "1.0");
 add("network.extra_band_phase_sigma_scale", "extra_band_phase_sigma_scale", network_config_->extra_band_phase_sigma_scale, "1.0");
+add("network.fast_engine.age_s", "fast_engine_age_s", network_config_->fast_engine.age_s, "30.0");
+add("network.fast_engine.hand_over_dir", "fast_engine_hand_over_dir", network_config_->fast_engine.hand_over_dir, "\"\"");
+add("network.fast_engine.max_age_s", "fast_engine_max_age_s", network_config_->fast_engine.max_age_s, "300.0");
+add("network.fast_engine.mw_wait_s", "fast_engine_mw_wait_s", network_config_->fast_engine.mw_wait_s, "150.0");
 add("network.frame_id", "frame_id", network_config_->frame_id, "\"\"");
 add("network.h_sigma0_classes", "network_h_sigma0_classes", network_h_sigma0_classes_, "\"code,sh,other\"");
 add("network.h_sigma0_prefit_census", "network_h_sigma0_prefit_census", network_h_sigma0_prefit_census_, "false");
@@ -941,6 +945,7 @@ add("network.signal_integrity.unvetted_sigma_scale", "network_signal_integrity_u
 add("network.signal_integrity.withhold_instead", "network_signal_integrity_withhold_instead", network_config_->signal_integrity.withhold_instead, "false");
 add("network.signal_min_station_fraction", "network_signal_min_station_fraction", network_signal_min_station_fraction_, "0.0");
 add("network.signal_roster", "network_signal_roster", network_signal_roster_, "false");
+add("network.solve_hand_over_dir", "solve_hand_over_dir", network_config_->solve_hand_over_dir, "\"\"");
 add("network.sparse_station_normals", "sparse_station_normals", network_config_->sparse_station_normals, "true");
 add("network.start_offset_hours", "network_start_offset_hours", network_start_offset_hours_, "0.0");
 add("network.state_snapshot_carry", "state_snapshot_carry", network_config_->state_snapshot_carry, "false");
@@ -998,6 +1003,7 @@ add("network.trace_estimability", "trace_estimability", network_config_->trace_e
 add("network.trace_estimability_budget", "trace_estimability_budget", network_config_->trace_estimability_budget, "6.0");
 add("network.trace_estimability_deficit_only", "trace_estimability_deficit_only", network_config_->trace_estimability_deficit_only, "false");
 add("network.trace_events", "trace_events", network_config_->trace_events, "false");
+add("network.trace_fast_solve", "trace_fast_solve", network_config_->trace_fast_solve, "false");
 add("network.trace_flag_rates", "trace_flag_rates", network_config_->trace_flag_rates, "false");
 add("network.trace_ionosphere", "trace_ionosphere", network_config_->trace_ionosphere, "false");
 add("network.trace_live_record", "trace_live_record", network_config_->trace_live_record, "false");
@@ -1019,6 +1025,7 @@ add("network.trace_sh_spectrum", "trace_sh_spectrum", network_config_->trace_sh_
 add("network.trace_sh_spectrum_stride", "trace_sh_spectrum_stride", network_config_->trace_sh_spectrum_stride, "60.0");
 add("network.trace_slip_events", "trace_slip_events", network_config_->trace_slip_events, "false");
 add("network.trace_slip_raw", "trace_slip_raw", network_config_->trace_slip_raw, "false");
+add("network.trace_solve_hand_over", "trace_solve_hand_over", network_config_->trace_solve_hand_over, "false");
 add("network.trace_ssr_consumer", "trace_ssr_consumer", network_config_->trace_ssr_consumer, "false");
 add("network.trace_station_block", "trace_station_block", network_config_->trace_station_block, "false");
 add("network.trace_station_pd_null", "trace_station_pd_null", network_config_->trace_station_pd_null, "false");
