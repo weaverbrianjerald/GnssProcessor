@@ -12,7 +12,7 @@
 - **run dirs:** design, forecasts, commands and readings in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/rows/`; timing programs in `speed/` beside it; runs `D:/GnssProcessorSupport/runs_rows`
 - **source:** `D:/GnssProcessorSupport/gates/full_network_1227/STRUCTURES.md` (the proposal and its corrections); the sampled profile of card [SSP](SSP-SERIAL-SPLIT.md); card [PES](../../record/refound/PES_parallel_epoch_stages_2026-10-29.md), for the rule of identical output
 
-**Outcome.** Open. Step 1, the carried rows as one matrix, is in round 53 without a key: no output moves (three record rows of 6 h, a simulator run with events, an earthquake run and six short starts, all equal to the byte). On a quiet machine at 4 threads the median epoch falls from 447 to 421 ms with two systems and from 847 to 743 ms with three. Step 2, a station's solution kept from the reduction for the census, moves no output either: in every tenth epoch 134 ms less with two systems and 401 ms less with three. Step 3, the stations' shared blocks formed by columns without their zero terms, moves no output: four pairs of short starts equal to the byte. Beside other runs the median epoch falls by 17 to 30 %; the quiet timing is open.
+**Outcome.** Open. Step 1, the carried rows as one matrix, is in round 53 without a key: no output moves (three record rows of 6 h, a simulator run with events, an earthquake run and six short starts, all equal to the byte). On a quiet machine at 4 threads the median epoch falls from 447 to 421 ms with two systems and from 847 to 743 ms with three. Step 2, a station's solution kept from the reduction for the census, moves no output either: in every tenth epoch 134 ms less with two systems and 401 ms less with three. Step 3, the stations' shared blocks formed by columns without their zero terms, moves no output: four pairs of short starts equal to the byte. With the run gate held for it, the station build falls by 36 ms an epoch with two systems and by 96 with three.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -139,7 +139,6 @@ Every block was compared with its own mirror and added on one thread.
 1. The product leaves out its zero terms (`orderedProductAdd`). On a build with fused multiply-add each element of Eigen's product is one chain of additions over the rows. A term with a zero factor does not change the chain, so the data rows give it their few terms, and the dense rows go on with it. The last rows, fewer than Eigen's tile of 12, are left to Eigen.
 2. The shared blocks are formed by blocks of columns in parallel: each thread forms every station's part of its columns in its own cache and adds it, in the order of the stations. No block is stored whole, and nothing is left for one thread to add.
 3. The comparison with the mirror is not made where it cannot fail (finite rows, weights that are not negative).
-4. The conditional variances of the carried columns no longer multiply the station's cross block, some 3,700 times an epoch with three systems, only to learn that the result is finite. A bound says so.
 
 A station whose rows are not finite, whose weights are negative or whose shape Eigen cuts otherwise takes the dense product as before. A build without fused multiply-add takes it always.
 
@@ -166,6 +165,25 @@ A station whose rows are not finite, whose weights are negative or whose shape E
 | GPS alone, day 143 | 297 to 209 | 243 to 191 | 35 to 19 | 48 to 37 |
 | simulator, two systems | 615 to 499 | 517 to 454 | 95 to 58 | 85 to 71 |
 
-The machine was shared, so these do not count for the bar (`border/FORECAST.md`: at least 12 ms an epoch with two systems and 35 with three on a quiet machine). The quiet pairs follow below.
+The machine was shared, so these do not count for the bar (`border/FORECAST.md`: at least 12 ms an epoch with two systems and 35 with three on a quiet machine). The pairs with the run gate held follow below.
 
-**Not shown.** No run holds a station that takes the dense product; the unit cases do. The six-hour rows of the record are the round's own bar. The last commit changes the text of one log line and was not in the engine of these runs.
+**Not shown.** No run holds a station that takes the dense product; the unit cases do. The six-hour rows of the record are the round's own bar. Two later commits are not in the engine of these runs: one changes the text of one log line, the other takes a part out (below).
+
+## 2026-12-28: step 3 timed with the run gate held, and a part taken out
+
+Six starts of 30 minutes from the states of 03:00, one at a time, all six slots of the run gate held (`border/quiet.txt`, `border/cmds_quiet.txt.load.txt`). **The machine was not as quiet as on 2026-12-27:** programs outside the gate used 2.5 to 4.3 of the 20 threads in the median, against 0.8 to 1.5. Engine of 15c5280 against round 54's, 4 threads, 58 epochs a start. Products equal to the byte.
+
+| ms an epoch | before | after | less |
+|---|---:|---:|---:|
+| two systems, forming the station blocks, mean, two starts each | 56.6, 58.1 | 21.8, 22.0 | 35, 36 |
+| two systems, station build, mean | 103.5, 105.6 | 67.7, 68.4 | 36, 37 |
+| two systems, whole epoch, median | 585, 588 | 523, 548 | 63, 40 |
+| three systems, forming the station blocks, mean, one start each | 149.9 | 53.9 | 96 |
+| three systems, station build, mean | 268.4 | 172.9 | 96 |
+| three systems, whole epoch, median | 1,007 | 940 | 67 |
+
+- **The bar is met** (12 ms an epoch with two systems, 35 with three). The forecast was 20 to 30 and 60 to 85 ms: the stage gains more in both, on a machine that was slower than the one the forecast assumed.
+- With three systems the epoch gains less than the stage, because most other stages read 1 to 6 ms more each in the start after. Up to 6 threads were in use beside it.
+- Processor time of a start: 87 and 89 to 78 and 80 s with two systems, 168 to 150 s with three.
+
+**Taken out: a product in the conditional variances of the carried columns** (53a2948, reverted). It was put in on a reading of the code that said some 3,700 calls an epoch. The timing showed no gain, and the run's end says why: "0 station(s) of the handover ledger". The harvest calls the function only under `network.phase_datum_handover_continuous`, which is off in the main reference files, so no run of the proof reached it. The function is as on main again.
