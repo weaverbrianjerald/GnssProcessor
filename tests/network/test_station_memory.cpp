@@ -571,10 +571,10 @@ TEST(StationMemoryRestore, AnArcsRestThatDoesNotFitIsRefusedAlone) {
 
 namespace {
 
-/// One epoch of three GPS satellites whose ionosphere-free phase stands at @p omc_m over the model.
+/// One epoch of up to four GPS satellites whose ionosphere-free phase stands at @p omc_m over the model.
 std::vector<PppObservation> phaseEpoch(int k, const std::vector<double>& omc_m) {
     std::vector<PppObservation> out;
-    const char* sats[] = { "G05", "G07", "G30" };
+    const char* sats[] = { "G05", "G07", "G30", "G09" };
     for (std::size_t i = 0; i < omc_m.size(); ++i) {
         PppObservation o{};
         o.satellite = sats[i];
@@ -609,7 +609,7 @@ TEST(StationMemoryRestore, TheIonosphereFreeDetectorGoesOnFromTheWritersLastEpoc
     w = detector();
     for (int k = 0; k < 3; ++k) {
         w->setEpochStamp(continuousSeconds(kEpoch * k));
-        (void)w->detect(phaseEpoch(k, { 0.001 * k, 0.4 + 0.002 * k, -0.3 }));
+        (void)w->detect(phaseEpoch(k, { 0.001 * k, 0.4 + 0.002 * k, -0.3, 0.1 }));
     }
     long long n = 0;
     const std::string text = networkStationMemoryWrite(writer.fx->run(), n);
@@ -624,7 +624,7 @@ TEST(StationMemoryRestore, TheIonosphereFreeDetectorGoesOnFromTheWritersLastEpoc
     EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0) << leg.text.str();
     EXPECT_EQ(r->epochCounter(), 3);
     auto fresh = detector();
-    const std::vector<PppObservation> next = phaseEpoch(3, { 0.003, 0.4 + 0.006 + 1.0, -0.3 });   // G07 steps by a metre
+    const std::vector<PppObservation> next = phaseEpoch(3, { 0.003, 0.4 + 0.006 + 1.0, -0.3, 0.1 });   // G07 steps by a metre, the two others stay
     for (IfPhaseSlipDetector* d : { w.get(), r.get(), fresh.get() }) {
         d->setEpochStamp(continuousSeconds(kEpoch * 3));
         (void)d->detect(next);
