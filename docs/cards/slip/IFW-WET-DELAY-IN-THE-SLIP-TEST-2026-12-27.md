@@ -69,9 +69,9 @@
 |---|---|---|
 | flags at stations at work | 7,612 | 7,617 |
 | stations taken out, two systems, eight days | 19 | **25** |
-| links with unlike integers | | 7, about 1,150 link-epochs |
+| links with unlike integers | | 5, about 780 link-epochs (7 and 1,150 before the correction below) |
 
-Of the unlike integers the key's side is right at REYK00ISL E27 (day 153) and probably at COCO00AUS G27 (day 143), wrong by the residuals at SOLO00SLB G31 (day 145, GPS alone), open at KRGG00ATF G08 (day 145). Two of the four stations lost more on day 145 are lost under another, unrelated change as well.
+Of the unlike integers the key's side is right at REYK00ISL E27 (day 153, 479 link-epochs) and wrong by the residuals at SOLO00SLB G31 (day 145, GPS alone, 274); three at SOLO00SLB are open, 6 to 9 link-epochs each (G27 on day 154, G23 and G03 on day 145, GPS alone). **Corrected 2026-12-28 (HPC session):** COCO00AUS G27 (day 143) and KRGG00ATF G08 (day 145) are no different integers. The station came back at another time on the two sides, its accumulated wind-up started again a whole turn apart, and the integer took up that turn on both bands; the phase is the same. The other links were tested for this too, but for G03, and their wind-up is the same on both sides. Two of the four stations lost more on day 145 are lost under another, unrelated change as well.
 
 **Cause.** The two networks of day 145 part at 02:47:30 at CHUR00CAN, between neighbouring epochs, with GPS swinging by up to 13 cm under a disturbed ionosphere. The millimetres taken out at 30 s make the scale of the values smaller, and a decision at its bar falls the other way: the reference satellite is reset in place of another satellite flagged. The values are read by other tests too, so a decision can move without a flag.
 
@@ -100,7 +100,7 @@ The false flags after a stop are gone (183 of 680 arcs to 16 on day 154; 112 of 
 | | everything off | the six settings |
 |---|---|---|
 | stations taken out | 19 | the same 19 at the same times (the old form: 25) |
-| links with unlike integers | | 0 (the old form: 7 in sixteen networks) |
+| links with unlike integers | | 0 (the old form: 5 in sixteen networks) |
 | held share by day and constellation | | within 0.04 point in 16 of 16 |
 | built-in receiver by hour | | within 0.1 mm but for two hours of day 144, +0.3 and +0.2 mm |
 | first difference | | on each of the eight days at the return of a station after missed epochs, in the flags as in the products |
