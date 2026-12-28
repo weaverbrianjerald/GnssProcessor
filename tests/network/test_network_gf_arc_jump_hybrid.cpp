@@ -307,14 +307,16 @@ TEST(GfArcJumpOwnScale, ASlipAfterFourNothingsIsStillFound) {
 
 // Own scales of ordinary noise stand: nothing is refused, and every arc's memory is the same with the check and without it.
 TEST(GfArcJumpOwnScale, AnOrdinaryOwnScaleStands) {
-    HybStation off(20), on(20);
-    on.qc.params.gf_jump.own_scale_check = true;
-    for (int e = 0; e < 80; ++e) {
-        off.epoch(0.02);
-        on.epoch(0.02);
-        ASSERT_EQ(on.targetFreed(), off.targetFreed()) << e;
+    for (const int m : {4, 20}) {
+        HybStation off(m), on(m);
+        on.qc.params.gf_jump.own_scale_check = true;
+        for (int e = 0; e < 80; ++e) {
+            off.epoch(0.02);
+            on.epoch(0.02);
+            ASSERT_EQ(on.targetFreed(), off.targetFreed()) << m << " " << e;
+        }
+        EXPECT_GT(on.qc.counters.gf_jump.hybrid_terms_warm, 0);
+        EXPECT_EQ(on.qc.counters.gf_jump.hybrid_own_refused, 0) << m;
+        EXPECT_EQ(on.targetArc().hyb_if, off.targetArc().hyb_if);
     }
-    EXPECT_GT(on.qc.counters.gf_jump.hybrid_terms_warm, 0);
-    EXPECT_EQ(on.qc.counters.gf_jump.hybrid_own_refused, 0);
-    EXPECT_EQ(on.targetArc().hyb_if, off.targetArc().hyb_if);
 }
