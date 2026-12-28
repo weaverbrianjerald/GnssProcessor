@@ -403,3 +403,17 @@ A common return is the case the unit is built for. Two sets of runs ask what hap
 Four causes (`gates/stop_form_d_1227/late2.py`). The chain's root moves at the first epoch while the datum station is away (93 of 214 links of the stations that are back). The chain's answer to a returning station gives its links up before the test can see them (383 of 440 links of the late ones). Beyond 300 s of its own gap a station's wind-up starts anew. The reading of a station's move over the stop is taken once, at the network's return, so a moved station that comes later is opened by nobody.
 
 A small mend that spared the late links from the second cause (63317dc) was built, run and withdrawn: on the simulator the wrong link-epochs, by the engine's truth audit this time, rose from 1,743 to 2,213, all of them decided after the return. The mend that is planned keeps the integers by arc while a station is away, and keeps the detectors' memories until the last station is back (`gates/stop_form_d_1227/PLAN_integers_by_arc.md`). Its proof case is the order with the stations at rest first: 0 of 30 today, 30 of 30 at a common return.
+
+## 2026-12-28: what the levels at the network's first epoch back mean
+
+None of them is a chance per stop that something at rest is touched. Three rules stand beside each other.
+
+| who is judged | rule | what its level bounds |
+|---|---|---|
+| a held integer's arc (`network.ring_fix.network_stop_test_level`, 0.001) | each arc by itself, the worst named first | one arc's false naming; not divided by the 430 to 490 links under test |
+| a station, by the test of the integers | equal shares of the stop's part of `network.station_open_move_false_per_day` | the chance that any station at rest is named, 0.0012 after an hour, whatever the others did |
+| a station, by route D's reading over the stop | the step-up of Benjamini and Hochberg over the stations read, at the same part | the chance of any false opening while nothing moved; with moves, the expected share of false openings among the stations opened |
+
+For route D the difference is large where many moved. In Oregon's block of 20 cm (26 of 30 moved stations read, 15 at rest) the chance that some station at rest is opened is 8.7 times the level (`gates/stop_form_d_1227/levels.py`, 40,000 simulated stops). The rule stays as armed: for an earthquake a bounded share of false openings is the aim. P39200USA is the example: at rest, read as moved (3.41 for a bar of 3.14), refused by the frame's floor alone.
+
+**Why P39200USA reads as moved** (`gates/stop_form_d_1227/p392c.py`, `zwd_growth.py`): the model, not its data. On the uncut and unmoved day the station's phases over the same hour give the reading back (1.48 cm west, 0.63 cm south, residual 1.0 mm) when the wet delay is left in, and none (a ratio of the variances of 1 in place of 58) when its 17 mm at zenith are taken out. The slip test leaves them in: a value is taken out only where it exceeds the root of two times its stated sigma, 20 mm after an hour.
