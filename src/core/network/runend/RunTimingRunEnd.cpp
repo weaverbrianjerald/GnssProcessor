@@ -78,7 +78,8 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
         const auto& pc = est.normals().parallelStageCounts();
         if (pnc.parallel_station_normals)
             log->info("Network (PES) station normals: {} formed in parallel, {} formed serially, "
-                      "{} committed", pc.forms_parallel, pc.forms_serial, pc.commits);
+                      "{} committed; the shared blocks of {} added by columns",
+                      pc.forms_parallel, pc.forms_serial, pc.commits, pc.by_columns);
         if (pnc.parallel_schur_columns)
             log->info("Network (PES) Schur reduce by columns: {} reduce(s) split, {} declined "
                       "(serial loop)", pc.schur_split, pc.schur_declined);
@@ -103,12 +104,13 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
                 log->info("Network (PES) ring-fix readings: the ring fix is off, so the key is inert");
         }
         // The sparse station normals, when armed: how many stations the nonzero-entry formation
-        // formed and how many it declined to the dense products.  A build with fused multiply-add
-        // declines every station by design (NetworkNormalEquations::sparseFormationOnThisBuild).
+        // formed and how many it declined.  A build with fused multiply-add declines every station
+        // by design (NetworkNormalEquations::sparseFormationOnThisBuild); there the shared blocks are
+        // added by columns (the first line above), or formed by the dense products.
         if (pnc.sparse_station_normals) {
             const auto& fc = est.normals().stationFormationCounts();
-            log->info("Network station normals: {} formed sparse, {} formed dense after the sparse "
-                      "formation declined the shape{}", fc.sparse, fc.dense,
+            log->info("Network station normals: {} formed sparse, {} declined by the sparse formation{}",
+                      fc.sparse, fc.dense,
                       NetworkNormalEquations::sparseFormationOnThisBuild()
                           ? "" : " (this build has fused multiply-add: it declines every station)");
         }

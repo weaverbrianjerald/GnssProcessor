@@ -385,6 +385,11 @@ std::size_t NetworkEstimator::commitStation(std::size_t k) {
     return neq_.commitStation(k);
 }
 
+void NetworkEstimator::addDueBorders() {
+    requireAccumulating_();
+    neq_.addDueBorders();
+}
+
 Eigen::VectorXd NetworkEstimator::solve(const Datum& datum) {
     if (!epoch_open_) {
         throw std::logic_error("NetworkEstimator::solve: call beginEpoch() first");
