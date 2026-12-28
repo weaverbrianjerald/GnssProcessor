@@ -29,6 +29,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <tuple>
@@ -82,6 +83,7 @@ struct HybStation {
     std::vector<std::string>   sats{"G02", "G05", "G07", "G09", "G13", "G21", "G27", kTarget};
     std::map<std::string, double> gf, mw;
     int                        k{0};
+    std::optional<double>      target_if;   ///< The target's whole ionosphere-free value in place of its noise.
 
     explicit HybStation(int m) {
         stations.emplace_back();
@@ -126,8 +128,9 @@ struct HybStation {
             row.elev_deg    = 40.0;
             qc.epoch.rows[0].push_back(row);
             if (with_if)
-                qc.epoch.if_td_sample[{0, sat, "L1C_L2W"}] = {0.002 * std::sin(1.1 * k + j) + (sat == kTarget ? d_if : 0.0),
-                                                              0.004};
+                qc.epoch.if_td_sample[{0, sat, "L1C_L2W"}] = {
+                    sat == kTarget && target_if ? *target_if : 0.002 * std::sin(1.1 * k + j) + (sat == kTarget ? d_if : 0.0),
+                    0.004};
             ++j;
         }
         qc.epoch.computed = true;
@@ -233,4 +236,87 @@ TEST(GfArcJumpHybrid, AFlaggedStepStaysOutOfTheOwnHistory) {
     st.epoch(0.002, 4 * kLam1 - 5 * kLam2, kLamWl * (4 - 5), ifStep(4, 5));
     ASSERT_TRUE(st.targetFreed());
     EXPECT_EQ(st.targetArc().hyb_gf, before);
+}
+
+// ---- An own ionosphere-free scale of nothing (gf_arc_jump_own_scale_check) ----
+
+namespace {
+
+/// Thirty quiet epochs, then four in which the target is the middle one of the fit by medians and keeps nothing, as
+/// S09000SIM G29 before 276420 s, with a scale of four values.
+void fourNothings(HybStation& st) {
+    for (int e = 0; e < 30; ++e) st.epoch(0.002);
+    for (const double nothing : {-4.0e-6, 0.0, 0.0, 0.0}) {
+        st.target_if = nothing;
+        st.epoch(0.002);
+        ASSERT_FALSE(st.targetFreed());
+    }
+    st.target_if.reset();
+}
+
+}  // namespace
+
+// The least share is the square root of the F law's lower quantile at 0.001.  Beside a known scale that is the chi-square's
+// (0.0908 for four degrees); for four and two degrees of freedom it has a closed form, P(F < f) = (2 f / (2 f + 1))^2.
+TEST(GfArcJumpOwnScale, TheLeastShareIsTheVarianceRatiosQuantile) {
+    const double known = std::numeric_limits<double>::max();
+    EXPECT_NEAR(gfArcJumpLeastOwnShare(4, known), std::sqrt(0.0908040 / 4.0), 1e-5);
+    const double y = std::sqrt(1.0e-3);
+    EXPECT_NEAR(gfArcJumpLeastOwnShare(4, 2.0), std::sqrt(0.5 * y / (1.0 - y)), 1e-8);
+    EXPECT_NEAR(gfArcJumpLeastOwnShare(4, 1.0e5), gfArcJumpLeastOwnShare(4, known), 1e-4);
+    for (const int m : {4, 20}) {
+        EXPECT_LT(gfArcJumpLeastOwnShare(m, 3.0), gfArcJumpLeastOwnShare(m, 10.0));
+        EXPECT_LT(gfArcJumpLeastOwnShare(m, 10.0), gfArcJumpLeastOwnShare(m, known));
+    }
+    EXPECT_EQ(gfArcJumpLeastOwnShare(4, std::numeric_limits<double>::quiet_NaN()), 0.0);
+}
+
+// A scale of nothing is impossible beside any noise.  An ordinary one of 5 mm stands at a station whose receiver loses track
+// and throws its other lines of sight about by 6 cm, as long as the network lies at some millimetres; and at a station
+// quieter than the network its own links are the measure.
+TEST(GfArcJumpOwnScale, OnlyAScaleImpossibleBesideStationAndNetworkIsRefused) {
+    const double least = gfArcJumpLeastOwnShare(4, 4.0);
+    EXPECT_FALSE(gfArcJumpOwnScaleBelieved(2.0e-6, 0.004, 0.004, least));
+    EXPECT_FALSE(gfArcJumpOwnScaleBelieved(2.0e-6, 0.061, 0.004, least));
+    EXPECT_TRUE(gfArcJumpOwnScaleBelieved(0.0054, 0.061, 0.004, least));
+    EXPECT_TRUE(gfArcJumpOwnScaleBelieved(0.0004, 0.001, 0.004, least));
+}
+
+// The fault and its mend: an ordinary step of 4.9 mm after four nothings frees a healthy arc; with the check it does not.
+TEST(GfArcJumpOwnScale, AnOrdinaryStepAfterFourNothingsFreesNothing) {
+    for (const bool check : {false, true}) {
+        HybStation st(4);
+        st.qc.params.gf_jump.own_scale_check = check;
+        fourNothings(st);
+        st.target_if = -0.004935;
+        st.epoch(0.002);
+        EXPECT_EQ(st.targetFreed(), !check);
+        if (check) EXPECT_GT(st.qc.counters.gf_jump.hybrid_own_refused, 0);
+        else       EXPECT_EQ(st.qc.counters.gf_jump.hybrid_own_refused, 0);
+    }
+}
+
+// A slip in the same epoch is found with the station's scale as well.
+TEST(GfArcJumpOwnScale, ASlipAfterFourNothingsIsStillFound) {
+    HybStation st(4);
+    st.qc.params.gf_jump.own_scale_check = true;
+    fourNothings(st);
+    st.epoch(0.002, 4 * kLam1 - 5 * kLam2, kLamWl * (4 - 5), ifStep(4, 5));
+    EXPECT_TRUE(st.targetFreed());
+}
+
+// Own scales of ordinary noise stand: nothing is refused, and every arc's memory is the same with the check and without it.
+TEST(GfArcJumpOwnScale, AnOrdinaryOwnScaleStands) {
+    for (const int m : {4, 20}) {
+        HybStation off(m), on(m);
+        on.qc.params.gf_jump.own_scale_check = true;
+        for (int e = 0; e < 80; ++e) {
+            off.epoch(0.02);
+            on.epoch(0.02);
+            ASSERT_EQ(on.targetFreed(), off.targetFreed()) << m << " " << e;
+        }
+        EXPECT_GT(on.qc.counters.gf_jump.hybrid_terms_warm, 0);
+        EXPECT_EQ(on.qc.counters.gf_jump.hybrid_own_refused, 0) << m;
+        EXPECT_EQ(on.targetArc().hyb_if, off.targetArc().hyb_if);
+    }
 }

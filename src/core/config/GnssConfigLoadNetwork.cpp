@@ -1321,6 +1321,9 @@ namespace GnssProcessor {
                           "the test takes the satellites' own steps itself; the joint bar, the "
                           "floor and the multiplier are not read (card GFI2).  SOLVE-AFFECTING.",
                           sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m);
+            if (sq.gf_arc_jump_own_scale_check)
+                log->warn("Network (GF arc jump): an own ionosphere-free scale that the station's other lines of sight call "
+                          "impossible at 1e-3 is not believed; theirs stands in.  SOLVE-AFFECTING.");
         }
         // The three-carrier test (include/network/slip/ThreeCarrier.hpp): its armed line.
         if (network_config_->slip_qc.three_carrier_m > 0)
@@ -7779,6 +7782,14 @@ namespace GnssProcessor {
                 log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_hybrid_m = {} is INERT "
                           "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_hybrid_m);
                 sq.gf_arc_jump_hybrid_m = 0;
+            }
+            sq.gf_arc_jump_own_scale_check =
+                jval<bool>(json, "network.cycle_slip.gf_arc_jump_own_scale_check",
+                           "network_cycle_slip_gf_arc_jump_own_scale_check", false);
+            if (sq.gf_arc_jump_own_scale_check && sq.gf_arc_jump_hybrid_m == 0) {
+                log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_own_scale_check is INERT without "
+                          "network.cycle_slip.gf_arc_jump_hybrid_m; set to off.");
+                sq.gf_arc_jump_own_scale_check = false;
             }
             if ((sq.gf_arc_jump_hybrid_m > 0 || sq.gf_arc_jump_joint_bar > 0.0) && !network_cycle_slip_if_phase_td_)
                 log->warn("Network (GF arc jump): the joint and hybrid forms take the ionosphere-free step from the "

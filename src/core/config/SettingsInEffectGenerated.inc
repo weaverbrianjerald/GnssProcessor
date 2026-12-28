@@ -556,6 +556,7 @@ add("network.cycle_slip.gf_arc_jump_joint_bar", "network_cycle_slip_gf_arc_jump_
 add("network.cycle_slip.gf_arc_jump_k", "network_cycle_slip_gf_arc_jump_k", network_config_->slip_qc.gf_arc_jump_k, "0.0");
 add("network.cycle_slip.gf_arc_jump_m", "network_cycle_slip_gf_arc_jump_m", network_config_->slip_qc.gf_arc_jump_m, "0.04");
 add("network.cycle_slip.gf_arc_jump_min_count", "network_cycle_slip_gf_arc_jump_min_count", network_config_->slip_qc.gf_arc_jump_min_count, "10.0");
+add("network.cycle_slip.gf_arc_jump_own_scale_check", "network_cycle_slip_gf_arc_jump_own_scale_check", network_config_->slip_qc.gf_arc_jump_own_scale_check, "false");
 add("network.cycle_slip.gf_arc_jump_window", "network_cycle_slip_gf_arc_jump_window", network_config_->slip_qc.gf_arc_jump_window, "20.0");
 add("network.cycle_slip.gf_arc_jump_witness_k", "network_cycle_slip_gf_arc_jump_witness_k", network_config_->slip_qc.gf_arc_jump_witness_k, "0.0");
 add("network.cycle_slip.if_phase_td", "network_cycle_slip_if_phase_td", network_cycle_slip_if_phase_td_, "false");
