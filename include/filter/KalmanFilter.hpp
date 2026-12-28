@@ -423,12 +423,14 @@ namespace GnssProcessor {
         CovarianceAudit& covAudit() { return cov_audit_; }
 
         /**
-         * @brief The largest variance that an update has read since the last call, and start over.
+         * @brief The largest variance that an update has read since @ref takeLargestVarianceRead.
          *
-         * An update leaves rounding in proportion to it (filter/CovarianceRounding.hpp); the guard of the covariance
-         * asks once an epoch.
+         * An update leaves rounding in proportion to it (filter/CovarianceRounding.hpp).
          * @return The variance (m^2 for the metric states); 0 when no update ran.
          */
+        double largestVarianceRead() const { return largest_variance_read_; }
+
+        /// @ref largestVarianceRead, and start over: once an epoch, after its last step.
         double takeLargestVarianceRead() {
             const double largest = largest_variance_read_;
             largest_variance_read_ = 0.0;

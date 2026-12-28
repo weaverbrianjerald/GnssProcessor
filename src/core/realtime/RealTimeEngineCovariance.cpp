@@ -1,12 +1,13 @@
 /**
  * @file RealTimeEngineCovariance.cpp
- * @brief The judgment of the filter's covariance at the end of every epoch, and the answer to one that is not valid.
+ * @brief The judgment of the filter's covariance at every epoch, and the answer to one that is not valid.
  *
  * Every step of the epoch keeps the covariance valid in exact arithmetic.  In double precision an update can lose it,
  * and the receiver then states a sigma of zero while its position runs away (card CVG).  @ref
- * RealTimeEngine::guardCovariance_ judges the whole matrix after the last step that writes it: a check of the variances
- * alone comes minutes late or not at all.  A valid matrix is only read, so the engine's output does not depend on the
- * guard unless it acts.
+ * RealTimeEngine::guardCovariance_ judges the whole matrix: a check of the variances alone comes minutes late or not at
+ * all.  It does so twice an epoch.  Before the integer step, because the updates lose the matrix and an integer held on a
+ * lost one outlives the epoch; and after the last step that writes it.  A valid matrix is only read, so the engine's
+ * output does not depend on the guard unless it acts.
  *
  * Two answers:
  *  - **rounding:** the size of an update's rounding, from the largest variance that an update of the epoch has read, is
@@ -54,15 +55,29 @@ std::map<Eigen::Index, SatelliteState> satelliteStates(const StateManager& state
 
 }  // namespace
 
-void RealTimeEngine::guardCovariance_(const RtEpochContext& ctx) {
+void RealTimeEngine::guardCovariance_(RtEpochContext& ctx, CovarianceGuardStep step) {
     if (!kalman_filter_ || !state_manager_) return;
-    const double largest_read = kalman_filter_->takeLargestVarianceRead();   // taken every epoch, needed at a loss only
+    const bool end_of_epoch = step == CovarianceGuardStep::EndOfEpoch;
+    const double largest_read =
+        end_of_epoch ? kalman_filter_->takeLargestVarianceRead() : kalman_filter_->largestVarianceRead();
+    CovarianceGuardCounters& c = covariance_guard_;
+    if (!covarianceIsValid(state_manager_->getCovariance())) {
+        if (!ctx.covariance_lost) {
+            ++c.epochs;
+            if (!end_of_epoch) ++c.before_integers;
+        }
+        ctx.covariance_lost = true;
+        answerLostCovariance_(ctx, largest_read);
+    }
+    if (end_of_epoch) {
+        c.in_a_row = ctx.covariance_lost ? c.in_a_row + 1 : 0;
+        c.longest_run = std::max(c.longest_run, c.in_a_row);
+    }
+}
+
+void RealTimeEngine::answerLostCovariance_(const RtEpochContext& ctx, double largest_read) {
     const Eigen::MatrixXd P = state_manager_->getCovariance();
     CovarianceGuardCounters& c = covariance_guard_;
-    if (covarianceIsValid(P)) {
-        c.in_a_row = 0;
-        return;
-    }
     auto log = log_manager_.getLogger("rt_engine");
     const std::vector<std::string> labels = state_manager_->getStateLabels();
     const auto labelOf = [&labels](Eigen::Index i) {
@@ -78,7 +93,6 @@ void RealTimeEngine::guardCovariance_(const RtEpochContext& ctx) {
     if (covarianceIsValid(widened)) {
         state_manager_->setCovariance(widened);
         ++c.widened;
-        c.longest_run = std::max(c.longest_run, ++c.in_a_row);
         const Eigen::Index weakest = weakestState(P);
         if (const std::string key = guardEventKey_(weakest); !key.empty()) noteConsumerSatEvent_(key, "cov_rounding");
         log->warn("{}Covariance not valid, by rounding ({} carries most of it): {:.1e} m2 added to every ambiguity's "
@@ -89,7 +103,6 @@ void RealTimeEngine::guardCovariance_(const RtEpochContext& ctx) {
     if (restartWeakSatellites_(ctx, widened, labels)) return;
 
     ++c.restarted_whole;
-    c.in_a_row = 0;
     kalman_filter_->restartCovariance(ctx.epoch_prefix);
     forgetAllHeldPairs_();
     log->error("{}Covariance not valid: every state starts anew at its value, held pairs are forgotten", ctx.epoch_prefix);
@@ -124,7 +137,6 @@ bool RealTimeEngine::restartWeakSatellites_(const RtEpochContext& ctx, Eigen::Ma
     CovarianceGuardCounters& c = covariance_guard_;
     ++c.restarted;
     c.satellites_restarted += static_cast<long long>(restarted.size());
-    c.in_a_row = 0;
     log_manager_.getLogger("rt_engine")->error(
         "{}Covariance not valid, by more than rounding: {} start(s) anew, held pairs forgotten: {}",
         ctx.epoch_prefix, restarted.size(), named);
@@ -132,10 +144,12 @@ bool RealTimeEngine::restartWeakSatellites_(const RtEpochContext& ctx, Eigen::Ma
 }
 
 void RealTimeEngine::forgetAllHeldPairs_() {
-    if (!ambiguity_resolver_) return;
     std::set<std::string> satellites;
-    for (const auto& [index, state] : satelliteStates(*state_manager_, config_)) satellites.insert(state.satellite);
-    ambiguity_resolver_->forgetHeldPairs(satellites);
+    for (const auto& [index, state] : satelliteStates(*state_manager_, config_)) {
+        satellites.insert(state.satellite);
+        if (!state.signal.empty()) noteConsumerSatEvent_(state.satellite + "|" + state.signal, "cov_restart");
+    }
+    if (ambiguity_resolver_) ambiguity_resolver_->forgetHeldPairs(satellites);
 }
 
 std::string RealTimeEngine::guardEventKey_(Eigen::Index state) const {
@@ -147,12 +161,11 @@ std::string RealTimeEngine::guardEventKey_(Eigen::Index state) const {
 
 void RealTimeEngine::logCovarianceGuardSummary(const char* tag) const {
     const CovarianceGuardCounters& c = covariance_guard_;
-    if (c.widened == 0 && c.restarted == 0 && c.restarted_whole == 0) return;   // silent while every matrix was valid
+    if (c.epochs == 0) return;   // silent while every matrix was valid
     log_manager_.getLogger("rt_engine")->warn(
-        "[RT] [{}] Covariance guard: not valid at the end of {} epoch(s); by rounding {} (variances widened, longest run {} "
-        "epochs), by more {} ({} satellite(s) started anew), whole filter started anew {}",
-        tag, c.widened + c.restarted + c.restarted_whole, c.widened, c.longest_run, c.restarted, c.satellites_restarted,
-        c.restarted_whole);
+        "[RT] [{}] Covariance guard: not valid in {} epoch(s), {} of them before the integer step, longest run {} epoch(s); "
+        "answers: variances widened by rounding {}, satellites started anew {} ({} satellite(s)), whole filter started anew {}",
+        tag, c.epochs, c.before_integers, c.longest_run, c.widened, c.restarted, c.satellites_restarted, c.restarted_whole);
 }
 
 } // namespace GnssProcessor

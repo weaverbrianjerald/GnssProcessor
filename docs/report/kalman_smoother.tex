@@ -223,7 +223,8 @@ Joseph form is a sum of two positive semidefinite matrices for any gain, so roun
 
 \paragraph{Guard of the covariance.}
 Round-off can still make the matrix indefinite when states with a variance of \SI{1e-9}{\meter\squared} share one of
-\SI{1e6}{\meter\squared}. The real-time engine therefore judges the covariance at the end of every epoch. It scales the
+\SI{1e6}{\meter\squared}. The real-time engine therefore judges the covariance twice at every epoch: before the integer
+step, because an integer held on an invalid covariance outlives the epoch, and after the last step that writes it. It scales the
 matrix to unit variances, adds $n^2 \varepsilon$ to the diagonal ($n$ states, $\varepsilon = \num{2.2e-16}$) and tries a
 Cholesky factorization. When this succeeds, the engine changes nothing. Otherwise it adds the size of an update's
 round-off, $20\,\varepsilon$ times the largest variance that an update of the epoch has read, to the variance of every

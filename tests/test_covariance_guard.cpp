@@ -43,10 +43,21 @@ struct CovarianceGuardTestAccess {
     static KalmanFilter& filter(RealTimeEngine& e) { return *e.kalman_filter_; }
     static const RealTimeEngine::CovarianceGuardCounters& counters(const RealTimeEngine& e) { return e.covariance_guard_; }
     static const std::map<std::string, std::string>& events(const RealTimeEngine& e) { return e.consumer_trace_.events; }
+    /// The step after the epoch's last write, of an epoch without a loss so far.
     static void guard(RealTimeEngine& e) {
         const std::vector<RinexObservation> raw;
-        const RealTimeEngine::RtEpochContext ctx{ raw };
-        e.guardCovariance_(ctx);
+        RealTimeEngine::RtEpochContext ctx{ raw };
+        e.guardCovariance_(ctx, RealTimeEngine::CovarianceGuardStep::EndOfEpoch);
+    }
+    /// One epoch: @p updates, the step before the integers, @p integers, the step after the last write.
+    template <typename Updates, typename Integers>
+    static void epoch(RealTimeEngine& e, Updates updates, Integers integers) {
+        const std::vector<RinexObservation> raw;
+        RealTimeEngine::RtEpochContext ctx{ raw };
+        updates();
+        e.guardCovariance_(ctx, RealTimeEngine::CovarianceGuardStep::BeforeIntegers);
+        integers();
+        e.guardCovariance_(ctx, RealTimeEngine::CovarianceGuardStep::EndOfEpoch);
     }
 };
 
@@ -252,6 +263,48 @@ TEST_F(CovarianceGuard, ALossOfTheRoundingsSizeIsWidenedAndNoStateStartsAnew) {
     EXPECT_TRUE(named);
 }
 
+/// An integer held on a lost matrix outlives the epoch in which the matrix is mended.
+TEST_F(CovarianceGuard, TheIntegerStepIsHandedAValidMatrixAndTheEpochCountsOnce) {
+    bool handed_valid = false;
+    CovarianceGuardTestAccess::epoch(
+        *engine,
+        [&] {
+            readVariance(kFreshVariance);
+            put(full(testdata::kDamagedTodayWindows));
+        },
+        [&] { handed_valid = covarianceIsValid(states().getCovariance()); });
+    EXPECT_TRUE(handed_valid);
+    EXPECT_EQ(counters().epochs, 1);
+    EXPECT_EQ(counters().before_integers, 1);
+    EXPECT_EQ(counters().widened, 1);
+    EXPECT_EQ(counters().longest_run, 1);
+}
+
+/// The second step still knows the largest variance that the epoch's updates have read.
+TEST_F(CovarianceGuard, ALossAfterTheIntegerStepIsAnsweredWithTheEpochsLargestVariance) {
+    CovarianceGuardTestAccess::epoch(
+        *engine, [&] { readVariance(kFreshVariance); }, [&] { put(full(testdata::kDamagedTodayWindows)); });
+    EXPECT_TRUE(covarianceIsValid(states().getCovariance()));
+    EXPECT_EQ(counters().epochs, 1);
+    EXPECT_EQ(counters().before_integers, 0);
+    EXPECT_EQ(counters().widened, 1);
+    EXPECT_EQ(counters().restarted + counters().restarted_whole, 0);
+}
+
+TEST_F(CovarianceGuard, ALossAtBothStepsIsOneEpochAndTwoAnswers) {
+    CovarianceGuardTestAccess::epoch(
+        *engine,
+        [&] {
+            readVariance(kFreshVariance);
+            put(full(testdata::kDamagedTodayWindows));
+        },
+        [&] { put(full(testdata::kDamagedOneBandLinux)); });
+    EXPECT_TRUE(covarianceIsValid(states().getCovariance()));
+    EXPECT_EQ(counters().epochs, 1);
+    EXPECT_EQ(counters().widened, 2);
+    EXPECT_EQ(counters().longest_run, 1);
+}
+
 TEST_F(CovarianceGuard, AValidEpochEndsTheRun) {
     put(full(testdata::kDamagedTodayWindows));
     readVariance(kFreshVariance);
@@ -292,6 +345,9 @@ TEST_F(CovarianceGuard, ALossAtThePositionStartsTheWholeCovarianceAnew) {
     EXPECT_GT(Q(0, 0), 0.0);
     EXPECT_EQ(states().getStateVector(), x);   // the values stay
     EXPECT_EQ(counters().restarted_whole, 1);
+    EXPECT_FALSE(CovarianceGuardTestAccess::events(*engine).empty());
+    for (const auto& [key, action] : CovarianceGuardTestAccess::events(*engine))
+        EXPECT_NE(action.find("cov_restart"), std::string::npos) << key;
 }
 
 /// Such a matrix never reaches the guard: the state manager does not take it.

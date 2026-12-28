@@ -691,6 +691,8 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
 
     revalidateCodeBiasGaps_(ctx);      // no-op unarmed
     auditCovariance_("revalidateCodeBiasGaps_");
+    guardCovariance_(ctx, CovarianceGuardStep::BeforeIntegers);   // reads only while the covariance is valid
+    auditCovariance_("guardCovariance_before_integers");
     resolveAmbiguities(ctx);
     auditCovariance_("resolveAmbiguities");
     writeEpochTraces(ctx);
@@ -707,8 +709,8 @@ bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs
     checkAmbiguityLevel_(ctx);
     auditCovariance_("checkAmbiguityLevel_");
 
-    guardCovariance_(ctx);   // after the last step that writes the covariance; reads only while it is valid
-    auditCovariance_("guardCovariance_");
+    guardCovariance_(ctx, CovarianceGuardStep::EndOfEpoch);   // after the last step that writes the covariance
+    auditCovariance_("guardCovariance_end_of_epoch");
 
     // Harvest the per-satellite readout last (after the update, the
     // pseudo-observation constraints and AR), so the ambiguity / slant-iono

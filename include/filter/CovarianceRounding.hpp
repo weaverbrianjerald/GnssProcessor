@@ -11,7 +11,7 @@
  * percent before it does.
  *
  * Two users: @c PivotManager does not hand the reference to a satellite that would bring such a variance, and the
- * real-time engine judges the matrix at the end of every epoch (@c RealTimeEngine::guardCovariance_).
+ * real-time engine judges the matrix at every epoch (@c RealTimeEngine::guardCovariance_).
  *
  * Pure functions without state or log.  Card: docs/cards/filter/CVG-COVARIANCE-VALIDITY.md.
  */

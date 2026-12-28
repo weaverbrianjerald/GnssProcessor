@@ -1341,6 +1341,8 @@ private:
         /// seam, added to the update's exclusions.  Per-epoch by design (a hold lasts one epoch; the decision the
         /// next epoch reads is in the arc state, a member).  Empty unless estimation.cycle_slip.three_carrier_m.
         std::set<std::string> tc_hold_rows;
+
+        bool covariance_lost{ false };       ///< @ref guardCovariance_ found the covariance not valid this epoch.
     };
 
     // --- Admission gates (RealTimeEngineAdmit.cpp) ---
@@ -1634,24 +1636,34 @@ private:
     /// The covariance audit's checkpoint after the step named @p step (processing.cov_audit); measure-only.
     void auditCovariance_(const char* step);
 
-    // --- The covariance at the end of the epoch (RealTimeEngineCovariance.cpp) ---
+    // --- The judgment of the covariance (RealTimeEngineCovariance.cpp) ---
     /// Counters of @ref guardCovariance_, for the run-end line.
     struct CovarianceGuardCounters {
-        long long widened{ 0 };               ///< Epochs answered by adding the rounding's size to the ambiguities.
+        long long epochs{ 0 };                ///< Epochs with a covariance that was not valid at either step.
+        long long before_integers{ 0 };       ///< Of them, those lost before the integer step.
         long long in_a_row{ 0 };              ///< Such epochs in a row up to now.
         long long longest_run{ 0 };           ///< The most in a row: a source that comes back every epoch.
-        long long restarted{ 0 };             ///< Epochs at which satellites started anew.
-        long long satellites_restarted{ 0 };  ///< Satellites started anew at those epochs.
-        long long restarted_whole{ 0 };       ///< Epochs at which the whole covariance started anew.
+        long long widened{ 0 };               ///< Answers: the rounding's size added to the ambiguities.
+        long long restarted{ 0 };             ///< Answers: satellites started anew.
+        long long satellites_restarted{ 0 };  ///< Satellites of those answers.
+        long long restarted_whole{ 0 };       ///< Answers: the whole covariance started anew.
     };
     CovarianceGuardCounters covariance_guard_;
-    /// Judge the whole covariance after the epoch's last step that writes it, and answer one that is not valid: widen the
-    /// ambiguities by the rounding's size, or start satellites anew, or the whole filter.  Reads only when it is valid.
-    void guardCovariance_(const RtEpochContext& ctx);
+    /// Where in the epoch the covariance is judged.
+    enum class CovarianceGuardStep {
+        BeforeIntegers,   ///< After the updates, before the integer step: a held integer outlives the epoch.
+        EndOfEpoch        ///< After the last step that writes the covariance.
+    };
+    /// Judge the whole covariance and answer one that is not valid (@ref answerLostCovariance_).  Reads only when it is
+    /// valid.
+    void guardCovariance_(RtEpochContext& ctx, CovarianceGuardStep step);
+    /// Widen the ambiguities by the rounding's size, or start satellites anew, or the whole filter.
+    /// @param largest_read The largest variance that an update of the epoch has read (m^2).
+    void answerLostCovariance_(const RtEpochContext& ctx, double largest_read);
     /// Start the satellites anew that carry a loss, one after the other, until @p P is valid.
     /// @return False when a state that belongs to no satellite carries it; nothing is changed then.
     bool restartWeakSatellites_(const RtEpochContext& ctx, Eigen::MatrixXd P, const std::vector<std::string>& labels);
-    /// Forget the held pairs of every satellite.
+    /// Forget the held pairs of every satellite, and mark each ambiguity in the satellite table as started anew.
     void forgetAllHeldPairs_();
     /// The satellite table's key ("G05|L1C") of an ambiguity state; empty for another state.
     std::string guardEventKey_(Eigen::Index state) const;
