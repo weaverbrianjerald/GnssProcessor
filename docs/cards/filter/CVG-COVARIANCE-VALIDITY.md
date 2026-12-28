@@ -9,18 +9,19 @@
   stays small and heals, on another it runs away two hours later: 84 m off at a stated error of zero. The first loss is rounding in the
   ordinary measurement update, at an epoch in which a satellite is made the reference and reset at once, so that all pairs share its
   1e6 m2. Every update is of Joseph's form and symmetrized; that does not help. Built: such a satellite is not made the reference
-  (behind a key, off, its proof under way), and a check of the whole matrix at the end of every epoch, with a count and an answer (no
-  key).
+  (behind a key, off, proven on 11,322 starts, to be armed), and a check of the whole matrix at every epoch, before the integer step and
+  after the last step, with a count and an answer (no key).
 - **knobs / posture:** `estimation.between_satellite_sd.pivot_keeps_held_pairs`, off in every file. The guard has no key. Measured with
   `processing.cov_audit` (off in every file).
 - **source:** the managing session's order of 2026-12-28; found by the HPC session with the parked third rule of card
   [PLB](../user-ar/PLB-PHASE-CHOSEN-ON-THE-STREAMS-BIASES.md); pages `D:/GnssProcessorSupport/gates/userside_1221/covvalid/` and
   `second_latchgaps/REFERENCE_BACK_AND_FORTH.md`.
 
-**Outcome.** Open: the mend's proof with its key on. The cause is proven in 60 digits on the engine's own matrices: the update that loses
+**Outcome.** Open: the arming of the mend's key. The cause is proven in 60 digits on the engine's own matrices: the update that loses
 the matrix is off by 7e-9 m2 where held variances are 1e-8, and valid when computed exactly. The mend and the guard are built. Of the
 record's 868 receiver starts, 2 (simulator) end some epochs with an invalid matrix on main's engine and none with the guard, which moves
-their position by 0.1 mm at most. The mend would refuse a reference in 19 of them, so it has a key.
+their position by 0.1 mm at most. The mend acts in 19 of them, so it has a key; with it on the guard is silent, no integer is wrong and
+no start is worse by over 1.5 mm in 11,322 starts.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -269,3 +270,45 @@ the starts named without L2W (3, expected 10 to 60).
 
 **So the mend keeps its key.** Its proof, key on against key off, runs on the cluster: the 868 at five shifted start times, the 434, both
 hourly sets. Forecast `FORECAST_step2.md` (efaa0c731e0dfc80), frozen before its runs. The key is not armed.
+
+## 2026-12-28: the reading of the code, and the guard before the integer step
+
+newuser-fixes read the code (`READER2_newuser.md`). The mend is right as it stands. **The guard came too late:** the updates lose the
+matrix, and the guard judged it after the integer step. In s27 without L2W the integer step worked on a matrix that is not valid at 3
+epochs (minutes 94.5, 105.5 and 111.5; scaled -1.0e-9, -1.1e-9, -9.4e-9). Nothing went wrong there, but an integer that is held on such
+a matrix outlives the epoch in which the matrix is mended.
+
+Built (f8e84c9): the matrix is judged before the integer step and again after the last step that writes it. The second step still knows
+the largest variance that the epoch's updates have read. Both count as one epoch, and the line at the run's end says how many of the epochs
+were lost before the integer step. A restart of the whole covariance marks every ambiguity in the satellite table.
+
+Two smaller points were not taken up. A satellite started anew does not mend a negative variance of the position itself, so trying one first
+gains nothing. A frozen reference's row is set to exact zeros and an update keeps them; an alarm there could only start the whole filter
+anew.
+
+## 2026-12-28: the mend with its key on, 11,322 starts
+
+On the cluster, one engine (bac0cab), key off against key on, both sides new. Forecast `FORECAST_step2.md` (efaa0c731e0dfc80); HPC's tables in
+`gates/hpc_1227/covariance_valid/step2/`, counted again with `step2_mine.py`.
+
+| | the record's 868 at five start times | 434 without L2W | hourly, two systems | hourly, three |
+|---|---|---|---|---|
+| starts | 4,340 | 434 | 3,272 | 3,276, 4 of them without data |
+| starts in which the refusal acts | 82 | 3 | 32 | 56 |
+| tables unlike | the same 82 | the same 3 | the same 32 | the same 56 |
+| starts in which the guard acts, key off and on | 8 and **0** | 3 and **0** | 0 and 0 | 0 and 0 |
+| 3D error after the first hour, change: median, worst, best (mm) | 0.00, +1.45, -1.50 | 0.00, 0.00, 0.00 | 0.00, +0.05, -0.45 | 0.00, +0.25, -9.30 |
+| last hour, change: worst, best (mm) | +0.10, -4.90 | +0.05, -0.05 | +0.10, -0.45 | +0.30, -4.15 |
+| first lasting fix later | none | none | none | none |
+| reference back and forth, five or more in a row, key off and on | 100 and 82 | 12 and 10 | 6 and 5 | 39 and 27 |
+
+- **Integers against truth,** the 122 simulator starts at five times: none wrong on either side. Right with two systems 7,552,244 (off) and
+  7,561,488 (on), with GPS alone 3,622,582 on both.
+- **The two standard starts with an invalid matrix** need no guard with the key on, at any of the five start times.
+- **The cost:** six starts with three systems keep a reference below 45 degrees for over 30 minutes (58.5 at most, the lowest at 23.7
+  degrees). Their errors move by 0.05 mm at most.
+- **MISSED: I expected no reference back and forth in the hourly sets, and 5 and 27 starts are left.** In 5 and 20 of them the rule refuses
+  nothing, because no held pair is at stake. In the other 7 it refuses and a part stays. The going to and fro as such is not this card's
+  matter: it costs nothing here once no held pair is beside it.
+
+The other lines of the forecast are met, and none that stops the arming is hit.

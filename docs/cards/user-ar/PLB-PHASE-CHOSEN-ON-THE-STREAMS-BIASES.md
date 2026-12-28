@@ -278,3 +278,5 @@ The station's file and the events of both runs were read again for this entry (`
 **Open, 6. Nothing names the phases that a station's engine has taken.** The lines of the choice ("Canonical latch ...") go to the engine's
 own log, which the network's run does not keep. One row in `network_events.csv` at the engine's first epoch, the signals by system and
 band, would have shown this at once. Measure only; the rows of runs with a station under proof grow by one.
+
+**Point 6 is built, 2026-12-28,** with card [CVG](../filter/CVG-COVARIANCE-VALIDITY.md): the row `sta_user_signals`.
