@@ -2490,10 +2490,6 @@ Eigen::VectorXd NetworkNormalEquations::stationConditionalVarianceDiag(
     // (N_rr⁻¹)_{cc}.  For a finite m_c that term is ±0, which leaves a finite nonzero
     // variance unchanged, so it is skipped.  The other cases take the product itself,
     // so the result keeps every bit of the zero-matrix form.
-    // That m_c is finite needs no product either: none of its sums exceeds the largest element of N_sr times the
-    // sum of the magnitudes of n_c.  Only where that bound does not settle it, m_c is formed and looked at.
-    const double n_sr_max = (n_shared_ > 0 && st.N_sr.allFinite()) ? st.N_sr.cwiseAbs().maxCoeff()
-                                                                  : std::numeric_limits<double>::infinity();
     Eigen::MatrixXd zero;   // allocated only for those cases
     Eigen::VectorXd out(k);
     Eigen::VectorXd e_c = Eigen::VectorXd::Zero(st.n_local);
@@ -2506,8 +2502,7 @@ Eigen::VectorXd NetworkNormalEquations::stationConditionalVarianceDiag(
         const Eigen::VectorXd n_c = st.Nrr_ldlt.solve(e_c);  // N_rr⁻¹ e_c (n_local)
         e_c(c) = 0.0;
         double var = n_c(c);                                 // (N_rr⁻¹)_{cc}
-        const bool settled = n_sr_max * n_c.cwiseAbs().sum() < 1e300;   // false for a NaN too
-        if (n_shared_ > 0 && !(settled && var != 0.0 && std::isfinite(var))) {
+        if (n_shared_ > 0) {
             const Eigen::VectorXd m_c = st.N_sr * n_c;        // N_sr n_c (n_shared)
             if (var == 0.0 || !std::isfinite(var) || !m_c.allFinite()) {
                 if (zero.size() == 0) zero = Eigen::MatrixXd::Zero(n_shared_, n_shared_);
