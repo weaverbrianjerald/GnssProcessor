@@ -12,11 +12,11 @@
 - **source:** the HPC session's report `D:/GnssProcessorSupport/gates/week_1221/reports/hpc_02.md`, section 4; the forecast
   `D:/GnssProcessorSupport/gates/userside_1221/latch/FORECAST_latch.md`.
 
-**Outcome.** Mended under the armed key, without a new one. The cluster found the fault at 28 of 3,272 three-hour starts with two
-systems and at 28 of 3,272 with GPS alone, none of them a start of the record. On six starts read here the two faulty ones now choose
-L2W, keep their satellites and fix at 27.5 and 26.5 minutes instead of 132.5 and 111; the other four give the same bytes. Open: a
-stream with no phase bias at all at the first epoch, a live receiver that decides before the first correction arrives, and a receiver
-that tracks no L2W.
+**Outcome.** Mended under the armed key, without a new one. The fault stood at 28 of 3,272 three-hour starts with two systems and at 28
+of 3,272 with GPS alone, none of them a start of the record. With the mend all 56 keep their GPS satellites, and no other start changes
+by a byte. With two systems their first lasting fix comes at 12.5 minutes instead of 42.5 (middle). Two of the 28 are worse than the
+forecast allowed: one settles 8.6 mm higher, one fixes 11 minutes later. Open: a stream without phase biases at the first epoch, a live
+receiver that decides before the first correction, a receiver without L2W.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -83,3 +83,35 @@ Every line of the forecast for these six is met.
    full network) a phase with one bias at the first epoch could win over the one every receiver tracks. A floor, such as half of
    the satellites that track the band, belongs in before such a stream is used.
 5. **`channel_mode` "all"** models a second phase of the band, and a second phase without a bias still leaves the satellite out.
+
+## 2026-12-28: the hourly starts and the five begins on the cluster
+
+Engine of round 53's sources against the same with 2f9b620 (OSU cluster, Linux), files of 1bd2694. The hourly starts read the 24 h
+networks of eight days, 21 hours a day. The forecast was frozen before (`latch/FORECAST_latch.md`).
+
+| set | pairs | phase moved | differ without a move |
+|---|---|---|---|
+| hourly starts, two systems | 3,272 | 28 | 0 |
+| hourly starts, GPS alone | 3,272 | 28 | 0 |
+| record's starts and the simulator at five begins, two systems | 2,170 | 2 (SCRZ) | 0 |
+| the same, GPS alone | 2,170 | 2 (SCRZ) | 0 |
+
+- **The 868 starts of the record: none moved, the same bytes.**
+- The 28 and 28 are the starts named before. GPS satellites left out at the start: more than three at 28 and 28, now at none.
+
+| the moved hourly starts, middle | two systems, before | after | GPS alone, before | after |
+|---|---|---|---|---|
+| first hour, mm | 116.2 | 23.9 | 1,732 | 146 |
+| after the first hour, mm | 22.3 | 19.2 | 1,732 | 26.7 |
+| last hour, mm | 23.6 | 19.3 | 1,732 | 25.4 |
+| first lasting fix, min | 42.5 | 12.5 | none at 28 | 49.8, none at 2 |
+
+**The forecast:** every line on what should happen is met. **The line on harm is met too, at two starts with two systems** (a start that
+settles over 5 mm worse or holds over 5 minutes later):
+
+1. KOKB, day 146, 15:00: 18.4 to 27.0 mm after the first hour. Its fix comes sooner, at 39.0 minutes instead of 43.5.
+2. IISC, day 145, 12:00: first lasting fix at 66.0 minutes instead of 55.0. It then settles better, 40.7 mm instead of 58.2.
+
+Over 5 mm or 5 minutes among the 28: after the first hour 14 better, 1 worse; last hour 15 better, 4 worse; first fix 26 sooner, 1 later.
+The three starts on either side settle at 11.8 to 21.3 mm at KOKB and fix at 13.5 to 38.5 minutes at IISC, with their GPS satellites
+all along. So both starts stand a little outside what the receiver does in the hours around them. Why is not looked into.
