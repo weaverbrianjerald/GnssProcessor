@@ -303,3 +303,34 @@ The simulator's set holds no slip at all, so its 22 flags are all false (`false_
 - **Saved state:** the moved reference clock and the last readings go into it after the record's run. Until then a run that saves its state refuses the key.
 - **The slip test's setting stays withdrawn** (section 14). netstop-next gets the piece on `if_phase_td_sat_clock_event`, the satellite's own step with its stated error, behind a key.
 - **Clocks held again sooner** (`network.clock_anchor_recouple_epochs`): card [CRE](CRE-CLOCKS-HELD-AGAIN-SOONER.md), no runs now.
+
+## 16. 2026-12-28: the record with today's files, and the count that takes the third bar's place (HPC session, on the cluster)
+
+18 networks of six hours, `off` against `step`, one engine (54305f8c3d85cd59; `off` is round 53's record in 18 of 18), and 3,120 receiver starts at five start times on each side. Tables: `D:/GnssProcessorSupport/gates/hpc_1227/clock_follow/` (`rec_nets.txt`, `rec_receivers.txt`, `off_after_*.txt`).
+
+| | forecast (section 13) | found | |
+|---|---|---|---|
+| simulator | the same bytes | both networks the same bytes, 0 wrong | met |
+| held values moved | under 1 % | 0 to 0.38 % (day 143: 169 values, at most 3.8 mm) | met |
+| integers that differ | 0 on every network | 0 on 17; **one link on day 147, GPS alone** | **missed by one link** |
+| held share | within 0.2 point | worst hour -0.16 point | met |
+| receivers, median | within 0.5 mm | 0.00 mm on every network | met |
+| receivers, none over 5 mm worse | none | **2 of 3,120** | **missed** |
+
+**The bars of section 13 are met:** 0 wrong on the simulator; held links within 0.5 point; starts over 100 mm 7 for 7 with two systems and 10 for 11 with GPS alone.
+
+- **The one link** is G14 at MAJU00MHL, from 05:54:00 to the end. Over its 12 epochs its own phase stands 13.2 mm off its integer with `off` and 0.2 mm with `step`. It speaks for `step`.
+- **The two starts** are at POHN: 108.5 to 117.7 mm (day 146) and 16.8 to 30.1 mm (day 145, GPS alone). The other way UTQI on day 154 goes from 192.6 to 67.3 mm.
+
+**Bar (c) of section 15:** holds that their own post-fit phase contradicts, days 146 and 153 together, each network judged by itself (regional-loss's `off_after.py`):
+
+| | today's file, `off` | today's file, `step` | ignorant file, `off` | ignorant file, **`step`** |
+|---|---:|---:|---:|---:|
+| holds | 3,328 | 3,328 | 3,562 | 3,593 |
+| let go by sign or size | 49 | 49 | 200 | **48** |
+| 0.35 cycle or more off afterwards | 2 | 2 | 33 | **5** |
+| gone to the tree 8 mm or more off | 6 | 6 | 36 | **7** |
+
+Beside today's file nothing moves. Beside the ignorant file `step` has as many contradicted holds as today's file has, up to 3 in 3,593. Whether that is "no more than chance allows" is the managing session's to say; 5 against 2 in some 3,500 is well within the chance of two counts of that size.
+
+**Not covered by the record:** the storm days of May 2024, named in section 13 as what could speak against `step`. They are not on the cluster.
