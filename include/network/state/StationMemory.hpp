@@ -188,7 +188,8 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
  * @brief Why this run cannot stand on a section's reference clocks, or empty when it can.
  *
  * A section written with @c network.clock_anchor_follow holds the value each reference clock is pinned at.  A run that does not apply
- * measured steps (clockStepMoveOffReason) pins it at 0, and every restored clock of the constellation would be off by the difference.
+ * measured steps (clockStepMoveOffReason), or does not put this section back (@c network.resume_station_memory_restore), pins it at 0, and
+ * every restored clock of the constellation would be off by the difference.
  * A damaged line @c CP or @c CL is a reason in every run: which value the restored clocks stand on is not known then.
  * @param section The section, or empty.
  * @param config  The configuration.

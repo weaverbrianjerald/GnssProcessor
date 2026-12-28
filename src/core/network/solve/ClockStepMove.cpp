@@ -112,9 +112,9 @@ const char* clockStepMoveOffReason(const GnssConfig& config) {
         return "network.emit_pb_hold would carry a pivot's step into its held phase biases";
     if (!nc.state_snapshot_path.empty() && !clockFollowActs(nc.clock_anchor_follow))
         return "a snapshot (network.state_snapshot_path) has no place for the value a pivot was moved to";
-    if (!nc.state_snapshot_path.empty() && (!config.networkStateSnapshotStationMemoryCapture() || !config.networkResumeStationMemoryRestore()))
-        return "a snapshot (network.state_snapshot_path) keeps the value a pivot was moved to in its station memory alone "
-               "(network.state_snapshot_station_memory_capture and network.resume_station_memory_restore)";
+    if (!nc.state_snapshot_path.empty() && !config.networkStateSnapshotStationMemoryCapture())
+        return "a snapshot (network.state_snapshot_path) keeps the value a pivot was moved to in its station memory alone, and "
+               "network.state_snapshot_station_memory_capture is off";
     return nullptr;
 }
 

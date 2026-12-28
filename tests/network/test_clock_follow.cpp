@@ -151,8 +151,9 @@ std::string follow(const std::string& form) {
 }
 
 /// A run that saves its state, with the part of it that keeps the clocks.
-const std::string kSaved = "    \"state_snapshot_path\": \"clock_follow_snapshot.txt\", \"state_snapshot_station_memory_capture\": true, "
-                           "\"resume_station_memory_restore\": true,\n";
+const std::string kWrites = "    \"state_snapshot_path\": \"clock_follow_snapshot.txt\", \"state_snapshot_station_memory_capture\": true,\n";
+/// The same, and it puts that part back at a start.
+const std::string kSaved = kWrites + "    \"resume_station_memory_restore\": true,\n";
 
 /// A run whose epochs come @p step_s apart, said by its setting.
 std::string streamedAt(const std::string& step_s) { return "    \"streaming\": { \"enable\": true, \"epoch_interval_s\": " + step_s + " },\n"; }
@@ -370,6 +371,9 @@ TEST(ClockFollow, TheLoaderRefusesWhatCannotWork) {
     const Loaded saved("saved", follow("own") + kSaved);
     ASSERT_TRUE(saved.ok);
     EXPECT_NO_THROW(NetworkRunContext(saved.cfg, saved.cfg.getNetworkConfig()));
+    const Loaded writes("writes", follow("own") + kWrites);   // a run that writes a state and starts from none
+    ASSERT_TRUE(writes.ok);
+    EXPECT_NO_THROW(NetworkRunContext(writes.cfg, writes.cfg.getNetworkConfig()));
 }
 
 // A run started from a saved state goes on as the one that was not stopped: the same moves, ties and pinned value, digit for digit.
@@ -407,10 +411,13 @@ TEST(ClockFollow, TheSavedStateCarriesTheClocks) {
 // The restored clocks stand on the value their reference clock is pinned at.  A run that would pin it at 0 must not take them.
 TEST(ClockFollow, AStateWithAMovedReferenceClockIsRefusedByARunThatCannotHoldIt) {
     const Loaded off("holds_not", "    \"shared_carry_full_cov\": true,\n" + kSaved), on("holds", follow("step") + kSaved);
-    ASSERT_TRUE(off.ok && on.ok);
+    const Loaded writes("puts_not_back", follow("step") + kWrites);
+    ASSERT_TRUE(off.ok && on.ok && writes.ok);
     const std::string head = "STMEM,v6,0\nCK,1399170000,30\n", moved = head + "CP,E02,0\nCP,G01,-0.29\nSMEND\n", still = head + "CP,E02,0\nCP,G01,0\nSMEND\n";
     EXPECT_NE(networkStationMemoryClockRefusal(moved, off.cfg).find("CP,G01,-0.29"), std::string::npos);
     EXPECT_TRUE(networkStationMemoryClockRefusal(still, off.cfg).empty());
+    EXPECT_NE(networkStationMemoryClockRefusal(moved, writes.cfg).find("resume_station_memory_restore"), std::string::npos);
+    EXPECT_TRUE(networkStationMemoryClockRefusal(still, writes.cfg).empty());
     EXPECT_TRUE(networkStationMemoryClockRefusal(moved, on.cfg).empty());
     EXPECT_TRUE(networkStationMemoryClockRefusal("", off.cfg).empty());
     for (const char* damaged : {"CP,G01,x\n", "CL,G,G01,0,0,0\n"})   // where the clock stands is not known: no run may guess

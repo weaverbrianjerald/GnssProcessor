@@ -720,7 +720,8 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
 }
 
 std::string networkStationMemoryClockRefusal(const std::string& section, const GnssConfig& config) {
-    const char* const off = clockStepMoveOffReason(config);
+    const char* off = clockStepMoveOffReason(config);
+    if (off == nullptr && !config.networkResumeStationMemoryRestore()) off = "network.resume_station_memory_restore is off, so the value is not put back";
     for (const char* const name : {"\nCP,", "\nCL,"})
         for (std::size_t at = section.find(name); at != std::string::npos; at = section.find(name, at + 1)) {
             const std::string line = section.substr(at + 1, section.find('\n', at + 1) - at - 1);

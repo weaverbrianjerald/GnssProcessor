@@ -3185,8 +3185,9 @@ namespace GnssProcessor {
         /// a priori clock product does not hold the clocks' motion.  Needs what a measured step needs to move a clock
         /// (clockStepMoveOffReason) and network.shared_carry_full_cov; refused with network.clock_anchor_step_release, which answers
         /// the same step.  A run with network.state_snapshot_path needs the snapshot's station memory for it
-        /// (network.state_snapshot_station_memory_capture, network.resume_station_memory_restore), which keeps the moved reference clocks and
-        /// the readings; such a state is refused by a run that applies no measured step.  Default off: byte-identical.
+        /// (network.state_snapshot_station_memory_capture), which keeps the moved reference clocks and the readings.  A state with a moved
+        /// reference clock is refused by a run that applies no measured step or does not put that part back
+        /// (network.resume_station_memory_restore).  Default off: byte-identical.
         ClockFollowForm clock_anchor_follow{ClockFollowForm::Off};
         /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
         /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
