@@ -9,9 +9,10 @@
 - **code:** `int/2026-12-01` at 9580e4b (round 3: `net/cut-certify-2026-12-03` at 2ba73ce merged as c6fc4ef); engine `gnss_processor_m1203r3.exe` (sha256[:16] 81897a77999c64b1).
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_e26l5c_{s,n143,n144,n145,n146,n147}_6`, users `_rap_agu3_e26l5c_<doy>_<site>` and `_rap_agu3_e26l5cd_<doy>_<site>`; tools and readings `D:/GnssProcessorSupport/gates/gl5/e26c/`.
 - **2026-12-27:** engine `gnss_processor_m1227r51.exe` (sha256[:16] b50ee597a135b7da); runs `D:/GnssProcessorSupport/runs_l5/`; tools, frozen forecasts and readings `D:/GnssProcessorSupport/gates/full_network_1227/signals/`.
+- **2026-12-28:** branches `fix/third-carrier-handover-states-2026-12-28` and, above it, `user/receiver-bands-2026-12-28`; engine `gnss_processor_l5pivot1228c.exe` (sha256[:16] 608de19592a27749); tools and forecasts in the same folder, the cluster's tables `D:/GnssProcessorSupport/gates/hpc_1227/results/`.
 - **source:** [GL5C part 2](GL5C_gps_l5_cascade_2026-12-02_part2.md) (the drift estimate, the E26 row `e26l5`, the cut certification); the managing session's orders of 2026-12-03 21:13 (item B) and 23:40 (the reading of the wrong-looking holds).
 
-**Outcome.** On the simulator the network side of L5 is sound: 221,925 held link-epochs right, 0 wrong. On every field day its integers are equal free of frames to the row before the certification. The certification raises the third band by 0.1 to 7.3 points in every hour of every field day and leaves the pair within 0.6 point. Users' paired medians against `agu3_rpbx`: three-band with the zero-estimate rule -0.025 cm, -0.5 and -1.0 min; dual on the same products -0.03 cm, 0, 0. Wrong-looking holds stand beside the medians: reference 2, three-band 5, dual 4. The 146_wuh2 three-band episode goes to the user side. Whether the posture is armed is the author's decision. **2026-12-27** (last three sections): L5 beside GPS and Galileo on today's reference files. No pair integer changes in six hours on the simulator (0 wrong) and on days 144 and 146; L5's phase must be stated about three times weaker (`network.extra_band_phase_sigma_scale` 3), or the sign rule lets right holds go. The receivers take L5 from the same files and then need the three-carrier settings, or they hold no satellite with L5; with them the record's 68 starts of the two days keep their positions (middle changes -0.20 to +0.30 mm). Offered for arming as one unit of 25 settings; nothing armed yet.
+**Outcome.** The network side of L5 is sound: 0 wrong integers on the simulator, no pair integer changed on any observed day, L5 held on 92 to 98 % of its links after the first hour. Its phase must be stated three times weaker (`network.extra_band_phase_sigma_scale` 3). **2026-12-28** (last section): not armed. With L5 in the receivers too, the author's cluster found one start 5.3 m wrong without an alarm (a forced change of the reference satellite; mended, and the setting is not worth arming) and a tail of late first fixes (the receiver states its float too well). With the receivers kept on two bands (`network.closed_loop.frequency_mode` "dual") 1,560 starts show neither: that form, 17 settings and this one, is offered for round 54. Nothing armed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -320,3 +321,99 @@ condition (`SECOND_READING_L5_slipmove.md` beside it: 25,096 readings of held pa
 none different; 0 wrong of 1,630 decisions on the simulator). From that reading: the receivers gain nothing in accuracy (10
 of 68 better by over 1 mm, 11 worse), the 95 % error of SCRZ on day 144 from 01:00 goes from 38 to 55 mm, and no run has a
 stop of the whole network or an earthquake with L5. The other readings of this section were made once. Nothing armed.
+
+## 2026-12-28, night: the full set on the cluster; not armed; a defect of the receivers' handover; the receivers on two bands
+
+Order of the managing session of 2026-12-28 00:10. Runs of the author's cluster session (engine of b370dc0 on Linux: 0
+integers different from Windows in the record's observed networks, receivers equal to 0.1 mm); files of b370dc0 (A) against
+the arming branch 349c031 (B: 25 settings and the weight of a third signal at 3). Its page:
+`D:/GnssProcessorSupport/gates/week_1221/reports/hpc_01.md`; tables `D:/GnssProcessorSupport/gates/hpc_1227/results/`. The
+868 standard starts were read here as well; the 1,560 pairs of shifted starts are the cluster session's reading.
+
+### 1. What the full set shows
+
+| | B against A |
+|---|---|
+| Networks | no integer of the two bands different, in any |
+| 312 observed starts, two systems: change after the first hour | middle -0.1 mm, range -11.4 to +26.1 |
+| the same: first lasting fix | sooner 127, later 59; middle 0, mean +0.2 min; over 10 min later 6, sooner 5 |
+| 1,560 pairs, starts shifted by up to six epochs: first fix within 10 minutes | 19.5 against 17.2 % |
+| the same: first fix over 30 min later, sooner | 12, 5 |
+| the same: lasting fix lost, gained | 3, 2 |
+| the same: error after an hour over 5 mm worse, better | 7, 42 |
+| Worst | SCRZ, day 145, begun six epochs early: 5.3 m wrong from 02:10 to the end, no hold, no alarm |
+
+- **Not armed.** L5 and the weight wait; their form is decided in round 54's group.
+- **The gain at one receiver.** WTZZ, the built-in receiver, is 5 to 21 mm better in hours 4 and 5 on days 143 to 147 with
+  L5 in the receiver, 1 to 3 mm on days 153 and 154; with L5 in the network alone the gain is gone. No other of the 17 sites
+  gains 0.5 mm at the middle of its 16 starts. Section 4 of 2026-12-27 says that the receivers gain nothing in accuracy: for
+  WTZZ that is wrong.
+- **The late tail:** WUH2 on day 143 from 03:00 fixes at minute 118 for 18.5 (at 9 of 13 start times), POHN on day 155 at
+  minute 63 for 18. Neither the forced handover nor a wrong integer is behind it.
+- **Its cause, read at UTQI** (day 144 from 03:00, first hold at minute 45 for 32): L5's rows make the wide lanes look 1.3
+  times sharper (G25 0.116 to 0.087 cycle), so more pairs enter the search while their narrow lanes are 0.3 to 0.5 cycle off.
+  The best set is the right one from minute 15 on, in all but one epoch. It misfits by 3.0 a pair, for 1.3 on two bands, and
+  the ratio test refuses it until minute 45. With L5 floating and with L5 decided the search is the same to the digit, and
+  the misfit is the same at a phase weight of 1 and of 3. L5's code is suspected and not shown.
+- **At WUH2, in its own logs** (day 143): on two bands the search over all ten pairs is refused, the search over the seven
+  that the wide-lane rule admits by itself fixes at minute 18. With L5 the rule admits every pair from minute 8 (on two bands
+  G09 at 59 % of the epochs, G21 77, G11 82), so nine of the ten stay in the second search, G09 and G11 among them, and the
+  ratio stands between 3.0 and 4.0 until minute 65, with 10 pairs or fewer. The best set is the one held at the end, at every
+  epoch from minute 18 on.
+- **POHN, day 155:** the best set is the one held at the end as well, but for G30, which wavers between two values until
+  about minute 25. At both the early fix comes back when the L5 of one satellite is left out (WUH2 G04, G06 or G09; POHN G09
+  or G30), and at POHN on day 146 with G03.
+
+### 2. The defect and its mend
+
+`estimation.ambiguity_resolution.ewl_pivot_handover` asks once for a reference satellite that sends L5 and bars every
+satellite that does not, the present reference too. At SCRZ the only satellite left, G27, had come back in that very epoch
+and had no states. The election had nothing else to take, the handover from G16 converted nothing, and the states stayed
+relative to G16 while the rows were differences against G27. 107 of the 868 standard starts make the request; none lands so.
+
+**Mended** on `fix/third-carrier-handover-states-2026-12-28` (509dc77, a68f088; 87 of 87 unit cases on the branch above
+it), without a key, because the setting is off in every reference file: the request is made only when a satellite with the
+third carrier can take over, above the elevation threshold, with states of its own, and not barred by a request still
+pending (`PivotManager::forcedHandoverCanLand`, the election's own test). Until then it is asked again each epoch. Six unit cases (`PivotNeedsState`). Second reader userside
+(`D:/GnssProcessorSupport/gates/userside_1221/second_l5pivot/READING.md`).
+
+**The case**, run by the cluster session with a patch of its own that is less strict (the request waits for any ambiguity
+column; `D:/GnssProcessorSupport/gates/hpc_1227/results/handover_test.md`): SCRZ begun six epochs early hands over at minute
+84.0 to a satellite with states, and stands at 40.15 mm after an hour, as without a handover (40.15) and on two bands (40.3);
+as armed 5,342. Handovers to a satellite without states over 1,560 starts: 2 as armed, 0 with the patch. The same runs with
+these two commits are open. Open as well, for the day receivers take L5: how the receiver fares where the new reference's
+states are only a few epochs old.
+
+**The setting is not worth arming.** Over the 1,560 starts 541 make the request. With it mended against switched off 174
+runs differ, none worse by 1 mm, 6 better by 1 to 3.8 mm (all SCRZ), no first fix moved by 5 minutes. It leaves the
+receivers' set.
+
+### 3. The receivers on two bands
+
+`network.closed_loop.frequency_mode` "dual" (`user/receiver-bands-2026-12-28`, default absent): the built-in receiver, the
+replayed receivers, the live one and a station's own receiver before its return stand on the two primary bands while the
+network estimates L5. With it 17 of the 25 settings stay (signals 3, the network's L5 6, its whole numbers 8). The receivers'
+eight and the weight are not needed, and a station's proof stays as it is.
+
+**In effect the same receivers on the cluster** (side C: a two-band file on the L5 network's products, 312 observed starts at
+five start times, 1,560 pairs against two bands on the two-band network; `results/pop_CA.txt`):
+
+| | |
+|---|---|
+| fixed within 10, 20, 60 minutes | 17.6, 83.1, 97.6 % for 17.2, 82.9, 97.8 |
+| first fix over 10 minutes later, sooner | 1, 1; over 30 minutes 0, 0 |
+| error after an hour | middle +0.05 mm; over 5 mm worse 2, better 1; over 1 mm worse 49, better 24 |
+| lasting fix lost, gained | 2, 0 (POHN on day 146 and UTQI on day 147, both from 01:00, at one of five start times each; both have none at two other start times without L5) |
+
+**Proof of the setting** (`FORECAST_third.md`, frozen before each set; day 146 from 01:00 for five hours, WUH2, POHN and UTQI,
+products of `_rap_L5p3_n146_6`): a receiver on the file as the reference files would be, L5's 17 network settings and the new
+one, beside a receiver on a two-band file. First form (20061ac): **missed**, positions within 0.001 mm and the held sets the
+same, but not equal to the byte. Band 5 was left in the receiver's signal list, and at an epoch without L2 the emission time
+was seeded with L5's code (0.14 mm in the satellite's place). The list is now cut to the two bands (cdd92e7): **all nine
+traces equal to the byte.** Unit case `ClosedLoopLiveUser.TheUsersOwnBands`; 87 of 87 cases of the seven suites on cdd92e7,
+engine `gnss_processor_l5pivot1228c.exe` (sha256[:16] 608de19592a27749).
+
+Not shown: a network run with the setting (its built-in receiver, and a station's proof before its return; day 147, where a
+station is taken out at 04:20). Both use the function the unit case tests.
+
+Nothing armed.
