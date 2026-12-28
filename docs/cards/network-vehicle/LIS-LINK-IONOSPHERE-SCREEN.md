@@ -6,7 +6,7 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Registered 2026-12-21. The network holds Galileo pairs one wide lane off, 3 cycles on E1 and 4 on E5a, which the ionosphere-free phase cannot see and the ionosphere shows as 0.565 m. The screen reads every link's ionosphere against its neighbours' at the epoch, refuses such a decision, releases such a hold and cuts such a tree edge. Merged default off in round 50c. On the two design days the engine leaves no wrong lane that the reader can see; on three unseen days it refuses five of eight wrong decisions, releases the other three after 5.5, 29 and 69 minutes, and refuses no right one. The record's 18 rows are byte-identical with it on. It should not be armed beside the wide-lane window test. Armed 2026-12-22 in the 14 reference files (section 12). On eight Oregon days on the armed files: 129.7 hours on wrong integers without it, 3.8 with it (section 13). After a stop of the whole network it costs no integer beside the test of the held integers; without that test the two runs lose different stations (section 14). Its zero rule, a sharper refusal of new links, is armed since 2026-12-27 in the same 14 files (sections 16 and 17).
-- **dates in the text:** 2026-12-21 to 2026-12-27
+- **dates in the text:** 2026-12-21 to 2026-12-28
 - **knobs / posture:** `network.ring_fix.link_iono_screen` (default false), `network.ring_fix.link_iono_screen_false_per_day` (default 1.6). The first is ARMED since 2026-12-22 (the 14 GPS and Galileo and GPS-only reference files), the second PARAM and in no reference file. Form B's key (`link_iono_screen_refuse_at_zero`, the zero rule, section 11) is merged since round 51 and ARMED since 2026-12-27 in the same 14 files (sections 16 and 17).
 - **code:** branch `net/link-iono-screen-2026-12-21` from `int/2026-12-01` at d6ee868. `network/qc/LinkIonoScreen` (the test), `network/ar/RingFixScreen` (what it reads and does).
 - **run dirs:** `D:/GnssProcessorSupport/runs_lis/_rap_LS{0,1}_*` (the proof, and the unseen days with the screen on), `D:/GnssProcessorSupport/runs_wl1/_rap_WL_n{315,317,319}_24` (the unseen days, screen off), `runs_lis/_rap_LB_*` (with the window test), `runs_pair/_rap_LIS_*` (the record's rows). **The run folders of sections 6 to 14 were deleted on 2026-12-27** (cleanup of drive D). Each one's `arm.json` and `launch.json` are in `D:/GnssProcessorSupport/gates/week_1221/cleanup_1227/kept_arms/`, the list in `vrs-rover.tsv` beside it. Still there: `runs_lis/_rap_LA1_n{316,318}_24`, `runs_lis/_rap_LN4_w1_n317_24` and the cut observation files. Desk readings: `D:/GnssProcessorSupport/gates/vrs_rover_1221/` (the cases) and `D:/GnssProcessorSupport/gates/link_iono_screen_1221/` (the test on paper, the forecast).
@@ -389,3 +389,21 @@ The bars were frozen before (`gates/link_iono_screen_1221/FORECAST_form_b_armed.
 - **What it answers:** wrong first decisions that the screen itself lets go only later (ONAB E25 and E16, section 16).
 - **Known cost:** right decisions put off by five minutes, four in the Oregon runs, three in the record's rows read. The gain is half an hour of one link's wrong integers in about three days.
 - **To do:** the record's rerun. It reads the share of decisions put off against the bar of 1 %.
+
+## 18. 2026-12-28: the record's rerun with the zero rule
+
+The key was merged into int/2026-12-01 at fef870c by itself; GPS L5, named beside it in section 17, was not armed. The forecast was frozen on 2026-12-27 (`gates/link_iono_screen_1221/FORECAST_rerun_zero.md`, 59a1995e3e457e03): ten links put off for 150 link-epochs together. Runs: two systems and the simulator `runs_rI/_rap_GE18_*` (files of 1bd2694), GPS alone `runs_rH/_rap_BA17_*` (no L5 in that lineage), engine m1227r53.
+
+| | Bar | Read |
+|---|---|---|
+| Decisions put off, by row | at most 1 % | 0.36 % at most (day 146, two systems; counted with every repeat) |
+| Links put off, sixteen observed rows | at most 25 | 9 of the 10 forecast, and no other |
+| Longest wait | one hour | 20 minutes (HKSL G09, day 146) |
+| Held link-epochs, two systems | no bar, 130 fewer forecast | 131 fewer |
+| Integers against rerun G, two systems | none different | 0 |
+| Rows without a refusal | equal to the byte | days 144, 147, 155 and the simulator with two systems; days 143 to 147 and 154 with GPS alone |
+| Receivers | equal, or the key's part under 0.5 mm | built-in receivers 0.0 mm in every hour, five starts with GPS alone on day 146 +0.0 mm |
+
+- **The links:** two systems 143 HKSL G09 and SOLO G06, 145 CUSV E05, 146 HKSL G09 and SOLO E33, 153 CUSV E29, 154 CUSV E08; GPS alone 153 COCO G25, 155 CUSV G30. Named and not seen: 153 HKSL E19.
+- **Every one was taken later with the same pair of whole numbers.** In the record the key has so far only cost waiting time; its gain is shown in Oregon alone (section 16).
+- The record is read by the session that reads it for every arming; this section is the card owner's own count of the same runs.
