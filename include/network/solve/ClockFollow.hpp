@@ -126,7 +126,7 @@ inline bool clockFollowActs(ClockFollowForm form) { return form == ClockFollowFo
  * fold decision, the coupling rows' inputs and the station rows read the carry.
  *
  * Gate: @c NetworkKnobs::clock_follow; off, it returns at once.  With @c read it writes its own history, counters and trace alone.
- * @param run The run (written: the satellites' @c clock_follow_* and @c clock_stepped_m, the constellations'
+ * @param run The run (written: the satellites' @c clock_follow_* and @c clock_stepped_m, of an unread restless one @c clock_read_s, the constellations'
  *            @c clock_follow_pivot_m2, in the form step every reference to a moved clock, the counters, the traces).
  * @param ep  The epoch (read: its time and clock, @c events.slip.clock_follow_read).
  */

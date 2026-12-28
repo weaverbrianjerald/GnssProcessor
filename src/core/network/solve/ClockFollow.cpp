@@ -199,7 +199,10 @@ void networkClockFollow(NetworkRun& run, const NetworkEpoch& ep) {
         const ClockOwnMotion own = past != nullptr ? clockOwnMotion(*past, kClockFollowLevel) : ClockOwnMotion{};
         if (!own.restless) return;
         ++cnt.cfs_few_restless;
-        if (acts) tie(systemOfSat(sat), sat, own.var_m2 * span);
+        if (!acts) return;
+        tie(systemOfSat(sat), sat, own.var_m2 * span);
+        // The solve takes what the clock did from the stations that are there, so the next reading must not run from before this epoch.
+        net::putSat(entities, sat, &net::SatelliteState::clock_read_s) = now_s;
     };
     for (const auto& [sat, st] : ctx.carry.clk_anchor.sat) {
         const auto pit = pivot_of.find(systemOfSat(sat));

@@ -36,6 +36,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -187,8 +188,9 @@ struct Bed {
     double pinnedAt() { return net::get(fx.ctx().entities.constellations, System::GPS, &net::ConstellationState::cxu_pivot)->second; }
 
     /// One epoch.  @p unread: a satellite that too few unflagged stations read; @p jump: single steps on top, seen as large and named
-    /// by the slip layer; @p split: a satellite whose stations do not share its step.
-    void epoch(const std::string& unread = "", const std::map<std::string, double>& jump = {}, const std::string& split = "") {
+    /// by the slip layer; @p split: a satellite whose stations do not share its step; @p unseen: satellites that no reading has at all.
+    void epoch(const std::string& unread = "", const std::map<std::string, double>& jump = {}, const std::string& split = "",
+               const std::set<std::string>& unseen = {}) {
         std::normal_distribution<double> unit;
         tag.tow += 30.0;
         NetworkEpoch& e = fx.newEpoch(tag);
@@ -198,6 +200,7 @@ struct Bed {
             last[s] = (w != walk.end() ? w->second * unit(rng) : 0.0) + kSe * unit(rng);
             const auto j = jump.find(s);
             if (j != jump.end()) last[s] += j->second;
+            if (unseen.count(s) > 0) continue;
             e.events.slip.sat_step_seen[s] = {last[s], j != jump.end() && s != split, s == split, now() - 30.0, ClockStepNoise{kSe, 20.0}};
             if (j != jump.end()) e.events.slip.sat_clock_step[s] = last[s];
             if (s == unread) continue;
@@ -271,10 +274,16 @@ TEST(ClockFollow, WithoutAReadingARestlessClockIsTiedByItsOwnMotionAndAQuietOneA
         EXPECT_NEAR(std::sqrt(b.carried("G03").fold.q_applied_m2), 0.020, 0.006) << form;
         EXPECT_DOUBLE_EQ(b.carried("G03").value, before) << form;
         EXPECT_DOUBLE_EQ(b.carried("G05").fold.q_applied_m2, kToday) << form;
+        // What the loose tie lets the solve take is not read once more later; a quiet clock's step still is.
+        for (const auto& [sat, st] : b.fx.ctx().carry.clk_anchor.sat) net::putSat(b.fx.ctx().entities, sat, &net::SatelliteState::clock_read_s) = b.now();
+        const double last = b.now();
+        b.epoch("G03", {}, "", {"G03", "G05"});
+        EXPECT_DOUBLE_EQ(*net::getSat(b.fx.ctx().entities.sats, "G03", &net::SatelliteState::clock_read_s), last + 30.0) << form;
+        EXPECT_DOUBLE_EQ(*net::getSat(b.fx.ctx().entities.sats, "G05", &net::SatelliteState::clock_read_s), last) << form;
         b.epoch("G05");
         EXPECT_DOUBLE_EQ(b.carried("G05").fold.q_applied_m2, kToday) << form;
-        EXPECT_EQ(b.fx.ctx().counters.cfs_few, 2) << form;
-        EXPECT_EQ(b.fx.ctx().counters.cfs_few_restless, 1) << form;
+        EXPECT_EQ(b.fx.ctx().counters.cfs_few, 4) << form;
+        EXPECT_EQ(b.fx.ctx().counters.cfs_few_restless, 2) << form;
     }
 }
 
