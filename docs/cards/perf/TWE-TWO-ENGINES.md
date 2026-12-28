@@ -487,3 +487,10 @@ the one that waited (`fast/no_verdict.py`). No clock changes by it. On 1 s data 
 measured times; no log line on one side only. One row that differs stops the offer. Runs `runs_fast/rec7/`, table `gates/full_network_1227/fast/rec7/RESULT.txt`. The build, the unit cases and these runs are the whole set.
 
 **The 1 s and 5 s runs** use the same engine.
+
+## 2026-12-27, 22:28: the check before the offer in its short form (frozen before its runs)
+
+By the managing session's word the 18 rows at six hours are the round's own check on its assembled tip, and none of them ran here. For the offer: three networks of thirty minutes from the saved states of 02:59:30, the engine of 6be9ffb with none of this card's keys against round 53's engine from the same state: the simulator (its earlier
+data set, on which the state was saved) and 2026 day 146 with two systems, 2026 day 143 with GPS alone.
+
+**Bar:** in three of three `products.txt` the same bytes, every other file the same but for measured times, no log line on one side only; every unit case passed. One that differs stops the offer. Runs `runs_fast/evleg_t0_{r53,tip}_*`, table `gates/full_network_1227/fast/t0/RESULT.txt`.
