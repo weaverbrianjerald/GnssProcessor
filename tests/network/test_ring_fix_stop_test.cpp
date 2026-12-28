@@ -938,7 +938,7 @@ TEST(RingFixStopTestStage, AnOldHostKeepsNoIntegerWhileItsStationIsAsked) {
     EXPECT_EQ(r.rf().counters.inherited, 1);
     EXPECT_EQ(r.rf().counters.carry_reopened, 2);
     for (const std::string& sig : kSigs) {
-        const LocalCarry* lc = net::getArc(r.fx->ctx().entities.arcs, arcId(0, "G07", sig), &net::ArcState::amb);
+        const LocalCarry* lc = net::getArc(r.fx->ctx().entities.arcs, net::ArcTuple{0, "G07", sig}, &net::ArcState::amb);
         EXPECT_TRUE(lc == nullptr || lc->var >= 0.01) << sig;   // no longer at the pin
     }
     EXPECT_EQ(r.events({",not_inherited,", "AAAA00SIM", "k1=4.000"}), 1);
