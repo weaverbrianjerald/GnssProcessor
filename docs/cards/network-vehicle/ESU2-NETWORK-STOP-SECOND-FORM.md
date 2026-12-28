@@ -28,7 +28,8 @@ joint test finds the receivers' real slips and gains for the users. It kept a wr
 observed days stand at 80 link-epochs unlike the uncut days (415 before, bar 203). The clock rule changes the clocks and hardly anything else, and does no harm.
 **Since 2026-12-28** the joint test with its question to the stations, the misfit test, route C's scale and the wet delay key are one unit of six settings, off, ready for the
 managing session's decision: at seven stops no more stations at rest opened than with today's files, no wrong link-epoch (493 today), an earthquake without a stop unchanged to the byte
-(last heading). Its cost is a good station whose receiver loses its satellites inside the stop.
+(heading "the unit at seven stops"). Its cost is a good station whose receiver loses its satellites inside the stop.
+With returns minutes apart it does little: late moved stations are not opened, and in one order of return it holds 2,987 wrong link-epochs for 2,445 (last heading).
 
 The first runs, the sixteen users and the four observed days are on card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) (headings of 2026-12-22).
 
@@ -374,3 +375,31 @@ Six settings (the unit's five and `network.cycle_slip.if_phase_td_wet_delay`) ag
 - **Not claimed:** a block smaller than 20 cm (at 10 cm 25 of 30 and 8 at rest on the files of 2026-12-27); stops of other lengths, GPS L5 in the files.
 
 Runs: `runs_hpc_uz/_rap_*` (cluster), `runs_bf/_rap_UZ_*`, `_rap_UP_simstop`, today's side `runs_fr/_rap_FZ_*_n`. Page: `gates/earthquake_r46/stop_d/final/ARM_READY_stop_unit.md`; second reading by netstop-next beside it.
+
+## 2026-12-28: late returns, the limit the unit is armed with
+
+A common return is the case the unit is built for. Two sets of runs ask what happens when the stations come back minutes apart (`runs_bf/_rap_LR_*`, `runs_bf/_rap_LO_*`; forecasts `FORECAST_late_return.md` and `FORECAST_order_of_return.md` in `gates/earthquake_r46/stop_quake/`, most lines of the first missed, the unit's lines of the second missed in one of two orders).
+
+**One station in three back at the first epoch, the others 30 s to 10 minutes later.**
+
+| today's files, unit | simulator, moves of 2 to 52 cm | day 146, nothing moved |
+|---|---|---|
+| moved stations opened, of 20 | 0, 2 (common return: 12 with the unit) | |
+| stations at rest opened | 4, 0 | 0, 0 |
+| wrong link-epochs, free of frames | 1,580, 1,261 (common return: 0 with the unit) | |
+| links held in the hour | 24,262, 26,653 | 31,822, 30,846 |
+
+**Oregon, 30 of 45 stations moved together by 20 cm, the hour after the stop.** Wrong means unlike the same day without a stop and a move, free of frames; before the stop 0 of 141,210 are unlike in every run. The unlike cycles follow the planted move along the line of sight (correlation 0.97, slope 1.06), so they are wrong and not merely different.
+
+| today's files, unit | common return | moved stations first | stations at rest first |
+|---|---|---|---|
+| moved stations opened, of 30 | 26, 30 | 12, 13 | 0, 0 |
+| stations at rest opened, of 15 | 3, 0 | 0, 0 | 0, 0 |
+| links held | 12,289, 46,145 | 25,752, 30,985 | 17,655, 18,369 |
+| wrong link-epochs | 878, 0 | 2,445, **2,987** | 3,762, 3,740 |
+
+**With the moved stations back first the unit holds 542 more wrong link-epochs than today's files.** That is the one case of eleven in which its bar is not kept. The managing session arms the unit with this limit named.
+
+Four causes (`gates/stop_form_d_1227/late2.py`). The chain's root moves at the first epoch while the datum station is away (93 of 214 links of the stations that are back). The chain's answer to a returning station gives its links up before the test can see them (383 of 440 links of the late ones). Beyond 300 s of its own gap a station's wind-up starts anew. The reading of a station's move over the stop is taken once, at the network's return, so a moved station that comes later is opened by nobody.
+
+A small mend that spared the late links from the second cause (63317dc) was built, run and withdrawn: on the simulator the wrong link-epochs, by the engine's truth audit this time, rose from 1,743 to 2,213, all of them decided after the return. The mend that is planned keeps the integers by arc while a station is away, and keeps the detectors' memories until the last station is back (`gates/stop_form_d_1227/PLAN_integers_by_arc.md`). Its proof case is the order with the stations at rest first: 0 of 30 today, 30 of 30 at a common return.
