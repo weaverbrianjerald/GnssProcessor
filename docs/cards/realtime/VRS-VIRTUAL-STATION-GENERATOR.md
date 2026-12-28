@@ -6,12 +6,12 @@
 - **topic:** realtime
 - **status:** open
 - **summary:** Pre-registered 2026-12-27. An ordinary RTK rover cannot read the network's corrections; it reads the observations of a base station near it. This card builds those observations for a chosen place from the network's own output: the satellite clocks and biases on the wire, the stations' slant ionosphere and their wet delays. Step 1 is an offline run that writes a RINEX file. No RTCM, no server, no network connection. The desk check of 2026-12-21 says that it works inside a dense network under two conditions, a publication rule and a finer ionosphere than the plane.
-- **dates:** 2026-12-21 (design and desk check), 2026-12-27 (pre-registration of step 1)
+- **dates:** 2026-12-21 (design and desk check), 2026-12-27 (pre-registration of step 1), 2026-12-28 (step 1 built and read: V1 missed, V2 and V5 met, V3 and V4 open)
 - **knobs / posture:** `network.closed_loop.virtual_station` (`output`, `wait_s`, `max_leverage`), absent by default, in no reference file
-- **code:** branch `app/virtual-station-2026-12-27`, from int/2026-12-01 at b306dd8
+- **code:** branch `app/virtual-station-r54-2026-12-27`, on int/2026-12-01 at fef870c (first branch: `app/virtual-station-2026-12-27`, from b306dd8)
 - **source:** the managing session's orders of 2026-12-21 and 2026-12-26; design `D:/GnssProcessorSupport/gates/vrs_rover_1221/VRS_DESIGN.md`
 
-**Outcome.** Nothing is built. On paper the virtual phase agrees with held-out Oregon receivers to 5 to 13 mm on the first band. A simulated one-epoch rover that allows for 2 cm of ionosphere finds the right integers at 98.4 % or more of the epochs at five inside stations on two days. Step 1 has to reproduce that in the engine and pass one test the desk could not make: a real receiver fixed against the virtual station by the project's own baseline engine.
+**Outcome.** Step 1 is built and off by default. On two whole days at five receivers inside the Oregon network the written file agrees with the receivers' own phases to 6 to 15 mm on the first band, as well as the desk script does to within 1.3 mm (bar V2 met). Against the desk script itself 28 of 40 values are under 5 mm and the largest is 8.8 mm (bar V1 missed). No file has an unmarked jump. The network must run the link ionosphere screen: without it one wrong station put 0.2 m into the file. Runs without the key are unchanged (V5 met). A real rover against the station (V3, V4) is not tested yet.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -77,3 +77,37 @@ A frozen forecast goes before every run that decides one of them.
 
 A rover at 1 Hz (the wire is at 30 s), RTCM messages, a caster, GLONASS, BeiDou, GPS L5, Galileo E5b, places outside the network. Steps 2 to 4 of the design (RTCM writer, a caster on this machine only, faster clocks) each
 need the author's word; opening a port is his alone.
+
+## 2026-12-28: step 1 is built and read on fourteen cases
+
+**What was built.** The replay with `network.closed_loop.virtual_station.output` predicts a receiver without errors at the place, at every epoch of the product file, and writes it as RINEX (`app/ApplicationVirtualStation.cpp`, `realtime/RealTimeEnginePredict.cpp`, `realtime/VirtualStationRules`). A day takes half a minute. The run's start offset and length are not read: a file covers the whole product file. A place outside the network (CABL) gets no file and exit code 1, because no satellite has an ionosphere there.
+
+**The runs.** Oregon, 2026 days 316 and 318, held-out receivers TDLS, OAKR, MCSO, UKIA and COND (inside) and P381 (edge). Forecast with ten addenda, each frozen before its runs: `D:/GnssProcessorSupport/gates/vrs_rover_1221/FORECAST_step1_first_runs.md` (hashes in `step1/frozen.txt`). Four first files showed faults in the publication rule, and each was mended with a unit case that fails before the mend: the ionosphere's error state belongs to a filter and is off here; a step is read against the satellite's own drift; the whole number of a step is read against the median of the satellite's last five raw steps; the drifts of a constellation have no common part.
+
+**The reading,** on networks with the link ionosphere screen armed (`runs_lis/_rap_LA1_n316_24`, `_n318_24`), files `runs_vrs/_rap_VL_<day>_<site>`, engine `gnss_processor_vrsgen54.exe`, phase, mm rms:
+
+| Day, receiver | File less desk script, 15 degrees and more: G1, G2, E1, E2 (V1, bar 5) | Receiver less file, 30 degrees and more (the desk's value): G1 | the same: E1 |
+|---|---|---|---|
+| 316 TDLS | 3.3, 3.7, 2.9, 3.4 | 7.5 (7.1) | 6.6 (6.4) |
+| 316 OAKR | 4.1, 4.9, 4.3, **6.3** | 12.9 (12.9) | 11.4 (11.0) |
+| 316 MCSO | 4.6, **5.8**, 4.0, **5.2** | 6.9 (6.3) | 6.2 (5.5) |
+| 316 UKIA | 3.9, **5.4**, 4.1, **6.4** | 14.7 (14.4) | 11.3 (11.0) |
+| 316 COND | 3.5, 4.0, 3.1, 3.7 | 8.8 (8.6) | 7.1 (7.0) |
+| 318 TDLS | 3.4, 4.1, 3.0, 3.8 | 6.0 (5.5) | 5.7 (5.3), see below |
+| 318 OAKR | **5.9**, **8.6**, **5.5**, **8.8** | 11.4 (10.1) | 11.1 (10.2) |
+| 318 MCSO | 4.4, **5.6**, 3.4, 4.2 | 6.3 (5.9) | 6.3 (5.7) |
+| 318 UKIA | 4.7, **7.0**, 3.9, **6.1** | 12.5 (11.6) | 11.8 (11.2) |
+| 318 COND | 3.7, 4.9, 3.1, 4.1 | 7.7 (7.1) | 7.1 (6.7) |
+
+- **V1 is missed.** 28 of 40 values are under 5 mm, 18 of 20 on the first band; the largest is 8.8 mm. The desk values here belong to the older network of the same days, so the difference holds a part of the two networks' own difference. On that older network, with its wrong station, 18 of 40 were under 5 mm.
+- **V2 is met** at all ten cases as frozen in the forecast (no worse than the desk by 3 mm; the worst is 1.3 mm). The card's own words, 5 to 13 mm, are missed at UKIA on day 316 by the file (14.7 mm) and by the desk script (14.4 mm) alike.
+- **No unmarked jump and no constellation gone** in any file. The reader names six jumps; at each the receiver and the file agree to 0.06 cycle, and the desk script is the one that steps.
+- The files hold 93 to 95 % of the desk script's satellite-epochs, with 17 to 113 loss-of-lock marks a day.
+
+**The screen of the network decides.** On the older network of day 316 (`runs_oge/_rap_OGE_n316_24`, before the screen) the file at OAKR was 0.15 to 0.22 m off on E12 and E25 for three to four hours (E1 45.2 mm against 11.0). YONC, OAKR's nearest network station, held a wrong pair of whole numbers on exactly these satellites: its ionosphere stood 0.55 to 0.62 m off its neighbors, one step of the pair (3, 4), 0.565 m. With the screen the network refuses both decisions, at 03:52:30 and 06:13:00, and E1 at OAKR is 11.4 mm. The desk script had taken YONC out by its own test. A virtual station cannot: a user's tests read the user's own observations, and it has none. Rule 3 of this card is therefore built: the file's header says whether the network ran the screen, and a run that takes the ionosphere of a network whose log does not name it is warned (commits 71bf459 and 603f58c). The files of `_rap_VL_316_oakr` and `_rap_VH_318_cond`, written again by that engine, differ from the first ones in these header lines alone.
+
+**Three mistakes of the reader, not of the file,** found on the way and mended in `step1/vs_read2.py`: (1) The clocks of the real receivers at UKIA and COND stand -0.274 and +0.376 ms off all day, so they observe at another moment than their time tag; the first reading showed 90 to 254 mm there. The range rate times that clock is now put in, and nothing else changed at the other receivers. (2) The clock was empty in epochs before GPS enters the file, which made eight false jumps. (3) At TDLS on day 318 (E1) and P381 on day 316 (E1) the search for whole numbers between receiver and file ends on a wrong set for passes of the first hours (42.7 and 28.4 mm). Formed as receiver less desk script, less file less desk script, whose whole numbers are each sure, the values are 5.7 and 15.6 mm; the two ways agree to 0.1 mm at the 22 other values (`step1/vh_v2.py`).
+
+**V5 is met,** as far as it was read. Two starts of 30 minutes from saved states of day 146, two systems and GPS alone, on the round's engine (`gnss_processor_m1227r53.exe`) and on the branch's (`gnss_processor_vrsgen56.exe`, b3004665ff341990), with the built-in receiver in each and two more receivers on the products of the first: products, 87 trace tables and the saved states (but for their date line) are equal to the byte, and in the 8 tables that remain only the columns of run time differ (`runs_vrs/v5/evleg_{ge,ba}_{ctrl56,mine56}`). The simulator's self-test, which uses the same RINEX writer, passes with 109 of 109, the branch's own test files with 53 of 53.
+
+**Not done.** V3 and V4: a real receiver fixed against the virtual station, and against a real station, by the project's baseline engine. Until they are read nothing here says that a rover fixes, and the feature stays off. OAKR on day 318 (5.5 to 8.8 mm against the desk script) is not explained.
