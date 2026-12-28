@@ -131,3 +131,25 @@ card and changes with B.
 - Why the start with L2W stays valid. Its smallest scaled eigenvalue at an epoch's end is 7e-9, as small as here, so it may be luck.
 - Other ways into a shared large variance: the resets of a whole constellation (a change of the network's datum) while pairs of another are
   held have not been looked at.
+
+## 2026-12-28: the step of the first loss, asked again on the cluster's matrices
+
+The HPC session read its two audited runs apart from this card. It confirms the loss in the back and forth, the rest of 97 minutes near
+-1e-7 m2, the kick at `resolveAmbiguities` and the growth carried by the measurement update from minute 219 on. The audit itself moves no
+table. It read the step of the first loss otherwise: the row build (`model_build`), where the reference changes, with -1.2e-9 m2 at minute
+94.5 and four or five doublings there.
+
+Decided on the matrices of its own engine (two windows, `gates/hpc_1227/latch_331c8f5/s27_audit/latch2/dump_a`, `dump_b`; readers
+`exact.py`, `exact_build.py`):
+
+| engine with the parked rule, Linux | against the exact result | smallest eigenvalue, scaled: exact, engine |
+|---|---|---|
+| minute 93.5, row build: the reference goes to E25, just reset | 3e-17 m2; differences of held pairs 1.8e-10 | valid |
+| **minute 93.5, the update after it** | **3e-9 m2** | 3.1e-9, **-6.9e-9** |
+| minute 101.0, row build: the reference goes back to E18 | 1e-17 m2 between the states without the 1e6 | -3.2, -3.2 |
+
+- **The measurement update is the step,** on both builds.
+- **The doubling at the row build is no new loss.** An eigenvalue is not kept by a change of the reference, only its sign is: at minute
+  101.0 it goes from -4.4e-9 to -1.2e-8 in exact arithmetic as well.
+- **A floor for the raw eigenvalue** has to grow with the largest one of the same matrix: beside 8e6 m2 the solver itself is good to 2e-9.
+  The scaled matrix needs none of that, so the guard judges the scaled one.
