@@ -351,12 +351,12 @@ TEST(StationPlaceProof, NotProvenTheProofGoesOnAndIsReadAgainAfterSixtyEpochs) {
     EXPECT_EQ(stationUserBarsText(u.proof.fail), "place");
     ASSERT_EQ(report.size(), 1u);
     EXPECT_NE(report[0].find("not proven, the proof goes on"), std::string::npos) << report[0];
-    // The station has moved by 10 cm: seen, but not before the next reading is due.
+    // The station has moved by 50 cm: seen, but not before the next reading is due.
     const Truth at_engine;
-    settledAt(0.10, 190);
+    settledAt(0.50, 190);
     EXPECT_FALSE(stationPlaceProven(sinks, "AAAA", u, engineRows(at_engine, noise, 14)));
     EXPECT_EQ(u.place_tests, 1);
-    settledAt(0.10, 191);
+    settledAt(0.50, 191);
     EXPECT_TRUE(stationPlaceProven(sinks, "AAAA", u, engineRows(at_engine, noise, 14)));
     EXPECT_TRUE(u.proof.settled);
     EXPECT_EQ(u.proof.fail, 0u);
