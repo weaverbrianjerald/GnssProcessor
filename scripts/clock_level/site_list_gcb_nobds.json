@@ -1,0 +1,252 @@
+{
+ "card": "GCB",
+ "generated": "2026-09-21",
+ "script": "C:/Users/weaverb/AppData/Local/Temp/claude/C--GnssProcessor/b234a027-7b4c-4cbc-b4e1-b88367792e9e/scratchpad/msc_select.py",
+ "inventory": "C:/Users/weaverb/AppData/Local/Temp/claude/C--GnssProcessor/b234a027-7b4c-4cbc-b4e1-b88367792e9e/scratchpad/msc_inventory.jsonl",
+ "rule": {
+  "k": 16,
+  "quota_l1w": 6,
+  "quota_l1c": 6,
+  "quota_l5": 8,
+  "min_complete_of_720": 648,
+  "seed": "WTZZ00DEU",
+  "sphere_radius_km": 6371.0,
+  "itrf_decimal_year": 2024.3497
+ },
+ "n_station_dirs": 311,
+ "n_roster": 59,
+ "n_candidates": 244,
+ "derived_from": "site_list.json (card MSC)",
+ "rule_gcb": "the sites whose RINEX header of 2024-129 declares without all of C2I, L2I, C6I, L6I (scripts/clock_level/gcb_site_lists.py)",
+ "absent": [],
+ "sites": [
+  {
+   "name": "CHTI00NZL",
+   "dir": "chti00nzl",
+   "path": "C:/GnssProcessor/data/2024-129/obs/chti00nzl/CHTI00NZL_R_20241290000_01D_30S_MO.rnx",
+   "ecef": [
+    -4607856.341,
+    -272375.1766,
+    -4386954.0755
+   ],
+   "lat": -43.7355,
+   "lon": -176.6171,
+   "receiver": "TRIMBLE ALLOY",
+   "antenna": "TRM115000.00    NONE",
+   "latch_l1": "L1C",
+   "latch_c1": "C1C",
+   "latch_l2": "L2W",
+   "latch_c2": "C2W",
+   "latch_l5": "L5X",
+   "latch_c5": "C5X",
+   "l5_types": [
+    "L5X"
+   ],
+   "has_l5": true,
+   "grid_complete": 720,
+   "grid_any": 720,
+   "grid_l5": 720,
+   "cadence_s": 30.0,
+   "hen": [
+    0.002,
+    0.0,
+    0.0
+   ],
+   "mean_gps_sats": 9.74,
+   "n_ep_seen": 720,
+   "nearest_roster": "WARK00NZL",
+   "nearest_roster_km": 1098.5,
+   "dist_wtzz_km": 19072.3
+  },
+  {
+   "name": "SCRZ00BOL",
+   "dir": "scrz00bol",
+   "path": "C:/GnssProcessor/data/2024-129/obs/scrz00bol/SCRZ00BOL_R_20241290000_01D_30S_MO.rnx",
+   "ecef": [
+    2743005.9176,
+    -5420745.2914,
+    -1937116.9378
+   ],
+   "lat": -17.7968,
+   "lon": -63.1597,
+   "receiver": "LEICA GR10",
+   "antenna": "LEIAR10         NONE",
+   "latch_l1": "L1C",
+   "latch_c1": "C1C",
+   "latch_l2": "L2W",
+   "latch_c2": "C2W",
+   "latch_l5": "L5Q",
+   "latch_c5": "C5Q",
+   "l5_types": [
+    "L5Q"
+   ],
+   "has_l5": true,
+   "grid_complete": 720,
+   "grid_any": 720,
+   "grid_l5": 720,
+   "cadence_s": 30.0,
+   "hen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_gps_sats": 9.33,
+   "n_ep_seen": 720,
+   "nearest_roster": "POVE00BRA",
+   "nearest_roster_km": 1013.6,
+   "dist_wtzz_km": 10523.5
+  },
+  {
+   "name": "ANMG00MYS",
+   "dir": "anmg00mys",
+   "path": "C:/GnssProcessor/data/2024-129/obs/anmg00mys/ANMG00MYS_R_20241290000_01D_30S_MO.rnx",
+   "ecef": [
+    -1270827.1229,
+    6242631.2775,
+    307792.3826
+   ],
+   "lat": 2.7846,
+   "lon": 101.5066,
+   "receiver": "TRIMBLE NETR9",
+   "antenna": "JAVRINGANT_DM   SCIS",
+   "latch_l1": "L1C",
+   "latch_c1": "C1C",
+   "latch_l2": "L2W",
+   "latch_c2": "C2W",
+   "latch_l5": "L5X",
+   "latch_c5": "C5X",
+   "l5_types": [
+    "L5X"
+   ],
+   "has_l5": true,
+   "grid_complete": 720,
+   "grid_any": 720,
+   "grid_l5": 720,
+   "cadence_s": 30.0,
+   "hen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_gps_sats": 11.58,
+   "n_ep_seen": 720,
+   "nearest_roster": "CUSV00THA",
+   "nearest_roster_km": 1222.4,
+   "dist_wtzz_km": 9673.6
+  },
+  {
+   "name": "BADG00RUS",
+   "dir": "badg00rus",
+   "path": "C:/GnssProcessor/data/2024-129/obs/badg00rus/BADG00RUS_R_20241290000_01D_30S_MO.rnx",
+   "ecef": [
+    -838282.184,
+    3865777.3277,
+    4987624.5565
+   ],
+   "lat": 51.7697,
+   "lon": 102.235,
+   "receiver": "JAVAD TRE_3 DELTA",
+   "antenna": "JAVRINGANT_DM   JVDM",
+   "latch_l1": "L1W",
+   "latch_c1": "C1W",
+   "latch_l2": "L2W",
+   "latch_c2": "C2W",
+   "latch_l5": "L5X",
+   "latch_c5": "C5X",
+   "l5_types": [
+    "L5X"
+   ],
+   "has_l5": true,
+   "grid_complete": 719,
+   "grid_any": 719,
+   "grid_l5": 719,
+   "cadence_s": 30.04,
+   "hen": [
+    0.028,
+    0.0,
+    0.0
+   ],
+   "mean_gps_sats": 10.41,
+   "n_ep_seen": 719,
+   "nearest_roster": "ULAB00MNG",
+   "nearest_roster_km": 554.7,
+   "dist_wtzz_km": 5918.2
+  },
+  {
+   "name": "UTQI00USA",
+   "dir": "utqi00usa",
+   "path": "C:/GnssProcessor/data/2024-129/obs/utqi00usa/UTQI00USA_R_20241290000_01D_30S_MO.rnx",
+   "ecef": [
+    -1880400.0368,
+    -813136.6836,
+    6019921.4688
+   ],
+   "lat": 71.3228,
+   "lon": -156.615,
+   "receiver": "JAVAD TR_G3TH",
+   "antenna": "JAV_GRANT-G3T   NONE",
+   "latch_l1": "L1W",
+   "latch_c1": "C1W",
+   "latch_l2": "L2W",
+   "latch_c2": "C2W",
+   "latch_l5": "L5X",
+   "latch_c5": "C5X",
+   "l5_types": [
+    "L5X"
+   ],
+   "has_l5": true,
+   "grid_complete": 720,
+   "grid_any": 720,
+   "grid_l5": 720,
+   "cadence_s": 30.0,
+   "hen": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mean_gps_sats": 12.53,
+   "n_ep_seen": 720,
+   "nearest_roster": "GCGO00USA",
+   "nearest_roster_km": 798.1,
+   "dist_wtzz_km": 6593.8
+  },
+  {
+   "name": "BAKE00CAN",
+   "dir": "bake00can",
+   "path": "C:/GnssProcessor/data/2024-129/obs/bake00can/BAKE00CAN_R_20241290000_01D_30S_MO.rnx",
+   "ecef": [
+    -289834.3744,
+    -2756501.1946,
+    5725162.4132
+   ],
+   "lat": 64.3178,
+   "lon": -96.0024,
+   "receiver": "SEPT POLARX5S",
+   "antenna": "TPSCR.G3        NONE",
+   "latch_l1": "L1W",
+   "latch_c1": "C1W",
+   "latch_l2": "L2W",
+   "latch_c2": "C2W",
+   "latch_l5": "L5Q",
+   "latch_c5": "C5Q",
+   "l5_types": [
+    "L5Q"
+   ],
+   "has_l5": true,
+   "grid_complete": 720,
+   "grid_any": 720,
+   "grid_l5": 720,
+   "cadence_s": 30.0,
+   "hen": [
+    0.1,
+    0.0,
+    0.0
+   ],
+   "mean_gps_sats": 11.04,
+   "n_ep_seen": 720,
+   "nearest_roster": "CHUR00CAN",
+   "nearest_roster_km": 626.3,
+   "dist_wtzz_km": 5987.9
+  }
+ ]
+}

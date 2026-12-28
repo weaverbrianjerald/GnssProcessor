@@ -11,6 +11,7 @@
 
 #include "network/driver/SetupStages.hpp"
 
+#include "app/ClosedLoopUser.hpp"   // closedLoopUserReplacedLine
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
@@ -110,6 +111,8 @@ int networkSetupClosedLoopUser(const NetworkSetupEnv& env, NetworkSetupResult& s
         // per-epoch observations themselves come from the synced roster in the epoch
         // loop.
         consumer_config.setObservationPath(cl.station.rinex_path);
+        log->info("Network closed-loop: the user beside its file: {}",
+                  closedLoopUserReplacedLine(config_, consumer_config));
         consumer = std::make_unique<RealTimeEngine>(consumer_config, log_manager_);
         if (!consumer->initialize()) {
             log->error("Network closed-loop: consumer engine initialize() failed; "

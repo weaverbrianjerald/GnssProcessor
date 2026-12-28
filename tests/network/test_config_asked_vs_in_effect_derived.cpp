@@ -231,6 +231,33 @@ TEST(ConfigAskedVsInEffectDerived, SignalRuleAskedPriority) {
     if (!why.empty()) GTEST_SKIP() << why;
 }
 
+TEST(ConfigAskedVsInEffectDerived, TheHeldOutStationTakesItsSignalRuleFromItsOwnKey) {
+    // Without the key the station counts satellites, whatever rule the file gives the network's stations.
+    const auto absent = loadAndDerive("rule_own_absent", kNoEdit);
+    ASSERT_TRUE(absent->ok);
+    ASSERT_EQ(absent->plain.canonicalSignalRule(), CanonicalSignalRule::Priority);
+    EXPECT_EQ(absent->plain.getNetworkConfig().closed_loop.signal_rule, "count");
+    EXPECT_EQ(absent->derived->canonicalSignalRule(), CanonicalSignalRule::Count);
+
+    // With it the station's rule moves and the stations' rule does not, in either direction.
+    const auto own = loadAndDerive("rule_own_priority", [](nlohmann::json& j) {
+        j["processing"]["canonical_signal_rule"]       = "count";
+        j["network"]["closed_loop"]["signal_rule"]     = "Priority";
+    });
+    ASSERT_TRUE(own->ok);
+    EXPECT_EQ(own->plain.canonicalSignalRule(), CanonicalSignalRule::Count);
+    EXPECT_EQ(own->derived->canonicalSignalRule(), CanonicalSignalRule::Priority);
+    EXPECT_TRUE(own->derived->canonicalSignalCodeFollowsPhase());
+
+    // A word the key does not know is named and read as "count".
+    const auto wrong = loadAndDerive("rule_own_wrong", [](nlohmann::json& j) {
+        j["network"]["closed_loop"]["signal_rule"] = "most";
+    });
+    ASSERT_TRUE(wrong->ok);
+    EXPECT_EQ(wrong->plain.getNetworkConfig().closed_loop.signal_rule, "count");
+    EXPECT_EQ(wrong->derived->canonicalSignalRule(), CanonicalSignalRule::Count);
+}
+
 TEST(ConfigAskedVsInEffectDerived, SignalRuleStationScopeNamingTheHeldOutStation) {
     const auto r = loadAndDerive("scope", [](nlohmann::json& j) {
         j["processing"]["canonical_signal_priority_stations"] = nlohmann::json::array({ "WTZZ00DEU" });

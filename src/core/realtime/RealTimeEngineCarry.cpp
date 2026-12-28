@@ -138,6 +138,7 @@ void RealTimeEngine::cadenceGuard_(const std::vector<RinexObservation>& obs) {
 }
 
 RealTimeEngine::CadenceStep RealTimeEngine::submitObservationEpoch(const std::vector<RinexObservation>& obs) {
+    clearFixingReadout_();
     if (!cadenceAtNetworkEpochs()) {
         cadenceGuard_(obs);
         return processEpoch(obs) ? CadenceStep::Update : CadenceStep::UpdateRefused;
@@ -215,6 +216,7 @@ RealTimeEngine::CadenceStep RealTimeEngine::carryObservationEpoch(const std::vec
 }
 
 RealTimeEngine::CadenceStep RealTimeEngine::updateNetworkEpoch(const GnssTime& t_n) {
+    clearFixingReadout_();
     if (!cadenceAtNetworkEpochs()) return CadenceStep::UpdateRefused;
     const auto taken = cadence_.buffer.takeNetworkEpoch(t_n, kEpochTol);
     if (!taken || taken->empty() || !processEpoch(*taken)) {
