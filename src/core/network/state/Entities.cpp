@@ -909,7 +909,7 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationCells<&S::adm_event_last>},
     {"sba_since", "", Persist::ColdStart, "", "",   // no former member: new with the second-band admission
      nullptr, nullptr, &stationCells<&S::sba_since>},
-    {"band_identity", "", Persist::ColdStart, "", "",   // no former member: new with network.band_identity
+    {"band_identity", "", Persist::ColdStart, "", "",   // no former member: new with network.band_identity; carried in the station memory section (BI)
      nullptr, nullptr, &stationCells<&S::band_identity>},
     {"level_hold", "", Persist::ColdStart, "", "",   // no former member: new with the anchor-level hold
      nullptr, nullptr, &stationCells<&S::level_hold>},

@@ -8,6 +8,7 @@
 #include "network/state/StationMemory.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/diag/RunTraces.hpp"
+#include "common/GnssIdentity.hpp"   // rinexLetter, systemFromLetter
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "config/StationWayBackConfig.hpp"
@@ -42,8 +43,8 @@ namespace {
 
 /// The section's format version, the second field of its header line.
 constexpr const char* kStationMemoryVersion = "v5";
-/// The version before it, without the lines GH, IE and IC.  It is still read: the slip tests then begin those parts of their memory
-/// anew at the resume, as they did with that version.
+/// The version before it, without the lines GH, IE, IC and BI.  It is still read: the slip tests then begin those parts of their
+/// memory anew at the resume and no constellation is parked, as with that version.
 constexpr const char* kStationMemoryVersionBefore = "v4";
 
 /// A list of numbers at the end of a line: its length, then the numbers.
@@ -397,6 +398,21 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      os << '\n';
                      ++n_records;
                  });
+    // The band identity check (BI): its runs of failing and clean epochs and whether the constellation is parked.  Without
+    // them a constellation whose second band carries another frequency is back in the network until it is parked again.  The
+    // third-band trigger's stretches are not saved: they fill within its own window.
+    for (const auto& [sid, row] : entities.stations) {
+        const std::size_t i = static_cast<std::size_t>(sid.index);
+        if (i >= stations.size()) continue;
+        for (const auto& [sys, m] : row.band_identity) {
+            if (m.fail_from_s < 0.0 && m.clean_from_s < 0.0 && m.parked_from_s < 0.0 && !m.third_firing) continue;
+            os << fmt::format("BI,{},{},{},{},{},{},{},{}", stations[i].name, rinexLetter(sys), m.fail_from_s, m.fail_epochs, m.clean_from_s,
+                              m.parked_from_s, m.third_firing ? 1 : 0, m.failing.size());
+            for (const std::string& sat : m.failing) os << ',' << sat;
+            os << '\n';
+            ++n_records;
+        }
+    }
     // The station verdict (SV): every station's state and the evidence of its last edge.  Without them a station the
     // verdict took out before the seam would return in the resumed run with no check, and a suspect one would hold
     // its datum roles again.  Written only for the records the verdict made (none with it off).
@@ -517,6 +533,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     std::map<std::string, std::vector<GnssCorrections::WindUpRecord>> by_station;
     std::map<std::string, std::map<std::string, GfArcJumpArc>> gf_by_station;
     std::map<std::string, IfDetectorMemory> if_by_station;
+    std::map<std::string, std::map<System, net::BandIdentityMemo>> bi_by_station;
     // The raw slip history, by station: the scales line, the previous rows and the per-signal records.
     struct RawHist {
         bool have_scales{false};
@@ -598,6 +615,20 @@ void networkStationMemoryRestore(NetworkRun& run) {
             a->hyb_gf = std::move(read.hyb_gf);
             a->hyb_mw = std::move(read.hyb_mw);
             a->hyb_if = std::move(read.hyb_if);
+            continue;
+        }
+        if (!f.empty() && f[0] == "BI") {
+            const System sys = f.size() > 2 && f[2].size() == 1 ? systemFromLetter(f[2][0]) : System::Unknown;
+            net::BandIdentityMemo m;
+            FieldReader r(f, 3);
+            m.fail_from_s = r.number();
+            m.fail_epochs = r.whole();
+            m.clean_from_s = r.number();
+            m.parked_from_s = r.number();
+            m.third_firing = r.flag();
+            for (std::size_t n = r.length(1); n > 0 && r.ok; --n) m.failing.insert(r.text());
+            if (r.atEnd() && !f[1].empty() && sys != System::Unknown) bi_by_station[f[1]][sys] = std::move(m);
+            else if (n_malformed++ == 0) first_malformed = line;
             continue;
         }
         if (!f.empty() && (f[0] == "IE" || f[0] == "IC")) {
@@ -849,6 +880,22 @@ void networkStationMemoryRestore(NetworkRun& run) {
         if (first_unknown.empty()) first_unknown = name;
     }
     counters.station_memory_if_chains_restored += n_if;
+    // The band identity check's memory: a constellation parked before the seam stays parked.
+    long long n_parked = 0;
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        const auto it = bi_by_station.find(stations[i].name);
+        if (it == bi_by_station.end()) continue;
+        for (auto& [sys, m] : it->second) {
+            n_parked += m.parked_from_s >= 0.0 ? 1 : 0;
+            entities.stations[StationId{static_cast<int>(i)}].band_identity[sys] = std::move(m);
+        }
+        bi_by_station.erase(it);
+    }
+    for (const auto& [name, cells] : bi_by_station) {   // stations that are not in this run
+        n_unknown += static_cast<long long>(cells.size());
+        if (first_unknown.empty()) first_unknown = name;
+    }
+    counters.station_memory_parked_restored += n_parked;
     // The raw slip history: the scales, previous rows and per-signal records of each station, put back by name (the
     // run counters of the history stay the leg's own).
     long long n_raw = 0;
@@ -960,11 +1007,11 @@ void networkStationMemoryRestore(NetworkRun& run) {
     counters.station_memory_refused_fractional += n_fractional;
     log->info("Network (station memory restore): the station memory section restored at the resume (fingerprint "
               "{}): {} wind-up accumulator(s) at {} station(s) continue the writer's unwrapped angles; {} GF arc-jump "
-              "arc(s), {} gradient chain(s) of the ionosphere-free slip detectors, {} raw slip history line(s) and {} gross line-of-sight "
-              "state(s) restored; the slip channel's "
+              "arc(s), {} gradient chain(s) of the ionosphere-free slip detectors, {} constellation(s) parked by the band identity check, {} raw "
+              "slip history line(s) and {} gross line-of-sight state(s) restored; the slip channel's "
               "epoch counter {}; refused: {} for a station not in this run, {} malformed, {} at a station without an "
               "accumulator.",
-              live, n_restored, n_stations, n_gf, n_if, n_raw, n_gl,
+              live, n_restored, n_stations, n_gf, n_if, n_parked, n_raw, n_gl,
               epoch_idx >= 0 ? fmt::format("continues at {}", epoch_idx) : std::string("not in the section"),
               n_unknown, n_malformed, n_fractional);
     if (n_unknown > 0)

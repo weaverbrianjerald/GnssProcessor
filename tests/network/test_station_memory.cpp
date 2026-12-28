@@ -17,6 +17,7 @@
  *     same with the keys on or off;
  *   - both keys default off, and each needs a snapshot path and the accumulated wind-up;
  *   - the write and the restore through a run, with each refusal counted;
+ *   - a constellation parked by the band identity check stays parked;
  *   - the slip tests' memory: a jump arc whole, the ionosphere-free detector going on from the writer's last epoch, and a
  *     section of the version before, which has neither.
  */
@@ -557,6 +558,7 @@ TEST(StationMemoryRestore, AnArcsRestThatDoesNotFitIsRefusedAlone) {
                               "GH,AAAA,G05,1,0.5,4.25,361,1,0.1,0,0,0,0,0,7\n",        // a field too many
                               "GH,AAAA,G05,1,nan,4.25,361,0,0,0,0,0,0\n",              // no number
                               "GH,AAAA,G09,1,0.5,4.25,361,0,0,0,0,0,0\n",              // an arc that is not there
+                              "BI,AAAA,Q,-1,0,-1,1399170000,0,0\n",                    // no such constellation
                               "IC,AAAA,GPS,1399170000,0,0,0,0,G05,60,0,0,,-1,0,0,,2,G05,0,G07\n" }) {
         StationRun leg("r_gh", cfg.config, { "AAAA" }, true);
         leg.fx->ctx().carry.resume.station_memory =
@@ -641,6 +643,39 @@ TEST(StationMemoryRestore, TheIonosphereFreeDetectorGoesOnFromTheWritersLastEpoc
         EXPECT_EQ(got.at(sat).since_s, j.since_s) << sat;
     }
     EXPECT_FALSE(fresh->getLastIfJumps().count("G07") && fresh->getLastIfJumps().at("G07").valid);
+}
+
+// A constellation parked for a wrong second band stays parked; one that never failed has no line.
+TEST(StationMemoryRestore, AParkedConstellationStaysParked) {
+    const Loaded cfg = loadConfig("res_bi", kBothKeys, kAccumulate);
+    ASSERT_TRUE(cfg.ok) << cfg.text;
+    StationRun writer("w_bi", cfg.config, { "AAAA", "BBBB" }, true);
+    auto& rows = writer.fx->ctx().entities.stations;
+    net::BandIdentityMemo parked;
+    parked.fail_from_s = 1399170000.0;
+    parked.fail_epochs = 81;
+    parked.parked_from_s = 1399170090.0;
+    parked.third_firing = true;
+    parked.failing = { "E03", "E08" };
+    rows[StationId{ 1 }].band_identity[System::Galileo] = parked;
+    rows[StationId{ 0 }].band_identity[System::GPS] = net::BandIdentityMemo{};
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(writer.fx->run(), n);
+    EXPECT_EQ(n, 1);
+    EXPECT_TRUE(contains(text, "BI,BBBB,E,1399170000,81,-1,1399170090,1,2,E03,E08\n"));
+
+    StationRun leg("r_bi", cfg.config, { "BBBB", "AAAA" }, true);
+    leg.fx->ctx().carry.resume.station_memory = text;
+    networkStationMemoryRestore(leg.fx->run());
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_parked_restored, 1);
+    EXPECT_EQ(leg.fx->ctx().counters.station_memory_refused_malformed, 0);
+    const net::BandIdentityMemo& r = leg.fx->ctx().entities.stations[StationId{ 0 }].band_identity[System::Galileo];
+    EXPECT_EQ(r.fail_from_s, parked.fail_from_s);
+    EXPECT_EQ(r.fail_epochs, parked.fail_epochs);
+    EXPECT_EQ(r.clean_from_s, -1.0);
+    EXPECT_EQ(r.parked_from_s, parked.parked_from_s);
+    EXPECT_TRUE(r.third_firing);
+    EXPECT_EQ(r.failing, parked.failing);
 }
 
 TEST(StationMemoryRestore, TheRawSlipHistoryRoundTripsExactly) {

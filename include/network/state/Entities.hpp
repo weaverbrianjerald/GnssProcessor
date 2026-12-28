@@ -1147,9 +1147,9 @@ struct StationState {
     /// ColdStart.
     std::map<System, RxGfDatumMemo, ByLetter> rx_gf;
     /// Per constellation, the band identity check's memory (network.band_identity.*): its runs of failing and clean
-    /// epochs, and whether the constellation is parked.  Read by networkBandIdentity only.  Not serialized: after a
-    /// warm resume no constellation is parked, and one that still fails is parked again after the span.  New with
-    /// the keys.  ColdStart.
+    /// epochs, and whether the constellation is parked.  Read by networkBandIdentity only.  Carried in the station
+    /// memory section (BI) but for the third-band trigger's stretches; without that section no constellation is parked
+    /// after a warm resume, and one that still fails is parked again after the span.  New with the keys.  ColdStart.
     std::map<System, BandIdentityMemo, ByLetter> band_identity;
     /// The members keyed below the station.
     std::map<std::string, StationSignalState> signals;

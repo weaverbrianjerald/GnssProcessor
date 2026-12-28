@@ -10,7 +10,7 @@
  * restores in the writer's frame sit a whole turn off in the resumed run's frame.  With
  * @c network.state_snapshot_station_memory_capture the snapshot carries that memory as one
  * section of its own, from its header line @c STMEM,v5,<fingerprint> through @c SMEND (a section of v4, without the
- * lines @c GH, @c IE and @c IC, is read too):
+ * lines @c GH, @c IE, @c IC and @c BI, is read too):
  *  - the wind-up accumulator of every satellite each station has seen, one line
  *    @c WU,<station>,<satellite>,<angle_rad>,<epoch_s>,<start_epoch_s> per entry, in station
  *    order and then satellite order.  The angle is in radians (never cycles: the conversion does
@@ -37,6 +37,10 @@
  *    and the cold-bound flag) and one line @c GT per station (the station tier): without them a line of
  *    sight or station declared before the seam folds at full weight in the resumed run until the evidence
  *    is re-earned;
+ *  - the band identity check (@c network.band_identity): one line
+ *    @c BI,<station>,<constellation>,<failing since>,<failing epochs>,<clean since>,<parked since>,<third band firing>,<n>,<satellites>
+ *    per constellation with a memory at a station: without them a constellation parked for a wrong second band is back in the
+ *    network until the check has parked it again;
  *  - the station verdict (@c network.station_verdict): one line @c SV per station with a record: its state, the
  *    evidence of its last edge, with @c station_verdict_return the return's five fields (out edges, adoptions, the
  *    final out, the pending cold entry, the return time) and with @c station_verdict_fraction, @c _pull or @c _variance
