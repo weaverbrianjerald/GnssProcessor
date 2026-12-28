@@ -268,3 +268,6 @@ with the zero rule, L5's 25 settings and the receivers' weight for L5:
 - Against the same runs without L5: 0 of about 479,000 integers of the pairs different.
 
 The answer comes at the same epoch as with two bands at LCK4. LCK4's count is close to the level: a small move in the data can leave it unasked, and it then stays in all the same.
+
+The second reader has read both runs with scripts of its own (thirteenth note) and finds the condition met: 0 of 490,773 integers of the pairs different, free of frames. Two lines
+of it: with L5, S43 is no longer asked in the clock-step run (01:41 without L5); and **on three bands only "not moved" has been answered so far, never "moved".**
