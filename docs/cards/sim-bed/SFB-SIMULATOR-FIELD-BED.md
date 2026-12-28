@@ -9,7 +9,7 @@
 - **dates in the text:** 2026-12-27
 - **knobs / posture:** recipe keys, all off by default: `products.exact_epoch_time`, `products.adjacent_days`, `corrections.sun_frame_correction`, `noise.code_tau_s`, `signals.beidou`, `signals.extra`. No key of the engine is new. A run on the set turns on `estimation.enable_sun_frame_correction`, `processing.enable_noon_turn_attitude`, `processing.enable_eclipse_attitude`, `model_corrections.satellite_pcv_azimuth_from_y` and `model_corrections.solid_tide_iers_2007_sign`.
 - **code:** `src/sim/main.cpp`, `src/sim/SimConfig.cpp`, `src/sim/EphemerisProvider.cpp` (`TruthConventions`), `include/sim/ExtraSignals.hpp`; tests `tests/sim/test_sim_selfconsistency.cpp`, `test_sim_beidou.cpp`, `test_sim_extra_signals.cpp`; recipes `config/sim/simnet60_field_24h.json`, `simnet60_field_1s.json`.
-- **run dirs:** `D:/GnssProcessorSupport/runs_newbed`; sets under `D:/GnssProcessorSupport/sim_sets/`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_newbed`; the reference set `C:/GnssProcessor/runs/simnet60_field_24h`, its source and the other sets under `D:/GnssProcessorSupport/sim_sets/`.
 - **source:** card [CTU2](../../record/refound/CTU2_level_recursion_followup_2026-09-29.md) section 13, card [SPA](../network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md) section 8, page `gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`; order `gates/week_1221/orders/adopt_1227.md`.
 
 **Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). Open: the 1 s set, and three graders that need `--fixture` for a run on the new set.
@@ -102,7 +102,7 @@ Built-in user, median of each hour in mm:
 
 ## 8. The switch, 2026-12-27
 
-By the managing session's word of that day, on the author's rule to adopt what helps. `golden_sim_refound` and through it `golden_sim_gps_refound` read `D:/GnssProcessorSupport/sim_sets/simnet60_field_24h`, with the five conventions on and without `network.start_offset_hours`. Their five exceptions are gone. The two generated files are the files of the runs below but for the output path and the thread counts.
+By the managing session's word of that day, on the author's rule to adopt what helps. `golden_sim_refound` and through it `golden_sim_gps_refound` read `C:/GnssProcessor/runs/simnet60_field_24h`, with the five conventions on and without `network.start_offset_hours`. Their five exceptions are gone. The two generated files are the files of the runs below but for the output path and the thread counts.
 
 - **The generator** has a key for it, `repoint`: every input path of the base below one folder is read below another. A path left behind fails the check.
 - **The run tool** `scripts/rapid_arm.py` refused every simulator network that starts in the first 30 minutes, so it would have refused the new reference file. It now asks the set: one whose own recipe dates its files exactly and reads the days before and after starts clean. The earlier set is refused as before.
@@ -147,3 +147,11 @@ The user's hours 1 and 2: 512 and 43 mm, and 811 and 195 mm.
 **Pins.** The fingerprint of `golden_sim_refound` moves from d8271c6cc5bb0f98 to 4c86e1a51e746668. Those of the field and BeiDou files stay.
 
 **Two of the five tools have moved** (session verdict-up, the same day): `ge_truth.py` and `ge_dose.py` take the data set from the run's own `arm.json` (`gates/ge_port_2026-12-06/sim_truth_root.py`) and stop at a run that names none. Six finished receivers read as before. For the built-in user of the two-system run above, 5,794 held satellite-epochs, the truth of the earlier set would have given the same whole numbers. Two more scripts of that folder, `ge_simzwd.py` and `ge_szz.py`, read the earlier set's folder through `ge_truth.py` and are missing in the table of section 8. They stay: the record is not read with them.
+
+## 10. The reference files read the set from C:, 2026-12-27
+
+By the managing session's decision: folders that a configuration reads stay on C:, because D: is a USB drive. `C:/GnssProcessor/runs/simnet60_field_24h` is a copy of `D:/GnssProcessorSupport/sim_sets/simnet60_field_24h`, which stays as the source. No junction.
+
+- **The copy:** 1,892 files, 2,940,785,564 bytes, every sha256 equal (`gates/orbit_design_1221/toc/hashes.tsv`). After that comparison one file was changed on purpose: `network_fixture.json` of the copy names its own folder, 122 times. The other 1,891 stay equal.
+- **The control:** two hours from 00:00:30 with GPS and Galileo, read from C:, engine m1227r51. The products are the bytes of the run from D: (sha256 bdb2c130...), and so are the traces of the ring fix, of the post-fit residuals and of the built-in user. 99,863 held right, 0 wrong.
+- **The fingerprint of a saved state holds no path** (`src/core/network/state/SnapshotFingerprint.cpp`), so the pin stays 4c86e1a51e746668, and a state saved on one copy can be resumed on the other.
