@@ -153,3 +153,29 @@ Decided on the matrices of its own engine (two windows, `gates/hpc_1227/latch_33
   101.0 it goes from -4.4e-9 to -1.2e-8 in exact arithmetic as well.
 - **A floor for the raw eigenvalue** has to grow with the largest one of the same matrix: beside 8e6 m2 the solver itself is good to 2e-9.
   The scaled matrix needs none of that, so the guard judges the scaled one.
+
+## 2026-12-28: is a matrix of today's receivers ever invalid unseen? 57 starts
+
+The first point of section 5, read by the HPC session with the audit on: the starts at which the reference goes back and forth five times
+in a row or more. Judged is the last row of every epoch, scaled, against the bound of rounding (`covvalid/first_diag.py`); files
+`gates/hpc_1227/reference_back_and_forth/cov_audit/`. The tables of the audited runs equal those of the runs without it.
+
+| set | starts | invalid at an epoch's end | a variance below zero |
+|---|---|---|---|
+| hourly, two systems, as armed | 6 of 3,272 | **0** | 0 |
+| hourly, three systems, the search by system | 39 of 3,276 | **0** | 0 |
+| without L2W, round 54's engine | 12 of 434 | **3** | 2 |
+
+| the three | epochs invalid | first at minute | first variance below zero |
+|---|---|---|---|
+| GL16sq0r4_s27 | 157 of 600 | 95.5 | 101.0 |
+| GL16sq0r4_s32 | 154 of 600 | 196.0 | 201.5 |
+| **GS16sq0r4_s32** | 48 of 360 | 91.5 | **never** |
+
+- **At today's receivers the matrix is never invalid in these 45 starts.** Observed days only.
+- **A check of the variances alone would have missed one of the three and come 5.5 minutes late at the others.** The guard has to judge the
+  whole matrix.
+- In all three the first step beyond the bound is a measurement update.
+- Not covered: the hourly starts with a shorter back and forth, and the simulator with L2W but for one start (s27, valid).
+
+The HPC session agrees with the step of the first loss as decided in the section before.
