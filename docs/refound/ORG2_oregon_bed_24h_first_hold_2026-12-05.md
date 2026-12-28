@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_orgn/_rap_orgN_n316_24`, `_rap_orgF_n316_24`, `_rap_orgF_n318_24` (the bed of record), `_rap_orgAtf_n316_6`, `_rap_orgAtc_n316_6` (card TET's flag and cut on arm A); read only: `runs_orgn/_rap_orgA2_n316_6`, `runs_gps/_rap_sfc_n146_6`. Code set-change skip (section of 11:40), engine m1205r12: `runs_orgn/_rap_orgFc_n316_24`, `_rap_orgG_n316_24`, `_rap_orgG_n318_24`, `runs_gps/_rap_sfcG_n146_6`. Scripts and tables: `D:/GnssProcessorSupport/gates/orgn_step1/` (`make_arm24.py`, `user_dist.py` and this card's readers).
 - **source:** [ORG](ORG_oregon_regional_network_2026-12-05.md) and [ORG part 2](ORG_oregon_regional_network_2026-12-05_part2.md); the managing session's ruling received after card ORG part 2 (A1 to A3 and the cause tables accepted; items 1 to 5: the bed, the users, the 24 h network, the first hold, this card).
 
-**Outcome.** The bed of record is 45 stations with UKIA00USA as the fourth clean user (hull rule, 74.5 km). Its 24 h networks of days 316 and 318 are healthy: every epoch emitted, no withhold, every pass held, 95 to 99 % held past a satellite's first hour, nine pivot handovers a day (75 of about 127 marks). Day 318's files remove no station. A first hold waits for the 600 s window, then the formal sigma under the odds gate, then 300 s of persistence: 23 to 25 minutes. A common fraction is the model error of the satellite's tree link. Card TET's flag is measure only; its cut follows LFLO00USA from edge to edge and reaches G12 after 230 min.
+**Outcome.** The bed of record is 45 stations with UKIA00USA as the fourth clean user (hull rule, 74.5 km). Its 24 h networks of days 316 and 318 are healthy: every epoch emitted, no withhold, every pass held, 95 to 99 % held past a satellite's first hour, nine pivot handovers a day (75 of about 127 marks). Day 318's files remove no station. A first hold waits for the 600 s window, then the formal sigma under the odds gate, then 300 s of persistence: 23 to 25 minutes. A common fraction was read as the model error of the satellite's tree link; for G12 of day 316 the raw observations refute it (correction of 2026-12-22, at the end). Card TET's flag is measure only; its cut follows LFLO00USA from edge to edge and reaches G12 after 230 min.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -723,3 +723,33 @@ The colour-dose results (the dose rule, the own-dose check and row cmbD) are in 
 ## 2026-12-05 night: the regional pair at the bar 0.99, continued in card ORG3
 
 The regional-pair results (rows RLn, RLn20, RQ99, RQc99, the gate census and the float table) are in card [ORG3](ORG3_oregon_regional_pair_2026-12-05.md).
+
+## 2026-12-22: a correction, G12's common fraction is not the tree link's error
+
+Section (b) of 2026-12-05 09:50 reads the fraction that all links of a satellite share as "the time-averaged model error of the tree link". The reading of the cut test puts it on "LFLO00USA's receiver side". For G12 on day 316 both are wrong.
+
+- **The observation files alone** (double differences of LFLO00USA against MTCL, ONAB, LAPN, ARLN, BRNT and FWBD, 00:30 to 06:00, precise orbits) put the link to G12 within 0.02 cycle of an integer against each of the six. The network held it 0.31 to 0.39 cycle off.
+- **The station is sound.** Its other satellites with two hours of data or more lie within 0.08 cycle against the first four partners and within 0.13 against the last two. None carries the 0.28 to 0.39 cycle that the flags showed.
+- **What was off is the network's own level of the satellite.** It was wrong when G12 rose and froze there. LFLO00USA left the bed for this harm (section 1); its data gave no cause.
+
+Script and lists: `D:/GnssProcessorSupport/gates/regional_loss_1221/edge/rawdd_316.py` and `edge/x316/`. Why a level freezes: `FROZEN_LEVEL.md` in the same gate folder. The test in the engine on this bed: `D:/GnssProcessorSupport/runs_rl/_rap_GC_n316_6` and its three sisters, results on card [SCL2B](../record/refound/SCL2B_shared_history_with_the_hold_2026-10-07.md).
+
+## 2026-12-22: the code set-change skip, 98 receiver starts and the simulator (computed)
+
+`network.code_disc_skip_set_change` on today's GPS-only receiver settings (engine m1222r50f), 49 pairs on day 316, products `runs_orgn/_rap_org{F,G}_n316_24`; runs `runs_cds/_rap_CD{0,1}_316_*`; forecast, bars and
+reader `gates/code_set_change_1222`. The five bars are those of 2026-12-05.
+
+| Bar | Read | |
+|---|---|---|
+| B1 returns to the prior fall to the real steps | 9,311 to 380, each at a step of its satellite | met |
+| B2 wrong-looking holds added | 0 | met |
+| B3 settled 3D worse by over 0.5 cm | 0 of 49, paired median 0.000 cm | met |
+| B4 time to 10 cm, paired median | 0.0 min (21 later, 18 sooner) | met |
+| B5 pooled held share | 94.49 to 94.21 %, -0.28 points; 15 starts lower, 1 higher | **missed** |
+
+The first hold comes 1.0 min later in the median (44 later, 2 sooner): without the false steps a receiver's averaged code no longer looks better than it is, and it waits longer.
+
+The simulator's two networks (`runs_cds/_rap_CDS_{GE11,BA11}_sim_6` against `runs_rB`): counter steps 684 to 10 (GPS) and 684 to 12 (Galileo). The built-in user of hours 2 to 6 is within 1 mm with two systems. With GPS alone it
+moves by +50 mm in hour 2 and -10 mm in hour 3. On the five observed two-system mornings the key changes nothing in a receiver (`NOTE_two_system_receivers.md`).
+
+**Verdict:** the key does what it was written for and gains a receiver nothing that was measured. It stays off (the managing session's order of 2026-12-26).

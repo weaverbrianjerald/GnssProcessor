@@ -21,13 +21,13 @@ struct IfSlipTraceRow {
     double           tow{0.0};            ///< The epoch's time of week (s).
     std::string_view station;             ///< The station's name.
     std::string_view sat;                 ///< The satellite ("G05").
-    std::string_view sig1;                ///< The pair's band-1 phase signal.
-    std::string_view sig2;                ///< The pair's band-2 phase signal.
+    std::string_view sig1;                ///< The pair's first phase signal in key order ("L1C", or "L2W" of L2W_L5Q).
+    std::string_view sig2;                ///< The pair's second phase signal ("L2W" or "L5Q").
     double           el{0.0};             ///< Elevation (deg).
-    bool             sat_centre{false};   ///< The satellite centring is armed (its sink is present).
-    double           dd{0.0};             ///< The IF step after the satellite centring (m).
-    double           dd_raw{0.0};         ///< The IF step before the satellite centring (m).
-    double           med{0.0};            ///< The station-pair median (m).
+    bool             sat_centre{false};   ///< The satellite centring or the stations' moves are armed: dd may differ from dd_raw.
+    double           dd{0.0};             ///< The IF step after the satellite centring and the station's move (m).
+    double           dd_raw{0.0};         ///< The IF step before them (m).
+    double           med{0.0};            ///< The median of the pair's pool, over every present station (m).
     double           s_pool{0.0};         ///< The pooled scale (m).
     double           ewma_scale{0.0};     ///< The station's EWMA scale before this epoch's update (m).
     long             count{0};            ///< The station's clean-sample count before this epoch's update.
@@ -48,8 +48,8 @@ struct IfSlipTraceRow {
  * Every cell keeps the formatter the trace has used: the week and the count in decimal ("{}", as the
  * stream's default for an int and a long), the time of week, the weight and the elevation map at three
  * decimals, the elevation at two, the metric values at six ("{:.3f}", "{:.2f}", "{:.6f}"), the flags as 1 or
- * 0, the texts as they are.  The dd cell is dd_raw when the satellite centring is armed, else dd; the med cell
- * is dd_raw - dd + med when it is armed, else med.
+ * 0, the texts as they are.  With @c sat_centre the dd cell is dd_raw and the med cell dd_raw - dd + med, so that
+ * their difference is the value tested; else they are dd and med.
  *
  * @param buf The row is appended here.
  * @param r   The row's values.

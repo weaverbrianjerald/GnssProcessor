@@ -17,7 +17,7 @@
  * to the pool of every ambiguity column its coefficient clears 0.5 on, so one prior residual
  * entered several pools at full weight, and the prior rows were most of the pool's samples.
  * With the key on, the pools keep the observation phase rows only (@c raimPoolAdmitsRow's
- * second setting, card RPA), and the prior rows are tested here instead:
+ * second setting), and the prior rows are tested here instead:
  *
  *  - every row of the coupling region (@c contributionInCouplingRegion) is one sample, with
  *    the statistic @f$|v|\sqrt{w}@f$ (divided by @f$\sqrt{r_i}@f$ under
@@ -63,12 +63,12 @@ struct NetworkRunEndView;   // network/runend/RunEnd.hpp
 enum class RaimPriorSubjectKind : std::uint8_t {
     LineOfSight,  ///< An ambiguity, a slant ionosphere or a phase colour of one (station, satellite): the T4 arc response.
     RxCodeBias,   ///< A receiver code bias of the station: the carried entry is erased (reset).
-    Unwired,      ///< A station carry with no response in the channel (the wet delay, the receiver clock, or a row whose subject does not resolve): counted only.
+    Unwired,      ///< Counted only: a receiver clock, receiver phase bias or station position, a wet delay with no event response armed, an unresolved subject.
 };
 
-/// @brief The name of a prior-subject kind, as written in the run-end text and the event detail.
+/// @brief The short name of a prior-subject kind.  Read by the unit test; the event detail writes the cell's label.
 /// @param k  The subject kind.
-/// @return The subject kind's name in the run-end text and the event detail ("los", "rxcb", "unwired").
+/// @return "los", "rxcb" or "unwired".
 const char* raimPriorSubjectKindName(RaimPriorSubjectKind k);
 
 /// The subject of one carried-prior row: what its own column carries.
@@ -94,8 +94,8 @@ struct RaimPriorSubject {
  *  - @c block_rx_cb_carry, and a @c coupling_scalar row with no satellite, whose own column is
  *    one of the station's receiver code-bias columns (@c StationAssembly::pl_cb): @c RxCodeBias,
  *    that column's state key;
- *  - everything else (@c block_zwd_carry, @c block_rx_clock_carry, a line-of-sight kind whose
- *    tag names no satellite, a code-bias kind whose column is not in @c pl_cb): @c Unwired.
+ *  - everything else (@c block_zwd_carry, @c block_rx_clock_carry, @c block_rx_pb_carry, @c block_rx_position_carry, a
+ *    line-of-sight kind whose tag names no satellite, a code-bias kind whose column is not in @c pl_cb): @c Unwired.
  *
  * @param R       The station's assembly (row tags and @c pl_cb are read).
  * @param row     A row of the coupling region.
@@ -175,8 +175,8 @@ struct RaimPriorSelection {
     std::vector<std::size_t> unwired;     ///< Cells of the flags on an unwired subject.
     std::vector<std::size_t> zwd;         ///< Cells of the flags on the station wet delay's block row that take the wet delay's event response (empty unless @ref raimPriorWireZwd moved them out of @c unwired).
     std::vector<std::size_t> held_cells;  ///< Per entry of @c isolated.held, its cell.
-    /// The flagged cells that take a response: a line of sight refloated (by this channel, or by
-    /// the observation channel in the same pass) and a receiver code bias reset.
+    /// The flagged cells that take a response: a line of sight refloated (by this channel, or by the observation
+    /// channel in the same pass), a receiver code bias reset, and a wet delay moved to @c zwd (@ref raimPriorWireZwd).
     std::set<std::pair<int, std::string>> acted_cells;
 
     /// @brief Flag statistic of one prior-table cell, the quantity compared with the bar.
@@ -203,7 +203,7 @@ struct RaimPriorSelection {
  * flags into responses by subject.
  *
  * @param rows        The pass's tested rows (@ref GnssProcessor::raimPriorChannelCollect "raimPriorChannelCollect").
- * @param s0_floor    The floor of the scale (@c network.raim_s0_floor).
+ * @param s0_floor    The floor of the scale (@c network.raim_sigma0_floor).
  * @param k_sigma     The bar, in the scale (@c network.raim_k_sigma).
  * @param caught_sats Satellites the observation channel caught wholesale this pass: their
  *                    line-of-sight cells are not flagged again.
@@ -222,9 +222,9 @@ RaimPriorSelection raimPriorChannelSelect(const std::vector<RaimPriorRow>& rows,
  *        @c unwired into @c zwd and marks them acted.
  *
  * Called only where the wet delay's event response is armed (NetworkKnobs::zwd_event_on, the
- * in-block route under the float vehicle): those flags then take the response of a RAIM per-arc
- * attribution (the station's carried wet delay is erased), so they are neither unwired nor
- * counted as such.  Every other unwired flag stays where it is.
+ * in-block route under the float vehicle): those flags then take the response of a RAIM per-arc attribution (the
+ * station's carried wet delay is erased, or kept with the sigma of @c network.zwd_event_inflate_m added), so they are
+ * neither unwired nor counted as such.  Every other unwired flag stays where it is.
  *
  * @param sel  [in/out] The selection (@ref GnssProcessor::raimPriorChannelSelect "raimPriorChannelSelect").
  * @param rows The pass's tested rows the selection indexes.
@@ -232,9 +232,9 @@ RaimPriorSelection raimPriorChannelSelect(const std::vector<RaimPriorRow>& rows,
 void raimPriorWireZwd(RaimPriorSelection& sel, const std::vector<RaimPriorRow>& rows);
 
 /**
- * @brief Fold one pass's selection into the tally: the scale, the cells, the flags and held
- *        cells, the arcs both channels flagged, the unwired flags.  The responses' outcomes
- *        (@c arcs, @c arcs_ambiguities, @c arcs_empty, @c rxcb_resets, @c rxcb_no_entry) are
+ * @brief Fold one pass's selection into the tally: the scale, the cells, the flags and held cells, the arcs both
+ *        channels flagged, the unwired flags and the wet delay's flags.  The responses' outcomes (@c arcs,
+ *        @c arcs_ambiguities, @c arcs_empty, @c rxcb_resets, @c rxcb_no_entry, @c zwd_erases, @c zwd_no_entry) are
  *        counted by the caller, which takes them.
  * @param sel       The selection.
  * @param any_rows  Whether the pass tested at least one row.

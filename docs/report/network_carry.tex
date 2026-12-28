@@ -1,750 +1,662 @@
 % ============================================================
-%  Between-epoch carry: arrowhead admissibility and the DD
-%  cycle basis
+%  Information carried between epochs
 %
-%  Companion to the Network-mode section.  Where sec:net-schur
-%  STATES the arrowhead reduction, this document develops its
-%  consequences: what is carried between epochs (the carried
-%  families), which folds an arrowhead system admits and where,
-%  why the carried time-linked quantity of the invariant carry
-%  must be the double-differenced cycle basis (chords), and the
-%  Woodbury algebra that folds it.  Closes with a fully numerical
-%  minimum-parameter example (2 receivers x 2 satellites, one
-%  chord) carried end to end.
+%  1  three kinds of priors, and where each enters the arrowhead system
+%  2  the carried border: satellite clocks and satellite biases
+%  3  the carried columns of a station and the row of one column
+%  4  events on the carried values
+%  5  the cycle space of the observation graph
+%  6  the carry of double differences (default off)
+%  7  a numerical example, every number checked against a dense solve
 %
-%  Sources: network/solve/NormalEquations (addStationPrior,
-%  addSharedInfo, foldReducedSumZeroGauges, foldReducedDdPriors,
-%  ddPriorPosteriorMean/Covariance, ddPriorInnovation),
-%  network/ar/ArcGraph (ArcKey, the typed and integer-id cycle
-%  algebra) and network/ar/ZStore (ZComponent, the one-event
-%  oracle), network/carry/InvariantCarryDriver (the per-epoch
-%  reconcile), network/carry/DdPriorBuild and InstallCarry,
-%  network/solve/Estimator (setDdPriors, the datum seam),
-%  network/state/BorderPrior (the border fold),
-%  network/carry/LocalCarryHarvest and the family files
-%  (LevelingCarry, ZwdCarry, SlantIonoCarry, RxClockCarry,
-%  RxCodeBiasCarry, PhaseColourCarry), network/carry/Coupling,
-%  network/assembly/ParamRegistry.
-%
-%  Every number in the worked example is exact and was checked
-%  against a dense stacked solve of the same system.
-%
-%  Note on citations: the two generalised-filter papers this
-%  material rests on (Teunissen, Khodabandeh & Psychas 2021;
-%  Hou & Zhang 2025) are cited in prose with journal, volume and
-%  article number rather than through references.bib, which does
-%  not carry them.
-%
-%  Standalone-compilable subfile (shares gnssreport.sty via the
-%  subfiles package).  Wired into the combined volume after
-%  \subfile{network_example} in main.tex.
+%  Code: network/carry, network/state, network/solve and network/ar.
+%  A subfile: it builds alone and as a chapter of main.tex.
 % ============================================================
 \documentclass[main.tex]{subfiles}
 \begin{document}
 \ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
 
-\section{Between-epoch carry: arrowhead admissibility and the DD cycle basis}
-\label{sec:net-carry}
+\section{Information carried between epochs}\label{sec:net-carry}
 
-% Shared with the Network-mode document; \providecommand so the two
-% subfiles can be combined in either order without a redefinition error.
-\providecommand{\Nss}{\bm{N}_{ss}}            % shared (satellite) normal block
-\providecommand{\Nrr}{\bm{N}_{rr}}            % per-station local normal block
-\providecommand{\Nsr}{\bm{N}_{sr}}            % shared<->local cross block
-\providecommand{\redNss}{\tilde{\bm{N}}_{ss}} % Schur-reduced shared normals
-\providecommand{\redus}{\tilde{\bm{u}}_s}     % Schur-reduced shared RHS
-\providecommand{\xshared}{\bm{x}_s}           % shared satellite-parameter estimate
-\providecommand{\xlocal}[1]{\bm{x}_{#1}}      % station r's private nuisance block
-% Doc-local, deliberately non-trivial names (see the subfiles macro-collision note).
-\providecommand{\Czmat}{\bm{C}_L}             % cycle-coefficient matrix on local columns
-\providecommand{\Czrx}[1]{\bm{C}_{L,#1}}      % ... restricted to one station's columns
-\providecommand{\Pzmat}{\bm{P}^{z}}           % carried DD prior covariance
-% Pzmat already carries a superscript: these avoid a double-superscript clash.
+% Local macros.  \providecommand, because other network chapters define some of them too.
+\providecommand{\Czmat}{\bm{C}_L}             % signs of the cycle sums on the ambiguity columns
+\providecommand{\Czrx}[1]{\bm{C}_{L,#1}}      % the same for the columns of one station
+\providecommand{\Pzmat}{\bm{P}^{z}}           % covariance of the carried functions z
 \providecommand{\Pzinv}{(\bm{P}^{z})^{-1}}
 \providecommand{\Pzpost}{\bm{P}^{z+}}
-\providecommand{\Pzprior}{\bm{P}^{z,\mathrm{prior}}}
 \providecommand{\Bfold}{\bm{B}}               % C_L Nrr^{-1} C_L^T
 \providecommand{\Gfold}{\bm{G}}               % Nsr Nrr^{-1} C_L^T
 \providecommand{\Mfold}{\bm{M}}               % (P^z + B)^{-1}
 \providecommand{\zfreev}{\bm{z}_{\mathrm{free}}}
-\providecommand{\Sigss}{\bm{\Sigma}_{ss}}     % datum-as-known shared covariance
-\providecommand{\arcset}{\mathcal{E}}         % arc set of the observation graph
+\providecommand{\Sigss}{\bm{\Sigma}_{ss}}     % covariance of the border with the pinned columns exact
+\providecommand{\arcset}{\mathcal{E}}         % arcs of the observation graph
 
-The Network-mode document establishes the arrowhead normal-equation
-topology and its exact Schur reduction
-(\dcref{sec:net-schur}{the per-station Schur reduction section of the
-Network-mode document}), and the worked estimability example establishes
-the minimum-constraint datum
-(\dcref{sec:net-example}{the two-receiver estimability example}).  This
-document covers the step between them: \emph{how information from
-outside the current epoch enters an arrowhead system}.
+The network solves one epoch at a time and keeps the results as priors for the next solve. This chapter names the
+carried parameters and shows how their priors enter the arrowhead system of \dcref{sec:net-schur}{the Schur reduction}.
+It also describes what happens to a carried value at a slip, at a gap, and at a change of the datum.
 
-The structure of the problem sets the requirements.  A network estimator
-that solves each epoch independently discards what it has learned about
-the carrier-phase ambiguities, the only constant quantities in the
-problem.  An estimator that carries them without care destroys either the
-sparsity that keeps the solve affordable or the datum invariance that
-gives the product its meaning.  \Cref{sec:net-carry-families} lists what
-is carried at all and the route each family takes.  The design of the
-fold then has three parts, developed in order:
+Two groups of parameters carry information. Their names come from the arrowhead matrix, which has one column for each
+parameter:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The \emph{border} $\xshared$ holds the parameters that all stations share: the satellite clocks, the satellite
+      phase biases, and the satellite code biases (\Cref{sec:net-carry-border}).
+\item The \emph{station columns} are private parameters of one station that change slowly, such as its ambiguities and
+      its wet delay (\Cref{sec:net-carry-families}).
+\end{itemize}
+This chapter derives the row that carries one station column. \dcref{sec:net-vehicle}{The chapter on float ambiguities}
+joins these rows into one block per station and updates them from epoch to epoch.
 
-\begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item An arrowhead system admits exactly \emph{three} kinds of
-      information fold.  The columns the new information touches
-      determine which one applies; its physical meaning does not
-      (\Cref{sec:net-carry-doors}).
-\item The carried quantity must therefore be gauge-free.  The natural
-      gauge-free basis of the ambiguity block is the \emph{cycle space}
-      of the receiver--satellite observation graph: the double
-      differences indexed by the spanning tree's \emph{chords}
-      (\Cref{sec:net-carry-cycles}).
-\item Carrying that basis costs one bounded Woodbury correction per
-      connected component, with closed forms for the posterior and for
-      an exact innovation test (\Cref{sec:net-carry-fold}).
-\end{enumerate}
-
-\Cref{sec:net-carry-example} then carries a two-receiver,
-two-satellite network, the smallest network whose observation graph
-has a cycle, through every step with exact arithmetic.
-
-The reference configurations (\texttt{config/golden/golden\_field\_refound.json}
-and \texttt{config/golden/golden\_sim\_refound.json}) do not arm the
-invariant DD carry developed here (\texttt{network.carry\_invariant} is
-false in both); they carry the float ambiguity vehicle instead
-(\dcref{sec:net-vehicle}{the float-ambiguity-vehicle section}).  The
-door analysis of \Cref{sec:net-carry-doors} still governs where that
-vehicle's folds enter.  The shared-border carry takes door~1, and the
-vehicle's per-station block, with its regression on the shared border,
-enters before the reduction as whitened rows of that station's own
-design (\texttt{CouplingRowBuilder::buildLocalBlock},
-\texttt{network/carry/Coupling}), so it touches only that station's
-blocks and is bound by door~2's ordering constraint.  No fold of the
-reference configurations takes door~3.
-
-\begin{remark}[Theoretical footing]
-Time-linking a \emph{selected} set of linear functions $\bm{z} =
-\bm{F}^\Tr\bm{x}$ while re-estimating the remainder fresh each epoch is
-the generalised Kalman filter of Teunissen, Khodabandeh \& Psychas
-(\emph{J.\ Geod.}\ 95:108, 2021) and the generalised least-squares
-filter of Hou \& Zhang (\emph{J.\ Geod.}\ 99:3, 2025).  Both leave open
-the construction of the transition $\bm{\Phi}^z$ of the linked functions
-across a \emph{changing} linked set.  Choosing $\bm{z}$ as the cycle
-basis closes that gap: every basis change the graph can force is then a
-unimodular integer matrix (\Cref{sec:net-carry-cycles}).  The
-spanning-tree S-basis itself is due to \textcite{deJonge1998processing},
-who selects it once and never re-selects it.  The construction here
-extends it to a basis that changes from epoch to epoch.
-\end{remark}
+A second method, off by default, carries double differences of the ambiguities (\Cref{sec:net-carry-fold}).
+\Cref{sec:net-carry-example} works out both methods for a network of two receivers and two satellites.
 
 % ------------------------------------------------------------------
-\subsection{The carried families and how they are folded}
-\label{sec:net-carry-families}
+\subsection{Three kinds of priors}\label{sec:net-carry-doors}
 
-Two places hold information across epochs: the shared border and each
-station's local columns.  Both fold before the solve of the next epoch
-and neither adds a station--station coupling.
+A carried quantity enters the next epoch as a Gaussian prior $\bm{z}\sim N(\hat{\bm{z}},\Pzmat)$ on linear functions
+$\bm{z}=\bm{C}\bm{x}$ of the parameters. The network \emph{folds} the prior into the normal equations: it adds
+$\bm{C}^\Tr\Pzinv\bm{C}$ to the normal matrix and $\bm{C}^\Tr\Pzinv\hat{\bm{z}}$ to the right-hand side. The Schur
+reduction then eliminates the private columns station by station. The columns that $\bm{C}$ touches decide whether a
+prior enters before or after this step:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item A \emph{border prior} touches the border only. It can enter before or after the reduction.
+\item A \emph{station prior} touches the columns of one station, alone or together with the border. It must enter before
+      the reduction.
+\item A \emph{cross-station prior} touches the columns of several stations. It must enter after the reduction.
+\end{itemize}
+The reference configurations use the first two kinds.
 
-\paragraph{The shared border.}
-After every kept epoch the posterior value of each border key (satellite
-clock, satellite phase bias, satellite code bias) and the covariance of
-the border are stashed (\texttt{networkStashCarry},
-\texttt{network/state/BorderStash}).  At the next epoch the fold
-(\texttt{networkInjectD2CarryPrior}, \texttt{network/state/BorderPrior})
-applies the time update in information form, as a border prior of door~1.
-The diagonal route gives each key the variance
-$\mathrm{var} + q\,\dt$, with $q$ the rate of the registry kind
-(\texttt{network/assembly/ParamRegistry}).  The dense route
-(\texttt{network.shared\_carry\_full\_cov}, on in the reference
-configurations) folds one information block
-\begin{equation}
-\bm{\Lambda} \;=\; \left(\bm{P}_{\text{prev}} + \bm{Q}\right)^{-1},
-\label{eq:carry-border-dense}
-\end{equation}
-the information-form Kalman time update on the border, where $\bm{Q}$
-is diagonal and $\bm{P}_{\text{prev}}$ is the stashed covariance in the
-datum frame of \dcref{sec:net-schur}{the Schur-reduction section}.  The
-dense block keeps the cross-covariances between clock and phase bias
-that the diagonal route discards.  A key absent from the epoch's layout
-is \emph{marginalised} (its rows and columns of $\bm{P}_{\text{prev}}$ are
-not selected) and a key with no matrix row folds on the diagonal.  The
-fold of each key is decided once per epoch
-(\texttt{networkCarryDecide}, \texttt{network/state/CarryDisposition}) and
-read by the border fold and the coupling rows alike.  The decision is one
-of folded, anchored or loose (the temporal clock anchor), reinitialised
-(the clock monitor's flag), seeded (a parked entry whose column returned
-inside \texttt{network.readmit\_seed\_horizon\_s}, folded at $q$ over the
-gap since its park), parked, re-referenced (a phase-bias frame the datum
-moved), retired (the datum of its constellation changed), screened (a
-non-positive variance), carried by the two-state clock oscillator model
-(\texttt{network.clock\_model}, off) or folded by another prior (the
-spherical-harmonic one, off).
-
-\paragraph{The station-local columns.}
-A local column carried as an independent diagonal prior would count the
-information it shares with the border twice.  The posterior of the
-joint $(\xshared, r)$ factorises into the marginal of $\xshared$, which the
-dense border block carries, and the distribution of $r$ conditional on
-$\xshared$; only the conditional is carried for $r$.  After the solve, the
-harvest (\texttt{networkHarvestLocalCarries},
-\texttt{network/carry/LocalCarryHarvest}) reads for each carried column
-$c$ of a station: its value $\hat r_c$; its border-known conditional
-variance $v_c = (\Nrr^{-1})_{cc}$, which does not depend on the datum
-(\dcref{sec:net-schur}{the Schur-reduction section}); and its regression
-on the border, $\bm{m}_c = \Nsr\,\Nrr^{-1}\bm{e}_c$, restricted to the
-free (non-datum) shared columns and kept only where
-$|m_{cj}|$ exceeds a relative threshold ($10^{-8}$,
-\texttt{kCouplingSparsifyRelThresh}).  Both come from one local solve
-with the cached factor of the station's block.  The next epoch carries
-$c$ as one pseudo-observation row of that station's own design,
-\begin{equation}
-r_c + \sum_{j} m_{cj}\,s_j \;=\;
-   \hat r_c + \sum_{j\in\text{present}} m_{cj}\,\hat s_j,
-\qquad
-\sigma^2 \;=\; v_c + q\,\dt + \sum_{j\in\text{departed}} m_{cj}^2\,P_{jj},
-\label{eq:carry-condrow}
-\end{equation}
-written in the correction coordinates of the rows (coefficient $+1$ on
-the local column, $m_{cj}$ on the border).  A border term whose column
-left the layout enters through its marginal variance, the third term of
-$\sigma^2$.  The variance is floored (\texttt{network.phase\_leveling\_var\_floor\_m2}
-for the ambiguities) and scaled by the carry variance factor of the
-variance-component monitor.  The row is built in PASS~B by
-\texttt{CouplingRowBuilder} (\texttt{network/carry/Coupling}), before the
-reduction, so it is a door~2 fold, and combined with the dense border
-block it reproduces the batch solve for a constant parameter when the
-carried columns are conditionally independent given the border, that is
-when $\Nrr$ is diagonal (\texttt{DenseCarryRecursiveEqualsBatch} and
-\texttt{ConditionalCarryRecursiveEqualsBatch} in
-\texttt{tests/network/test\_network\_estimator.cpp}; the diagonal carry
-does not).  The time update
-that shrinks each present column, its gauge projection and the exact
-update are in \dcref{sec:net-vehicle}{the float-ambiguity-vehicle
-section}.  The float vehicle folds the carried columns of a station as
-one jointly whitened block, which keeps the cross-covariances between
-them.  Each family has a PASS~B step that installs its rows and a
-harvest in the same file; \Cref{tab:carry-families} lists them.
-
-\begin{table}[tbp]
-\centering
-\caption{Carried station-local families.  The kind is the registry kind
-(\texttt{network/assembly/ParamRegistry}); the file holds the family's
-PASS~B step and its harvest.}
-\label{tab:carry-families}
-\footnotesize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.22\linewidth}@{}}
-\toprule
-family (file) & process noise & gap horizon & route \\
-\midrule
-ambiguity (\texttt{Leveling\-Carry}) & random walk, \texttt{network.phase\_leveling\_q\_amb} (default $0$, a random constant) & \texttt{network.phase\_leveling\_max\_gap\_s} (default \SI{120}{\second}, \SI{900}{\second} in the reference configurations) & local block with coupling rows (float vehicle) \\
-receiver code bias (\texttt{RxCodeBias\-Carry}) & random walk, \texttt{network.rx\_cb\_carry\_q} (default \SI{1e-9}{\metre\squared\per\second}) & \SI{900}{\second} (fixed, \texttt{kRxCbMaxGapS}) & local block (\texttt{network.carry\_rx\_code\_bias\_in\_block}); else diagonal station prior \\
-wet delay (\texttt{ZwdCarry}) & random walk, \texttt{network.zwd\_carry\_q} & the ambiguity horizon & local block (\texttt{network.carry\_zwd\_in\_block}); else conditional row or diagonal prior \\
-slant ionosphere (\texttt{SlantIono\-Carry}) & random walk per epoch, \texttt{network.carry\_iono\_in\_block\_q\_m2} (default \SI{2.5e-3}{\metre\squared} at L1) & \texttt{network.carry\_iono\_in\_block\_max\_gap\_s} ($0$ takes the ambiguity horizon) & local block \\
-receiver clock and inter-system bias (\texttt{RxClock\-Carry}) & random walk per epoch, \texttt{network.carry\_rx\_clock\_q\_m2} (default \SI{0.09}{\metre\squared}), with a drift state for the clock & \texttt{network.carry\_rx\_clock\_max\_gap\_s} & local block \\
-phase colour (\texttt{PhaseColour\-Carry}) & Gauss--Markov, stationary variance $\sigma_{\mathrm{zen}}^2$ at the zenith with an elevation law, $\tau$ \SI{300}{\second} (\texttt{network.phase\_colour\_*}) & \SI{900}{\second} (\texttt{network.phase\_colour\_max\_gap\_s}) & local block \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-In the reference configurations the ambiguity and the receiver code-bias
-families are carried; the wet delay, the slant ionosphere, the receiver
-clock and the phase colour are re-estimated at every epoch (their
-settings are off).  The stationary standard deviation of a phase-colour
-state at elevation $e$ is $\sigma_{\mathrm{zen}}/\sin\big(\max(e,
-e_{\mathrm{floor}})\big)$.
-
-The registry also declares, per family, the events it responds to: a
-slip, a gap, a datum handover, a decoupling and a re-admission
-(\texttt{ParamEvent}).  A carried quantity with a stiff or zero rate
-needs such a response before it may be armed, because a stiff prior
-carried past a jump moves the whole solution
-(\Cref{sec:net-carry-example}); the responses are developed in
-\dcref{sec:net-wire}{the event-response and emitted-product section}.
-The remaining carry, the invariant DD carry
-(\texttt{network.carry\_invariant}), is the only one that is not a
-conditional row: it folds a prior on the double-differenced cycle basis
-after the reduction, door~3, and is developed in
-\Cref{sec:net-carry-cycles,sec:net-carry-fold}.
-
-% ------------------------------------------------------------------
-\subsection{Three doors into an arrowhead system}
-\label{sec:net-carry-doors}
-
-The epoch's system has the structure of
-\dcref{sec:net-schur}{the Schur reduction section}: a shared satellite
-border $\xshared$, one private block $\xlocal{\rx}$ per station, and
-zero station--station coupling.  Consider a Gaussian prior
-$\bm{z}\sim N(\hat{\bm{z}}, \Pzmat)$ on a linear function
-$\bm{z} = \bm{C}\bm{x}$ of the epoch's parameters.  In information form
-it is the increment $\bm{C}^\Tr\Pzinv\bm{C}$ to the normal matrix
-and $\bm{C}^\Tr\Pzinv\hat{\bm{z}}$ to the right-hand side.  The block in
-which that increment lands determines how it can be folded.
-
-\paragraph{Door 1: the shared border.}
-If $\bm{C}$ touches only shared columns, the increment lands entirely in
-$\Nss$.  Such a fold is \emph{reduction-preserving}:
-
-\begin{samepage}
-\begin{quote}
-\textbf{Lemma.} For any symmetric $\Delta\bm{N}$ and any $\Delta\bm{u}$
-on the shared border,
+\paragraph{Border prior.}
+The terms that the reduction subtracts contain only $\Nsr$, $\Nrr$, and $\bm{u}_r$ (\dcref{eq:net-schur-N}{the reduced
+normal equations}). A prior that adds $\bm{N}_p$ to $\Nss$ and $\bm{u}_p$ to $\bm{u}_s$ therefore passes the reduction
+unchanged. With a tilde for a reduced quantity this reads
 \[
-  \widetilde{\left(\Nss + \Delta\bm{N}\right)} = \redNss + \Delta\bm{N},
+  \widetilde{\left(\Nss + \bm{N}_p\right)} = \redNss + \bm{N}_p,
   \qquad
-  \widetilde{\left(\bm{u}_s + \Delta\bm{u}\right)} = \redus + \Delta\bm{u}.
+  \widetilde{\left(\bm{u}_s + \bm{u}_p\right)} = \redus + \bm{u}_p.
 \]
-\emph{Proof.} The Schur subtrahend
-$\sum_\rx \Nsr^{\,\rx}(\Nrr^{\,\rx})^{-1}\Nsr^{\,\rx\Tr}$ is a function
-of $\Nsr$ and $\Nrr$ only; $\Nss$ enters
-\dcref{eq:net-schur-N}{the reduced-normals equation} additively.
-\hfill$\square$
-\end{quote}
-\end{samepage}
+The carried border uses this property. The network first counts the null directions of the reduced system
+(\dcref{sec:net-rankgate}{the section on the rank gate}). It then adds the border prior and needs no second reduction.
 
-A border prior may therefore be folded \emph{before or after} the
-reduction with identical results.  The between-epoch carry of the
-satellite clock and biases costs no second Schur pass even when it is
-applied late, for example between the null-space rank gate and the
-solve.  \texttt{addSharedInfo} (\texttt{network/solve/NormalEquations})
-uses this: when a reduction is already cached, it folds the delta in
-place and leaves the cache current.  The dense form of the same carry
-(\texttt{addSharedPriorDense}, \texttt{network/solve/Estimator}) takes a
-\emph{covariance} rather than an information matrix.  A carried key
-absent from the current epoch's layout must be \emph{marginalised}, a
-row and column deletion on $\Pzmat$; deleting the same rows of $\Pzinv$
-would instead \emph{condition} on the departed key and bias every
-surviving parameter.
+\paragraph{Station prior.}
+A prior on the border and the columns of one station adds rows $[\,\bm{C}_s \mid \bm{C}_r\,]$ to that station.
+$\bm{C}_s$ holds the coefficients of the border and $\bm{C}_r$ those of the station columns. These rows contribute to
+$\Nss^{\,\rx}$, $\Nsr^{\,\rx}$, and $\Nrr^{\,\rx}$ of \dcref{eq:net-blocks}{the station blocks} and leave the blocks
+between the stations zero. They change the terms that the reduction subtracts, so they must enter before it. The carried
+station columns (\Cref{eq:carry-condrow}) and the pins of the phase datum (\dcref{sec:net-phasedatum}{the section on the
+chain datum}) take this form.
 
-\paragraph{Door 2: one station's own columns, before the reduction.}
-If $\bm{C}$ touches only station $\rx$'s local columns, the increment
-lands in $\Nrr^{\,\rx}$.  For a diagonal prior on columns
-$c \in \mathcal{C}$ with information weights $\Lambda_c \ge 0$ and
-information right-hand sides $\eta_c$,
+A diagonal prior on private columns alone is the case $\bm{C}_s = \bm{0}$. With weights $\Lambda_c \ge 0$ and right-hand
+sides $\eta_c$ on the columns $c \in \mathcal{C}$ it reads
 \begin{equation}
-\Nrr^{\,\rx} \mathrel{+}= \sum_{c\in\mathcal{C}} \Lambda_c\,
-   \bm{e}_c\bm{e}_c^\Tr,
+\Nrr^{\,\rx} \mathrel{+}= \sum_{c\in\mathcal{C}} \Lambda_c\,\bm{e}_c\bm{e}_c^\Tr,
 \qquad
 \bm{u}_r^{\,\rx} \mathrel{+}= \sum_{c\in\mathcal{C}} \eta_c\,\bm{e}_c ,
 \label{eq:carry-localprior}
 \end{equation}
-which the implementation applies as a sequence of rank-one updates of
-the \emph{cached} $\mathrm{LDL}^\Tr$ factor
-(\texttt{addStationPrior}).  The raw $\Nrr$ is never stored or
-re-factorised, and a positive $\Lambda_c$ keeps the factor
-positive-definite by construction (a zero weight skips the factor
-update and still adds its right-hand-side increment).  Unlike door~1,
-this fold is \emph{not} reduction-preserving: it changes $\Nrr$, hence
-the Schur subtrahend, hence $\redNss$.  It must be applied
-\emph{before} the reduction; there is no post-reduce fast path.  It is
-cheap for two reasons: it is orthogonal to every other station (the
-arrowhead has no station--station block to disturb), and it conditions
-only $\xlocal{\rx}$.
+where the unit vector $\bm{e}_c$ selects column $c$. The network applies each term as a rank-one update to the stored
+factor of $\Nrr^{\,\rx}$. The integers that the ring fix holds enter in this way (\dcref{sec:net-ringfix-hold}{the
+section on held integers}).
 
-The two doors have opposite ordering constraints: door~1 may be late,
-door~2 must be early.  The asymmetry follows directly from
-\dcref{eq:net-schur-N}{the reduced-normals equation}.
-
-\paragraph{Door 3: local columns across several stations.}
-If $\bm{C}$ touches local columns of two or more stations, the
-information increment $\bm{C}^\Tr\Pzinv\bm{C}$ has a nonzero
-$(\rx,\rx')$ block.  It is representable neither as a border increment
-nor as a per-station one.  Folding it into the unreduced system
-\emph{destroys the arrowhead}: it fills in the station--station zeros
-that make the marginalisation exact and cheap.
-
-This is the case that matters in practice.  The only ambiguity
-combinations worth carrying are between-station ones, because a single
-station's ambiguity is not estimable on its own
-(\dcref{sec:net-example-phase}{the phase part of the two-receiver
-example}).  Such a prior is folded \emph{after} the reduction, by
-Woodbury through the block-diagonal local normals, using the
-per-station factors the reduction has already computed and left
-intact.  \Cref{sec:net-carry-fold} gives the algebra; the rest of this
-subsection records the two hazards it creates.
-
-\begin{remark}[Post-reduce folds do not compose]
-Two door-3 folds applied to the same reduced system are each derived
-against the \emph{pristine} $\Nrr$.  Composing them over coupled local
-columns is therefore inexact: neither fold sees the other's
-augmentation of $\Nrr$, so the composition drops the cross term
-$\Czmat\Nrr^{-1}\bm{C}_{L,\text{other}}^{\Tr}$ of the joint middle
-inverse without any signal.  The implementation enforces the exclusion:
-the sum-to-zero ensemble phase gauge (\texttt{foldReducedSumZeroGauges})
-and the carried DD priors (\texttt{foldReducedDdPriors}) are mutually
-exclusive, and \texttt{NetworkEstimator::solve} throws if both are set.
-No configuration the loader accepts arms the ensemble gauge any more;
-the kernel keeps the fold and the exclusion is tested
-(\texttt{DdPriorAndSumZeroGaugeAreMutuallyExclusive}).  Under the
-invariant carry the phase datum is realised through door~2, by the
-pre-reduce tree pins.  These compose \emph{exactly} with a
-post-reduce door~3 fold, because the fold then reads an already-pinned
-factor.
-
-The same truncation applies between DD blocks.
-\texttt{foldReducedDdPriors} folds one block per connected component of
-one (constellation, signal) group, each against the unmodified
-per-station factors, so the result is exact only when no station is touched by two blocks.  A
-station tracking two signals sits in two blocks, and the fold then
-makes the block-Jacobi approximation of dropping the cross terms between
-them.
-\end{remark}
-
-\begin{remark}[A door-3 fold cannot repair a rank deficiency]
-Let $\delta\xshared$ span a null direction of $\redNss$, with the
-matching local response $\delta\xlocal{\rx} =
--(\Nrr^{\,\rx})^{-1}\Nsr^{\,\rx\Tr}\delta\xshared$.  If the carried
-function is estimable, $\bm{z} = \Czmat\bm{x}_L$ is invariant along that
-direction, so $\Czmat\,\delta\bm{x}_L = -\Gfold^\Tr\delta\xshared = 0$
-with $\Gfold$ as defined in \Cref{eq:carry-fold-blocks}.  Every column
-of $\Gfold$ is therefore orthogonal to the null space, the rank-$K$
-update $\Gfold\Mfold\Gfold^\Tr$ adds nothing along it, and the declared
-S-basis dimension the rank gate tests is unchanged by the carry.  A
-carry that changed it would be carrying a gauge rather than
-information.
-\end{remark}
+\paragraph{Cross-station prior.}
+A prior on the columns of two stations would fill the zero block between them, and the network could no longer eliminate
+the stations one by one. It therefore folds such a prior into the reduced system, with the Woodbury identity and the
+stored factors of the stations (\Cref{sec:net-carry-fold}).
+\codenote{\texttt{NetworkNormalEquations::addSharedInfo}, \texttt{addStation}, \texttt{addStationPrior}, and
+\texttt{foldReducedDdPriors} in \texttt{network/solve/NormalEquations.cpp}}
 
 % ------------------------------------------------------------------
-\subsection{The observation graph and its cycle space}
-\label{sec:net-carry-cycles}
+\subsection{Carried border}\label{sec:net-carry-border}
 
-Door~3 admits only gauge-free functions, and the carried basis is
-chosen accordingly.  The graph structure determines that choice; no
-numerical criterion enters.
+After every accepted solve the network stores each satellite clock, phase bias, and code bias, together with their joint
+covariance $\covM_{\text{prev}}$. The pivot clock of each constellation stays out, because the datum sets its value
+(\dcref{sec:net-pivot}{the section on the clock pivot}). The next epoch folds the stored values as one border prior with
+the information matrix
+\begin{equation}
+\bm{\Lambda} \;=\; \left(\covM_{\text{prev}} + \Qmat\right)^{-1}.
+\label{eq:carry-border-dense}
+\end{equation}
+This is the time update of a Kalman filter in information form. The diagonal matrix $\Qmat$ holds the process noise of
+the interval. The prior keeps all covariances of the stored values. Those between the clock and the biases of a
+satellite matter most.
 
-\paragraph{The graph.}
-For a constellation $g$ and a signal $\sigl$, let $G_{g,\sigl} = (V,
-\arcset)$ be the graph whose vertices $V = \rxset \cup \satset{g}$ are
-the receivers and the satellites, and whose \emph{arcs} are the
-receiver--satellite pairs carrying an ambiguity this epoch:
-$(\rx,\sat) \in \arcset$ iff station $\rx$ tracks satellite $\sat$ on
-signal $\sigl$.  There is at most one arc per pair, so an unordered
-vertex pair is a unique arc identity (\texttt{ArcKey},
-\texttt{network/ar/ArcGraph}).  The graph is \emph{bipartite} by
-construction: no arc joins two receivers or two satellites.
+The interval runs from the epoch that stored the values, also when epochs in between ended without a solution. An
+anchored clock counts its own time (\dcref{eq:veh-anchor}{the clock-anchor equation}).
+
+\texttt{network.shared\_carry\_full\_cov} (default off, on in the reference configurations) selects this form. With the
+setting off, each stored value folds as an independent prior of the same variance.
+
+\paragraph{Departed columns.}
+A stored value has no column in the new epoch when its satellite or its signal has left the solve. The network
+integrates such a value out: it deletes the row and the column from $\covM_{\text{prev}} + \Qmat$ before the inversion.
+A deletion from $\bm{\Lambda}$ would treat the departed value as exact, and the variances of the others would come out
+too small.
+
+The reference configurations keep the last value of a departed clock or code bias for its return
+(\dcref{sec:net-wire-readmit}{the section on returning satellites}). By then the value has lost its covariances, so it
+folds as an independent prior. The network forgets a departed phase bias, because the phase datum pins a returning
+satellite anew.
+
+\paragraph{One decision per value.}
+Before the stations build their rows, the network decides how each stored value folds (\Cref{tab:carry-decision}). The
+border prior and the exact time update of the station rows (\dcref{sec:net-vehicle-tu}{the section on the time update})
+read the same decision, so both use the same $\Qmat$. A row on the scalar update takes the loose rate for every clock
+(\dcref{eq:veh-kappa}{the scalar update}). The network settles a change of the pivot clock later, at the fold itself. It
+re-expresses the stored clocks in the new datum. When that fails, no stored value of the
+constellation folds at this epoch.
+
+\begin{table}[tbp]
+\centering\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.52\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}@{}}
+\toprule
+Decision & Case & Prior variance \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{The value folds}} \\
+\texttt{folded} & a satellite bias & $P_{jj} + q_j\,\dt$ \\
+\texttt{anchored}, \texttt{loose} & a satellite clock with or without its clock anchor &
+  \dcref{eq:veh-anchor}{the clock-anchor equation} \\
+\texttt{seeded} & a clock or code bias that returns after an absence &
+  \dcref{eq:wire-seed}{the start value of a return} \\
+\texttt{reinit} & a value of a satellite that the clock monitor flagged\newline
+  (\texttt{network.clock\_monitor}, default off) &
+  $(\SI{30}{m})^2$, no covariances \\
+\addlinespace
+\multicolumn{3}{@{}l}{\emph{The value does not fold at this epoch}} \\
+\texttt{parked} & a clock or code bias whose column is absent & none until the return \\
+\texttt{reref} & a phase bias whose datum moved by an unknown amount & none \\
+\texttt{retired} & a value of a constellation after a failed change of the pivot & none \\
+\texttt{screened} & a value whose variance is not positive & none \\
+\bottomrule
+\end{tabular}
+\caption{Decisions on a stored border value, named as in the run-end report.}
+\label{tab:carry-decision}
+\end{table}
+
+In \Cref{tab:carry-decision}, $P_{jj}$ is the stored variance of value $j$, and $q_j$ is the process-noise rate of its
+kind (\dcref{sec:state-network}{the section on the network's parameters}). Two further names of the report,
+\texttt{held} and \texttt{on\_oscillator}, belong to models that are off by default. Two optional floors (default 0)
+keep prior variances above a fixed value, \texttt{network.shared\_carry\_var\_floor\_pb\_m2} for the phase biases and
+\texttt{network.shared\_carry\_var\_floor\_cb\_m2} for the code biases.
+
+\paragraph{Guards of the fold.}
+The variances of the phase biases are several orders of magnitude smaller than those of the clocks. The network
+therefore scales the block to a unit diagonal, inverts the resulting correlation matrix, and scales back. It refuses the
+block in three cases:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item A value or a covariance is not finite.
+\item The smallest pivot in the factorization of the correlation matrix lies below \texttt{network.dense\_fold\_kappa}
+      (default $10^{-12}$) times the largest one, also after one retry with $10^{-9}$ added to the diagonal.
+\item A diagonal element of $\bm{\Lambda}$ exceeds \SI{e13}{m^{-2}}.
+\end{itemize}
+The values of a refused block fold as independent priors with the same variances. The station rows of this epoch already
+rest on the full block, so for one epoch they do not match the border prior. The next accepted solve stores a new block.
+\codenote{\texttt{networkStashCarry} in \texttt{network/state/BorderStash.cpp}, \texttt{networkCarryDecide} in
+\texttt{network/state/CarryDisposition.cpp}, \texttt{networkInjectD2CarryPrior} in
+\texttt{network/state/BorderPrior.cpp}, \texttt{NetworkEstimator::addSharedPriorDense} in
+\texttt{network/solve/Estimator.cpp}}
+
+% ------------------------------------------------------------------
+\subsection{Carried station columns}\label{sec:net-carry-families}
+
+\Cref{tab:carry-families} lists the station columns that the reference configurations carry. Every setting of its second
+column is off by default and on in these configurations. \dcref{sec:state-network}{The section on the network's
+parameters} gives the rates of the random walks, and \dcref{sec:sta-position}{the section on the station position}
+describes the last family.
+
+\begin{table}[tbp]
+\centering\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.18\linewidth}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}@{}}
+\toprule
+Family & Settings & Model & Horizon \\
+\midrule
+ambiguity & \texttt{phase\_leveling} & constant &
+  \SI{120}{s}, reference value \SI{900}{s}\newline (\texttt{phase\_leveling\_max\_gap\_s}) \\
+receiver phase bias & \texttt{phase\_datum\_eq34\_rpb\_in\_block} & random walk &
+  as the ambiguity \\
+zenith wet delay & \texttt{carry\_zwd},\newline \texttt{carry\_zwd\_in\_block} & random walk &
+  as the ambiguity \\
+receiver code bias & \texttt{carry\_rx\_code\_bias},\newline
+  \texttt{carry\_rx\_code\_bias\_in\_block} & random walk & \SI{900}{s}, fixed \\
+phase color & \texttt{phase\_colour\_state} & Gauss--Markov &
+  \SI{900}{s}\newline (\texttt{phase\_colour\_max\_gap\_s}) \\
+station position & \texttt{station\_position\_prior} & constant & none \\
+\bottomrule
+\end{tabular}
+\caption{Carried station columns, with keys that omit the prefix \texttt{network}.}
+\label{tab:carry-families}
+\end{table}
+
+A column that the network has not seen for longer than its \emph{horizon} loses its carried prior and starts anew.
+Ambiguities are an exception after a stop of the whole network. They keep their values with the variance of a new arc
+(\dcref{sec:net-vehicle-drop}{the section on the drop}). The network does not carry a column that the phase datum pins, because the datum sets its value. The receiver clocks, the
+inter-system offsets, and the slant ionospheres start anew at every epoch. Two settings, both off by default, can add
+them to the carry: \texttt{network.carry\_rx\_clock\_in\_block} and \texttt{network.carry\_iono\_in\_block}.
+
+\paragraph{Split of the solution.}
+The solution of an epoch correlates the columns of every station with the border. Completing the square in
+\dcref{eq:net-arrowhead}{the arrowhead system} splits its quadratic form without a remainder:
+\begin{equation}
+\begin{aligned}
+(\bm{x}-\hat{\bm{x}})^\Tr\bm{N}(\bm{x}-\hat{\bm{x}})
+ &= (\xshared-\hat{\bm{x}}_s)^\Tr\redNss(\xshared-\hat{\bm{x}}_s)
+ + \sum_{\rx}(\bm{w}_\rx-\hat{\bm{w}}_\rx)^\Tr\Nrr^{\,\rx}(\bm{w}_\rx-\hat{\bm{w}}_\rx),\\
+\bm{w}_\rx &= \xlocal{\rx} + (\Nrr^{\,\rx})^{-1}\Nsr^{\,\rx\Tr}\xshared .
+\end{aligned}
+\label{eq:carry-split}
+\end{equation}
+The first term is the information about the border, which the border prior carries. Each other term belongs to one
+station and to its combinations $\bm{w}_\rx$ of private and shared columns. The network carries these combinations. A
+prior on $\xlocal{\rx}$ alone would count the border estimate twice, once in the border prior and once inside
+$\hat{\bm{x}}_\rx$. The next solution could then look more precise than it is.
+
+\paragraph{Harvest.}
+After an accepted solve the \emph{harvest} reads four quantities for each carried column $c$ of a station. With the
+blocks $\Nsr$ and $\Nrr$ of that station they are
+\begin{equation}
+\hat x_c = x^{\mathrm{lin}}_c + \widehat{\delta x}_c,
+\qquad
+v_c = \big(\Nrr^{-1}\big)_{cc},
+\qquad
+\bm{m}_c = \Nsr\,\Nrr^{-1}\bm{e}_c,
+\qquad
+C_{cc'} = \big(\Nrr^{-1}\big)_{cc'} .
+\label{eq:carry-harvest}
+\end{equation}
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item $\hat x_c$ is the absolute value, the linearization point plus the correction.
+\item $v_c$ is the variance of the column for a known border.
+\item $\bm{m}_c$ holds the coefficients of the border in component $c$ of $\bm{w}_\rx$. The network stores the border
+      estimate $\hat{\bm{x}}_s$ with them.
+\item $C_{cc'}$ is the covariance with another carried column $c'$ of the station, also for a known border.
+\end{itemize}
+One solve with the stored factor of the station gives $v_c$, $\bm{m}_c$, and all $C_{cc'}$ of a column.
+
+\paragraph{Row of a carried column.}
+The next epoch adds one row for each carried column to the rows of the station:
+\begin{empheq}[box=\fbox]{equation}
+x_c + \bm{m}_c^\Tr\xshared \;=\; \hat x_c + \bm{m}_c^\Tr\hat{\bm{x}}_s + \epsilon_c,
+\qquad
+\epsilon_c \sim N\big(0,\; v_c + q_c\,\Delta\big).
+\label{eq:carry-condrow}
+\end{empheq}
+Here $q_c$ is the rate of a random walk, and $\Delta$ is the time since the harvest. Because $\hat x_c$ is an absolute
+value, the row holds for every linearization point. \texttt{network.carry\_conditional\_coupling} (default off, on in
+the reference configurations) selects this form.
+
+The rows of one station enter as one block with the covariances $C_{cc'}$ (\dcref{eq:veh-block}{the joint block}). As
+long as the border stands still, the border prior and these blocks reproduce the batch solution of all epochs. In a real
+network the border moves, and satellites come and go. \dcref{sec:net-vehicle-tu}{The time update} adapts $\bm{m}_c$ and
+the variance to that.
+
+An optional floor keeps the prior variance of an ambiguity above a fixed value
+(\texttt{network.phase\_leveling\_var\_floor\_m2}, default 0). The variance monitor can also scale the prior variances
+of the ambiguities and of the satellite biases (\dcref{sec:stoch-carry-vce}{the section on the carried priors}).
+
+\paragraph{Shifts of the clock datum.}
+Some shifts of the parameters change no row of a station. An example is a common shift of all satellite and receiver
+clocks of a constellation, which only the pin of the pivot clock removes. Let such a shift move the border by $\bm{g}_s$
+and the station columns by $\bm{g}_r$. Then $\Nsr^\Tr\bm{g}_s + \Nrr\bm{g}_r = \bm{0}$, and
+\begin{equation}
+\bm{m}_c^\Tr\bm{g}_s = -\,g_{r,c} ,
+\label{eq:carry-gauge}
+\end{equation}
+with the component $g_{r,c}$ of $\bm{g}_r$. The left side of the carried row keeps its value, so the row does not
+observe the shift.
+
+This property needs the complete row. The network therefore also keeps the coefficient of the pivot clock, whose stored
+variance is zero. Without this coefficient every carried row would observe the common clock shift, and the rank gate
+would reject the epoch. The network drops only coefficients below $10^{-8}$ of the largest one.
+
+\paragraph{Phase color.}
+The phase color $\xi^\sat_\rx$ describes slow phase errors of one line of sight, such as multipath
+(\dcref{sec:state-network}{the section on the network's parameters}). It decays with the factor
+$\gamma = e^{-\Delta/\tau}$, where $\tau$ is its correlation time. Its stationary variance is the $\sigma^2(\elev)$ of
+\dcref{eq:kf-Q-color}{the process noise of the phase color}. The network applies the decay to every stored quantity of
+the column:
+\begin{equation}
+\hat\xi \leftarrow \gamma\,\hat\xi,
+\qquad
+\bm{m}_\xi \leftarrow \gamma\,\bm{m}_\xi,
+\qquad
+C_{\xi c'} \leftarrow \gamma\,\gamma_{c'}\,C_{\xi c'},
+\qquad
+v_\xi \leftarrow \gamma^2 v_\xi + (1-\gamma^2)\,\sigma^2(\elev) ,
+\label{eq:carry-color}
+\end{equation}
+where $\gamma_{c'}$ is $1$ unless $c'$ is also a phase color. A phase color without a carried row receives the row
+$\xi = 0$ with the variance $\sigma^2(\elev)$. Within one epoch the color has the same effect on the phases as a common
+shift of the ambiguities of its line of sight. If these ambiguities have no prior either, the block of the station would
+be singular without this row.
+\codenote{\texttt{networkHarvestLocalCarries} and \texttt{networkHarvestColumn} in
+\texttt{network/carry/LocalCarryHarvest.cpp}, \texttt{NetworkNormalEquations::stationRegression} in
+\texttt{network/solve/NormalEquations.cpp}, \texttt{CouplingRowBuilder} in \texttt{network/carry/Coupling.cpp},
+\texttt{networkPhaseColourBlockColumns} and \texttt{networkPhaseColourRows} in
+\texttt{network/carry/PhaseColourCarry.cpp}, the list of families in \texttt{kStationCarrySteps} of
+\texttt{network/assembly/StationBuild.cpp}}
+
+% ------------------------------------------------------------------
+\subsection{Events on carried values}\label{sec:net-carry-events}
+
+A carried value is right only while its parameter follows its model. When the parameter jumps, the network must change
+the stored entry before a later solve uses it. Otherwise the old value distorts the whole solution
+(\Cref{sec:net-carry-example}).
+
+\paragraph{Responses.}
+\Cref{tab:carry-events} lists the response of each family to four kinds of events. \dcref{sec:net-wire}{The chapter on
+events} describes slips, gaps, and gross code errors. RAIM is the residual test of the network
+(\dcref{sec:stoch-net-raim}{the section on the network RAIM}). The phase datum steps when its pins change
+(\dcref{sec:net-chain-events}{the section on changes of the tree}). The table uses these words:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{Drop}: the value stays, its variance grows, and its coefficients and covariances become zero
+      (\dcref{sec:net-vehicle-drop}{the section on the drop}).
+\item \emph{Widen}: the value stays, and only its variance grows.
+\item \emph{Erase}: the column loses its carried prior before the next solve and starts anew.
+\item \emph{Shift}: the value and the border values in its row move with the datum.
+\item \emph{Row only}: the value stays, and only the border values in its row move.
+\end{itemize}
+The station position responds to none of these events. An opening by the earthquake response adds a variance of
+$(\SI{0.20}{m})^2$ to it (\dcref{sec:sta-open}{the section on the earthquake response}). A return after a station verdict
+starts it at zero again. The station tests can erase the other carried columns of a station, all of them or those of one
+constellation (\dcref{sec:net-stations}{the chapter on station tests}).
+
+\begin{table}[tbp]
+\centering\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}@{}}
+\toprule
+Family & Slip or step & RAIM flag & Gross code error & Step of the phase datum \\
+\midrule
+ambiguity & drop & drop & erase & shift, or erase when the size is unknown \\
+receiver phase bias & erase (\Cref{eq:carry-step}) & none & none &
+  shift, or erase when the size is unknown \\
+zenith wet delay & widen (\Cref{eq:carry-zwd-event}) & widen & none & row only \\
+receiver code bias & erase (\Cref{eq:carry-step}) & erase, on a flag of its own row & none &
+  row only \\
+phase color & none & erase & erase & row only \\
+\bottomrule
+\end{tabular}
+\caption{Responses of the carried station columns in the reference configurations.}
+\label{tab:carry-events}
+\end{table}
+
+\paragraph{Wet delay.}
+Every line of sight of a station contributes to its wet delay, so an error on one of them can enter the carried value.
+Three events widen it:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item A slip test or the earthquake response frees an ambiguity of the station before the solve. A return after a gap,
+      a wind-up restart, and a release by the ring fix do not count.
+\item RAIM attributes a misfit to one line of sight of the station.
+\item RAIM flags the row of the carried wet delay itself.
+\end{itemize}
+Each event adds a fixed variance:
+\begin{equation}
+v_c \;\leftarrow\; v_c + s^2 .
+\label{eq:carry-zwd-event}
+\end{equation}
+The setting \texttt{network.zwd\_event\_inflate\_m} gives $s$ (default 0, reference value \SI{0.02}{m}). A slip acts on
+the prior of the same epoch, and RAIM acts on the prior of the next one. With $s = 0$ the network erases the wet delay,
+and the data of one epoch set the new value.
+
+\paragraph{Receiver biases.}
+The harvest tests the receiver biases for a step. It compares the new estimate $\hat x_c^{\,\mathrm{new}}$ with the
+carried one and erases the entry when
+\begin{equation}
+\left|\hat x_c^{\,\mathrm{new}} - \hat x_c\right|
+ \;>\; 10\,\sqrt{v_c^{\,\mathrm{new}} + v_c + q_c\,\Delta + g_c^2} .
+\label{eq:carry-step}
+\end{equation}
+The guard $g_c$ is \SI{0.5}{m} for a code bias and \SI{0.05}{m} for a phase bias. The network does not store the new
+estimate either, because the solve behind it still used the old prior. The next harvest starts the bias again.
+
+\paragraph{Absent stations.}
+A station without data has no harvest, and its rows would refer to an ever older border. The network therefore updates
+the rows of the station's wet delay and receiver code biases at every epoch of the absence (\dcref{eq:veh-absent}{the
+update of an absent station}).
+
+\paragraph{Changes of the datum.}
+A change of the datum moves satellite clocks or phase biases although nothing physical has changed. The same parameter
+stands in several stored places. It is a value of the border, and it stands on the right-hand side of every station row
+with a coefficient on it. A phase bias is also part of each ambiguity of its satellite. A place left behind would enter
+the next solve with an error of the size of the step. The network therefore keeps one list of these places and moves
+them together:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{Phase datum.} The new pins give the size of the shift. A step of unknown size releases the values instead
+      (\dcref{sec:net-chain-events}{the section on changes of the tree}). \texttt{network.carry\_rebase\_complete}
+      (default off, on in the reference configurations) extends the shift to the rows of the receiver code bias and the
+      phase color. The list does not contain the rows of the station position. The exact update takes their border
+      values from the border prior, which has moved (\dcref{eq:veh-exact}{the exact update of a row}).
+\item \emph{Pivot clock.} The stored clocks of the constellation move by one common amount
+      (\dcref{eq:net-handover-s}{the equation of the pivot change}). The kept clock of an absent satellite stays behind
+      (\dcref{sec:net-wire-readmit}{the section on the return of a satellite}). No carried station column moves with them, so by
+      \Cref{eq:carry-gauge} the clock coefficients of a row add to zero within a constellation. The station rows need no
+      change.
+\end{itemize}
+\deviation{When the border block of an epoch does not factor, a row of the station position keeps its old border values
+(\dcref{eq:veh-kappa}{the scalar update}). A step of the phase datum at such an epoch then enters the row as an error.}
+
+\codenote{\texttt{networkZwdEventResponse} in \texttt{network/carry/ZwdCarry.cpp}, \texttt{networkHarvestRxCbBlock} in
+\texttt{network/carry/RxCodeBiasCarry.cpp}, \texttt{rxPbStepExceeds} in \texttt{network/carry/RxPhaseBiasCarry.cpp},
+\texttt{networkCouplingAbsentUpdate} in \texttt{network/carry/CouplingAbsent.cpp}, \texttt{forEachCarriedReference} in
+\texttt{network/state/CarrySites.cpp}, the table of all responses in \texttt{network/assembly/Responses.cpp}}
+
+% ------------------------------------------------------------------
+\subsection{Cycle space of the observation graph}\label{sec:net-carry-cycles}
+
+A single ambiguity is not estimable. A shift between it and a receiver or satellite phase bias leaves every observation
+unchanged. The signed sum of the ambiguities around a closed cycle of observations does not have this problem, and
+several parts of the network rest on such sums:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The chain datum pins ambiguities along a tree, and every other ambiguity becomes such a sum
+      (\dcref{sec:net-phasedatum}{the section on the chain datum}).
+\item The ring fix decides the integers of these sums (\dcref{sec:net-ringfix}{the chapter on integer fixing}).
+\item The carry of double differences links the sums in time (\Cref{sec:net-carry-fold}).
+\end{itemize}
+
+\paragraph{Graph.}
+The graph describes one constellation and one phase signal $\sigl$. The receivers and the satellites are its vertices.
+An \emph{arc} joins receiver $\rx$ and satellite $\sat$ when their ambiguity $N^{\sat}_{\rx,\sigl}$ is live. No arc
+joins two receivers or two satellites, so the graph is \emph{bipartite}.
 
 \paragraph{Trees and chords.}
-A connected component with $n_c$ receivers, $m_c$ satellites and
-$|\arcset_c|$ arcs has a spanning tree of $n_c + m_c - 1$ edges.  The
-remaining
+A connected component $c$ with $n_c$ receivers, $m_c$ satellites, and $|\arcset_c|$ arcs has a spanning tree of
+$n_c + m_c - 1$ arcs. The remaining
 \begin{equation}
 K_c \;=\; |\arcset_c| \;-\; (n_c + m_c - 1)
 \label{eq:carry-chordcount}
 \end{equation}
-arcs are the \emph{chords}.  Adding a chord to the tree closes exactly
-one cycle, its \emph{fundamental cycle}: the chord plus the unique
-tree path joining its endpoints.  The $K_c$ fundamental cycles are a
-basis of the component's cycle space.  \Cref{eq:carry-chordcount} is
-the first Betti number of the component.  It is the exact number of
-independent double differences the component supports, and it is a
-property of the \emph{graph}, independent of the estimator.
+arcs are the \emph{chords}. Each chord closes exactly one cycle with the tree. This \emph{fundamental cycle} consists of
+the chord and the tree path between its ends. The $K_c$ fundamental cycles are a basis for all cycles of the component.
+$K_c$ is also the number of independent double differences that the component supports.
 
-\paragraph{The carried functions.}
-The graph is bipartite, so every cycle alternates
-receiver--satellite--receiver--satellite, has even length, and admits
-an alternating signing of its arcs.  For chord $c$ with fundamental
-cycle $\mathcal{C}_c$, define
+\paragraph{Cycle sums.}
+A cycle of a bipartite graph has an even number of arcs, so its arcs can take alternating signs. For chord $k$ with the
+fundamental cycle $\mathcal{C}_k$ this defines the sum
 \begin{equation}
-z_c \;=\; \sum_{(\rx,\sat)\,\in\,\mathcal{C}_c}
+z_k \;=\; \sum_{(\rx,\sat)\,\in\,\mathcal{C}_k}
           \sigma_{(\rx,\sat)}\, N^{\sat}_{\rx,\sigl},
-\qquad \sigma_{(\rx,\sat)} = \pm 1 \ \text{alternating},
+\qquad \sigma_{(\rx,\sat)} = \pm 1 \ \text{alternating}.
 \label{eq:carry-cycle-sum}
 \end{equation}
-where the sign is $+1$ when the arc is traversed from its lower vertex id
-to its higher one, and receiver ids lie below satellite ids, so the sign
-alternates around the cycle (\texttt{network/ar/ArcGraph}).  For the
-shortest cycle (length four) $z_c$ is a plain double difference
-$N^{\sat_1}_{\rx_1} - N^{\sat_1}_{\rx_2} + N^{\sat_2}_{\rx_2} -
-N^{\sat_2}_{\rx_1}$, and for a longer fundamental cycle is a
-higher-order alternating difference on six or more columns.
-
-\begin{samepage}
+The sign is $+1$ where the cycle runs from a receiver to a satellite. The shortest cycle has four arcs, and its sum is
+the double difference $N^{1}_{A} - N^{1}_{B} + N^{2}_{B} - N^{2}_{A}$ of the receivers $A$ and $B$ and the satellites 1
+and 2. A longer cycle gives an alternating sum of six or more ambiguities.
 \begin{quote}
-\textbf{Proposition (gauge-freeness).} $z_c$ is invariant under both
-ambiguity gauges of the network model: the receiver shift
-$N^{\sat}_{\rx}\mapsto N^{\sat}_{\rx} - d_{\rx}$ for all $\sat$, and the
-satellite shift $N^{\sat}_{\rx}\mapsto N^{\sat}_{\rx} - c^{\sat}$ for
-all $\rx$.
+\textbf{Proposition.} $z_k$ does not change under a receiver shift $N^{\sat}_{\rx}\mapsto N^{\sat}_{\rx} - d_{\rx}$ for
+all $\sat$, nor under a satellite shift $N^{\sat}_{\rx}\mapsto N^{\sat}_{\rx} - c^{\sat}$ for all $\rx$.
 
-\emph{Proof.} A cycle visits each of its vertices exactly once, and each
-visited vertex is incident to exactly \emph{two} arcs of the cycle,
-which by the alternating signing carry opposite signs.  A shift attached
-to that vertex ($d_\rx$ at a receiver, $c^{\sat}$ at a satellite)
-therefore contributes $(+1)\delta + (-1)\delta = 0$ to
-\Cref{eq:carry-cycle-sum}.  Summing over vertices gives invariance.
+\emph{Proof.} A cycle visits each of its vertices once. Two of its arcs meet there, and they carry opposite signs. A
+shift that belongs to the vertex enters \Cref{eq:carry-cycle-sum} once with each sign and cancels.
 \hfill$\square$
 \end{quote}
-\end{samepage}
-
-Hence $z_c$ touches no shared column: the receiver and satellite phase
-biases cancel analytically rather than numerically.  Three consequences
-follow, and together they make the cycle basis the carried object:
-
+Three properties follow:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
-\item \textbf{Estimable in every S-system.}  $z_c$ is invariant under
-      the datum, so it may be compared across epochs whose datum
-      differs and graded without an S-transform
-      (\dcref{sec:net-sbasis}{the minimum-constraint datum section}).
-\item \textbf{Integer, and constant between slips.}  $z_c$ is an
-      integer combination of integer ambiguities, and its process noise
-      is $q_z = 0$ in the absence of a cycle slip.  It is the \emph{only}
-      part of the ambiguity block for which a zero-$q$ time link is
-      physically correct.
-\item \textbf{Basis changes are unimodular.}  Two spanning trees of the
-      same arc set give cycle bases related by an integer matrix
-      $\bm{T}$ with $\det\bm{T} = \pm1$, so $\bm{z}' = \bm{T}\bm{z}$,
-      $\Pzmat{}' = \bm{T}\Pzmat\bm{T}^\Tr$ is an \emph{exact} change of
-      basis with no information loss.  Basis churn defeats any carry of
-      the raw ambiguities, whose individual values depend on the datum;
-      in the cycle basis it has no effect by construction.
+\item $z_k$ is estimable and has the same value in every datum (\dcref{sec:net-sbasis}{the section on the datum}). Sums
+      from epochs with different datums are directly comparable.
+\item $z_k$ is an integer. It stays constant until an arc of its cycle slips. A slip on a chord changes one sum. A slip
+      on a tree arc changes every sum whose cycle uses that arc.
+\item An integer matrix $\bm{T}$ with $\det\bm{T} = \pm1$ turns the sums of one spanning tree into those of another tree
+      of the same arcs. The change $\bm{z}' = \bm{T}\bm{z}$ is exact in both directions.
 \end{itemize}
-
-\paragraph{Graph events are exact operations.}
-Every way the graph can change between epochs maps to an exact
-operation on the carried $(\hat{\bm{z}}, \Pzmat)$.  The z-store
-(\texttt{ZComponent}, \texttt{network/ar/ZStore}) implements each as a
-primitive and serves as the test oracle of the driver; the producing
-code does not build it.
-
-
-\begin{center}\small
-\begin{tabular}{@{}p{0.36\linewidth}p{0.58\linewidth}@{}}
-\toprule
-Graph event & Operation on the store \\
-\midrule
-Chord dies (arc lost) &
-  Drop that row and column of $\Pzmat$, pure marginalisation \\
-Chord born (arc closes a new cycle) &
-  Append an entry initialised by tap-off
-  $\hat z_{\text{new}} = \bm{f}^\Tr\hat{\bm{x}}$ with its conditional
-  variance and cross-covariances \\
-Leaf growth (arc brings in a new vertex) &
-  Extends the tree, closes no cycle, touches no $z$ \\
-Tree edge dies &
-  Pivot a covering chord into the tree
-  ($\bm{z}'=\bm{T}\bm{z}$, $\bm{T}$ unimodular), then kill the arc as a
-  chord.  An uncovered tree edge is a cut edge: its death splits the
-  component, which merely re-partitions existing blocks \\
-Components merge &
-  Union the two blocks block-diagonally (they were independent),
-  promote one bridge arc to the tree, tap off any surplus bridges \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-The network estimator does not apply these as a sequence of events.
-The per-epoch driver (\texttt{network/carry/InvariantCarryDriver}) receives
-the current epoch's tree/chord partition from the chain-datum election,
-takes the trees and fundamental cycles from \texttt{network/ar/ArcGraph}
-(\texttt{arcgraph::singleTreeOf}, \texttt{arcgraph::fundamentalCycle}) and
-computes the \emph{composed} transform directly.  A new chord's fundamental cycle
-lies in the previous epoch's cycle space if and only if every arc of
-that cycle was present last epoch; its carried mean is then
-$\hat z^{\text{new}}_c = \sum_j w_j\,\hat z^{\text{old}}_j$, with
-$w_j$ the incidence of old chord $j$'s arc in the new cycle.  Assembling
-$\bm{W}$ over the contributing components gives
-$\hat{\bm{z}}^{\text{prior}} = \bm{W}\hat{\bm{z}}^{\text{old}}$ and
-$\Pzprior = \bm{W}\Pzmat\bm{W}^\Tr$.  A dead chord's column of $\bm{W}$
-is zero (marginalisation).  Merges and splits follow from the
-contributor gather with no special case.
-\texttt{networkBuildCarryDdPriors} (\texttt{network/carry/DdPriorBuild})
-resolves each arc to an estimator (station, local ambiguity column), marks
-the tree edges as the pinned gauge and the others as chords, and excludes
-GLONASS, whose FDMA signals have no common-wavelength integer double
-difference.  \texttt{networkInstallCarry} installs the posterior after the
-accepted solve, so a withheld or contaminated epoch never enters the
-carry.
-
-A chord whose cycle uses a newborn arc is \emph{fresh}.  The driver
-gives it a finite diffuse prior (variance \texttt{fresh\_prior\_var},
-default 1.0e6 in state units squared) rather than the exact
-zero-information tap-off of the table.  Its posterior is therefore the
-data-only tap-off up to a term of the order of the ratio of the data
-variance to \texttt{fresh\_prior\_var}.  An arc
-flagged as slipped this epoch counts as absent from the previous arc set,
-so every chord whose cycle uses it is also born fresh.  The production
-caller passes only arcs
-that resolve to an estimator column; a carried chord whose cycle has an
-unresolvable arc this epoch is dropped from the carry and re-tapped when
-the arc returns.
-
-\begin{remark}[Why the tree must avoid slipped arcs]
-A slip on a \emph{chord} costs exactly one carried DD.  A slip on a
-\emph{tree edge} corrupts every fundamental cycle routed through it.
-With \texttt{network.phase\_datum\_eq34\_slip\_aware\_election} armed
-(default off), the election therefore keeps slipped arcs out of the
-tree wherever the graph allows it.  The argument is structural and
-independent of any detector threshold; the setting measured
-net-harmful on a 63-station case and is off
-(\texttt{docs/record/SPEC\_d5\_churn\_limit\_cycle.md}).
-\end{remark}
+\codenote{\texttt{arcgraph::singleTreeOf} and \texttt{arcgraph::fundamentalCycle} in \texttt{network/ar/ArcGraph.cpp}}
 
 % ------------------------------------------------------------------
-\subsection{Folding the carried double differences}
-\label{sec:net-carry-fold}
+\subsection{Carry of double differences}\label{sec:net-carry-fold}
 
-Let one connected component carry $K$ double differences with prior mean
-$\hat{\bm{z}}$ and covariance $\Pzmat$, expressed as
-$\bm{z} = \Czmat\bm{x}_L$ where $\Czmat$ is the $K \times n_L$ signed
-incidence matrix of \Cref{eq:carry-cycle-sum} over the epoch's local
-ambiguity columns, and $\Czrx{\rx}$ is its restriction to station
-$\rx$.  This is a door-3 fold.  Woodbury through the block-diagonal
-local normals gives, per component,
+The carry of \Cref{sec:net-carry-families} stores single ambiguities, which depend on the datum, and moves them with it.
+The second method stores the sums of \Cref{eq:carry-cycle-sum}, which no datum can move. A filter that links only some
+functions of its parameters in time is a generalized Kalman filter
+\parencite{teunissen2021generalized,hou2025generalized}.
+
+\texttt{network.carry\_invariant} (default off) selects the method. The ambiguities and the satellite phase biases then
+enter an epoch without priors of their own, and the priors of the clocks and code biases stay. The loader accepts the
+method only with the chain datum and without the float ambiguity vehicle. The network holds its ambiguities in meters,
+so it stores $\lambda_\sigl z_k$. GLONASS stays out, because its satellites do not share a wavelength. The held solve of
+fixed integer cycles uses the same fold (\dcref{sec:ar-fixedcycles}{the section on the held solve}).
+
+\paragraph{Change of the tree.}
+The tree and its chords change as arcs come and go. In the basis of the new epoch the stored sums $\hat{\bm{z}}$ and
+their covariance $\Pzmat$ are
 \begin{equation}
-\Bfold = \sum_\rx \Czrx{\rx}\Nrr^{-1}\Czrx{\rx}^\Tr,
-\quad
-\Gfold = \sum_\rx \Nsr\Nrr^{-1}\Czrx{\rx}^\Tr,
-\quad
-\zfreev = \sum_\rx \Czrx{\rx}\Nrr^{-1}\bm{u}_r,
-\quad
-\Mfold = (\Pzmat + \Bfold)^{-1},
+\hat{\bm{z}} \leftarrow \bm{W}\hat{\bm{z}},
+\qquad
+\Pzmat \leftarrow \bm{W}\Pzmat\bm{W}^\Tr .
+\label{eq:carry-basis}
+\end{equation}
+The element $w_{kj}$ is the coefficient of the old chord $j$ in the cycle of the new chord $k$. One product covers every
+change:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item A lost chord has a zero column in $\bm{W}$, which integrates it out.
+\item A chord whose cycle uses a lost tree arc can take the place of that arc (\Cref{sec:net-carry-example}).
+\item When two components join, their blocks stand side by side. When a component splits, each part takes its own sums.
+\end{itemize}
+A new chord uses the stored sums when every arc of its cycle took part in the last epoch and none has slipped. Otherwise
+it starts fresh, with the variance \SI{e6}{m^2} and no covariances, and the data determine it. A slip on a tree arc
+therefore costs every sum whose cycle uses the arc. \texttt{network.phase\_datum\_eq34\_slip\_aware\_election} (default
+off) keeps slipped arcs out of the tree where the graph allows it.
+
+An arc without a column at this epoch leaves the graph. If it is a tree arc in the cycle of a chord, the other tree arcs
+no longer span the component. The network then drops all sums of that component. A process noise $q_z\,\dt$ can widen
+the diagonal of $\Pzmat$ (\texttt{network.carry\_invariant\_qz}, default 0). The network stores the posterior only when
+it accepts the solve.
+
+\paragraph{Fold.}
+Let one component carry $K$ sums $\bm{z} = \Czmat\bm{x}_L$ of the ambiguity columns $\bm{x}_L$. The rows of $\Czmat$
+hold the signs of \Cref{eq:carry-cycle-sum}, and $\Czrx{\rx}$ is the part of $\Czmat$ on the columns of station $\rx$.
+The Woodbury identity needs four quantities, in which $\Nrr$, $\Nsr$, and $\bm{u}_r$ are the blocks of station $\rx$:
+\begin{equation}
+\begin{aligned}
+\Bfold  &= \sum_\rx \Czrx{\rx}\Nrr^{-1}\Czrx{\rx}^\Tr,
+&\qquad
+\Gfold &= \sum_\rx \Nsr\Nrr^{-1}\Czrx{\rx}^\Tr,\\
+\zfreev &= \sum_\rx \Czrx{\rx}\Nrr^{-1}\bm{u}_r,
+&\qquad
+\Mfold &= (\Pzmat + \Bfold)^{-1} .
+\end{aligned}
 \label{eq:carry-fold-blocks}
 \end{equation}
-and the reduced system takes the rank-$K$ correction
+The reduced system then takes a correction of rank $K$:
 \begin{empheq}[box=\fbox]{align}
 \redNss &\mathrel{+}= \Gfold\,\Mfold\,\Gfold^\Tr,
 \label{eq:carry-fold-N}\\
 \redus  &\mathrel{+}= \Gfold\,\Mfold\,(\zfreev - \hat{\bm{z}}).
 \label{eq:carry-fold-u}
 \end{empheq}
-Every ingredient of \Cref{eq:carry-fold-blocks} comes from the
-\emph{cached} per-station $\mathrm{LDL}^\Tr$ factors.  No re-reduction
-is needed and the factors are left unmodified.  The only new inverse is
-the $K \times K$ middle matrix $\Mfold$, which is per component and
-bounded in size.  Back-substitution then returns the \emph{constrained}
-locals,
+The stored factors of the stations stay unchanged, and the only new inverse has the size $K \times K$. After the solve
+the network corrects the private columns of each station:
 \begin{equation}
 \xlocal{\rx} \mathrel{-}=
-  \Nrr^{-1}\Czrx{\rx}^\Tr\,\Mfold\,
-  \big(\zfreev - \Gfold^\Tr\xshared - \hat{\bm{z}}\big),
+  \Nrr^{-1}\Czrx{\rx}^\Tr\,\Mfold\,\innov,
+\qquad
+\innov = \zfreev - \Gfold^\Tr\hat{\bm{x}}_s - \hat{\bm{z}} .
 \label{eq:carry-fold-backsub}
 \end{equation}
-so the ambiguities read by the quality-control layer and by the next
-epoch's tap-off are in the same frame as the fold.
+The \emph{innovation} $\innov$ is the difference between two versions of the sums. The station blocks give the first one
+at the estimated border, and the carry gives the second.
 
 \paragraph{Posterior.}
-The value the store carries forward is the prior shrunk towards the
-data-implied DD,
-\begin{equation}
-\hat{\bm{z}}^{+} = \hat{\bm{z}} + \Pzmat\,\Mfold\,\bm{v},
-\qquad
-\bm{v} = \zfreev - \Gfold^\Tr\xshared - \hat{\bm{z}},
-\label{eq:carry-post-mean}
-\end{equation}
-with covariance, in the datum-as-known shared frame $\Sigss$ (the
-datum frame of \dcref{sec:net-schur}{the Schur-reduction section}: the
-solve's shared covariance with every datum-pinned and gauge column
-treated as exact),
-\begin{equation}
-\Pzpost = \underbrace{\left(\Pzmat - \Pzmat\Mfold\Pzmat\right)}
-             _{\text{conditional on }\xshared}
-             \;+\; \left(\Pzmat\Mfold\Gfold^\Tr\right)\Sigss
+The data move the carried sums, and the network stores the new values with their covariance:
+\begin{gather}
+\hat{\bm{z}}^{+} = \hat{\bm{z}} + \Pzmat\,\Mfold\,\innov,
+\label{eq:carry-post-mean}\\
+\Pzpost = \left(\Pzmat - \Pzmat\Mfold\Pzmat\right)
+             + \left(\Pzmat\Mfold\Gfold^\Tr\right)\Sigss
                    \left(\Gfold\Mfold\Pzmat\right).
 \label{eq:carry-post-cov}
-\end{equation}
-The first term is the posterior given the border; the second restores
-the coupling through it.  $\Sigss$ is datum-constrained, but $\Pzpost$
-is datum-invariant because $\bm{z}$ is estimable.
-\texttt{ddPriorPosteriorMean} and \texttt{ddPriorPosteriorCovariance}
-evaluate the two expressions per block from the cached fold factors.
-The driver builds the datum frame once per install
-(\texttt{NetworkEstimator::datumFrameSharedCov}) and passes it to every
-block.
+\end{gather}
+The first term of $\Pzpost$ holds for a known border. The second adds the uncertainty of the border. $\Sigss$ is the
+covariance of $\hat{\bm{x}}_s$ with the pinned columns set to zero (\dcref{sec:net-schur}{the section on the Schur
+reduction}). It depends on the datum, and $\Pzpost$ does not, because $\bm{z}$ is estimable. With $\Pzmat = \bm{0}$ the
+fold holds $\bm{z}$ at $\hat{\bm{z}}$ exactly.
 
-\paragraph{Innovation.}
-The same factors give an exact test of the carry against the epoch's
-data (\texttt{ddPriorInnovation}).  Under the null hypothesis that the
-carried DD is still valid,
+\paragraph{Innovation test.}
+If the carried sums are still valid, the innovation has zero mean and the covariance
 \begin{equation}
-\bm{v} = \zfreev - \Gfold^\Tr\xshared - \hat{\bm{z}},
-\qquad
-\mathrm{Cov}(\bm{v}) = \Mfold^{-1} - \Gfold^\Tr\,\Sigss\,\Gfold ,
+\mathrm{Cov}(\innov) = \Mfold^{-1} - \Gfold^\Tr\,\Sigss\,\Gfold .
 \label{eq:carry-innov}
 \end{equation}
-and $|v_i|/\sqrt{\mathrm{Cov}(\bm{v})_{ii}}$ is the standardised
-statistic that flags a slipped carried DD for re-tapping.  With
-\texttt{network.carry\_invariant\_innov\_gate} armed (default off), the
-driver flags a chord when the statistic exceeds
-\texttt{network.carry\_invariant\_innov\_k} (default 4.0) times a
-scale factor: 1 by default, or the LS-VCE estimate of the empirical
-innovation scale when \texttt{network.carry\_invariant\_innov\_calibrate}
-is armed.  The \emph{minus} sign in \Cref{eq:carry-innov} is
-exact rather than a conservative approximation.  $\xshared$ is itself
-influenced by the prior through \Cref{eq:carry-fold-u}, and subtracting
-$\Gfold^\Tr\Sigss\Gfold$ corrects for testing the carry against a
-solution the carry helped produce.  Consistency with
-\Cref{eq:carry-post-mean,eq:carry-post-cov} is direct:
-$\Pzmat\Mfold\,\mathrm{Cov}(\bm{v})\,\Mfold\Pzmat = \Pzmat -
-\Pzpost$.
+The second term has a minus sign because the prior already took part in $\hat{\bm{x}}_s$. With
+\texttt{network.carry\_invariant\_innov\_gate} (default off) the network responds when
+$|\nu_k| > \kappa\hat\sigma_0\sqrt{\mathrm{Cov}(\innov)_{kk}}$. It then stores the mean $\hat z_k + \nu_k$ with the
+variance $\hat\sigma_0^2\,\mathrm{Cov}(\innov)_{kk}$ and no covariances. After a slip this mean is not yet right,
+because the estimated border has taken up a part of the step. The arc of the chord therefore counts as slipped at the
+next epoch, and the sum starts fresh.
 
-\paragraph{The hard-constraint limit.}
-Setting $K=1$, $\hat z = 0$ and $\Pzmat \to \bm{0}$ turns
-\Cref{eq:carry-fold-N,eq:carry-fold-u} into the rank-one fold of an
-exact linear constraint $\sum_\rx z_\rx = 0$ on local columns, with
-$\Mfold \to \Bfold^{-1}$.  That is the anchor-free sum-to-zero
-phase-bias gauge (\texttt{foldReducedSumZeroGauges}).  The DD prior is
-its soft generalisation: the two are the same object, which is why they
-cannot be composed.
+The factor $\kappa$ is \texttt{network.carry\_invariant\_innov\_k} (default 4). The scale $\hat\sigma_0$ is 1, unless
+\texttt{network.carry\_invariant\_innov\_calibrate} (default off) estimates it from the recent innovations.
 
-\paragraph{Positive-definiteness, and why it is counted.}
-$\Pzmat + \Bfold$ is positive-definite in exact arithmetic, but it can
-fail to be numerically.  A stiff carry ($\Pzmat$ near zero) added to an
-ill-conditioned $\Bfold$ subtracts operands of similar magnitude to
-reach a much smaller result.  When the screen fails, the fold is applied
-\emph{inertly}, $\Mfold := \bm{0}$: the reduced system is untouched and
-the posterior equals the prior.  The block keeps its slot, so the
-per-block readouts stay index-aligned with the carry's block list.
+\paragraph{Limits of the fold.}
+Two limits follow from the algebra:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{Two folds do not add up.} Each fold uses the unmodified $\Nrr$ and misses the cross term
+      $\Czmat\Nrr^{-1}\bm{C}_{L,\text{other}}^{\Tr}$ with the other one. The network folds one block per component of
+      each constellation and signal. A station that tracks two signals sits in two blocks, so the result is an
+      approximation there. The pins of the phase datum cause no such error. They enter before the reduction and are part
+      of $\Nrr$.
+\item \emph{A fold cannot repair a rank defect.} Let $\delta\xshared$ span a null direction of $\redNss$, with
+      $\delta\xlocal{\rx} = -\Nrr^{-1}\Nsr^\Tr\delta\xshared$ at every station. An estimable $\bm{z}$ does not change
+      along it, so $\Czmat\,\delta\bm{x}_L = -\Gfold^\Tr\delta\xshared = \bm{0}$. The correction
+      $\Gfold\Mfold\Gfold^\Tr$ adds nothing in this direction, and the rank gate counts the same null directions with
+      and without the carry.
+\end{itemize}
 
-The inert branch raises no error, and that makes it hazardous.  The
-component's carried sub-state stops taking data, while every downstream
-reading of it (its formal $\sigma$, the innovation test, any
-ambiguity-resolution probe) continues to report on a quantity that is
-no longer updated.  A carry can therefore diffuse for hundreds of
-epochs behind clean logs.  The implementation treats the PD screen as
-\emph{always-on telemetry}: per-fold counts of degenerate blocks and
-their dimension, the worst relative pivot, and the count of repairs are
-exposed unconditionally (\texttt{DdFoldStats},
-\texttt{network/solve/NormalEquations}).  An optional PD-safe path
-(\texttt{network.carry\_invariant\_pd\_safe}, default off) replaces the
-absolute screen with an equilibrated factorisation and a scale-relative
-pivot test, evaluates the posterior in a product form that avoids the
-subtraction, and applies a counted eigenvalue-clamp repair to
-round-off-level failures.  The project rule is that run-end counters are the
-telemetry of an armed path (\texttt{CLAUDE.md}, the pre-flight invariants
-for estimation changes): an inert path needs a counter, because the
-absence of an error is no evidence that the mechanism ran.
+\paragraph{Rounding.}
+In exact arithmetic $\Pzmat + \Bfold$ is positive definite. The posterior $\Pzmat - \Pzmat\Mfold\Pzmat$ subtracts
+numbers near \SI{e6}{m^2} to reach a variance near \SI{e-4}{m^2}, so rounding can make the stored covariance indefinite.
+When a later factorization of $\Pzmat + \Bfold$ fails, the network sets $\Mfold = \bm{0}$ for that block. The block then
+takes no data, and its posterior equals its prior. The covariance stays as it is, so the failure can last for many
+epochs. The run-end report counts such blocks.
+
+\texttt{network.carry\_invariant\_pd\_safe} (default off) guards against such failures. It evaluates the posterior as
+$\Pzmat\Mfold\Bfold$, which has the same value and subtracts nothing. It also lifts eigenvalues that rounding made
+slightly negative. A block that still fails keeps its values and restarts with the variance of a fresh sum.
+\codenote{\texttt{networkBuildCarryDdPriors} in \texttt{network/carry/DdPriorBuild.cpp},
+\texttt{NetworkInvariantCarryDriver} in \texttt{network/carry/InvariantCarryDriver.cpp}, \texttt{networkInstallCarry} in
+\texttt{network/carry/InstallCarry.cpp}, \texttt{foldReducedDdPriors}, \texttt{ddPriorPosteriorMean},
+\texttt{ddPriorPosteriorCovariance}, and \texttt{ddPriorInnovation} in \texttt{network/solve/NormalEquations.cpp}}
 
 % ------------------------------------------------------------------
 \subsection{Worked example: the smallest network with a cycle}
 \label{sec:net-carry-example}
 
-This subsection carries a complete network through every step above
-with exact arithmetic.  The network is the smallest one whose
-observation graph has a cycle: two receivers, two satellites, one
-signal.  As in \dcref{sec:net-example}{the two-receiver estimability
-example}, everything inessential is removed: known coordinates (so the
-geometric range drops out), one frequency, no atmosphere, noise-free
-data and unit weights, so every number below is exact.  Ambiguities are
-in cycles.
+Two receivers, two satellites, and one signal form the smallest network with a cycle. As in \dcref{sec:net-example}{the
+two-receiver estimability example}, the coordinates are known, the atmosphere is absent, and the data have no noise. All
+weights are one. Phases, biases, and ambiguities are in cycles.
 
-\paragraph{Model and truth.}
-With geometry and the receiver/satellite clocks removed by the code
-observations, the carrier phase reduces to
+\paragraph{Model.}
+The example assumes that the code observations have removed the geometry and the clocks. The carrier phase is then
 \begin{equation}
-\phaseo^{\sat}_{\rx} \;=\; \beta_\rx \;+\; b^{\sat} \;+\; N^{\sat}_{\rx},
+\phaseo^{\sat}_{\rx} \;=\; \delta_\rx \;+\; b^{\sat} \;+\; N^{\sat}_{\rx},
 \qquad \rx \in \{A,B\},\quad \sat \in \{1,2\},
 \label{eq:carry-ex-model}
 \end{equation}
-where $\beta_\rx$ is the receiver phase bias, $b^{\sat}$ the satellite
-phase bias (the quantity the network emits), and $N^{\sat}_{\rx}\in\mathbb{Z}$
-the ambiguity.  The truth is
+with the receiver phase bias $\delta_\rx$, the satellite phase bias $b^{\sat}$ in the sign of the observation, and the
+integer $N^{\sat}_{\rx}$. The true values are
 \[
-\beta_A = 0.30,\quad \beta_B = -0.20,\qquad
+\delta_A = 0.30,\quad \delta_B = -0.20,\qquad
 b^1 = 0.10,\quad b^2 = -0.15,
 \]
 \[
 N^1_A = 3,\quad N^2_A = -1,\quad N^1_B = 5,\quad N^2_B = 2,
 \]
-which through \Cref{eq:carry-ex-model} gives the four observations
+and \Cref{eq:carry-ex-model} gives the four observations
 \begin{center}
 \begin{tabular}{@{}lcc@{}}
 \toprule
@@ -756,17 +668,21 @@ $\rx = B$ & $4.90$ & $\phantom{-}1.65$ \\
 \end{tabular}
 \end{center}
 
-\paragraph{The graph, its tree, and its one chord.}
-The observation graph has $n_c = 2$ receivers, $m_c = 2$ satellites and
-$|\arcset_c| = 4$ arcs, so by \Cref{eq:carry-chordcount} its spanning
-tree has $2 + 2 - 1 = 3$ edges and it has exactly $K_c = 1$ chord
-(\Cref{fig:carry-ex-graph}).  With the tree
-$\{(A,1),(A,2),(B,2)\}$, the chord is $(B,1)$, and its fundamental
-cycle $B \to 1 \to A \to 2 \to B$ gives the single carried function
+\paragraph{Graph.}
+The graph has two receivers, two satellites, and four arcs. By \Cref{eq:carry-chordcount} its spanning tree has three
+arcs, and one chord remains (\Cref{fig:carry-ex-graph}). With the tree $\{(A,1),(A,2),(B,2)\}$ the chord is $(B,1)$. Its
+cycle $B \to 1 \to A \to 2 \to B$ gives the sum
 \begin{equation}
 z \;=\; N^1_B - N^1_A + N^2_A - N^2_B .
 \label{eq:carry-ex-z}
 \end{equation}
+
+This sum is the only estimable double difference of the network. The true integers give $z = 5 - 3 + (-1) - 2 = -1$. The
+observations give the same number without any estimate, because all four biases cancel:
+\[
+(\phaseo^1_B - \phaseo^2_B) - (\phaseo^1_A - \phaseo^2_A)
+  = 3.25 - 4.25 = -1 .
+\]
 
 \begin{figure}[htbp]
 \centering
@@ -784,58 +700,30 @@ z \;=\; N^1_B - N^1_A + N^2_A - N^2_B .
   \draw[tree]  (rA) -- (s2);
   \draw[tree]  (rB) -- (s2);
   \draw[chord] (rB) -- (s1);
-  \node[lbl, anchor=west] at (4.1,2.0) {satellites (top), receivers (bottom)};
-  \node[lbl, anchor=west] at (4.1,1.3) {solid: 3 tree edges, which fix the gauge};
-  \node[lbl, anchor=west] at (4.1,0.6) {dashed: 1 chord, which carries the DD};
+  \node[lbl, anchor=west] at (4.1,2.0) {top: satellites, bottom: receivers};
+  \node[lbl, anchor=west] at (4.1,1.3) {solid: three tree arcs, pinned by the datum};
+  \node[lbl, anchor=west] at (4.1,0.6) {dashed: one chord, the double difference};
 \end{tikzpicture}
-\caption{The smallest observation graph with a cycle: two receivers,
-two satellites, four arcs.  Three arcs form a spanning tree; the fourth
-is a chord, and its fundamental cycle is the one estimable double
-difference \Cref{eq:carry-ex-z}.}
+\caption{The smallest observation graph with a cycle.}
 \label{fig:carry-ex-graph}
 \end{figure}
 
-Two exact checks of the Proposition follow.  From the truth,
-$z = 5 - 3 + (-1) - 2 = -1$, an integer as required.  From the
-\emph{observations} alone, with nothing estimated,
+\paragraph{Datum.}
+The model has eight unknowns and four observations, so its null space has four dimensions. Pins on the three tree arcs,
+$N^1_A = N^2_A = N^2_B = 0$, leave one direction:
 \[
-(\phaseo^1_B - \phaseo^2_B) - (\phaseo^1_A - \phaseo^2_A)
-  = 3.25 - 4.25 = -1,
+(\delta_A,\delta_B,b^1,b^2)\mapsto(\delta_A+t,\ \delta_B+t,\ b^1-t,\ b^2-t) .
 \]
-because $\beta_A$, $\beta_B$, $b^1$ and $b^2$ all cancel in the double
-difference.  The carry transports this single number $-1$; every other
-parameter in this subsection depends on the datum.
+The example removes it with a pin on the border, $b^1 = 0$. The chain datum would instead pin the phase bias of its
+datum receiver, here $\delta_A$.
 
-\paragraph{The tree pins are the datum; the chord is left free.}
-Model \Cref{eq:carry-ex-model} has $2+2+4 = 8$ unknowns and $4$
-observations, hence a four-dimensional null space (choose
-$\delta\beta_A,\delta\beta_B,\delta b^1,\delta b^2$ freely; the
-$\delta N^{\sat}_{\rx}$ follow).  Pinning the three \emph{tree}
-ambiguities $N^1_A = N^2_A = N^2_B = 0$ removes three of those four
-dimensions, leaving the single direction
-$(\beta_A,\beta_B,b^1,b^2)\mapsto(\beta_A+t,\ \beta_B+t,\ b^1-t,\ b^2-t)$,
-the one remaining receiver-versus-satellite gauge (the network's clock
-gauge in miniature).  One \emph{shared} pin, $b^1 \equiv 0$, removes
-it.
+The example takes the pins as exact, so \Cref{eq:carry-ex-z} reduces to $z = N^1_B$. The network itself adds each pin as
+a row of weight $10^{10}$ to its station. The pinned columns then stay in $\Nrr$, and $\Czmat$ keeps all four entries of
+\Cref{eq:carry-ex-z}. To the digits shown, the numbers below are the same.
 
-These four arcs contain the whole datum architecture.  The tree edges
-are pinned through door~2 (locally, before the reduction), the last
-gauge is fixed by the shared minimum-constraint datum, and the chord is
-left free: it is the only ambiguity that carries information rather
-than convention.  The pins are taken here as \emph{exact} to keep the
-arithmetic simple.  The implementation realises them as tight finite
-priors folded by \texttt{addStationPrior}, so the pinned columns remain
-present in $\Nrr$.  The exact-pin idealisation has one visible
-consequence: with the tree ambiguities identically zero, $\Czmat$ in
-\Cref{eq:carry-ex-z} collapses onto the chord's own column.  With finite
-pins it retains all four entries, and the fold algebra below has the
-same form.
-
-\paragraph{Arrowhead blocks.}
-The shared block is ordered $\xshared = [\,b^1, b^2\,]^\Tr$ and the
-free locals $\xlocal{A} = [\,\beta_A\,]$, $\xlocal{B} =
-[\,\beta_B,\ N^1_B\,]^\Tr$.  With unit weights the blocks of
-\dcref{eq:net-blocks}{the per-station block definitions} are
+\paragraph{Reduction.}
+The border is $\xshared = [\,b^1, b^2\,]^\Tr$. The private columns are $\xlocal{A} = [\,\delta_A\,]$ and
+$\xlocal{B} = [\,\delta_B,\ N^1_B\,]^\Tr$. With unit weights \dcref{eq:net-blocks}{the block equation} gives
 \[
 \Nss^{\,A} = \bm{I}_2,\quad
 \Nsr^{\,A} = \begin{bmatrix}1\\1\end{bmatrix},\quad
@@ -850,23 +738,8 @@ free locals $\xlocal{A} = [\,\beta_A\,]$, $\xlocal{B} =
 \bm{u}_s^{\,B} = \begin{bmatrix}4.90\\1.65\end{bmatrix},\quad
 \bm{u}_r^{\,B} = \begin{bmatrix}6.55\\4.90\end{bmatrix},
 \]
-with $(\Nrr^{\,B})^{-1} = \left[\begin{smallmatrix}1&-1\\-1&2
-\end{smallmatrix}\right]$.  There is no $A$--$B$ block: the stations
-share only $b^1$ and $b^2$.
-
-\paragraph{Schur reduction.}
-Eliminating each station's locals through
-\dcref{eq:net-schur-N}{the reduced-normals equation} gives
-\[
-\Nss^{\,A} - \Nsr^{\,A}(\Nrr^{\,A})^{-1}\Nsr^{\,A\Tr}
-  = \begin{bmatrix}\phantom{-}0.5 & -0.5\\ -0.5 & \phantom{-}0.5\end{bmatrix},
-\qquad
-\bm{u}_s^{\,A} - \Nsr^{\,A}(\Nrr^{\,A})^{-1}\bm{u}_r^{\,A}
-  = \begin{bmatrix}\phantom{-}2.125\\ -2.125\end{bmatrix},
-\]
-while station $B$ contributes exactly zero to both: it has two
-observations and two free locals, so eliminating the locals absorbs its
-rows entirely.  Summing,
+with $(\Nrr^{\,B})^{-1} = \left[\begin{smallmatrix}1&-1\\-1&2\end{smallmatrix}\right]$. Station $B$ has two observations
+and two free columns, so it adds nothing to the reduced system. Station $A$ gives all of it:
 \begin{equation}
 \redNss = \begin{bmatrix}\phantom{-}0.5 & -0.5\\ -0.5 & \phantom{-}0.5\end{bmatrix},
 \qquad
@@ -875,200 +748,108 @@ rows entirely.  Summing,
 \mathrm{eig}(\redNss) = \{0,\,1\}.
 \label{eq:carry-ex-reduced}
 \end{equation}
-The reduced system has rank $1$ and one zero eigenvalue, with
-eigenvector $[1,1]^\Tr$: the single gauge predicted above.  A
-null-space rank gate that declares dimension $1$ for this configuration
-passes; one that declares $0$ or $2$ throws
-(\dcref{sec:net-sbasis}{the minimum-constraint datum section}).
+The zero eigenvalue belongs to $[1,1]^\Tr$, the direction that the tree pins left over. A rank gate that expects one
+null direction accepts this system.
 
-\paragraph{Datum, solve, back-substitute.}
-Applying the shared pin $b^1 \equiv 0$ to
-\Cref{eq:carry-ex-reduced} and solving gives $\hat b^2 = -4.25$, and
-back-substituting through
-\dcref{eq:net-backsub}{the back-substitution equation},
+\paragraph{Solution.}
+The pin $b^1 = 0$ gives $\hat b^2 = -4.25$, and \dcref{eq:net-backsub}{the back-substitution} gives
 \[
-\hat\beta_A = 3.40,
+\hat\delta_A = 3.40,
 \qquad
-\hat\beta_B = 5.90,
+\hat\delta_B = 5.90,
 \qquad
 \hat N^1_B = -1.00 .
 \]
-The fit is exact (all four residuals vanish), and the result agrees to
-machine precision with a dense stacked solve of the same system: the
-lossless-marginalisation claim of \dcref{sec:net-schur}{the Schur
-reduction section} in numbers.
+All residuals vanish. The estimates do not resemble the true values, because each of them has absorbed the datum. For
+example, $\hat b^2$ is $-4.25$ and $b^2$ is $-0.15$. The double difference is right. It is $\hat z = \hat N^1_B = -1$,
+as in the true integers and in the observations.
 
-These estimates do not resemble the truth.  The estimated satellite
-phase bias $\hat b^2 = -4.25$ differs from $b^2 = -0.15$, and
-$\hat N^1_B = -1$ differs from $N^1_B = 5$; each has absorbed the
-datum.  The chord's double difference in this frame is
+\paragraph{Carried row.}
+The harvest of the chord's column (\Cref{eq:carry-harvest}) gives $\hat x_c = -1$, $v_c = 2$, and
+$\bm{m}_c = [\,1, -1\,]^\Tr$. The next epoch receives the row of \Cref{eq:carry-condrow},
 \[
-\hat z = \hat N^1_B - \hat N^1_A + \hat N^2_A - \hat N^2_B
-       = -1 - 0 + 0 - 0 = -1,
+N^1_B + b^1 - b^2 \;=\; -1 + 4.25 \;=\; 3.25, \qquad \text{variance } 2 .
 \]
-identical to the truth and to the value read directly off the
-observations.  Datum invariance here is an identity, not an asymptotic
-property.
+A common shift of $b^1$ and $b^2$ does not change it. The number $3.25$ is what station $B$ alone says about its column,
+$\big((\Nrr^{\,B})^{-1}\bm{u}_r^{\,B}\big)_c$.
 
-\paragraph{Folding a carried DD.}
-Suppose the previous epoch carried this chord.  With
-$\Czmat = [\,0\ \ 1\,]$ on station $B$ (one row, the exact-pin
-collapse noted above), \Cref{eq:carry-fold-blocks} gives
+\paragraph{Carried double difference.}
+The second method carries the sum $z$ from the last epoch. With $\Czmat = [\,0\ \ 1\,]$ on the columns of station $B$,
+\Cref{eq:carry-fold-blocks} gives
 \[
 \Bfold = 2,
 \qquad
 \Gfold = \begin{bmatrix}\phantom{-}1\\-1\end{bmatrix},
 \qquad
-\zfreev = 3.25 ,
+\zfreev = 3.25 .
 \]
-and the identity $z = \zfreev - \Gfold^\Tr\xshared = 3.25 - 4.25 = -1$
-recovers the DD: $\zfreev$ is a data-only quantity in the correction
-frame, not the DD itself.  Also $\Gfold^\Tr[1,1]^\Tr = 0$: the fold
-direction is orthogonal to the gauge, as the second Remark of
-\Cref{sec:net-carry-doors} requires, so no choice of prior can make
-this carry fix the datum.
+These are the variance, the coefficients, and the right-hand side of the carried row. Also $\Gfold^\Tr[1,1]^\Tr = 0$, so
+the fold adds nothing along the null direction.
 
-\emph{A consistent carry is a no-op.}  With $\hat z = -1$ and a rigid
-prior $\Pzmat = 0$, \Cref{eq:carry-fold-N,eq:carry-fold-u} reproduce
-$\hat b^2 = -4.25$, $\hat\beta_A = 3.40$, $\hat\beta_B = 5.90$,
-$\hat N^1_B = -1$ and zero residuals.  The innovation is
-$v = 3.25 - 4.25 - (-1) = 0$.  Carrying information the data already
-implies changes nothing.
-
-\emph{A stale carry distorts the whole solution.}  Suppose instead that
-the chord slipped by one cycle undetected, so $\hat z = 0$ is folded
-rigidly.  Re-solving gives
+A right value changes nothing. With $\hat z = -1$ and $\Pzmat = 0$ the innovation is $\nu = 3.25 - 4.25 - (-1) = 0$, and
+all estimates stay. If the chord slips by one cycle and no test sees it, the network folds the old value, here
+$\hat z = 0$:
 \begin{center}
 \begin{tabular}{@{}lccc@{}}
 \toprule
- & $\hat b^2$ & $\hat\beta_A$ & $\hat\beta_B$ \\
+ & $\hat b^2$ & $\hat\delta_A$ & $\hat\delta_B$ \\
 \midrule
-consistent carry ($\hat z = -1$) & $-4.25$ & $3.40$ & $5.90$ \\
-stale carry ($\hat z = 0$)       & $-3.75$ & $3.15$ & $5.15$ \\
+right value, $\hat z = -1$ & $-4.25$ & $3.40$ & $5.90$ \\
+old value, $\hat z = 0$    & $-3.75$ & $3.15$ & $5.15$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-and post-fit residuals of $+0.25$, $-0.25$, $-0.25$, $+0.25$ cycles on
-rows $(A,1)$, $(A,2)$, $(B,1)$, $(B,2)$ respectively.  The one-cycle
-error in a stiff carried quantity does not stay in the ambiguity that
-slipped.  It moves the \emph{emitted satellite phase bias} by half a
-cycle and spreads the remainder evenly over every observation in the
-network.  This is the general mechanism by which a stale zero-$q$ carry
-damages a solution: the network cannot reject information asserted
-with infinite confidence, so it redistributes the contradiction into
-whatever states can absorb it.  It is the reason for the project rule
-that any zero-$q$ or stiff time link requires a wired, tested slip,
-jump or event response before it may be armed
-(\texttt{CLAUDE.md}, the pre-flight invariants for estimation changes).
-The same rule applies to the edges of the carry: every mechanism that
-changes which information reaches which states is an event at both
-edges, with counters and identities.  The driver treats a slipped or
-unresolvable arc as a decoupling event (the chord is dropped or born
-fresh, and counted), and a returning arc re-couples only through a
-fresh tap-off.
+The residuals become $+0.25$, $-0.25$, $-0.25$, and $+0.25$ cycle at $(A,1)$, $(A,2)$, $(B,1)$, and $(B,2)$. The prior
+of variance zero forces the double difference of the fit to zero, and the fit spreads the misclosure of one cycle evenly
+over the four phases. The estimated satellite phase bias moves by half a cycle, and every user of the product receives
+this error. For this reason each carried family needs the responses of \Cref{tab:carry-events}.
 
-\emph{The innovation test, and its limits.}  From
-\Cref{eq:carry-innov}, with $\Sigss = \mathrm{diag}(0,\,1)$ (the pinned
-column treated as exact),
+The ring fix holds an integer as a stiff station prior on the chord's column (\Cref{eq:carry-localprior}). That prior
+gives the same numbers here. The two rows of the table therefore also show a right and a wrong held integer.
+
+\paragraph{Innovation test.}
+For the old value \Cref{eq:carry-fold-backsub,eq:carry-innov} give, with $\Sigss = \mathrm{diag}(0,\,1)$,
 \[
-v = 3.25 - 3.75 - 0 = -0.5,
+\nu = 3.25 - 3.75 - 0 = -0.5,
 \qquad
-\mathrm{Cov}(v) = \Mfold^{-1} - \Gfold^\Tr\Sigss\Gfold = 2 - 1 = 1,
+\mathrm{Var}(\nu) = \Mfold^{-1} - \Gfold^\Tr\Sigss\Gfold = 2 - 1 = 1,
 \qquad
-\frac{|v|}{\sqrt{\mathrm{Cov}(v)}} = 0.5 .
+\frac{|\nu|}{\sqrt{\mathrm{Var}(\nu)}} = 0.5 .
 \]
-The test detects the slip at only $0.5\sigma$, far below any usable
-flag threshold (the default \texttt{network.carry\_invariant\_innov\_k}
-is 4.0).  The residuals show why: with four observations and almost no
-redundancy, the parameters absorbed half the error, so only half of it
-reached the innovation.  The statistic is exact rather than
-conservative; its \emph{power} is a property of the network's
-redundancy, and a two-by-two network has almost none.  Any
-estimation-side slip test is diagnostic of the carry only in proportion
-to the part of the error the network cannot absorb.
+The statistic is small because unit weights give every phase a standard deviation of one cycle. The double difference of
+four phases then has a standard deviation of two cycles, and a slip of one cycle is half of that. With a phase noise
+$\sigma_{\phaseo}$ in cycles and a carried variance $\Pzmat$ the same slip gives
+\[
+\frac{|\nu|}{\sqrt{\mathrm{Var}(\nu)}} = \frac{1}{\sqrt{4\,\sigma_{\phaseo}^2 + \Pzmat}} .
+\]
+The statistic is $50$ for $\sigma_{\phaseo} = 0.01$ cycle and $\Pzmat = 0$. With the test switched on, the network would
+then store $\hat z + \nu = -0.5$, half of the way to the right value $-1$.
 
-\paragraph{A tree-edge death: the unimodular pivot.}
-The two-by-two network is too small to show a pivot: with one chord,
-every tree edge whose death matters is a cut edge.  A third satellite
-gives $n_c = 2$, $m_c = 3$, $|\arcset_c| = 6$, so the tree has four
-edges and there are $K_c = 2$ chords.  The tree
-$\{(A,1),(A,2),(A,3),(B,1)\}$ with chords $(B,2)$ and $(B,3)$ gives
+\paragraph{Loss of a tree arc.}
+In the network of two satellites the loss of any arc breaks the only cycle, and no double difference survives. A third
+satellite gives six arcs, a tree of four, and two chords. The tree $\{(A,1),(A,2),(A,3),(B,1)\}$ with the chords $(B,2)$
+and $(B,3)$ gives
 \[
 z_1 = N^2_B - N^2_A + N^1_A - N^1_B,
 \qquad
 z_2 = N^3_B - N^3_A + N^1_A - N^1_B .
 \]
-Let the tree edge $(A,1)$ die.  Both chords cover it, so one covering
-chord, $(B,2)$, is promoted into the tree and the dead arc is killed as
-a chord.  Against the new tree
-$\{(A,2),(A,3),(B,1),(B,2)\}$ the cycle basis is
+Let the tree arc $(A,1)$ disappear. The cycle of the chord $(B,2)$ uses this arc, and the chord takes its place. Against
+the new tree $\{(A,2),(A,3),(B,1),(B,2)\}$ the sums are
 \[
 z_1' = N^1_A - N^1_B + N^2_B - N^2_A = z_1,
 \qquad
 z_2' = N^3_B - N^3_A + N^2_A - N^2_B = z_2 - z_1,
 \]
-that is $\bm{z}' = \bm{T}\bm{z}$ with
+so that
 \[
+\bm{z}' = \bm{T}\bm{z},
+\qquad
 \bm{T} = \begin{bmatrix}\phantom{-}1 & 0\\ -1 & 1\end{bmatrix},
 \qquad \det\bm{T} = 1 .
 \]
-$\bm{T}$ is integer with unit determinant, so
-$\Pzmat{}' = \bm{T}\Pzmat\bm{T}^\Tr$ is an exact change of basis: the
-carried covariance is transformed without approximation.  Killing the
-dead arc's row of $\bm{z}'$ is then a marginalisation, and the
-surviving $z_2'$ continues with no loss.  A carry of the raw ambiguities
-would require an S-transformation of a datum-dependent state for the
-same graph event; the cycle basis removes that requirement.
-
-% ------------------------------------------------------------------
-\subsection{Where each object lives}
-\label{sec:net-carry-map}
-
-\begin{center}\small
-\begin{tabular}{@{}p{0.30\linewidth}p{0.30\linewidth}p{0.34\linewidth}@{}}
-\toprule
-Object & Symbol & Home \\
-\midrule
-Arrowhead accumulation, Schur reduction, back-substitution &
-  \texttt{addStation}, \texttt{reduce}, \texttt{reconstructStation} &
-  \texttt{network/solve/Normal\-Equations} \\
-Door 1: shared border prior &
-  \texttt{addSharedInfo}, \texttt{addSharedPriorDense} &
-  \texttt{network/solve/Normal\-Equations}, \texttt{network/solve/Estimator} \\
-Border carry: stash, decision, fold &
-  \texttt{networkStashCarry}, \texttt{networkCarryDecide}, \texttt{networkInjectD2CarryPrior} &
-  \texttt{network/state/Border\-Stash}, \texttt{Carry\-Disposition}, \texttt{Border\-Prior} \\
-Door 2: pre-reduce local prior and coupling row &
-  \texttt{addStationPrior}, \texttt{CouplingRowBuilder} &
-  \texttt{network/solve/Normal\-Equations}, \texttt{network/carry/Coupling} \\
-Harvest of the station-local carries &
-  \texttt{networkHarvestLocalCarries}, \texttt{networkHarvestColumn} &
-  \texttt{network/carry/Local\-Carry\-Harvest} and the family files \\
-Door 3: post-reduce Woodbury folds &
-  \texttt{foldReducedSumZeroGauges}, \texttt{foldReducedDdPriors} &
-  \texttt{network/solve/Normal\-Equations} \\
-Cycle algebra (trees, fundamental cycles, chord restriction) &
-  \texttt{ArcKey}, \texttt{arcgraph::singleTreeOf}, \texttt{arcgraph::fundamentalCycle} &
-  \texttt{network/ar/Arc\-Graph} \\
-Lifecycle primitives (oracle) &
-  \texttt{ZComponent} &
-  \texttt{network/ar/ZStore} \\
-Per-epoch reconcile $\bm{W}$, posterior install, innovation gate &
-  \texttt{buildDdPriors}, \texttt{installPosterior} &
-  \texttt{network/carry/Invariant\-Carry\-Driver}, \texttt{Dd\-Prior\-Build}, \texttt{Install\-Carry} \\
-Posterior and innovation readouts &
-  \texttt{ddPriorPosteriorMean}, \texttt{ddPriorPosteriorCovariance},
-  \texttt{ddPriorInnovation} &
-  \texttt{network/solve/Normal\-Equations} \\
-PD screen telemetry &
-  \texttt{DdFoldStats}, \texttt{ddPriorBlockDegenerate} &
-  \texttt{network/solve/Normal\-Equations} \\
-Datum and rank gate &
-  \texttt{NetworkSbasis}, \texttt{assertNullSpaceRank} &
-  \texttt{network/solve/Sbasis} \\
-\bottomrule
-\end{tabular}
-\end{center}
+The lost arc is now a chord, and only $z_1'$ contains it. The network drops that sum. The value and the variance of
+$z_2'$ follow from the stored sums without any loss.
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

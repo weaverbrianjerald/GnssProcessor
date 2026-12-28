@@ -280,7 +280,7 @@ TEST_F(SifAprioriArpTest, KrggHeaderAndSifEccentricityAgree) {
 }
 
 // (4a) A header record wins, and the result is the network roster's reduction
-// (ApplicationNetworkSetup: Coordinates::markerToArp(position, header H/E/N))
+// (network/driver/SetupStations.cpp: Coordinates::markerToArp(position, header H/E/N))
 // bit for bit.
 TEST_F(SifAprioriArpTest, HeaderRecordWinsAndEqualsRosterReduction) {
     const StationInfo s = syntheticStation(

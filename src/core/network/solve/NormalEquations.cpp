@@ -4,13 +4,14 @@
  *        multi-station PPP-RTK network estimator (W4-S1).
  *
  * See NormalEquations.hpp for the full block structure and the
- * marginalization identities.  All operations are dense Eigen; the local blocks
- * are factorized once on entry (LDLᵀ) and the factor is reused for both the
- * Schur reduction and the per-station back-substitution.
+ * marginalization identities.  The operations are dense Eigen, except the nonzero-entry formation of a
+ * station's normals (formStationNormalsSparse); the local blocks are factorized once on entry (LDLᵀ)
+ * and the factor is reused for the Schur reduction and the per-station back-substitution.
  */
 
 #include "network/solve/NormalEquations.hpp"
 
+#include "network/driver/ScopedAccum.hpp"
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads (parallel_carry: local GMGᵀ un-pin)
 #include <Eigen/Eigenvalues>   // SelfAdjointEigenSolver (PD-safe fold INC-1c repair backstop)
 
@@ -350,14 +351,14 @@ void requireFactorPd(const Eigen::LDLT<Eigen::MatrixXd>& ldlt,
 }
 
 // --- PD-safe invariant-DD fold (docs/record/SPEC_pd_safe_dd_fold.md §4) --------------
-// The DD-prior fold inverts M = (Pᶻ+B)⁻¹, and a corrupted carry shows up there.  The
-// joint [band-1; band-2] lane block is near-singular at birth, because same-chord rows
-// of the two bands are near-duplicates through shared geometry.  Operand scales range
+// The DD-prior fold inverts M = (Pᶻ+B)⁻¹, and a corrupted carry shows up there.  A block
+// can be near-singular (the worst were the joint two-band blocks of the lane carry, since
+// deleted: a block now holds one constellation and signal).  Operand scales range
 // from 1e-4 (mature) to 1e6 (fresh), and rounding over long GEMM chains can push the
 // block's smallest eigenvalues through zero.  The legacy screen responds by freezing the
-// block (M = 0, posterior equals prior) with no counter.  The PD-safe screen equilibrates
-// the arithmetic so such violations shrink to round-off, repairs the round-off it still
-// finds, and counts both.
+// block (M = 0, posterior equals prior), which DdFoldStats counts.  The PD-safe screen
+// equilibrates the arithmetic so such violations shrink to round-off, repairs the
+// round-off it still finds, and counts its repairs too.
 //
 // Relative pivot floor.  Same value as the @ref requireFactorPd constant, so the DD
 // fold's rank test and the shared-system rank test agree.
@@ -546,27 +547,15 @@ DdMiddleInverse ddMiddleInversePdSafe(const Eigen::MatrixXd& PzB, Eigen::Index K
 }
 
 // --- Section timers (network.trace_section_timers, tier D0) ------------------
-// RAII accumulator with no overhead when disabled.  With @p on false it takes no
-// timestamp and touches nothing, so an unarmed run makes no clock reads and is
-// numerically byte-identical; with @p on true it adds its scope's wall-clock ms to
-// @p acc on destruction.  Used only by the instrumented kernel primitives below.
+// The kernels below time their scopes with ScopedAccum (network/driver/ScopedAccum.hpp):
+// off, it takes no timestamp and touches nothing, so an unarmed run makes no clock
+// reads and is numerically byte-identical.  PerfClock and perfMsSince serve the two
+// timers of the solve that are started and read by hand.
 using PerfClock = std::chrono::steady_clock;
 
 inline double perfMsSince(PerfClock::time_point t0) {
     return std::chrono::duration<double, std::milli>(PerfClock::now() - t0).count();
 }
-
-struct ScopedAccum {
-    bool on;
-    double* acc;
-    PerfClock::time_point t0;
-    ScopedAccum(bool on_, double* acc_) : on(on_), acc(acc_) {
-        if (on) t0 = PerfClock::now();
-    }
-    ~ScopedAccum() {
-        if (on) *acc += perfMsSince(t0);
-    }
-};
 
 // RAII un-pin of Eigen's internal threading around one dense GEMM (the fold's GMGᵀ),
 // used under parallel_carry.  The saved thread count is restored on every scope exit,
@@ -618,9 +607,6 @@ void NetworkNormalEquations::reset(Eigen::Index n_shared) {
     n_forms_ = 0;      // the form pool keeps its buffers; no slot is committable after a reset
     reduced_ = false;
     reduce_recompute_count_ = 0;
-    sumzero_gauges_.clear();
-    station_sumzero_.clear();
-    sumzero_folded_ = false;
     dd_priors_.clear();
     station_ddprior_.clear();
     ddprior_folded_ = false;
@@ -750,12 +736,12 @@ void NetworkNormalEquations::checkStationBlocks_(const Eigen::MatrixXd* N_ss_den
     else            requireSymmetricValues(border->asymmetry, border->magnitude, "addStation: N_ss_r");
     requireSymmetric(N_rr_r, "addStation: N_rr_r");
 
-    // --- Station prior before the PD test (network.station_prior_before_pd, RF-PD-fix)
-    // The station's own diagonal prior rows are folded into N_rr / u_r before the
-    // factorization below, so the positive-definiteness test judges the matrix the
-    // solve will use.  The whole addStationPrior contract is validated here, because
-    // a throw must leave the border untouched and this runs before the first mutation
-    // of anything shared.
+    // --- Station prior before the PD test (network.station_prior_before_pd)
+    // buildStationLocal_ folds the station's own diagonal prior rows into N_rr before its
+    // factorization, so the positive-definiteness test judges the matrix the solve will use.
+    // Here the rows are only checked, against the whole addStationPrior contract, because a
+    // throw must leave the border untouched and this runs before the first mutation of
+    // anything shared.
     const Eigen::Index n_pri = static_cast<Eigen::Index>(prior.cols.size());
     if (n_pri > 0) {
         if (prior.dNrr.size() != n_pri || prior.dur.size() != n_pri) {
@@ -790,10 +776,10 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
     st.n_local = n_r;
     st.pivot_rounding_ratio = std::numeric_limits<double>::quiet_NaN();   // a reused slot keeps no old ratio
 
-    // Fold the prior into a local copy, never into the caller's block, which the
-    // driver still owns (its `R` is reused for the epoch's diagnostics).  With an
-    // empty prior no copy is taken and every line below reads the caller's N_rr_r,
-    // so the off path is byte-identical (RF-PD-fix).
+    // Fold the prior into a local copy: the caller's N_rr_r (formed by
+    // addStationObservations or formStation_, or passed to addStation) stays as given.
+    // With an empty prior no copy is taken and every line below reads the caller's
+    // N_rr_r, so the off path is byte-identical.
     Eigen::MatrixXd N_rr_pre;
     if (n_pri > 0) {
         N_rr_pre = N_rr_r;
@@ -808,7 +794,7 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
         // Factorize the local block once; reduce() and reconstructStation() reuse
         // the factor.  LDLᵀ is robust for the symmetric local normals.  The caller
         // folds in the station prior so the block is full-rank, either inside
-        // N_rr_r or through `prior` (RF-PD-fix), which is already in N_rr_use here
+        // N_rr_r or through `prior` (network.station_prior_before_pd), which is already in N_rr_use here
         // and therefore inside the PD test below.
         st.Nrr_ldlt.compute(N_rr_use);
         if (st.Nrr_ldlt.info() != Eigen::Success) {
@@ -851,7 +837,7 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
             below_floor = !(pr.ratio >= station_pd_rank_floor_);   // a NaN ratio is refused
         }
         if (below_test || below_floor) {
-            // --- Null direction of a rejected block (network.trace_station_pd_null, RF-PD)
+            // --- Null direction of a rejected block (network.trace_station_pd_null)
             // The error message reports only a pivot magnitude, and the caller drops
             // the whole station on a number that identifies no parameter.  When armed,
             // one SelfAdjointEigenSolver pass over the block the test just rejected
@@ -905,7 +891,7 @@ void NetworkNormalEquations::buildStationLocal_(Station& st, const Eigen::Matrix
     // Local block accepted: record it.
     st.N_sr = N_sr_r;
     st.u_r = u_r_r;
-    // The prior's RHS half (RF-PD-fix).  N_sr is untouched: a diagonal local prior is
+    // The prior's RHS half.  N_sr is untouched: a diagonal local prior is
     // reduction-orthogonal to the border (the addStationPrior rationale).  These are
     // the same additions, onto the same base, in the same ascending column order that
     // addStationPrior would make, so u_r is bit-identical to the prior-after result
@@ -1348,7 +1334,7 @@ void NetworkNormalEquations::addStationPrior(
     // Fold each diagonal increment Λ_c into N_rr by a rank-1 LDLᵀ update
     // (N_rr ← N_rr + Λ_c·e_c·e_cᵀ) and accumulate the RHS η_c into u_r.  A
     // positive Λ_c keeps the factor positive-definite, so no PD re-check is
-    // needed; a zero Λ_c is skipped (a no-op column).  The loop follows the
+    // needed; a zero Λ_c skips the factor update, and its η_c is still added.  The loop follows the
     // caller's (deterministic, ascending) order, so the update sequence, and with
     // it the ULP-level result, is reproducible.
     dropHeldStationSolutions_();   // the station's u_r (always) and Nrr_ldlt (a positive increment) change below
@@ -1377,8 +1363,8 @@ namespace {
 /// starts at a multiple of 4), sums every element exactly as the whole product does in Eigen's blocked
 /// kernel on one thread.  The kernel tiles the result with @c mr rows by @c nr columns, then smaller
 /// row tiles and single columns for the remainders.  Two tiles are accepted, both with @c nr = 4:
-///  - SSE2 doubles (the default build): @c mr = 4, then 2-row and 1-row remainders;
-///  - AVX2 with fused multiply-add (`/arch:AVX2`): @c mr = 12, then 8-, 4-, 2- and 1-row remainders.
+///  - SSE2 doubles (a build with GNSS_ARCH=SSE2): @c mr = 4, then 2-row and 1-row remainders;
+///  - AVX2 with fused multiply-add (the default build): @c mr = 12, then 8-, 4-, 2- and 1-row remainders.
 /// An element's arithmetic depends on the tile its row and its column fall in and on the depth panels;
 /// it does not depend on which row or column panel holds it.  Each row panel starts at a multiple of
 /// @c mc and each column panel at a multiple of @c nc, so with @c mc a multiple of @c mr and @c nc a
@@ -1494,7 +1480,7 @@ bool NetworkNormalEquations::reduceByColumns_() {
 
 void NetworkNormalEquations::reduce(int n_threads) {
     // Idempotency guard: the reduced form is recomputed only when a mutation
-    // (addStation, addStationPrior, reset) has marked it stale.  addSharedInfo carries
+    // (addStation, commitStation, addStationPrior, reset) has marked it stale.  addSharedInfo carries
     // a shared-border delta through the reduction in place (reduced_ stays true), so
     // the common driver path (gate reduce(), then the D2 carry-forward addSharedInfo,
     // then the reduce() inside solve()) runs the expensive per-station Schur loop once.
@@ -1506,18 +1492,10 @@ void NetworkNormalEquations::reduce(int n_threads) {
     ScopedAccum _perf(perf_timing_, &timers_.reduce_ms);
     if (perf_timing_) ++timers_.reduce_recomputes;
 
-    // A recompute rebuilds the reduced system from scratch, so any previously
-    // folded anchor-free sum-to-zero gauge (@ref foldReducedSumZeroGauges) is
-    // dropped from it, and its cached (g, β, γ) would be stale for both the reduced
-    // normals and the constrained reconstruction.  The gauges are cleared here and
-    // the driver re-folds them after the reduce, as it re-applies the code-bias and
-    // clock constraints on the within-epoch RAIM re-solve.
-    dropHeldStationSolutions_();   // both folds' lists are cleared below
-    sumzero_gauges_.clear();
-    station_sumzero_.clear();
-    sumzero_folded_ = false;
-    // Same for the invariant-carry DD priors (@ref foldReducedDdPriors): a
-    // rebuilt reduced system drops the folded G M Gᵀ; the driver re-folds after the reduce.
+    // A recompute rebuilds the reduced system from scratch, so the invariant-carry DD priors
+    // (@ref foldReducedDdPriors) folded into it are dropped with their cached terms, and
+    // NetworkEstimator::solve folds the priors set on it once more.
+    dropHeldStationSolutions_();   // the fold's lists are cleared below
     dd_priors_.clear();
     station_ddprior_.clear();
     ddprior_folded_ = false;
@@ -1622,84 +1600,13 @@ void NetworkNormalEquations::reduce(int n_threads) {
     ++reduce_recompute_count_;  // reduce-once invariant instrumentation (this is a real recompute)
 }
 
-void NetworkNormalEquations::foldReducedSumZeroGauges(
-    const std::vector<SumZeroGauge>& gauges) {
-    if (!reduced_) {
-        reduce();  // need the reduced system + the cached per-station factors
-    }
-    // Idempotent within one reduce: the fold mutates reduced_N_ss_ in place, and
-    // both the null-space gate (via reducedSharedNormals) and the solve trigger it,
-    // so a second call must not add g gᵀ/β again.  A reduce() recompute or reset()
-    // clears the flag.
-    if (sumzero_folded_) {
-        return;
-    }
-    dropHeldStationSolutions_();   // the gauge lists are rebuilt below
-    sumzero_gauges_.clear();
-    station_sumzero_.assign(n_active_, {});
-    sumzero_folded_ = true;
-    if (gauges.empty() || n_shared_ == 0) {
-        return;
-    }
-
-    // Cache N_rr⁻¹ u_r per station lazily: a station appears in one gauge per
-    // (sat, signal) it tracks, so the u_r solve would otherwise repeat ~15×.  The
-    // per-column solve n_r = N_rr⁻¹ e_col is genuinely per (station, gauge).
-    std::vector<bool> have_ur(n_active_, false);
-    std::vector<Eigen::VectorXd> nrr_inv_ur(n_active_);
-
-    for (const auto& gz : gauges) {
-        Eigen::VectorXd g = Eigen::VectorXd::Zero(n_shared_);
-        double beta = 0.0, gamma = 0.0;
-        for (const auto& [si, col] : gz.terms) {
-            if (si >= n_active_) {
-                throw std::out_of_range("NetworkNormalEquations::foldReducedSumZeroGauges: "
-                                        "station index out of range");
-            }
-            const Station& st = stations_[si];
-            if (col < 0 || col >= st.n_local) {
-                fail("foldReducedSumZeroGauges: local column out of range");
-            }
-            Eigen::VectorXd e = Eigen::VectorXd::Zero(st.n_local);
-            e(col) = 1.0;
-            const Eigen::VectorXd n_r = st.Nrr_ldlt.solve(e);  // N_rr⁻¹ e_col
-            beta += n_r(col);                                  // (N_rr⁻¹)_{col,col} > 0
-            g.noalias() += st.N_sr * n_r;                      // N_sr n_r
-            if (!have_ur[si]) {
-                nrr_inv_ur[si] = st.Nrr_ldlt.solve(st.u_r);
-                have_ur[si] = true;
-            }
-            gamma += nrr_inv_ur[si](col);                      // (N_rr⁻¹ u_r)_{col}
-        }
-        if (!(beta > 0.0) || !std::isfinite(beta) || !std::isfinite(gamma)) {
-            continue;  // degenerate gauge (no valid terms): skip
-        }
-        // Schur-projected rank-1 fold: Ñ_ss += g gᵀ/β,  ũ_s += g γ/β.
-        const double inv_beta = 1.0 / beta;
-        reduced_N_ss_.noalias() += (g * g.transpose()) * inv_beta;
-        reduced_u_s_.noalias() += g * (gamma * inv_beta);
-        const std::size_t gidx = sumzero_gauges_.size();
-        FoldedSumZeroGauge fg;
-        fg.terms = gz.terms;
-        fg.g = std::move(g);
-        fg.beta = beta;
-        fg.gamma = gamma;
-        for (const auto& [si, col] : fg.terms)
-            station_sumzero_[si].emplace_back(gidx, col);
-        sumzero_gauges_.push_back(std::move(fg));
-    }
-    // Symmetrize the rank-1 accumulation (g gᵀ is symmetric to ULP; keep the
-    // solve's factorization clean, matching reduce()'s own symmetrization).
-    reduced_N_ss_ = (0.5 * (reduced_N_ss_ + reduced_N_ss_.transpose())).eval();
-}
-
 void NetworkNormalEquations::foldReducedDdPriors(
     const std::vector<DdPriorBlock>& blocks, int n_threads, int station_threads) {
     if (!reduced_) {
         reduce();  // need the reduced system + the cached per-station factors
     }
-    // Idempotent within one reduce (mirrors foldReducedSumZeroGauges): the fold
-    // mutates reduced_N_ss_ in place, so a second call must not double-add G M Gᵀ.
+    // Idempotent within one reduce: the fold mutates reduced_N_ss_ in place, so a second
+    // call must not double-add G M Gᵀ.  A reduce() recompute or reset() clears the flag.
     if (ddprior_folded_) {
         return;
     }
@@ -2092,8 +1999,8 @@ Eigen::MatrixXd NetworkNormalEquations::ddPriorPosteriorCovariance(
         // Pᶻ − PᶻMPᶻ = PᶻM[(Pᶻ+B) − Pᶻ] = PᶻMB exactly.  The left form subtracts two
         // operands of order 1e6 to produce a mature row of order 1e-4.  That
         // cancellation, accumulated over long GEMM chains and the W·Pᶻ·Wᵀ integer
-        // re-expression, can push the smallest eigenvalues of the near-singular joint
-        // lane block through zero.  The right form's operands follow the scale of the
+        // re-expression, can push the smallest eigenvalues of a near-singular block
+        // through zero.  The right form's operands follow the scale of the
         // result: 1e-4·(1/B)·B.
         //
         // Not applied to a degenerate block: with M forced to 0 the identity's premise
@@ -2245,7 +2152,6 @@ Eigen::VectorXd NetworkNormalEquations::reconstructStationKernel_(
     // x_r = N_rr^{-1} (u_r − N_rs x_s),  N_rs = N_sr^ᵀ.
     const Eigen::VectorXd rhs = st.u_r - st.N_sr.transpose() * x_s;
     Eigen::VectorXd x_r = st.Nrr_ldlt.solve(rhs);
-    applySumZeroCorrection(station, x_s, x_r);
     applyDdPriorCorrection(station, x_s, x_r);
     return x_r;
 }
@@ -2266,37 +2172,9 @@ NetworkNormalEquations::reconstructStationParts(std::size_t station,
     if (st.n_local == 0) return p;
     p.free     = st.Nrr_ldlt.solve(st.u_r);
     p.feedback = -st.Nrr_ldlt.solve(st.N_sr.transpose() * x_s);
-    p.sumzero  = Eigen::VectorXd::Zero(st.n_local);
     p.ddprior  = Eigen::VectorXd::Zero(st.n_local);
-    applySumZeroCorrection(station, x_s, p.sumzero);
     applyDdPriorCorrection(station, x_s, p.ddprior);
     return p;
-}
-
-void NetworkNormalEquations::applySumZeroCorrection(std::size_t station,
-                                                    const Eigen::VectorXd& x_s,
-                                                    Eigen::VectorXd& x_r) const {
-    const Station& st = stations_[station];
-    // Anchor-free sum-to-zero gauge correction (@ref foldReducedSumZeroGauges):
-    // the fold constrained the reduced solve, so the matching constrained locals
-    // are x_r −= n_r·(γ − gᵀ x_s)/β for each gauge this station is a term of
-    // (n_r = N_rr⁻¹ e_col; γ − gᵀ x_s = the total unconstrained ambiguity sum).
-    // Only the gauge (common-shift) direction changes, so every estimable
-    // (between-receiver, between-satellite) quantity is unchanged.  The list is
-    // empty on the anchor path and with the gauge off, which stay byte-identical.
-    // The fold sizes the list to the stations it saw: a station added after it is a
-    // term of no gauge until the next reduce and fold, and takes no correction.
-    if (station < station_sumzero_.size()) {
-        Eigen::VectorXd e = Eigen::VectorXd::Zero(st.n_local);
-        for (const auto& [gidx, col] : station_sumzero_[station]) {
-            const FoldedSumZeroGauge& fg = sumzero_gauges_[gidx];
-            const double s_unc = fg.gamma - fg.g.dot(x_s);
-            e(col) = 1.0;
-            const Eigen::VectorXd n_r = st.Nrr_ldlt.solve(e);
-            e(col) = 0.0;
-            x_r.noalias() -= n_r * (s_unc / fg.beta);
-        }
-    }
 }
 
 void NetworkNormalEquations::applyDdPriorCorrection(std::size_t station,
@@ -2359,7 +2237,7 @@ void NetworkNormalEquations::carryCovCorrection(
             Y(t.row, i) += t.coeff * n[static_cast<std::size_t>(i)](t.col);
         }
     }
-    // One GEMM per touched block.  A degenerate block carries M = 0 (the inert fold), so
+    // Three GEMMs per touched block.  A degenerate block carries M = 0 (the inert fold), so
     // it contributes exactly zero here without a branch.
     for (std::size_t b = 0; b < dd_priors_.size(); ++b) {
         const Eigen::MatrixXd& Y = Ycols[b];

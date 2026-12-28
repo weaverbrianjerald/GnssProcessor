@@ -25,9 +25,10 @@
 #include "network/driver/Epoch.hpp"   // EpochEvents
 
 #include "config/GnssConfig.hpp"
-#include "common/GnssIdentity.hpp"         // systemOfSat, letterOfSat, constellationKey
+#include "common/GnssIdentity.hpp"         // systemOfSat, SatId, SatSignalId
 #include "atmosphere/SphericalHarmonicIonosphere.hpp"
 #include "network/state/CarryDisposition.hpp" // carryColumnPresent
+#include "network/solve/ClockStepMove.hpp"   // dropStashedClockPivots
 #include "network/solve/Sbasis.hpp"          // NetworkSbasis::Plan
 #include "network/state/Entities.hpp"        // net::satPhaseBiasKey, net::satKey, net::signalKey, net::ambKey
 #include "math/TimeUtils.hpp"                // TimeUtils::continuousGpsSeconds
@@ -72,7 +73,7 @@ void networkRetroUraBookkeeping(NetworkRunContext& ctx,
         // became flagged (not already in retro_active), so a satellite that stays
         // flagged through several recovery epochs is reset once at the consumer, not at
         // every emit.  A satellite that clears drops out of retro_active, so a later
-        // re-flag re-arms the bump.  ura_retro_sats is consumed at the next emit.
+        // re-flag re-arms the bump.  The mark (net::Disc::UraRetro) is consumed at the next emit.
         if (ura_retro) {
             for (const std::string& sat : flagged_now)
                 if (!net::hasSat(ctx.entities.sats, sat, &net::SatelliteState::retro_active)) net::markSat(entities, sat, net::Disc::UraRetro);
@@ -192,8 +193,8 @@ void networkStashCarry(NetworkRunContext& ctx, const GnssConfig& config_,
     // eq34 reattach hygiene: refresh the bridge's value source from this kept
     // epoch's solved shared phase biases.  Rebuilt wholesale in lock-step with the border
     // carry (a departed key drops out, so a bridge cannot be opened on a level from before
-    // an absence), and harvested here, at the stash, which every whole-epoch withhold path
-    // skips with `continue`, so a withheld epoch's transient solve never becomes a held
+    // an absence), and harvested here, at the stash, which a whole-epoch withhold never reaches
+    // (it ends the epoch before it), so a withheld epoch's transient solve never becomes a held
     // level.  Not read from prev_carry, on purpose: under carry_invariant the shared
     // PhaseBias carry is not stashed at all, and that is the configuration the bridge
     // targets.  The S-basis completion (network.sbasis_complete) reuses this harvest
@@ -277,8 +278,8 @@ void networkStashCarry(NetworkRunContext& ctx, const GnssConfig& config_,
         // CB-excursion guard: a network-wide
         // common-mode clock excursion this epoch marks the affected satellite's code-bias
         // carry for reinit, and only the code-bias carry.  The clock and phase-bias
-        // carries are left untouched on purpose: the clock is soft (q = 0.3 m²/ep; it
-        // recovers on its own in 2 to 4 epochs), and the phase biases did not move
+        // carries are left untouched on purpose: a LOOSE clock is soft (0.3 m² per 30 s epoch at the default rate, it
+        // recovers in 2 to 4 epochs) and an anchored one has the anchor's guard, and the phase biases did not move
         // measurably (≤ 4 mm at the DOY-129 event).  The near-static code bias is the
         // state that ratchets, so it is the state the guard resets.  The set is empty
         // unless network.cb_excursion_reinit is on ⇒ byte-identical when off.
@@ -320,7 +321,7 @@ void networkStashCarry(NetworkRunContext& ctx, const GnssConfig& config_,
     if (ctx.knobs.carry_cpl_exact) {
         ctx.carry.cxu_stash_s     = TimeUtils::continuousGpsSeconds(t);
         ctx.carry.cxu_stash_valid = prev_carry_cov.P.rows() > 0;
-        net::dropAll(cons_rows, &net::ConstellationState::cxu_pivot);
+        dropStashedClockPivots(cons_rows, registered_clock_sats, ctx.knobs.cta_step_move);
         for (const std::string& sat : registered_clock_sats) {
             if (sat.empty()) continue;
             Eigen::Index col = -1;
@@ -409,9 +410,9 @@ void networkStashCarry(NetworkRunContext& ctx, const GnssConfig& config_,
                 live.emplace(static_cast<int>(cp.kind), cp.sat, cp.signal);
             std::map<std::string, int> parked_now;
             for (const CarryPrior& oc : old_carry) {
-                // The phase-bias frame is re-realized at the cold re-pin (the leveling
-                // carries do not survive a 55 min absence at the 120 s leveling gap), and
-                // a stiff PB seed would conflict with that pin, so only Clock and CodeBias
+                // The phase-bias frame is re-realized at the cold re-pin (the leveling carries do not survive
+                // a 55 min absence: network.phase_leveling_max_gap_s is 120 s by default, 900 s in the golden
+                // files), and a stiff PB seed would conflict with that pin, so only Clock and CodeBias
                 // park.
                 if (oc.kind != SharedParamKind::Clock
                     && !(oc.kind == SharedParamKind::CodeBias && ctx.knobs.readmit_seed_cb))

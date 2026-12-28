@@ -18,16 +18,21 @@
  * The carry is anchored, never chained from second to second, and never feeds the filter.
  *
  * This header holds the parts that need no engine: the rows and the weighted least-squares solve with its residual
- * test, the geometry-free bound by elevation, the per-second output row and the run-end counters.  The engine's seam
- * (RealTimeEngineCarry.cpp) builds the rows from its model.
+ * test, the geometry-free bound by elevation, the per-second output row, the run-end counters, and the run state the
+ * engine keeps (UserCadenceState, UserCarryState).  The engine's seam (RealTimeEngineCarry.cpp) builds the rows from its model.
  */
 
 #include "common/GnssTypes.hpp"
 #include "config/UserCarryConfig.hpp"
+#include "realtime/ObsEpochBuffer.hpp"
 #include "rinex/RinexParser.hpp"
 
 #include <Eigen/Dense>
+#include <deque>
+#include <fstream>
 #include <map>
+#include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -311,6 +316,42 @@ namespace GnssProcessor {
         long long wander_rows{ 0 }, wander_rows_above{ 0 }, wander_rows_none{ 0 };
         double    wander_max_m{ 0.0 };
         std::map<std::string, double> wander_last_m;
+    };
+
+    /// The carry's run state in the engine (network.closed_loop.cadence "network_epochs").
+    struct UserCarryState {
+        /// The carry's anchors, newest first: one, or the last 21 with carry.trace_spans (kSpanAnchorsBack).  Run
+        /// state, not epoch context: an anchor lives across the seconds of its span.
+        std::deque<CarryAnchor> anchors;
+        /// The run-end counters of the cadence and the carry.
+        CarryCounters counters;
+        /// The continuity test's memory across seconds: each satellite's last sighting and geometry-free phase, its last
+        /// break (an anchor at t_n starts alive only the satellites without a break after t_n), its last elevation,
+        /// the spacing of the seconds.
+        CarryContinuity cont;
+        /// The cadence is past outage_after_s since its last anchor (an edge counter on both sides).
+        bool in_outage{ false };
+        /// The whole-solve test refused a second since the last anchor: every second until the next update is refused
+        /// (an edge counter on both sides).
+        bool refused{ false };
+        /// The last row written gave a position (an update or a carried second).
+        bool last_had_position{ false };
+        /// At a change of anchor: a copy of the old anchor, kept until the first position from the new one, whose
+        /// carry of that second gives the output's step (run-end only; continuity breaks still reach it).
+        std::optional<CarryAnchor> step_old;
+        /// closed_loop_carry.csv and closed_loop_carry_spans.csv ("network_epochs" only).
+        std::ofstream trace, span_trace;
+    };
+
+    /// Run state of the user's cadence (network.closed_loop.cadence): what decides which epochs the filter runs.
+    struct UserCadenceState {
+        /// The cadence and carry settings (network.closed_loop.cadence, carry.*); null before initialize.
+        std::shared_ptr<const UserCarryConfig> config;
+        /// The observation epochs since the last one handed to the filter, with their pending flags ("network_epochs").
+        ObsEpochBuffer buffer;
+        /// The every_epoch guard: the previous epoch's time and whether its one warning has gone out.
+        double guard_prev_s{ -1.0 };
+        bool guard_warned{ false };
     };
 
 }  // namespace GnssProcessor

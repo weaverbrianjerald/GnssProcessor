@@ -934,6 +934,11 @@ TEST(NetworkChainFrame, TheElectionRunEndReportsTheKeptRowOnlyWhenArmed) {
                                    "target the as-built rule would re-read differently counts at every election "
                                    "until the two agree")) << text;
         EXPECT_FALSE(contains(text, "held NO edge")) << text;
+        EXPECT_FALSE(contains(text, "a life counts from the return")) << text;   // named only when it was met
+        c.eq34_kept_from_return = 6;
+        const std::string met = r.runEnd(&networkChainDatumRunEnd);
+        EXPECT_TRUE(contains(met, "6 of the held were held although the ledger did not see the station in the epoch "
+                                  "after the arc's return")) << met;
     }
     {
         ChainObserverRun r("elect_none", /*armed=*/true);   // armed, and nothing held
@@ -2396,7 +2401,7 @@ TEST(NetworkChainFrame, TheElectionRunEndReportsTheSlipRowOnlyWhenArmed) {
         auto& c = r.fx->ctx().counters;
         c.eq34_sl_deseated = 6;
         c.eq34_sl_deseated_family = 2;
-        c.eq34_sl_by_cause = {1, 2, 3, 4, 5, 6, 7, 8};
+        c.eq34_sl_by_cause = {1, 2, 3, 4, 5, 6, 7, 8, 9};
         c.eq34_sl_released = 3;
         c.eq34_sl_birth = 1;
         c.eq34_sl_with_state = 2;
@@ -2416,8 +2421,9 @@ TEST(NetworkChainFrame, TheElectionRunEndReportsTheSlipRowOnlyWhenArmed) {
         EXPECT_TRUE(contains(text, "those releases erased 9 leveling carry(ies), dropped 1 receiver phase-bias carry(ies), "
                                    "took 4 satellite phase-bias prior(s) and declared 5 (satellite, signal) key(s) moved"))
             << text;
-        EXPECT_TRUE(contains(text, "de-seated and released edges by the latch's cause bit: MW 1, LLI 2, IF-TD 3, RAIM "
-                                   "attribution 4, RAIM consensus 5, wind-up restart 6, gap re-entry 7, GF jump 8")) << text;
+        EXPECT_TRUE(contains(text, "de-seated and released edges by the latch's cause bit: MW 1, LLI 2, IF-TD 3, injected "
+                                   "by a test event 4, RAIM consensus 5, wind-up restart 6, gap re-entry 7, GF jump 8, "
+                                   "earthquake response 9.")) << text;
     }
     {
         ChainObserverRun r("slip_elect_none", std::vector<std::string>{"slip"});   // armed, no tree edge slipped

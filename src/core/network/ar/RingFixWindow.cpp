@@ -1,7 +1,7 @@
 /**
  * @file RingFixWindow.cpp
- * @brief The windowed residual monitor of held ring-fix links (network.ring_fix.window_monitor; measure only).  The
- *        statistics and their order are documented in network/ar/RingFixWindow.hpp.
+ * @brief The windowed residual monitor of held ring-fix links (network.ring_fix.window_monitor; measure only) and the
+ *        sign statistic, whose trips release held links (network.ring_fix.sign_release); see RingFixWindow.hpp.
  */
 #include "network/ar/RingFixWindow.hpp"
 
@@ -730,7 +730,7 @@ void networkRingFixWindowMonitor(NetworkRun& run, const NetworkEpoch& ep, const 
         || (!run.ctx.carry.ring_fix->window_monitor && !run.ctx.carry.ring_fix->sign_release)) return;   // the gate
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the monitor's state (rf.window), the sign's trips
-    NetworkRunTraces& traces = run.traces;          // written: network_ring_fix_window.csv, RINGFIX window events
+    NetworkRunTraces& traces = run.traces;          // written: window and sign traces, window_* and sign_open events
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;

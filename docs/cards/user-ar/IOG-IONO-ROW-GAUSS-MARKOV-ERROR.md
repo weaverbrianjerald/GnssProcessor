@@ -491,3 +491,42 @@ Two notes stay open:
 
 The over-confidence of the user's own filter against the frozen pivot, found in every arm (section 7.1), is the
 next item, a card of its own.
+
+## 2026-12-27: the held plane reference leaves with the hull of its sites (no key of its own)
+
+**The fault** (found by the session vrs-rover on a virtual station at TDLS). Repair 2 of section 6.1 holds the plane reference while it is offered and usable at six sites or more, wherever
+they are. A satellite that sets is left with the sites on one side of the user. Every plane uses only sites that have the reference, so every satellite is refused with "outside hull" until fewer
+than six sites are left. At TDLS on day 316, 18:09, the reference G03 is still used by 34 sites when the first epoch without a row begins; it lasts 16 epochs.
+
+**Reach,** the kept Oregon starts of card [ORG4](../../refound/ORG4_oregon_two_systems_regional_pair_2026-12-16.md), 98 a row: with two systems every GPS satellite refused at 1,080 epochs in 81 starts and every Galileo
+satellite at 1,156 in 60; with GPS alone 941 in 71. Before the first lasting hold 1 and 9 starts have such a loss. The key is off in every reference file.
+
+**The mend.** The reference is held only while the user is also inside the hull of its sites. The same in the hour before the start that primes the correlation time. Unit case
+`IonoRowErrorRepairs.HeldReferenceLeavesWithTheHullOfItsSites`; branch `fix/completion-targets-2026-12-27` (306f6f0), engine `gnss_processor_small1227_eq.exe` (f007a5e66377a0a0).
+
+**Read on twelve starts** (`runs_uszs/_rap_HR_{base,mod}_*` against round 51's engine; forecast `D:/GnssProcessorSupport/gates/userside_1221/planeref/FORECAST_ref.md`):
+
+| | GPS alone, 6 starts | two systems, 6 starts |
+|---|---|---|
+| epochs with every satellite of a system refused | 94 to 0 | 151 to 0 |
+| held integers other than the control's | 0 of 16,606 | 0 of 41,600 |
+| first lasting hold | 2.0 min sooner, 3.5 later, 4 the same | 0.5 min sooner, the others the same |
+| settled 3D | middle -0.1 mm; worst +5.0 (OAKR 318, 18 h) | middle 0.0; worst +0.2 |
+
+**No gain at the receivers is shown,** as the forecast allowed: rows return where there were none, and the fix comes when it came. The mend closes a gap and no more.
+**Missed or on the bar:** one start (OAKR 318, 06 h) parts from its control at the first epoch and not at the first loss: the primed correlation time is 1,612.7 s in place of 1,597.6, by the same rule in the hour before.
+OAKR 318, 18 h, settles 5.0 mm worse, the size of the bar: its fix comes at minute 143.5 in place of 140, and the median counts from minute 60. COND 316, 18 h, reaches 10 cm 17.5 minutes later and UKIA 13
+sooner: 2 to 5 cm in a float that states 50.
+
+**Counted for the second reader** (cards-census, agree): of 230 losses in 196 kept starts none is followed by rows with the old reference again, so a release at the first epoch outside gives nothing away.
+
+## 2026-12-27, round 52: two kept arms with the key on move by the held plane reference
+
+The section above named twelve starts and no arm that the integration line keeps. Two of those have `network.closed_loop.iono_file_error_state` on, both on Oregon day 316, and both move by the mend of the held reference alone: the engine with that piece alone gives the round's bytes (`D:/GnssProcessorSupport/gates/merge_r52/README.md`, section 3, and `attr.txt`).
+
+| | what moves |
+|---|---|
+| `_rap_live_rtcm`, MTCL, a live receiver | the plane reference changes from 04:31 on, once the receiver is outside the hull of its sites; rows refused as "outside hull" 349 to 208; the position by 5.0 mm at most; the last hour's median error 20.5 to 19.4 mm; 346 epochs fixed in both |
+| `_rap_K1_316_cabl`, CABL | the ionosphere trace alone, no position |
+
+So a run of either arm is compared with a run of round 52 or later, not with an older one. The key stays off in every reference file.

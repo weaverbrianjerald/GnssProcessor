@@ -8,8 +8,8 @@
  * events: a slip, a gap, a datum handover, a decouple, a re-admission.  Each response was
  * written where its mechanism needed it, and the run end reported some of them, under the
  * mechanism's own words, and not others: the float-ambiguity design (docs/record/refound/RF-1_float_ambiguities_design.md, section 1.5) names four paths
- * for one ambiguity and counts two of them only in aggregate.  This header declares every
- * site that changes a carried instance in response to an event, one row per (kind, event,
+ * for one ambiguity and counts two of them only in aggregate.  This header declares the sites that change a carried
+ * instance in response to an event (some have no row yet and are named further down), one row per (kind, event,
  * policy, site) (@ref GnssProcessor::ResponseSite "ResponseSite"), with the condition under which the site can act on
  * the run (@ref GnssProcessor::responseSiteArmed "responseSiteArmed") and the count of instances it changed
  * (@c NetworkServiceCounters::prm_resp, or the fold's disposition tally where the fold
@@ -26,14 +26,15 @@
  * Phase 3b gives a policy one implementation where the sites already agree, byte for byte:
  * the gap test (@ref GnssProcessor::carryPastHorizon "carryPastHorizon") and the gap prune (@ref GnssProcessor::carryGapPrune "carryGapPrune"), against the
  * horizon the registry declares per kind (@c ParamSpec::gap_horizon_s).
- * Not responses, and not in the table: the q rule's time update (the registry's q), the
- * numerical guards that decorrelate or skip a carried prior that fails a positive-definite
- * or finite screen, the coupling terms' re-attribution to a border key's disposition (the
- * exact coupling update's run-end line), and the marks that only re-seed a linearization point (a
- * pending-reseed mark consumed by the measurement pre-pass, a solve no-op).
+ * Not responses: the q rule's time update (the registry's q), the guards that decorrelate or skip a prior on a failed
+ * numerical screen, the coupling terms' re-attribution (the exact coupling update's run-end line), and the marks that
+ * only re-seed a linearization point (a solve no-op).  Some responses have no row yet, among them the ring fix's
+ * release, a station's cold drop and single-band return, a receiver code bias erased by RAIM's prior channel or a
+ * family re-seed, the slip bridge's new level, the phase colour's stale skip, a position opened or born again.
  */
 
 #include "network/state/CarrySites.hpp"     // CarryMechanism
+#include "network/assembly/LatchCauses.hpp" // the free-epoch latch's causes (the latch tally's rows)
 #include "network/assembly/ParamRegistry.hpp"  // NetworkParamKind, ParamEvent, ResponsePolicy
 
 #include <cstdint>
@@ -50,22 +51,22 @@ struct NetworkServiceCounters;   // network/state/RunContext.hpp
 struct NetworkRunContext;        // network/state/RunContext.hpp
 
 /**
- * @brief Every site at which a carried instance responds to an event, one row per
- *        (kind, event, policy, code site).
+ * @brief The declared sites at which a carried instance responds to an event, one row per (kind, event,
+ *        policy, code site).  The file's description names responses that have no row.
  *
  * The names are the run-end table's; @ref GnssProcessor::responseSiteSpec "responseSiteSpec" gives the kind, event, policy,
  * the code site and what one count is.
  */
 enum class ResponseSite : int {
-    // --- Ambiguity (local_carry) -------------------------------------------------------
-    AmbDropLatchSlip = 0,  ///< float vehicle: a latched arc dropped, latched by anything but a re-entry response alone (MW, LLI, IF-TD, the event harness's T3/T4 tag, or no recorded cause)
+    // --- Ambiguity (net::ArcState::amb) ------------------------------------------------
+    AmbDropLatchSlip = 0,  ///< float vehicle: a latched arc dropped, latched by anything but a re-entry response alone (a slip detector, the earthquake response, a test event's free, or no recorded cause)
     AmbDropLatchReentry,   ///< float vehicle: a latched arc dropped, latched only by a re-entry response (gap re-entry, wind-up restart)
     AmbDropStaleGap,       ///< float vehicle: an arc past the gap horizon dropped
     AmbFreeEpochLatch,     ///< leveling vehicle: a latched arc not folded this epoch, latched by anything but a re-entry response alone
     AmbFreeEpochLatchReentry, ///< leveling vehicle: a latched arc not folded this epoch, latched only by a re-entry response
     AmbPendingReseedSkip,  ///< an arc with a pending-reseed mark at the inject not folded this epoch
     AmbT2ReplayFree,       ///< the within-epoch replay: an arc's prior withheld for the replay
-    AmbGapSkip,            ///< leveling vehicle: an arc past the gap horizon not folded this epoch
+    AmbGapSkip,            ///< an arc past the gap horizon not folded this epoch: the leveling vehicle's response, and the float vehicle's for an entry from before a stop of the network under the joint test
     AmbGapPrune,           ///< an arc unseen past the gap horizon erased
     AmbRaimDrop,           ///< float vehicle: RAIM's attribution or consensus dropped a carried arc
     AmbRaimErase,          ///< leveling vehicle: RAIM's attribution or consensus erased a carried arc
@@ -75,35 +76,35 @@ enum class ResponseSite : int {
     AmbWithholdErase,      ///< a withheld epoch's free response erased a carried arc
     AmbAnchorRerefErase,   ///< a phase-anchor re-reference (handover, coverage drop) erased the family's arcs
     AmbEq34Erase,          ///< the eq34 chain's re-reference erased a carried arc
-    // --- Slant ionosphere (iono_blk_carry) ---------------------------------
+    // --- Slant ionosphere (net::LosState::iono_blk) ------------------------
     IonoRaimErase,         ///< RAIM's attribution erased the line of sight's carried ionosphere
     IonoGrossErase,        ///< the gross line-of-sight screen erased the carried ionosphere
     IonoGrossHold,         ///< the gross line-of-sight screen held the carried ionosphere
     IonoGapSkip,           ///< a carried ionosphere past its horizon not folded
     IonoGapPrune,          ///< a carried ionosphere unseen past its horizon erased
-    // --- Phase colour (pc_carry) ---------------------------------------------
+    // --- Phase colour (net::LosState::pc) ------------------------------------
     PcRaimErase,           ///< RAIM's attribution erased the line of sight's phase colour
     PcGrossErase,          ///< the gross line-of-sight screen erased the phase colour
     PcGapPrune,            ///< a phase colour unseen past its horizon erased
-    // --- Receiver code bias (rx_cb_carry) ----------------------------------------------
+    // --- Receiver code bias (net::StationSignalState::rx_cb) ---------------------------
     RxcbStepErase,         ///< the harvest's step test erased a carried receiver code bias
     RxcbJumpSkip,          ///< the diagonal route's innovation test did not fold a receiver code bias
     RxcbGapSkip,           ///< a receiver code bias past the gap horizon not folded (either route)
     RxcbGapPrune,          ///< a receiver code bias unseen past the horizon erased
-    // --- Receiver clock (rx_clk_carry) -------------------------------------------------
+    // --- Receiver clock (net::StationSignalState::rx_clk) ------------------------------
     RxclkJumpErase,        ///< the one-step prediction test erased a carried receiver clock
     RxclkGapSkip,          ///< a receiver clock past the gap horizon not folded
     RxclkGapPrune,         ///< a receiver clock unseen past the horizon erased
-    // --- Receiver phase bias (rpb_carry) -----------------------------------------------
+    // --- Receiver phase bias (net::StationSignalState::rpb) ----------------------------
     RpbEq34Erase,          ///< the eq34 chain's re-reference erased a receiver phase bias
     RpbGapSkip,            ///< a receiver phase bias past the gap horizon not folded
     RpbGapPrune,           ///< a receiver phase bias unseen past the horizon erased
     RpbStepErase,          ///< the in-block harvest's step test erased a carried receiver phase bias
-    // --- Wet delay (zwd_carry) ---------------------------------------------------------
+    // --- Wet delay (net::StationState::zwd) --------------------------------------------
     ZwdGapSkip,            ///< a wet delay past the gap horizon not folded
     ZwdGapPrune,           ///< a wet delay unseen past the horizon erased
-    ZwdSlipErase,          ///< float vehicle: a station's carried wet delay erased at a slip latch of the station (its column folds no prior this epoch)
-    ZwdRaimErase,          ///< float vehicle: a station's carried wet delay erased at a RAIM per-arc attribution of the station, or at a prior-channel flag on its own block row (its column folds no prior next epoch; ZwdCarryCounters splits the two)
+    ZwdSlipErase,          ///< float vehicle, a slip latch of the station: wet delay erased, or kept with more variance (network.zwd_event_inflate_m)
+    ZwdRaimErase,          ///< float vehicle, a RAIM per-arc attribution of the station or a prior-channel flag on its own block row: as ZwdSlipErase, but after the solve, so for the next epoch's fold (ZwdCarryCounters splits the two)
     // --- Satellite clock (prev_carry, clock_osc) ---------------------------------------
     ClkDeparted,           ///< folded with its column departed (marginalized)
     ClkPark,               ///< parked at its column's departure (READMIT)
@@ -247,8 +248,8 @@ inline void prmRespond(long long (&counts)[kResponseSites], ResponseSite s, long
  * @c now_s - @c last_seen_s, then a strict @c > against the horizon.  A gap equal to the
  * horizon is inside it.  There is no guard on a negative or non-finite gap: a negative gap
  * is never past a non-negative horizon, and a NaN gap or a NaN horizon compares false, so
- * the test never fires on one.  A site whose fold test also refuses a negative gap (the
- * receiver phase bias's time link) keeps that guard on its fold branch.
+ * the test never fires on one.  Some folds decide by their own comparison with the horizon: the wet delay and
+ * the receiver code and phase biases use this test for the count alone, the phase colour's fold does not call it.
  *
  * @param now_s       The current epoch time (s; the harvest's or the inject's @c pl_now_s).
  * @param last_seen_s The instance's stash time (s; @c LocalCarry::last_seen_s).
@@ -354,28 +355,6 @@ long long carryGapPrune(T& t, M R::*sub, std::optional<V> SR::*f, double now_s,
 }
 
 /**
- * @brief The free-epoch latch's causes, counted (the float-ambiguity design, section 1.5: "free-epoch latches
- *        not individually traced").
- *
- * One row per cause bit of @c RelevelEpochState::free_cause, plus the latched keys with no
- * cause recorded: the (station, ambiguity) keys latched this epoch with the bit set, and of
- * those the ones that held a carried entry at the response (the float vehicle's drop pass;
- * the leveling vehicle's inject reads the same set).
- */
-inline constexpr int kLatchCauses = 10;  ///< nine cause bits and "none"
-/// The latch table's row of the earthquake response's route C (bit 8, @c RelevelEpochState::kCauseStationOpen):
-/// written to the run manifest only when the response is on or the row has counts.
-inline constexpr int kLatchCauseStationOpen = 8;
-
-/// @brief Short name of latch cause row @p i (bit order of @c RelevelEpochState, then "none").
-/// @param i Cause row, 0 to @c kLatchCauses - 1 (the last row is "none").
-/// @return The cause's table name (@c "mw", @c "lli", @c "if_td", @c "t4_attrib", @c "t3_consensus",
-///         @c "windup", @c "gap_reentry", @c "gf_jump", @c "station_open", @c "none"); @c "?" for an index out of
-///         range.
-///         Points to a string literal; never null.
-const char* latchCauseName(int i);
-
-/**
  * @brief The @c prm_disp / @c prm_departed index (@c SharedParamKind) of a border kind.
  * @param kind The registry kind.
  * @return the index, or -1 for a station-local kind.
@@ -408,7 +387,7 @@ void networkResponseLatchTally(NetworkRunContext& ctx, const EpochEvents& events
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the declared responses of the carried instances (PRM 3a).
+ * @brief Run-end report: the declared responses of the carried instances.
  *
  * The declared responses of the carried instances, with the
  * `param_responses` manifest record.

@@ -5,7 +5,7 @@
  *
  * One random-walk rate, @c filter.process_noise.sat_phase_bias_q, serves every satellite phase-bias column by
  * default.  A class gives the columns of one block's satellites on one band their own rate: the first entry is GPS
- * Block IIF band 5, whose L5 phase bias moves with the orbit (card L5T addendum 2: a rate out of the shadow, larger
+ * Block IIF band 5, whose L5 phase bias moves with the orbit (measured: a rate out of the shadow, larger
  * and bounded in the shadow hour, the envelope 6.0e-7 m^2/s as L5 phase), while Block III's is flat.  The rate
  * enters the shared carry's time update (the disposition's fold, network/state/CarryDisposition.cpp) and the
  * coupling rows' time update (CouplingRowBuilder::couplingQ), the two places the border phase bias is inflated.
@@ -13,8 +13,8 @@
  * The block of a satellite is its antenna file's entry valid at the run's start (Antenna::selectSatelliteEntry, the
  * same selection as the satellite PCO), its block label read as the attitude law reads it
  * (SatAttitude::blockAttitudeLaw: "BLOCKIIF" from "G08_BLOCKIIF_G048"), resolved once at setup into the satellite
- * entity's @c block field; a class's block matches with spaces removed and in upper case ("BLOCK IIF").  With
- * the key empty nothing is resolved, every lookup returns the default rate, and the run is byte-identical.
+ * entity's @c block field; a class's block matches with spaces removed and in upper case ("BLOCK IIF").  With the key
+ * empty, byte-identical: nothing is resolved here, and a lookup returns the default or a drifting satellite's rate.
  */
 
 #include "config/GnssConfigTypes.hpp"   // NetworkPbQClass
@@ -31,7 +31,7 @@ struct NetworkRun;
 /**
  * @brief The random-walk rate of one satellite phase-bias column (m^2/s).
  *
- * @param classes   The armed classes (@c NetworkKnobs::pb_q_classes); empty: the default for every column.
+ * @param classes   The armed classes (@c NetworkKnobs::pb_q_classes); empty: the drift's rate or @p q_default.
  * @param sats      The satellite table (its @c block field, written at setup).
  * @param sat       The satellite ("G08").
  * @param signal    The phase signal of the column ("L5Q"); its second character is the band digit.
@@ -71,7 +71,7 @@ void networkResolveSatelliteBlocks(net::SatTable& sats, char system, double wind
  * @brief Setup builder: resolve each satellite's block once, for the armed classes, and log the classes as armed.
  *
  * For every constellation a class names, PRN 1 to 63: the antenna file's entry valid at the processing window's
- * start (@c NetworkSetupResult::window_t0_s); a satellite with an entry gets its type in the satellite entity's
+ * start (@c NetworkSetupResult::window_t0_s); a satellite with an entry gets its block label in the satellite entity's
  * @c block field.  Logs one line per class: its rate, the satellites it covers and the band.  A class that covers
  * no satellite is a warning (a block name the antenna file does not use).  Returns at once with no class armed.
  *

@@ -31,9 +31,11 @@
  * Under @c response @c park the constellation leaves the network at that station once its run of failing epochs is
  * @c fail_span_s old, or at once when the third-band trigger fires, and returns once its run of clean epochs is
  * @c return_span_s old (@ref bandIdentityStep).  At the
- * parking edge everything the station carries for the constellation is erased, its held integers included, so that
- * nothing crosses the park.  The time reference (GPS) is never parked alone: without it the station's clock and its
- * other constellations' offsets are one unknown, so a failing time reference parks the whole station.
+ * parking edge everything the station carries for the constellation is erased, its held integers included.  The time
+ * reference (GPS) is never parked alone: without it the station's clock and its other constellations' offsets are one
+ * unknown, so a failing time reference parks the whole station.  The offset the station's position has learned
+ * (@c network.station_position_prior) crosses that park: it belongs to the station, not to the measurements that left.
+ * The position comes back at the coordinate it had, held plus learned, at a sigma of at most its birth sigma.
  *
  * ### Where it acts
  *
@@ -44,8 +46,8 @@
  * ### Both edges are events
  *
  * @c ADMISSION rows: @c band_identity_fail and @c band_identity_pass where a satellite starts and stops failing (with
- * @c trace, while its constellation is not parked), @c band_identity_third_fire and @c band_identity_third_pass where
- * the third-band trigger starts and stops firing at a station (while its constellation is not parked),
+ * @c trace), @c band_identity_third_fire and @c band_identity_third_pass where the third-band trigger starts and stops
+ * firing at a station (no row of either pair while the constellation or the whole station is parked),
  * @c band_identity_park and @c band_identity_return.  The run-end
  * report names the stations that failed, and counts those that could not be judged.
  *

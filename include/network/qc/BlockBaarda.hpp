@@ -2,7 +2,7 @@
 /**
  * @file BlockBaarda.hpp
  * @brief BlockFormal: the outlier census over (station, satellite) LOS blocks, and its
- *        accumulator (docs/record/SPEC_redundancy_census.md, BB-INC-1..3).
+ *        accumulator (docs/record/SPEC_redundancy_census.md; "SPEC §n": docs/record/attic/SPEC_block_baarda.md).
  *
  * Measure-only, off by default, fingerprint-safe; with it off, the output is
  * byte-identical.  Nothing here changes a weight, a state or a decision.  SPEC §9
@@ -14,9 +14,9 @@
  * correspondence between large residuals and outliers".  One physical fault on one
  * line of sight (multipath, a wet radome lobe, an unflagged slip) enters the code
  * and phase rows of every band at once, and the adjustment then spreads it across
- * all of them.  The producer's existing tiers sit on either side of that unit:
- * per-row w-tests below it, station-level median polish above it.  Neither can
- * name the line of sight that carried the fault.
+ * all of them.  RAIM's attribution and the gross line-of-sight screen name a line of sight too, but
+ * judge its rows one at a time (the largest standardized phase residual; each code row against its
+ * bar), so a fault spread below those bars over the rows of one line of sight escapes both.
  *
  * The primitive is @ref GnssProcessor::NetworkNormalEquations::blockResidualCofactor "NetworkNormalEquations::blockResidualCofactor" (INC-0), the
  * @f$b\times b@f$ residual cofactor @f$Q_{\tilde e,B}@f$ with its off-diagonals
@@ -35,8 +35,8 @@
  * ## Reading the ladder: @f$t_B@f$ is a variance ratio, not a sigma
  *
  * The rungs are shared with the prior-residual census (@c
- * NetworkPriorResidual::ladder, SPEC §4's "census bins"), so both write one
- * file format with one reader.  The unit differs.  In that census @f$|t|@f$ is a
+ * NetworkPriorResidual::ladder, SPEC §4's "census bins"), so both files name their rung
+ * columns alike (n_gt_1 to n_gt_200).  The unit differs.  In that census @f$|t|@f$ is a
  * standardized residual, and rung 4 means four sigma.  Here @f$T_B@f$ includes the
  * @f$1/b@f$, so @f$E[t_B]=1@f$ under @f$H_0@f$ for every block size, and rung 4
  * means the block carries four times the variance the model assigns it.  A
@@ -65,10 +65,10 @@
  *    sizes.  At @f$b=1@f$ the D5 call stays byte-identical.
  * 2. **@c seed_floor_m2 is passed as 1.0 explicitly.**  NetworkCarryVce replaces a
  *    non-positive seed floor, including the constructor's default 0.0, with
- *    @c kSeedFloorFallback = 1e-6 m² (CarryVce.hpp).  A family that has not
- *    warmed up would then report @f$\hat\sigma_0 = 10^{-3}@f$ and inflate every
- *    @f$t_B@f$ in it by @f$10^6@f$.  The prior-residual census passes 1.0 for the
- *    same reason.
+ *    @c kSeedFloorFallback = 1e-6 m² (CarryVce.hpp), a @f$\hat\sigma_0@f$ of @f$10^{-3}@f$ that
+ *    would inflate every @f$t_B@f$ by @f$10^6@f$ if it were read.  @c beginEpoch does not read it:
+ *    below the warm-up bar, or with no block folded, it takes @f$\hat\sigma_0 = 1@f$ whatever the
+ *    seed.  The prior-residual census passes 1.0 too.
  *
  * The rest of the D5 v2 contract holds unchanged.  Predict, then update:
  * @c beginEpoch freezes each family's @f$\hat\sigma_0@f$ through the previous
@@ -84,8 +84,8 @@
  *
  * @ref GnssProcessor::NetworkNormalEquations::blockResidualCofactor "NetworkNormalEquations::blockResidualCofactor" does not clamp, so a
  * fully-leveraged block comes back singular (the block analogue of
- * @f$r<\varepsilon@f$).  Such a block is counted with its identity and never
- * inverted (SPEC §3).  SPEC §3 allows a pseudo-inverse or a drop, counted either
+ * @f$r<\varepsilon@f$).  Such a block is counted under its family and label, its station and
+ * satellite not kept, and never inverted.  SPEC §3 allows a pseudo-inverse or a drop, counted either
  * way; this class drops: a pseudo-inverted @f$T_B@f$ has an
  * unknown effective number of degrees of freedom, so its rung would mean nothing,
  * and it would bias @f$\hat\sigma_0@f$ for every checkable block in its family.
@@ -110,8 +110,8 @@
  * The estimable form tests what the data can test.  Whiten the cofactor with the
  * row weights, @f$\tilde Q=W^{1/2}Q_{\tilde e,B}W^{1/2}=I-H_{BB}@f$, whose
  * eigenvalues are redundancy numbers in @f$[0,1]@f$ (the row census's @f$r_i@f$ for
- * a single row).  Keep the directions with eigenvalue at least @c eps, the row
- * census's own floor, and read the quadratic form on them:
+ * a single row).  Keep the directions with eigenvalue at least @c eps (network.block_baarda_estimable_eps, 0.05 by
+ * default, a key of its own beside the row census's network.redundancy_eps), and read the quadratic form on them:
  * @f[
  *   \tilde e^\top Q^{+}\tilde e=\sum_{\lambda_k\ge\varepsilon}
  *   \frac{(v_k^\top W^{1/2}\tilde e)^2}{\lambda_k},\qquad
@@ -140,7 +140,7 @@
 
 #include "common/GnssIdentity.hpp"       // systemOfSat, constellationKey: a satellite's family
 #include "network/carry/CarryVce.hpp"
-#include "network/qc/Mdb.hpp"           // netMdbConstIndex / netMdbConstChar: the shared constellation partition
+#include "network/qc/Mdb.hpp"           // nothing of it is used here: the family is read with constellationKey
 #include "network/qc/PriorResidual.hpp" // ladder rungs and the label / corroboration enums reused per SPEC §4
 #include "network/assembly/RowClassify.hpp"
 #include "config/GnssConfig.hpp"
@@ -202,18 +202,18 @@ inline constexpr int kBlockBaardaMaxB = 12;
 /**
  * @brief Outlier census over (station, satellite) LOS blocks of the swept rows.
  *
- * One instance per producer run.  Unlike @ref NetworkPriorResidual (a local of the
- * run translation unit), it lives in @c NetworkCarryState, because it is fed inside
- * the redundancy census seam rather than in the driver; see the
- * @c [snapshot: EXEMPT] note at its declaration.
+ * One instance per producer run.  Unlike @ref NetworkPriorResidual (an engine the run owns,
+ * run.engines.prires), it lives in @c NetworkCarryState (@c ctx.carry.bb): the redundancy census
+ * seam, which feeds it, formerly took @c ctx and not the run.  See the "Snapshot: exempt" note at
+ * its declaration (network/state/RunContext.hpp).
  */
 class NetworkBlockBaarda {
 public:
     /// Ladder rungs, shared with the prior-residual census (SPEC §4's "census
-    /// bins") so both CSVs have one shape and one reader.  The unit differs;
+    /// bins") so both files name their rung columns alike.  The unit differs;
     /// see the file banner before comparing occupancies.
     static constexpr int kLadderBins   = NetworkPriorResidual::kLadderBins;
-    /// Index of the rung at 4 (@c ladder()[3]); the rung whose occupancy is the default report threshold.
+    /// Index of the rung at 4 (@c ladder()[3]), which is also the value of the default report threshold.
     static constexpr int kLadder4Sigma = NetworkPriorResidual::kLadder4Sigma;
     /**
      * @brief The fixed exceedance rungs, the same table as the prior-residual census.
@@ -309,7 +309,7 @@ public:
         int              station = -1;    ///< station index (identity only).
         std::string_view sat;             ///< satellite, e.g. "G07": the second half of the block key and the source of the family.
         int              b = 0;           ///< block size (rows in the block).
-        int              dof = 0;         ///< degrees of freedom of @ref T when fewer than @ref b directions were tested (the estimable form); 0 means all @ref b.
+        int              dof = 0;         ///< degrees of freedom of @ref T, set by the estimable form (@ref b when it dropped none); 0 (whole-block form): @ref b.
         double           T = 0.0;         ///< @f$T_B = \tilde e_B^\top Q^{-1}\tilde e_B / \mathrm{dof}@f$ (@c dof = @c b for the whole-block form).
         double           max_row_T = 0.0; ///< @f$\max_i \tilde e_i^2/Q_{ii}@f$ over the block's rows: the row tier's statistic on the same rows, in the same units as @ref T (the @f$b=1@f$ case), so the INC-3 comparison uses one scale.
         bool             uncheckable = false;  ///< @f$Q_{\tilde e,B}@f$ was singular or non-finite: count it, never invert it.
@@ -372,8 +372,8 @@ public:
           // The sigma0 accumulator.  split_by_const = false because the family
           // already is the constellation; a second split in NetworkCarryVce would
           // key every bucket "G|G" and change only the name.
-          // seed_floor_m2 = 1.0 so an unwarmed family reads sigma0 = 1 exactly
-          // (0.0 would become 1e-6; see the file banner, correction 2).
+          // seed_floor_m2 = 1.0 (0.0 would become 1e-6).  beginEpoch sets sigma0 = 1 for an
+          // unwarmed family whatever the seed; see the file banner, correction 2.
           inflation_(families_, window_epochs, /*split_by_const=*/false,
                      /*seed_floor_m2=*/1.0, /*seed_rate_m2ps=*/0.0),
           state_(families_.size()) {}
@@ -411,12 +411,12 @@ public:
     ///
     /// Injected rather than
     /// passed through the call chain, as in the prior-residual census: the slip-QC
-    /// channel is a local of the driver translation unit, and threading it through
-    /// the census seam would add a diagnostic dependency to four signatures.
+    /// channel is an engine of the run (run.engines.slip_qc) that this class does not
+    /// know, and networkBlockBaardaArm installs the resolver at the run's start.
     ///
     /// @param fn Resolver from (station index, satellite id) to the block's
-    ///           @ref PriorResidualCorrob verdict; called once per accepted block, and only
-    ///           while corroboration is armed.
+    ///           @ref PriorResidualCorrob verdict; called once per checkable block (an uncheckable
+    ///           one is accepted without a call), and only while corroboration is armed.
     void setCorroborator(std::function<PriorResidualCorrob(int, std::string_view)> fn) {
         corroborator_ = std::move(fn);
     }
@@ -432,8 +432,8 @@ public:
      * population to measure, not one to drop (the prior-residual census passes
      * true for the same reason).
      *
-     * @param content_time_s Epoch content time (continuous GPS s); drives the forgetting of
-     *                       the calibration accumulator.
+     * @param content_time_s Epoch content time (continuous GPS s); the accumulator only stores it.
+     *                       Each call forgets by one fixed step, whatever time has passed.
      * @param tow            Epoch GPS time of week (s); stamps the worst-block identity.
      */
     void beginEpoch(double content_time_s, double tow) {
@@ -751,7 +751,7 @@ struct BlockBaardaHit {
     int                 station = -1;  ///< station index (roster index, not a name).
     std::string         sat;           ///< satellite id, e.g. "G07".
     int                 b = 0;         ///< block size (rows in the block).
-    int                 dof = 0;       ///< directions tested when the estimable form dropped some; 0 = all @ref b.
+    int                 dof = 0;       ///< directions tested, set by the estimable form; 0 = whole-block form.
     double              t = 0.0;       ///< @f$t_B@f$.
     double              row_t = 0.0;   ///< the loudest single row's @f$t_i@f$ (the row tier's view).
     double              T = 0.0;       ///< raw @f$T_B@f$ (before @f$\hat\sigma_0@f$).
@@ -778,9 +778,9 @@ struct NetworkBlockBaardaTallies {
     long long blocks         = 0;  ///< blocks enumerated.
     long long rows           = 0;  ///< data rows they spanned.
     long long unnamed_rows   = 0;  ///< swept data rows whose satellite could not be named, so they joined no block (an iono_sh_row is the usual cause); also incremented once per block whose post-fit residual is non-finite, which is then skipped.
-    long long uncheckable    = 0;  ///< blocks whose cofactor could not be inverted; counted, identity kept.
-    long long singular       = 0;  ///< of those, rejected as singular (conditioning or pivot test, or a negative or non-finite quadratic form).
-    long long nonfinite      = 0;  ///< of those, rejected for a non-finite entry (a non-positive row weight).
+    long long uncheckable    = 0;  ///< blocks that gave no statistic; counted, their identity is not kept.
+    long long singular       = 0;  ///< of those: no direction reached the floor (estimable form); a bad pivot or quadratic form (whole-block).
+    long long nonfinite      = 0;  ///< of those: a non-finite entry, or (estimable form) a weight not above 0.
     long long reported       = 0;  ///< blocks over the report threshold.
     long long block_only     = 0;  ///< of those, the population no row-level tier sees (INC-3).
     long long events         = 0;  ///< event rows emitted (rate-limited).
@@ -812,7 +812,7 @@ struct BlockEstimableForm {
  * @param Q    The @f$b\times b@f$ residual cofactor (@ref GnssProcessor::NetworkNormalEquations::blockResidualCofactor "NetworkNormalEquations::blockResidualCofactor").
  * @param w    The block's row information weights, @f$1/\sigma_i^2@f$.
  * @param e    The block's post-fit residuals.
- * @param eps  Floor on a kept direction's redundancy number; use the row census's.
+ * @param eps  Floor on a kept direction's redundancy number (in a run, network.block_baarda_estimable_eps).
  * @return The form; @c nonfinite when the inputs cannot give one.  @c dof = 0 means the
  *         block has no direction above the floor and is uncheckable.
  */
@@ -940,9 +940,9 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
 /**
  * @brief Per-epoch emission: trace rows, event rows, epoch-status scalars.
  *
- * Called from the driver's SB_FRAMEDIAG block after @c networkRedundancyCensus,
- * which fed the accumulator this epoch.  The call is gated on
- * @c ctx.knobs.bb_on, so an unarmed run never enters this translation unit.
+ * A row of kNetworkEpochObservers (slot FrameDiag, inside SB_FRAMEDIAG) after @c networkRedundancyCensus,
+ * which fed the accumulator this epoch.  It is called on every accepted epoch and returns at once unless
+ * @c ctx.knobs.bb_on.
  *
  * Epoch form (generated by scripts/nom_ep1_cut.py): the run and the epoch
  * replace the explicit parameters; the definition binds each former parameter in its preamble,
@@ -951,7 +951,7 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx),
  *            run.traces (traces). Read: run.config (config_), run.log (log),
  *            run.setup.stations (stations).
- * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se).
+ * @param ep The epoch, read only. Bindings: ep.se (se), ep.events.census.bb_hits (bb_hits).
  *
  * The former parameters, by binding:
  *   - @p ctx = run.ctx.

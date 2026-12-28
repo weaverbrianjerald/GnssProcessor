@@ -260,7 +260,7 @@ TEST(AmbLevelCheckTest, ATranslationEpochRestartsTheWindow) {
     EXPECT_EQ(chk.depth("G12"), 19u);
 
     // The engine saw a translation for G12 this epoch and restarts the window
-    // before pushing the epoch's sample (RealTimeEngineEstimate.cpp).
+    // before pushing the epoch's sample (RealTimeEngineAmbLevel.cpp).
     EXPECT_TRUE(chk.restart("G12"));
     EXPECT_EQ(chk.depth("G12"), 0u);
     EXPECT_EQ(chk.counters().restarts, 1u);

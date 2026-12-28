@@ -5,10 +5,10 @@
  *        network producer.
  *
  * For each connected component of the bipartite (receiver × satellite) observation graph of
- * a family (a constellation's phase signal, or with the pair family the constellation's L1/L2
- * pair; see "Families" at the election), the election picks a datum receiver r1
- * (its receiver phase bias is pinned to 0) and pins the ambiguities on the edges of a
- * sticky spanning tree rooted at r1.  Every between-satellite reference is then an
+ * a family (a constellation's phase signal, or with the pair family two phase signals of different
+ * bands; see "Families" at the election), the election picks a datum receiver r1
+ * (its receiver phase bias is pinned to 0, or by the root row at its carried value) and pins the ambiguities on the
+ * edges of a sticky spanning tree rooted at r1.  Every between-satellite reference is then an
  * integer combination across the whole component, including satellites r1 does not
  * see, because each chain hop contributes only an integer: the hop receiver's
  * fractional bias is its own estimable RPB state δ_{r,σ} and is not part of the pin.
@@ -24,26 +24,26 @@
  * the candidate census consumed here, the non-chain realization (the anchor
  * election) and the drop-and-heal.  Owns no state: every carry object
  * is a reference into the caller's NetworkRunContext.  It changes the ring fix's state only through
- * the ring fix's functions (network/ar/RingFix.hpp): the re-attachment's outcomes, which retire its
- * moves (network.ring_fix.reattach), the counters and refusals of the rehost row's keeps
- * (network.ring_fix.rehost_keep_carry, network.ring_fix.entry_revalidate) and a cascade's tree counts.
+ * the ring fix's functions (network/ar/RingFix.hpp): the evidence of the check of a kept carry, gathered before the
+ * election (network.ring_fix.entry_revalidate), the re-attachment's outcomes, which retire its moves
+ * (network.ring_fix.reattach), the counters and refusals of the rehost row's keeps and a cascade's tree counts.
  *
  * Ordering contract: this function mutates persistent carries before the solve.  It
  * erases the arcs' leveling carries (ArcState::amb) for re-referenced (sat,σ), erases
  * and shifts the receiver phase-bias carries (StationSignalState::rpb), shifts
  * prev_carry PhaseBias entries, and fills events.phase_datum.eq34_reref (read
- * downstream by networkInjectD2CarryPrior, networkStashCarry and the carry
- * variance-component monitor's shared-prior snapshot).  It therefore runs:
+ * downstream, among others, by carryFoldDecide, whose decision networkInjectD2CarryPrior applies, by
+ * networkCouplingReinitHistory and the carry variance-component monitor's shared-prior snapshot).  It therefore runs:
  *   - after networkAssemblyPrefilter_ (its phase-bias prune is a precondition);
  *   - before networkReceiverPhaseBiasAllocation.  This
  *     function is the only writer of shared_phase_keys on the eq34 path, and the
  *     allocation derives this epoch's need_rpb set from it.  If the allocation ran
- *     first it would allocate and prune RPB states against the previous epoch's shared
- *     set: this epoch's pinned_rpb_keys could name just-pruned states, and stations
- *     newly entering the observation graph would get no δ_{r,σ} column.  The rank
- *     cross-check counts recorded pins, not allocated columns, so it would not report
- *     this; the defect would show only as null-space-gate withholds and non-PD local
- *     blocks;
+ *     first it would read an empty shared set (EpochPassA is built with the epoch) and
+ *     prune every receiver phase-bias state of the present stations: this epoch's
+ *     pinned_rpb_keys would name states that are gone, and no station would get a
+ *     δ_{r,σ} column.  The rank cross-check counts recorded pins, not allocated columns, so
+ *     it would not report this; the pin audit (networkEq34PinAudit) would, as groups short
+ *     of their datum receivers' pins;
  *   - and hence before est.reset() / est.beginEpoch() (inside
  *     networkAssemblyRegisterColumns_), networkPassB_ and networkStashCarry.
  * Inside the function, the extend-only merge runs before the sticky baselines are
@@ -53,6 +53,7 @@
 #include "network/driver/RunTypes.hpp"   // NetStation / PhaseDatumCandidates
 #include "network/solve/AnchorHygiene.hpp"   // AnchorHygiene (eq34 reattach hygiene)
 #include "network/state/CarrySites.hpp"      // CarrySiteCounts
+#include "network/assembly/LatchCauses.hpp"  // LatchCauseCounts (the slip row's edges by cause)
 #include "network/assembly/PhaseFamily.hpp"   // PhaseFamilyTable (eq34ShiftCarry: the band of a carried arc)
 #include "network/diag/BoundedTally.hpp"      // BoundedTally (the pair family's elections per signal, named)
 
@@ -92,8 +93,8 @@ struct NetworkRunContext;   // network/state/RunContext.hpp, included in the .cp
  * held ambiguity like the ambiguity (@f$-\Delta b_s - \Delta\delta_r@f$), the last solved
  * phase bias (@c pb_level_prev, "SAT_SIGNAL") like the carried phase bias
  * (@f$+\Delta b_s@f$), and the phase-bias coupling terms on a shifted satellite column in
- * every other coupling map (the slant ionosphere and its block, the gross screen's three
- * holds, the receiver clock and code bias, the phase colour) by @f$\Delta b_s@f$.
+ * every other coupling map (the in-block slant ionosphere, the gross screen's held ambiguity and held
+ * ionosphere, the receiver clock and code bias, the phase colour, the station position) by @f$\Delta b_s@f$.
  * The phase hold's held value (an emitted value) and an open pin bridge (a root of the chain
  * with a zero shift) are not moved.
  * @param carry     the run's carried state.
@@ -146,11 +147,11 @@ void eq34ShiftCarry(NetworkCarryState& carry, net::NetworkEntities& entities,
  * steps and the observatory's records stay per band.  A vertex only one band tracks (a station or
  * satellite none of whose arcs both bands carry) is attached afterwards, on its band alone, to the
  * pair tree its band's graph reaches it from (the band extension); a component of one band's graph
- * with no vertex in any pair tree is elected on that band as a one-band component.  Any other
- * constellation is elected per signal in that epoch.  The pin bridge grounds a satellite per
- * (satellite, signal) key, which one shared tree cannot hold: the loader falls back to the signal
- * family when the pin bridge is armed (with a warning), and a pair family is never rooted at a
- * bridged satellite.
+ * with no vertex in any pair tree is elected on that band as a one-band component.  A constellation that tracks more
+ * than two phase signals forms the pairs of network.phase_datum_eq34_family_pairs whose two signals it tracks, and
+ * every other signal is a family of its own; any other constellation is elected per signal in that epoch.  The pin
+ * bridge grounds a satellite per (satellite, signal) key, which one shared tree cannot hold: the loader falls back to
+ * the signal family, with a warning, when the pin bridge is on; a pair family is never rooted at a bridged satellite.
  *
  * ## Event rows
  *
@@ -211,7 +212,7 @@ void eq34ShiftCarry(NetworkCarryState& carry, net::NetworkEntities& entities,
  * other handover runs the as-built rule and is counted by cause.
  *
  * With the slip row armed (@c "slip") an arc in the epoch's free-epoch latch
- * (@c RelevelEpochState::free_ambs, the arcs a slip detector or a re-entry response flagged, with
+ * (@c RelevelEpochState::free_ambs, the arcs PASS A's drains freed for this epoch, with
  * their cause bits) leaves the tree at the slip epoch.  An incumbent tree edge on such an arc loses
  * its seat and a new edge on one is refused while another route exists; in a pair family this holds
  * when either band's arc is latched, because the bands share one tree.  The old child re-attaches
@@ -242,9 +243,9 @@ void eq34ShiftCarry(NetworkCarryState& carry, net::NetworkEntities& entities,
  *                      a single missing `&` in an enumerated parameter list would
  *                      compile and silently drop the S-transform.
  * @param config_       networkPhaseDatumEq34Receiver / Eq34PinRound.
- * @param log           "main_log": the pin/gauge-mismatch and non-canonical-name
- *                      warnings + 2 debug lines.
- * @param stations      [in/out] pinned_amb_targets / pinned_rpb_keys.
+ * @param log           "main_log": the pin/gauge-mismatch and non-canonical-name warnings, 2 info lines (the configured
+ *                      families when they change, the restored pinned lives after a resume) and 2 debug lines.
+ * @param stations      [in/out] the pins: pinned_amb_targets / _sigma_scale / _seed_lambda, pinned_rpb_keys / _targets.
  * @param present       This epoch's presence mask.
  * @param cnd           Candidate census (sat_el / usable_keys / cover / union_keys).
  * @param hyg           eq34 reattach hygiene verdicts for this epoch
@@ -255,7 +256,7 @@ void eq34ShiftCarry(NetworkCarryState& carry, net::NetworkEntities& entities,
  *                      arcs may become new tree edges, (b) adds spanning-forest
  *                      roots (a bridged satellite is grounded by its shared
  *                      pseudo-obs row instead of a parent edge) and (c) supplies the
- *                      σ multiplier for pins the eligible pass could not avoid.
+ *                      σ multiplier of a pin whose host arc is younger than the end of the fresh-pin ramp.
  * @param carry_slipped_ambs  This epoch's complete slip funnel as (station index, ambiguity
  *                      key), read only under @c network.phase_datum_eq34_slip_aware_election;
  *                      a slipped arc is then kept out of the spanning tree where the graph
@@ -321,17 +322,17 @@ struct NetworkRunEndView;
 /**
  * @brief Run-end report: the eq34 chain datum: re-references, pin audit, seed round, slip-aware election.
  *
- * The eq34 chain datum: the re-reference totals, the pair family, the kept row, the returning row,
- * the rehost row, the root row, the slip row, the pin audit, the seed round and the slip-aware election.
+ * The eq34 chain datum: the re-reference totals, the pair family, the configured family pairs, the kept, returning,
+ * rehost, root, slip, and merge and split rows, the pin audit, the seed round, highest first, the slip-aware election.
  *
- * Gate: each section under its own condition:
- * `config_.networkPhaseDatumEq34()`; `config_.networkPhaseDatumEq34SeedRound()`;
- * `config_.networkPhaseDatumEq34SlipAwareElection()`; the pair family line under
- * `ctx.knobs.eq34_pair_family`; the kept row lines under `ctx.knobs.eq34_row_kept`; the
- * returning row lines under `ctx.knobs.eq34_row_returning`; the rehost row lines under
- * `ctx.knobs.eq34_row_rehost`; the root row lines under `ctx.knobs.eq34_row_root`; the slip row
- * lines under `ctx.knobs.eq34_row_slip`.  Each block is a file-local section of ChainDatum.cpp, one per
- * row, walked in this order by networkRunEndSections (network/runend/RunEnd.hpp).
+ * Each block is a file-local section of ChainDatum.cpp, walked in this order by networkRunEndSections
+ * (network/runend/RunEnd.hpp) and gated on its own condition: the totals and the pin audit on
+ * `config_.networkPhaseDatumEq34()`; the pair family on `ctx.knobs.eq34_pair_family`; the family pairs on a list
+ * `ctx.knobs.eq34_family_pairs` that is not empty; the rows on `ctx.knobs.eq34_row_kept`,
+ * `ctx.knobs.eq34_row_returning`, `ctx.knobs.eq34_row_rehost`, `ctx.knobs.eq34_row_root`,
+ * `ctx.knobs.eq34_row_slip` and `ctx.knobs.eq34_row_merge_split`; the seed round on
+ * `config_.networkPhaseDatumEq34SeedRound()`; highest first on `ctx.knobs.eq34_highest_first`; the
+ * slip-aware election on `config_.networkPhaseDatumEq34SlipAwareElection()`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -384,14 +385,14 @@ struct StationHarvestBlock;                 // network/carry/LocalCarryHarvest.h
  * function; only the prune runs here, for both routes.
  *
  * @param run The run: its context (carry, counters, knobs), setup (stations) and engines.
- * @param ep This epoch after the solve (the solution, the assembly, the columns and the clock are
+ * @param ep This epoch after the solve (the solution with its datum plan, the assembly and the clock are
  *           read; nothing is written).
  */
 void networkHarvestRxPhaseBias(NetworkRun& run, const NetworkEpoch& ep);
 
 // ---- End of the harvest half, declarations ----
 
-// ---- The pair family's elections per signal, named (card CNN row 1) ----
+// ---- The pair family's elections per signal, by name ----
 
 /**
  * @brief Why a constellation-epoch formed a family of one band under the pair family
@@ -453,10 +454,10 @@ struct ChainDatumCounters;
  * @brief The clause the pair family's run-end lines end with: per constellation, the constellation-epochs elected
  *        per signal of those seen, then the elections per signal by signal set and cause (the first ten).
  *
- * Example: " Per constellation: GPS 0 of 240 constellation-epoch(s) elected per signal, Galileo 0 of 240; per
+ * Example: "  Per constellation: GPS 0 of 240 constellation-epoch(s) elected per signal, Galileo 0 of 240; per
  * signal: none."
  * @param c The counters at the run end.
- * @return The clause, with its leading space.
+ * @return The clause, with its two leading spaces.
  */
 std::string chainPairFallbackClause(const ChainDatumCounters& c);
 
@@ -470,8 +471,8 @@ struct ChainDatumCounters {
     // working and the third is the graph refusing it:
     //   * deseeded:   slipped incumbents denied their sticky tree seat;
     //   * demoted:    slipped arcs whose arcLife ranking was pushed below the clean
-    //                 band (inert unless the longevity election is armed); each slipped
-    //                 arc counts once per epoch;
+    //                 band (counted only while the lives are scored: under the longevity
+    //                 election or network.ring_fix.held_first_by_life); each slipped arc counts once per epoch;
     //   * readmitted: slipped arcs that became tree edges anyway, because the
     //                 component had no other route to the vertex.  Those still
     //                 mass-refloat, and a large share here means the topology, not the
@@ -490,7 +491,7 @@ struct ChainDatumCounters {
         int       max_depth{0};   ///< The deepest tree of the run (edges from the root to the farthest vertex).
     };
     Eq34HighestFirst eq34_highest;
-    // Run tallies of the chain-pin audit, keyed "<cons>|<signal>" (the election's dr_key).
+    // Run tallies of the chain-pin audit, keyed "<cons>|<signal>" (the band's key, chainBandText in ChainDatum.cpp).
     // A pin can leak silently from a three-stage pipeline: declared (the election's
     // per-group Σ (n_c + m_c) gauge dimension), folded (foldAmb/foldRpb built the 1e10
     // row; the lambdas return early on a missing state index or a missing live phase
@@ -525,7 +526,7 @@ struct ChainDatumCounters {
     // unless network.phase_datum_eq34_seed_round.
     long long seed_round_pins         = 0;   ///< election-side targets (the ambiguity state existed at election time)
     long long seed_round_deferred     = 0;   ///< fold-computed targets (state allocated in PASS B: cold start and new arcs)
-    long long seed_round_frozen       = 0;   ///< targets reused verbatim from eq34_prev_target, so the frame is realized once
+    long long seed_round_frozen       = 0;   ///< previous targets reused (chainPrevTarget), so the frame is realized once
     long long seed_round_target_steps = 0;   ///< same-station target changes between epochs (the reref pressure the knob generates)
     double    seed_round_max_abs_y_m  = 0.0; ///< largest |pin innovation| (target minus float, m); above half the longest wavelength is a logic error
     // Re-host tallies.  `framed` = re-hosts whose frame step was computed
@@ -552,9 +553,9 @@ struct ChainDatumCounters {
     // handover) and that stayed in the old frame: PbHold is exempt from both shifts with or
     // without network.carry_rebase_complete.  Measure-only.
     long long prm_pbhold_unmoved_at_shift = 0;   ///< held phase-bias emissions of a shifted (satellite, signal) family that stayed in the old frame
-    // Run-scope observability counters of the eq34 datum, logged once in the run-end producer
-    // summary (the per-epoch reref/erase lines are debug-only, so these totals are the
-    // only non-debug record of the reref volume).  Untouched on non-eq34 runs.
+    // Run-scope observability counters of the eq34 datum, logged once by networkChainDatumRunEnd (the
+    // per-epoch reref/erase log lines are debug-only; with network.trace_events networkLeveling also writes
+    // the re-references as PHASE_DATUM/eq34_reref rows of network_events.csv).  Untouched on non-eq34 runs.
     long long eq34_reref_total = 0, /**< (satellite, signal) re-references over the run */ eq34_erase_total = 0;   ///< local ambiguity carries erased for those re-references
     long long eq34_shift_total = 0;   ///< carry values S-transformed over the run
     long long eq34_cpl_sprev_total = 0;   ///< coupling s_prev references re-based with those shifts; structurally 0 with coupling off, since the stashes are empty
@@ -563,11 +564,11 @@ struct ChainDatumCounters {
     // The pair family (network.phase_datum_eq34_family "pair"); all four stay 0 with the knob off.
     // A pair family that is elected but never attaches a band-only vertex is the ordinary case on a
     // bed where every arc carries both bands, so the last two are read against the bed, not alone.
-    long long eq34_pair_families = 0;         ///< pair families elected: constellation-epochs with exactly two phase signals of different bands
-    long long eq34_pair_fallbacks = 0;        ///< constellation-epochs that formed no pair family and were elected per signal (one signal, three or more, or two of one band)
+    long long eq34_pair_families = 0;         ///< pair families elected (a constellation with configured pairs can form several in one epoch)
+    long long eq34_pair_fallbacks = 0;        ///< constellation-epochs with a signal elected alone (one signal, two of one band, or three or more with one in no pair)
     long long eq34_pair_ext_edges = 0;        ///< tree edges the band extension added: a band-only vertex attached to a pair tree, on its own band
     long long eq34_pair_band_only_comps = 0;  ///< band-only components elected on their own band: a band component with no vertex in any pair tree
-    // The pair family's elections per signal by name (card CNN row 1); all stay empty with the knob off.  Filled in
+    // The pair family's elections per signal by name; all stay empty with the knob off.  Filled in
     // the serial election only; read by the run-end line only.
     std::map<System, long long> eq34_pair_epochs_by_sys;      ///< constellation-epochs seen with the pair family on, by constellation
     std::map<System, long long> eq34_pair_fallbacks_by_sys;   ///< of them, elected per signal (their sum is eq34_pair_fallbacks)
@@ -579,10 +580,10 @@ struct ChainDatumCounters {
     // The kept row of the chain's event table (network.phase_datum_eq34_event_rows "kept"); all stay 0
     // with the row off.  An incumbent arc is a pinned tree edge whose arc was a tree edge at the last
     // election, in either direction.  The row holds it (previous target kept, no frame step of its own)
-    // or not; every incumbent arc of an election lands in exactly one of the tallies below, the first
-    // cause that applies in the order listed.  The tallies are per election: an edge counts once per
-    // election, and a target the as-built rule would re-read differently counts at every election
-    // until the two agree (the observatory counts such a difference once, at its onset).  The
+    // or not; every incumbent arc of an election lands in exactly one of the tallies below, the first cause that
+    // applies in the order listed (in none when only a requested cut of a tree edge names it).  The tallies are per
+    // election: an edge counts once per election, and a target the as-built rule would re-read differently counts
+    // at every election until the two agree (the observatory counts such a difference once, at its onset).  The
     // seed-round tallies above count the as-built draft of a held edge as well.
     long long eq34_kept_held = 0;             ///< incumbent arcs the row held
     long long eq34_kept_flipped = 0;          ///< ...of them, arcs whose direction reversed (the as-built rule read a re-host)
@@ -595,6 +596,11 @@ struct ChainDatumCounters {
     long long eq34_kept_not_target = 0;       ///< ...the arc has no previous target
     long long eq34_kept_not_life = 0;         ///< ...the arc has no remembered pin life (not pinned at the last election, or a warm resume)
     long long eq34_kept_not_ended = 0;        ///< ...the arc's pinned life ended (reborn, re-entered after a gap, flagged)
+    /// Of the held edges, those at whose election a life read from the date of the ledger's state would have ended,
+    /// because the ledger did not see the station in the epoch after the arc's return
+    /// (@ref GnssProcessor::arcRunDatedAgain "arcRunDatedAgain").  An election in a withheld epoch counts the edge
+    /// again.
+    long long eq34_kept_from_return = 0;
     // The pinned lives the chain memory section restored at a warm resume (network.resume_chain_restore): the first
     // election judges each once on this run's own ledger and flags (arcRestoredLifeContinues).  Both stay 0 on a
     // run that restores none; the ended ones are also counted in eq34_kept_not_ended and named at that election.
@@ -621,10 +627,10 @@ struct ChainDatumCounters {
     // The rehost row of the chain's event table (network.phase_datum_eq34_event_rows "rehost"); all stay 0
     // with the row off.  A re-host edge is a tree edge whose child had a parent at the last election and
     // whose arc was no tree edge then, in either direction.  The row releases it (the cut release the
-    // returning row takes) or, when its arc is in the epoch's free-epoch latch, leaves it to the slip row.
-    // The as-built tallies state what the as-built draft of a released edge had been, before the release
-    // replaced its step; they and the released count are per election.  The cut tallies are what the
-    // releases took, per release.
+    // returning row takes), leaves it to the slip row when its arc is in the epoch's free-epoch latch, or keeps it on
+    // an integer the ring fix holds (network.ring_fix.rehost_keep_carry; the ring fix counts those, not these tallies).
+    // The as-built tallies state what the as-built draft of a released edge had been, before the release replaced its
+    // step; they and the released count are per election.  The cut tallies are what the releases took, per release.
     long long eq34_rh_released = 0;           ///< re-host edges the row released
     long long eq34_rh_not_freed = 0;          ///< re-host edges not released: the arc is in the epoch's free-epoch latch (the slip row's case)
     long long eq34_rh_with_state = 0;         ///< ...released edges whose moved side held at least one leveling carry, receiver phase-bias carry or satellite phase-bias prior that the release took
@@ -641,8 +647,8 @@ struct ChainDatumCounters {
     // The root row of the chain's event table (network.phase_datum_eq34_event_rows "root"); all stay 0
     // with the row off.  A handover is a component of one band whose datum receiver is not the root its
     // satellites remember.  The row pins the new root's receiver phase bias at its carried value when the
-    // new root was a vertex of the last tree, keeps the old root's pieces apart (only the piece that keeps
-    // the old root is pinned) and finds a carried bias inside the horizon; every other handover runs the
+    // new root was a vertex of the last tree, the component is the piece that keeps the old root (with the merge
+    // and split row armed: any piece of it) and a carried bias is inside the horizon; every other handover runs the
     // as-built rule.  The tallies are per election, one per component and band.
     long long eq34_root_handovers = 0;        ///< handovers seen: components whose root is new and whose satellites remember another root
     long long eq34_root_pinned = 0;           ///< ...handovers whose new root is pinned at its carried receiver phase bias
@@ -659,7 +665,7 @@ struct ChainDatumCounters {
     long long eq34_sl_deseated = 0;           ///< incumbent tree edges de-seated: the arc is latched on some band of the family and is no tree edge of this band now
     long long eq34_sl_deseated_family = 0;    ///< ...of them, edges whose arc is latched only on the family's other band
     long long eq34_sl_released = 0;           ///< edges on a latched arc the row released: no other route reached the child
-    std::array<long long, 8> eq34_sl_by_cause{};   ///< de-seated and released edges by the latch's cause bits on their band (RelevelEpochState::kCause*, bit order); an edge counts under each of its bits
+    LatchCauseCounts eq34_sl_by_cause{};      ///< de-seated and released edges by each cause of the latch on their band (RelevelEpochState::kCause*; an edge with several counts under each)
     long long eq34_sl_birth = 0;              ///< edges on a latched arc left as built: the child was never a vertex of a tree
     long long eq34_sl_with_state = 0;         ///< ...released edges whose moved side held at least one leveling carry, receiver phase-bias carry or satellite phase-bias prior that the release took
     long long eq34_sl_asbuilt_zero = 0;       ///< ...released edges whose as-built step was a known zero
@@ -683,7 +689,7 @@ struct ChainDatumCounters {
     long long eq34_mg_rpb = 0;                ///< receiver phase-bias carries the merges' releases dropped
     long long eq34_mg_pb = 0;                 ///< satellite phase-bias priors of the moved sides (measure-only: the re-reference marginalizes them this epoch)
     long long eq34_mg_declared = 0;           ///< (satellite, signal) keys of the moved sides, declared moved
-    long long eq34_sl_declared = 0;           ///< (satellite, signal) keys of the moved sides, declared moved
+    long long eq34_sl_declared = 0;           ///< slip row: (satellite, signal) keys of the moved sides, declared moved
 };
 
 } // namespace GnssProcessor

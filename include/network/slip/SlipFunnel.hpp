@@ -1,9 +1,9 @@
 #pragma once
 /**
  * @file SlipFunnel.hpp
- * @brief The slip funnel of one network epoch: every (station roster index,
- *        ambiguity key) the epoch treats as slipped, its producers, its readers, and the
- *        standing invariants it serves.
+ * @brief The slip funnel of one network epoch, filled only under network.carry_invariant: every (station
+ *        roster index, ambiguity key) the epoch treats as slipped, its producers, its readers, and the standing
+ *        invariants it serves.  Without that key it stays empty (freed arcs: RelevelEpochState::free_ambs).
  *
  * The funnel is an epoch group (NetworkEpoch::funnel, network/driver/Epoch.hpp): empty at the
  * epoch's construction, filled before the phase datum, read from the phase datum on, and gone
@@ -13,15 +13,15 @@
  * Producers, in spine order (each takes the funnel as an output parameter):
  *   1. networkSlipFunnelOpen: the previous epoch's innovation-gate flags (D5), consumed
  *      one-shot, and the retap-only drain beside them (carry_innov_flat_now).
- *   2. Application::networkPassASlipScan_ (ApplicationNetworkAssembly.cpp): the PASS-A slip
- *      detectors' drains (network/slip/SlipQc.cpp), into the raw subset only.
+ *   2. Application::networkPassASlipScan_ (ApplicationNetworkAssembly.cpp): PASS A's responses, in network/slip:
+ *      SlipQc.cpp, GfArcJump.cpp, ThreeCarrier.cpp and PassASlipDrains.cpp, into the raw subset only.
  *   3. networkSlipFunnelUnionRaw: the raw subset joins the funnel.
  *   4. networkSignalIntegrity (flicker regain refloats) and networkMeasurementAdmission (onset,
  *      heal and station-guard refloats): into both sets.
- * Readers: networkPhaseAnchorEpoch (the anchor hygiene's maturity, the chain datum, the
- * anchor-slip handover, the candidacy bar), networkGapResumeCensus (a marked arc is never
- * counted as bridged), Application::networkPassB_ (the T5 erase policy reads the raw subset),
- * networkBuildCarryDdPriors and the solve glue's replay rebuild (the DD carry's membership
+ * Readers: networkSignalIntegrity's re-entry census (before its own insertions), networkPhaseAnchorEpoch (the
+ * anchor hygiene's maturity, the chain datum, the anchor-slip handover, the candidacy bar), networkGapResumeCensus
+ * (a marked arc is never counted as bridged), networkShDevCarryAge in PASS B (the T5 erase; with its raw subset
+ * under rep_error_d5_keep), networkBuildCarryDdPriors and the solve glue's replay rebuild (the DD carry's membership
  * exclusion: a funnel arc re-taps fresh), networkEmitStore, networkSignalRosterAudit.  The DD
  * build reads the funnel through the epoch, and the solve glue does not take it (both writable
  * parameters were removed).
@@ -35,8 +35,8 @@
  *     edges, with counters and identities: each entry carries its identity (station, ambiguity
  *     key) and is the decoupling edge of that arc for this epoch.
  * Enforced here, by construction and without an output change: the deferred innovation flags
- * are read and cleared only by networkSlipFunnelOpen, once per processed epoch (no flag is
- * applied twice or lost to a skipped epoch, since a skipped epoch never opens a funnel), and
+ * are read and cleared only by networkSlipFunnelOpen, once per epoch (none is applied twice; an epoch the admission
+ * skips opens no funnel, but one that ends after the opening, at PASS A's head or later, has consumed them), and
  * after networkSlipFunnelUnionRaw the raw subset is contained in the funnel (every later
  * producer inserts into both).  Named and NOT enforced, because enforcing either adds output
  * (a counter or a run-end line): (a) a per-entry check that every carried quantity keyed by a
@@ -57,7 +57,7 @@ struct EpochEvents;             // network/driver/Epoch.hpp
 /// The slip funnel.  See the file comment for its producers, readers and invariants.
 struct NetworkSlipFunnel {
     std::set<std::pair<int, std::string>> carry_slipped_ambs; ///< The funnel: (station roster index, ambiguity key).
-    std::set<std::pair<int, std::string>> carry_slipped_raw;  ///< Its raw-detector subset (Iono-2 v3k): the entries a raw observable saw step.
+    std::set<std::pair<int, std::string>> carry_slipped_raw;  ///< Its subset without the innovation gate's flags: what this epoch freed.
 };
 
 /**
@@ -65,8 +65,8 @@ struct NetworkSlipFunnel {
  *
  * Under network.carry_invariant_innov_gate the flags the gate raised after the last solve
  * (ctx.carry.carry_innov_pending) enter the funnel and are cleared.  The retap-only drain
- * (D5 v4) moves the corroborated-flat subset into ctx.carry.carry_innov_flat_now, which
- * is cleared first on every epoch so a disarmed run cannot inherit a stale set.
+ * moves the corroborated-flat subset into events.slip.carry_innov_flat_now, which
+ * starts empty with the epoch's events, so a disarmed run cannot inherit a stale set.
  *
  * @param run    The run: reads ctx.knobs.carry_innov_gate; writes ctx.carry's pending and
  *               flat sets.

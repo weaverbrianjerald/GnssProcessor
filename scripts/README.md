@@ -40,7 +40,7 @@ The wrapper, the unit-suite runners, the docs gate.
 | `vs2026_build.ps1` | compile check (Debug is for compile checks and gnss_tests ONLY -- never data runs) | 29 |
 | `cpp_lex.py` | The C++ comment and string-literal lexer shared by the source-reading scripts (`strip_comments`, `string_literals`). Moved here from `rt_seam_verify.py` when that gate was retired. | 3 |
 | `wt_build.ps1` | THE ONE DIFFERENCE from scripts\vs2026_build.ps1: root from $PSScriptRoot. | 1 |
-| `unit_shards.py` | Run the Debug unit suite (gnss_tests.exe) as N GoogleTest shards at once (default 6, each with a temp directory of its own, all in the working directory of an unsharded run) and merge the XML reports into one summary: cases, suites, passed, skipped, failed, the failing names, the wall time; exit nonzero on any failure, crash or missing case. `run --shards 1` is the unsharded run; `compare A B` compares two runs case by case; `selftest`. Added 2026-11-23. | 0 |
+| `unit_shards.py` | Run the Debug unit suite (gnss_tests.exe) as N GoogleTest shards at once (default 6, each with a temp directory of its own, all in the working directory of an unsharded run) and merge the XML reports into one summary: cases, suites, passed, skipped, failed, the failing names, the cases disabled by name (listed apart, no problem of the run), the wall time; exit nonzero on any failure, crash or missing case. `run --shards 1` is the unsharded run; `compare A B` compares two runs case by case; `selftest`. Added 2026-11-23. | 0 |
 
 ## Documentation tree
 
@@ -49,6 +49,10 @@ The split, its hash proof, and the index gate. See `docs/INDEX.md`.
 | script | purpose | refs |
 | --- | --- | --- |
 | `docs_index_check.py` | Gate for the docs/ topic tree. Run it before any docs commit. | 6 |
+| `docs_record.py` | The working set of docs/ and the record: `close <card>` moves a closed card with its list entry and re-points every link to it, `resolve` finds a moved file, `verify` runs every documents check. | - |
+| `test_docs_record.py` | Tests of `docs_record.py` on a small repository made for each test: which status counts, how a card is found, what a close moves, a document that is not staged. | - |
+| `card_list.py` | The list of the open cards, docs/refound/CARDS.md, made from the `entry` field of the cards' headers. Not in force: the list is written by hand until rule 3 in CLAUDE.md says otherwise. | - |
+| `test_card_list.py` | Tests of `card_list.py`: groups and order, the step from the hand-written list, what the check finds, a close under the generated list. | - |
 | `docs_split.py` | Split a docs/ monolith into one-card-per-file, VERBATIM and verifiably. | 6 |
 | `gen_docs_index.py` | Generate docs/record/README.md — a navigable index of the docs/ corpus. python scripts/gen_docs_index.py # write docs/record/README.md python scripts/gen_docs_inde… | 1 |
 
@@ -66,7 +70,8 @@ Goldens, arm generators, posture checks.
 | `gnss_config_chain.py` | Resolve `"extends"` config inheritance the way the C++ loader does. Commit 18b4502 gave configs a base+delta inheritance format. Every offline tool t… | 24 |
 | `loader_keys.py` | Which config keys the C++ loader reads, judged from its source (`src/core/config`), including the paths it builds from a prefix constant, a class table or a logger name. `rapid_arm.py`, `prm_ab.py` and `ird_make_arms.py` refuse an arm that sets a key the loader ignores, which would run as its base; `rapid_arm.py make --allow-unread KEY` lets a named key through. `config CONFIG.json` lists a config's unread keys; `selftest`. | 3 |
 | `make_agu_configs.py` | Generate the AGU-abstract network configs from the FT63 pdfix_v3 lineage. The abstract needs ONE producer run whose emitted products a held-out consu… | 1 |
-| `ledger_render.py` | Render docs/CONFIG_promotion_ledger.md from the ledger JSON (one verdict per config key); `--check` exits 1 when the view is stale. | 3 |
+| `ledger_render.py` | Render the two views of the ledger JSON (one verdict per config key): docs/CONFIG_promotion_ledger.md, and docs/LEFT_OFF.md, what was built and is not switched on, by what it waits for, with ages. `--check` exits 1 when a view is stale or a key that no reference file switches on has no state; `--show` prints the page with today's ages; `--list STATE` prints the entries of one state. | 3 |
+| `test_ledger_render.py` | Tests of the states and of docs/LEFT_OFF.md in `ledger_render.py` (which keys need a state, what a state must hold, ages and warnings, the page compared for its own day) on a made-up ledger, and of the repository's own ledger. | - |
 | `make_golden_config.py` | make_golden_config.py -- generate and VERIFY the golden network configs. WHY. The project ships new work default-OFF and byte-identity-gated, and the… | 101 |
 | `overnight_make_arms.py` | Generate the overnight follow-on arm configs for the FT63 convergence lineage. Every arm is derived from the validated `_ft63_24h_conv.json` posture … | 1 |
 | `p2_make_guard_configs.py` | Generate the SPEC_day129_frame_guards Phase-2 ARMED configs. Derives config/test_suite/_day129_guards_conv.json from _night305_conv.json by ADDING th… | 5 |

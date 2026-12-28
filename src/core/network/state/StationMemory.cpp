@@ -141,6 +141,10 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
     // The way back: a final station waits for a retry, so the verdict lines carry its waits and its last out edges.
     // The wait's length is not a token: a saved retry time holds under another wait.  Only when on.
     if (gnc.station_way_back && gnc.station_way_back->armed()) t.push_back("station_verdict_retry=1");
+    // The tries without end: a station whose three retries failed waits for the next instead of being given up, so its
+    // saved wait means something else.  The wait's length is not a token, as for the retry's.  Only when on.
+    if (gnc.station_way_back && gnc.station_way_back->armed() && gnc.station_way_back->every_s > 0.0)
+        t.push_back("station_verdict_retry_every=1");
     return t;
 }
 
@@ -172,7 +176,8 @@ std::string stationMemoryTokenDifference(const std::string& saved, const std::ve
     }
     // One on/off token the writer had and this run does not, at any place.
     for (const char* extra : {"station_verdict=1", "station_verdict_return=1", "station_verdict_fraction=1",
-                              "station_verdict_pull=1", "station_verdict_variance=1"}) {
+                              "station_verdict_pull=1", "station_verdict_variance=1",
+                              "station_verdict_retry_every=1"}) {
         if (std::find(tokens.begin(), tokens.end(), extra) != tokens.end()) continue;
         for (std::size_t i = 0; i <= tokens.size(); ++i) {
             std::vector<std::string> t = tokens;
@@ -308,8 +313,8 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      os << '\n';
                      ++n_records;
                  });
-    // The held coordinates the return adopted (SA): the station's coordinate as the run holds it at the snapshot.
-    // Without them the resumed run would hold an adopted station at its configured coordinate, the one it left.
+    // The held coordinates the return adopted or the operator gave (SA): the station's coordinate as the run holds it
+    // at the snapshot.  Without them the resumed run would hold such a station at its configured coordinate.
     if (config.getNetworkConfig().station_verdict_return)
         net::forEach(entities.stations, &net::StationState::verdict,
                      [&](const StationId& si, const net::StationVerdictRecord& r) {
@@ -374,8 +379,8 @@ void networkStationMemoryColdStartEvent(NetworkRun& run, const NetworkEpoch& ep)
 void networkStationMemoryRestore(NetworkRun& run) {
     const GnssConfig& config = run.config;
     std::vector<NetStation>& stations = run.setup.stations;        // written: the wind-up accumulators, adopted coordinates
-    SlipQcChannel& qc = run.engines.slip_qc;                        // written: the epoch counter and the GF arcs
-    net::NetworkEntities& entities = run.ctx.entities;              // written: the gross line-of-sight screen's states
+    SlipQcChannel& qc = run.engines.slip_qc;                        // written: the epoch counter, the slip histories
+    net::NetworkEntities& entities = run.ctx.entities;              // written: the gross line-of-sight, verdict states
     std::string& staged = run.ctx.carry.resume.station_memory;     // written: consumed here
     auto& counters = run.ctx.counters;                              // written: the restore's counters
     const std::shared_ptr<spdlog::logger>& log = run.log;
@@ -383,7 +388,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     if (staged.empty()) return;
     const std::string text = staged;
     staged.clear();
-    // The header: the format version and the fingerprint of the keys that give the angles their meaning.
+    // The header: the format version and the fingerprint of the keys that give the saved state its meaning.
     const std::string refusal = networkStationMemorySectionRefusal(text, config);
     const std::string live = fingerprintText(networkStationMemoryFingerprint(config));
     if (!refusal.empty()) {
@@ -495,7 +500,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
                          && parseExact(f[9], r.out_s) && parseExact(f[10], r.out_t) && parseInt(f[11], planted);
             if (ok && sv.size() >= 17) {
                 ok = parseInt(f[12], out_edges) && parseInt(f[13], adoptions) && parseInt(f[14], final_out)
-                     && final_out >= 0 && final_out <= (with_way ? 4 : sv.size() == 18 ? 3 : 2) && parseInt(f[15], pending)
+                     && final_out >= 0 && final_out <= (with_way ? 5 : sv.size() == 18 ? 3 : 2) && parseInt(f[15], pending)
                      && parseExact(f[16], r.returned_s);
                 if (ok && sv.size() == 18) {
                     ok = parseInt(f[17], returned_held);

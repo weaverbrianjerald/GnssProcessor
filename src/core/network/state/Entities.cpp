@@ -1,11 +1,11 @@
 /**
  * @file Entities.cpp
- * @brief The entity field tables, the snapshot record functions of the moved fields, the
- *        station-name converter and the reach table.
+ * @brief The entity field tables, the snapshot record functions of the moved fields, the identity
+ *        converters, the chain memory section's entity lines, the reach table and the table of writers.
  *
  * include/network/state/Entities.hpp states the model.  Each entity's field table lists its
- * moved fields in the order of the row struct; a Record row's two fill functions sit
- * above its table.
+ * fields, a row each (not in the order of the row struct; the discontinuity bits have a row each); a Record row's two
+ * fill functions sit above its table.
  */
 #include "network/state/Entities.hpp"
 
@@ -200,7 +200,7 @@ void cbpFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) {
             put(e.constellations, ch->first, &C::channels, ch->second, &Ch::code_bias_prev) = per_sat;
 }
 
-// Record PHM (card CRS2): one-letter key -> the hold's accumulated common emitted-clock
+// Record PHM: one-letter key -> the hold's accumulated common emitted-clock
 // step M.  A non-finite value is dropped at the source (strtod accepts one on the way
 // back, and M enters every held emission of the constellation).
 void phmToSnapshot(const NetworkRunContext& ctx, NetworkStateSnapshot& snap) {
@@ -242,6 +242,8 @@ const std::vector<FieldDecl> kConstellationFields = {
      nullptr, nullptr, &constellationRows<&C::elected_pivot>},
     {"cxu_pivot", "cxu_pivot", Persist::ResumeSeeded, "", "",
      nullptr, nullptr, &constellationRows<&C::cxu_pivot>},
+    {"pivot_level", "", Persist::ColdStart, "", "",
+     nullptr, nullptr, &constellationRows<&C::pivot_level>},
     {"pfq_pivot", "pfq_pivot", Persist::ResumeSeeded, "", "",
      nullptr, nullptr, &constellationRows<&C::pfq_pivot>},
     {"pb_hold_frz_M", "pb_hold_frz_M", Persist::Record, "PHM", "",
@@ -442,7 +444,7 @@ void lbNFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) {
     for (const auto& [sat, in] : snap.level_info) putSat(e, sat, &A::clm_n) = in.second;
 }
 
-// Records PHC and PHF (card CRS2): satellite -> the hold's two previous-clock baselines,
+// Records PHC and PHF: satellite -> the hold's two previous-clock baselines,
 // written and restored wholesale; a non-finite value is dropped at the source.
 std::map<std::string, double> finiteSatMap(const SatTable& t, std::optional<double> SatelliteState::*f) {
     std::map<std::string, double> out;
@@ -559,6 +561,10 @@ const std::vector<FieldDecl> kSatelliteFields = {
      nullptr, &satRows<&A::apriori_track_paused>},
     {"clock_step_sizes", "", Persist::ColdStart, "", "network.clock_anchor_step_release", nullptr,
      nullptr, &satRows<&A::clock_step_sizes>},
+    {"clock_stepped_m", "", Persist::ColdStart, "", "", nullptr,
+     nullptr, &satRows<&A::clock_stepped_m>},
+    {"clock_read_s", "", Persist::ColdStart, "", "", nullptr,
+     nullptr, &satRows<&A::clock_read_s>},
     {"phase_frame_prev", "", Persist::ColdStart, "", "", nullptr, nullptr,
      &satRows<&A::phase_frame_prev>},
     {"disc_pending", "clk_anchor_disc_pending", Persist::Pending, "", "", nullptr, nullptr,
@@ -628,8 +634,8 @@ std::optional<SatSignalId> satSignalKey(const std::string& key) {
 
 namespace {
 
-/// A satellite and a signal of its constellation, as the station parameter set's classifier
-/// reads a border column's key parts.
+/// A satellite and a signal of its constellation, read from the two parts of a shared phase bias's key text
+/// (@c SatId::parse, @c SignalId::fromObsCode).
 std::optional<SatSignalId> satAndSignal(const std::string& sat, const std::string& signal) {
     const std::optional<SatId> s = SatId::parse(sat);
     if (!s) return std::nullopt;
@@ -688,7 +694,7 @@ void ptFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) {
     assignSig(e, &G::anchor_pin_target, snap.anchor_pin_target);
 }
 
-// Record PH (card CRS2): "<sat>|<signal>" -> the key's hold state, wholesale, through the
+// Record PH: "<sat>|<signal>" -> the key's hold state, wholesale, through the
 // snapshot's POD mirror.  A key with no generation or a non-finite level or reference is
 // not written: the parser refuses such a row, and a cold first sighting of that one key at
 // the resume is the behaviour the capture replaces.
@@ -788,7 +794,7 @@ using SS = StationSignalState;
 template <auto F>
 std::size_t stationRows(const NetworkEntities& e) { return present(e.stations, F); }
 
-/// The cells of a member keyed below the station by a string (O4): the old map's size().
+/// The cells of a member keyed below the station (O4): for a member that was a map, the old map's size().
 template <auto F>
 std::size_t stationCells(const NetworkEntities& e) {
     std::size_t n = 0;
@@ -836,8 +842,8 @@ void eqpFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) {
     NetworkEntities& e = ctx.entities;   // written: stations
     dropAll(e.stations, &S::signals, &SS::eq34_rx_parent);
     for (const auto& [rxkey, sat] : snap.eq34_rx_parent) {
-        // "<name>|<c>|<sigma>": the name is what precedes the last two separators, the
-        // parse the election's retain pass uses.
+        // "<name>|<c>|<sigma>": the name is what precedes the last two separators, and the rest
+        // is the band's text, the key of the station's cell.
         const auto p2 = rxkey.rfind('|');
         const auto p1 = (p2 == std::string::npos || p2 == 0) ? std::string::npos
                                                               : rxkey.rfind('|', p2 - 1);
@@ -882,15 +888,15 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationRows<&S::pos>},
     {"zwd", "zwd_carry", Persist::Record, "Z", "",
      &zwdToSnapshot, &zwdFromSnapshot, &stationRows<&S::zwd>},
-    {"zwd_edge", "", Persist::ColdStart, "", "",   // no former member: new with the wet delay's re-coupling identity rows (card ZTL)
+    {"zwd_edge", "", Persist::ColdStart, "", "",   // no former member: new with the wet delay's re-coupling identity rows
      nullptr, nullptr, &stationRows<&S::zwd_edge>},
     {"gross_los", "gl_sta_state", Persist::ColdStart, "", "",
      nullptr, nullptr, &stationRows<&S::gross_los>},
-    {"entry", "", Persist::ColdStart, "", "",   // no former member: new with the station-entry responses (card SEN)
+    {"entry", "", Persist::ColdStart, "", "",   // no former member: new with the station-entry responses
      nullptr, nullptr, &stationRows<&S::entry>},
     {"verdict", "", Persist::ColdStart, "", "",   // no former member: new with the station verdict; carried in the station memory section (SV)
      nullptr, nullptr, &stationRows<&S::verdict>},
-    {"coupling_absent", "", Persist::ColdStart, "", "",   // no former member: new with the absent update of the carried rows (card SRA)
+    {"coupling_absent", "", Persist::ColdStart, "", "",   // no former member: new with the absent update of the carried rows
      nullptr, nullptr, &stationRows<&S::coupling_absent>},
     {"cg_event_last", "cg_event_last", Persist::ColdStart, "", "",   // step N4e2, re-placed
      nullptr, nullptr, &stationRows<&S::cg_event_last>},
@@ -905,9 +911,9 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationCells<&S::sba_since>},
     {"band_identity", "", Persist::ColdStart, "", "",   // no former member: new with network.band_identity
      nullptr, nullptr, &stationCells<&S::band_identity>},
-    {"level_hold", "", Persist::ColdStart, "", "",   // no former member: new with the anchor-level hold (card ALD)
+    {"level_hold", "", Persist::ColdStart, "", "",   // no former member: new with the anchor-level hold
      nullptr, nullptr, &stationCells<&S::level_hold>},
-    {"rx_gf", "", Persist::ColdStart, "", "",   // no former member: new with network.rx_gf_datum (record XBD)
+    {"rx_gf", "", Persist::ColdStart, "", "",   // no former member: new with network.rx_gf_datum
      nullptr, nullptr, &stationCells<&S::rx_gf>},
     {"staf_ewma", "staf_ewma", Persist::ColdStart, "", "",
      nullptr, nullptr, &stationRows<&S::staf_ewma>},
@@ -1557,7 +1563,9 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkStationWayBackClose", "network/qc/StationWayBack.cpp", "stations"},
     {"networkStationVerdictColdReturn", "network/qc/StationReturn.cpp", "all"},
     {"networkStationOpenAfterSolve", "network/qc/StationOpen.cpp", "stations"},
+    {"networkStationOpenRouteD", "network/qc/StationOpen.cpp", "stations"},
     {"passAStationOpenRestartStage", "network/slip/PassASlipDrains.cpp", "stations"},
+    {"stationOpenCloseByVerdict", "network/qc/StationOpen.cpp", "stations"},
     {"stationOpenWrite", "network/qc/StationOpen.cpp", "stations"},
     {"networkStationEntryTrack", "network/solve/StationEntry.cpp", "all"},
     {"networkMdbFlush", "network/qc/Mdb.cpp", "los"},
@@ -1576,6 +1584,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkEq34PinAudit", "network/solve/ChainDatum.cpp", "arcs"},
     {"networkHarvestRxPhaseBias", "network/solve/ChainDatum.cpp", "stations"},
     {"decouple", "network/solve/ClockAnchor.cpp", "sats"},
+    {"networkClockStepMove", "network/solve/ClockStepMove.cpp", "all"},
     {"notePivotElections", "network/solve/ClockDatum.cpp", "constellations"},
     {"clockLevelInnovation", "network/solve/ClockLevel.cpp", "sats"},
     {"networkClockLevelMonitor", "network/solve/ClockLevel.cpp", "sats"},

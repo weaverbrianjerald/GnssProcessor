@@ -16,7 +16,7 @@
 #include "network/state/RunContext.hpp"    // NetworkKnobs / NetworkServiceCounters (INC-4)
 #include "logging/CsvRotator.hpp"       // maybeRotateCsv (P1 rotation, INC-4)
 #include "network/solve/PivotHandover.hpp" // formatPivotMap (health heartbeat, INC-4)
-#include "network/diag/AmbStateTrace.hpp"  // kAmbStateHeader (RF-1 §7.4 carry-state trace)
+#include "network/diag/AmbStateTrace.hpp"  // kAmbStateHeader (the carry-state trace)
 #include "network/state/ArcLedger.hpp"             // the arc ledger's two window constants
 #include "realtime/ConsumerSatTrace.hpp"    // ConsumerSatRow, kConsumerSatTraceHeader
 #include "realtime/ArObserve.hpp"           // ArObserveEpoch, the two observe-mode trace headers and formatters
@@ -30,7 +30,6 @@
 #include <string>
 #include <system_error>
 #include "network/driver/Run.hpp"
-#include "network/state/RunContext.hpp"
 #include "network/driver/SetupResult.hpp"
 
 namespace GnssProcessor {
@@ -118,6 +117,7 @@ NetworkRunTraces::NetworkRunTraces(std::filesystem::path log_dir)
       level_innov_trace_path(log_dir_ / "network_level_innov.csv"),
       level_innov_win_trace_path(log_dir_ / "network_level_innov_win.csv"),
       phase_visible_trace_path(log_dir_ / "network_phase_visible.csv"),
+      covariance_identity_trace_path(log_dir_ / "network_covariance_identity.csv"),
       brdc_offset_trace_path(log_dir_ / "network_brdc_offset.csv"),
       phase_frame_trace_path(log_dir_ / "network_phase_frame.csv"),
       pb_hold_clone_trace_path(log_dir_ / "network_pb_hold_clone.csv"),
@@ -208,8 +208,9 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             // The schema (ConsumerTrace.hpp) is shared with the consumer replay.  p_succ
             // is the only confidence number on the WL-only paths: their `ratio` holds
             // the "+inf = no LAMBDA ran" sentinel, which reads as a perfect ratio.  The
-            // formal position sigma columns follow p_succ.
-            cl_trace << kConsumerTraceHeader;
+            // formal position sigma columns follow p_succ.  The column of the search per
+            // constellation is appended only with that key on (consumerTraceHeader).
+            cl_trace << consumerTraceHeader(config_.getArFixByConstellation());
         else
             log->warn("Network: failed to open closed-loop trace {}", cl_path.string());
         // Per-satellite companion of the trace above (network.trace_consumer_sat).
@@ -261,11 +262,11 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (nc.trace_slip_events) {
         if_slip_trace.open(if_slip_trace_path);
         if (if_slip_trace)
-            // dd = between-sat/between-epoch IF ΔΔφ (m); med = network pool median;
-            // s_pool = elevation-normalized pooled scale; ewma_scale/count = this
-            // station-pair's own EWMA scale and clean-sample count (decision-time,
-            // pre-update); w/s_eff = shrinkage weight and effective scale; elev_map =
-            // 1/sin el; thr/floor = gate; abs_dev = |dd−med|; flagged = the decision;
+            // dd = between-sat/between-epoch IF ΔΔφ (m); med = network pool median (with
+            // cycle_slip.if_phase_td_sat_centre or station_open_move, plus what they take out of dd);
+            // s_pool = elevation-normalized pooled scale; ewma_scale/count = this station-pair's own
+            // EWMA scale and clean-sample count (decision-time, pre-update); w/s_eff = shrinkage weight and
+            // effective scale; elev_map = 1/sin el; thr/floor = gate; abs_dev = |dd−med|; flagged = the decision;
             // carry_warm = whether the carry was warm (a flagged sample is refloated
             // only on a warm carry).  is_ref (§22) = the detector's own
             // IfJumpInfo::is_reference: the sample belongs to the chain's reference
@@ -279,22 +280,22 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             log->warn("Network: failed to open IF-slip trace {}", if_slip_trace_path.string());
         raim_trace.open(raim_trace_path);
         if (raim_trace)
-            // One row per (sat, station) whose normalized post-fit residual spiked, or any
-            // station of a refloated sat: s_max_raw = v·√w (measurement-standardized), s_max_norm
-            // = that ÷ the robust a-posteriori variance factor sigma0, vs raim_k; the per-sat
-            // spiked-station count vs the min_sta consensus; and whether the sat was refloated.
+            // One row per (sat, station) whose normalized post-fit residual spiked, or any station of a sat the
+            // consensus named: s_max_raw = |v|·√w (÷√r_i under raim_redundancy_normalize, ÷ the phase scale under
+            // vcf_apply_phase), s_max_norm = that ÷ the robust factor sigma0, vs raim_k; spiked stations of the sat vs
+            // min_sta; refloated = the consensus named the sat (it refloats only with network.raim_attribution off).
             raim_trace << "week,tow,sat,station,s_max_raw,s_max_norm,sigma0,raim_k,spiked,"
                           "n_sta_spiked,min_sta,refloated\n";
         else
             log->warn("Network: failed to open RAIM trace {}", raim_trace_path.string());
         raim_attrib_trace.open(raim_attrib_trace_path);
         if (raim_attrib_trace)
-            // Prominence attribution, log only (the refloat action is unchanged): a
-            // robust two-way median polish of the (station × sat) post-fit residual
-            // table at each RAIM epoch gives a per-dimension effect and a robust-z
-            // prominence.  dim ∈ {SAT, STA, SIG, ARC}; acted = whether the refloat was taken
-            // for that entity (SAT and ARC only): the per-sat consensus when attribution
-            // is log-only, otherwise the attribution's own refloat.  An ARC row reads 1
+            // Prominence attribution (it drives the refloat under network.raim_attribution, else it is only
+            // logged): a robust two-way median polish of the (station × sat) post-fit residual
+            // table at each RAIM epoch gives a per-dimension effect and a robust-z prominence.  dim ∈
+            // {SAT, STA, SIG, ARC}, and PCELL for the prior channel's cells (network.raim_prior_channel);
+            // acted = whether the refloat was taken for that entity (never for STA and SIG): the per-sat
+            // consensus when attribution is log-only, otherwise the attribution's own refloat.  An ARC row reads 1
             // only when T4 refloated the arc or its satellite: an arc over the bar that
             // the maturity gate or the persistence gate held reads 0.  Only entities
             // above the report prominence are written, so quiet epochs add no rows.
@@ -307,7 +308,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (nc.trace_slip_events && (config_.networkClockMonitor() || config_.networkClockModel())) {
         clk_mon_trace.open(clk_mon_trace_path);
         if (clk_mon_trace)
-            // clk = solved Δδtˢ (m); median = network median (gauge); dev = clk−median;
+            // clk = solved Δδtˢ (m); median = the constellation's median (its datum); dev = clk−median;
             // prev_clk/jump = previous adjacent-epoch value + step (blank if unavailable);
             // flag_abs/flag_jump = this monitor's own bounds; flag_ext = already flagged by
             // the within-epoch / post-fit RAIM; refloated = carried clock reinitialized.
@@ -348,7 +349,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             // histogram, the go/no-go instrument for float-bias user AR (P1-2).  The
             // writer's pool excludes GLONASS (FDMA) and pinned ambiguities: the whole
             // pivot station under the legacy phase datum, only the gauge-pinned
-            // ambiguities under the prioritized one.
+            // ambiguities under the prioritized and the eq34 ones.
             // sigma_carry_aware is appended (readers read columns by name): 1 =
             // dd_sigma_cyc comes from the carry-aware readback
             // (docs/record/SPEC_carry_aware_covariance.md), 0 = the carry-blind N_rr⁻¹ form.
@@ -422,8 +423,8 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             // every epoch, computed directly from raw_observed (phase in cycles, code in
             // metres), whether or not any detector is armed.  mw_m, gf_m and l1_c1_m are
             // absolute (a WL slip steps mw_m by λ_WL ≈ 0.86 m per cycle; an L1/L2 slip
-            // steps gf_m); lli1/lli2 are the RINEX loss-of-lock flags for sig1/sig2
-            // (bit 0 = slip).  Differencing adjacent epochs offline gives the slip
+            // steps gf_m); lli1/lli2 are the RINEX loss-of-lock digits of sig1/sig2 as
+            // written (LossOfLock.hpp).  Differencing adjacent epochs offline gives the slip
             // signature.  The pivot station is included (diagnostic).
             slip_raw_trace << "week,tow,station,sat,sig1,sig2,elev_deg,"
                               "mw_m,gf_m,l1_c1_m,lli1,lli2\n";
@@ -449,23 +450,23 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     es_s0g_columns_ = nc.prior_residual_census && nc.prior_residual_global_sigma0;
     // Within-epoch tier observability (SPEC_pivot_visibility_gauge_defect §5.07.5,
     // R0), present iff the tier is armed, as for the adm and prires columns.  The
-    // loader force-enables the tier whenever raim_withhold_sigma0 > 0 or
-    // raim_we_code_iono is set, so this flag reflects the resolved arming, not the
+    // loader also enables the tier for raim_withhold_sigma0 > 0, for raim_we_code_iono and
+    // under service_mode, so this flag reflects the resolved arming, not the
     // configured value.
     es_we_columns_ = config_.networkRaimWithinEpoch();
     es_sv_columns_ = nc.station_verdict;
     if (nc.trace_epoch_status) {
         epoch_status_trace.open(epoch_status_trace_path);
         if (epoch_status_trace)
-            // One row per processed epoch, written before each `continue` (skip) and at
-            // the emit site.  disposition classifies why the epoch was skipped; sigma0 /
+            // One row per processed epoch, written where a skipped epoch ends and, for a kept one,
+            // by networkStashStatus.  disposition classifies why the epoch was skipped; sigma0 /
             // n_adapt / n_refloat_sats / n_retro_applied / datum_changed record the QC
             // actions; clock_median_m/std_m/worst_sat/worst_dev_m are the clock-Δ spread
             // (median, std and worst-sat convention).  A blank field (not 0) marks a value
             // out of scope at that disposition site.  sigma0_trigger/withhold_ceiling echo the
-            // config so viewers can draw the threshold lines.  Fast-forward
-            // (start_offset_hours) and max-duration epochs are not counted, by design,
-            // and write no row.
+            // config so viewers can draw the threshold lines.  Fast-forward (start_offset_hours),
+            // decimated (network.epoch_decimation_n) and max-duration epochs are not counted, by
+            // design, and write no row.
             // P1-1/P1-2/P1-4 (SPEC_day129_frame_guards) append four carry-churn, four
             // iono-deweight and four post-fit σ̂0 columns after n_arc_refloat.  Every
             // earlier column keeps its position (as with T2d), so an old reader keeps
@@ -533,8 +534,8 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                                // sigma0_global is the LASER 5-74 scale (prior
                                // residuals in the numerator, constraints in the
                                // redundancy); prior_tension_ratio, the main output,
-                               // is the share of the epoch's weighted misfit that
-                               // sits in the carry, which the robust median sigma0
+                               // is the carry's weighted misfit over the data's (it can
+                               // exceed 1), which the robust median sigma0
                                // cannot see by construction.  s0g_flags is the
                                // in-band degradation bitmask, so a degraded value
                                // is marked in its own row.
@@ -546,9 +547,9 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                                // present iff the tier is armed.  sigma0_first is the
                                // pre-adaptation σ̂₀, the null sample needed by item 4
                                // of docs/record/QUEUE_principled_replacements.md;
-                               // n_we_refloat_sats is the tier's own whole-sat
-                               // refloat count (n_refloat_sats is the clock-couple
-                               // set, empty unless clock_monitor_couple_raim);
+                               // n_we_refloat_sats is the tier's own whole-sat refloat count (n_refloat_sats
+                               // counts the clock model's and the clock monitor's flags, and RAIM's satellites
+                               // only under clock_monitor_couple_raim);
                                // we_clk_move_* is the §5.07.2 impulse-channel meter:
                                // how far the within-epoch re-solves moved a
                                // satellite clock from the primary solve.  Blank on
@@ -652,6 +653,15 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             log->warn("Network: failed to open phase-visible trace {}",
                       phase_visible_trace_path.string());
     }
+    if (config_.getNetworkConfig().trace_covariance_identity) {
+        // The covariance identity's ratios, one row per station and compared epoch.
+        covariance_identity_trace.open(covariance_identity_trace_path);
+        if (covariance_identity_trace)
+            covariance_identity_trace << kCovarianceIdentityHeader;
+        else
+            log->warn("Network (covariance identity): failed to open trace {}",
+                      covariance_identity_trace_path.string());
+    }
     if (config_.networkAprioriBrdcClock()) {
         // The native broadcast clock a priori's wire stamp; the header
         // documents the columns.
@@ -703,9 +713,9 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                    "normal matrix. rank = #{eig > 1e-9*eig_max}; cond = eig_max/eig_min "
                    "over that non-null subspace. evK_span names the local states carrying "
                    "the eigenvector's squared loading as up to 3 'kind=share' items joined "
-                   "by '|' (kinds clk, zwd, rxcb:<sig>, iono:<sat>, amb:<sat>:<sig>, and "
-                   "pos/vel/clkrate/phclk/grdn/grde/dzwd/ionorate/isb/satbias/satpb/rxpb/"
-                   "satclk where the posture allocates them), "
+                   "by '|' (kinds clk, zwd, rxcb:<key>, iono:<sat>, amb:<sat>:<sig>, and "
+                   "pos/tgrad/isb/satbias/satpb/rxpb/satclk where the posture allocates "
+                   "them; a column without a kind, the phase colour's, reads col<k>), "
                    "truncated once the cumulative share reaches 0.90. zwd_info_eff = "
                    "1/(N_rr^+)_zz, the ZWD column's information after eliminating every "
                    "OTHER local state (identically N_zz - N_zo N_oo^-1 N_oz); zwd_info_raw "
@@ -723,23 +733,26 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                       station_block_trace_path.string());
     }
     if (nc.trace_amb_state) {
-        // Per-arc carry-state trace (RF-1 §7.4).  One `#` provenance line naming the
+        // Per-arc carry-state trace.  One `#` provenance line naming the
         // object, the fold predicate and the event vocabulary, then the pre-registered
         // header (scripts/amb_state_read.py skips `#` and parses by column name).  The
         // provenance line matters for two reasons: `fold_var_m2` is the variance the
         // fold actually used (not the hand model), and the `drop:` causes on the Level
-        // vehicle record its current response paths in the vocabulary that RF-1's
-        // bounded drop will use, so the RF-0 baseline and an RF-1 arm compare row for
+        // vehicle record its response paths in the vocabulary of the float
+        // vehicle's bounded drop, so runs on the two vehicles compare row for
         // row.
         amb_state_trace.open(amb_state_trace_path);
         if (amb_state_trace)
             amb_state_trace
-                << "# network_amb_state.csv - RF-1 7.4 (docs/refound/"
+                << "# network_amb_state.csv - RF-1 7.4 (docs/record/refound/"
                    "RF-1_float_ambiguities_design.md, network.trace_amb_state). One row "
                    "per CARRIED (station, satellite, signal) per traced epoch, written "
-                   "after that epoch's leveling harvest, plus one 'erase:' row per "
-                   "entry deleted this epoch captured immediately BEFORE deletion. "
-                   "value_abs_m / var_m2 are POST-harvest (this epoch's solve); "
+                   "after that epoch's leveling harvest, plus one 'drop:' row per drop of "
+                   "the float vehicle, captured just AFTER it, and one 'erase:' row per "
+                   "entry deleted for one of the erase causes below, captured immediately "
+                   "BEFORE deletion (other deletions, the chain's re-reference among them, "
+                   "write no row). value_abs_m / var_m2 are POST-harvest (this epoch's "
+                   "solve), on a captured row the entry's at that moment; "
                    "var_first_m2 is the arc's unfloored first-stash variance and "
                    "var_birth_m2 the same floored by network.amb_float_birth_var_m2 "
                    "(equal when the floor is 0). fold_var_m2 is the variance the PASS-B "
@@ -748,13 +761,18 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                    "route the inject took (diag | block | coupling-scalar), empty when "
                    "folded=0. n_folds counts only epochs a prior ACTED, so it is not "
                    "age_ep: age_ep counts loop epochs since the first stash (-1 = "
-                   "warm-resume-restored, 0 = unknown) and age_since_relevel_ep epochs "
-                   "since the last re-level (-1 = unstamped => mature). event is '' | "
-                   "birth | drop:<cause> | erase:<cause> | stransform; on the LEVEL "
+                   "warm-resume-restored, 0 = born this epoch or unknown) and "
+                   "age_since_relevel_ep epochs since the last re-level (-1 = "
+                   "unstamped => mature, or unknown: every erase row, and the first "
+                   "harvest of a run or after a long gap). event is '' | "
+                   "birth | drop:<cause> | erase:<cause>; on the LEVEL "
                    "vehicle the drop causes are the response paths that skip an inject "
-                   "(relevel_free, stale_gap, reseed) and the erase causes are the "
-                   "paths that delete the entry (t4_attrib, t3_consensus, gap_prune, "
-                   "anchor_reref). The prior residual D4 standardizes is formed offline "
+                   "(relevel_free, stale_gap, reseed), on the float vehicle its drops "
+                   "(relevel_free, stale_gap, t4_attrib, t4_prior, t3_consensus, "
+                   "ring_fix_release), the first two named again by the arc's own harvest "
+                   "row of that epoch; the erase causes are gap_prune, anchor_reref and "
+                   "gate_drop, and on the LEVEL vehicle also t4_attrib, t4_prior and "
+                   "t3_consensus. The prior residual D4 standardizes is formed offline "
                    "from CONSECUTIVE rows of one arc: e = value_abs(t-1) - value_abs(t) "
                    "over fold_var_m2(t), the same pair network_prior_residual.csv's pl "
                    "family folds.\n"
@@ -797,7 +815,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         arc_ledger_trace.open(arc_ledger_trace_path);
         if (arc_ledger_trace)
             arc_ledger_trace
-                << "# network_arc_ledger.csv - signal identity phase 1 (docs/refound/"
+                << "# network_arc_ledger.csv - signal identity phase 1 (docs/record/refound/"
                    "SID_signal_identity_2026-09-22.md, network.signal_roster). One row "
                    "per (station, satellite, signal) arc TRANSITION, never one per "
                    "record: Absent->Tracking is a birth, Tracking->Gap opens a gap, "
@@ -808,9 +826,11 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                    "holdoff-throttled (the ARC tier of network_events.csv is). Signal identity "
                    "phase 2: `side` says which lifecycle from/to/generation/gap_ep "
                    "describe - raw (the receiver's record, upstream of the elevation "
-                   "mask, the allow list and every admission screen) or adm (the "
+                   "mask, the allow list and every admission screen), adm (the "
                    "station's MODELLED rows, the population local_carry and the "
-                   "ambiguity states are keyed from); adm_state and adm_gap_ep report "
+                   "ambiguity states are keyed from) or carry (the gap prune of a "
+                   "leveling carry entry, written as the arc's death: from, generation "
+                   "and gap_ep are then the admitted side's); adm_state and adm_gap_ep report "
                    "the admitted side on every row, and adm_gap_ep is -1 when the arc "
                    "has never been admitted at all.\n"
                 << kArcLedgerHeader;
@@ -837,9 +857,9 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (nc.sd_ewl.trace) {
         // One row per (station, epoch, satellite) that the SD pre-reduce EWL appender
         // considered (SPEC_sd_ewl_prereduce §6).  `status` names the outcome in the
-        // appender's own vocabulary (BUILT / PIVOT / NO_ARC / IMMATURE /
-        // FRAME_RECON / NO_AMB_COL / NO_SHARED_COL / NO_CODE / BAD_LAMBDA / BIG_Z /
-        // MIXED_FRAME / CAPPED), so the file is a per-satellite expansion of the
+        // appender's own vocabulary (BUILT / PIVOT / NO_ARC / IMMATURE / FRAME_RECON /
+        // NO_AMB_COL / NO_SHARED_COL / NO_CODE / BAD_LAMBDA / BIG_Z / MIXED_FRAME / NO_PIVOT /
+        // CAPPED, and NO_DETECTOR once for a station), so the file is a per-satellite expansion of the
         // run-end skip tallies and the only record of which (band1,band2) signal pair
         // carries an arc, not only how many did not.  sig1/sig2 are the elected phase
         // pair (empty when none had both ambiguity columns); code1/code2 are the code
@@ -848,7 +868,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         if (sd_ewl_trace)
             // mean_m = the arc's ZD MW mean (raw, hundreds of metres, since it carries
             // λ_EWL·N_EWL); pred_m = this arc's half of H·x_lin; resid_m = the
-            // correction-frame value actually folded, (mean_s−mean_p)−(pred_s−pred_p).
+            // correction-frame value folded, (mean_s−mean_p)−(pred_s−pred_p) (fixed row: less λ·n, bias terms only).
             // resid_m is the row's residual and the quantity to judge: it should sit at
             // the metre scale, and a per-satellite offset in it indicates a frame
             // problem.  Increment 2b appends three columns only when the integer path
@@ -876,11 +896,11 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         sd_ewl_ar_trace.open(sd_ewl_ar_trace_path);
         if (sd_ewl_ar_trace)
             // status ∈ {R0 (the component reference, integers ≡ 0 by definition),
-            // FIXED, LINK (the per-station gauge integer, inherited, not measured),
-            // REJ_FRAC, REJ_FFR, FLIP (disagreed with the previous epoch on a
-            // continuous arc; counted and vetoed), NO_LINK, SKIP_CHANNEL (arc on a
-            // different tracking pair than the network-common election), SKIP_FRAME,
-            // NO_GRAPH}.  dd_cyc is the rounded DD's pre-rounding value in cycles.
+            // FIXED, LINK (ffr reads 1: a datum integer, inherited or 0, or a DD whose FFR rounds to 1),
+            // FLIP (disagreed with the previous epoch on a continuous arc; counted and vetoed), NO_LINK
+            // (no integer: no link reached the arc, or its DDs failed the fraction or the FFR bar)}.
+            // An arc left out for its channel pair, its frame or a graph of one station writes no row (the
+            // run-end tallies count it).  parent and link_sat are written empty, dd_cyc and sigma_cyc as 0.
             sd_ewl_ar_trace << "week,tow,cons,sat,station,status,sig1,sig2,r0,parent,"
                                "link_sat,arc_count,dd_cyc,frac_cyc,sigma_cyc,ffr,"
                                "n_cyc,n_prev_cyc\n";
@@ -900,10 +920,10 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         else
             log->warn("Network: failed to open service-health trace {}",
                       health_trace_path.string());
-        // The σ̂0 EWMA updates only inside the warm post-fit RAIM block
-        // (emit_ura && raim && phase_leveling); with any of them unarmed the column
-        // would report its frozen initial value of 1.0, so it reports the −1
-        // "unavailable" sentinel instead.  The one-time warning below tells the
+        // The post-fit RAIM pass feeds the σ̂0 EWMA under emit_ura.  With emit_ura, raim or
+        // phase_leveling unarmed the column reports the −1 "unavailable" sentinel, not the EWMA
+        // (which network.raim_carry_invariant feeds without phase_leveling too, and which otherwise
+        // stays at its initial 1.0).  The one-time warning below tells the
         // operator that the heartbeat's quality channel is not fed, as distinct from
         // clean (P4(a)).
         if (!(config_.networkEmitUra() && config_.networkRaim()
@@ -940,9 +960,9 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (nc.prior_residual_census) {
         // docs/record/SPEC_prior_residual_census.md INC-1: the exceedance ladder, the
         // census's main product.  Durability: the census seam flushes this stream on
-        // each content-hour roll, so a killed run keeps every completed content
-        // hour.  (Of the streams owned here, only health_trace, armed by
-        // network.health_interval_s, is flushed on every write; see writeHealthRow.)
+        // each content-hour roll, so a killed run keeps every completed content hour.
+        // (Of the other streams the health, live-record, phase-anchor and SD-EWL ones are
+        // flushed at every row or epoch; most are flushed only when they are closed.)
         prior_residual_trace.open(prior_residual_trace_path);
         if (prior_residual_trace)
             prior_residual_trace << kPriorResidualHeader;
@@ -1075,10 +1095,10 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (nc.trace_sat_bias_states) {
         sat_bias_states_trace.open(sat_bias_states_trace_path);
         if (sat_bias_states_trace)
-            // One row per emitted (satellite, code signal) each emitted epoch.
-            // code_bias_m is the wire value (the number the B record carries, after
-            // the S-transform), sigma_m its σ̂0-scaled formal σ from the gauge-nulled
-            // shared covariance, s0 the σ̂0 EWMA that scaled it (so a grader can undo the
+            // One row per estimated (satellite, code signal) each emitted epoch; a record the wire fill adds
+            // (network.n3c_wire_per_signal) has none.  code_bias_m is the wire value (the number the B
+            // record carries, after the S-transform), sigma_m its scaled formal σ from the gauge-nulled
+            // shared covariance, s0 the scale, max(1, the σ̂0 EWMA) (so a grader can undo the
             // scaling), and pinned marks a column that is a datum pin this epoch.  The
             // variance of such a column is a gauge artefact, so its sigma_m is left
             // empty rather than reported as a misleadingly small number (blank means
@@ -1091,10 +1111,10 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (nc.trace_rx_states) {
         rx_states_trace.open(rx_states_trace_path);
         if (rx_states_trace)
-            // One row per (station, receiver state) each emitted epoch.  kind is CLK or
-            // CB; key is the RINEX code for a CB row and empty for the clock.  value_m =
-            // a-priori state + reconstructed correction (the same x_lin + x_r convention
-            // network_zwd.csv uses); std_m = datum-conditioned formal σ.
+            // One row per (station, receiver state) each emitted epoch.  kind is CLK, CB or ISB (one per
+            // non-GPS system); key is the bias's state key on a CB row (GPS_ISC_C1W), the system name on an
+            // ISB row and empty for the clock.  value_m = a-priori state + reconstructed correction (the same
+            // x_lin + x_r convention network_zwd.csv uses); std_m = datum-conditioned formal σ.
             rx_states_trace << "week,tow,station,kind,key,value_m,std_m\n";
         else
             log->warn("Network: failed to open receiver-state trace {}",
@@ -1176,8 +1196,8 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
             // One row per post-fit RAIM cell: station x satellite of the station's RAIM
             // ambiguity pool (qc_amb when assembly fills it, as under
             // network.raim_carry_invariant, otherwise pl_amb).  The cell loop skips the
-            // pivot station under the legacy phase datum and keeps it under the
-            // prioritized one.  s_raw = measurement-standardized residual
+            // pivot station under the legacy phase datum and keeps it under the prioritized
+            // and the eq34 ones.  s_raw = measurement-standardized residual
             // (B2-normalized when raim_redundancy_normalize is on), s_norm = s_raw / σ̂0,
             // sigma0 = the epoch robust variance factor.  s values are absolute
             // (non-negative).  Rows exist only for RAIM epochs: raim && (carry_warm or
@@ -1190,10 +1210,10 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (nc.trace_raim_redundancy) {
         raim_redun_trace.open(raim_redun_trace_path);
         if (raim_redun_trace)
-            // One row per post-fit RAIM phase row (SPEC_t3_null_derivation §7.1), one
-            // level finer than the cell, keyed (station, sat, signal, row).  The cell is
-            // a maximum over signals, so station_res_trace cannot answer whether r_i
-            // depends on the signal; this file can.
+            // One row per row of the post-fit RAIM pools (SPEC_t3_null_derivation §7.1; carried-prior rows too
+            // unless the pool holds data rows only), one level finer than the cell, keyed (station, sat,
+            // signal, row).  The cell is a maximum over signals, so station_res_trace cannot answer
+            // whether r_i depends on the signal; this file can.
             //   r_i      Baarda redundancy on the gauge-nulled free covariance.  Empty
             //            when rowRedundancy threw for this station; the row is kept
             //            rather than dropped, so a station that never yields r_i is
@@ -1229,7 +1249,7 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
     if (config_.networkLevelAuthorityCsgf()) {
         level_authority_trace.open(level_authority_trace_path);
         if (level_authority_trace)
-            // Level-authority census (SPEC_level_authority_internal §3, LV-6).
+            // Level-authority census (SPEC_level_authority_internal §3).
             // FLEET rows: level = the two-tier reduction (per-station
             // information-weighted means, then the fleet median), disp =
             // 1.4826·MAD across station means (never a formal σ; the kernel
@@ -1244,10 +1264,10 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
         else
             log->warn("Network: failed to open level-authority census {}",
                       level_authority_trace_path.string());
-        // The census's own sampling (§4, LV-6 G2), so an offline reference field
+        // The census's own sampling (the spec's §4), so an offline reference field
         // is reduced through the same IPP set and the same weights instead of a
-        // re-derived all-visible one.  It is a separate file because the census
-        // CSV above must stay byte-identical for G3.
+        // re-derived all-visible one.  It is a separate file because the census CSV
+        // above must stay byte-identical (gate G3 of the spec's §4).
         if (config_.networkLevelAuthorityLosDump()) {
             level_authority_los_trace.open(level_authority_los_trace_path);
             if (level_authority_los_trace)
@@ -1323,8 +1343,8 @@ std::size_t NetworkRunTraces::writeConsumerArObserve(const GnssTime& t, const Ar
     return epoch.rows.size();
 }
 
-// Writes one network_epoch_status.csv row for this epoch; a no-op when the trace is
-// off (L1).  Relocated verbatim from the runNetwork() lambda (decomposition INC-4).
+// Notes the epoch's end in the live record and writes its network_epoch_status.csv row (L1; each only
+// when its own trace is on).  Relocated from the runNetwork() lambda (decomposition INC-4).
 void NetworkRunTraces::emitEpochStatus(const GnssTime& t, const char* disposition,
                                        const EpochStatusRow& r) {
     // Config echoes captured at openAll (single-sourced with the L15 manifest).
@@ -1412,7 +1432,7 @@ void NetworkRunTraces::emitEpochStatus(const GnssTime& t, const char* dispositio
         o << ',';
         if (r.ddfold_min_pivot_rel) o << fmt::format("{:.6e}", *r.ddfold_min_pivot_rel);
         // Measurement-admission census (INC-3): two columns, present in the schema
-        // only when the admission screen is armed (see the header write in openAll).  Blank on
+        // only when network.adm_trace or network.adm_screen is set (see the header write in openAll).  Blank on
         // an epoch the screen did not run, following the file's "unavailable is not
         // 0" convention: a genuine 0.0 worst-|z| and a skipped epoch are different
         // statements.
@@ -1477,8 +1497,8 @@ void NetworkRunTraces::emitEpochStatus(const GnssTime& t, const char* dispositio
         o << '\n';
 }
 
-// Writes one network_events.csv row for a discrete QC action; a no-op when the trace
-// is off (L2).  Relocated verbatim (decomposition INC-4).
+// Notes a discrete QC action in the live record and writes its network_events.csv row (L2; each only
+// when its own trace is on).  Relocated (decomposition INC-4).
 void NetworkRunTraces::emitEvent(const GnssTime& t, const char* tier, const char* event,
                                  const std::string& sat, const std::string& station,
                                  std::optional<double> statistic, std::optional<double> threshold,
@@ -1544,8 +1564,8 @@ void NetworkRunTraces::writeCarryVceApplyRows(const GnssTime& t,
           << fmt::format("{:.4f}", g.rbar) << ','
           << fmt::format("{:.1f}", g.n_eff_r) << '\n';
     }
-    // Durability: nothing else flushes this stream (only health_trace is flushed on
-    // every write), and it is a graded artifact, so an hourly flush bounds
+    // Durability: nothing else flushes this stream before it is closed, and it is a
+    // graded artifact, so an hourly flush bounds
     // what a killed run, or one hung in Windows Error Reporting (WER), can lose to one
     // content hour.
     const int hour = static_cast<int>(t.tow / 3600.0);
@@ -1684,8 +1704,8 @@ void NetworkRunTraces::writeHealthRow(const GnssTime& t, const NetworkConfig& nc
             || (now_s - last_health_write_s) >= nc.health_interval_s) {
             const double loop_ms = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - t_loop_begin).count();
-            // Mean wall ms per loop epoch over the window since the previous
-            // health row (first row: since loop start), a windowed signal of
+            // Mean wall ms per loop epoch over the window since the previous health row
+            // (first row: since just before the estimator was configured), a windowed signal of
             // whether the loop is slowing down now, not a cumulative run mean
             // (P4(b)).
             const size_t win_epochs = n_loop_epochs - health_win_epochs_anchor;
@@ -1695,11 +1715,11 @@ void NetworkRunTraces::writeHealthRow(const GnssTime& t, const NetworkConfig& nc
                     : 0.0;
             const double emit_age =
                 last_emit_content_s >= 0.0 ? (now_s - last_emit_content_s) : -1.0;
-            // σ̂0-EWMA availability (P4(a)): the EWMA updates only inside the
-            // warm post-fit RAIM block (emit_ura && raim && phase_leveling);
-            // with any of them unarmed the column holds the −1 "unavailable"
-            // sentinel, never the frozen initial 1.0.  (During the phase-leveling
-            // warm-up it still reads 1.0; updates begin once carry_warm.)
+            // σ̂0-EWMA availability (P4(a)): with emit_ura, raim or phase_leveling unarmed
+            // the column holds the −1 "unavailable" sentinel, never the EWMA, though
+            // network.raim_carry_invariant feeds it without phase_leveling too.  (During the
+            // phase-leveling warm-up the EWMA still reads 1.0, or a resumed value; updates begin
+            // once carry_warm, or at once with that key.)
             const bool ewma_avail = ura_on && raim_on && pl_on;
             health_trace << t.week << ',' << fmt::format("{:.3f}", t.tow)
                          << ',' << n_emitted << ',' << n_skipped << ',' << n_gate_withheld
@@ -1715,7 +1735,7 @@ void NetworkRunTraces::writeHealthRow(const GnssTime& t, const NetworkConfig& nc
                          << ',' << formatPivotMap(last_pivot)
                          // Cold-start-to-product-grade time: seconds of product time
                          // from the first emit to the quality-ramp lift (RTB-7(c)).
-                         // −1 before the lift or when the ramp is off; 0 = warm resume.
+                         // −1 before the lift or when the ramp is off; 0 = resumed after the lift.
                          << ',' << (grade_metric_s >= 0.0
                                         ? fmt::format("{:.1f}", grade_metric_s)
                                         : std::string("-1"))
@@ -1779,11 +1799,11 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
     const int    perconst_min_rows = knobs.perconst_min_rows;
     const double es_sigma0_trigger = es_sigma0_trigger_;
     // Run-provenance manifest (network.write_run_manifest; L15), in JSONL: a startup record
-    // here (config hash, build, and the full toggle and knob dump) plus an end-of-run record
+    // here (config hash, build, and the toggles and knobs listed below) plus an end-of-run record
     // appended after the completion line.  Hand-emitted (no JSON library).  It does not read
-    // git state, because the tree is shared across concurrent sessions; the config hash and
-    // the toggle dump are the provenance.  create_directories(log_dir_) has already run in
-    // openAll.
+    // git state, because the tree is shared across concurrent sessions; the config hash and that list
+    // are the provenance (the list is not complete: network.phase_datum_eq34, ring_fix.* and vcf_apply,
+    // for example, are not in it).  create_directories(log_dir_) has already run in openAll.
     if (nc.write_run_manifest) {
         auto jesc = [](const std::string& s) {
             std::string o; o.reserve(s.size() + 8);
@@ -1935,7 +1955,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                << (nc.station_prior_before_pd
                        ? std::string("\"station_prior_before_pd\":true,") : std::string())
                // The satellite code-bias datum is the product's frame, so it belongs in
-               // the provenance record (RF-0b / RF-0c / RF-0d): the "zero" and
+               // the provenance record: the "zero" and
                // "broadcast_tgd" frames differ by c*T_GD on every emitted code bias, and
                // under the no-ionosphere-constraint posture the emitted ionosphere and
                // the code biases are meaningful only as a pair.  Emitted only when the
@@ -1952,7 +1972,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                          ? "broadcast_tgd" : "none")
                        : std::string())
                // Which extra-band code columns the product asserted and which it
-               // estimated is part of the frame the two fields above declare (B5D): a
+               // estimated is part of the frame the two fields above declare: a
                // freed band-5 column stands in its channel's sum-to-zero frame while a
                // pinned one stands in the broadcast frame, and the B records look
                // identical.  Emitted only when armed (as for sat_gf_datum above), so an
@@ -1997,7 +2017,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.extra_band_code_sigma_scale)
                        : std::string())
                // The ambiguity vehicle is part of the product's provenance, so the
-               // manifest records it (RF-1; docs/record/refound/RF-1_float_ambiguities_design.md
+               // manifest records it (docs/record/refound/RF-1_float_ambiguities_design.md
                // §7.1).  Emitted only when the posture is non-default (as for
                // trace_postfit_rows and trace_station_block above), so an unarmed run's
                // manifest bytes are unchanged.
@@ -2019,7 +2039,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                // bytes are unchanged.
                << (config_.networkPhaseDatumHeldBasis()
                        ? std::string("\"phase_datum_held_basis\":true,") : std::string())
-               // The anchor-level hold (card ALD) affects the solve.  Emitted only when
+               // The anchor-level hold affects the solve.  Emitted only when
                // armed, so an unarmed run's manifest bytes are unchanged.
                << (config_.networkPhaseDatumAnchorLevelHold()
                        ? fmt::format("\"phase_datum_anchor_level_hold\":true,"
@@ -2028,14 +2048,14 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                          ? "true" : "false")
                        : std::string())
                // The drop-only floor affects the solve, so the manifest records it
-               // when armed (RF-3a).  Emitted only when armed, so an unarmed run's
+               // when armed.  Emitted only when armed, so an unarmed run's
                // manifest bytes are unchanged.
                << ((nc.amb_float_drop_var_m2 > 0.0)
                        ? fmt::format("\"amb_float_drop_var_m2\":{},",
                                      nc.amb_float_drop_var_m2)
                        : std::string())
                // The warm-up gate changes which epochs an armed floor reaches, so it is
-               // provenance too (RF-3c).  Emitted only when armed.
+               // provenance too.  Emitted only when armed.
                << ((nc.amb_float_drop_floor_after_ep > 0)
                        ? fmt::format("\"amb_float_drop_floor_after_ep\":{},",
                                      nc.amb_float_drop_floor_after_ep)
@@ -2063,7 +2083,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                // bytes are unchanged.
                << (nc.gross_los_screen ? std::string("\"gross_los_screen\":true,")
                                        : std::string())
-               // The four sub-rules of the gross-LOS screen, under the same rule (RF-3b).
+               // Four sub-rules of the screen, same rule (emit_edges, tested_edges and sat_standdown are not recorded).
                << ((nc.gross_los_min_rows_rule != NetworkGrossLosMinRowsRule::Fixed
                     || nc.gross_los_bound || nc.gross_los_emit_exclude
                     || nc.gross_los_station_tier)
@@ -2170,15 +2190,15 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                << "\"state_snapshot_carry\":" << (nc.state_snapshot_carry ? "true" : "false") << ','
                << "\"state_snapshot_carry_diagonal\":"
                    << (nc.state_snapshot_carry_diagonal ? "true" : "false") << ','
-               // The linearization-frame carry (RS-2), recorded for the same reason as the
+               // The linearization-frame carry, recorded for the same reason as the
                // diagonal knob: it changes only snapshot bytes, so the manifest is the one
                // place an arm describes itself.  Emitted only when armed, so an unarmed
                // run's manifest bytes are unchanged (as for inject and adm_screen; the
                // decomposition golden hashes this file).
                << (nc.state_snapshot_carry_lin ? std::string("\"state_snapshot_carry_lin\":true,")
                                                : std::string())
-               // The datum-continuity halves (RS-3, SPEC_event_harness §21.7), armed-only
-               // like the RS-2 field directly above: the write half changes only snapshot
+               // The datum-continuity halves (SPEC_event_harness §21.7), armed-only
+               // like the field directly above: the write half changes only snapshot
                // bytes and the read half only a resume, so an unarmed run's manifest bytes
                // are unchanged (the decomposition golden hashes this file) while an armed
                // arm describes itself.
@@ -2188,15 +2208,15 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.state_snapshot_datum_capture ? "true" : "false",
                                      config_.networkResumeDatumRestore() ? "true" : "false")
                        : std::string())
-               // The emit-layer continuity halves (RS-5, SPEC_event_harness §21.10),
-               // armed-only like the RS-2 / RS-3 pairs above.
+               // The emit-layer continuity halves (SPEC_event_harness §21.10),
+               // armed-only like the pairs above.
                << ((nc.state_snapshot_emit_capture || config_.networkResumeEmitRestore())
                        ? fmt::format("\"state_snapshot_emit_capture\":{},"
                                      "\"resume_emit_restore\":{},",
                                      nc.state_snapshot_emit_capture ? "true" : "false",
                                      config_.networkResumeEmitRestore() ? "true" : "false")
                        : std::string())
-               // The station-layer continuity halves (RS-6, SPEC_event_harness §21.13)
+               // The station-layer continuity halves (SPEC_event_harness §21.13)
                // plus the diagnostic rx-CB sub-switch, so that an attribution leg
                // describes itself; armed-only like the pairs above.
                << ((nc.state_snapshot_station_capture
@@ -2208,7 +2228,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      config_.networkResumeStationRestore() ? "true" : "false",
                                      config_.networkResumeStationRestoreRxCb() ? "true" : "false")
                        : std::string())
-               // The canonical-signal latch halves (RS-8, SPEC_event_harness §21.16),
+               // The canonical-signal latch halves (SPEC_event_harness §21.16),
                // armed-only like the pairs above.
                << ((nc.state_snapshot_signal_capture
                     || config_.networkResumeSignalCanonRestore())
@@ -2217,9 +2237,9 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.state_snapshot_signal_capture ? "true" : "false",
                                      config_.networkResumeSignalCanonRestore() ? "true" : "false")
                        : std::string())
-               // The code-bias linearization-point halves (RS-9, SPEC_event_harness
+               // The code-bias linearization-point halves (SPEC_event_harness
                // §21.18): the reference against which the rx-CB inject gate judges the
-               // RS-6-restored carry.  Armed-only like the pairs above.
+               // restored carry.  Armed-only like the pairs above.
                << ((nc.state_snapshot_rxcb_lin_capture
                     || config_.networkResumeRxCbLinRestore())
                        ? fmt::format("\"state_snapshot_rxcb_lin_capture\":{},"
@@ -2227,7 +2247,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.state_snapshot_rxcb_lin_capture ? "true" : "false",
                                      config_.networkResumeRxCbLinRestore() ? "true" : "false")
                        : std::string())
-               // The phase-bias hold halves (card CRS2), armed-only like the pairs above.
+               // The phase-bias hold halves, armed-only like the pairs above.
                << ((nc.state_snapshot_hold_capture || config_.networkResumeHoldRestore())
                        ? fmt::format("\"state_snapshot_hold_capture\":{},"
                                      "\"resume_hold_restore\":{},",
@@ -2320,7 +2340,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                << "\"state_snapshot_frame_capture\":" << (nc.state_snapshot_frame_capture ? "true" : "false") << ','
                << "\"resume_frame_restore\":" << (config_.networkResumeFrameRestore() ? "true" : "false") << ','
                << "\"resume_slip_warmup_ep\":" << config_.networkResumeSlipWarmupEp() << ','
-               // The post-resume D5 warm-up (RS-2b): emitted only when armed, so an
+               // The post-resume D5 warm-up: emitted only when armed, so an
                // unarmed run's manifest bytes are unchanged (as for inject and
                // adm_screen; the decomposition golden hashes this file).
                << (config_.networkResumeD5WarmupEp() > 0
@@ -2341,9 +2361,9 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                                      nc.slip_qc.gap_reentry_lli ? "true" : "false",
                                      nc.slip_qc.gap_reentry_unmeasurable ? "true" : "false")
                        : std::string())
-               // The arc-level tracker's per-band signal source.  This
-               // block lists knobs, not counters (the two GRK counters are read
-               // from the run-end readout), so the knob is what is
+               // The arc-level tracker's per-band signal source.  This block lists knobs, not
+               // counters (the tracker's two, gap_tracker_key_mismatch and gap_reentry_unreachable,
+               // are in the run-end readout), so the knob is what is
                // recorded here.  It affects the solve through the detections and
                // the gap re-entry response, so an archived logs/ folder has to be
                // able to say which side of it its products came from.  Emitted
@@ -2361,12 +2381,12 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                << (nc.slip_qc.gap_reentry_coresumed_share
                        ? std::string("\"gap_reentry_coresumed_share\":true,")
                        : std::string())
-               // The signal roster and arc ledger's own record.  They
-               // do not affect the solve, but the run-end census and the
-               // signals_as_planned records are read against the ledger's horizon,
-               // forget window and holdoff, so an archived logs/ folder has to carry
-               // them (the four config values the horizon is derived from are written
-               // too, so the number can be checked without re-reading the config).
+               // The signal roster and arc ledger's own record.  The slip tracker and the wire's signal
+               // fill read the roster, and the ledger acts under network.ledger_reentry and ledger_anchor.
+               // The run-end census and the signals_as_planned records are read against the ledger's
+               // horizon, forget window and holdoff, so an archived logs/ folder has to carry them (the
+               // three config values the horizon is derived from are written too, so the number can
+               // be checked without re-reading the config).
                // Written on every network run: the roster and
                // the ledger are built on every run, and network.signal_roster is the
                // switch of the ledger's trace only, recorded as "trace" (with the trace
@@ -2445,7 +2465,7 @@ void NetworkRunTraces::writeRunManifestStartup(const GnssConfig& config_,
                // Emitted only when armed, so an unarmed run's manifest bytes are unchanged.
                << (config_.networkRaimPoolDataRowsOnly()
                        ? std::string("\"raim_pool_data_rows_only\":true,") : std::string())
-               // The prior channel (card RPC) moves refloat decisions too; emitted only when
+               // The prior channel moves refloat decisions too; emitted only when
                // armed, so an unarmed run's manifest bytes are unchanged.
                << (config_.networkRaimPriorChannel()
                        ? std::string("\"raim_prior_channel\":true,") : std::string())
@@ -2695,7 +2715,7 @@ void NetworkRunTraces::writeFlagRateAndRunSummary(const GnssConfig& config_,
         if (fr_csv) fr_csv.close();
 
         // Run-summary CSV (L3, same toggle).  ms_per_epoch divides by n_loop_epochs, not
-        // n_synced: the fast-forward and max-duration epochs are excluded from the loop.
+        // n_synced: the fast-forward, decimated and max-duration epochs are not counted in it.
         const std::filesystem::path rs_csv_path = log_dir_ / "network_run_summary.csv";
         std::ofstream rs_csv(rs_csv_path);
         if (rs_csv) {
@@ -2729,9 +2749,9 @@ void NetworkRunTraces::writeFlagRateAndRunSummary(const GnssConfig& config_,
     }
 }
 
-// Explicit teardown close list (INC-4).  The streams that the INC-4 relocation left to
-// the destructor still rely on it; do not add them here.  Members added after INC-4 are
-// closed here so their tails are flushed at teardown (see the notes below).
+// Explicit teardown close list (INC-4).  The streams that the INC-4 relocation left to the destructor still
+// rely on it; do not add them here.  Of the members added after INC-4, those closed here have their tails
+// flushed at teardown (see the notes below); the others (the chain and ring-fix traces, for example) rely on it too.
 void NetworkRunTraces::closeAll() {
     live_record.close();   // writes a pending line (a skipped last epoch) first; no-op off
     if (trace) trace.close();
@@ -2787,13 +2807,14 @@ void NetworkRunTraces::closeAll() {
     if (pf_rows_trace.is_open()) pf_rows_trace.close();
     if (level_bound_trace.is_open()) level_bound_trace.close();
     if (level_innov_trace.is_open()) level_innov_trace.close();
+    if (covariance_identity_trace.is_open()) covariance_identity_trace.close();
     if (anchor_guard_trace.is_open()) anchor_guard_trace.close();
     if (level_innov_win_trace.is_open()) level_innov_win_trace.close();
     // Same reason: added after INC-4, and the station-block audit is the graded
     // artifact of a §24.10 station-block arm, so its tail must be flushed at teardown.
     if (station_block_trace.is_open()) station_block_trace.close();
-    // Same reason (RF-1 §7.4): added after INC-4, and the carry-state trace is the
-    // instrument that step 2 exists to produce, so its tail must be flushed at teardown.
+    // Same reason: added after INC-4, and the carry-state trace is the record the two
+    // ambiguity vehicles are compared on, so its tail must be flushed at teardown.
     if (amb_state_trace.is_open()) amb_state_trace.close();
     if (phase_colour_trace.is_open()) phase_colour_trace.close();   // phase colour
     if (sat_pb_var_trace.is_open()) sat_pb_var_trace.close();       // satellite phase-bias variance

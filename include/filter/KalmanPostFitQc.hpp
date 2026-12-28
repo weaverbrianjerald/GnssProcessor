@@ -235,9 +235,9 @@ namespace kalman {
         std::string epoch_prefix;        ///< Log prefix; always empty (the log pattern carries
                                          ///< the epoch).
         double threshold;                ///< Per-row |standardized residual| threshold
-                                         ///< (GnssConfig::getResidualThreshold; no JSON key).
+                                         ///< (GnssConfig::getResidualThreshold; filter.postfit_residual_threshold).
         double bad_meas_percent;         ///< Complete-reset fraction of the epoch's rows
-                                         ///< (GnssConfig::getBadMeasPercent; no JSON key).
+                                         ///< (GnssConfig::getBadMeasPercent; filter.postfit_bad_share).
         const Eigen::VectorXd& res;      ///< measurement.residuals (post-fit, m).
         const Eigen::MatrixXd& vres;     ///< measurement.residuals_covariance (Sr).
         const Eigen::VectorXd& sres;     ///< measurement.residuals_standardized.

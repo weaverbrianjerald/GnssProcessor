@@ -1,30 +1,26 @@
 % ============================================================
-%  Observation equations
+%  Observation equations: code and phase of one signal, the signals
+%  that form a row, geometry and emission time, the sum of terms that
+%  the filter and the network share, and the variance of a row.
+%  Part of foundations.tex, which supplies the section heading.
+%  Sources: measurement/ObservationEquation, measurement/MeasurementModelRow,
+%  measurement/MeasurementModelVariance, network/assembly/StationRows,
+%  model/PppModel*, model/ModelGeometry, model/StochasticModel.
 % ============================================================
 
-This section gives the \emph{undifferenced} observation model about
-which the filter linearises at each epoch.  The PPP-RTK
-parameterisation is uncombined: the filter consumes per-signal
-pseudorange and carrier phase directly and forms no ionosphere-free or
-wide-lane combination as a preprocessing step.  The combinations
-(\textsc{IF}, \textsc{MW}, \textsc{GF}) are computed for diagnostics and
-slip detection only (\dcref{sec:slip}{the cycle-slip document};
-\texttt{slip/MwSlipDetector}, \texttt{slip/GraphicSlipDetector}) and do
-not enter the measurement update.  The loader
-(\texttt{GnssConfig::loadProcessingSection\_}) forces
-\texttt{uncombined\_enabled=true} for the whole PPP-RTK family (the
-single-receiver PPP-RTK modes and the network estimator) and for the baseline
-double-difference modes, which process each signal independently
-(\Cref{sec:dd}).  Plain PPP mode keeps the flag at its default
-\texttt{false} and builds ionosphere-free combined observables (keys
-such as \texttt{C1W\_C5X}); these enter the same observation equation
-(\Cref{sec:obs-shared}) and the update.  The rest of
-this section describes the uncombined case.
+This section gives the equations of one code and one phase observation, before any difference between satellites or
+receivers. It then describes how the software turns an observation into a row of the update: the choice of signals, the
+geometry, the sum of terms, and the variance. \Cref{sec:diff} adds the differences.
 
-\subsection{Code (pseudorange) observation}
+PPP-RTK, the network, and the baseline modes are \emph{uncombined}: each code and each phase forms a row of its own.
+Plain PPP combines the signals of two bands before the update (\Cref{eq:obs-if}). With
+\texttt{processing.uncombined\_enabled} (default off) it is uncombined too. The slip tests and the integer search form
+further combinations of signals (\dcref{sec:slip}{the chapter on cycle slips}, \dcref{sec:ar}{the chapter on integer
+ambiguities}).
 
-For receiver $\rx$ tracking satellite $\sat$ on signal $\sigl$, the
-pseudorange is
+\subsection{Code and phase}\label{sec:obs-equations}
+
+The pseudorange that receiver $\rx$ measures to satellite $\sat$ on signal $\sigl$ is
 \begin{empheq}[box=\fbox]{equation}
 \code^\sat_{\rx,\sigl}
 \;=\;
@@ -37,10 +33,7 @@ pseudorange is
 \;+\; \varepsilon^\code_{\rx,\sat,\sigl}.
 \label{eq:obs-code}
 \end{empheq}
-
-\subsection{Carrier-phase observation}
-
-The carrier-phase observation, scaled to metres by $\lambda_\sigl$, is
+The carrier phase, multiplied by its wavelength $\lambda_\sigl$, is
 \begin{empheq}[box=\fbox]{equation}
 \phaseo^\sat_{\rx,\sigl}
 \;=\;
@@ -54,53 +47,83 @@ The carrier-phase observation, scaled to metres by $\lambda_\sigl$, is
 \;+\; \varepsilon^\phaseo_{\rx,\sat,\sigl}.
 \label{eq:obs-phase}
 \end{empheq}
+\Cref{tab:notation} explains the symbols. Four terms need more than a name:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{Ambiguity.} $N^\sat_{\rx,\sigl}$ is an integer. The phase biases of the receiver and the satellite are
+      constant, or nearly so. A filter that does not know them estimates them together with the ambiguity, as one real
+      number, the \emph{float} ambiguity. The phase then still measures the change of the range to a few millimeters.
+      The filter can recover the integer when a product supplies $b^\sat_\sigl$ and a difference between satellites
+      cancels $b_{\rx,\sigl}$ (\Cref{sec:bssd}). A double difference cancels both biases (\Cref{sec:dd}).
+\item \emph{Satellite clock.} $\sLight\,\mathrm{d}t^\sat$ comes from a precise clock file or from the broadcast message
+      (\dcref{sec:products}{the chapter on orbits and clocks}). A streamed correction adds to either of them. The filter
+      takes the sum as known, and the network estimates a correction $\sLight\,\Delta\delta t^\sat$ to it.
+\item \emph{Inter-system offset.} GPS is the time reference and has no offset. An undifferenced filter therefore
+      estimates one clock for GPS and one offset for each other constellation.
+\item \emph{Troposphere.} \dcref{eq:atmos-tropo-total}{The equation of the slant delay} splits $T^\sat_\rx$. A model supplies the hydrostatic
+      part. The filter estimates the wet part and, as an option, two gradients.
+\end{itemize}
+\codenote{\texttt{GnssCorrections::getSatelliteClockCorrection} in \texttt{corrections/GnssCorrections.cpp}}
 
-The two equations differ structurally in the sign of the ionospheric
-term: $+\mu_\sigl I$ on code, $-\mu_\sigl I$ on phase.  Further
-remarks:
+\subsection{Signals that form a row}\label{sec:obs-signals}
 
-\begin{enumerate}[leftmargin=*, itemsep=0pt]
-\item The phase ambiguity $N^\sat_{\rx,\sigl}$ is an integer in
-      principle, but the receiver and satellite phase biases
-      $b_{\rx,\sigl} - b^\sat_\sigl$ contaminate it.  A \emph{float}
-      solution absorbs these biases into $N^\sat_{\rx,\sigl}$, which
-      leaves a non-integer state with no structural advantage over the
-      code observation.  Integer-valued ambiguities therefore require
-      either external Fractional Cycle Bias (FCB) products or
-      differencing (\Cref{sec:diff}), which cancels the common-mode
-      bias terms.
-\item The clock product $\sLight\,\mathrm{d}t^\sat$ comes from the
-      analysis-centre CLK file (post-processing) or from the broadcast
-      clock refined by a streamed SSR correction (real time,
-      \dcref{sec:ssr}{the SSR-corrections document}).  The filter treats
-      it as deterministic.  Its error enters the observation: the part
-      common to all satellites is absorbed by the receiver clock state,
-      and the satellite-specific part remains in the residuals.  The
-      network estimator adds a per-satellite clock correction to the
-      product clock as a parameter of its own (\Cref{sec:obs-shared}).
-\item The system time offset $\sLight\,\delta t^{(g(\sat))}_\rx$ is
-      zero by construction when $g(\sat)$ is the reference
-      constellation, which is GPS (the state manager keys no offset for
-      GPS).  With the receiver clock $\sLight\,\mathrm{d}t_\rx$, a
-      multi-constellation run therefore carries $|\sysset|$ clock-like
-      states in total.
-\item The slant tropospheric delay is the hydrostatic
-      zenith delay mapped by the dry mapping function plus the wet
-      zenith delay mapped by the wet mapping function
-      (\texttt{PppObservation} fields \texttt{mf\_d} and \texttt{mf\_w}).
-\item The equations omit the deterministic model corrections applied to
-      the computed range: satellite and receiver antenna phase-centre
-      offsets and variations, the relativistic terms, site displacement,
-      and, on phase rows only, the carrier-phase wind-up.  The wind-up
-      follows the \texttt{nominal-wu93} sign convention.
-\end{enumerate}
+A receiver can track several bands of a satellite and several signals on one band. Uncombined processing takes one code
+row and one phase row per band.
 
-\subsection{Geometric range and linearisation}\label{sec:obs-geometry}
+\paragraph{Bands.}
+\texttt{processing.frequency\_mode} selects the bands. The default \texttt{dual} takes two: L1/L2 of GPS and QZSS,
+E1/E5a of Galileo, G1/G2 of GLONASS, B1I/B3I of BeiDou, and L1/L5 of SBAS. The values \texttt{triple}, \texttt{all}, and
+\texttt{independent} take more bands.
 
-The geometric range $\geomrange^\sat_\rx = \|\satpos - \rxpos_\rx\|_2$
-enters \Cref{eq:obs-code,eq:obs-phase} non-linearly through the
-receiver position $\rxpos_\rx$.  The filter linearises about the
-current estimate $\hat{\rxpos}_\rx$:
+\paragraph{Canonical signal.}
+One signal stands for a band, its \emph{canonical signal}. The code and the phase of a band each have one. The model
+chooses it at the first epoch that shows the constellation and keeps it for the run, so an ambiguity always belongs to
+the same signal. A satellite that lacks the canonical signal at an epoch gives no row for the band, even if it shows
+another signal there. A band that no satellite shows at the first epoch gives no row in the whole run.
+
+\texttt{processing.signal\_priorities} lists the signals of each constellation in order of preference.
+\texttt{processing.canonical\_signal\_rule} chooses among them by the number of satellites that show a signal. The
+default \texttt{count} takes the signal with the largest number, and the earlier entry of the list wins a tie. The value
+\texttt{priority} takes the first entry whose number reaches a fraction of the largest number
+(\texttt{processing.canonical\_signal\_min\_coverage}, default 0.5). The code then follows the tracking mode of the
+phase, if that code reaches the same fraction. The stations of the network use \texttt{priority} in the reference
+configurations. The built-in user always uses \texttt{count} (\dcref{sec:user-records}{the signals of the user}).
+
+With \texttt{processing.channel\_mode} set to \texttt{all} (default \texttt{single}), every tracked signal of the
+selected bands forms a row. The network can also add a second code on band~1 and read two Galileo tracking modes as one
+signal (\dcref{sec:net-constellations}{the section on constellations and signals}).
+
+\paragraph{Exclusions.}
+The model leaves out a satellite below the elevation mask (\texttt{processing.elevation\_mask\_deg}, default \ang{10},
+reference value \ang{15}). The user of a network file has the same mask unless
+\texttt{network.closed\_loop.elevation\_mask\_deg} gives it its own. A single receiver also leaves out the phase of a satellite whose clock comes from the
+broadcast message alone. The error of this clock is about a meter, far above the noise of the phase.
+
+\paragraph{Ionosphere-free rows of plain PPP.}
+Plain PPP combines the signals $\sigl_1$ and $\sigl_2$ of two bands into one observation:
+\begin{equation}
+\code_{\mathrm{IF}} = c_1\,\code_{\sigl_1} - c_2\,\code_{\sigl_2},
+\qquad c_1 = \frac{f_{\sigl_1}^2}{f_{\sigl_1}^2-f_{\sigl_2}^2},
+\qquad c_2 = \frac{f_{\sigl_2}^2}{f_{\sigl_1}^2-f_{\sigl_2}^2},
+\qquad \sigma^2_{\mathrm{IF}} = c_1^2\,\sigma^2_{\sigl_1} + c_2^2\,\sigma^2_{\sigl_2} .
+\label{eq:obs-if}
+\end{equation}
+The phases and the modeled values combine in the same way. The first-order ionosphere cancels, so the row needs no
+ionosphere state. The ambiguity is one real number per pair, in meters. When both signals have the same noise, the
+combination multiplies it by $\sqrt{c_1^2+c_2^2}$, about 3 for GPS L1 and L2. The model skips a pair with a factor above
+10.
+
+In the mode \texttt{dual} a satellite has one pair of codes and one pair of phases. It leaves the epoch when either pair
+is incomplete. With more bands the model pairs the first band of the constellation with each of the others. The filter
+treats these pairs as independent, although they share a signal.
+\codenote{\texttt{PppModel::decideConstellationCanonicals} in \texttt{model/PppModelCanonicalSignals.cpp},
+\texttt{PppModel::selectSignals} in \texttt{model/PppModelSignalSelection.cpp}, \texttt{PppModel::processIonoFreePair}
+in \texttt{model/PppModelObservableForming.cpp}, \texttt{PppModel::computeModels} in \texttt{model/PppModel.cpp},
+\texttt{isUsableMeasurement} in \texttt{measurement/MeasurementModelRow.cpp}}
+
+\subsection{Geometry and emission time}\label{sec:obs-geometry}
+
+The range $\geomrange^\sat_\rx = \|\satpos - \rxpos_\rx\|$ is a nonlinear function of the receiver's position
+$\rxpos_\rx$. The filter uses its linear form about an approximate position $\hat{\rxpos}_\rx$:
 \begin{equation}
 \geomrange^\sat_\rx
 \;=\;
@@ -109,185 +132,177 @@ current estimate $\hat{\rxpos}_\rx$:
 \;+\; \mathcal{O}\!\left(\|\rxpos_\rx - \hat{\rxpos}_\rx\|^2\right),
 \label{eq:geom-linear}
 \end{equation}
-with the unit line-of-sight
+with the unit vector from the receiver to the satellite
 \begin{equation}
 \los^\sat_{\hat{\rx}}
 \;:=\;
 \frac{\satpos - \hat{\rxpos}_\rx}{\|\satpos - \hat{\rxpos}_\rx\|_2}.
 \label{eq:los}
 \end{equation}
-The position columns of the Jacobian row $\jacH_{(\sat,\sigl)}$ are
-therefore $-(\los^\sat_{\hat{\rx}})^{\Tr}$.  One linearisation per epoch
-suffices for sub-metre residual targets.  For large initial position
-offsets the engine can relinearise within the epoch
-(\texttt{processing.relinearize\_geometry}, \dcref{sec:kf-iekf}{the iterated-update section of the filtering document}).  The flag
-defaults to off in code; the PPP, PPP-RTK, baseline and real-time
-configurations in \texttt{config/} enable it, and the network reference
-configurations (\texttt{config/golden/golden\_field\_refound.json},
-\texttt{config/golden/golden\_sim\_refound.json}) leave it off.
+The position columns of the design matrix are therefore $-(\los^\sat_{\hat{\rx}})^{\Tr}$. The neglected term is at most
+$\|\rxpos_\rx-\hat{\rxpos}_\rx\|^2/(2\geomrange^\sat_\rx)$. It reaches \SI{0.25}{mm} for an offset of \SI{100}{m} and
+\SI{2.5}{cm} for \SI{1}{km}.
 
-The satellite position $\satpos$ is a function of the transmission
-time.  \texttt{Geometry::computeEmissionState} obtains the emission time
-in one step from the \emph{pseudorange} rather than by iterating against
-the geometric range, which depends on $\rxpos_\rx$.  The time of flight
-$\tau = \code / \sLight$ and the satellite clock are subtracted from the
-receiver epoch.  The receiver clock bias $\mathrm{d}t_\rx$ enters the receiver epoch as
-$+\mathrm{d}t_\rx$ and the pseudorange as $+\sLight\,\mathrm{d}t_\rx$,
-so it cancels exactly.  The remaining error $(I+T+\varepsilon)/\sLight
-\approx 30$--$60$~ns displaces the satellite by less than a millimetre,
-below any PPP threshold.  The seed pseudorange is the ionosphere-free
-combination of the clock-reference signals when available
-(\texttt{Geometry::extractPseudorange}), so the ionospheric part of that
-error applies only to the single-frequency fallback.  A range-based fixed
-point is avoided on purpose: iterating against $\geomrange^\sat_\rx$
-would reintroduce an uncancelled $\mathrm{d}t_\rx$ and drive a
-positive-feedback loop through the receiver-clock state.
+A single receiver takes its current position estimate as $\hat{\rxpos}_\rx$, and an optional second pass repeats the
+linearization within the epoch (\dcref{sec:kf-iekf}{the iterated update}). The network takes one fixed position per
+station, the \emph{held coordinate} (\dcref{sec:frame-arp}{the section on the antenna reference point}). It can estimate
+a small offset from this coordinate (\dcref{sec:sta-position}{the constrained station position}).
 
-The one second pass is the \texttt{model\_corrections.refine\_emission\_time}
-block in \texttt{Geometry::computeSatelliteGeometry} (default on).  It
-re-runs \texttt{computeEmissionState} on a cleaned pseudorange: the seed
-minus the slant hydrostatic delay and the IF-combined ATX projection,
-plus the periodic relativistic clock term.  This refines the
-pseudorange; it is not a range-versus-position iteration.
+\paragraph{Emission time.}
+In these equations $\satpos$ is the position of the satellite at the moment of emission, turned by the rotation of the
+Earth during the flight (\dcref{sec:obsphys-sagnac}{the Earth-rotation correction}). The model takes the emission time
+from a pseudorange:
+\begin{equation}
+t^\sat \;=\; t_\rx - \frac{\code}{\sLight} - \mathrm{d}t^\sat .
+\label{eq:obs-emission}
+\end{equation}
+Here $t_\rx$ is the epoch by the receiver's own clock. The error of this clock is part of both $t_\rx$ and
+$\code/\sLight$, so it cancels. A flight time from the geometric range would leave it in $t^\sat$. The delays and the
+noise of $\code$ remain, some tens of nanoseconds. They move the satellite by less than a millimeter.
 
-\subsection{One equation for every parameter set}\label{sec:obs-shared}
+A rounding error of the epoch $t_\rx$ would not cancel. A satellite moves about \SI{4}{mm} in a microsecond, so the
+conversion of the epoch to GPS time must be exact (\dcref{sec:frame-timescale}{the section on time scales}).
 
-\Cref{eq:obs-code,eq:obs-phase} are written once in code, as the list of
-terms that \texttt{observationEquation}
-(\texttt{measurement/ObservationEquation.hpp}) returns for a row.  Three
-callers build a row through it: the single-receiver filter
-(\texttt{MeasurementModel}), the network estimator's station rows
-(\texttt{networkStationRows}, \texttt{network/assembly/StationRows.cpp}) and
-the first-epoch seeds (\texttt{measurement/Seeds.cpp},
-\dcref{sec:estinfra-init}{the first-epoch seeding section of the estimator-infrastructure document}).  The user's rows and the network's rows are
-therefore one equation evaluated over two different parameter sets.  The
-predicted observable of a row is
+\paragraph{Choice of the pseudorange.}
+The model takes as $\code$ the first of these that it can form:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item the ionosphere-free combination of the clock-reference pair, which the bias file names (\Cref{sec:state-families}),
+\item the ionosphere-free combination of the first two bands of the priority list whose codes have a bias in the file,
+      with these biases applied,
+\item the same combination without biases, from the first two bands that the satellite shows,
+\item a single code.
+\end{enumerate}
+The reference configurations read no bias file, so their list starts at the third choice. The ionosphere delays the lower
+frequency more. The model therefore refuses a pair whose higher-frequency code is longer by more than \SI{30}{m} and
+goes on to the next choice.
+
+\texttt{model\_corrections.refine\_emission\_time} (default on) evaluates \Cref{eq:obs-emission} a second time. It first
+removes the slant hydrostatic delay, the antenna corrections, and the periodic relativistic term of the clock from the
+pseudorange. An error of a few nanoseconds remains.
+\codenote{\texttt{Geometry::extractPseudorange}, \texttt{Geometry::computeEmissionState}, and
+\texttt{Geometry::computeSatelliteGeometry} in \texttt{model/ModelGeometry.cpp}}
+
+\subsection{One equation for the filter and the network}\label{sec:obs-shared}
+
+The software writes \Cref{eq:obs-code,eq:obs-phase} once, as a sum of terms. The filter of a single receiver and the
+stations of the network build their rows from this sum. A user and the network therefore share one model and differ only
+in the parameters they estimate. The predicted observation is
 \begin{equation}
 \hat z^\sat_{\rx,\sigl}
 \;=\; z^{\sat,\mathrm{mod}}_{\rx,\sigl}
-\;+\; \sum_{e}\; a_e \sum_{k} h_{e,k}\,x_{e,k},
+\;+\; \sum_{e}\,\sum_{k} h_{e,k}\,x_{e,k} .
 \label{eq:obs-terms}
 \end{equation}
-where $z^{\mathrm{mod}}$ is the a-priori model value of the signal (the
-range at the linearisation position, the a-priori troposphere, the product
-clock and the deterministic corrections of the last remark above), $e$ runs
-over the terms of \Cref{tab:obs-terms} in the order listed, $a_e$ is the
-term's own factor (one unless stated), $h_{e,k}$ the partial of the
-$k$-th parameter of the term and $x_{e,k}$ its value at the linearisation
-point.  The innovation of the row is $\innov = z - \hat z$ and the
-Jacobian row holds $a_e h_{e,k}$ in the column the parameter occupies.  A
-term whose parameter does not exist in the parameter set is absent, which
-is the same as adding zero; a phase row whose ambiguity does not exist has
-no equation.
+The index $e$ runs over the terms of \Cref{tab:obs-terms} and $k$ over the parameters of a term. Each parameter has a
+value $x_{e,k}$ and a partial $h_{e,k}$, and the design matrix holds the partial in the column of the parameter. The
+innovation of the row is $\nu = z - \hat z$, with $z$ the observed code or phase. A term without its parameter drops out
+of the sum, but a phase without an ambiguity gives no row.
 
-\begin{table}[tbp]
+The \emph{modeled value} $z^{\mathrm{mod}}$ holds everything that needs no parameter. It contains the range at
+$\hat{\rxpos}_\rx$, the satellite clock with its periodic relativistic term, the slant hydrostatic delay, the antenna
+corrections, the Shapiro delay, and the site displacement. A phase row adds the wind-up, and a bias file adds its biases
+(\dcref{sec:obsphys-model}{the section on the modeled value}).
+
+\begin{table}[!htb]
 \centering
-\caption{Terms of the predicted observable, in the order of the sum
-(\texttt{ObsEffect} in \texttt{measurement/ObservationEquation.hpp}).
-$\mu_\sigl$ is \Cref{eq:iono-scaling}.}
-\label{tab:obs-terms}
-\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.1cm}
-                >{\raggedright\arraybackslash}p{4.6cm}
-                >{\raggedright\arraybackslash}p{3.6cm}
-                >{\raggedright\arraybackslash}p{3.6cm}@{}}
+\footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.125\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.105\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}l@{}}
 \toprule
-Term & Parameter & Partial & Present on \\
+Term & Parameter & Partial & Rows & Exists & Used by \\
 \midrule
-range correction & receiver position $\rxpos_\rx$ (three columns) & $-\los^\sat$, applied to $\rxpos_\rx - \rxpos_0$ (\Cref{eq:geom-linear}) & every row \\
-receiver clock & $\sLight\,\mathrm{d}t_\rx$ & $+1$ & every row \\
-phase clock & $\sLight\,\mathrm{d}t^{\phi}_\rx$ & $+1$ & phase rows \\
-troposphere & $\zwd_\rx$ & $m_w(\theta^\sat_\rx)$ & every row \\
-gradients & $(g_N, g_E)$ & $m_g(\theta)\cos\alpha$, $m_g(\theta)\sin\alpha$ (\Cref{eq:tropo-mapping}) & every row \\
-inter-system bias & $\sLight\,\delta t^{(g)}_\rx$, $g$ not the time reference & $+1$ & every row \\
-slant ionosphere & $I^\sat_{\rx,1}$ & $+\mu_\sigl$ on code, $-\mu_\sigl$ on phase & uncombined rows \\
-receiver code bias & $B_{\rx,\cdot}$ (\Cref{sec:state}) & coefficient of the receiver-bias rule ($1$, or the geometry-free coefficient of \dcref{eq:estinfra-bias-coef}{the code-bias seed of the estimator-infrastructure document}) & code rows, uncombined, with \texttt{estimation.estimate\_ifb} \\
-satellite code bias & $B^\sat_\sigl$ & $+1$ & code rows, with \texttt{estimation.estimate\_sat\_biases} \\
-satellite phase bias & $\bar b^\sat_\sigl$ and, with the receiver phase bias, $\delta_{\rx,\sigl}$ & $+1$ each & uncombined phase rows, with \texttt{estimation.estimate\_sat\_phase\_biases} \\
-satellite clock & $\Delta\delta t^\sat$ & $-1$ & uncombined rows, with \texttt{estimation.estimate\_sat\_clocks} \\
-SSR bias & none (a known value) & the decoded bias times $+1$ & every row; none on the network's own rows \\
-ambiguity & $\lambda N$ in metres; on the NL/WL basis $N_{\mathrm{NL}}$ and $N_{\mathrm{WL}}$ in cycles & $+1$; on the NL/WL basis $\lambda_\sigl$ and $\mp\lambda_\sigl$ & phase rows \\
-phase colour & per-satellite nuisance & $+1$ & phase rows, with \texttt{network.phase\_colour\_state} \\
+% range
+range & $\rxpos_\rx-\hat{\rxpos}_\rx$ & $-(\los^\sat_{\hat{\rx}})^{\Tr}$ & all &
+  always, in the network with \texttt{network.station\_position\_prior} & N, U \\
+% clocks
+receiver clock & $\sLight\,\mathrm{d}t_\rx$ & $1$ & all & without differences & N \\
+inter-system offset & $\sLight\,\delta t^{(g)}_\rx$ & $1$ & all but GPS & without differences & N \\
+satellite clock correction & $\sLight\,\Delta\delta t^\sat$ & $-1$ & all & in the network & N \\
+\addlinespace
+% atmosphere
+wet troposphere & $\zwd_\rx$ & $\mfw(\elev^\sat_\rx)$ & all & always & N, U \\
+gradients & $\gN$, $\gE$ & $\mfg\cos\azim^\sat_\rx$, $\mfg\sin\azim^\sat_\rx$ & all &
+  with \texttt{estimate\_tropo\_gradients} or \texttt{network.estimate\_tropo\_gradients} & U \\
+slant ionosphere & $I^\sat_{\rx,1}$ & $+\mu_\sigl$ on code, $-\mu_\sigl$ on phase & uncombined & always & N, U \\
+\addlinespace
+% code biases
+receiver code bias & $B_{\rx,\cdot}$ & $1$, or \dcref{eq:estinfra-bias-coef}{the code-bias coefficient} &
+  uncombined code & with \texttt{estimate\_ifb} & N \\
+satellite code bias & $\bar B^\sat_\sigl = -B^\sat_\sigl$ & $1$ & code &
+  with \texttt{estimate\_sat\_biases} or \texttt{network.estimate\_sat\_code\_bias} & N \\
+% phase biases and known biases
+satellite phase bias & $\bar b^\sat_\sigl = -b^\sat_\sigl$ & $1$ & phase & in the network & N \\
+receiver phase bias & $\delta_{\rx,\sigl}$ & $1$ & phase & with \texttt{network.phase\_datum\_eq34} & N \\
+known satellite bias & none, the known value $\tilde B^\sat_\sigl$ or $\tilde b^\sat_\sigl$ & $1$ as a factor & all &
+  outside the network & U \\
+\addlinespace
+% ambiguity
+ambiguity & $\lambda_\sigl N^\sat_{\rx,\sigl}$, or $N_a$ and $N_a-N_b$ & $1$, or $\lambda_\sigl$ and $-\lambda_\sigl$ &
+  phase & always & N, U \\
+\midrule
+% terms that the two equations do not have
+phase clock & $\sLight\,\mathrm{d}t^{\phi}_\rx$ & $1$ & phase & with \texttt{estimate\_phase\_clock} & none \\
+receiver-satellite code bias & $D^\sat_{\rx,\sigl}$ & $1$ & uncombined code &
+  with \texttt{estimate\_rx\_sat\_code\_bias} or \texttt{network.closed\_loop.rx\_sat\_code\_bias} & U \\
+phase color & $\xi^\sat_\rx$ & $1$ & uncombined phase &
+  with \texttt{phase\_colour\_state} or \texttt{network.phase\_colour\_state} & N, U \\
 \bottomrule
 \end{tabular}
+\caption{Terms of the predicted observation. A key without a section belongs to \texttt{estimation}. The last column
+marks the terms of the network's stations (N) and of its built-in user (U) in the reference configurations.}
+\label{tab:obs-terms}
 \end{table}
 
-\paragraph{Parameter views.}
-The caller owns the parameters.  It passes a lookup that answers, for one
-typed identity (kind, form, satellite, signal), the column and the
-linearisation value, or no column when the parameter does not exist.  The
-single-receiver filter answers from its state vector through
-\texttt{UserParamView} (\texttt{measurement/UserParamView.hpp}), which maps
-an identity to the key formats of \Cref{sec:state-indexing} and to the
-fixed core columns.  The network answers from the station's own parameter
-set through \texttt{NetView} (\Cref{sec:state-network}).  A shared satellite
-parameter (clock, phase bias, code bias) answers with its border column and
-the value zero, because it is absolute in the joint solve and is never
-written back to a station.  A seed asks for fewer terms: it subtracts only
-those known when its state is born, selected by a mask of terms
-(\dcref{sec:estinfra-init}{the first-epoch seeding section}).  A network station always carries one ambiguity
-per band, whatever \texttt{estimation.state\_ambiguity\_basis} says.
+\Cref{sec:state} describes the parameters. The last three terms of the table extend \Cref{eq:obs-code,eq:obs-phase}, and
+each of them models an error that only some configurations estimate. The second form of the ambiguity belongs to the
+wide-lane basis, whose states are in cycles (\Cref{sec:state-families}).
 
-\paragraph{Signs shared by the network and the user.}
-The network estimates the satellite biases and clocks as parameters; a user
-of the network's corrections takes the same quantities as known terms.  The
-two agree only if the partial of the estimated parameter and the
-multiplier of the known term are the same number, so one constant each
-serves both sides: $+1$ for a satellite bias, code or phase
-(\texttt{kSatBiasSign}), and $-1$ for the satellite clock correction
-(\texttt{kSatClockPartial}).  The clock enters with $-1$ because the
-observable carries $-\sLight\,\mathrm{d}t^\sat$ and the a-priori product
-clock is already inside the modelled value.  The imported bias sign is
-treated with the SSR mapping (\dcref{sec:ssr}{the SSR-corrections document}).
-Doppler rows are not part of this equation: velocity, clock rate and the
-inertial states are columns only a single-receiver configuration has.
+\paragraph{Parameters.}
+The function that forms the sum owns no parameter. It asks the estimator for the column and the value of each one. The
+filter answers from its state vector, and a network station from its own set of parameters (\Cref{sec:state-network}).
+In this set the satellite parameters have the value zero, because the joint solve estimates their whole value. In one
+case a station takes a satellite code bias as a known value (\dcref{sec:net-cbdatum}{the datum of the code biases}).
 
-\subsection{Stochastic model}
+The same terms give most new states their first value, an observation minus the terms that are known when the state
+starts (\dcref{sec:estinfra-init}{the section on state seeds}).
 
-The observation noise covariance of an epoch is diagonal, with entries
+\paragraph{Signs.}
+The network estimates the satellite biases and the clock corrections, and a user applies them as known values. Both
+sides need the same sign, because a wrong one leaves twice the bias in every row. The software therefore stores
+every satellite bias as the observation contains it. The network estimates $\bar B^\sat_\sigl$ and $\bar b^\sat_\sigl$
+with the partial $+1$. A user adds the values $\tilde B^\sat_\sigl$ and $\tilde b^\sat_\sigl$ that it receives, also with
+the factor $+1$ (\dcref{sec:ssr-bias}{the section on the biases of a stream}). The clock correction has the partial
+$-1$, because both equations subtract the satellite clock. It reaches a user through the satellite clock in the modeled
+value.
+
+\paragraph{Other rows.}
+Two kinds of rows do not use the sum. A filter that estimates its velocity also has Doppler rows, with an equation of
+their own (\dcref{sec:imu-coupling}{the section on the Doppler row}). The baseline modes form double differences directly
+from the observed minus the modeled values of two receivers (\Cref{sec:dd}).
+\codenote{\texttt{observationEquation} in \texttt{measurement/ObservationEquation.cpp},
+\texttt{MeasurementModel::buildJacobianRow} in \texttt{measurement/MeasurementModelRow.cpp},
+\texttt{UserParamView::find} in \texttt{measurement/UserParamView.cpp}, \texttt{networkStationRows} and
+\texttt{NetView::find} in \texttt{network/assembly/StationRows.cpp}, \texttt{seedResidual} in
+\texttt{measurement/Seeds.cpp}, \texttt{PppModel::computeBaseModeledValue} in \texttt{model/PppModel.cpp}}
+
+\subsection{Variance of a row}\label{sec:obs-variance}
+
+Before any difference, the covariance matrix $\Rmat$ of the observations of an epoch is diagonal. Each variance is a
+value at the zenith times an elevation factor:
 \begin{equation}
 \sigma^2_{\rx,\sat,\sigl}
 \;=\;
-\sigma^2_{0,\text{type}(\sigl)}\;\cdot\; w(\theta^\sat_\rx)^{-1}\;\cdot\;
-\xi(\text{C/N}_0\text{ at } (\rx,\sat,\sigl)),
+\sigma^2_{\mathrm{zen}}\,
+\bigl(\sin\elev^\sat_\rx\bigr)^{-2p} .
 \label{eq:noise-model}
 \end{equation}
-The three factors are:
-\begin{itemize}[leftmargin=*, itemsep=0pt]
-\item a per-type baseline ($\sigma_{0,\text{code}}$,
-      $\sigma_{0,\text{phase}}$ from \texttt{filter.measurement\_noise});
-\item an elevation down-weighting factor
-      $w(\theta^\sat_\rx)^{-1} = (\sin\theta^\sat_\rx)^{-2p_{\text{type}}}$
-      with a continuous, type-dependent exponent.  Code and Doppler rows
-      use \texttt{filter.code\_elevation\_power} and carrier-phase rows
-      \texttt{filter.phase\_elevation\_power}; both default to 1.0, which
-      scales the variance by the squared cosecant of the elevation.  When
-      the sine of the elevation is at most \texttt{1e-6}, a guard returns
-      $\sigma^2_0$ unamplified.  The derivation is in
-      \dcref{eq:qc-elevation}{the stochastic-model section of the
-      quality-control document};
-\item a carrier-to-noise-ratio term $\xi$, parameterised by
-      \texttt{snr\_model\_params}.
-\end{itemize}
-\texttt{filter.stochastic\_model} selects the weighting strategy:
-\texttt{constant}, \texttt{elevation} (the default), \texttt{snr} or
-\texttt{satellite\_block}.  Only the \texttt{snr} strategy uses the
-carrier-to-noise term, and it does not multiply the baseline variance by
-a factor: for code and phase rows it replaces the baseline variance by
-the variance-additive Hadas--Bosy form built from the observed
-carrier-to-noise ratio (coefficients \texttt{code\_a}, \texttt{code\_b},
-\texttt{phase\_a}, \texttt{phase\_b}; the ratio is clamped to
-20--55~dB-Hz by default; code rows take a per-band scale), then applies
-the elevation factor
-(\texttt{StochasticModelWeight::computeSnr}).  Cross-correlations between
-observations are zero in the undifferenced parameterisation; differencing
-introduces the structured correlations treated in \Cref{sec:diff}.
+\texttt{filter.stochastic\_model} selects the source of $\sigma_{\mathrm{zen}}$. With \texttt{elevation}, the default and
+the reference value, it is one constant for all codes and another for all phases. The values \texttt{snr} and
+\texttt{satellite\_block} make it depend on the signal strength or on the type of the satellite. The value
+\texttt{constant} drops the elevation factor. The exponent $p$ is 1 by default, so $\sigma$ grows with $1/\sinel$.
 
-The variance of a row is \Cref{eq:noise-model} on the network estimator's
-own rows (\texttt{rowVariance} in
-\texttt{measurement/MeasurementModelVariance.cpp}).  A user of the network's
-corrections adds the uncertainty of the corrections it applies to the same
-variance: the satellite accuracy index with its clock-staleness growth, the
-phase-bias sigma on phase rows, the combined-correction sigma where it
-replaces those two, and a down-weighting factor on code rows without a
-bias-product entry (\dcref{sec:ssr}{the SSR-corrections document}).
+Further factors raise the variance of single rows, for example of a code without a known bias.
+\dcref{sec:stoch-dispatch}{The section on observation weights} gives the constants, the other values, and these factors.
+A user can add the uncertainty of the corrections that it applies (\dcref{sec:ssr-variance}{the variance of a corrected
+row}). A difference between satellites correlates the rows (\Cref{eq:bssd-noise}).
+\codenote{\texttt{StochasticModelWeight::computeVariance} in \texttt{model/StochasticModel.cpp}, \texttt{rowVariance}
+in \texttt{measurement/MeasurementModelVariance.cpp}}

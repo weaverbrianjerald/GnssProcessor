@@ -1,6 +1,6 @@
 /**
  * @file PostFitSlip.cpp
- * @brief The post-fit slip flag's arithmetic (include/network/qc/PostFitSlip.hpp, card PSF): the projection, the
+ * @brief The post-fit slip flag's arithmetic (include/network/qc/PostFitSlip.hpp): the projection, the
  *        pass's cross-section and test, the identification and the epoch's commit.
  */
 
@@ -9,6 +9,7 @@
 #include "network/ar/RingFix.hpp"            // kRingFixSignBands
 #include "network/ar/RingFixWindow.hpp"      // ringFixSignBand (the elevation bands)
 #include "network/qc/CrossSectionTest.hpp"   // the robust standardization and Student's t tail
+#include "network/qc/RobustStats.hpp"         // medianCopy (the upper middle value)
 
 #include <algorithm>
 #include <cmath>
@@ -27,12 +28,6 @@ std::optional<double> stepOf(const PostFitSlipState& st, const PostFitSlipSample
     return s.p_m - it->second.second;
 }
 
-double medianOf(std::vector<double> v) {
-    const std::size_t h = v.size() / 2;
-    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(h), v.end());
-    return v[h];
-}
-
 /// The named cases of one grouping: groups whose median v (at least @p nmin members) stands out of the other groups'
 /// medians under the same robust t test; their standardized medians.
 template <class Key>
@@ -42,7 +37,7 @@ std::map<Key, double> namedGroups(const std::map<Key, std::vector<double>>& grou
     for (const auto& [k, vs] : groups) {
         if (vs.size() < nmin) continue;
         keys.push_back(k);
-        med.push_back(medianOf(vs));
+        med.push_back(medianCopy(vs));
     }
     std::map<Key, double> out;
     const std::vector<int> one_band(med.size(), 0);

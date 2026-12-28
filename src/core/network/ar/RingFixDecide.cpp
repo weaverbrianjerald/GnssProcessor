@@ -5,12 +5,13 @@
  */
 
 #include "network/ar/RingFixDecide.hpp"
-#include "network/emit/LinkIono.hpp"   // the link-ionosphere wire's integer flag (card NIW)
+#include "network/emit/LinkIono.hpp"   // the link-ionosphere wire's integer flag
 
 #include "common/GnssIdentity.hpp"            // constellationKey, systemOfSat
 #include "config/GnssConfig.hpp"              // getNetworkConfig (network.parallel_ring_fix_readings)
 #include "network/ar/ArcGraph.hpp"            // arcgraph::Dsu, CycleTerm, CycleLattice
 #include "network/ar/RingFixHold.hpp"           // networkRingFixTraceResumeEdges (the suspensions' second edges)
+#include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
 #include "network/ar/RingFixWindow.hpp"         // ringFixSignNarrowLane, ringFixWindowResolution (the sign release)
 #include "network/assembly/Contributions.hpp" // ContributionKind (the phase rows of a residual)
 #include "network/assembly/RowClassify.hpp"   // rowTagAt, rowClassOfKind, rowObservationCode (the guard's code rows)
@@ -102,6 +103,39 @@ std::optional<double> phaseResidual(const StationAssembly& R, const Eigen::Vecto
         if (kind != ContributionKind::DataPhase && kind != ContributionKind::DataPhaseSecond) continue;
         if (std::abs(R.A_r(k, col)) > 0.5) return resid(k);
     }
+    return std::nullopt;
+}
+
+/// The post-fit residual (m) and the weight (1/m^2) of a station's data code rows, by satellite.
+struct StationCodeRows {
+    std::map<std::pair<std::string, std::string>, std::pair<double, double>> by_code;   ///< By code name.
+    std::map<std::pair<std::string, char>, std::pair<double, double>>        by_band;   ///< By band digit, the first row.
+};
+
+/// The code rows of one station's assembly from its post-fit residuals (observed minus computed).
+StationCodeRows stationCodeRows(const StationAssembly& R, const Eigen::VectorXd& resid) {
+    StationCodeRows out;
+    for (Eigen::Index row = 0; row < resid.size(); ++row) {
+        const RowTag& tag = rowTagAt(R, row);
+        const double w = row < R.w.size() ? R.w(row) : 1.0;
+        if (rowClassOfKind(tag.kind, w) != NetRowClass::ObsCode || !tag.sat.valid()) continue;
+        const std::string code = rowObservationCode(tag);
+        if (code.size() < 2) continue;
+        const std::string sat = tag.sat.str();
+        out.by_code.emplace(std::make_pair(sat, code), std::make_pair(resid(row), w));
+        out.by_band.emplace(std::make_pair(sat, code[1]), std::make_pair(resid(row), w));
+    }
+    return out;
+}
+
+/// The code row behind a phase signal: the code tracked with it ("L1C" -> "C1C"), else the first of its band.
+std::optional<std::pair<double, double>> codeRowOf(const StationCodeRows& rows, const std::string& sat,
+                                                   const std::string& phase) {
+    if (phase.size() < 2) return std::nullopt;
+    const auto exact = rows.by_code.find({sat, "C" + phase.substr(1)});
+    if (exact != rows.by_code.end()) return exact->second;
+    const auto band = rows.by_band.find({sat, phase[1]});
+    if (band != rows.by_band.end()) return band->second;
     return std::nullopt;
 }
 
@@ -368,6 +402,16 @@ void cascadeLinksNotRead(NetworkRingFix& rf, NetworkRunTraces& traces, const std
     }
 }
 
+/// Stamps the epoch on the links that are tree edges of it (their event window opens when they leave the tree).
+/// Only a tree edge of the link's own bands counts: an arc that is a tree edge of another
+/// family (a third band's one-band tree) is not a tree link of the pair, and stamping it would refuse the
+/// pair link on that arc for as long as the other tree keeps it.  With every chain family a considered
+/// pair (dual frequency), every edge stamps.
+void stampTreeEdges(NetworkRingFix& rf, const ChainEpochObs& obs, double now_s) {
+    for (const ChainEdgeObs& e : obs.edges)
+        if (rf.signalOfConsideredPair(e.sys, e.signal)) rf.last_tree_s[{e.station, e.sat}] = now_s;
+}
+
 }  // namespace
 
 void networkRingFixDecideReports(NetworkRun& run, const NetworkEpoch& ep) {
@@ -380,6 +424,28 @@ void networkRingFixDecideReports(NetworkRun& run, const NetworkEpoch& ep) {
     // ---- End of the bindings ----
     if (rf.reattach) reportUntiedOutcomes(rf, stations, now_s, t, traces);
     if (!rf.keep_refusals.empty()) reportKeepRefusals(rf, stations, t, traces);
+}
+
+void networkRingFixWithheldEpoch(NetworkRun& run, const NetworkEpoch& ep) {
+    // ---- From the run and the epoch ----
+    const ChainEpochObs* obs = ep.events.phase_datum.chain.get();
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    if (!run.ctx.carry.ring_fix || obs == nullptr || !obs->armed) return;
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the last tree and chord times, the counter
+    stampTreeEdges(rf, *obs, now_s);
+    std::set<net::ArcTuple> tree_arcs;
+    for (const ChainEdgeObs& e : obs->edges) tree_arcs.insert({e.station, e.sat, e.signal});
+    std::vector<std::optional<ChainAmbColumns>> cols(asm_res.size());   // formed at a station's first link
+    rf.counters.withheld_links_kept += ringFixPresentAtWithheldEpoch(rf, now_s, [&](const RingFixLinkId& id) {
+        if (id.station < 0 || static_cast<std::size_t>(id.station) >= asm_res.size()) return false;
+        if (tree_arcs.count({id.station, id.sat, id.sig1}) != 0 || tree_arcs.count({id.station, id.sat, id.sig2}) != 0)
+            return false;
+        std::optional<ChainAmbColumns>& c = cols[static_cast<std::size_t>(id.station)];
+        if (!c) c = chainAmbColumns(asm_res[static_cast<std::size_t>(id.station)]);
+        return c->count({id.sat, id.sig1}) != 0 && c->count({id.sat, id.sig2}) != 0;
+    });
 }
 
 RingFixDecideChain networkRingFixDecideChain(NetworkRun& run, const NetworkEpoch& ep) {
@@ -401,12 +467,8 @@ RingFixDecideChain networkRingFixDecideChain(NetworkRun& run, const NetworkEpoch
         trees[e.group].edges.emplace_back(e.child, e.parent, e.depth);
         root_of[e.group][e.child] = e.r1;
         root_of[e.group][e.parent] = e.r1;
-        // Only a tree edge of the link's own bands opens its event window: an arc that is a tree edge of another
-        // family (a third band's one-band tree) is not a tree link of the pair, and stamping it would refuse the
-        // pair link on that arc for as long as the other tree keeps it.  With every chain family a considered
-        // pair (dual frequency), every edge stamps, as before.
-        if (rf.signalOfConsideredPair(e.sys, e.signal)) rf.last_tree_s[{e.station, e.sat}] = now_s;
     }
+    stampTreeEdges(rf, obs, now_s);
     for (const ChainChordCycle& c : obs.chords) {
         cyc_of[{c.station, c.sat, c.signal}] = &c;
         trees[ringFixGroupOf(c.sat, c.signal)].chords.emplace_back(chainVertexKey(c.station), chainVertexKey(c.sat));
@@ -501,7 +563,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
     const std::map<net::ArcTuple, const ChainChordCycle*>& cyc_of = chain.cyc_of;
     const auto& rings = chain.rings;
     const std::set<net::ArcTuple>& latched = chain.latched;
-    const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;   // the elevations (sign release)
+    const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;   // elevations: sign, post-fit monitor
     const bool readings_ahead = ringFixReadingsParallel(run);   // network.parallel_ring_fix_readings, active
     const int n_threads = run.setup.n_threads;
     // ---- End of the bindings ----
@@ -560,9 +622,11 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                                  filled);
         Eigen::VectorXd resid;
         bool resid_formed = false;
-        // The near-null guard's code rows (network.ring_fix.nn_guard): (satellite, band digit) -> post-fit O - C (m).
+        // Near-null code rows (network.ring_fix.nn_guard, monitor, re-validation): (satellite, band) -> O - C (m).
         std::map<std::pair<std::string, char>, double> code_resid;
         bool code_formed = false;
+        // The window test's code rows (network.ring_fix.wl_window_test), formed at the station's first link that asks.
+        std::optional<StationCodeRows> window_codes;
         for (std::size_t r_i = 0; r_i < rows.size(); ++r_i) {
             const ChainChordRow& r = rows[r_i];
             RingFixRowKeys& k = ringFixRowKeysOf(row_keys, row_key_text, r, rf, chain);
@@ -647,7 +711,7 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                     o.have_resid = true;
                     o.resid_if_m = (l2s * *r1 - l1s * *r2) / (l2s - l1s);
                     // The sign release's narrow-lane projection, from the residuals at the resolution of
-                    // network_pf_rows.csv, with the line of sight's elevation.
+                    // network_pf_rows.csv, and the elevation, which the post-fit monitor reads as well.
                     if ((rf.sign_release || rf.postfit_monitor) && i < modeled.size()) {
                         for (const PppObservation& m : modeled[i]) {
                             if (m.satellite != r.sat) continue;
@@ -680,6 +744,22 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                         o.code_if_m = (g * c1->second - c2->second) / (g - 1.0);
                     }
                 }
+            }
+            // The window test (network.ring_fix.wl_window_test): the wide lane this epoch's two codes give a link by
+            // themselves, for every link with a float that is not held.
+            if (rf.wl_window.mode != RingFixWlWindowMode::Off && o.have_float
+                && (held_it == rf.links.end() || !held_it->second.held) && R.A_s.cols() == x_s.size()
+                && xr.size() == R.A_r.cols()) {
+                if (!resid_formed) {
+                    resid = R.y - R.A_s * x_s - R.A_r * xr;   // post-fit O - C
+                    resid_formed = true;
+                }
+                if (!window_codes) window_codes = stationCodeRows(R, resid);
+                const auto c1 = codeRowOf(*window_codes, r.sat, r.sig1);
+                const auto c2 = codeRowOf(*window_codes, r.sat, r.sig2);
+                if (c1 && c2)
+                    o.wl_epoch = ringFixWlEpoch(o.f1, o.f2, o.lambda1, o.lambda2, c1->first, c1->second, c2->first,
+                                                c2->second);
             }
             links.push_back(o);
         }
@@ -752,16 +832,24 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
     if (!run.ctx.carry.ring_fix) return {};   // the gate, before the bindings read the ring fix's state
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the decision counters
-    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX hold, would_hold, sign_physical, bar_end events
+    NetworkRunTraces& traces = run.traces;          // written: hold, would_hold, wl_window_wait, sign_physical, bar_end
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
     const std::vector<RingFixDecideObs>& links = readings.links;
     // ---- End of the bindings ----
     std::vector<RingFixResumeEdge> resume_edges;   // network.ring_fix.resume_response "revalidate": cleared suspensions
-    std::vector<RingFixEvent> events = ringFixDecideStep(rf, links, now_s, &resume_edges);
+    RingFixScreenEpoch screen = networkRingFixScreenOpen(run, ep);   // network.ring_fix.link_iono_screen; off: empty
+    std::vector<RingFixEvent> events = ringFixDecideStep(rf, links, now_s, &resume_edges, &screen);
     networkRingFixTraceResumeEdges(run, ep, resume_edges);
+    networkRingFixScreenAct(run, ep, screen, events);
     for (const RingFixEvent& ev : events) {
+        if (ev.wl_due)   // network.ring_fix.wl_window_test: a decision due by the other tests starts to wait
+            traces.emitEvent(t, "RINGFIX", "wl_window_wait", ev.id.sat, ringFixStationName(stations, ev.id.station),
+                             ev.wl_window.log_odds, rf.wl_window.min_log_odds, "wait",
+                             fmt::format("sig1={} sig2={} n1={} n2={} wl={} sigma_wl={:.3f} wl_window={} wl_epochs={}",
+                                         ev.id.sig1, ev.id.sig2, ev.gate.n1, ev.gate.n2, ev.gate.wl, ev.gate.sigma_wl,
+                                         ringFixWlVerdictText(ev.wl_window), ev.wl_window.epochs));
         if (ev.kind != RingFixEvent::Kind::Hold) continue;
         const std::string name = ringFixStationName(stations, ev.id.station);
         const RingFixAudit a = rf.audit.empty() ? RingFixAudit::Unlisted
@@ -799,6 +887,16 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
                                     ? fmt::format(" gate=odds log_odds_if={:.2f} log_odds_wl={:.2f}",
                                                   ev.gate.log_odds_if, ev.gate.log_odds_wl)
                                     : std::string())
+                             + (rf.wl_window.mode == RingFixWlWindowMode::Off || ev.oracle
+                                    ? std::string()
+                                    : fmt::format(" wl_window={} wl_epochs={}{}", ringFixWlVerdictText(ev.wl_window),
+                                                  ev.wl_window.epochs,
+                                                  rf.wl_window.mode == RingFixWlWindowMode::Count
+                                                      ? (ev.wl_ready ? " wl_ready=1" : " wl_ready=0")
+                                                      : ev.wl_waited_s < 0.0
+                                                          ? std::string()
+                                                          : fmt::format(" wl_waited={:.0f} wl_lane={}", ev.wl_waited_s,
+                                                                        ev.wl_other_lane ? "other" : "same")))
                              + truth_tok
                              + (ev.after_sign == RingFixAfterSign::None ? std::string()
                                 : ev.after_sign == RingFixAfterSign::Same ? std::string(" after_sign=same")
@@ -915,7 +1013,7 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
                                                    const RingFixDecideChain& chain, const RingFixDecideAudit& audit) {
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the cascade links and counters, the certified edges
-    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX cascade_hold and cascade_to_tree events
+    NetworkRunTraces& traces = run.traces;          // written: RINGFIX cascade_hold, cascade_to_tree, cascade_cut_*
     const std::vector<NetStation>& stations = run.setup.stations;
     const NetworkEstimator& est = run.engines.est;
     const net::ArcTable& arc_rows = run.ctx.entities.arcs;
@@ -1199,7 +1297,7 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
 
 /// The ring-fix trace's state of one link at this epoch: "held" (held before this epoch), "decided" or "would_hold"
 /// (a hold decided now, log-only for the latter) or "refused".  One rule for network_ring_fix.csv and for the
-/// link-ionosphere wire's integer flag (card NIW), so the two cannot disagree.
+/// link-ionosphere wire's integer flag, so the two cannot disagree.
 static const char* ringFixLinkState(bool held_before, const RingFixEvent* ev) {
     if (held_before) return "held";
     if (ev != nullptr && ev->kind == RingFixEvent::Kind::Hold) return ev->log_only ? "would_hold" : "decided";
@@ -1320,7 +1418,7 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
     const std::map<RingFixLinkId, bool>& held_before = audit.held_before;
     const std::vector<RingFixCascadeTraceRow>& cascade_trace = cascades.cascade_trace;
     const bool wire_on = run.ctx.knobs.emit_link_iono;
-    NetworkLinkIonoWire& link_iono = run.setup.link_iono;   // written: the links held or decided (card NIW)
+    NetworkLinkIonoWire& link_iono = run.setup.link_iono;   // written: the links held or decided
     StationVerdictCounters& verdict_tally = run.ctx.counters;   // written: rule K's tally of the epoch
     const bool fraction_on = run.ctx.knobs.station_verdict_fraction;
     // ---- End of the bindings ----
@@ -1511,8 +1609,8 @@ void networkRingFixDecideNearNull(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         const long long o1 = L.n1, o2 = L.n2;
-        L.n1 -= 3LL * v.k;
-        L.n2 -= 4LL * v.k;
+        L.n1 -= static_cast<long long>(v.a) * v.k;   // (3, 4) for Galileo E1/E5a; a listed family's own pair
+        L.n2 -= static_cast<long long>(v.b) * v.k;
         L.nn_moved = true;
         L.nn_n = 0;
         L.nn_gf_m = 0.0;

@@ -219,14 +219,14 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
             log->warn("Network: station '{}' H/state mismatch ({})", st.name, R.err);
             // Legacy: the single pivot carries the whole datum, so its loss skips
             // the epoch.  Prioritized: the gauge is distributed across anchors, so
-            // this station is dropped like any other; any keys it anchored are
-            // pruned by the null-space gate, and the next epoch recovers on its own.
+            // this station is dropped like any other; a phase bias it pinned is soft-anchored by
+            // the rank gate's heal, or the epoch is withheld, and the next epoch recovers on its own.
             if (!phase_datum_prioritized && st.is_pivot) { epoch_ok = false; break; }
             present[i] = false;
             continue;
         }
         if (R.threw || !R.ok) {
-            // networkStationRows / splitStation threw.  Under threads the
+            // A station step of the produce (kStationBuildSteps) threw.  Under threads the
             // exception must be caught inside the produce loop, so its disposition
             // is decided here, matching the addStation policy below: a failed pivot
             // (legacy datum) skips the epoch, any other station is dropped.
@@ -272,9 +272,9 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
             // dropped and the rest are kept (the null-space gate still guards the
             // result).  On the legacy path the pivot is the exception: it carries
             // the S-basis, so without it the epoch has no datum and is skipped.
-            // Prioritized: the gauge is distributed, so the pivot is dropped too (an
-            // anchor loss is caught by the null-space gate, which withholds, and the
-            // next epoch recovers).
+            // Prioritized: the gauge is distributed, so the pivot is dropped too (a
+            // phase bias it pinned is soft-anchored by the rank gate's heal; only when that
+            // fails is the epoch withheld, and the next epoch recovers).
             if (!phase_datum_prioritized && st.is_pivot) {
                 log->warn("Network: PIVOT '{}' addStation rejected ({}); skipping epoch",
                           st.name, ex.what());
@@ -310,10 +310,10 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
         // Phase-leveling carry: fold this station's diagonal carried prior into its
         // local block now (after addStation, before the gate/solve trigger reduce), so
         // the single arrowhead solve already reflects it.  The pivot's ambiguity
-        // columns are gauge-pinned (never carried), but its ZWD column may be, so
-        // the gate is a non-empty carry set, not !is_pivot: for the pivot
-        // R.carry_cols holds at most the ZWD column, and is empty (no call,
-        // byte-identical) unless network.carry_zwd is on.  A rejection here drops only
+        // columns are gauge-pinned (never carried) under the single-pivot datum, but its wet delay
+        // (network.carry_zwd) and receiver code biases may be carried, and under the prioritized or chain datum
+        // so may its unpinned ambiguities (carry prior, ring-fix hold, oracle pin).  So the gate is a non-empty
+        // R.carry_cols, not !is_pivot; an empty one makes no call (byte-identical).  A rejection here drops only
         // this station's carry, not the station; its data is already in the system.
         // rx-CB carry: rx_cb_on joins the gate.  When carry_warm is
         // false the legacy inject paths (inside legacy_local_inject = carry_warm && …)
@@ -327,15 +327,15 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
         // Under network.station_prior_before_pd the rx_cb_datum rows
         // are not in R.carry_cols: they went to addStation above and were folded
         // before the PD test.  They must not be folded a second time here
-        // (addStationPrior does not sum with what addStation already put in N_rr), and
+        // (addStationPrior adds to N_rr, so they would count twice), and
         // they are not, because the routing is exclusive at the emplace.
         // `rx_cb_datum` stays in the gate below because on a datum-only run with the
         // knob on, R.carry_cols is then empty and the second conjunct already
         // suppresses the call.
         // The oracle pin joins the install gate for the same reason as rx_cb_datum: its
-        // rows are coalesced into R.carry_cols above, and a gate that built them and
-        // then dropped them would leave the run-end clause reporting folds that never
-        // reached the normal equations.  Both edges move together or neither does.
+        // rows are coalesced into R.carry_cols by the produce (networkStationPriorFinalize), and
+        // a gate that built them and then dropped them would leave the run-end clause reporting
+        // folds that never reached the normal equations.  Both edges move together or neither does.
         if (networkCarriedPriorsInstalled(carry_warm, rx_cb_on, rx_cb_datum, R)) {
             try {
                 est.addStationPrior(static_cast<std::size_t>(est_index_of[i]),
@@ -382,7 +382,7 @@ void networkSolveStationsTrack(NetworkRun& run, const NetworkEpoch& ep,
     // counted present.  Record what actually went into the solve, per epoch, and mark
     // every return, so a station's re-entry is never read as a first sighting (the
     // decoupling edge is already instrumented by `sta_pd_dropped`).  Counting is
-    // unconditional and free; the event rows go to network.trace_topology.
+    // unconditional and free; the event rows need network.trace_topology.
     // Skipped on an aborted epoch (a pivot rejection breaks the loop early),
     // where the later stations were never judged and an absence would be an artifact
     // of the break.

@@ -43,7 +43,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <utility>
@@ -334,6 +336,24 @@ struct RegionalWireUser {
     bool growing{ false };           ///< The tables grow at each handover (network.closed_loop.epoch_wait_s > 0).
     RegionalWireUserCounts counts;   ///< The user's counts of the wire's events.
     bool pair_end_logged{ false };   ///< The pair's end was logged (once).
+};
+
+/// Run state of the user's regional pair, the plane and the seed.
+struct RegionalWireState {
+    /// The product records of the wire sources (network.closed_loop.iono_source and zwd_prior_source "wire", cards
+    /// NIW, RGW): not owned, set by setRegionalWireRecords before initialize; null otherwise.
+    const std::vector<NetworkProductRecord>* records{ nullptr };
+    /// The producer's H heartbeats of those records (the withheld epochs): not owned; null otherwise.
+    const std::vector<NetworkProducerStatus>* statuses{ nullptr };
+    /// The wire sources' fill, events and the user's counts of them (card RGW); null unless a wire source is armed.
+    std::unique_ptr<RegionalWireUser> wire;
+    /// The satellites whose plane correction was active at the previous plane epoch (the re-anchor counter).
+    std::set<std::string> plane_active;
+    /// The user's span of plane and seed epochs, continuous GPS seconds (the station events; NaN before the first).
+    double plane_first_s{ std::numeric_limits<double>::quiet_NaN() };
+    double plane_last_s{ std::numeric_limits<double>::quiet_NaN() };
+    double seed_first_s{ std::numeric_limits<double>::quiet_NaN() };
+    double seed_last_s{ std::numeric_limits<double>::quiet_NaN() };
 };
 
 }  // namespace GnssProcessor

@@ -30,13 +30,13 @@
  * @f$M^\top BM = m_{new}^\top g + g^\top z + (M_D^\top P_{DD}M_D - u^\top z)@f$, using
  * @f$P_{SS}-P_{SS}FP_{SS} = P_{SS}FQ_S@f$.  The producer applies the per-row form (the design note above,
  * section 9.1 item 3): each row gets its own @f$M^\top BM@f$, and the time-update
- * covariance between rows is dropped, across stations and within a station alike.  The
- * same split gives that covariance (@ref GnssProcessor::couplingExactCross "couplingExactCross"); the unit gate uses it for
- * its joint reference recursion, which equals the batch.  Adding it inside the station
- * blocks was measured on the sim bed (2026-09-28) and drove a level drift through the
- * S-basis completion, so the producer does not use it.
+ * covariance between rows is dropped, across stations always and within a station unless
+ * network.carry_coupling_exact_cross adds it (default off).  The same split gives that covariance
+ * (@ref GnssProcessor::couplingExactCross "couplingExactCross"); the unit gate uses it for its joint reference
+ * recursion, which equals the batch.  Added inside the station blocks it first drove a level drift through the S-basis
+ * completion (sim bed, 2026-09-28); why it stays off in every golden file is in its row of the config ledger.
  *
- * The functions here are pure (no run context), so the unit gate
+ * The update's own functions (factor, row, cross term, keys) are pure (no run context), so the unit gate
  * (tests/network/test_coupling_exact_update.cpp) drives the same code as the producer.
  */
 
@@ -131,7 +131,7 @@ std::optional<CarryKey> carryKeyOf(SharedParamKind kind, const SatId& sat,
 
 /**
  * @brief The key from the strings @c sharedCarryKey reads, at the boundary where a caller holds
- *        only strings (@c CarryPrior, @c CoupledShared).
+ *        only strings (for example a @c CarryPrior; a @c CoupledShared holds typed parts).
  *
  * The satellite is parsed with @c SatId::parse and the signal with @c ObservableId::parse, and
  * each is taken only when its canonical rendering is the text itself ("G05", "L1C"), so two
@@ -156,7 +156,7 @@ std::optional<CarryKey> carryKeyOf(SharedParamKind kind, std::string_view sat, s
  * network writes ("G05" from @c SatId, "L1C" or "C1W" from @c ObservableId), or absent, which
  * is the empty text: no satellite (an SH-VTEC term) or no signal (a clock, a bias whose signal
  * is empty, an SH-VTEC term).  The renderings give back the texts byte for byte, so every file
- * that writes them (the warm-resume snapshot, the log-only row dump) is unchanged.  A plain
+ * that writes them (the warm-resume snapshot) is unchanged.  A plain
  * value: trivially copyable and destructible, so a vector of terms is freed in one step.
  */
 struct CarriedId {
@@ -214,7 +214,7 @@ enum class CouplingExactDRoute : int {
     Present   = 0,   ///< in S: present and folded with a finite inflation
     Departed  = 1,   ///< absent from this epoch's layout
     Reinit    = 2,   ///< decorrelated by the fold (a clock-monitor reinit, inflate_q)
-    Reref     = 3,   ///< skipped by the fold for a frame re-reference (phase-anchor or eq34 handover)
+    Reref     = 3,   ///< skipped by the fold for a frame re-reference (phase-anchor or eq34 handover, network stop)
     Skipped   = 4,   ///< skipped by the fold for another rule (no prior entry, clock model, var_eff <= 0)
 };
 
@@ -225,7 +225,7 @@ inline constexpr int kCouplingExactRoutes = 5;
 struct CouplingExactCounters {
     long long rows_exact{0};         ///< rows updated by the one rule
     long long rows_stale{0};         ///< rows harvested before the stash that P belongs to: scalar-kappa route
-    long long rows_unfactored{0};    ///< rows met on an epoch whose P_SS + Q_S did not factor: scalar-kappa route
+    long long rows_unfactored{0};    ///< rows on an epoch with no factor (scalar-kappa route) or of a non-finite update
     long long terms_s{0};            ///< harvested terms on an S column, updated exactly
     long long terms_d[kCouplingExactRoutes]{};   ///< harvested terms on a D column, re-attributed, by route
     long long terms_pinned{0};       ///< datum-pinned terms kept outside S and D with their coefficient
@@ -245,8 +245,8 @@ struct CouplingExactCounters {
     long long cross_blocks{0};       ///< local blocks that took the term
     long long cross_pairs{0};        ///< row pairs that took the term
     long long cross_pairs_skipped{0};///< row pairs with a member off the exact route (no term)
-    /// |rho| of the added term against the pair's diagonal, by class: [0] two ambiguity
-    /// rows, [1] a pair with a receiver code-bias row.
+    /// |rho| of the added term against the pair's diagonal, by class: [0] a pair without a receiver
+    /// code-bias row (any two of the other columns), [1] a pair with one.
     long long cross_rho_hist[2][kCrossRhoBins]{};
     double    cross_rho_max[2]{};    ///< largest |rho| seen per class, indexed as @c cross_rho_hist
     double    cross_abs_sum{0.0};    ///< summed |M_i'BM_k| over the pairs (m^2)
@@ -305,7 +305,7 @@ struct CouplingExactCounters {
 };
 
 /// The per-epoch inputs of the exact update: built serially once per epoch, before the
-/// parallel PASS-B produce, and read-only inside it (the factor's solve is const).
+/// parallel PASS-B produce, and read-only inside it (the rows only multiply by the inverse @c F).
 ///
 /// The index space "P row" is the stashed dense border block (@c prev_carry_cov, the
 /// clock, phase-bias and code-bias entries of the previous kept epoch, in the datum frame
@@ -334,6 +334,9 @@ struct CouplingExactEpoch {
     /// that this header, which every network translation unit includes, instantiates no
     /// decomposition template.
     Eigen::MatrixXd   F;
+    /// The values of @c F cut into tiles, for the sums of many rows together (@ref couplingExactRows); written with
+    /// @c F by @ref couplingExactFactor, read only by the update.
+    std::vector<double> f_tiles;
     /// Pinned clock per constellation in the stash's datum (the clock pivot): its column
     /// this epoch and its pinned value.  The pivot takes each row's clock-family deficit,
     /// which keeps the row's identity along the declared clock gauge (the only null
@@ -344,13 +347,13 @@ struct CouplingExactEpoch {
     /// Looked up only, as @c p_of_key.
     std::unordered_map<CarryKey, double, CarryKeyHash> q_outside;
     /// Off-diagonal process noise between S columns, (S index, S index, m^2), both orders
-    /// listed (the level noise of a switch-on seam, V u u' over a satellite's
-    /// clock and phase-bias columns, whose diagonal is in @c q_s).  Empty on every other
-    /// epoch, which leaves Q_S diagonal as before.
+    /// listed: a switch-on seam's level noise (V u u' over a satellite's clock and phase-bias columns) and, with
+    /// network.clock_pivot_frame_q, the pivot's walk that two clocks of a constellation share; both have their
+    /// diagonal in @c q_s.  Empty on every other epoch, which leaves Q_S diagonal as before.
     std::vector<std::tuple<int, int, double>> q_off;
-    /// Clock clones (network.carry_coupling_clock_clone): S index -> 1 when the column is a
-    /// clock clone (the rows' copy of the epoch puts a cloned clock on its clone at Q = 0).
-    /// Empty on the exact update's own epoch and whenever the knob is off; read only by the counters.
+    /// Clones (network.carry_coupling_clock_clone, also of the biases with its companions): S index -> 1 when the
+    /// column is a clone (the rows' copy puts a cloned key there at Q = 0).  Empty on the exact update's own epoch and
+    /// with the knob off.  Read by the counters, the noise-pair drop, the clock anchor's guard and the smoothed hold.
     std::vector<char> clone_s;
 
     /**
@@ -367,7 +370,7 @@ struct CouplingExactEpoch {
 /// departs).
 /// @param[in,out] ep  The epoch: its index maps, @c q_s, @c shat_s and @c P are read; @c F,
 ///         @c ok and @c inverse_split are written.  An epoch whose per-S vectors are not
-///         all of length @c nS() is refused (@c ok false).
+///         all of length @c nS() is refused (@c ok false).  @c f_tiles is written with @c F.
 /// @param solve_threads Threads for the inverse's column blocks (network.parallel_coupling_prepare,
 ///         @ref GnssProcessor::ldltInverseColumns "ldltInverseColumns"); 1 takes the whole solve.  Sets @c inverse_split.
 /// @return false (and @c ok false) when the scaled matrix is not positive definite or a
@@ -402,7 +405,7 @@ struct CouplingExactRow {
     Eigen::VectorXd z;                        ///< F P_{S,D} M_D (the re-attributed part of m_new)
     Eigen::VectorXd u_d;                      ///< P_{S,D} M_D
     Eigen::VectorXd m_s;                      ///< the harvested coefficients over S (dense)
-    std::vector<std::pair<int, double>> g;    ///< (S index, Q_j M_j) over the row's own S terms with Q_j > 0
+    Eigen::VectorXd g;                        ///< Q_S M_S over S (0 where the row has no term or Q_j is 0)
     std::vector<std::pair<int, double>> m_d;  ///< (P row, M_j) over the row's D terms
     double var_add{0.0};                      ///< M'BM, the row's inflation (m^2), clamped at 0
     double var_raw{0.0};                      ///< the same before the clamp (telemetry)
@@ -419,8 +422,8 @@ struct CouplingExactRow {
 /// @param ep     The factored epoch of this solve (read only).
 /// @param terms  The row's stashed terms: (row of the stashed block @c P, harvested coefficient).
 ///               A row index out of range, a zero or a non-finite coefficient is skipped.
-/// @return The row's update.  @c ok is false when @p ep is not @c ok (the vectors are then
-///         zero) or an output is not finite; otherwise @c m_new holds the new coefficients over
+/// @return The row's update.  @c ok is false when @p ep is not @c ok (@c m_new is then empty and the
+///         other vectors zero) or an output is not finite; otherwise @c m_new holds the new coefficients over
 ///         S and @c var_add the inflation @f$M^\top B M@f$ (m^2, clamped at 0).
 CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
                                   const std::vector<std::pair<int, double>>& terms);
@@ -434,6 +437,24 @@ CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
 /// @param r     The row's update (written whole; its vectors keep their capacity).
 void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<int, double>>& terms,
                       CouplingExactRow& r);
+
+/**
+ * @brief Update many rows together: the values of @ref couplingExactRow of each row, bit for bit.
+ *
+ * Nearly all of an update is the sum @f$M_S - Fg@f$.  Here it is formed for four rows at a time over tiles of
+ * @c F (@c CouplingExactEpoch::f_tiles), which keeps a few values of each row in registers (twelve under AVX2, six
+ * under SSE2).  Every value takes the same subtractions in the same order (the columns of @c F ascending) whatever
+ * rows share the call, so neither the number of rows nor their order in @p rows changes a result.  A column where
+ * @f$g@f$ is 0 is subtracted like the others, which changes nothing: @c F is finite, and no value is -0.0 (each is a
+ * sum begun at +0.0).  The form for one row is this one with one row.
+ *
+ * @param ep    The factored epoch of this solve (read only).
+ * @param terms Per row its stashed terms, as above; at least @p n of them.
+ * @param rows  The rows' updates, the first @p n written whole (their vectors keep their capacity); at least @p n.
+ * @param n     Number of rows.
+ */
+void couplingExactRows(const CouplingExactEpoch& ep, const std::vector<std::vector<std::pair<int, double>>>& terms,
+                       std::vector<CouplingExactRow>& rows, std::size_t n);
 
 /// @brief The time-update covariance @f$M_a^\top B M_b@f$ of two rows updated against the same
 /// epoch.  Equals @c a.var_raw for @p a == @p b.  The producer's per-row form drops it;
@@ -451,13 +472,13 @@ double couplingExactCross(const CouplingExactEpoch& ep, const CouplingExactRow& 
 struct NetworkRunEndView;
 
 /**
- * @brief Run-end report: the exact coupling time update (CTU, WSX, SCL, SCL2).
+ * @brief Run-end report: the exact coupling time update.
  *
- * The exact coupling time update with the within-station bracket;
- * inside its gate it calls the clock-clone and shared-history
+ * First, whatever the knobs, the warning on coupling terms without a typed identity (if there are
+ * any).  The rest returns 0 at once unless `ctx.knobs.carry_cpl_exact`: the exact coupling time
+ * update with the within-station bracket, the absent update (network.coupling_absent_update),
+ * the station returns (network.trace_station_return), and the clock-clone and shared-history
  * reports.
- *
- * Gate: returns 0 at once unless `ctx.knobs.carry_cpl_exact`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
@@ -469,10 +490,10 @@ int networkCouplingExactRunEnd(const NetworkRunEndView& v);
 /// @brief Run-scope counters of CouplingExact, a base of NetworkServiceCounters (network/state/RunContext.hpp).
 struct CouplingExactRunCounters {
     // Exact-update run totals (invariant 4): the per-station row and term counts folded
-    // serially after PASS B, the epoch builds, and what the fold changed after the rows
-    // were built from the shared decision: keys in S that a
-    // clock-pivot handover re-expressed (the S-transform) or retired, on the handover
-    // epochs the fold counts.
+    // serially after PASS B, and the entries and terms whose texts had no typed identity.
+    // The epoch builds, the keys by route and what the fold changed after the rows were built
+    // (keys in S that a clock-pivot handover re-expressed or retired) are the cxu_* members of
+    // BorderCounters (network/state/BorderCounters.hpp).
     CouplingExactCounters cxu{};   ///< the exact update's run totals, summed over the stations
     /// Carried entries (one per entry and epoch) whose satellite or signal text is not a typed identity
     /// (@ref carryKeyOf gave no key): left out of @c p_of_key and @c q_outside, so the exact update

@@ -65,7 +65,7 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
     const std::set<std::string>& shared_phase_keys = ep.pass_a.shared_phase_keys;
     double sigma0_adapt = ep.solve.sigma0_adapt;
     int total_pins = ep.assembly.total_pins;
-    double dt = ep.clock.dt;
+    double dt = ep.clock.carry_dt;   // the age of the priors this epoch folded
     bool datum_changed = ep.solve.datum_changed;
     const std::set<char>& changed_consts = ep.solve.changed_consts;
     int n_clock = ep.columns.n_clock;
@@ -132,8 +132,8 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
     // Snapshot the D2 shared-carry priors that were folded this epoch, keyed by
     // identity, before the clear (M2, LS-VCE); their innovations against the fresh
     // solve are formed after the re-stash below.  The fold's skip predicate is
-    // mirrored so only ordinary (non-reinit, non-held, non-retired,
-    // non-re-referenced) carries qualify.
+    // mirrored so only ordinary (non-reinit, non-parked, non-retired, non-re-referenced)
+    // carries qualify, plus, under network.readmit_seed_mirrors, a parked seed the fold applied.
     std::map<std::string, std::pair<double, double>> vce_shared_prior;  // key -> (prior value, var)
     std::map<std::string, double> vce_seed_gap;   // key -> gap since the park, for the seeds among them
     if (carry_vce && (vce_wants_pb || vce_wants_cb)) {
@@ -168,22 +168,22 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
     // skips are correct for estimating a variance component and wrong for a
     // detector, because they remove the rows a screen exists to find.
     //
-    // The fold decision and its variance are reproduced here from
-    // networkInjectD2CarryPrior's predicate, clause for clause, not approximated:
-    // every input (prev_carry, datum_changed, changed_consts, eq34_reref,
-    // dt, the q ladder, the B4 floors, clk_mon_reinit_var) is still
-    // in scope and unchanged at this point.  The `folded` bit decides the dispersion
+    // The fold decision and its variance are formed again here, by the rule of carryFoldDecide and
+    // carryFoldVarEff (network/state/CarryDisposition.cpp): every input used is still in scope and unchanged.
+    // Not repeated here: the phase biases' rate classes and band-5 drift rate, the clocks' pivot-frame noise
+    // without the anchor, and a switch-on's level noise.  With one of them armed, `fold_var` differs from the
+    // variance folded for the rows it touches.  The `folded` bit decides the dispersion
     // branch, and using the folded form on an unfolded row inflates |t| by about
     // 3000x through the ε clamp, which would put every Frame row in the top ladder
     // bin.
     //
-    // Two kinds of row carry no calibration weight (spec §INC-2):
+    // One kind of row carries no calibration weight here (spec §INC-2):
     //  * a clock key the anchor guard withdrew this epoch (`cta_refloat`): neither
     //    branch's null applies.  Its null dispersion is undefined, which is the one
     //    admissible reason to censor a row from σ̂₀ (never because its value is large).
-    //  * anything whose fold variance could not be reconstructed: reported as raw
-    //    formal and flagged, rather than standardized under a nominal q the
-    //    mechanism never used.
+    //    It is reported as raw formal and flagged.
+    // The census's other such kind, a fold variance the site cannot reconstruct, occurs at the
+    // receiver code-bias feed only (RxCodeBiasCarry.cpp).
     struct PriresSharedPrior {
         double value = 0.0, var = 0.0, fold_var = 0.0;
         double gap_s = 0.0;   // the interval the fold variance covers (the seed gap for a seed)
@@ -315,11 +315,11 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
 
     // Form the PB/CB shared-carry innovations against this epoch's fresh solve and
     // fold them into the monitor (M2, LS-VCE; the D2 analogue of the ambiguity-carry
-    // feed).  In the re-stashed prev_carry, cp.value / cp.var are
-    // the solved value and posterior variance; the fold prior is the snapshot taken
-    // before the clear.  Gated, with best-effort skip mirroring: off, the output is
-    // byte-identical, and a mis-mirrored contaminated key can change only a monitor
-    // number, never the solve.
+    // feed).  In the re-stashed prev_carry, cp.value / cp.var are the solved value and posterior variance,
+    // except on a code bias parked this epoch (its satellite left), which keeps its old ones; the fold
+    // prior is the snapshot taken before the clear.  Gated, with best-effort skip mirroring: off, the
+    // output is byte-identical.  A mis-mirrored contaminated key changes a monitor number, and the solve
+    // only under network.carry_vce_apply, whose factor is estimated from the monitor.
     if (carry_vce && !vce_shared_prior.empty()) {
         for (const CarryPrior& cp : prev_carry) {
             if (cp.inflate_q) continue;
@@ -338,7 +338,7 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
             double fold_var_hand = var_prev + q * std::max(0.0, gap_s);
             if (floor > 0.0) fold_var_hand = std::max(fold_var_hand, floor);
             // The D2 injector multiplied this same hand value by α² before folding
-            // (M2 v2; networkInjectD2CarryPrior's vce_scale_shared), and the factor
+            // (M2 v2; carryFoldVarEff, network/state/CarryDisposition.cpp), and the factor
             // table has not changed since; the step below is the epoch's only write.
             // The used weight is therefore reconstructed exactly, and the hand value
             // is passed alongside as the factor iteration's α²-independent denominator.
@@ -353,9 +353,9 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
     }
 
     // Prior-residual census: the same innovation over the widened population.
-    // In the re-stashed prev_carry, cp.value / cp.var are the solved value and
-    // posterior variance; the prior and its fold decision come from the snapshot
-    // taken before the clear.  A key with no snapshot entry had no prior last
+    // In the re-stashed prev_carry, cp.value / cp.var are the solved value and posterior variance (an
+    // entry parked this epoch keeps its old ones); the prior and its fold decision come from the
+    // snapshot taken before the clear.  A key with no snapshot entry had no prior last
     // epoch (a fresh registration) and is absent, since there is no prior residual
     // without a prior.
     if (!prires_shared_prior.empty()) {
@@ -479,8 +479,8 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
             in.folded   = p.folded;
             in.label    = p.label;
             in.mech     = p.mech;
-            // The one admissible censoring: a held phase bias (or a clock key the
-            // anchor guard withdrew) has no null dispersion, so its ê is neither the
+            // The one admissible censoring: a clock key the anchor guard withdrew this
+            // epoch has no null dispersion, so its ê is neither the
             // folded nor the unfolded statistic.  It is counted, reported as raw
             // formal, and kept out of the calibration because the null is undefined,
             // not because the value is large.
@@ -572,8 +572,8 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
         es.n_adapt         = n_adapt;
         es.n_present       = n_present;
         es.n_clock_sats    = n_clock;
-        // n_refloat_sats counts the clock-couple set: post-fit RAIM / clock-QC
-        // culprits plus, only under clock_monitor_couple_raim, the within-epoch
+        // n_refloat_sats counts the clock-couple set: the clock QC's own flags plus, only under
+        // clock_monitor_couple_raim, the culprits of the post-fit RAIM and the within-epoch
         // drops.  The within-epoch tier's own refloats are the appended
         // n_we_refloat_sats column below, so with the couple opt-in off this column
         // reads 0 even when the tier refloats (R0; SPEC_pivot_visibility_gauge_defect
@@ -582,9 +582,9 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
         es.n_retro_applied = static_cast<int>(retro_emit_sats.size());   // bumps applied this emit
         es.n_arc_refloat   = n_arc_refloat_epoch;   // isolated-arc RAIM refloats this epoch (T2d)
         es.datum_changed   = datum_changed ? 1 : 0;
-        // The within-epoch tier's per-epoch observability, parked in ctx.carry by the
-        // solve glue (R0).  Sentinel < 0 = the tier did not assess this epoch, and the
-        // columns stay blank ("unavailable is not 0").
+        // The within-epoch tier's per-epoch observability, left by that tier in the epoch's
+        // events (EpochEvents::Solve) (R0).  Sentinel < 0 = the tier did not assess this epoch,
+        // and the columns stay blank ("unavailable is not 0").
         if (solve_ev.ep_sigma0_first >= 0.0) {
             es.sigma0_first = solve_ev.ep_sigma0_first;
             if (solve_ev.ep_we_refloat_sats >= 0)
@@ -608,7 +608,7 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
             es.sv_out = n_out;
         }
         // This epoch's carry churn, differenced from the run-cumulative driver
-        // counters in NetworkInstallCarry (P1-1, SPEC_day129_frame_guards).  The §3.2
+        // counters in networkInstallCarry (P1-1, SPEC_day129_frame_guards).  The §3.2
         // trigger hypothesis (a D5 avalanche) can only be tested per epoch.
         es.n_d5_flags      = install_ev.ep_d5_flags;
         es.n_d5_retaps     = install_ev.ep_d5_retaps;
@@ -742,11 +742,12 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
     // the epoch tail that only a solve that committed its carry reaches, and not at
     // the election.  A withheld epoch (rank gate / A4 σ̂₀) skips this function, so
     // its marks persist into the next epoch's fold, which still faces the
-    // retired-frame prev_carry.  The set is empty when the knob is off, so this is a
-    // byte-identical no-op.
+    // retired-frame prev_carry.  The set is filled by the anchored election (network.phase_anchor_carry_reref),
+    // the chain's election and the ring fix's joint test after a network stop.  With none armed this is a no-op.
     ctx.carry.phase_anchor_reref.clear();
 
     prev_week = se.time.week; prev_tow = se.time.tow;
+    ctx.counters.stash_week = se.time.week; ctx.counters.stash_tow = se.time.tow;
 }
 
 } // namespace GnssProcessor

@@ -2,9 +2,9 @@
  * @file RxCodeBiasCarryRunEnd.cpp
  * @brief Run-end report of the receiver code-bias carry family (rx-CB carry, H-wire census sigma0).
  *
- * The carry is harvested in network/carry/RxCodeBiasCarry.cpp and folded by the assembly and
- * the solve glue; it has no seam of its own.  The table that orders the reports is
- * network/runend/RunEnd.cpp.
+ * The carry is folded by its station steps and harvested in network/carry/RxCodeBiasCarry.cpp (on the
+ * in-block route the local-block step of network/carry/Coupling.cpp folds it).  The table that orders the
+ * reports is network/runend/RunEnd.cpp.
  */
 
 #include "network/carry/RxCodeBiasCarryRunEnd.hpp"
@@ -91,7 +91,7 @@ int networkRxCodeBiasCarryRunEnd(const NetworkRunEndView& v) {
                           "entered a block over the whole run: the knob is inert.");
         }
     }
-    // The receiver geometry-free datum (network.rx_gf_datum birth_prior or hard; the record XBD):
+    // The receiver geometry-free datum (network.rx_gf_datum birth_prior or hard):
     // printed only when armed.  Zero records on an armed run means no receiver DCB column ever
     // existed (the key is then inert, standing invariant 4).
     if (ctx.knobs.rx_gf_datum != NetworkRxGfDatum::PriorRefold) {

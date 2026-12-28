@@ -881,6 +881,7 @@ namespace GnssProcessor {
         last_if_jumps_all_.clear();
         last_ref_fire_median_m_.clear();
         last_ref_rebased_.clear();
+        last_ref_changed_.clear();
         // Monotonic detect() index: the unit of the reference gate's persistence
         // run length.  Incremented on every call (inert while the gate
         // is disabled), so it does not depend on which constellations were
@@ -961,6 +962,7 @@ namespace GnssProcessor {
                 if (!adopted) ref_changed = selectReference(sat_vec, cs);
                 adopted_ref = adopted;
             }
+            if (ref_changed) last_ref_changed_.insert(sys_str);
 
             // The two backstops for a slip on an additional chain's reference
             // (§22.6), both off unless ref_arm_all_ is set:
@@ -1018,6 +1020,7 @@ namespace GnssProcessor {
             publishChainJumps(chain, cs, delta_grad, first_pair_chain, pos_gated);
 
             storeChainGradients(chain, cs, reset_keys);
+            cs.prev_s = epoch_stamp_s_;
 
             // Store receiver position for geometry correction on next epoch.
             if (receiver_position.norm() > 1e-6) {
@@ -1071,6 +1074,7 @@ namespace GnssProcessor {
             // The post-flag evaluation of a re-seeded gradient: the
             // sample a reset would have left out.
             info.after_reseed = (cs.reseeded.count(sat) > 0);
+            info.since_s      = cs.prev_s;
             // The all-pairs cache is a superset and is always filled; the
             // per-satellite cache holds the first pair only, as with the knob off.
             if (!info.sig1.empty() && !info.sig2.empty())

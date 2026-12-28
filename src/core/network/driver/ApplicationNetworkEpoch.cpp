@@ -17,8 +17,8 @@
  * scripts/nom_epoch_lint.py` (the epoch function's reading, the post-solve write discipline,
  * each group read only after its first writer, the writer banner of network/driver/Epoch.hpp),
  * run before any commit that touches this file, a seam signature or CMakeLists.txt; and
- * tests/network/test_network_epoch_contract.cpp, whose casts pin every spine seam's epoch form
- * at compile time.  Do not add code here; "Where new code goes" in
+ * tests/network/test_network_epoch_contract.cpp, whose casts pin the spine seams' epoch forms at compile time
+ * (a new seam gets its cast there).  Do not add code here; "Where new code goes" in
  * docs/onboarding/07_network_tour.md names the seam for each concern.
  */
 
@@ -27,6 +27,7 @@
 #include "network/driver/Run.hpp"     // NetworkRun
 #include "network/driver/EpochAdmission.hpp"     // networkFastForward, networkAdmitEpoch
 #include "network/slip/SlipFunnel.hpp"       // the slip funnel's drains
+#include "network/slip/StopReturn.hpp"       // the wind-up walked through a stop of the network
 #include "network/solve/PhaseAnchorEpoch.hpp" // the phase datum of the epoch
 #include "network/slip/GapResumeCensus.hpp"    // the arc-resumption bridge census
 #include "network/driver/EpochObservers.hpp"  // the measure-only instruments, a declared table
@@ -56,6 +57,7 @@
 #include "network/qc/RobustStats.hpp"   // median / MAD helpers for robust attribution
 #include "network/diag/AmbStateTrace.hpp" // per-arc carry-state trace: drain and erase capture
 #include "network/ar/AmbFloat.hpp"      // floored birth prior and bounded drop
+#include "network/solve/ClockStepMove.hpp"      // a measured satellite clock step on the clock itself
 #include "network/solve/HandoverStransform.hpp" // kStsExactTolM, the S-transform exactness tolerance
 #include "network/solve/ChainDatum.hpp"    // eq34 single-receiver-chain datum
 #include "network/solve/StationEntry.hpp"  // the cold entry of a refused station
@@ -74,7 +76,7 @@
 #include "network/solve/DatumGraph.hpp"        // structural S-basis dimension census
 #include "network/emit/SolPrep.hpp"    // emit-side solution prep and discontinuity signalling
 #include "network/emit/EmitStore.hpp"    // emit, store, product write and closed loop
-#include "network/emit/LinkIono.hpp"    // the network's slant ionosphere on the wire (card NIW)
+#include "network/emit/LinkIono.hpp"    // the network's slant ionosphere on the wire
 #include "network/runend/Teardown.hpp"
 #include "network/diag/PhaseVisibleDiag.hpp"  // phase-visible consistency instrument
 #include "network/emit/PbHoldClone.hpp"       // the smoothed hold's clock clones
@@ -94,7 +96,7 @@
 #include "network/assembly/SecondPhaseScope.hpp"  // second phase channel, epoch tail
 #include "network/assembly/ChannelAll.hpp"      // all-channel census
 #include "network/emit/LedgerEmit.hpp"  // emitter read against the ledger, declared roster
-#include "network/carry/InstallCarry.hpp" // installPosterior and the WL zone-4 fold / inject
+#include "network/carry/InstallCarry.hpp" // installPosterior, the fold telemetry and the innovation-flag drain
 #include "network/carry/DdPriorBuild.hpp" // networkBuildCarryDdPriors
 #include "network/solve/SolveGlue.hpp" // datum, solve and within-epoch RAIM
 #include "network/solve/HeldStationSolutions.hpp" // every station's local solution, held once after the solve
@@ -212,7 +214,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     const SyncedEpoch& se_admit = networkStationVerdictWithhold(run, se_injected, se_verdict_scratch,
                                                                 verdict_withheld);
     // Canonical-pair admission seam (network/assembly/CanonicalPairAdmission.cpp).
-    // It sits immediately after the injector, on the same contract,
+    // It follows the injector and the station verdict's step above, on the same contract,
     // because this is the only site upstream of everything the withhold must be
     // absent from: computeModels, the slip detectors, networkComputeRawObservables,
     // assembly, the RAIM pools and the traces all derive from this
@@ -247,16 +249,16 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // stands for this band at this station" from the same RinexObservation all of
     // them derive from.  It fills ctx.roster and advances ctx.arc_ledger on every epoch.
     // The disagreement census, the "signals as planned" table and the trace read
-    // them; the solve reads them only through a reader armed by its own knob
-    // (the roster tracker, the ledger re-entry response, the anchor hygiene, the
-    // ledger emit), so with none armed the solve and the wire are unchanged.
+    // them.  The solve and the wire read them only in steps that a key arms, among them the raw slip tracker
+    // (cycle_slip.tracker_modeled_first), the wind-up restart, the chain's kept edges, the ledger re-entry, the
+    // anchor hygiene, the ledger emit and network.n3c_wire_per_signal; with none armed both are unchanged.
     networkSubBegin(run, SB_ROSTER);
     networkBuildSignalRoster(run, ep);
     networkSubEnd(run, SB_ROSTER);
 
     // The admission (network/driver/EpochAdmission.cpp): the one-epoch clears and the broadcast
-    // feeds, which run on every synced epoch, then the max-duration stop, the decimation skip
-    // and the processed-epoch count.  After the roster, which advances on every synced epoch.
+    // feeds, which run on every synced epoch past the start offset, then the max-duration stop, the decimation skip
+    // and the processed-epoch count.  After the roster, which advances on the same epochs.
     const EpochAdmission admission = networkAdmitEpoch(run, ep);
     if (admission == EpochAdmission::Stop) return LoopSignal::Stop;
     if (admission == EpochAdmission::Skip) return LoopSignal::Next;
@@ -278,6 +280,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
 
     const double dt = (prev_tow < 0.0) ? 0.0
         : ((se.time.week - prev_week) * 604800.0 + (se.time.tow - prev_tow));
+    // The carried shared values are as old as the last stash; an epoch that ended without a solution did not move it.
+    const double carry_dt = (ctx.counters.stash_tow < 0.0) ? 0.0
+        : ((se.time.week - ctx.counters.stash_week) * 604800.0 + (se.time.tow - ctx.counters.stash_tow));
 
     // Phase-leveling carry timing: the continuous-GPS seconds of this
     // epoch (for the per-ambiguity inter-epoch gap) and whether the cold-start warmup
@@ -287,7 +292,11 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // n_emitted here excludes the current epoch, which is not yet emitted.
     const double pl_now_s   = TimeUtils::continuousGpsSeconds(se.time);
     const bool   carry_warm = pl_on && (static_cast<int>(n_emitted) >= pl_warmup);
-    ep.clock = EpochClock{ dt, pl_now_s, carry_warm };
+    ep.clock = EpochClock{ dt, pl_now_s, carry_warm, carry_dt };
+
+    // The first epoch after a stop of the whole network: the wind-up accumulators walked through it, before any station
+    // model of this epoch reads them (network/slip/StopReturn.hpp).
+    networkStopReturn(run, ep);
 
     // The slip funnel opens (network/slip/SlipFunnel.hpp): the previous epoch's deferred
     // innovation-gate flags, and the retap-only drain in lockstep.
@@ -296,9 +305,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // --- PASS A: per-station geometry + shared-state layout -------------
     ep.pass_a.modeled = std::vector<std::vector<PppObservation>>(stations.size());
     ep.pass_a.present = std::vector<bool>(stations.size(), false);
-    // The pivot-first head, the PASS-A parallel tail and the slip scans live in
-    // ApplicationNetworkAssembly.cpp.  networkPassAHead_ models the legacy pivot
-    // (with its skip bookkeeping; SkipEpoch ends the epoch) and seeds the legacy
+    // The pivot-first head and the scan's list of stages are in ApplicationNetworkAssembly.cpp; the stages (the PASS-A
+    // parallel tail, the slip scans) are in network/slip/PassASlipScan and PassASlipDrains.  networkPassAHead_ models
+    // the legacy pivot (with its skip bookkeeping; SkipEpoch ends the epoch) and seeds the legacy
     // shared set; the SB_SLIP wall times the scan.
     if (networkPassAHead_(run, ep, ep.pass_a) == EpochAction::SkipEpoch)
         return LoopSignal::Next;
@@ -315,8 +324,8 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     networkSubEnd(run, SB_SLIP);       // close the slip scans
     networkSubBegin(run, SB_PREASM);   // pre-assembly measurement build, from the slip scans to the assembly wall
 
-    // The raw slip observables and the cross-station observability pre-filter live in
-    // ApplicationNetworkAssembly.cpp; the writer-before-prune ordering contract is
+    // The trace rows of the raw slip observables (formed in PASS A, network/slip/RawObservables) and the cross-station
+    // observability pre-filter are in ApplicationNetworkAssembly.cpp; the writer-before-prune ordering contract is
     // structural inside networkAssemblyPrefilter_.
     networkAssemblyPrefilter_(run, ep, ep.pass_a);
 
@@ -428,12 +437,15 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // restore raise has set its level noise) and the fold, later in networkSolveGlue, reads too.
     // Inside the SB_PREASM bracket for the reason networkSdEwlAr gives.  No-op off.
     networkClockLevelRestoreRaise(run);   // once, the first leg epoch after a warm resume
+    // A satellite clock step the slip scan measured, on the clock itself (network/solve/ClockStepMove.hpp):
+    // before everything that reads the carried clocks, the change of pivot included.  No-op off.
+    networkClockStepMove(run, ep);
     // Handover S-transform before the rows (network.handover_stransform_before_rows): a clock-pivot handover's
     // S-transform before the decision and PASS B, through the traversal of carried
     // references, so the fold decision, the exact update's prepare and the coupling rows
     // read the re-expressed carry; the solve glue's transform then does the bookkeeping.
     // After the restore raise, so the two compose in the order the solve glue applied
-    // them.  No-op off (it clears its per-epoch record and returns).
+    // them.  No-op off (its record, ep.events.handover.sts_pre, is then empty).
     networkHandoverStransformBeforeRows(run, ep, ep.events);
     networkCarryDecide(run, ep);
     networkCouplingExactPrepare(run, ep);
@@ -465,8 +477,8 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     //     The position matters: after the slip drains, so carry_slipped_ambs (the
     //     only thing that forces a chord to re-tap) is complete for this epoch; and
     //     before networkBuildCarryDdPriors re-keys the carry, so carriedChordValue,
-    //     carry_sat_vertex and carry_group_id still describe the state the arc is
-    //     returning to.  carry_group_id is read with find(), never operator[]:
+    //     the satellites' carry_vertex and the channels' group_id (network/state/Entities.hpp) still describe the
+    //     state the arc is returning to.  group_id is read with net::get, never written with net::put:
     //     minting a group id here would corrupt the driver's stable keying.
     //
     //     The unit is the (station, satellite, signal) arc, not the resumption.
@@ -559,9 +571,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     ep.emitted = ctx.counters.n_emitted != n_emitted_before;
     networkSubBegin(run, SB_IONODIAG);  // iono / ZWD / anchor-info viz traces
     networkIonoDiag(run, ep);
-    // The network's slant ionosphere on the wire (card NIW): the K and L records of an emitted epoch, from the facts
-    // the ring fix and the ionosphere stage noted.  Inside this bracket: a new timer slot would change the
-    // section-timing artifact of every run.  No-op without network.emit_link_iono.
+    // The network's slant ionosphere and wet delays on the wire: the K, L and W records of an emitted epoch, from the
+    // facts the ring fix and the ionosphere stage noted.  Inside this bracket: a new timer slot would change the
+    // section-timing artifact of every run.  No-op without network.emit_link_iono or network.emit_zwd.
     networkEmitLinkIono(run, ep);
     networkSubEnd(run, SB_IONODIAG);   // close iono/ZWD/anchor traces
     networkSubBegin(run, SB_DDFRAC);   // cross-station DD fractional-residual trace
@@ -585,14 +597,14 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     if (raim_on && (carry_warm || ctx.knobs.raim_ci_on)) {
         networkPostFitRaim(run, ep, ep.solve.handoff);
     }
-    // Gross line-of-sight screen, the
-    // only acting post-fit tier that screens code.  It sits inside this bracket,
+    // Gross line-of-sight screen: it screens the code rows, which the RAIM pass does not test (inside the solve the
+    // within-epoch tier's post-fit code test, network.raim_postfit_code, screens them too).  It sits in this bracket,
     // immediately after the RAIM pass, for the ordering reason RAIM's own header
-    // gives: erasing a `local_carry` entry is the refloat, so it must run after the
+    // gives: erasing an arc's leveling carry (net::ArcState::amb) is the refloat, so it must run after the
     // carry harvest (SB_LEVELING) and before the epoch stash tail.  It has no arming
     // interlock on RAIM: it owns its own residual walk and its own state because
-    // every other tier is phase-only, and it must be able to run on a lineage that
-    // arms none of them.  No-op (not even a state allocation) unless
+    // the RAIM pass tests no code row, and it must be able to run on a lineage that
+    // arms no RAIM tier.  No-op (not even a state allocation) unless
     // network.gross_los_screen.
     // With network.gross_los_emit_exclude armed, the decision half already ran
     // above, before the emission, and this call is the deferred response half, which
@@ -608,11 +620,11 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     networkObserveEpoch(run, ep, NetworkObserverSlot::AfterClockQc, ep.events);
     // Roster disagreement pass (network/assembly/SignalRoster.cpp).  It sits here
     // because this is the first point at which every input of the pass exists in one scope:
-    // the arc-level tracker's rows were built in PASS A, local_carry is post-harvest
+    // the arc-level tracker's rows were built in PASS A, the leveling carry (net::ArcState::amb) is post-harvest
     // (networkLeveling), the ambiguity states are post-assembly, the anchor
     // incumbents are post-election, the freed-ambiguity set carries this epoch's slip
-    // responses, and `sol` is the solution the wire received.  Read-only; every class
-    // is a counter.  It also closes the epoch's decision-site census and, after the
+    // responses, and `sol` is the solution the wire received.  Every class is a counter; the pass also advances the
+    // arc ledger's admitted lifecycle, closes the epoch's decision-site census and, after the
     // first emitted epoch whose roster carries a modelled role, logs the "signals as
     // planned" table with its run-manifest record.
     networkSubBegin(run, SB_ROSTER);

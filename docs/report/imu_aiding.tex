@@ -1,332 +1,347 @@
 \documentclass[main.tex]{subfiles}
 \begin{document}
-\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
+\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\
+\today\end{center}}{}
 \section{Inertial aiding}\label{sec:imu}
 % ============================================================
-%  Inertial aiding (tightly-coupled IMU integration)
-%
-%  Strapdown mechanization in the ECEF frame + 15-state INS
-%  error model and how the GNSS update corrects it.
-%
-%  Scope note: this section documents ONLY the implemented core
-%  (filter/ImuIntegrator, aiding/ImuAidingSource,
-%  KalmanFilter::predictAided and its splice in KalmanKernels.cpp,
-%  the TC Doppler Jacobian in MeasurementModelRow.cpp).
-%  Lever-arm/scale-factor states and a full Somigliana gravity
-%  model are NOT implemented today and are called out as such
-%  inline.
+%  Inertial measurements in the filter of one receiver: states,
+%  settings, and limits, the integration of the samples, the model
+%  of its errors, the aided time update, the Doppler row with the
+%  coupling modes, and the zero-velocity update.
+%  Code: filter/ImuIntegrator, aiding/, KalmanFilter::predictAided.
 % ============================================================
 
-With an IMU configured, a first-order strapdown mechanization in the
-Earth-centred Earth-fixed (ECEF) frame replaces the inter-epoch time
-update of \dcref{sec:kf-predict}{the time update}.  Two switches control
-it.  \texttt{imu.enabled} enables the IMU.  \texttt{estimation.aiding.imu}
-selects the IMU source in the \texttt{AidingSourceManager}.  When
-\texttt{estimation.aiding.imu} is absent it defaults to the value of
-\texttt{imu.enabled}; an explicit value takes precedence
-(\texttt{src/core/config/GnssConfigLoad.cpp}).
+An inertial measurement unit (IMU) measures the angular rate of a moving receiver and its \emph{specific force}, the
+acceleration less gravity. The filter of one receiver can integrate these samples from one epoch to the next. It thus
+predicts the position, the velocity, and the \emph{attitude}, which is the orientation of the sensor axes. The GNSS
+observations then correct the prediction and the estimated biases of the sensors. \texttt{imu.enabled} (default off)
+switches the inertial aiding on, and no configuration in the repository does so.
 
-The mechanization is implemented in
-\texttt{src/core/filter/ImuIntegrator.cpp}.  The per-epoch prediction
-runs \texttt{Application::predictEpoch\_}
-(\texttt{src/core/app/PppEpochSteps.cpp}) $\to$
-\texttt{AidingSourceManager::collectPredict} $\to$
-\texttt{src/core/aiding/ImuAidingSource.cpp}, and
-\texttt{KalmanFilter::predictAided}
-(\texttt{src/core/filter/KalmanFilter.cpp}) splices the resulting
-\texttt{PredictContribution} into the filter covariance
-(\texttt{KalmanFilter::spliceAndPropagate} in
-\texttt{src/core/filter/KalmanKernels.cpp}).  The real-time
-engine (\texttt{RealTimeEngine::processEpoch}) uses the same
-\texttt{predictAided} $/$ \texttt{collectPredict} path.  Only the sample
-ingest differs.  Post-processing reads a CSV file with
-\texttt{loadData}, which sorts the samples by time.  In real time each
-sensor sample reaches \texttt{ImuIntegrator::addSample} through
-\texttt{ImuAidingSource::ingestSample}, which appends it
-to the same buffer in arrival order.  For samples that arrive in time
-order the two paths therefore give the same \texttt{integrate} results.
+\paragraph{Processing modes.}
+The real-time engine contains the inertial prediction, and so does the post-processing of PPP and PPP-RTK. The built-in
+user of a network run works with the real-time engine, so it has the prediction too (\dcref{sec:net-user}{the chapter on
+the user}). Baseline mode and the stations of a network have no inertial states. The loader therefore refuses
+\texttt{imu.enabled} in a network run without a built-in user.
+\deviation{In post-processing the interval of the integration is always empty, because the pipeline stores the current
+epoch as the previous one before it predicts. The filter then predicts without the samples at every epoch. With velocity
+states the pipeline still treats a data gap as one that the sensor has bridged (\dcref{sec:estinfra-gap}{the section on
+data gaps}).}
 
-The \texttt{IAidingSource} / \texttt{AidingSourceManager} abstraction
-(\texttt{include/aiding/}) is the interface through which every non-GNSS
-modality contributes up to
-three items: a \texttt{StateManager}-owned state block, a predict-time
-$\Phi/Q$ sub-block, and either independent measurement rows or extra
-Jacobian \emph{columns} on existing GNSS rows.  The IMU is its first
-client; a zero-velocity update source is the second, and the registry
-declares no implementation for the non-holonomic, wheel, barometric and
-vision kinds.  \texttt{ImuAidingSource} reproduces the arithmetic of the
-older monolithic \texttt{KalmanFilter::predictImu}, so the
-strapdown equations below apply unchanged.  \texttt{predictImu} has been
-removed from the source; \texttt{predictAided} replaces it.
-
-The formulation is an \emph{error-state} extended Kalman filter.  The
-mechanization propagates the nominal navigation state
-$(\rxpos,\imuvel,\Cbe)$ deterministically from the inertial samples,
-while a $15$-element INS error vector
+\paragraph{States.}
+The integration moves the position $\rxpos$ and the velocity $\imuvel$ of the receiver, and the rotation matrix $\Cbe$.
+This matrix turns a vector from the sensor axes into the Earth-centered, Earth-fixed (ECEF) frame. The filter also
+estimates the bias $\biasa$ of the accelerometers and the bias $\biasg$ of the gyroscopes. Its covariance describes the
+errors of all five quantities:
 \begin{equation}
 \delta\stateV_{\mathrm{ins}}
   = \begin{bmatrix}\delta\rxpos & \delta\imuvel & \imupsi
     & \delta\biasa & \delta\biasg\end{bmatrix}^{\Tr}
-  \in \mathbb{R}^{15}
+  \in \mathbb{R}^{15} .
 \label{eq:ins-error-state}
 \end{equation}
-carries the linearised transition and process noise that propagate the
-covariance.  Three attitude-error states $\imupsi$, three
-accelerometer-bias states $\biasa$ and three gyro-bias states $\biasg$
-augment the position state (and the three velocity states when
-\texttt{estimation.estimate\_velocity} is set).  \texttt{StateManager}
-allocates the nine added states as one contiguous block (accessors
-\texttt{getAttitudeIndex}, \texttt{getAccelBiasIndex},
-\texttt{getGyroBiasIndex}).
+An error is the true value less the estimate. The position, the velocity, and both biases are states, and a measurement
+update adds its corrections to them. An addition would not leave $\Cbe$ a rotation matrix, so $\Cbe$ stands outside the
+state vector. As in every error-state Kalman filter, the vector holds the small error angle $\imupsi$ of the attitude in
+its place. The true attitude is $(\bm{I}+\skewm{\imupsi})\,\Cbe$, where $\skewm{\bm{a}}$ is the matrix of the cross
+product, $\skewm{\bm{a}}\,\bm{b}=\bm{a}\times\bm{b}$.
 
-\begin{remark}[Implemented scope]
-\texttt{ImuIntegrator} fixes the block order of
-\cref{eq:ins-error-state}
-($[\delta\rxpos,\delta\imuvel,\imupsi,\delta\biasa,\delta\biasg]$).  The
-filter carries no lever-arm state and no sensor scale-factor states, and
-the GNSS measurement model has no IMU-to-antenna lever-arm term
-(\Cref{sec:imu-coupling}).  These are planned extensions.  The equations
-below omit the corresponding terms.
-\end{remark}
+The nine inertial states $\imupsi$, $\biasa$, and $\biasg$ stand together in the core of the state vector
+(\dcref{eq:state-layout}{the state-vector chapter}). The velocity is a state only with
+\texttt{estimation.estimate\_velocity} (default off) or with the tight coupling of \Cref{sec:imu-coupling}. Without this
+state every integration starts at velocity zero.
 
+\paragraph{Samples and settings.}
+At the start of a run the program reads all samples from one file and sorts them by time. Each line holds the GPS week,
+the time of week, the specific force along the three sensor axes in \si{m/s^2}, and the angular rate about them in
+\si{rad/s}. Commas or blanks separate the values, and a line that starts with \texttt{\#} or \texttt{\%} is a comment.
+The real-time engine can also take single samples during the run, in the order of their times, but no stream delivers
+any. \Cref{tab:imu-settings} lists the settings.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.42\linewidth}l@{}}
+\toprule
+Setting & Meaning & Default \\
+\midrule
+% switches and input
+\texttt{imu.enabled} & adds the inertial states & off \\
+\texttt{estimation.aiding.imu} & uses the samples for the prediction & as \texttt{imu.enabled} \\
+\texttt{imu.imu\_file\_path} & file with the samples & empty \\
+\texttt{imu.coupling\_mode} & loose or tight coupling, \Cref{sec:imu-coupling} & \texttt{loosely\_coupled} \\
+\addlinespace
+% densities of the noise
+\texttt{imu.accel\_noise\_density} & $\sigma_a$, white noise of the specific force
+  & \SI{0.05}{\metre\per\second\squared\per\hertz\tothe{0.5}} \\
+\texttt{imu.gyro\_noise\_density} & $\sigma_g$, white noise of the angular rate
+  & \SI{5e-4}{\radian\per\second\per\hertz\tothe{0.5}} \\
+\texttt{imu.accel\_bias\_instability} & $\sigma_{ba}$, random walk of the bias $\biasa$
+  & \SI{1e-4}{\metre\per\second\cubed\per\hertz\tothe{0.5}} \\
+\texttt{imu.gyro\_bias\_instability} & $\sigma_{bg}$, random walk of the bias $\biasg$
+  & \SI{1e-6}{\radian\per\second\squared\per\hertz\tothe{0.5}} \\
+\addlinespace
+% first values
+\texttt{imu.initial\_attitude\_std} & initial standard deviation of $\imupsi$ & \SI{0.1}{\radian} \\
+\texttt{imu.initial\_accel\_bias\_std} & initial standard deviation of $\biasa$ & \SI{0.1}{\metre\per\second\squared} \\
+\texttt{imu.initial\_gyro\_bias\_std} & initial standard deviation of $\biasg$ & \SI{1e-3}{\radian\per\second} \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the inertial aiding.}
+\label{tab:imu-settings}
+\end{table}
+
+\paragraph{Limits.}
+No step aligns the sensor. The attitude starts as the identity with a standard deviation of \SI{0.1}{\radian}, about
+$6^\circ$. The samples must therefore refer to axes that are close to the ECEF axes at the start of the run. The model
+has no lever arm between the sensor and the antenna, and no scale factors of the sensors.
+\codenote{\texttt{GnssConfig::loadImuSection\_} in \texttt{config/GnssConfigLoad.cpp}, \texttt{ImuIntegrator::loadData}
+in \texttt{filter/ImuIntegrator.cpp}, \texttt{Application::stepEpochClock\_} and \texttt{Application::predictEpoch\_} in
+\texttt{app/PppEpochSteps.cpp}, \texttt{RealTimeEngine::processEpoch} and \texttt{RealTimeEngine::feedImuSample} in
+\texttt{realtime/RealTimeEngine.cpp}}
+
+% ------------------------------------------------------------
 \subsection{Strapdown mechanization}\label{sec:imu-mech}
 
-For each IMU sample, the raw specific force $\tilde{\boldsymbol a}$ and
-angular rate $\tilde{\boldsymbol\omega}$ (both in the body frame) are
-corrected with the current filter bias estimates,
+The sensor is fixed to the receiver and turns with it. A \emph{strapdown mechanization} integrates the samples of such a
+sensor, here in the ECEF frame. For each sample it first subtracts the estimated biases from the measured specific force
+$\tilde{\bm a}$ and the measured angular rate $\tilde{\bm\omega}$. The results refer to the sensor axes:
 \begin{equation}
-\imuf = \tilde{\boldsymbol a} - \biasa, \qquad
-\imuw = \tilde{\boldsymbol\omega} - \biasg ,
+\imuf = \tilde{\bm a} - \biasa, \qquad
+\imuw = \tilde{\bm\omega} - \biasg .
 \label{eq:imu-bias-correct}
 \end{equation}
-and integrated over the sample interval $\dt$.  A sample whose interval
-is not positive or exceeds \SI{10}{\second} is skipped.  The attitude
-direction-cosine matrix $\Cbe$ (body $\to$ ECEF) is updated to first
-order with Earth-rotation compensation,
+
+The mechanization takes sample $j$ as constant over the interval $\dt_j$ that ends at the time of the sample. The first
+interval starts at the previous epoch, and the last one ends at the last sample that is not later than the new epoch.
+The mechanization skips an interval that is not positive or exceeds \SI{10}{s}. Over such an interval neither the state
+nor its covariance changes.
+
+\paragraph{Attitude.}
+The angular rate of the sensor and the rotation of the Earth change the attitude. To first order the step is
 \begin{empheq}[box=\fbox]{equation}
 \Cbe \;\leftarrow\;
-  \Cbe\bigl(\boldsymbol I + \skewm{\imuw}\,\dt\bigr)
-  \;-\; \skewm{\earthrate}\,\Cbe\,\dt ,
+  \Cbe\bigl(\bm{I} + \skewm{\imuw}\,\dt_j\bigr)
+  \;-\; \skewm{\earthrate}\,\Cbe\,\dt_j .
 \label{eq:imu-attitude}
 \end{empheq}
-where $\earthrate = [\,0,\,0,\,\omega_e\,]^{\Tr}$ is the ECEF
-Earth-rotation vector
-($\omega_e = \SI{7.2921151467e-5}{\radian\per\second}$,
-\texttt{common/Constants.hpp}) and $\skewm{\cdot}$ is the skew-symmetric
-(cross-product) matrix.  To limit numerical drift, $\Cbe$ is
-re-orthonormalised by singular-value decomposition every $100$ integrated
-samples, starting with the first.  The velocity and position propagate
-as
+The vector $\earthrate = [\,0,\,0,\,\omega_\oplus\,]^{\Tr}$ is the angular rate of the Earth, with $\omega_\oplus =
+\SI{7.2921151467e-5}{\radian\per\second}$. The step leaves $\Cbe$ slightly off a rotation matrix. A singular-value
+decomposition therefore restores the nearest rotation matrix, at the first sample of every epoch interval and at every
+hundredth sample after it.
+
+\paragraph{Velocity and position.}
+The velocity follows from the specific force and gravity, and the position from the trapezoidal rule:
 \begin{empheq}[box=\fbox]{align}
-\imuvel_{k+1} &= \imuvel_k
-  + \bigl(\Cbe\,\imuf + \gravec(\rxpos_k)
-          - 2\,\skewm{\earthrate}\,\imuvel_k\bigr)\dt ,
+\imuvel_{j} &= \imuvel_{j-1}
+  + \bigl(\Cbe\,\imuf + \gravec(\rxpos_{j-1})
+          - 2\,\skewm{\earthrate}\,\imuvel_{j-1}\bigr)\dt_j ,
 \label{eq:imu-velocity}\\[2pt]
-\rxpos_{k+1}  &= \rxpos_k
-  + \tfrac12\bigl(\imuvel_k + \imuvel_{k+1}\bigr)\dt .
+\rxpos_{j}  &= \rxpos_{j-1}
+  + \tfrac12\bigl(\imuvel_{j-1} + \imuvel_{j}\bigr)\dt_j .
 \label{eq:imu-position}
 \end{empheq}
-The specific force is resolved with the attitude already updated by
-\cref{eq:imu-attitude}, and gravity is evaluated at the position of the
-start of the step.  \Cref{eq:imu-velocity} applies the Coriolis
-acceleration $-2\,\skewm{\earthrate}\imuvel$.  The centrifugal
-acceleration is part of the gravity vector $\gravec$: $\gravec$ is a
-\emph{plumb-bob} gravity (gravitational plus centrifugal).
-\Cref{eq:imu-position} is a trapezoidal position update.
+The first line uses the attitude $\Cbe$ after \Cref{eq:imu-attitude}, and its term
+$-2\,\skewm{\earthrate}\,\imuvel_{j-1}$ is the Coriolis acceleration.
 
-The gravity vector is a point-mass radial model plus the centrifugal
-term (\texttt{ImuIntegrator::computeGravityEcef}):
+\paragraph{Gravity.}
+The gravity vector is the attraction of a point mass plus the centrifugal acceleration:
 \begin{equation}
 \gravec(\rxpos) =
-  -\,\frac{\mu}{\lVert\rxpos\rVert^{3}}\,\rxpos
-  \;+\; \omega_e^{2}\,[\,p_x,\,p_y,\,0\,]^{\Tr},
-\qquad \mu = \SI{3.986005e14}{\cubic\metre\per\square\second}.
+  -\,\frac{GM}{\lVert\rxpos\rVert^{3}}\,\rxpos
+  \;+\; \omega_\oplus^{2}\,[\,r_x,\,r_y,\,0\,]^{\Tr},
+\qquad GM = \SI{3.986005e14}{\cubic\metre\per\square\second}.
 \label{eq:imu-gravity}
 \end{equation}
-The normal-gravity (Somigliana) flattening and the $J_2$ zonal term are
-not modelled.  Over one GNSS epoch interval the resulting deterministic
-acceleration error is small, and the estimated accelerometer bias
-$\biasa$ absorbs it.
+The constant $GM$ is the gravitational parameter of the Earth, and $r_x$ and $r_y$ are the first two components of
+$\rxpos$. The model leaves out the flattening of the Earth. Its error on the ellipsoid depends on the latitude and lies
+between \num{0.014} and \SI{0.032}{\metre\per\second\squared}. The largest error moves the predicted position by
+\SI{16}{mm} in one second and by \SI{14}{m} in 30 seconds.
+\codenote{\texttt{ImuIntegrator::integrate} and \texttt{ImuIntegrator::computeGravityEcef} in
+\texttt{filter/ImuIntegrator.cpp}}
 
-\subsection{INS error-state dynamics}\label{sec:imu-error}
+% ------------------------------------------------------------
+\subsection{Error-state dynamics}\label{sec:imu-error}
 
-Linearising \crefrange{eq:imu-attitude}{eq:imu-position} about the
-nominal trajectory yields the continuous error dynamics
-$\dot{\delta\stateV}_{\mathrm{ins}} = \insF\,\delta\stateV_{\mathrm{ins}}
-+ \insG\,\boldsymbol w$, with, in the block order of
-\cref{eq:ins-error-state},
+The covariance needs a model of how the errors grow during the integration. The derivatives of
+\Crefrange{eq:imu-attitude}{eq:imu-position} give a linear one:
 \begin{equation}
+\delta\dot{\stateV}_{\mathrm{ins}} = \insF\,\delta\stateV_{\mathrm{ins}} + \insG\,\bm{w},
+\qquad
 \insF =
 \begin{bmatrix}
-\boldsymbol 0 & \boldsymbol I & \boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0\\
-\boldsymbol 0 & -2\skewm{\earthrate} & -\skewm{\imufe} & \Cbe & \boldsymbol 0\\
-\boldsymbol 0 & \boldsymbol 0 & -\skewm{\earthrate} & \boldsymbol 0 & -\Cbe\\
-\boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0\\
-\boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0
-\end{bmatrix},
-\qquad \imufe := \Cbe\,\imuf .
+\bm{0} & \bm{I} & \bm{0} & \bm{0} & \bm{0}\\
+\bm{0} & -2\skewm{\earthrate} & -\skewm{\imufe} & -\Cbe & \bm{0}\\
+\bm{0} & \bm{0} & -\skewm{\earthrate} & \bm{0} & -\Cbe\\
+\bm{0} & \bm{0} & \bm{0} & \bm{0} & \bm{0}\\
+\bm{0} & \bm{0} & \bm{0} & \bm{0} & \bm{0}
+\end{bmatrix}.
 \label{eq:ins-F}
 \end{equation}
-Both sensor biases are random walks (no deterministic dynamics: the
-null bottom rows of \cref{eq:ins-F}).  Two terms of the standard ECEF
-error model are omitted by design: the position-error feedback row
-($[\insF]_{\delta\rxpos,\delta\rxpos} = -\skewm{\earthrate}$) and the
-gravity-gradient coupling
-$[\insF]_{\delta\imuvel,\delta\rxpos} = +\,\partial\gravec/\partial\rxpos$
-(the gradient of the \emph{plumb} gravity of \cref{eq:imu-gravity}, which
-already subsumes the centrifugal $-\skewm{\earthrate}^{2}$; the leading
-sign follows from differentiating the velocity update
-\cref{eq:imu-velocity}).  The resulting first-order model is accurate
-over the short epoch interval of a GNSS-aided run.  The discrete
-transition is also first order,
+The vector $\imufe = \Cbe\,\imuf$ is the specific force in the ECEF frame, and \Cref{eq:ins-Q} describes the noise
+$\insG\,\bm{w}$. An attitude error turns the specific force, which gives the block $-\skewm{\imufe}$. The two blocks
+$-\Cbe$ follow from \Cref{eq:imu-bias-correct}, which subtracts the biases. The last two rows are zero, because both
+biases are random walks. The matrix neglects the change of gravity with position, about \SI{3e-6}{\per\second\squared}.
+\deviation{The code writes $+\Cbe$ in place of $-\Cbe$ into the column of $\delta\biasa$. The updates then drive the
+estimated accelerometer bias away from its true value.}
+
+The transition over one sample is, to first order,
 \begin{equation}
-[\insPhi]_k = \boldsymbol I + \insF\,\dt .
+[\insPhi]_j = \bm{I} + \insF\,\dt_j .
 \label{eq:ins-Phi}
 \end{equation}
-The process noise maps the continuous accelerometer and gyro white
-noise and the bias random walks through
+The noise $\bm{w}$ has four independent parts: the white noise of the accelerometers and of the gyroscopes, and the
+random walks of their biases. Over one sample it adds the covariance
 \begin{equation}
-[\insQ]_k = \insG\,\boldsymbol W\,\insG^{\Tr}\,\dt, \quad
+[\insQ]_j = \insG\,\bm{W}\,\insG^{\Tr}\,\dt_j, \quad
 \insG =
 \begin{bmatrix}
-\boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0\\
-\Cbe & \boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0\\
-\boldsymbol 0 & -\Cbe & \boldsymbol 0 & \boldsymbol 0\\
-\boldsymbol 0 & \boldsymbol 0 & \boldsymbol I & \boldsymbol 0\\
-\boldsymbol 0 & \boldsymbol 0 & \boldsymbol 0 & \boldsymbol I
+\bm{0} & \bm{0} & \bm{0} & \bm{0}\\
+\Cbe & \bm{0} & \bm{0} & \bm{0}\\
+\bm{0} & -\Cbe & \bm{0} & \bm{0}\\
+\bm{0} & \bm{0} & \bm{I} & \bm{0}\\
+\bm{0} & \bm{0} & \bm{0} & \bm{I}
 \end{bmatrix}, \quad
-\boldsymbol W = \operatorname{diag}\!\bigl(
-  \sigma_a^2, \sigma_g^2, \sigma_{ba}^2, \sigma_{bg}^2\bigr)\!\otimes\! \boldsymbol I_3 ,
+\bm{W} = \operatorname{diag}\!\bigl(
+  \sigma_a^2, \sigma_g^2, \sigma_{ba}^2, \sigma_{bg}^2\bigr)\!\otimes\! \bm{I}_3 .
 \label{eq:ins-Q}
 \end{equation}
-where the spectral densities $\sigma_a,\sigma_g,\sigma_{ba},\sigma_{bg}$
-are read from
-\texttt{imu.\{accel\_noise\_density},
-\texttt{gyro\_noise\_density}, \texttt{accel\_bias\_instability},
-\texttt{gyro\_bias\_instability\}}.  The defaults in
-\texttt{include/config/GnssConfigTypes.hpp} are
-\SI{0.05}{\metre\per\second\squared\per\hertz\tothe{0.5}},
-\SI{5e-4}{\radian\per\second\per\hertz\tothe{0.5}},
-\SI{1e-4}{\metre\per\second\cubed\per\hertz\tothe{0.5}} and
-\SI{1e-6}{\radian\per\second\squared\per\hertz\tothe{0.5}}, in that
-order.  Over one GNSS epoch the
-per-sample pairs $([\insPhi]_k,[\insQ]_k)$ accumulate by the standard
-recursion
+\Cref{tab:imu-settings} lists the four densities, and each of them holds for all three axes. The signs in $\insG$ have
+no effect, because the four parts are independent.
+
+Over the epoch interval the mechanization accumulates both matrices, starting from $\insPhi = \bm{I}$ and $\insQ =
+\bm{0}$:
 \begin{equation}
-\insPhi \leftarrow [\insPhi]_k\,\insPhi, \qquad
-\insQ   \leftarrow [\insPhi]_k\,\insQ\,[\insPhi]_k^{\Tr} + [\insQ]_k .
+\insPhi \leftarrow [\insPhi]_j\,\insPhi, \qquad
+\insQ   \leftarrow [\insPhi]_j\,\insQ\,[\insPhi]_j^{\Tr} + [\insQ]_j .
 \label{eq:ins-accum}
 \end{equation}
+\codenote{\texttt{ImuIntegrator::integrate} in \texttt{filter/ImuIntegrator.cpp}}
 
-\subsection{Covariance splice and attitude feedback}\label{sec:imu-splice}
+% ------------------------------------------------------------
+\subsection{Aided time update and attitude feedback}\label{sec:imu-splice}
 
-The accumulated $15\times15$ pair $(\insPhi,\insQ)$ is written over the
-indices the INS owns in an identity-seeded full-state transition $\Fmat$
-and in the random-walk process-noise baseline $\Qmat$.  The write is an
-assignment, so the baseline noise on those rows is not counted twice.
-The baseline process noise is evaluated over the interval the INS
-integrated.  The non-INS states (clock, troposphere, ionosphere, ambiguities, \dots)
-keep their random-walk model from \dcref{sec:kf-predict}{the time
-update}; because the transition is the identity there, their means are
-not propagated.  The covariance is then propagated once and symmetrised,
+The aided time update replaces the plain time update of the filter (\dcref{eq:kf-predict}{the filter chapter}). It has
+four steps:
+\begin{enumerate}[leftmargin=*, itemsep=0pt]
+\item The mechanization integrates the samples between the two epochs and accumulates $\insPhi$ and $\insQ$.
+\item The filter stores the new attitude $\Cbe$.
+\item The filter writes the new position and velocity into the state vector. It sets the attitude error to zero, because
+      the new $\Cbe$ already contains the predicted rotation.
+\item The filter propagates the covariance of all states at once:
 \begin{empheq}[box=\fbox]{equation}
-\covM \leftarrow \Fmat\,\covM\,\Fmat^{\Tr} + \Qmat, \qquad
-\covM \leftarrow \tfrac12\bigl(\covM + \covM^{\Tr}\bigr).
+\covM \leftarrow \Fmat\,\covM\,\Fmat^{\Tr} + \Qmat .
 \label{eq:imu-cov-prop}
 \end{empheq}
-The mechanised values of \crefrange{eq:imu-velocity}{eq:imu-position}
-overwrite the nominal navigation states $(\rxpos,\imuvel)$.  The
-attitude error is reset, $\imupsi := \boldsymbol 0$, because
-\cref{eq:imu-attitude} has already applied the rotation increment to
-$\Cbe$: after each aided prediction the IMU aiding source writes the
-propagated attitude into the filter through its attitude setter.  The
-filter holds the single nominal attitude.  It is initialised to the
-identity (there is no initial alignment step), and on the live path only
-two operations write it: that setter call and the feedback step below.
-After the next GNSS measurement update, the corrected attitude error
-feeds back multiplicatively into the DCM and is reset again,
+\end{enumerate}
+The matrices $\Fmat$ and $\Qmat$ are the transition and the process noise of the plain time update over the epoch
+interval, with one block exchanged. The entries of the position, the velocity, and the inertial states come from
+$\insPhi$ and $\insQ$, so the noise of the motion counts only once. At the end the filter keeps only the symmetric part
+of $\covM$, as \dcref{eq:kf-symm}{the measurement update} does.
+\deviation{For all other states the code uses the identity in place of $\Fmat$. The rates of the clocks and of the
+ionosphere then do not move their states, and the phase color does not decay. An undifferenced filter with velocity
+states has a clock rate, so its predicted receiver clock lags behind the true one.}
+
+At the first epoch, and at every epoch without samples, the filter runs the plain time update. The inertial states then
+keep their values and receive no process noise.
+
+\paragraph{Attitude feedback.}
+After every accepted measurement update the filter turns the attitude by the estimated error and sets the error to zero:
 \begin{equation}
-\Cbe \leftarrow \bigl(\boldsymbol I + \skewm{\imupsi}\bigr)\Cbe,
-\qquad \imupsi := \boldsymbol 0 ,
+\Cbe \leftarrow \bigl(\bm{I} + \skewm{\imupsi}\bigr)\Cbe,
+\qquad \imupsi := \bm{0} .
 \label{eq:imu-att-feedback}
 \end{equation}
-followed by SVD re-orthonormalisation
-(\texttt{KalmanFilter::update}).  This closed-loop reset keeps $\imupsi$
-a small angle, so the linearisation in \cref{eq:ins-F} remains valid.
+A singular-value decomposition then restores a rotation matrix. The feedback keeps the error angle small, so
+\Cref{eq:ins-F} stays valid.
+\codenote{\texttt{ImuAidingSource::contributePredict} in \texttt{aiding/ImuAidingSource.cpp},
+\texttt{KalmanFilter::predictAided} and \texttt{KalmanFilter::update} in \texttt{filter/KalmanFilter.cpp},
+\texttt{KalmanFilter::spliceAndPropagate} in \texttt{filter/KalmanKernels.cpp}}
 
-\subsection{Coupling modes and the GNSS update}\label{sec:imu-coupling}
+% ------------------------------------------------------------
+\subsection{Doppler rows and coupling modes}\label{sec:imu-coupling}
 
-The coupling mode (\texttt{imu.coupling\_mode}) determines how the GNSS
-observations correct the inertial errors.  In both modes the filter
-processes the raw GNSS observations; the modes differ in the Doppler
-Jacobian and in the relinearisation path (see the remark at the end of
-this section).
-
-\paragraph{Loosely coupled (default).}
-Among the INS states, the GNSS Jacobians of
-\dcref{sec:obs-geometry}{the observation geometry} touch only the
-position and velocity columns.  The INS error states
-$\imupsi,\biasa,\biasg$ have no direct observation partials.  They are
-corrected indirectly, through the cross-covariances that
-\cref{eq:imu-cov-prop} builds between the position/velocity block and the
-attitude/bias block.  The feedback of \cref{eq:imu-att-feedback} then
-applies the attitude correction.
-
-\paragraph{Tightly coupled.}
-Tight coupling requires the velocity block, so the loader enables it
-regardless of \texttt{estimation.estimate\_velocity}.  A
-\texttt{TightCoupled} \texttt{coupling\_mode} with the flag false sets
-the flag true and logs \texttt{"forcing estimate\_velocity=true"}
-(\texttt{GnssConfigLoad.cpp}).  The three velocity states, and with
-them the Doppler rows that carry the Jacobian below, are therefore
-always present.  In this mode the Doppler observation, and only the
-Doppler observation, gains direct attitude and accelerometer-bias
-columns.  It is the one aiding contribution that adds columns to
-existing GNSS rows instead of appending rows of its own.  Each
-relinearisation pass calls
-\texttt{AidingSourceManager::applyTcJacobianInputs} $\to$
-\texttt{ImuAidingSource::applyTcJacobianInputs}, which passes the current
-attitude and specific force to \texttt{MeasurementModel::setImuState}
-(\texttt{src/core/measurement/MeasurementModel.cpp}), and
-\texttt{MeasurementModel::buildDopplerRow}
-(\texttt{src/core/measurement/MeasurementModelRow.cpp}) writes the columns.  With
-$\imufe = \Cbe\imuf$ the specific force in ECEF and
-$\los^\sat_{\rx}$ the unit line-of-sight of
-\dcref{eq:los}{the line-of-sight definition}, the Doppler measurement
-function $h_{\mathrm{D}}$
-contributes
-\begin{empheq}[box=\fbox]{equation}
-\frac{\partial h_{\mathrm{D}}}{\partial \imupsi}
-  = -\,\skewm{\imufe}^{\Tr}\,\los^\sat_{\rx}, \qquad
-\frac{\partial h_{\mathrm{D}}}{\partial \biasa}
-  = -\,(\Cbe)^{\Tr}\,\los^\sat_{\rx}.
+\paragraph{Doppler row.}
+A filter that estimates the velocity also uses the Doppler shift $f_{\mathrm{D}}$ of each signal, in hertz. A positive
+shift belongs to an approaching satellite, so the observed range rate is $-\lambda_\sigl f_{\mathrm{D}}$. The predicted
+range rate $h_{\mathrm{D}}$ and its partials are
+\begin{empheq}[box=\fbox]{align}
+h_{\mathrm{D}} &= (\los^\sat_\rx)^{\Tr}\bigl(\satvel - \imuvel\bigr)
+  + \sLight\,\dot{\mathrm{d}t}_\rx + \sLight\,\dot{\delta t}{}^{(g)}_\rx ,
+\label{eq:imu-doppler}\\
+\jacH_{\imuvel} &= -(\los^\sat_\rx)^{\Tr}, \qquad
+\jacH_{\imupsi} = \bm{0}, \qquad
+\jacH_{\biasa}  = \bm{0} .
 \label{eq:imu-tc-jac}
 \end{empheq}
-The specific force used in \cref{eq:imu-tc-jac} is the static-rest
-approximation $\imuf \approx (\Cbe)^{\Tr}\!\bigl(-\gravec\bigr) - \biasa$
-(\texttt{ImuAidingSource.cpp}), evaluated at the current position
-estimate rather than from the IMU samples.  It is exact only when the
-true platform acceleration is negligible compared with gravity.  In
-either mode the code and carrier-phase rows carry no attitude or bias
-partials; only the Doppler rows couple directly to the inertial errors.
+Here $\los^\sat_\rx$ is the unit vector from the receiver to the satellite (\dcref{eq:los}{the line of sight}), and
+$\satvel$ is the velocity of the satellite. The rates of the receiver clock and of the inter-system offset have the
+partial $1$. Only an undifferenced filter has them, because differences between satellites cancel both.
 
-\begin{remark}[Relinearisation under tight coupling]
-The tightly coupled path keeps a single \emph{naive} second-pass
-relinearisation instead of the prior-anchored iterated EKF of
-\dcref{sec:kf-iekf}{the iterated EKF}.  Re-deriving the gain from a
-fixed prior is inconsistent with the multiplicative attitude feedback
-of \cref{eq:imu-att-feedback}, which has already changed $\Cbe$ and
-zeroed the attitude error between passes.  The aiding layer exposes the
-requirement as a capability query
-(\texttt{AidingSourceManager::anySourceRequiresNaiveRelin\-earization},
-true for the IMU source under tight coupling), so any later source with
-nominal-state feedback selects the same path.  Direct
-\texttt{tightlyCoupledImu()} checks remain in
-\texttt{src/core/app/PppEpochUpdate.cpp} and
-\texttt{src/core/filter/KalmanFilter.cpp} (the IEKF gating
-and the prior capture), so the migration to the capability query is
-incomplete.
-\end{remark}
+The attitude could enter only through a lever arm, which the model does not have. It also leaves out the rate of the
+satellite clock, which is below \SI{5}{mm/s} for most satellites and reaches \SI{3}{cm/s} for some.
+
+\paragraph{Doppler data.}
+Every signal with a Doppler shift gives a row, even one that the code and phase rows do not use. The reader of RINEX
+files keeps the shift only when \texttt{processing.rinex\_types} (default \texttt{CL}) contains the letter \texttt{D}.
+Without this letter a run on RINEX files has velocity states but no Doppler rows, and the loader warns.
+
+\paragraph{Coupling modes.}
+In the usual sense of the term, loose coupling corrects an inertial solution with the position solution of a GNSS
+receiver. Here both values of \texttt{imu.coupling\_mode} update the filter with the code, phase, and Doppler rows:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{loosely\_coupled} uses the partials of \Cref{eq:imu-tc-jac}. The rows correct the position and the
+      velocity. The covariances that \Cref{eq:imu-cov-prop} builds carry the corrections to the attitude error and the
+      biases.
+\item \texttt{tightly\_coupled} also switches the velocity states on. It adds two blocks to each Doppler row and has a
+      second pass of its own.
+\end{itemize}
+Any text other than \texttt{tightly\_coupled} or its short form \texttt{tight} means loose coupling, without a warning.
+\deviation{Tight coupling writes $-(\los^\sat_\rx)^{\Tr}\skewm{\imufe}$ into the column of $\imupsi$ and
+$-(\los^\sat_\rx)^{\Tr}\Cbe$ into that of $\biasa$, with the specific force $\imufe$ of a receiver at rest. The right
+partials are zero. The two blocks are the rates at which the errors change $h_{\mathrm{D}}$, with the opposite sign. An
+attitude error of \SI{0.01}{\radian} thus counts as up to \SI{0.1}{\metre\per\second}, the default standard deviation of
+a Doppler observation on L1 at the zenith. The real-time engine forms the blocks with $\Cbe = \bm{I}$ and $\imufe =
+\bm{0}$.}
+
+\paragraph{Second pass.}
+\texttt{processing.relinearize\_geometry} (default off) iterates the update from the stored prior
+(\dcref{sec:kf-iekf}{the section on the iterated relinearization}). That prior does not contain $\Cbe$, which the first
+update has already turned. Tight coupling therefore repeats the full update once, from the posterior. The data of the
+epoch then enter twice, and the covariance comes out too small. Loose coupling runs the iteration and leaves $\Cbe$ as
+the first update set it.
+\codenote{\texttt{MeasurementModel::buildDopplerRow} in \texttt{measurement/MeasurementModelRow.cpp},
+\texttt{PppModel::computeModels} in \texttt{model/PppModel.cpp}, \texttt{ImuAidingSource::applyTcJacobianInputs} in
+\texttt{aiding/ImuAidingSource.cpp}, \texttt{Application::runGeometryRelinearizationNaive} in
+\texttt{app/PppEpochUpdate.cpp}}
+
+% ------------------------------------------------------------
+\subsection{Zero-velocity update}\label{sec:imu-zupt}
+
+\texttt{estimation.aiding.zupt} (default off) tells the filter of a post-processing run that the receiver stands still.
+It needs no IMU. Every pass of the update loop gains three rows, one per component of the velocity:
+\begin{equation}
+\bm{0} = \imuvel + \bm{\varepsilon}, \qquad \bm{\varepsilon} \sim N(\bm{0},\,\sigma_v^2\,\bm{I}_3) .
+\label{eq:imu-zupt}
+\end{equation}
+The innovation is $-\imuvel$, and $\sigma_v$ is \texttt{estimation.aiding.zupt\_sigma\_mps} (default
+\SI{0.05}{\metre\per\second}). Four limits apply:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The filter does not test for a standstill, so the receiver must stand still during the whole run.
+\item The rows need velocity states. Without them the setting has no effect.
+\item The rows need an undifferenced filter. With a differenced one the run aborts.
+\item The second pass of \texttt{processing.relinearize\_geometry} leaves the rows out, and the real-time engine does
+      not form them.
+\end{itemize}
+
+\paragraph{Other sensors.}
+The code calls the IMU and the zero-velocity update \emph{aiding sources}. A source can add states, a block of the time
+update, and observation rows. The section \texttt{estimation.aiding} has four more keys: \texttt{wheel} for wheel speed,
+\texttt{baro} for barometric height, \texttt{vision} for visual odometry, and \texttt{nhc} for the motion constraint of
+a wheeled vehicle. These sources have no implementation, and the program skips them with a warning.
+\codenote{\texttt{ZuptAidingSource::buildZuptRows} in \texttt{aiding/ZuptAidingSource.cpp},
+\texttt{MeasurementModel::appendAidingRow} in \texttt{measurement/MeasurementModel.cpp}, \texttt{IAidingSource} in
+\texttt{aiding/IAidingSource.hpp}, \texttt{AidingSourceManager} in \texttt{aiding/AidingSourceManager.cpp},
+\texttt{AidingSourceRegistry::createEnabled} in \texttt{aiding/AidingSourceRegistry.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

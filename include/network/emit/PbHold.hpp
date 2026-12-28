@@ -22,17 +22,17 @@
  *
  * ### Ordering contract
  *
- * @ref GnssProcessor::networkPbHold "networkPbHold" is the last writer of @c NetworkPhaseBias::bias_m in an epoch.
- * Only read-only steps (the ledger-emit capture and the signal-roster declaration
- * build) run between it and @c NetworkProductEmitter::emitToStore.  It runs:
+ * @ref GnssProcessor::networkPbHold "networkPbHold" is the last writer of @c NetworkPhaseBias::bias_m but two: after
+ * it the phase-visible frame (@c network.emit_phase_frame_hold) adds its G, and the phase-family members take their
+ * identities' records (@c network.phase_families); then @c NetworkProductEmitter::emitToStore reads them.  It runs:
  *
  *  - after the carry-invariant emission re-base, which rewrites @c bias_m in @c sol,
  *    so the hold freezes its output instead of being overwritten by it;
  *  - ahead of the emitter's phase-bias value-jump test, so that test screens the held
  *    value and the declared population agrees with the payload;
- *  - after every marking site of the epoch, so @ref GnssProcessor::NetworkProductEmitter::pendingMarkChannels "NetworkProductEmitter::pendingMarkChannels"
- *    reports the complete set of channels about to be declared, which the coupled-mark
- *    cost telemetry needs;
+ *  - after all marking sites but three, so @ref GnssProcessor::NetworkProductEmitter::pendingMarkChannels "NetworkProductEmitter::pendingMarkChannels"
+ *    reports the channels they declare, which the coupled-mark cost telemetry needs.  After it come the
+ *    warm-resume phase-bias seam, the phase-visible frame's datum mark and the chain's released signals;
  *  - before the on-disk product write, which consumes the same @c sol, so the file
  *    and the in-process store carry the same held values.
  *
@@ -46,10 +46,10 @@
  * held emission adds |estimate - held| to a run-end distribution, so the amount the
  * hold hides is reported in the run summary.  The re-coupling edge is the generation
  * start: a @c PB_HOLD / @c gen_start event with its cause, a counter, and the
- * @c gen= declaration the consumer re-floats on.  The hold does not transfer a
- * coupled frame move (a mark naming the clock and the phase bias together), so that
- * cost is measured as well: the de-commoned satellite clock step at every such mark
- * that reaches a held key.
+ * @c gen= declaration the consumer re-floats on.  The plain hold does not transfer a coupled frame move (a mark
+ * naming the clock and the phase bias together), so that cost is measured as well: the de-commoned satellite clock
+ * step at every such mark that reaches a held key.  The phase-clock mode below writes that step into the held phase
+ * bias; there the mark is counted apart (@c n_pbh_frz_coupled).
  *
  * ### The phase-clock mode (@c network.emit_pb_hold_phase_clock)
  *
@@ -63,13 +63,13 @@
  * accumulated median emitted-clock step of the satellite's constellation @f$k@f$ over its
  * satellites present at consecutive emissions.  Every member of the family @f$c - p_{wire} = (c - p)(t_0) + \Phi(t)@f$ is
  * blind to the level on the phase side; this mode is @f$\Phi = 0@f$ (up to the common
- * mode).  The smoothed member (@f$\Phi@f$ = the fixed-point smoothed estimate of the
- * clock's motion since @f$t_0@f$) was derived and rejected: under the estimator's own
- * covariance the phase-visible ionosphere-free clock is known to a few millimetres,
- * its regression on the generation start decays within minutes, and the rule then
- * passes the ionosphere-free phase-bias wander.  Posture limit: within a
- * generation the consumer's phase-visible clock motion is the a priori clock
- * product's, which is valid with a precise a priori clock and not with a broadcast one.
+ * mode).  The smoothed member (@f$\Phi@f$ = the fixed-point smoothed estimate of the clock's motion since
+ * @f$t_0@f$) is a mode of this seam too: @c network.emit_pb_hold_smoothed, which excludes this mode's key (see
+ * network/emit/PbHoldClone.hpp).  A held key then emits this mode's value less the motion its clock clones have
+ * passed in the generation, and keeps that motion while no clone is live.  Posture limit of the phase-clock mode:
+ * within a generation the consumer's phase-visible clock motion is the a priori clock product's, which is valid
+ * with a precise a priori clock.  The loader refuses the broadcast clock (@c network.apriori_source sp3_brdc_clock)
+ * unless @c network.apriori_clock_track_phase_clock_hold admits its tracked form; for brdc_rts it only warns.
  */
 #ifndef GNSSPROCESSOR_NETWORK_PB_HOLD_HPP
 #define GNSSPROCESSOR_NETWORK_PB_HOLD_HPP
@@ -99,41 +99,41 @@ struct SyncedEpoch;
  *    was last emitted more than that many seconds ago: start a generation.  The
  *    current estimate becomes the held value, the generation advances (the first is
  *    1), and a @c PB_HOLD / @c gen_start event is emitted with action @c first or
- *    @c gap.  With @c network.emit_pb_hold_trip_generation armed, a key of a satellite
- *    the clock anchor guard's test tripped at this epoch
- *    (@c ctx.carry.clk_anchor.stepped) starts a generation the same way, with action
+ *    @c gap.  With @c network.emit_pb_hold_trip_generation armed, a key of a satellite whose clock the anchor's
+ *    guard declared moved at this epoch (@c ctx.carry.clk_anchor.stepped: its test tripped, or the IF-TD pools
+ *    read a satellite clock event) starts a generation the same way, with action
  *    @c trip (a key that is also past the gap counts and reports as a gap).  With
  *    @c network.emit_pb_hold_trip_generation_trigger = @c clock_event only a satellite
  *    clock event of the IF-TD pools does; a test trip is counted in
  *    @c n_pbh_trip_test_skipped and the key is held as usual.
- *  - otherwise: overwrite @c NetworkPhaseBias::bias_m with the held value and record
- *    |estimate - held| into the run-end distribution.  With the level-aware hold
- *    (@c network.emit_pb_hold_phase_clock) armed, the held value is shifted by the
- *    satellite's common-removed clock change since the generation started,
- *    @f$\tilde c(t) - \tilde c(t_0)@f$ (see the file header), so the phase-visible
- *    clock is held; an epoch without the satellite's clock reuses the last transfer,
- *    and a generation started without one is held plainly.
+ *  - otherwise: overwrite @c NetworkPhaseBias::bias_m with the held value and record |estimate - held| into the
+ *    run-end distribution.  With the level-aware hold (@c network.emit_pb_hold_phase_clock) armed, the held value
+ *    is shifted by the satellite's common-removed clock change since the generation started,
+ *    @f$\tilde c(t) - \tilde c(t_0)@f$ (see the file header), so the phase-visible clock is held; an epoch without
+ *    the satellite's clock reuses the last transfer, and a generation started without one is held plainly.  With
+ *    the smoothed hold (@c network.emit_pb_hold_smoothed) the shift is that one less the motion the key's clock
+ *    clones have passed in the generation, kept while no clone is live.
  *
  * In both cases the entry is stamped with its generation, which travels to the
  * consumer on @c SsrPhaseBiasEntry::hold_generation and to the file on the
  * P-record @c gen= token.
  *
- * @param ctx      Run context: owns the hold state (@c ctx.carry.pb_hold*), the
- *                 counters and the knob snapshot.  The seam owns nothing.
+ * @param ctx      Run context: owns the hold state (@c ctx.entities: @c SatSignalState::pb_hold, the clock baselines,
+ *                 M), the run-end distributions, the counters and the knob snapshot.  The seam owns nothing.
  * @param config_  Run configuration.  Not read; the live values come from
  *                 @c ctx.knobs.  The parameter keeps the seam signature uniform.
  * @param log      Run logger (one arming line, at the end of the first epoch that
  *                 starts a generation).
- * @param traces   Trace sinks: the @c PB_HOLD event rows.
- * @param emitter  The product emitter, read only through
- *                 @ref GnssProcessor::NetworkProductEmitter::pendingMarkChannels "NetworkProductEmitter::pendingMarkChannels" for the coupled
- *                 clock+phase-bias mark census.  Not mutated.
+ * @param traces   Trace sinks: the @c PB_HOLD event rows; with the smoothed hold also network_pb_hold_clone.csv.
+ * @param emitter  The product emitter, not mutated.  Read through
+ *                 @ref GnssProcessor::NetworkProductEmitter::pendingMarkChannels "NetworkProductEmitter::pendingMarkChannels" (the coupled
+ *                 mark census, the marks a block clone retires at) and @c discThresholdM (a block clone's jump bar).
  * @param se       The synced epoch (its @c time stamps the event rows).
  * @param sol      The epoch about to be emitted; its @c phase_bias values are the
  *                 only thing this seam writes.
  *
- * @note Returns immediately when @c ctx.knobs.emit_pb_hold is false (or the epoch
- *       has no satellites), so the off path is byte-identical and allocates nothing.
+ * @note Returns immediately when @c ctx.knobs.emit_pb_hold is false, so the off path is byte-identical and allocates
+ *       nothing.  An epoch without satellites only drops the clock baselines of the phase-clock and smoothed modes.
  */
 void networkPbHold(NetworkRunContext& ctx,
                    const GnssConfig& config_,
@@ -167,8 +167,8 @@ std::vector<PbPreholdSample> networkPbPreholdSample(const NetworkRunContext& ctx
                                                     const NetworkSolutionEpoch& sol);
 
 /**
- * @brief Write the pre-hold samples with what the hold then emitted and, on an eq34 run with
- *        the chain observatory armed, each satellite's place in the chain tree.
+ * @brief Write the pre-hold samples with what the hold then emitted and, on every eq34 run (the chain
+ *        observatory need not be armed), each satellite's place in the chain tree.
  *
  * The role column is one of tree (attached by a tree edge), root_adj (its parent is the
  * datum receiver), gated (emitted but outside every component of its group), bridged
@@ -235,27 +235,27 @@ struct PbHoldCounters {
     // (ctx.carry.pb_hold_dev_abs_m, |estimate - held| over every held emission) plus the
     // coupled-mark clock step (pb_hold_coupled_step_m); the re-coupling edge is
     // n_pbh_gen_first + n_pbh_gen_gap + n_pbh_gen_trip, one PB_HOLD/gen_start event each.
-    long long n_pbh_keys           = 0;  ///< distinct (sat, signal) keys the hold ever held
+    long long n_pbh_keys           = 0;  ///< (sat, signal) keys first seen this run (a restored hold's keys left out)
     long long n_pbh_gen_first      = 0;  ///< generations started by a first sighting
     long long n_pbh_gen_gap        = 0;  ///< generations started by a gap > emit_pb_hold_max_gap_s
     long long n_pbh_gen_trip       = 0;  ///< generations started by a tripped clock (network.emit_pb_hold_trip_generation); 0 with the knob off
     long long n_pbh_trip_test_skipped = 0;  ///< held keys of a satellite the guard's test tripped that opened no generation under the clock_event trigger; 0 under any_trip
     long long n_pbh_held_emissions = 0;  ///< emissions whose value the hold overwrote
-    long long n_pbh_coupled_marks  = 0;  ///< coupled clock+phase-bias marks reaching a held key
+    long long n_pbh_coupled_marks  = 0;  ///< coupled clock+phase-bias marks reaching a held key, less n_pbh_frz_coupled
     // --- Level-aware hold (network.emit_pb_hold_phase_clock) ---
-    long long n_pbh_frz_moved      = 0;  ///< held emissions whose value the transfer moved (non-zero)
+    long long n_pbh_frz_moved      = 0;  ///< held emissions the transfer moved by more than 1e-6 m
     long long n_pbh_frz_noclock    = 0;  ///< held emissions on an epoch without the satellite's emitted clock (last transfer reused)
     long long n_pbh_frz_noref      = 0;  ///< held emissions of a generation started without a clock (held plainly)
     long long n_pbh_frz_epochs     = 0;  ///< epochs that advanced M (at least one satellite with a clock at both emissions)
     long long n_pbh_frz_coupled    = 0;  ///< coupled clock+phase-bias marks whose clock step the mode transferred
     long long smh_bridges          = 0;  ///< switches from a live clone to the phase-clock transfer at a disengagement
     long long smh_held_bridged     = 0;  ///< held emissions on the phase-clock transfer while the key waits for a clone
-    long long smh_reverts          = 0;  ///< held keys switched to LAH's transfer by their clone's death
+    long long smh_reverts          = 0;  ///< held keys switched to the phase-clock transfer by their clone's death
     long long smh_held_smoothed    = 0;  ///< held emissions that wrote the clone's transfer
-    long long smh_held_lah         = 0;  ///< held emissions that wrote LAH's transfer after a revert (the rest of the generation)
-    long long smh_w_invalid        = 0;  ///< held emissions whose W is void (the parent clock left S this generation)
+    long long smh_held_lah         = 0;  ///< held emissions on the phase-clock transfer after a revert (rest of the generation)
+    long long smh_w_invalid        = 0;  ///< held emissions whose W is void (the parent clock left S, or is pinned)
     std::vector<double> smh_xfer_abs;    ///< |the clone's transfer| per smoothed held emission (m)
-    std::vector<double> smh_diff_abs;    ///< |the clone's transfer - LAH's| per smoothed held emission (m)
+    std::vector<double> smh_diff_abs;    ///< |the clone's - the phase-clock transfer| per smoothed held emission (m)
     std::vector<double> smh_phi_abs;     ///< |Phi| per smoothed held emission (m)
     std::map<std::pair<char, int>, std::pair<double, long long>> smh_r;   ///< (constellation, hour) -> (sum r, count), r = Phi^2 / (W - V_post)
 };

@@ -122,10 +122,10 @@ int networkSecondCodeScopeRunEnd(const NetworkRunEndView& v) {
 
     // ---- Second code channel (network.second_code_channel) ---------
     // (docs/record/refound/SCC_second_code_channel_2026-09-21.md, R7.)  Run-end line, printed
-    // only when armed.  No other output records what the channel did: a companion code
-    // row looks like a canonical one in every trace and on the wire, and the effect is
-    // which satellite columns reach the two-station registration bar, so the run states
-    // it here (invariant #4).  The row counts accumulate inside the parallel produce
+    // only when armed.  The contributions table counts the companion rows (data_code_companion)
+    // and the events trace names each cell's edges (tier SCC); how many satellite columns reach
+    // the two-station registration bar only through companions is stated here
+    // alone (invariant #4).  The row counts accumulate inside the parallel produce
     // phase and are kept per station (as eb_rows_deweighted is); they are summed here,
     // before the block reads them.
     if (!config_.networkSecondCodeRowsActive()) return 0;
@@ -152,10 +152,11 @@ int networkSecondCodeScopeRunEnd(const NetworkRunEndView& v) {
                   "folding {} companion code row(s) at sigma x {:.3f}; {} row(s) took the "
                   "FALLBACK path (an allow-listed band-1 code with no latched canonical "
                   "beside it — a finding about the latch, not about this channel).  Receiver "
-                  "inter-signal states alive at the busiest epoch: {}, of which {} "
-                  "RESEED(s) over the run — a reseed is a state a station had held before, "
-                  "did not hold last epoch and holds again, i.e. one the receiver "
-                  "code-bias carry did not restore, so it re-determined itself from one "
+                  "inter-signal states alive at the busiest epoch: {}; {} RETURN(s) over "
+                  "the run, each a state a station had held before, did not hold last "
+                  "epoch and holds again.  The receiver code-bias carry "
+                  "(network.carry_rx_code_bias) can restore its value within the carry's "
+                  "horizon; a state it does not restore determines itself anew from one "
                   "epoch of code.  {} (satellite, signal) column-epoch(s) reached the "
                   "two-station registration bar ONLY through companions: that number is "
                   "the channel's thesis, and a zero means the channel added rows without "

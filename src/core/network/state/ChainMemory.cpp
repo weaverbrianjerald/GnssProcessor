@@ -75,6 +75,9 @@ std::vector<std::string> networkChainMemoryFingerprintTokens(const GnssConfig& c
     t.push_back(fmt::format("rf_guard={},{},{},{},{},{},{},{}", rf.continuity_guard_cyc, rf.continuity_guard_hold,
                             rf.continuity_guard_min_run, rf.nn_guard, rf.nn_guard_min_epochs, rf.nn_guard_tol_gf_m,
                             rf.nn_guard_max_if_m, rf.nn_guard_release));
+    // The further families whose held links the near-null signature judges: only a listed family adds a token, so a
+    // section written without one stays valid.
+    for (const std::string& f : rf.nn_families) t.push_back("rf_nn_family=" + f);
     for (const std::string& c : rf.cascade) t.push_back("rf_cascade=" + c);
     t.push_back(fmt::format("rf_cascade_flags={},{},{}", rf.cascade_tree, rf.cascade_log, rf.cascade_rehost_keep));
     if (rf.cascade_cut_certify) t.push_back("rf_cascade_cut_certify=1");
@@ -103,7 +106,7 @@ std::string networkChainMemoryWrite(const NetworkRun& run) {
     // ---- End of the bindings ----
     std::ostringstream os;
     os << "CHAIN," << kChainMemoryVersion << ',' << fingerprintText(networkChainMemoryFingerprint(config)) << '\n';
-    // The latch and its window: a resumed leg takes these in place of latching over its own window.
+    // The latch, and this run's processing window.  A resumed leg takes the latch in place of its own, not the window.
     os << fmt::format("GW,{},{}\n", setup.window_t0_s, setup.window_t1_s);
     for (const auto& [sat, value_m] : setup.sat_gf_target_m) os << fmt::format("GD,{},{}\n", sat, value_m);
     net::chainMemoryWriteEntities(ctx.entities, os);

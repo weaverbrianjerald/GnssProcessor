@@ -6,6 +6,7 @@
 #include "network/emit/PhaseFrameHold.hpp"
 
 #include "common/GnssIdentity.hpp"   // systemOfSat, letterOfSat, SignalId
+#include "math/RobustStats.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/state/Entities.hpp"
@@ -37,13 +38,6 @@ const std::vector<std::pair<const char*, const char*>>& modelledPairs(System sys
         case System::BeiDou:  return bds;
         default:              return none;
     }
-}
-
-/// The median of a non-empty vector (the mean of the two middle values for an even count).
-double medianOf(std::vector<double> v) {
-    std::sort(v.begin(), v.end());
-    const std::size_t n = v.size();
-    return (n % 2 == 1) ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
 }
 
 /// The |step| ladder bin: below 0.5, 1, 2, 5, 10 mm and above.
@@ -124,7 +118,7 @@ std::map<char, PhaseFrameStep> phaseFrameHoldEpoch(const std::vector<PhaseFrameE
             vote = (st.voters > 0) ? iit->second : std::vector<double>{};
         } else if (cfg.quorum > 0.0 && declared.count(c) == 0 && frame_g.count(c) != 0) {
             st.below_quorum = true;
-            if (st.voters > 0) st.plain_step_m = medianOf(iit->second);
+            if (st.voters > 0) st.plain_step_m = RobustStats::median(iit->second);
             if (st.voters + st.own_marked >= need) {
                 st.widened = true;
                 if (st.voters > 0) vote = iit->second;
@@ -133,7 +127,7 @@ std::map<char, PhaseFrameStep> phaseFrameHoldEpoch(const std::vector<PhaseFrameE
         }
         if (!vote.empty()) {
             st.moved  = true;
-            st.step_m = medianOf(std::move(vote));
+            st.step_m = RobustStats::median(std::move(vote));
             if (cfg.step_floor_m > 0.0 && std::abs(st.step_m) <= cfg.step_floor_m) {
                 st.step_m  = 0.0;
                 st.floored = true;

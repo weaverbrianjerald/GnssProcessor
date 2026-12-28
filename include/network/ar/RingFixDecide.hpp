@@ -16,7 +16,8 @@
  *   networkRingFixDecideReadings    every pair-family chord with its readings              RingFixDecideReadings
  *   networkRingFixDecideAudit       the audit of every held link                          RingFixDecideAudit
  *   networkRingFixDecideLiveHolds   the live record's note of the links and held links
- *   networkRingFixDecideLinks       the decisions and their hold events                   the decision events
+ *   (here networkRingFixWindowMonitor, networkRingFixLockAlarm, networkRingFixTreeEdgeTest, each in its own header)
+ *   networkRingFixDecideLinks       the decisions, hold events, link ionosphere screen    the decision events
  *   networkRingFixDecideCascades    the cascades' readings, decisions and tree edges      RingFixDecideCascades
  *   networkRingFixDecideTrace       network_ring_fix.csv: one row per chord
  *   networkRingFixDecideSettled     the settled flags and the re-attachment's requests
@@ -71,7 +72,7 @@ struct RingFixDecideChain {
 /// Every pair-family chord of this epoch with its readings (networkRingFixDecideReadings).
 struct RingFixDecideReadings {
     std::vector<RingFixDecideObs> links;            ///< The considered chords, station by station in roster order.
-    std::map<RingFixLinkId, RingFixGate> gate_of;   ///< The trace's gate reading of every chord with a float.
+    std::map<RingFixLinkId, RingFixGate> gate_of;   ///< The gate reading of each chord with a float (trace, monitors).
 };
 
 /// The audit of the links held in this epoch's solve (networkRingFixDecideAudit).
@@ -84,8 +85,8 @@ struct RingFixDecideAudit {
 /// One cascade link's row of network_ring_fix.csv (networkRingFixDecideCascades).
 struct RingFixCascadeTraceRow {
     RingFixLinkId id;          ///< The cascade link (station, satellite, reference signal, third signal).
-    std::string state;         ///< "held", "refused", "would_hold" or "decided".
-    std::string cause;         ///< A refusal's cause ("no_float", "fraction", "odds", "persist").
+    std::string state;         ///< "held", "refused", "would_hold" or "decided" (cause "certified": a certified cut).
+    std::string cause;         ///< A refusal's: "no_float", "fraction", "odds", "consistency", "persist" or "settle".
     std::string audit;         ///< Simulation only: "right" or "WRONG" against truth ("" without one).
     bool have_float{false};    ///< The reference and third floats were formed.
     double f_ref{0.0};         ///< The reference signal's float (cycles).
@@ -109,9 +110,9 @@ struct RingFixDecideCascades {
  * @brief The election's outcomes of last epoch's requests, as events: each re-attachment move it
  *        applied or missed (network.ring_fix.reattach), each keep its entry check refused.
  *
- * @param run The run. Written: the ring fix's untied moves, outcomes and refused keeps (cleared once
- *            reported), run.traces (RINGFIX untied_applied, untied_missed and keep_refused events).
- *            Read: run.setup.stations.
+ * @param run The run. Written: the ring fix's untied moves, outcomes and refused keeps (cleared once reported), the
+ *            watch on the applied moves and the missed-move counter, run.traces (RINGFIX untied_applied,
+ *            untied_missed and keep_refused events). Read: run.setup.stations, the ring fix's links.
  * @param ep  The epoch: ep.se.time, ep.clock.pl_now_s.
  */
 void networkRingFixDecideReports(NetworkRun& run, const NetworkEpoch& ep);
@@ -119,8 +120,8 @@ void networkRingFixDecideReports(NetworkRun& run, const NetworkEpoch& ep);
 /**
  * @brief The chain this epoch: the record's tree arcs and bands, each group's tree and chords with
  *        their roots, each chord's ring and candidacy (@ref ringFixRings, the held links of the
- *        group as the held set), and the latch.  Every tree arc's (station, satellite) is stamped
- *        as a tree link now.
+ *        group as the held set), and the latch.  The (station, satellite) of every tree arc on a band of a
+ *        considered pair (@ref NetworkRingFix::signalOfConsideredPair) is stamped as a tree link now.
  *
  * @param run The run. Written: the ring fix's last tree times. Read: its links.
  * @param ep  The epoch: ep.events.phase_datum.chain, ep.events.slip.relevel, ep.clock.pl_now_s.
@@ -129,18 +130,18 @@ void networkRingFixDecideReports(NetworkRun& run, const NetworkEpoch& ep);
 RingFixDecideChain networkRingFixDecideChain(NetworkRun& run, const NetworkEpoch& ep);
 
 /**
- * @brief Every pair-family chord with its readings, station by station: its two-band float and
- *        conditional covariance (@c chainChordFloats), its ring, root and lattice integers, its
- *        truth (simulation only), its carried entries' stamps, the latch and the code event; a held
- *        link's post-fit ionosphere-free phase residual and, with the near-null guard, the monitor or
- *        the entry re-validation armed, its code residuals.  A chord of a pair family not considered
- *        (network.ring_fix.pairs) is counted and skipped.
+ * @brief Every pair-family chord with its readings, station by station: its two-band float and conditional covariance
+ *        (@c chainChordFloats), its ring, root and lattice integers, its truth (simulation only), its carried entries'
+ *        stamps, the latch and the code event; a held link's post-fit ionosphere-free phase residual, with the sign
+ *        release or the post-fit monitor its narrow-lane projection and elevation, with the near-null guard, monitor or
+ *        the entry re-validation its code residuals; with the window test a float link's one-epoch wide lane.  A chord
+ *        of a pair family not considered (network.ring_fix.pairs) is counted and skipped.
  *
- * @param run   The run. Written: the ring fix's counters (excluded chords, the audit file's checks).
- *              Read: run.engines.est, run.setup.stations, the arcs' carried entries, the satellites'
- *              code events, the lattice.
+ * @param run   The run. Written: the ring fix's counters (chords by pair, excluded chords, the audit file's checks, the
+ *              stations read ahead) and chord-float record. Read: run.engines.est, run.setup.stations, the arcs'
+ *              carried entries, the satellites' code events, the lattice, the ring fix's links.
  * @param ep    The epoch after the solve: ep.solve (x_s, plan), ep.assembly (asm_res, est_index_of),
- *              ep.se.time, ep.clock.pl_now_s.
+ *              ep.pass_a.modeled (the elevations), ep.se.time, ep.clock.pl_now_s.
  * @param chain The chain this epoch.
  * @return The considered chords and their gate readings.
  */
@@ -164,8 +165,8 @@ RingFixDecideAudit networkRingFixDecideAudit(NetworkRun& run, const RingFixDecid
 /**
  * @brief The live record's note (network.trace_live_record): every pair-family link with a float
  *        this epoch and whether it is held in this epoch's solve, counted by family, receiver and
- *        satellite.  These are the rows network_ring_fix.csv writes with a float, "held" where it
- *        writes that state.  Measure-only; one test when the record is off.
+ *        satellite.  These are the pair links' rows network_ring_fix.csv writes with a float (a cascade's rows are not
+ *        counted), "held" where it writes that state.  Measure-only; one test when the record is off.
  *
  * @param run      The run. Written: run.traces.live_record (its held-links note).
  * @param ep       The epoch: ep.se.time.
@@ -176,17 +177,17 @@ void networkRingFixDecideLiveHolds(NetworkRun& run, const NetworkEpoch& ep, cons
                                    const RingFixDecideAudit& audit);
 
 /**
- * @brief The decisions of this epoch (@ref ringFixDecideStep) and a RINGFIX hold (or would_hold)
- *        event per decision, with its audit and, simulation only, its truth.  Under
- *        network.ring_fix.sign_release a hold event names its relation to the link's last sign release
- *        (after_sign), a decision on the released integers adds a RINGFIX sign_physical event, and
- *        each sign bar that ran out this epoch a RINGFIX bar_end event.
+ * @brief The decisions of this epoch (@ref ringFixDecideStep) and a RINGFIX hold (or would_hold) event per decision,
+ *        with its audit and, simulation only, its truth; a wl_window_wait where the window test makes one wait, a
+ *        resume_clear per ended suspension, the link ionosphere screen's events.  Under network.ring_fix.sign_release
+ *        a hold event names its relation to the link's last sign release (after_sign), a decision on the released
+ *        integers adds a sign_physical event, and each sign bar that ran out this epoch a bar_end event.
  *
- * @param run      The run. Written: the ring fix's links and counters, run.traces (RINGFIX hold,
- *                 would_hold, sign_physical and bar_end events). Read: run.setup.stations.
- * @param ep       The epoch: ep.se.time, ep.clock.pl_now_s.
+ * @param run      The run. Written: the ring fix's links, counters and tree-edge cut requests, the screen's counters,
+ *                 the link-ionosphere wire's withdrawn marks, run.traces (those events). Read: run.setup.stations.
+ * @param ep       The epoch: ep.se.time, ep.clock.pl_now_s; with the screen what networkRingFixScreenOpen reads.
  * @param readings This epoch's chord readings.
- * @return One event per decision and per refusal, in the order of the readings.
+ * @return One event per decision and refusal: those of the loop over the readings in its order, then those after it.
  */
 std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const NetworkEpoch& ep,
                                                     const RingFixDecideReadings& readings);
@@ -200,9 +201,9 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
  *
  * Returns empty at once without a cascade.
  *
- * @param run   The run. Written: the ring fix's cascade links, cascade counters and certified
- *              edges, run.traces (RINGFIX cascade_hold and cascade_to_tree events). Read:
- *              run.engines.est, run.setup.stations, the arcs' carried entries, the ring fix's links.
+ * @param run   The run. Written: the ring fix's cascade links, counters, certified edges and tests' state, run.traces
+ *              (RINGFIX cascade_hold, cascade_to_tree, cascade_cut_certify and cascade_cut_refused events). Read:
+ *              run.engines.est, run.setup.stations, the arcs' carried entries, the ring fix's links and cut candidates.
  * @param ep    The epoch after the solve: ep.solve (x_s, plan), ep.assembly (asm_res, est_index_of),
  *              ep.se.time, ep.clock.pl_now_s.
  * @param chain The chain this epoch (tree arcs, chord cycles).
@@ -213,13 +214,13 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
                                                    const RingFixDecideChain& chain, const RingFixDecideAudit& audit);
 
 /**
- * @brief network_ring_fix.csv: one row per pair-family chord (its state, cause, floats, gate,
- *        integers, lattice integers, residual, streak and audit), then one per cascade link read.
+ * @brief network_ring_fix.csv: one row per considered chord (its state, cause, floats, gate, integers, lattice
+ *        integers, residual, streak and audit), then one per cascade link read.
  *
- * Returns at once when the trace is not open.
+ * First, trace open or not: the wire's integer marks (emit_link_iono) and rule K's tally (station_verdict_fraction).
  *
- * @param run       The run. Written: run.traces (network_ring_fix.csv). Read: the ring fix's links,
- *                  rule and audit file, run.setup.stations.
+ * @param run       The run. Written: run.traces (network_ring_fix.csv), run.setup.link_iono, run.ctx.counters (the
+ *                  tally). Read: the ring fix's links, order and audit file, run.setup.stations.
  * @param ep        The epoch: ep.se.time.
  * @param readings  This epoch's chord readings.
  * @param audit     The audit and the held set before the decisions.

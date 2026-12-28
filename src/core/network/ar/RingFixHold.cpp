@@ -5,6 +5,7 @@
  */
 
 #include "network/ar/RingFixHold.hpp"
+#include "network/ar/RingFixStopTest.hpp"   // networkRingFixStopEdgeAnswered
 
 #include "config/GnssConfig.hpp"                // getCodeElevationPower (the release floor's mapping)
 #include "common/GnssIdentity.hpp"              // SatId, SignalId, ArcId (the plant's crossing count)
@@ -12,13 +13,14 @@
 #include "math/TimeUtils.hpp"                   // TimeUtils::continuousGpsSeconds (the park's release)
 #include "network/ar/AmbFloat.hpp"              // ambFloatDropFloored, ambFloatBirthFloor, ambFloatDropFloorNow
 #include "network/ar/ArcGraph.hpp"              // arcgraph::crossingScores (the chords that cross an entering edge)
+#include "network/ar/RingFixScreen.hpp"         // RingFixScreenTally (what became of the screen's cuts)
 #include "network/carry/Inject.hpp"             // NetworkInjectState, InjectRingFixPlant (the planted wrong hold)
 #include "network/carry/PhaseBiasDrift.hpp"     // networkPhaseBiasDriftEnteredNow (the cascade's re-validation)
 #include "network/diag/AmbStateTrace.hpp"       // ambStateNoteDrop
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
-#include "network/driver/RunGroups.hpp"         // NetworkEngines (the slip channel)
+#include "network/driver/RunGroups.hpp"         // NetworkRunEngines (the slip channel)
 #include "network/driver/RunTypes.hpp"          // NetStation, RelevelEpochState
 #include "network/slip/RawObservables.hpp"      // SlipQcChannel (the truth's arcs, the gap resumptions)
 #include "network/solve/ChainChordTable.hpp"    // chainArcFamilies, chainWavelengthM
@@ -52,7 +54,7 @@ const RingFixLinkId* idOf(const NetworkRingFix& rf, const RingFixLink* p) {
 }
 
 /// The re-attachments through held links (network.ring_fix.held_first): one RINGFIX reattach row per released
-/// edge the walk took first, naming the link and the held links whose integers crossed its cuts unchanged.
+/// edge the walk took first, naming the link and the number of held links kept across its cuts.
 void traceHeldFirstReattachments(NetworkRingFix& rf, NetworkRunTraces& traces, const std::vector<NetStation>& stations,
                                  const GnssTime& t, const std::vector<RingFixCut>& cuts,
                                  const RingFixCutOutcome& cut_out) {
@@ -173,11 +175,16 @@ std::vector<RingFixCut> networkRingFixHoldCuts(NetworkRun& run, const NetworkEpo
                     if (e.lambda_m > 0.0) target_cyc = e.target_m / e.lambda_m;
                     break;
                 }
+            // The slip is asked on the cut's own signal only.  With the pair family (network.phase_datum_eq34_family
+            // "pair") that is enough: one tree serves both bands, so a slipped arc that becomes a tree edge is released
+            // on its slipped band with an unknown step, and ringFixApplyCuts then releases the held pair and every held
+            // link across the cut: the verdict on the other band has no effect.  Without the pair family one band can
+            // be cut alone, and a slip on the other band passes here.  The chain asks both (chainHeldLinkUsable).
             const bool usable = h != nullptr && hid != nullptr && !h->monitor_trip
                              && latched.count({r.station, r.sat, r.signal}) == 0;
             const long long n_held = (usable && hid->sig1 == r.signal) ? h->n1 : (usable ? h->n2 : 0);
-            // Whether the entry's held integer is the known step: chainEntryStep owns it.  Off, a usable entry is
-            // known, as before (network.ring_fix.entry_revalidate); on, its gap and its signature are asked too.
+            // Whether the entry's held integer is the known step: chainEntryStep owns it.  A usable entry is known;
+            // with entry_revalidate or a resume_response its gap is asked too, with the first its signature as well.
             RingFixEntryEvidence ev;
             ev.usable = usable;
             RingFixEntryVerdict verdict = chainEntryStep(ChainEntryKind::CutEntry, ev, false, rf.nn_max_if_m);
@@ -418,10 +425,19 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
     const std::vector<NetStation>& stations = run.setup.stations;
     const net::ArcTable& arc_rows = run.ctx.entities.arcs;
     const SlipQcChannel& qc = run.engines.slip_qc;   // the epoch's gap resumptions (network.ring_fix.resume_response)
+    const double windup_horizon_s = run.config.phaseWindUpMaxGapS();
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
     const bool resume_on = rf.resume_response != RingFixResumeResponse::Off;
+    // A link that waits for the joint test after a stop of the network (network.ring_fix.network_stop_test_level) has no
+    // carried level to compare: its entries' stamps are taken as the baseline until it is tested.  Its return is the
+    // test's to judge, not the resume response's, as long as its wind-up is still carried from the walk.
+    const bool windup_carried = now_s - rf.stop.last_stop_s < windup_horizon_s;
+    for (const RingFixLinkId& id : rf.stop_pending) {
+        const auto L = rf.links.find(id);
+        if (L != rf.links.end() && L->second.held) L->second.rebase_stamps = true;
+    }
     std::map<RingFixLinkId, RingFixHoldObs> obs;
     for (const auto& [id, L] : rf.links) {
         // The held links, and the suspended ones of network.ring_fix.resume_response "revalidate" (none with it off).
@@ -444,7 +460,9 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
         o.carry_ok = c1 != nullptr && c2 != nullptr;
         o.stamp1 = c1 != nullptr ? c1->relevel_s : 0.0;
         o.stamp2 = c2 != nullptr ? c2->relevel_s : 0.0;
-        if (resume_on) o.resume = ringFixResumeClassOf(id, qc.epoch.resumptions, qc.epoch.sig_resumptions);
+        if (resume_on && !(windup_carried && rf.stop_pending.count(id) != 0))
+            o.resume = ringFixResumeClassOf(id, qc.epoch.resumptions, qc.epoch.sig_resumptions,
+                                            qc.params.lli_bits);
         obs[id] = o;
     }
     // The response to a tracking break of the link's own, in its epoch and before the release step, which then
@@ -459,16 +477,17 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
     }
     networkRingFixTraceResumeEdges(run, ep, resumed);
     const std::vector<RingFixEvent> events = ringFixReleaseStep(rf, obs, now_s);
-    // Every cause re-opens the carried entries: a slip's and a refloat's drop already ran (the
-    // floor still binds where it left the entry tighter); the other causes re-open them here,
-    // unless something re-levelled them since the decision.
+    // Every cause re-opens the carried entries here, unless something re-levelled them since the decision.  A
+    // refloat's drop already ran (the floor still binds where it left the entry tighter); a slip's own drop
+    // follows in the vehicle's drop pass (networkAmbFloatDropEpoch), after this stage.
     for (const RingFixEvent& ev : events) {
         const RingFixLink& L = rf.links.at(ev.id);
         networkRingFixReopenCarry(run, ep, ev.id, ev.id.sig1, L.stamp1);
         networkRingFixReopenCarry(run, ep, ev.id, ev.id.sig2, L.stamp2);
         // Under network.ring_fix.sign_release a monitor release names its trigger, and the sign's its bar.
         std::string form;
-        if (rf.sign_release && ev.release == RingFixRelease::Monitor) {
+        const bool by_neighbours = ev.trigger == RingFixMonitorTrigger::Neighbours;   // the link ionosphere screen
+        if ((rf.sign_release || by_neighbours) && ev.release == RingFixRelease::Monitor) {
             form = fmt::format(" form={}", ringFixMonitorTriggerName(ev.trigger));
             if (ev.trigger == RingFixMonitorTrigger::Sign)
                 form += fmt::format(" bar={}/{} for {:.0f} s frac={:.3f} sigma={:.3f}", L.barred_n1, L.barred_n2,
@@ -484,6 +503,7 @@ void networkRingFixHoldReleases(NetworkRun& run, const NetworkEpoch& ep, const R
 void networkRingFixHoldTreeEdgeCuts(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts) {
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the tree-edge state and counters, the links' bars
+    RingFixScreenTally& screen = run.ctx.counters.link_screen;   // written: what became of the screen's cuts
     NetworkRunTraces& traces = run.traces;          // written: the TREE_EDGE cut events
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
@@ -512,7 +532,13 @@ void networkRingFixHoldTreeEdgeCuts(NetworkRun& run, const NetworkEpoch& ep, con
                     : deseated   ? RingFixTreeEdgeCutOutcome::Deseated
                                  : RingFixTreeEdgeCutOutcome::Gone;
         req.cut_s = now_s;
+        if (req.stop_test) {   // the stop test's request: its own counters and events, nothing re-opened and nothing barred
+            const bool still_seated = facts.tree.count(edge) != 0;
+            networkRingFixStopEdgeAnswered(run, ep, edge, in_place || still_seated ? RingFixTreeEdgeCutOutcome::InPlace : req.outcome);
+            continue;
+        }
         ++(in_place ? T.in_place : deseated ? T.deseated : T.gone);
+        if (req.screen) ++(in_place ? screen.cut_in_place : deseated ? screen.cut_deseated : screen.cut_gone);
         const int hour = rf.t0_s >= 0.0 ? static_cast<int>(std::floor((now_s - rf.t0_s) / 3600.0)) : 0;
         ++T.cuts_by_hour[req.group][hour];
         T.cut_links.add({station, sat, sig1 + "/" + req.sig2, -1});
@@ -539,7 +565,8 @@ void networkRingFixHoldTreeEdgeCuts(NetworkRun& run, const NetworkEpoch& ep, con
                                      now_s - req.flag_s, now_s - req.request_s, still_tree ? 1 : 0,
                                      req.have_bar ? fmt::format("{}/{} for {:.0f} s", req.bar_n1, req.bar_n2,
                                                                 kRingFixTreeEdgeBarS)
-                                                  : std::string("none")));
+                                                  : std::string("none"))
+                             + (req.screen ? " by=link_iono_screen" : ""));
         T.cut[edge] = req;
     }
     T.requests.clear();
@@ -568,7 +595,8 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
             const long long n1_was = L.n1;
             const long long n2_was = L.n2;
             L.n1 += p.delta;
-            L.n2 += p.delta;
+            const long long delta2 = p.delta2 != 0 ? p.delta2 : p.delta;   // band 2 may have a shift of its own
+            L.n2 += delta2;
             // Mode chord: both bands' carried entries move with the integers, so the carry does not contradict them.
             std::string carried;
             if (p.chord) {
@@ -576,7 +604,7 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
                     const std::string& sig = band == 1 ? id.sig1 : id.sig2;
                     const double lambda = band == 1 ? L.lambda1 : L.lambda2;
                     LocalCarry* lc = net::getArc(arc_rows, net::ArcTuple{id.station, id.sat, sig}, &net::ArcState::amb);
-                    if (lc != nullptr) lc->value_abs += static_cast<double>(p.delta) * lambda;
+                    if (lc != nullptr) lc->value_abs += static_cast<double>(band == 1 ? p.delta : delta2) * lambda;
                     carried += fmt::format(";carry{}={}", band, lc != nullptr ? "moved" : "absent");
                 }
             }
@@ -600,8 +628,8 @@ void networkRingFixHoldPlant(NetworkRun& run, const NetworkEpoch& ep) {
 void networkRingFixHoldCascadeReleases(NetworkRun& run, const NetworkEpoch& ep, const RingFixChainFacts& facts,
                                        const std::set<net::ArcTuple>& latched, const std::vector<RingFixCut>& cuts) {
     // ---- From the run and the epoch ----
-    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the cascade links, the cascade counters, the cut candidates
-    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX cascade_release events
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: cascade links and counters, certified edges, cut candidates
+    NetworkRunTraces& traces = run.traces;          // written: the RINGFIX cascade_to_tree events
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
@@ -707,6 +735,9 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
             // A link the tree-edge test cut in this epoch: its old targets are the integers the cut refuses.
             const auto cut = rf.tree_edge.cut.find({sta, sat, s1});
             if (cut != rf.tree_edge.cut.end() && cut->second.cut_s == now_s) continue;
+            // A tree edge the stop test named and this election unseated returns as an ordinary link, not at its old pins.
+            const auto unseated = rf.stop_edges.find({sta, sat, s1});
+            if (unseated != rf.stop_edges.end() && unseated->second.unseated_s == now_s) continue;
             const double k1 = sigs.at(s1), k2 = sigs.at(s2);
             if (std::abs(k1 - std::round(k1)) > 1e-6 || std::abs(k2 - std::round(k2)) > 1e-6) continue;
             RingFixInheritCand c;

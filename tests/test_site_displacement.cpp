@@ -52,7 +52,7 @@ namespace {
 // a re-derivation of the project's own tables.  A Step-2 transcription error
 // (for example a zeroed K1 and an inflated P1, a diurnal radial error of about
 // 1 cm) fails this test: the displacement is sensitive to every band, including
-// the sub-mm Step-1 out-of-phase terms, at the 1e-4 m tolerance below.
+// the sub-mm Step-1 out-of-phase terms, at the tolerances below.
 //
 // Inputs and expected output are verbatim from the IERS reference:
 //   XSTA = (4075578.385, 931852.890, 4801570.154) m            (φ≈49°)
@@ -60,26 +60,58 @@ namespace {
 //   XMON = (-179996231.920342, -312468450.131567, -169288918.592160) m
 //   2009-04-13 00:00 UT  →  T = (MJD 54934 − 51544.5)/36525,  FHR = 0
 //   DXTIDE = (0.07700420357, 0.06304056322, 0.05516568153) m
+//
+// The published vector is that of the routine after its correction of 20 June
+// 2007, which subtracts the out-of-phase part of the east component in the
+// second step's diurnal band.  With that sign (iers_2007_sign) the port meets
+// the vector to 0.0002 mm; what is left is the reference's rounding of its
+// constants and of terrestrial time in T.  With the sign before the correction
+// the east component is off by 0.062 mm, and that is no rounding.
+const Eigen::Vector3d kIersSta(4075578.385, 931852.890, 4801570.154);
+const Eigen::Vector3d kIersSun(137859926952.015, 54228127881.4350, 23509422341.6896);
+const Eigen::Vector3d kIersMoon(-179996231.920342, -312468450.131567, -169288918.592160);
+const Eigen::Vector3d kIersTide(0.07700420357108126, 0.06304056321824968, 0.05516568152597247);
+constexpr double kIersCentury = (54934.0 - 51544.5) / 36525.0;   // 2009-04-13 0h UT
+
 TEST(SolidEarthTideTest, MatchesIersOfficialVector) {
-    const Eigen::Vector3d xsta(4075578.385, 931852.890, 4801570.154);
-    const Eigen::Vector3d xsun(137859926952.015, 54228127881.4350, 23509422341.6896);
-    const Eigen::Vector3d xmon(-179996231.920342, -312468450.131567, -169288918.592160);
-    const double jc  = (54934.0 - 51544.5) / 36525.0;  // 2009-04-13 0h UT
-    const double fhr = 0.0;
-
     const Eigen::Vector3d dx =
-        GnssCorrections::computeSolidEarthTideDisplacement(xsta, xsun, xmon, jc, fhr);
+        GnssCorrections::computeSolidEarthTideDisplacement(kIersSta, kIersSun, kIersMoon, kIersCentury, 0.0, true);
+    EXPECT_NEAR(dx.x(), kIersTide.x(), 1e-6) << "dx, got " << dx.x();
+    EXPECT_NEAR(dx.y(), kIersTide.y(), 1e-6) << "dy, got " << dx.y();
+    EXPECT_NEAR(dx.z(), kIersTide.z(), 1e-6) << "dz, got " << dx.z();
+}
 
-    const Eigen::Vector3d expected(0.07700420357108126,
-                                   0.06304056321824968,
-                                   0.05516568152597247);
-    // The port reproduces the official vector to about 6e-5 m, within
-    // dehanttideinel's own accuracy of about 0.1 mm. The residual is a constant
-    // and rounding difference against the reference Fortran, not a band omission
-    // (each band, including the sub-mm Step-1 out-of-phase terms, is exercised).
-    EXPECT_NEAR(dx.x(), expected.x(), 1e-4) << "dx, got " << dx.x();
-    EXPECT_NEAR(dx.y(), expected.y(), 1e-4) << "dy, got " << dx.y();
-    EXPECT_NEAR(dx.z(), expected.z(), 1e-4) << "dz, got " << dx.z();
+TEST(SolidEarthTideTest, TheSignBefore2007IsOffInTheEastComponentAlone) {
+    const Eigen::Vector3d dx =
+        GnssCorrections::computeSolidEarthTideDisplacement(kIersSta, kIersSun, kIersMoon, kIersCentury, 0.0, false);
+    const double lon = std::atan2(kIersSta.y(), kIersSta.x());
+    const Eigen::Vector3d off = dx - kIersTide;
+    const double east  = -off.x() * std::sin(lon) + off.y() * std::cos(lon);
+    const double along =  off.x() * std::cos(lon) + off.y() * std::sin(lon);
+    EXPECT_NEAR(east, -6.23e-5, 1e-6);
+    EXPECT_NEAR(along, 0.0, 1e-6);
+    EXPECT_NEAR(off.z(), 0.0, 1e-6);
+}
+
+// The line-of-sight correction the processor applies follows the setter, and starts without it.
+TEST(SolidEarthTideTest, TheSetterChoosesTheSign) {
+    LogManager log_mgr;
+    GnssCorrections gc(log_mgr);
+    const GnssTime t{ 2420, 129600.0 };
+    const double mjd = TimeUtils::gpsTimeToMjd(t);
+    const double jc  = (mjd - 51544.5) / TimeUtils::DAYS_PER_JULIAN_CENTURY;
+    const double fhr = (mjd - std::floor(mjd)) * 24.0;
+    const double lon = std::atan2(kIersSta.y(), kIersSta.x());
+    // A satellite due east at the horizon: the correction is the east displacement, away from it.
+    const Eigen::Vector3d sat = kIersSta + 2.0e7 * Eigen::Vector3d(-std::sin(lon), std::cos(lon), 0.0);
+    const auto along = [&](bool sign) {
+        return GnssCorrections::computeSolidEarthTideDisplacement(kIersSta, kIersSun, kIersMoon, jc, fhr, sign)
+            .dot((kIersSta - sat).normalized());
+    };
+    EXPECT_DOUBLE_EQ(gc.computeSolidEarthTide(kIersSta, sat, kIersSun, kIersMoon, t), along(false));
+    gc.setSolidEarthTideIers2007Sign(true);
+    EXPECT_DOUBLE_EQ(gc.computeSolidEarthTide(kIersSta, sat, kIersSun, kIersMoon, t), along(true));
+    EXPECT_GT(std::abs(along(true) - along(false)), 1e-6);
 }
 
 // ============================================================================

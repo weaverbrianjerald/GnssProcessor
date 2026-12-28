@@ -149,9 +149,9 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                          action, detail);
     };
 
-    // Count this kept epoch's pin pair changes and family-row realizations, and
-    // declare each family-row switch.  This is datum bookkeeping, not emission.  Both
-    // scratch maps are empty unless an arm is effective, so otherwise it does nothing.
+    // Count this kept epoch's pin pair holds and changes, family-row realizations and family birth rows, and
+    // declare their edges.  This is datum bookkeeping, not emission.  The scratch records it
+    // reads are empty unless an arm is effective, so otherwise it does nothing.
     networkCodeDatumFamilyKeptEpoch(ctx, emitEvent, events_ro);
 
     // --- Emit -----------------------------------------------------------
@@ -159,8 +159,8 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                                                    /*provider_id=*/0, /*solution_id=*/0);
     // Stamp, per emitted satellite, the broadcast-ephemeris version (IODE) that the
     // producer's clock-C0 baseline used, so the consumer applies C0 against the same
-    // broadcast clock (getSatelliteClockCorrection pinned to clock_iode) and
-    // the eph-cutover re-level can detect a version roll (RTF-2).
+    // broadcast clock (getSatelliteClockCorrection pinned to clock_iode) and the emitter can tell a
+    // record change between two emissions (RTF-2; the eph-cutover re-level reads the store itself).
     // The broadcast clock is station-independent (one shared LiveEphemerisStore), so
     // computeSatelliteClock here reports the version the per-station emission path
     // (computeEmissionState) selected this epoch: toe granularity (hours) is far
@@ -187,7 +187,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                     s.record_step_m = *step;
         }
     }
-    // --- Band-2 companion inter-signal correction on the wire (RF-0f) ---------------
+    // --- Band-2 companion inter-signal correction on the wire ------------------------
     // Both sets come from this epoch's solve-glue verdicts.  A companion whose ISC was
     // estimated is flagged `isc=obs`, so a consumer knows the value is
     // `b(pinned) + ISC^s` with a measured ISC rather than an assumed zero.  A companion
@@ -196,11 +196,11 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // tell a consumer so.  Withholding it is the signal the ISC-state design specifies ("emitted
     // only when its ISC is observed").  Both sets are empty unless
     // network.sat_isc_state is armed, so otherwise the record stream is byte-identical.
-    // --- Held extra-band column off the wire (B5D) -----------------------------------
+    // --- Held extra-band column off the wire -----------------------------------------
     // The same rule one band further out.  A column on a band outside the pin pair that
     // no station determined this epoch and that had nothing to carry is held by a level
     // row in its channel's own frame: its value keeps the rank and is not measured, so
-    // it is erased from the record for the reason RF-0f erases an unobservable ISC.  A
+    // it is erased from the record for the same reason as an unobservable ISC.  A
     // freed column is an estimate and is emitted normally; a carried one holds the
     // previous epoch's estimate and is emitted normally too.  The set is empty unless
     // network.sat_gf_extra_band_free is armed, so otherwise the record stream is
@@ -433,14 +433,14 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
         // emission anyway (RT0-5 already quarantined them, or they have no solution
         // satellites): nothing is pruned here, and it is not the diffuse case either.
     }
-    // --- Per-satellite wire withhold (GL-2, docs/record/SPEC_event_harness.md §24.19) ---
+    // --- Per-satellite wire withhold (docs/record/SPEC_event_harness.md §24.19) ---
     // A satellite the gross-LOS screen stood down (over its bar at >= N stations in one
     // epoch, which indicates a satellite fault rather than N line-of-sight faults) is
     // pruned from this epoch's emission with the swap-prune the RT0-5 runaway
     // quarantine and the RTA-10 per-constellation carve-out use above.  The withhold is
     // per satellite, never per epoch: every other satellite still emits, and the epoch
     // stays adapt-and-emit.  The consumer learns of it through the retro disc bump the
-    // screen queued into `ura_retro_sats` together with this set.  That queue is
+    // screen queued as the satellite's net::Disc::UraRetro bit together with this set.  That queue is
     // drained below with mark == land semantics, so a withheld satellite stays pending
     // and is marked at its next actual emission, the epoch at which the consumer needs
     // the reset (provided the drain is armed; its condition below has no stand-down
@@ -465,18 +465,18 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                           "reason=whole_satellite_standdown;epoch_still_emits=1");
         }
     }
-    // --- Declared line of sight leaves the contributor set (RF-3b B3,
+    // --- Declared line of sight leaves the contributor set (network.gross_los_emit_exclude,
     // docs/record/refound/RF-3_code_row_qc_2026-09-22.md §4): for the epoch it is declared,
     // the line of sight no longer counts in its satellite's contributor set.  Both
     // outcomes are exact and land on this epoch, because the screen's decision half
     // runs before this seam:
     //   * too few contributing stations remain to support the satellite's records: the
-    //     satellite is withheld with the same swap-prune as the GL-2 block and the
+    //     satellite is withheld with the same swap-prune as the stand-down above and the
     //     RT0-5 runaway quarantine, per satellite and never per epoch;
-    //   * enough remain: the satellite still emits and carries the producer's
-    //     per-satellite discontinuity, so the consumer is told that the contributor set
-    //     moved instead of seeing an unsignalled step (through the ura_retro_sats
-    //     queue, drained below with mark == land semantics).
+    //   * enough remain: the satellite still emits and carries the producer's per-satellite
+    //     discontinuity (the net::Disc::UraRetro queue, drained below with mark == land semantics),
+    //     so the consumer is told that the contributor set moved.  Under network.gross_los_emit_edges
+    //     only an edge is marked (an onset or a re-seed), not every epoch of a standing declaration.
     // Both sets are empty unless network.gross_los_emit_exclude is on, so otherwise the
     // output is byte-identical.
     if (!gross_ev.gl_emit_disc.empty()) {
@@ -503,10 +503,10 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                           "reason=declared_los_left_contributor_set;epoch_still_emits=1");
         }
     }
-    // Per-satellite URA = max(1, EWMA(σ̂0)) × formal clock σ, the shared-covariance
-    // diagonal (B1).  Datum-pinned clock columns are skipped (their variance is the
-    // artificial pin, not a physical σ), and a recently refloated satellite is
-    // inflated for its warmup horizon.  The σ̂0 EWMA is the previous epoch's, because
+    // Per-satellite URA = scale × formal clock σ, the shared-covariance diagonal (B1).  The scale is
+    // max(1, EWMA(σ̂0)); under network.vcf_apply it is the EWMA of the calibrated code scale, without that floor.
+    // Datum-pinned clock columns are skipped (their variance is the artificial pin, not a physical σ), and a
+    // recently refloated satellite is inflated for its warmup horizon.  The EWMA is the previous epoch's, because
     // the QC that updates it runs after the emit (a one-epoch lag).
     if (ura_on) {
         // Evaluate the quality-ramp lift rule (RTB-7(b)); counts run through the
@@ -573,15 +573,13 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // the phase-bias block of Qŷ_B1 that the clock-only URA channel omits.  Without it
     // the consumer applies phase-bias corrections as if exact; with their formal 1σ, a
     // wandering bias (the 6–69 cm differential defect-2 driver) is down-weighted
-    // instead.  Gauges are treated as exact: a copy of the shared covariance with the
-    // folded phase-bias gauges nulled (zeroPhaseGaugeColumns), and
-    // datum-pinned columns skipped (their 1/pin_scale variance is a gauge, not a
-    // physical σ), the same pin treatment as the URA loop.  σ is scaled by the same
-    // σ̂0 EWMA as the URA.  Off: σ stays 0, and the product and store are
+    // instead.  Gauges are treated as exact: datum-pinned columns are skipped (their
+    // 1/pin_scale variance is a gauge, not a
+    // physical σ), the same pin treatment as the URA loop.  σ is scaled by the same EWMA as the URA, with a
+    // floor of 1 that the URA drops under network.vcf_apply.  Off: σ stays 0, and the product and store are
     // byte-identical.
     if (config_.networkEmitPhaseBiasSigma()) {
-        Eigen::MatrixXd        pcov = est.sharedCovariance();   // copy; treat gauges as exact
-        est.zeroPhaseGaugeColumns(pcov);
+        const Eigen::MatrixXd& pcov = est.sharedCovariance();
         std::set<Eigen::Index> pb_pinned;
         for (const auto& pin : plan.shared_datum) pb_pinned.insert(pin.column);
         const double        s0 = std::max(1.0, ura_sigma0_ewma);
@@ -689,7 +687,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                 {
                     const auto cit = handover_ev.sts_c0.find(c);
                     if (cit != handover_ev.sts_c0.end())
-                        sts_tag = fmt::format(";sts=applied;c0={:.6f};rows={}",
+                        sts_tag = fmt::format(";sts=applied;c0={:.6f};rows_so_far={}",
                                               cit->second, ctx.counters.sts_rows_retained);
                     else if (ctx.knobs.handover_stransform)
                         sts_tag = ";sts=skipped";
@@ -701,11 +699,11 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
         }
     }
     std::set<std::string> retro_emit_sats;   // per-sat disc bumps that landed this emit (serialized as the R record)
-    // Fold this epoch's queued ref-path-slip satellites into the queue the B1
-    // retro-bump drains (Edge-1 piece 2, network.mark_refsat_reset_disc), so they get
-    // its RT0-5 "mark == land" semantics unchanged: a satellite absent from this
+    // Fold this epoch's queued satellites (a ref-path slip, network.mark_refsat_reset_disc, or a slip of the
+    // datum station, network.cycle_slip.datum_station_detect) into the queue the B1 retro-bump drains, so they
+    // get its RT0-5 "mark == land" semantics unchanged: a satellite absent from this
     // epoch's emission stays pending instead of being consumed without landing, so
-    // the R record describes only bumps that reached the product.  With the knob off
+    // the R record describes only bumps that reached the product.  With both knobs off
     // the set is never written, so this block is inert and the output byte-identical.
     // One queue rather than a parallel drain by design: two independent drains would
     // each need the pending/quarantine logic and could bump a satellite twice when
@@ -715,18 +713,18 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
             net::markSat(entities, sat, net::Disc::UraRetro);
         ctx.carry.refsat_mark_sats.clear();
     }
-    // The drain must be armed whenever a source queues into ura_retro_sats, not only
+    // The drain must be armed whenever a source sets a satellite's net::Disc::UraRetro bit, not only
     // with the B1 retro-bump.  A source queuing into a run where the drain is not
-    // armed would accumulate satellites in ura_retro_sats indefinitely: no mark would
+    // armed would accumulate queued satellites indefinitely: no mark would
     // land, the R record would not be written, and nothing would report it.  The
     // terms of the arming OR:
     //   * ura_retro: the B1 retro-bump;
     //   * mark_refsat: reference-path slip marks (Edge-1 piece 2);
     //   * datum_detect: the datum-station slip re-reference, §9.7.10;
     //   * pd_held_basis: a declared anchor handover queues its satellite here, so the
-    //     held-basis arm needs no second drain (RF-2 item 2);
-    //   * gl_emit_exclude: the emission-exclusion disc mark (RF-3b B3).
-    // The GL-2 stand-down also queues here but has no term of its own.  With the added
+    //     held-basis arm needs no second drain;
+    //   * gl_emit_exclude: the emission-exclusion disc mark.
+    // The satellite stand-down also queues here but has no term of its own.  With the added
     // terms off (mark_refsat is false by default), the condition reduces to the
     // original `ura_retro`, and the output is byte-identical.
     if ((ura_retro || mark_refsat || datum_detect || ctx.knobs.pd_held_basis
@@ -750,9 +748,9 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                                retro_emit_sats, retro_pending);
         net::assignSatFlags(entities, net::Disc::UraRetro, retro_pending);   // absent sats wait for their next emit
         if (!retro_emit_sats.empty())
-            // The union drain: every source of ura_retro_sats arrives here
+            // The union drain: every source of the net::Disc::UraRetro bit arrives here
             // (URA-retro QC contamination, the reference-satellite mark, the
-            // datum-station slip re-reference, the RF-2 held-basis anchor handover, the
+            // datum-station slip re-reference, the held-basis anchor handover, the
             // gross-LOS marks), and provenance is dropped at the union by design (see
             // the detail="union" event below).  A contaminated epoch can have moved any
             // channel, and a held-basis handover moves the phase bias, so this mark keeps
@@ -864,7 +862,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                 if (!retro_emit_sats.count(s)) fresh.insert(s);
             // Clock channel only: the Q3 temporal clock anchor decoupled, so the
             // satellite's clock changed temporal regime and, on a resolved trip, value;
-            // its phase and code biases did not.  CST S7.1 measured this site: a clock
+            // its phase and code biases did not.  Measured at this site: a clock
             // decouple moved the phase bias by at most 0.011 m, yet a full-scope mark
             // reset consumer satellites for it.
             if (!fresh.empty())
@@ -874,10 +872,10 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
             // the per-record disc fields are not written, so the R record is the only
             // carrier a NetworkProductIO replay can read.  A mark visible to the live
             // consumer but not to the replay would make the two graders disagree about
-            // the same wire, and CLK-R's 3-way replay decomposition relies on them
-            // agreeing.  Folding into retro_emit_sats also gives these satellites the
-            // "forced" treatment downstream: a satellite whose clock was just refloated
-            // must not vote in the CLK-R frame-hold median.
+            // the same wire, although the replay is there to reproduce the live consumer.
+            // Folding into retro_emit_sats also gives these satellites the "forced"
+            // treatment downstream: a satellite whose clock was just refloated must not
+            // vote in the median of the clock emission re-base (ClockEmitRebase.hpp).
             retro_emit_sats.insert(mark.begin(), mark.end());
             if (events_trace.is_open())
                 for (const auto& s : mark)
@@ -966,12 +964,12 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
         }
     }
     // Land the time-linked datum re-seed disc bumps (the knob
-    // network.code_datum_time_linked): a sum-to-zero channel with no veteran, or an
-    // IF-pin split forced to the 0 seed, stepped the emitted value, so the consumer
-    // must reset instead of integrating across an unsignalled step.
-    // this_epoch_cb_reseed (built in the main pass) is merged into the persistent
-    // pending set here, at the emit site, which every whole-epoch withhold path skips
-    // with `continue`.  A transient re-seed on an epoch that was then withheld never
+    // network.code_datum_time_linked): a sum-to-zero channel with no veteran, a family-difference row
+    // with none (network.code_datum_family_difference), or an IF-pin split forced to the 0 seed,
+    // stepped the emitted value, so the consumer must reset instead of integrating across an
+    // unsignalled step.  this_epoch_cb_reseed (built in the main pass) is merged into the
+    // persistent pending set here, at the emit site, which a withheld epoch never reaches (the
+    // solve ends it).  A transient re-seed on an epoch that was then withheld never
     // enters the pending set (no bump without an emitted step), while a re-seed the
     // driver did realize is kept and deferred like the eph-cutover bumps: a re-seeded
     // satellite absent from this emission (pruned by the quarantine or the
@@ -994,11 +992,11 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
             std::set<std::string> fresh;
             for (const auto& s : mark)
                 if (!retro_emit_sats.count(s)) fresh.insert(s);
-            // Code and clock channels: after a sum-to-zero code channel with no
-            // veteran, or an IF-pin split forced to the 0 seed, the emitted code bias
+            // Code and clock channels: after a channel level with no veteran (its sum-to-zero or
+            // family-difference row), or an IF-pin split forced to the 0 seed, the emitted code bias
             // re-seeds; under the IF-pin convention the satellite clock is defined against
             // that same pinned pair, so the clock is re-referenced with it.  The phase
-            // bias has its own datum and is left to its own jump test.
+            // bias has its own datum and is left to its own step test.
             if (!fresh.empty())
                 emitter.markSatDiscontinuity(fresh,
                                              NetworkProductEmitter::kDiscChanCodeBias
@@ -1007,7 +1005,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                 for (const auto& s : mark)
                     net::putSat(entities, s, &net::SatelliteState::code_ref_event_s) = pl_now_s;
             retro_emit_sats.insert(mark.begin(), mark.end());
-            // Count the re-seed discs that land on the first post-resume epoch (RS-3,
+            // Count the re-seed discs that land on the first post-resume epoch (see
             // SPEC_event_harness §21.7): a direct readout of whether the restored
             // code-bias memory kept the datum.  The count comes from `mark` (what
             // landed), not from this_epoch_cb_reseed, so a deferred bump is attributed
@@ -1039,14 +1037,14 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     net::mergeLetterMap(entities, &net::ConstellationState::last_pivot, plan.clock_pivot);
     // Prioritized phase-bias anchor: record per-(sat, signal) anchor handovers for
     // observability and advance the emit baseline (emitted_anchor).  The
-    // consumer-facing discontinuity is already handled, replay-safely, by the
-    // emitter's per-(sat, signal) bias-jump test: a handover steps the emitted bias by
-    // a different receiver's integer ambiguity lump (≥ ~1 cycle, well above
-    // disc_threshold_m), so emitToStore in SB_EMITSTORE bumps that key's counter and
-    // the consumer resets the ambiguity.  No separate markSatDiscontinuity is issued
-    // here by design: it could not be reconstructed from the serialized
-    // NetworkSolutionEpoch (replay does not re-run the election), so the product's
-    // disc counters would diverge on NetworkProductIO replay.  The baseline advances
+    // consumer-facing discontinuity is declared elsewhere.  The emitter declares it from the emitted
+    // values: a handover steps the bias by a different receiver's integer ambiguity lump (≥ ~1 cycle),
+    // which its per-(sat, signal) bias-jump test finds (the lump is well above disc_threshold_m), or the
+    // step-class test in its place (network.disc_step_class_pairs), so emitToStore in SB_EMITSTORE
+    // bumps that key's counter and the consumer resets the ambiguity.  Under
+    // network.phase_datum_held_basis the election itself queues the satellite of a handover it
+    // declares, and the drain above marks it, with its R record for a replay.  No mark is
+    // issued here.  The baseline advances
     // only at emit (a withheld epoch re-detects at the next emit) and never erases an
     // absent key (the last_pivot policy).
     if (phase_datum_prioritized) {
@@ -1058,9 +1056,9 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                 // Under eq34 the handover is a tree-edge reattach: the emitted
                 // δ̃_s steps by an exact integer number of cycles (the chain path
                 // difference; the receiver fractional part does not leak), usually 0
-                // under pin-to-round.  The discontinuity still goes through the
-                // emitter's replay-safe bias-jump test, never markSatDiscontinuity
-                // (not reconstructable on NetworkProductIO replay).  Trace event only.
+                // under pin-to-round.  The discontinuity is still the emitter's to declare
+                // from the emitted value (its bias-jump test, or the step-class test in its
+                // place); nothing is marked here.  Trace event only.
                 //
                 // The step is an integer only if the new host's ambiguity has
                 // converged.  On a one-epoch-old arc the float is code-seeded (metres
@@ -1090,25 +1088,26 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
         }
         if (n_handover > 0)
             log->debug("Network: {} per-(sat,signal) phase-bias anchor handover(s) at "
-                       "TOW {:.1f} (disc handled by the emitter bias-jump test).",
+                       "TOW {:.1f} (no mark is set here: the emitter declares a step from the "
+                       "emitted values, by the step test in force for the key).",
                        n_handover, se.time.tow);
-        // Count the tree-edge reattaches on the first post-resume epoch (RS-3,
+        // Count the tree-edge reattaches on the first post-resume epoch (see
         // SPEC_event_harness §21.7), the second half of the eq34 churn readout (rerefs
         // are the frame steps, reattaches the host changes).
         if (ctx.carry.resume_datum_first_ep)
             ctx.counters.n_resume_datum_first_reattach += n_handover;
     }
-    // Close the first-post-resume measurement window (RS-3).  This is the last of its
-    // three sites in epoch order and the point at which an emission has certainly
-    // happened.  A withheld epoch `continue`s long before this, so the window extends
+    // Close the first-post-resume measurement window.  This is the last of its
+    // three sites in epoch order, and only an epoch whose solution is about to be emitted
+    // reaches it: a withheld epoch ends in the solve, long before this, so the window extends
     // to the first emitted epoch rather than the first processed one, which is the
     // right boundary for figures graded at the consumer.  Telemetry only.
     ctx.carry.resume_datum_first_ep = false;
-    // Code-bias datum declaration (§1.5): refresh the realized code-bias datum (cbpin=)
-    // on every emit, not once at the first, the same discipline the realized clock
-    // pivots follow (NetworkEmitStore refreshes clock_pivot_sat / pdr= in place before
-    // each RTA-5 re-broadcast).  A declaration stamped once would go stale on the wire
-    // after a channel-set shift moved the pin, which is the silent mis-framing the token
+    // Code-bias datum declaration (§1.5): refresh the realized code-bias datum (cbpin=) on every emit, so that
+    // an S line written at this emit carries this emit's pair (networkEmitStore refreshes clock_pivot_sat / pdr=
+    // before each re-broadcast it writes).  The refresh reaches the file only with network.contract_rebroadcast_s
+    // above 0: with 0, the default, the one S line keeps the first emit's declaration, which goes stale after a
+    // channel-set shift moves the pin, the silent mis-framing the token
     // exists to prevent.  The maps are built fresh and assigned whole, so a
     // constellation that stops being unanimous drops its declaration at the next
     // broadcast instead of keeping the last good one: a missing declaration is safe for
@@ -1137,7 +1136,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
         // cbpin.  Declaration only: the solve and every emitted value are unchanged.
         //
         // This producer declares no gfpin=.  The wire field
-        // NetworkProductContract::gf_pin_pair stays in the contract, the S-line writer and
+        // SbasisContract::gf_pin_pair stays in the contract, the S-line writer and
         // the parser for products written with the retired network.code_bias_gf_datum,
         // and is left empty here.
         std::map<char, std::set<std::pair<std::string, std::string>>> by_const;
@@ -1180,13 +1179,13 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                       split_note);
         }
         pending_contract.cb_pin_pair = std::move(cb_decl);
-        // Declare the value the hard per-satellite geometry-free datum was pinned at
-        // (RF-0d).  It follows the config, not an epoch's realized rows: unlike cbpin= it
+        // Declare the value at which the hard per-satellite geometry-free datum was
+        // pinned.  It follows the config, not an epoch's realized rows: unlike cbpin= it
         // is not a per-epoch selection that can move with the signal set, the mode is
         // fixed for the run, and a token that appeared and vanished with row
         // availability would read as a datum change that did not happen.  The
         // field is empty in the default mode, so the S line is byte-identical to that of
-        // a product written before RF-0d.
+        // a product written before the field existed.
         switch (config_.getNetworkConfig().sat_gf_datum) {
         case NetworkSatGfDatum::Zero:
             pending_contract.sat_gf_datum = "zero";           break;
@@ -1229,8 +1228,8 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
                       from_snapshot > 0 ? "" : "; a start without a counted snapshot is run 1");
         }
         product_writer = std::make_unique<NetworkProductWriter>(prod_path.string(), pending_contract);
-        // The phase-family members' records declared beside the legend (network.phase_families; card NRF section
-        // 109.1, amendment 3): each member's P record repeats its identity's, flags and counters included.
+        // The phase-family members' records declared beside the legend
+        // (network.phase_families): each member's P record repeats its identity's, flags and counters included.
         if (product_writer->good() && !ctx.roster.phase_families.empty()) {
             std::string rows;
             for (const PhaseFamilyRow& r : ctx.roster.phase_families)
@@ -1271,23 +1270,21 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // mm-level because the errors are strongly correlated (Zhang 2021 Figs. 2–5;
     // Psychas 2024b Eq. 12).  A consumer weighting by sigc/sigcc keeps using a fresh
     // satellite's products through reinitialization instead of deweighting them
-    // 10–100×.  The ionosphere is excluded: the network ionosphere is a global SH-VTEC
-    // field, not a co-resident column, and is supplied separately via SsrSlantIono
-    // with its own σ, so including it here would count it twice.  The covariance
-    // handling matches B1b (gauge-nulled copy, datum-pin skip, positive-variance
-    // guard); a folded or zeroed phase gauge leaves no usable phase
-    // column and so no token.  Scaled by the same σ̂0 EWMA, which cancels in rho.  Off:
+    // 10 to 100 times.  The ionosphere is excluded: it is no per-satellite shared column (a slant delay per station
+    // and satellite, or the SH-VTEC field of network.estimate_iono_sh), and a consumer estimates it or gets it
+    // apart from these corrections (SsrSlantIono with its own σ, or the L records).  The covariance
+    // handling matches B1b (datum-pin skip, positive-variance guard); a pinned column is not
+    // usable, so it gets no token.  Scaled by the same σ̂0 EWMA, which cancels in rho.  Off:
     // every value is 0, no wire token is written, and the product and store are
     // byte-identical.
     if (config_.networkEmitCombinedSigma()) {
-        Eigen::MatrixXd cbcov = est.sharedCovariance();   // copy; treat gauges as exact
-        est.zeroPhaseGaugeColumns(cbcov);
+        const Eigen::MatrixXd& cbcov = est.sharedCovariance();
         std::set<Eigen::Index> cb_pinned;
         for (const auto& pin : plan.shared_datum) cb_pinned.insert(pin.column);
         const double s0 = std::max(1.0, ura_sigma0_ewma);
         // A column is usable only when present, in range, not a datum pin (its
         // 1/pin_scale variance is a gauge artefact), and carrying a finite positive
-        // variance (which rejects a zeroed phase gauge).
+        // variance.
         auto colOrNeg = [&](auto fn) -> Eigen::Index {
             try {
                 const Eigen::Index c = fn();
@@ -1338,17 +1335,17 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // --- Satellite bias-state trace (L14, network.trace_sat_bias_states) -------------
     // Closes the one export gap of the truth-graded synthetic fixture
     // (docs/record/SPEC_synthetic_minimum_network.md §4.8): the B product record's legend is
-    // `# B,sat,signal,code_bias_m[,code_disc]`, with no sigma field in any
+    // `# B,sat,signal,code_bias_m[,code_disc][,isc=obs][,lvl=<m>]`, with no sigma field in any
     // configuration, so the code-bias variance factor (vf) cannot be formed from the
     // product.  A `sigma=` token in the B record would change the product grammar and
     // any consumer fingerprint keyed on the header legend, so this is a trace instead.
     //
-    // The covariance treatment is the one the URA, phase-bias σ (B1b) and combined-σ
-    // (M4) channels above use: datum-pin skip, positive-variance guard and σ̂0 EWMA
-    // scaling, with the phase gauges nulled as in B1b and M4.  A vf computed from this
-    // file is therefore comparable with one computed from the U record rather than
-    // following a second, slightly different convention.  s0 is written per row so a
-    // grader can undo the scaling.
+    // The covariance treatment is the one the phase-bias σ (B1b) and combined-σ (M4) channels
+    // above use: datum-pin skip, positive-variance guard and the σ̂0
+    // EWMA with a floor of 1 as the scale s0.  The URA drops that floor under network.vcf_apply, so there
+    // a vf computed from this file compares with one computed from the U record only after both scales are
+    // undone: s0 is written per row so a grader can undo it, and the U record's scale is then the EWMA itself
+    // (sigma0_ewma in network_service_health.csv, one value per health interval).
     //
     // A datum-pinned column is reported with an empty sigma_m and pinned=1: its
     // 1/pin_scale variance is a gauge artefact, and writing that tiny number would
@@ -1356,8 +1353,7 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // "not emitted", never 0, the convention network_zwd.csv and the U record use,
     // which lets the grader tell the two apart.
     if (traces.sat_bias_states_trace.is_open()) {
-        Eigen::MatrixXd bcov = est.sharedCovariance();   // copy; treat gauges as exact
-        est.zeroPhaseGaugeColumns(bcov);
+        const Eigen::MatrixXd& bcov = est.sharedCovariance();
         std::set<Eigen::Index> pinned_cols;
         for (const auto& pin : plan.shared_datum) pinned_cols.insert(pin.column);
         const double s0 = std::max(1.0, ura_sigma0_ewma);
@@ -1410,9 +1406,9 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     }
 
     // --- One bias per modelled signal on the wire (network.n3c_wire_per_signal) ---------
-    // Last, so every earlier step (the sigma stamps, the disc landings, the withholds)
+    // After the sigma stamps, the disc landings and the withholds, so each of those steps
     // reads the estimated records only; the filled records are copies for the signals
-    // the roster says the network models.
+    // the roster says the network models.  Only the settled flags below follow.
     if (config_.networkN3cWirePerSignal() && ctx.roster.active) {
         const NetworkWireFillCounts f = networkWireFillModelledSignals(sol, ctx.roster);
         ctx.counters.wire_fill.sats  += f.sats;
@@ -1425,6 +1421,18 @@ NetworkSolPrepResult networkSolPrep(NetworkRun& run, const NetworkEpoch& ep, Epo
     // After the wire fill, so a filled record carries the flags of its own signal.
     if (ctx.carry.ring_fix && ctx.carry.ring_fix->settled_flags_on)
         ringFixStampSettledFlags(sol, *ctx.carry.ring_fix);
+
+    // --- Known clock steps (network/solve/ClockStepMove.hpp) ----------------------------------
+    // The value of this satellite's clock has moved by measured steps since its last emission.  Its users' phases
+    // took the same steps, so the emitter's continuity tests read across them and see what is left: the part of
+    // the move that was no step of the clock, or one read late.  After the prunes: what is left here is emitted.
+    if (ctx.knobs.cta_step_move)
+        for (auto& s : sol.sats) {
+            const double* stepped = net::getSat(entities.sats, s.sat, &net::SatelliteState::clock_stepped_m);
+            if (stepped == nullptr || !s.has_clock) continue;
+            s.record_step_m += *stepped;
+            net::dropSat(entities.sats, s.sat, &net::SatelliteState::clock_stepped_m);
+        }
 
     return { std::move(sol), std::move(epoch_withheld_consts), global_bump,
              std::move(serialized_consts), std::move(retro_emit_sats) };

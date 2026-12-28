@@ -8,15 +8,15 @@
 
 #include "network/carry/SlantIonoCarry.hpp"
 #include "network/assembly/StationBuild.hpp"   // StationBuild, StationCarryFrame
-#include "network/driver/Epoch.hpp"
-#include "network/state/RunContext.hpp"
-#include "network/driver/SetupResult.hpp"
+#include "network/driver/Epoch.hpp"   // NetworkEpoch
+#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
+#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "config/GnssConfig.hpp"
 #include "network/solve/Estimator.hpp"
-#include "network/driver/RunTypes.hpp"
-#include "network/assembly/Contributions.hpp"
-#include "network/carry/Coupling.hpp"
-#include "network/assembly/ParamInventory.hpp"
+#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
+#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
+#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
+#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
 #include "network/state/StationParams.hpp"   // the station's parameter set
 #include "rinex/MultiRinexSync.hpp"
 #include <Eigen/Dense>
@@ -28,8 +28,6 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include "rinex/MultiRinexSync.hpp"
-#include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR: ils::ilsFix
 #include "network/solve/Sbasis.hpp"
 #include "network/assembly/ExtraBandScope.hpp"  // the extra-band / primary-pair predicates
@@ -39,21 +37,14 @@
 #include "network/carry/CarryVce.hpp"        // LS-VCE carry-row variance-component monitor
 #include "network/carry/InvariantCarryDriver.hpp"  // DD cycle-basis invariant carry
 #include "network/ar/SdEwlAr.hpp"               // the shared EWL band table (sdEwlBands) + the SD EWL decision
-#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
-#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
-#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
 #include "network/qc/PrefitCensus.hpp"   // structural fuse
 #include "network/diag/ShDevVtec.hpp"     // networkShDevCarryAge
-#include "network/assembly/StationBuild.hpp"  // networkAssemblyTally
 #include "network/solve/SolveStations.hpp" // the consume and the in-solve track
 #include "network/solve/ChainDatum.hpp"    // networkEq34PinAudit
 #include "network/ar/ArSuspect.hpp"      // arSuspectNote: the AR search's suspect-corner stamps
-#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
 #include "network/qc/RobustStats.hpp"   // median/MAD robust attribution helpers
 #include "logging/CsvRotator.hpp"     // size-based rotation of the unbounded service CSVs
 #include "network/diag/RunTraces.hpp" // trace-stream ownership + open logic + roster + FlagRate
-#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
-#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "slip/MwSlipDetector.hpp"      // phase-leveling slip repair
 #include "slip/TurboEditResolver.hpp"   // per-signal MW+GF integer repair
 #include "slip/IfPhaseSlipDetector.hpp" // IF-phase between-sat/between-epoch slip detection
@@ -64,28 +55,18 @@
 #include "common/PppUtils.hpp"        // signal wavelengths for the DD fractional-cycle diagnostic
 #include "math/TimeUtils.hpp"
 #include "math/Coordinates.hpp"
-#include <Eigen/Dense>
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads: Eigen is pinned to 1 thread inside the per-station OpenMP region, which avoids nested oversubscription and keeps the result deterministic
 #include <fmt/format.h>
-#include <algorithm>
-#include <cmath>
 #include <chrono>
 #include <ctime>
 #include <deque>
 #include <random>
-#include <limits>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <numeric>             // std::iota (netar ILS-cap subset ordering)
 #include <optional>
-#include <set>
 #include <sstream>
 #include <stdexcept>
-#include <string>
-#include <tuple>
-#include <vector>
-#include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
 #include "network/carry/LocalCarryHarvest.hpp"   // HarvestBorder, StationHarvestBlock
 #include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase
@@ -115,9 +96,9 @@ void networkSlantIonoBlockColumns(StationCarryFrame& carry) {
     // carried per-LOS slant-iono columns join the F3 jointly whitened local block.  Conjoined with
     // pl_blk_on as for the ZWD, and here the conjunction is load-bearing: the carry has
     // no diagonal fallback row (a diagonal per-LOS iono prior over-counts the band
-    // priors), so off the block path there is nothing to do.  The loader
-    // already disables the arm without phase_leveling + phase_leveling_local_block;
-    // this is the live half of that gate.
+    // priors), so off the block path there is nothing to do.  The loader already disables the arm without
+    // phase_leveling, a local block (phase_leveling_local_block or the float_kf vehicle) and the conditional
+    // coupling, or with carry_invariant; this is the live half of that gate.
     const bool   iono_blk_on   = ctx.knobs.iono_blk_on;
     const double iono_blk_q    = ctx.knobs.iono_blk_q_m2;      // m² at L1, per epoch
     const double iono_blk_gap_s = ctx.knobs.iono_blk_max_gap_s;
@@ -216,13 +197,13 @@ void networkHarvestSlantIonoBlock(NetworkRun& run, const NetworkEpoch& ep, Harve
     //       * the coupling row is harvested: an in-block column is folded like an
     //         ambiguity, border regression included, which makes the prior exact
     //         given the border;
-    //       * the value is absolute (x_lin + x_r).  network_ionosphere.csv writes
-    //         x_r alone and is not frame-complete; a carry that is not
-    //         frame-complete would re-inject a correction against a moved
+    //       * the value is absolute (x_lin + x_r), the iono_total_m column of
+    //         network_ionosphere.csv and not its iono_m (x_r alone); a carry that is
+    //         not frame-complete would re-inject a correction against a moved
     //         linearization point.
-    //     A LOS whose harvest fails keeps blk = nullptr, so every pair with it is
-    //     zeroed and counted (n_pl_blk_iono_missing_cross), which is the safe
-    //     degrade.
+    //     A LOS whose harvest fails keeps its last entry, whose block is an older
+    //     harvest's (or none), so every pair of it with a column stashed now is zeroed
+    //     and counted (n_pl_blk_iono_missing_cross), which is the safe degrade.
     if (!iono_blk_on) return;
     net::LosTable& los_rows = ctx.entities.los;   // the I-in-block carries
     net::NetworkEntities& entities = ctx.entities;   // written: los
@@ -264,8 +245,8 @@ void networkHarvestSlantIonoBlock(NetworkRun& run, const NetworkEpoch& ep, Harve
             const auto key = std::make_pair(static_cast<int>(i), isat);
             LocalCarry ent{value_abs, var, pl_now_s, std::move(coupling)};
             // birth_ep / birth_s / var_first survive a re-stash and restart only
-            // on an erase-and-rebirth (a RAIM-attribution erase, or a gap prune): the ambiguity
-            // carry's rule, applied through the ambiguity carry's own helper, so
+            // on an erase-and-rebirth (a RAIM attribution, the gross line-of-sight screen, the
+            // station's second band back or cold entry, a gap prune): the ambiguity carry's rule and helper, so
             // the age of an iono carry means the same thing.  (This map is not
             // snapshotted, so it never sees a restored sentinel; the shared helper
             // keeps the rule correct if it ever is.)

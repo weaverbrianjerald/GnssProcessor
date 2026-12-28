@@ -11,6 +11,7 @@
   "extends": "_rtseam_sbf.json",
 
   "estimation": {
+    "accumulate_phase_windup": true,  // the program refuses the wrapping wind-up with a pivot satellite
     "between_satellite_sd": { "enabled": true },
     "corrections_ready_gate": {
       "enabled": true,

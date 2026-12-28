@@ -96,7 +96,7 @@ const FingerprintToken kFingerprintTokens[] = {
     // The phase-family table (network.phase_families): a member's phase is read in under its family identity, so
     // its ambiguities, phase biases and chain groups carry another identity than in a run without the row; a
     // snapshot of a two-family run is never resumed into a one-family run, nor the reverse.  One token per row,
-    // appended only when armed (card NRF section 109.1, amendment 4).
+    // appended only when armed.
     {"network.phase_families", always, [](Scope s) {
          Tokens t;
          for (const std::string& row : s.nc.phase_families) t.push_back("phfam:" + row);
@@ -142,9 +142,9 @@ const FingerprintToken kFingerprintTokens[] = {
     // construction.  Resuming one arm's z-store into the other would mix the two
     // arithmetics inside a single lineage, which is the mid-chain flip the fingerprint
     // exists to prevent.  Appended only when armed, so the fingerprint of a snapshot
-    // written with it off is unchanged.  (A snapshot from an off run restored into a
-    // pd_safe run is handled separately: the restore guard in InvariantCarryDriver.cpp
-    // rebirths any non-PD block it finds in the blob.)
+    // written with it off is unchanged.  (So a pd_safe run refuses a snapshot from an off
+    // run; the restore guard in InvariantCarryDriver.cpp, which rebirths a non-PD block
+    // of the blob, only ever sees blobs of pd_safe runs.)
     {"network.carry_invariant_pd_safe", [](Scope s) { return s.k.carry_invariant_pd_safe; },
      [](Scope) { return Tokens{"carry:pdsafe"}; }},
     // network.carry_aware_covariance is left out of the fingerprint on purpose.  It is
@@ -216,8 +216,8 @@ const FingerprintToken kFingerprintTokens[] = {
     {"channel_mode (all)", [](Scope s) { return s.config.networkChannelModeAll(); },
      [](Scope) { return Tokens{"chanmode:all"}; }},
     // Second code channel: adds a receiver inter-signal state per
-    // station and band-1 companion, carried by the receiver code-bias carry whose
-    // stash is in the snapshot.  A resume across the flip would restore (or fail to
+    // station and band-1 companion, carried by the receiver code-bias carry, whose stash a snapshot holds
+    // under network.state_snapshot_station_capture.  A resume across the flip would restore (or fail to
     // restore) receiver code-bias columns that the other side does not have, and the
     // companion code rows that determine them change the local block every epoch, so
     // the knob affects the solve on both counts.  Appended only when armed, beside the
@@ -443,9 +443,9 @@ const FingerprintToken kFingerprintTokens[] = {
      }},
     // The clock anchor changes the temporal model of the carried satellite clock: a
     // snapshot written by an anchored run carries variances produced by a different
-    // process, and its per-satellite anchored/loose state is not carried across on
-    // purpose (a warm resume is a jump event for it, so every satellite re-earns the
-    // anchor).  Mixing the two inside one lineage would fold a stiffness without the
+    // process, and its per-satellite anchored/loose state is carried across only by the frame rows
+    // (network.state_snapshot_frame_capture with network.resume_frame_restore); without them every satellite
+    // re-earns the anchor.  Mixing the two inside one lineage would fold a stiffness without the
     // evidence behind it.  Appended only when armed, so a snapshot written with it off
     // keeps its fingerprint.
     {"network.clock_temporal_anchor", [](Scope s) { return s.k.cta_on; },
@@ -577,7 +577,7 @@ const FingerprintToken kFingerprintTokens[] = {
     {"network.disc_mark_scope", [](Scope s) { return s.config.getNetworkConfig().disc_mark_scope == "channel"; },
      [](Scope) { return Tokens{"discscope=channel"}; }},
     // The clock scope of a datum change decides which counters a datum change steps, and
-    // those counters are snapshotted emitter state (card DHH).  Appended only when armed.
+    // those counters are snapshotted emitter state.  Appended only when armed.
     {"network.datum_change_mark_scope",
      [](Scope s) { return s.config.getNetworkConfig().datum_change_mark_scope == "clock"; },
      [](Scope) { return Tokens{"dmscope=clock"}; }},
@@ -592,9 +592,9 @@ const FingerprintToken kFingerprintTokens[] = {
     // a trace on resume does not invalidate an untraced snapshot.
     {"network.epoch_decimation_n", [](Scope s) { return s.nc.epoch_decimation_n != 1; },
      [](Scope s) { return Tokens{fmt::format("edecim={}", s.nc.epoch_decimation_n)}; }},
-    // The Gauss-Markov deviation changes the estimation (it is not trace-only), and its
-    // carry is not persisted in the snapshot, so a resume across a tau change has to
-    // cold-start.
+    // The Gauss-Markov deviation changes the estimation (it is not trace-only), and a carried deviation (the SD
+    // rows, in the snapshot under network.state_snapshot_station_capture) was aged at the writer's tau, so a
+    // resume across a tau change has to cold-start.
     {"estimation.global_vtec_sh.rep_error_tau_s", [](Scope s) { return s.shc.rep_error_tau_s > 0.0; },
      [](Scope s) { return Tokens{fmt::format("shdevtau={}", s.shc.rep_error_tau_s)}; }},
     // Dual-layer ionosphere: the second shell adds carried SH coefficients
@@ -637,6 +637,11 @@ const FingerprintToken kFingerprintTokens[] = {
     // the token carries the value.  Armed-only, as for the two arms above.
     {"network.code_family_birth_prior_sigma_m", [](Scope s) { return s.config.networkCodeFamilyBirthPriorSigmaM() > 0.0; },
      [](Scope s) { return Tokens{fmt::format("cbfambirth={:g}", s.config.networkCodeFamilyBirthPriorSigmaM())}; }},
+    // BeiDou's group-delay pin sets the level of a satellite's B1I less B3I code bias, metres away from the level
+    // without it.  The geometry-free row is time-linked, so the satellites of a snapshot would keep the old level
+    // after a flip while every satellite first seen later takes the new one.  Appended only when armed.
+    {"network.sat_gf_bds_tgd1", [](Scope s) { return s.nc.sat_gf_bds_tgd1; },
+     [](Scope) { return Tokens{"gfbdstgd1=1"}; }},
     // The border time update changes what an injected coupling row means (a
     // κ-shrunk, re-independenced pseudo-observation of the moved border against the raw
     // harvest-epoch row), and the κ inputs (per-column P_prev and the q ladder) are not
@@ -707,9 +712,9 @@ const FingerprintToken kFingerprintTokens[] = {
          return Tokens{fmt::format("cbexc={},{}", s.nc.cb_excursion_median_m,
                                    s.nc.cb_excursion_reinit_all_sats)};
      }},
-    // The full-equation seeds change the value a new state is born at (on a producer
-    // only where a term the legacy seeds leave out is non-zero, as a receiver phase
-    // bias or a phase colour is), so a resume across the key would mix states born under
+    // The full-equation seeds change the value a new state is born at (on a producer only a
+    // GLONASS seed, through the satellite's own channel: the terms the legacy seeds leave out
+    // are zero at its births), so a resume across the key would mix states born under
     // two rules.  Appended only when armed, so every existing fingerprint is unchanged.
     {"seed_full_equation", [](Scope s) { return s.config.seedFullEquation(); },
      [](Scope) { return Tokens{"seed:full"}; }},
@@ -721,6 +726,12 @@ const FingerprintToken kFingerprintTokens[] = {
     // Their prior changes the same station blocks; appended only with the gradients armed.
     {"network.tropo_gradient_prior_sigma_m", [](Scope s) { return s.nc.estimate_tropo_gradients; },
      [](Scope s) { return Tokens{fmt::format("tgrad_prior:{}", s.nc.tropo_gradient_prior_sigma_m)}; }},
+    // The azimuth of the satellite PCV tables moves the modelled phase of a link by millimetres, and the
+    // carried phase biases and ambiguities hold the reading they were estimated with, so a resume across
+    // the key has to cold-start.  Appended only when armed, so every existing fingerprint is unchanged.
+    {"model_corrections.satellite_pcv_azimuth_from_y",
+     [](Scope s) { return s.config.getModelCorrections().satellite_pcv_azimuth_from_y; },
+     [](Scope) { return Tokens{"satpcvaz:y"}; }},
 };
 
 /**
@@ -780,9 +791,9 @@ void networkSnapshotFingerprint(NetworkRunContext& ctx, const GnssConfig& config
     // quantity retroactively and changes the meaning of no serialized state.  A
     // carried ambiguity, code bias, slant or ZWD is the same quantity in the same frame
     // whether or not a screen decides what feeds it next epoch.  Each such knob's own
-    // state is per-epoch or per-resume and is never serialized, so a resumed leg starts
-    // with it cold.  That is the conservative direction, because a resume is a window
-    // in which no time-difference detector can operate.
+    // state is under no term here: a resumed leg starts with it cold, the conservative direction while the
+    // time-difference detectors have no history either, unless the chain memory or the station memory section
+    // brings it back, each under a fingerprint of its own (network/state/ChainMemory.hpp, StationMemory.hpp).
     //
     // In practice, a fingerprinted knob cannot be A/B tested on one snapshot; keeping
     // these out lets every off/on validation pair replay from a shared seed under
@@ -800,45 +811,45 @@ void networkSnapshotFingerprint(NetworkRunContext& ctx, const GnssConfig& config
     //                           and shift responses as any other re-host
     //   eq34 event rows         phase_datum_eq34_event_rows: a row's integer rule decides which
     //                           target and step an election gives an edge, not what a stored
-    //                           value means.  Its pin life is never serialized, so a resume
-    //                           starts every row cold and the row holds its first edges one
-    //                           election late.  The returning row's memory of the vertices
-    //                           seen in an earlier tree is never serialized either: after a
-    //                           resume the first election's absent vertices are births.  The
-    //                           rehost row keeps no memory of its own: it reads the incumbent tree of the
-    //                           last election.  The root row's pinned receiver phase-bias targets are
-    //                           not serialized either (the loader drops the entry when a snapshot is
-    //                           written): a resumed leg would pin a root at 0 under carries in the old
-    //                           frame.  The slip row reads the one-epoch free-epoch latch and the same
-    //                           memory of earlier trees, so after a resume it also reads a first absent
-    //                           vertex as a birth.  The merge and split row's memory of the last election's
-    //                           trees is not serialized either, and the loader drops its entry with the
-    //                           root row's
+    //                           value means.  What the rows remember travels only in the chain
+    //                           memory section (network.state_snapshot_chain_capture, put back
+    //                           under network.resume_chain_restore), with its own fingerprint.
+    //                           Without it a resume starts every row cold.  The kept row, with no
+    //                           pinned life, holds its first edges one election late.  The returning
+    //                           row has no memory of the vertices seen in an earlier tree, so the first
+    //                           election's absent vertices are births; the slip row, which reads the
+    //                           one-epoch free-epoch latch and the same memory, takes a first absent vertex
+    //                           as a birth too.  The rehost row keeps no memory of its own: it reads the
+    //                           incumbent tree of the last election.  The root row's pinned receiver
+    //                           phase-bias targets would be missing, and a leg would pin a root at 0 under
+    //                           carries in the old frame, so the loader drops that entry when a snapshot is
+    //                           written without the capture, and with it the merge and split row's, whose
+    //                           memory is the last election's trees
     //   signal integrity        network.signal_integrity.*
     //   measurement admission   adm_{screen,bound_m,min_sats,heal_ep,max_frac,
-    //                           trace} and adm_revet{,_gap_ep,_ep,_census,_hold}
+    //                           trace} and adm_revet{,_gap_ep,_ep,_bound_scale,_census,_hold}
     //   carry hygiene           phase_anchor_carry_reref
     //   slip response           cycle_slip.{relevel_free_epoch,relevel_delta_bridge},
-    //                           cycle_slip.gf_arc_jump{,_m,_k,_window,_min_count}
-    //                           (its per-arc state is never serialized),
+    //                           cycle_slip.gf_arc_jump{,_m,_k,_window,_min_count} (its per-arc state
+    //                           travels only in the station memory section, under that section's fingerprint),
     //                           cycle_slip.if_phase_td_reseed_on_flag (the
     //                           IF-TD gradient chains are never serialized),
     //                           cycle_slip.if_phase_td_sat_clock_{event,min_stations,
     //                           min_fraction,coherence} and emit_pb_hold_trip_generation{,_trigger}
     //                           (each acts only on an event of its own epoch and
     //                           leaves no state behind)
-    //   resume response         zwd_seam_reseed, resume_frame_restore,
+    //   resume response         zwd_seam_reseed{,_epochs,_q}, resume_frame_restore,
     //                           resume_slip_warmup_ep, resume_coupling_restore,
-    //                           resume_d5_warmup_ep,
-    //                           resume_datum_restore,
-    //                           resume_emit_restore,
-    //                           resume_hold_restore (card CRS2: the hold writes the wire
+    //                           resume_d5_warmup_ep, ctu_switch_on_resume,
+    //                           resume_datum_restore, resume_chain_{restore,dump},
+    //                           resume_emit_restore, resume_pb_seam_mark,
+    //                           resume_hold_restore (the hold writes the wire
     //                           only, the solve does not read it),
     //                           resume_station_restore{,_rxcb},
-    //                           resume_signal_canon_restore,
-    //                           resume_border_restore,
-    //                           resume_rxcb_lin_restore,
-    //                           zwd_seam_reseed_q
+    //                           resume_station_memory_restore,
+    //                           resume_signal_canon_restore, resume_park_restore,
+    //                           resume_border_restore, resume_rxcb_lin_restore,
+    //                           clock_level_restore_{raise,credit_ep}
     //
     // Notes on individual entries:
     //
@@ -864,19 +875,19 @@ void networkSnapshotFingerprint(NetworkRunContext& ctx, const GnssConfig& config
     //   policy: it adds rows and bumps the header to v3.  That is a question of binary
     //   vintage (a reader that predates it fails the header check and cold-starts), not
     //   of the fingerprint, and the writer's products and traces stay byte-identical
-    //   because the capture block reads ctx.carry after the emit and writes only into
+    //   because the capture block reads the entity tables and ctx.carry after the emit and writes only into
     //   `snap`.  The coupling arithmetic tokens those rows depend on are already in fp
     //   above, so a writer/reader mismatch on the coupling arithmetic cannot occur.
-    //   The same reasoning covers the unconditional Z-row and frame-row captures and
-    //   the emit-layer (state_snapshot_emit_capture), hold (state_snapshot_hold_capture,
-    //   card CRS2; the hold is fingerprinted by nothing because it never reaches the
-    //   solve) and station-layer
-    //   (state_snapshot_station_capture) captures: both add rows under the existing
-    //   header and leave the writer's products and traces byte-identical, and the
-    //   quantities themselves are fingerprinted by the knobs that create them
-    //   (carry_invariant_emit_rebase for the emit layer;
-    //   carry_rx_code_bias and global_vtec_sh.rep_error_tau_s for the two station
-    //   carries), so a writer/reader mismatch on their meaning cannot occur.
+    //   The same reasoning covers the Z rows (in every snapshot) and the captures of the
+    //   frame (state_snapshot_frame_capture, header v2), the emit layer
+    //   (state_snapshot_emit_capture), the hold (state_snapshot_hold_capture) and the
+    //   station layer (state_snapshot_station_capture): each adds rows and leaves the
+    //   writer's products and traces byte-identical.  The two station carries are
+    //   fingerprinted by the knobs that create them (carry_rx_code_bias,
+    //   global_vtec_sh.rep_error_tau_s), so a writer/reader mismatch on their meaning cannot
+    //   occur.  The emit layer and the hold have no term (carry_invariant_emit_rebase and
+    //   emit_pb_hold are not in the table above) and need none: they shape the wire only.  An armed restore says so in
+    //   the log when it finds no such rows, or the hold off; it does not say so when the emit re-base is off.
     //
     //   state_snapshot_signal_capture is the same representation
     //   question: CN rows under the existing header, read from the station models after

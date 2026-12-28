@@ -1,6 +1,6 @@
 /**
  * @file AnchorLevelHold.cpp
- * @brief An anchor station's level directions held as part of the phase datum (card ALD):
+ * @brief An anchor station's level directions held as part of the phase datum:
  *        the direction extraction, the hold row, the station step, the serial tally with the
  *        hold's edges as events, and the run-end report.  See
  *        network/solve/AnchorLevelHold.hpp.
@@ -80,7 +80,7 @@ LevelDirections anchorLevelDirections(const Eigen::MatrixXd& A_data, const Eigen
         if (in.empty()) { out.refused.emplace_back(sys, LevelHoldSkip::NoColumns); continue; }
         // The one direction of the null space that vanishes outside the constellation's
         // columns: the right singular vector of the basis restricted to those columns whose
-        // singular value is zero.  A column of the basis beyond that restriction's rank is a
+        // singular value is zero.  A column of the basis beyond that restriction's row count is a
         // zero singular value the decomposition does not list; it counts as one.
         Eigen::VectorXd alpha;
         if (outside.empty()) {
@@ -436,7 +436,7 @@ void networkAnchorLevelHoldTally(NetworkRunContext& ctx, NetworkRunTraces& trace
             }
             memo.held = r.held;
             memo.tenure = r.tenure;
-            if (r.held) { memo.level = r.level_prev; ++memo.held_epochs; }
+            if (r.held) memo.level = r.level_prev;
         }
         if (!held_sys.empty()) {
             ++C.alh_station_epochs;

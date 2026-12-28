@@ -69,8 +69,8 @@ std::set<std::string> networkIscBridgedRoster(const std::vector<NetStation>& sta
     // Which (satellite, companion signal) inter-signal corrections the data can reach
     // this epoch.  The test is per satellite and per same-band signal pair, not per
     // channel: an ISC is a pure bias difference, so it is determined if and only if some
-    // present station carries both signals of that satellite in its own code-bias state
-    // map, keyed "sat|signal" (StateKeys::parseSatBiasKey); the shared columns are
+    // present station carries both signals of that satellite in its own code-bias slots
+    // (StationParams::shared.sat_code_bias, keyed by SatSignalId); the shared columns are
     // registered from the same map (networkAssemblyRegisterColumns_ in
     // ApplicationNetworkAssembly.cpp).  A channel that is dense network-wide, or two
     // signals present at different stations, does not determine it, because each
@@ -131,8 +131,8 @@ std::set<std::string> networkExtraBandRoster(const std::vector<NetStation>& stat
     if (config_.getNetworkConfig().sat_gf_extra_band_free) {
         for (size_t i = 0; i < stations.size(); ++i) {
             if (!present[i]) continue;
-            // sat -> the code signals this station holds for it (the sat-bias state map
-            // is code-only: NetworkBiasAdmission admits raw 'C' observables alone).
+            // sat -> the code signals this station holds for it (the set's sat_code_bias is
+            // code-only: networkAdmitSharedStates adds slots for raw code signals alone).
             std::map<std::string, std::set<std::string>> by_sat;
             for (const auto& [code, slot] : stations[i].params.shared.sat_code_bias) {
                 (void)slot;
@@ -171,7 +171,7 @@ void networkCodeBiasDatumRecord(NetworkRun& run, const NetworkEpoch& ep,
     const GnssConfig& config_ = run.config;
     const std::vector<std::pair<std::string, std::string>>& registered_code_keys =
         ep.columns.registered_code_keys;
-    auto& this_epoch_if_pin_real = events.code_datum.this_epoch_if_pin_real;   // written
+    auto& this_epoch_if_pin_real = events.code_datum.this_epoch_if_pin_real;   // read: the realized pin pairs
     std::set<std::string>& this_epoch_extra_band_held = events.code_datum.this_epoch_extra_band_held;   // written
     // ---- End of the bindings ----
     // On-path telemetry.  In the no-constraint posture these rows are the
@@ -218,8 +218,8 @@ void networkCodeBiasDatumRecord(NetworkRun& run, const NetworkEpoch& ep,
             a.isc_zero += g.isc_zero;      a.sameband_free += g.sameband_free;
             a.carried += g.carried;        a.anchored += g.anchored;
         }
-        // The three extra-band dispositions, and the sum-to-zero level re-references
-        // of the freed channels, which are a decoupling edge.
+        // The three extra-band dispositions, and the sum-to-zero level re-references of
+        // every channel that keeps its row, freed or not, which are a decoupling edge.
         ctx.counters.n_extra_band_free    += static_cast<std::size_t>(cbd.n_extra_band_free);
         ctx.counters.n_extra_band_carried += static_cast<std::size_t>(cbd.n_extra_band_carried);
         ctx.counters.n_extra_band_held    += static_cast<std::size_t>(cbd.n_extra_band_held);
@@ -279,7 +279,7 @@ void networkCodeBiasDatumFirstNLog(NetworkRun& run, const NetworkEpoch& ep,
     int n_cb = ep.columns.n_cb;
     auto& spectrum_diag_budget = ctx.counters.spectrum_diag_budget;
     // ---- End of the bindings ----
-    if (spectrum_diag_budget > 0)   // first-N (spectrum block decrements below)
+    if (spectrum_diag_budget > 0)   // first-N (stage 5, networkEstimabilityDump, spends the budget)
         log->warn("Network[W6-cb]{}: nshared={}, n_cb={}, folded {} code-bias gauge "
                   "rows (IF pin for {} sats + sum-to-zero for {} (const,signal) levels"
                   "{})",
@@ -294,8 +294,8 @@ void networkCodeBiasDatumFirstNLog(NetworkRun& run, const NetworkEpoch& ep,
                   cbd.n_s2z_channels,
                   // Name the datum on the line that reports the row count, so a first-N
                   // read of any log tells which S-basis produced the product: the zero
-                  // and TGD frames differ by c*T_GD on every code bias, and by the same
-                  // amount with the opposite sign in the emitted ionosphere.
+                  // and TGD frames differ by mu_j*c*T_GD on a band-j code bias, mu_j =
+                  // (f_1/f_j)^2, and by -c*T_GD in the emitted ionosphere.
                   cbd.n_sat_gf_rows > 0
                       ? fmt::format(
                             " + SAT-GF {} datum for {} sats{}",
@@ -314,7 +314,7 @@ void networkCodeBiasDatumFirstNLog(NetworkRun& run, const NetworkEpoch& ep,
                       : std::string());
 }
 
-/// The satellite code-bias datum: the clears, the rows, their fold and capture (Doxygen at the declaration).
+/// The satellite code-bias datum: the rosters, the rows, their fold and capture (Doxygen at the declaration).
 void networkCodeBiasDatum(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspace& ws, EpochEvents& events) {
     // ---- From the run, the epoch and the solve's values ----
     NetworkRunContext& ctx = run.ctx;
@@ -414,11 +414,13 @@ void networkCodeBiasDatum(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspac
             this_epoch_cb_ifpin, this_epoch_cb_reseed,
             family_arms,
             cb_carry,
-            pin_leg_hold);
+            pin_leg_hold,
+            // BeiDou's TGD1 describes (B1I, B3I) (default off).
+            config_.getNetworkConfig().sat_gf_bds_tgd1);
         // Hand this epoch's pair holds, pair changes, family-row realizations and
-        // first-sighting prior rows and skips to the emit site, which counts them once per kept
-        // epoch (networkCodeDatumFamilyKeptEpoch).  The containers are empty unless an arm is
-        // effective, so the default path copies nothing.
+        // first-sighting prior rows and skips to the emit site (networkCodeDatumFamilyKeptEpoch) and the
+        // single-leg records to the stash (networkCodePinLegKeptEpoch), which count them once per kept
+        // epoch.  The containers are empty unless an arm is effective, so the default path copies nothing.
         code_datum_ev.this_epoch_if_pin_holds = cbd.if_pin_pair_holds;
         code_datum_ev.this_epoch_cb_pin_leg = cbd.pin_leg;
         code_datum_ev.this_epoch_if_pin_changes = cbd.if_pin_pair_changes;

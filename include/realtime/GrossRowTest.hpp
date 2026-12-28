@@ -80,13 +80,15 @@
  * abstains), and is lost when it leaves the epoch's set while out.  Closure (run end): opened =
  * returned + lost + still out.
  *
- * The engine side (RealTimeEngine::testGrossRows_, RealTimeEnginePrepare.cpp) builds the inputs,
- * writes the trace and applies the response; this header holds no engine type.
+ * The engine side (RealTimeEngine::testGrossRows_, RealTimeEngineGrossRows.cpp) builds the inputs,
+ * writes the trace and applies the response; this header needs no engine type, and holds the run state the engine
+ * keeps (GrossRowState).
  */
 
 #include "common/GnssTypes.hpp"
 
 #include <cstddef>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -281,6 +283,14 @@ public:
 
 private:
     std::set<std::string> open_;
+};
+
+/// Run state of the test at the user.
+struct GrossRowState {
+    GrossRowEpisodes episodes;   ///< The exclusion episodes, over the run.
+    GrossRowCounters counters;   ///< Run counters.
+    std::ofstream trace;         ///< The trace, opened at the first epoch the test runs.
+    bool trace_tried{ false };   ///< The trace's open was attempted (once per run).
 };
 
 }  // namespace gross_row

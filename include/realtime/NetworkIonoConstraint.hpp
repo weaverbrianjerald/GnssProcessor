@@ -69,6 +69,8 @@
 #include "network/qc/CrossSectionTest.hpp"
 #include "realtime/NetworkIonoFile.hpp"
 #include <Eigen/Dense>
+#include <fstream>
+#include <memory>
 #include "realtime/NetworkIonoLocal.hpp"
 #include "realtime/NetworkIonoRowError.hpp"
 #include "realtime/NetworkIonoSameEpoch.hpp"
@@ -180,6 +182,22 @@ using IonoFileOffsets = std::map<std::string, std::array<double, 2>>;
  */
 IonoFileOffsets ionoFileOffsets(const std::array<double, 3>& user_ecef,
                                 const std::map<std::string, std::array<double, 3>>& receivers);
+
+/**
+ * @brief The two receivers' slant differences that both pair forms start from: one per satellite of @p idx seen by both
+ *        receivers of @p st above the elevation cut with integers.
+ * @param st    The settings (two stations).
+ * @param links The network epoch's links.
+ * @param idx   One constellation's satellites, as indices into @p sats.
+ * @param sats  The satellites the user offers.
+ * @param cand  Written: the satellites with a difference.
+ * @param d     Written: their differences, first receiver minus second (m).
+ * @param out   Written: the cause of each satellite without one, and each candidate's mean elevation at the receivers.
+ * @return False with fewer than @ref kIonoMinPairSatellites of them; their cause is then TooFew.
+ */
+bool ionoPairDifferences(const IonoFileSettings& st, const NetworkIonoEpoch& links, const std::vector<std::size_t>& idx,
+                         const std::vector<IonoFileUserSat>& sats, std::vector<std::size_t>& cand,
+                         std::vector<double>& d, std::vector<IonoFileCorrection>& out);
 
 /**
  * @brief This epoch's corrections, one per offered satellite (a pure function of its inputs).
@@ -388,6 +406,35 @@ private:
         int streak{ 0 };         ///< Consecutive passing epochs while returning.
     };
 
+    // --- decide, step by step ---
+    /// The innovation test's result per correction.
+    struct InnovationTest {
+        std::vector<bool>   ok;      ///< The correction passes (true when it was not tested).
+        std::vector<double> innov;   ///< Its innovation (m).
+        std::vector<double> bound;   ///< The bound it was compared with (m).
+    };
+    /// The scale of a correction in the test, and its critical factor, by the configured sigma form.
+    double testScale_(const IonoFileCorrection& c) const;
+    double testK_(const IonoFileCorrection& c) const;   ///< @copydoc testScale_
+    /// Each constellation's pivot of this epoch; a change is counted as a hand-over.
+    std::map<char, std::string> trackPivots_(const std::map<std::string, IonoFileUserState>& state,
+                                             IonoFileDecision& dec);
+    /// The innovation test over the non-pivot satellites with a correction and a state.
+    InnovationTest testInnovations_(const std::vector<IonoFileCorrection>& corr,
+                                    const std::map<std::string, IonoFileUserState>& state) const;
+    /// Advance each offered satellite's use, and release the active satellites that are no longer offered.
+    void stepUses_(const std::vector<IonoFileCorrection>& corr, const std::map<std::string, IonoFileUserState>& state,
+                   const InnovationTest& test, IonoFileDecision& dec);
+    /// The per-satellite results for the trace, and the count of the applied corrections beyond 2 and 3 sigma.
+    void recordResults_(const std::vector<IonoFileCorrection>& corr,
+                        const std::map<std::string, IonoFileUserState>& state, const InnovationTest& test,
+                        IonoFileDecision& dec);
+    /// The row sets, one per constellation with enough active satellites, before the error model.
+    std::vector<IonoFileRows> formRows_(const std::vector<IonoFileCorrection>& corr,
+                                        const std::map<std::string, IonoFileUserState>& state,
+                                        const std::map<std::string, double>& elevation,
+                                        const std::map<char, std::string>& pivot_now, IonoFileDecision& dec);
+
     IonoFileSettings settings_;                ///< Settings.
     std::map<std::string, SatUse> use_;        ///< Satellite -> its use.
     std::map<char, IonoFileCounters> counters_;///< Constellation -> counters.
@@ -461,6 +508,18 @@ private:
     std::map<char, std::vector<IonoSiteResidual>> epoch_residuals_;   ///< error_state: this epoch's site residuals.
     double epoch_t_{ 0.0 };                                            ///< error_state: this epoch's GPS seconds.
     bool primed_{ false };                                             ///< error_state: the correlation time is primed.
+};
+
+/// Run state of the network's slant ionosphere at the user (network.closed_loop.iono_file).
+struct IonoFileSupplyState {
+    /// The network run's slant ionosphere and integer flags (network.closed_loop.iono_file); null when off.
+    std::unique_ptr<NetworkIonoFile> file;
+    /// The file corrections' per-satellite events and counters (network.closed_loop.iono_file).
+    NetworkIonoConstraint constraint;
+    /// East and north offsets of the file's receivers from the consumer's a priori position (plane).
+    IonoFileOffsets offsets;
+    /// The per-satellite trace of the file corrections (logs/iono_file_trace.csv; open only with the key on).
+    std::ofstream trace;
 };
 
 }  // namespace GnssProcessor

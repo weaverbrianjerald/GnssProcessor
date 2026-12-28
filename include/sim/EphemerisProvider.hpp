@@ -48,6 +48,18 @@ class Geometry;
 namespace sim {
 
 /**
+ * @brief Conventions of the truth model that a run graded on the fixture has to share.
+ *
+ * Each is the recipe key named beside it; false is the reading of the fixtures made before the key.
+ */
+struct TruthConventions {
+    bool attitude_laws{ false };             ///< Satellites turn by the engine's laws (@c corrections.eclipse_attitude).
+    bool sat_pcv_azimuth_from_y{ false };    ///< Azimuth of the satellite PCV tables (@c corrections.sat_pcv_azimuth_from_y).
+    bool solid_tide_iers_2007_sign{ false }; ///< Sign of one solid-tide term (@c corrections.solid_tide_iers_2007_sign).
+    bool sun_frame_correction{ false };      ///< Sun and Moon de-precessed once (@c corrections.sun_frame_correction).
+};
+
+/**
  * @brief Provides truth satellite position/velocity/clock from precise products.
  *
  * Construction performs the full chain setup; check @c ok() before use.  The
@@ -71,13 +83,14 @@ public:
      *        receiver PCO/PCV terms, so @ref antennaMetres returns the satellite half
      *        only.  When non-empty, the receiver terms are enabled and the antenna must
      *        exist in the loaded ATX.
+     * @param conventions Conventions of the truth model that a run graded on the fixture has to share.
      */
     EphemerisProvider(const std::filesystem::path& setup_obs,
                       const std::vector<std::filesystem::path>& product_paths,
                       const std::filesystem::path& log_dir,
                       const std::filesystem::path& nav_path = {},
                       const std::string& rx_antenna_type = {},
-                      bool attitude_laws = false);
+                      const TruthConventions& conventions = {});
 
     /// @brief Destroys the provider together with the parser, geometry and models it owns.
     ~EphemerisProvider();
@@ -406,6 +419,14 @@ public:
     bool hasAntenna() const { return has_antenna_; }
 
     /**
+     * @brief The satellite's antenna type at an epoch, which names its block.
+     * @param sat Satellite id, e.g. "C19".
+     * @param t   Epoch.
+     * @return Type of the antenna file, e.g. "C19_BEIDOU-3M-CAST_C201"; empty without an antenna model or entry.
+     */
+    std::string satelliteAntennaType(const std::string& sat, const GnssTime& t) const;
+
+    /**
      * @brief IGS ANTEX antenna PCO/PCV correction (m) for one signal: the satellite
      *        half always, plus the receiver half when a receiver antenna type was given.
      *
@@ -537,7 +558,7 @@ public:
 
 private:
     GnssConfig config_;
-    bool attitude_laws_{ false };   ///< Truth attitude follows the turn laws (recipe corrections.eclipse_attitude).
+    bool attitude_laws_{ false };   ///< TruthConventions::attitude_laws.
     LogManager log_;
     std::unique_ptr<ProductParser> product_parser_;
     std::unique_ptr<RinexParser> rinex_;

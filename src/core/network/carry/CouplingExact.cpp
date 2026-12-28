@@ -38,8 +38,8 @@ namespace {
 /// depends on the tile of @c nr columns it falls in, not on how many columns share the call.  The
 /// blocks start at multiples of 4, so with @c nr = 4 each column keeps its tile, and the solve over a
 /// block equals the whole solve's columns when the block gets the whole solve's @c kc and @c mc.  This
-/// holds for either accepted tile: SSE2 doubles (@c mr = 4, the default build) and AVX2 with fused
-/// multiply-add (@c mr = 12, `/arch:AVX2`).  tests/network/test_harvest_coupling_parallel.cpp checks
+/// holds for either accepted tile: SSE2 doubles (@c mr = 4, `GNSS_ARCH=SSE2`) and AVX2 with fused multiply-add
+/// (@c mr = 12, `/arch:AVX2`, the default build).  tests/network/test_harvest_coupling_parallel.cpp checks
 /// it against the whole solve on the tile of the build it runs in.
 bool inverseSplitExact(Eigen::Index n, Eigen::Index width, Eigen::Index last) {
     using Traits = Eigen::internal::gebp_traits<double, double>;
@@ -102,9 +102,99 @@ Eigen::MatrixXd ldltInverseColumns(const Eigen::LDLT<Eigen::MatrixXd>& f, Eigen:
     return f.solve(Eigen::MatrixXd::Identity(n, n));
 }
 
+namespace {
+
+// ---- The rows' sums M_S - F g, over tiles of F ----
+
+/// A packet of the build's instruction set: four values under AVX2, two under SSE2.
+using Lane = Eigen::internal::packet_traits<double>::type;
+constexpr Eigen::Index kLane      = Eigen::internal::packet_traits<double>::size;
+constexpr Eigen::Index kTile      = 3 * kLane;   ///< Values of a row held in registers together.
+constexpr Eigen::Index kTileDepth = 128;         ///< Columns of F per pass: a tile's part stays in the first cache.
+constexpr int          kTileRows  = 4;           ///< Rows updated together.
+
+/// F cut into tiles of kTile rows, each stored column after column; the last tile is filled up with zeros.
+void tilesOfF(CouplingExactEpoch& ep) {
+    const Eigen::Index n = ep.F.rows(), n_tiles = (n + kTile - 1) / kTile;
+    ep.f_tiles.assign(static_cast<std::size_t>(n_tiles * kTile * n), 0.0);
+    for (Eigen::Index b = 0; b < n_tiles; ++b) {
+        const Eigen::Index j0 = b * kTile, height = std::min(kTile, n - j0);
+        for (Eigen::Index s = 0; s < n; ++s)
+            for (Eigen::Index j = 0; j < height; ++j)
+                ep.f_tiles[static_cast<std::size_t>(j0 * n + s * kTile + j)] = ep.F(j0 + j, s);
+    }
+}
+
+/// K rows over one pass of one tile: m_k(j) = m_k(j) - F(j,s) g_k(s), for s ascending.  A product and a
+/// difference, each rounded, as the update of a whole row by one column of F after the other rounds them.
+template <int K>
+void subtractTile(const double* f, Eigen::Index depth, const double* const* g, double* const* m) {
+    using namespace Eigen::internal;
+    Lane a[K][3];
+    for (int k = 0; k < K; ++k)
+        for (int l = 0; l < 3; ++l) a[k][l] = ploadu<Lane>(m[k] + l * kLane);
+    for (Eigen::Index s = 0; s < depth; ++s, f += kTile)
+        for (int k = 0; k < K; ++k) {
+            const Lane gk = pset1<Lane>(g[k][s]);
+            a[k][0] = psub(a[k][0], pmul(ploadu<Lane>(f), gk));
+            a[k][1] = psub(a[k][1], pmul(ploadu<Lane>(f + kLane), gk));
+            a[k][2] = psub(a[k][2], pmul(ploadu<Lane>(f + 2 * kLane), gk));
+        }
+    for (int k = 0; k < K; ++k)
+        for (int l = 0; l < 3; ++l) pstoreu(m[k] + l * kLane, a[k][l]);
+}
+
+/// Up to kTileRows rows over one pass of tile @p b.  The last tile may reach past the rows' end: it works on copies.
+void subtractTileRows(const double* f, Eigen::Index depth, const double* const* g, double* const* m, int n_rows,
+                      Eigen::Index height) {
+    double copy[kTileRows][kTile];
+    double* at[kTileRows];
+    for (int k = 0; k < n_rows; ++k) {
+        at[k] = m[k];
+        if (height == kTile) continue;
+        at[k] = copy[k];
+        std::fill(copy[k], copy[k] + kTile, 0.0);
+        std::copy(m[k], m[k] + height, copy[k]);
+    }
+    switch (n_rows) {
+        case 1: subtractTile<1>(f, depth, g, at); break;
+        case 2: subtractTile<2>(f, depth, g, at); break;
+        case 3: subtractTile<3>(f, depth, g, at); break;
+        default: subtractTile<kTileRows>(f, depth, g, at); break;
+    }
+    if (height == kTile) return;
+    for (int k = 0; k < n_rows; ++k) std::copy(copy[k], copy[k] + height, m[k]);
+}
+
+/// m_k = m_k - F g_k for every row of @p rows (the first @p n_rows).
+void subtractFg(const CouplingExactEpoch& ep, CouplingExactRow* rows, std::size_t n_rows) {
+    const Eigen::Index n = ep.nS();
+    for (Eigen::Index s0 = 0; s0 < n; s0 += kTileDepth) {
+        const Eigen::Index depth = std::min(kTileDepth, n - s0);
+        for (Eigen::Index j0 = 0; j0 < n; j0 += kTile) {
+            const double* f = ep.f_tiles.data() + j0 * n + s0 * kTile;
+            for (std::size_t k0 = 0; k0 < n_rows; k0 += kTileRows) {
+                const int here = static_cast<int>(std::min<std::size_t>(kTileRows, n_rows - k0));
+                const double* g[kTileRows];
+                double* m[kTileRows];
+                for (int k = 0; k < here; ++k) {
+                    g[k] = rows[k0 + static_cast<std::size_t>(k)].g.data() + s0;
+                    m[k] = rows[k0 + static_cast<std::size_t>(k)].m_new.data() + j0;
+                }
+                subtractTileRows(f, depth, g, m, here, std::min(kTile, n - j0));
+            }
+        }
+    }
+}
+
+// ---- End of the rows' sums ----
+
+}  // namespace
+
 bool couplingExactFactor(CouplingExactEpoch& ep, int solve_threads) {
     ep.ok = false;
     ep.inverse_split = false;
+    ep.f_tiles.clear();
     const Eigen::Index n = ep.nS();
     if (ep.q_s.size() != n || ep.shat_s.size() != n
         || static_cast<Eigen::Index>(ep.col_of_s.size()) != n)
@@ -123,7 +213,7 @@ bool couplingExactFactor(CouplingExactEpoch& ep, int solve_threads) {
         }
         A(a, a) += ep.q_s(a);
     }
-    for (const auto& [a, b, v] : ep.q_off)   // the seam's level noise
+    for (const auto& [a, b, v] : ep.q_off)   // a seam's level noise, the pivot's walk two clocks share
         if (a >= 0 && b >= 0 && a < n && b < n) A(a, b) += v;
     if (!A.allFinite()) return false;
     // Correlation scaling, as the dense fold inverts its block: the matrix mixes
@@ -144,6 +234,7 @@ bool couplingExactFactor(CouplingExactEpoch& ep, int solve_threads) {
     ep.F = dinv.asDiagonal() * Cinv * dinv.asDiagonal();
     ep.F = 0.5 * (ep.F + ep.F.transpose()).eval();
     if (!ep.F.allFinite()) return false;
+    tilesOfF(ep);
     ep.ok = true;
     return true;
 }
@@ -245,36 +336,28 @@ CarriedId carriedIdCounted(SharedParamKind kind, std::string_view sat, std::stri
     return CarriedId{};
 }
 
-CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
-                                  const std::vector<std::pair<int, double>>& terms) {
-    CouplingExactRow r;
-    couplingExactRow(ep, terms, r);
-    return r;
-}
-
 namespace {
 
-/// The per-row temporaries of couplingExactRow, one set per thread, reused row to row: each is
+/// The per-row temporaries of exactRowBegin, one set per thread, reused row to row: each is
 /// cleared or assigned whole at the row's start before it is read.
 struct ExactRowTemps {
     /// The D terms in the order met, with that order (the stable order of the sort by P row).
     std::vector<std::tuple<int, int, double>> md;
     /// Clock-family sums per constellation letter, ascending by letter (a handful of letters).
     std::vector<std::pair<char, double>> clk_old;
-    Eigen::VectorXd gd;   ///< Q_S M_S
 };
 
-}  // namespace
-
-void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<int, double>>& terms,
-                      CouplingExactRow& r) {
+/// A row's update up to its sums: the terms sorted into S and D, the harvested clock-family sums, g = Q_S M_S,
+/// and m_new at M_S.
+void exactRowBegin(const CouplingExactEpoch& ep, const std::vector<std::pair<int, double>>& terms,
+                   CouplingExactRow& r) {
     // Every field from its default first: nothing of the row this storage held before is read.
     const Eigen::Index nS = ep.nS();
     r.ok = false;
     r.m_s.setZero(nS);
     r.u_d.setZero(nS);
     r.z.setZero(nS);
-    r.g.clear();
+    r.g.setZero(nS);
     r.m_d.clear();
     r.var_add = 0.0;
     r.var_raw = 0.0;
@@ -323,20 +406,22 @@ void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<
         if (r.m_d.empty() || r.m_d.back().first != p) r.m_d.emplace_back(p, 0.0);
         r.m_d.back().second += c;
     }
-    // g = Q_S M_S; Q_S is diagonal except on a switch-on seam's epoch (q_off), where the
-    // level noise couples a satellite's clock and phase-bias columns.  Every formula below
-    // holds for a general symmetric Q_S.
-    Eigen::VectorXd& gd = w.gd;
-    gd = ep.q_s.cwiseProduct(r.m_s);
+    // g = Q_S M_S; Q_S is diagonal except for the pairs of q_off: a switch-on seam's level noise (a satellite's
+    // clock and phase-bias columns) and the pivot's walk two clocks share (network.clock_pivot_frame_q).
+    // Every formula below holds for a general symmetric Q_S.
+    r.g = ep.q_s.cwiseProduct(r.m_s);
     for (const auto& [a, b, v] : ep.q_off)
-        if (a >= 0 && b >= 0 && a < nS && b < nS) gd(a) += v * r.m_s(b);
-    for (Eigen::Index s = 0; s < nS; ++s) {
-        const double gv = gd(s);
-        if (gv != 0.0) r.g.emplace_back(static_cast<int>(s), gv);
-    }
-    // m_new = M_S - F g + z, with z = F u_d and u_d = P_{S,D} M_D.
+        if (a >= 0 && b >= 0 && a < nS && b < nS) r.g(a) += v * r.m_s(b);
     r.m_new = r.m_s;
-    for (const auto& [s, gv] : r.g) r.m_new.noalias() -= ep.F.col(s) * gv;
+    // The clock-family deficit starts at the harvested sums; exactRowEnd takes the new coefficients off.
+    for (const auto& [cc, s0] : clk_old) r.clk_deficit[cc] += s0;
+}
+
+/// A row's update from its sums on (m_new holds M_S - F g): the D terms' share, the inflation, the clock-family
+/// deficit.
+void exactRowEnd(const CouplingExactEpoch& ep, CouplingExactRow& r) {
+    const Eigen::Index nS = ep.nS();
+    // m_new = M_S - F g + z, with z = F u_d and u_d = P_{S,D} M_D.
     if (!r.m_d.empty() && nS > 0) {
         for (const auto& [p, c] : r.m_d)
             for (Eigen::Index a = 0; a < nS; ++a)
@@ -346,7 +431,7 @@ void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<
     }
     // M'BM = m_new'g + g'z + (M_D' P_DD M_D - u_d'z)
     double t = 0.0;
-    for (const auto& [s, gv] : r.g) t += (r.m_new(s) + r.z(s)) * gv;
+    for (Eigen::Index s = 0; s < nS; ++s) t += (r.m_new(s) + r.z(s)) * r.g(s);
     double dd = 0.0;
     for (const auto& [p1, c1] : r.m_d)
         for (const auto& [p2, c2] : r.m_d) dd += c1 * c2 * ep.P(p1, p2);
@@ -354,7 +439,6 @@ void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<
     r.var_raw = t + dd;
     r.var_add = std::max(0.0, r.var_raw);
     // The clock-family deficit per constellation (the pinned pivot takes it).
-    for (const auto& [cc, s0] : clk_old) r.clk_deficit[cc] += s0;
     for (Eigen::Index s = 0; s < nS; ++s) {
         const int p = ep.p_of_s[static_cast<std::size_t>(s)];
         if (ep.clk_p[static_cast<std::size_t>(p)])
@@ -363,13 +447,38 @@ void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<
     r.ok = r.m_new.allFinite() && r.z.allFinite() && std::isfinite(r.var_raw);
 }
 
+}  // namespace
+
+void couplingExactRow(const CouplingExactEpoch& ep, const std::vector<std::pair<int, double>>& terms,
+                      CouplingExactRow& r) {
+    exactRowBegin(ep, terms, r);
+    if (!ep.ok) return;
+    subtractFg(ep, &r, 1);
+    exactRowEnd(ep, r);
+}
+
+CouplingExactRow couplingExactRow(const CouplingExactEpoch& ep,
+                                  const std::vector<std::pair<int, double>>& terms) {
+    CouplingExactRow r;
+    couplingExactRow(ep, terms, r);
+    return r;
+}
+
+void couplingExactRows(const CouplingExactEpoch& ep, const std::vector<std::vector<std::pair<int, double>>>& terms,
+                       std::vector<CouplingExactRow>& rows, std::size_t n) {
+    for (std::size_t k = 0; k < n; ++k) exactRowBegin(ep, terms[k], rows[k]);
+    if (!ep.ok) return;
+    subtractFg(ep, rows.data(), n);
+    for (std::size_t k = 0; k < n; ++k) exactRowEnd(ep, rows[k]);
+}
+
 double couplingExactCross(const CouplingExactEpoch& ep, const CouplingExactRow& a,
                           const CouplingExactRow& b) {
     if (!a.ok || !b.ok) return 0.0;
     // M_a'BM_b = m_new,a'g_b + g_a'z_b + (M_D,a' P_DD M_D,b - u_d,a'z_b)
     double t = 0.0;
-    for (const auto& [s, gv] : b.g) t += a.m_new(s) * gv;
-    for (const auto& [s, gv] : a.g) t += b.z(s) * gv;
+    for (Eigen::Index s = 0; s < ep.nS(); ++s) t += a.m_new(s) * b.g(s);
+    for (Eigen::Index s = 0; s < ep.nS(); ++s) t += b.z(s) * a.g(s);
     double dd = 0.0;
     for (const auto& [p1, c1] : a.m_d)
         for (const auto& [p2, c2] : b.m_d) dd += c1 * c2 * ep.P(p1, p2);
@@ -379,7 +488,7 @@ double couplingExactCross(const CouplingExactEpoch& ep, const CouplingExactRow& 
 
 // ---- Run-end reports (generated by scripts/nom_td_cut.py) ----
 
-// Run-end report: the exact coupling time update (CTU, WSX, SCL, SCL2).
+// Run-end report: the exact coupling time update.
 int networkCouplingExactRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
     const std::shared_ptr<spdlog::logger>& log = v.log;

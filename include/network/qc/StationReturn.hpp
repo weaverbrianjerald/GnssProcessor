@@ -26,7 +26,7 @@
  *     phase apart: the mean of (residual / sigma)^2 at most @ref StationUserRule::kVarCodeMax and
  *     @ref StationUserRule::kVarPhaseMax.  A station whose data are noisier than its model does not
  *     settle.  The rows are the engine's per-satellite readout (@c RealTimeEngine::consumerSatRows,
- *     armed on the station-user's engine only; it changes nothing in its solve).  A kind with no
+ *     always armed on a station-user's engine; it changes nothing in its solve).  A kind with no
  *     between-satellite rows over the windows (an undifferenced user) is not tested (counted).
  *
  * **Moved or not.**  The offset is the settled position minus the held coordinate, both referred to
@@ -52,15 +52,15 @@
  *   @c network.station_verdict_plant).  Until then it is out by the operator's word: no station-user, so no
  *   return, and no settle limit (@ref stationPlantedBackWaits); from then on it is under proof as any station
  *   out, with its full settle limit (@ref stationPlantedBackStartProof).
- * Measure only: @c sta_user_window at each closed window, with the window's own ratios, the ratios
- * over the last complete windows and the bars that failed.
+ * Besides: @c sta_user_started (a station-user made, or its engine failed) and, measure only, @c sta_antenna_like (an
+ * up-only offset not adopted) and @c sta_user_window (a closed window's ratios, the last windows' and the failed bars).
  *
- * **The adoption, for the station position prior.**  At an adoption the station's verdict record
+ * **The adoption in the station's record.**  At an adoption the station's verdict record
  * (@c net::StationVerdictRecord, the station table) is written at the epoch of the move: @c adoptions
  * counts it, @c adopted_s is its time, @c adopted_shift_ecef the move of the held coordinate and
- * @c adopted_sigma_enu the station-user's stated sigma at the settle.  A reader that keeps state about
- * the station's coordinate (the position prior's carried offset) compares @c adoptions with the count
- * it last saw; the move itself goes through @ref moveStationHeldCoordinate.
+ * @c adopted_sigma_enu the station-user's stated sigma at the settle.  No reader compares the count: the
+ * position prior learns of every return, adopted or not, through the re-birth at the cold entry (below).
+ * The move itself goes through @ref moveStationHeldCoordinate.
  * A return is cold: at the next epoch the station's observations enter and its carries and chain
  * memory are dropped (@ref networkStationVerdictColdReturn), so its states are born loose, and with
  * the position prior on its position is born again at 0 about the coordinate it comes back at, at
@@ -73,7 +73,9 @@
  *
  * The station-users are run state, not snapshot state: a proof under way starts again after a warm
  * resume.  With @c network.station_verdict_retry a station out for good is proven again after a wait
- * (network/qc/StationWayBack.hpp).  Default off: build 1 of the verdict (a station out stays out) to the byte.
+ * (network/qc/StationWayBack.hpp).  Two additions with their own keys are in network/qc/StationReturnChecks.hpp: the up
+ * check of a settled proof and the proof that goes on once past its settle limit.  Default off: build 1 of the
+ * verdict (a station out stays out) to the byte.
  */
 
 #include <Eigen/Dense>
@@ -99,7 +101,7 @@ struct RinexObservation;
 struct ConsumerSatRow;   // realtime/ConsumerSatTrace.hpp
 namespace net { struct StationVerdictRecord; }   // network/state/Entities.hpp
 
-/// The proof's numbers (STATION_FAULT_SPEC.md section 16.7, L2, L3, L5, L6).
+/// The proof's numbers (gates/station_faults_2026-12-17/STATION_FAULT_SPEC.md section 16.7, L2, L3, L5, L6).
 struct StationUserRule {
     static constexpr int    kHoldEpochs = 20;        ///< (a) Held pairs at each of this many last epochs (10 minutes at 30 s).
     static constexpr int    kIntegerEpochs = 60;     ///< (d) Held pairs at every one of this many last epochs (30 minutes at 30 s).
@@ -114,7 +116,7 @@ struct StationUserRule {
     static constexpr double kMovedSigmas = 3.0;      ///< Moved: and the offset over this many stated sigmas.
     static constexpr double kSettleLimitS = 10800.0; ///< Not settled this long after the out edge: out to the end (s).
     static constexpr double kRootBarS = 3600.0;      ///< A returned station is not elected datum receiver for this long (s).
-    static constexpr int    kUnstableOutEdges = 3;   ///< Out this many times in a run: out to the end.
+    static constexpr int    kUnstableOutEdges = 3;   ///< Out this often in the run (retry on: 7 days): out to the end.
     /// (e) The code rows' mean of (post-fit residual / stated sigma)^2 over the windows at most this.  Set from
     /// the data (2026-12-18, a measurement engine with the bar open): the largest value of seven healthy proofs
     /// (three on the simulator, four on 2026 day 146) is 1.10, the smallest of the tenfold-noise fault (d) 9.25;
@@ -177,6 +179,7 @@ struct StationUserProof {
     long long var_untested = 0;                            ///< Epochs whose variance bar had a kind with no row over the windows (that kind not tested).
     bool      settled = false;                             ///< All five bars held at the last epoch.
     StationUserEpoch at;                                   ///< The epoch it settled at.
+    Eigen::Vector3d last_sigma_enu{Eigen::Vector3d::Zero()};   ///< The stated sigma at the last epoch (east, north, up; m).
 };
 
 /**
@@ -206,8 +209,8 @@ struct StationMovedFloors {
 /**
  * @brief The floors of "moved" (@ref StationUserRule::kFloorHM, @ref StationUserRule::kFloorUM): the one
  *        definition of an offset large enough to be a move, read by the return's test
- *        (@ref stationUserMoveOf: the horizontal part required) and by the station verdict's pull
- *        (network.station_verdict_pull: either part).
+ *        (@ref stationUserMoveOf: the horizontal part required), by the station verdict's pull
+ *        (network.station_verdict_pull: either part) and by the earthquake response's route C (the horizontal part).
  * @param horizontal_m The horizontal offset (m, not negative).
  * @param vertical_m   The vertical offset, its magnitude (m).
  * @return Which floors the offset is beyond (strictly).
@@ -249,9 +252,11 @@ std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const E
  * @param rec             The station's verdict record (its out edge, its station-user's start).
  * @param now_s           The epoch (continuous GPS seconds).
  * @param from_user_start Count from the station-user's start (the way back armed).
+ * @param extended_s      The proof's extension (s; @ref StationUser::extended_s), added to the limit.
  * @return True at and after the limit.
  */
-bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start = false);
+bool stationUserSettleLimitReached(const net::StationVerdictRecord& rec, double now_s, bool from_user_start = false,
+                                   double extended_s = 0.0);
 
 /**
  * @brief Whether a planted verdict's return time has come ("STATION@out@back"), half a second early counting.
@@ -289,6 +294,7 @@ struct StationUser {
     std::unique_ptr<RealTimeEngine> engine;   ///< The user engine; null when its initialization failed.
     Eigen::Vector3d held_arp{Eigen::Vector3d::Zero()};   ///< The held coordinate at the antenna reference point (ECEF, m).
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
+    double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s).
     StationUserProof proof;                   ///< The settle test.
 };
 
@@ -313,7 +319,7 @@ void networkStationUsersArm(NetworkRun& run, LogManager& log_manager);
 
 /**
  * @brief The return at one epoch: every station out under proof steps its station-user with the
- *        observations the withhold took out of this epoch, and the first that settles returns (at its
+ *        observations the withhold took out of this epoch, and each one that settles returns (at its
  *        held coordinate, or adopted at the settled position); a station not settled
  *        @ref StationUserRule::kSettleLimitS after its out edge stays out to the end.  Runs after the
  *        epoch's products are in the store and before the verdict reads the epoch.  Gated on

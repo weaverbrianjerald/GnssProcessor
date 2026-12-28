@@ -40,6 +40,7 @@
 #include "rinex/MultiRinexSync.hpp"
 
 #include "../support/NetworkTestRun.hpp"
+#include "../support/ReferenceWithoutStationKeys.hpp"
 #include "../support/TestTempDir.hpp"
 
 #include <filesystem>
@@ -60,6 +61,7 @@ bool loadRefWith(const std::function<void(nlohmann::json&)>& edit, GnssConfig& c
     const fs::path src = fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json";
     std::ifstream in(src);
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
+    gnss_test::withoutStationKeys(j);   // the cases write the state of the station keys themselves
     edit(j);
     const fs::path p = gnss_test::tempDir() / ("gnss_svd_" + tag + ".json");
     { std::ofstream out(p); out << j.dump(2); }
@@ -292,7 +294,7 @@ TEST(StationVerdictRunEnd, TheCounterLineIsWrittenAndSaysTheReturnIsNotBuilt) {
     EXPECT_EQ(networkStationVerdictRunEnd(view), 0);
     log->flush();
     const std::string out = text.str();
-    EXPECT_NE(out.find("THE RETURN EDGE IS NOT BUILT"), std::string::npos) << out;
+    EXPECT_NE(out.find("The return is not armed"), std::string::npos) << out;
     EXPECT_NE(out.find("first 600 s of sweeps"), std::string::npos) << out;
     EXPECT_NE(out.find("0 suspect, 1 out: BBBB"), std::string::npos) << out;
     EXPECT_NE(out.find("OUT BBBB at tow 266760.0"), std::string::npos) << out;

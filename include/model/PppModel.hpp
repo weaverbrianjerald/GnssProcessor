@@ -24,7 +24,6 @@
 #include "model/ModelGeometry.hpp"
 #include "model/StochasticModel.hpp"
 #include <Eigen/Dense>
-#include <filesystem>
 #include <optional>
 #include <vector>
 #include <map>
@@ -108,12 +107,17 @@ namespace GnssProcessor {
          *        failed (BelowMask / NoProduct / NoModel / Eclipsing), so callers
          *        such as the satellite-status trace can distinguish failure modes
          *        instead of one undifferentiated bucket.  nullptr disables tracking.
+         * @param signal_notes Optional list that takes the lines on the choice of signals
+         *        (@ref decideConstellationCanonicals), for a caller that models several
+         *        stations in parallel and logs the lines itself, in the stations' order.
+         *        nullptr: they are written to the main log at once.
          * @return true if at least one observation succeeded.
          */
         bool computeModels(const std::vector<RinexObservation>& observations,
                            PppState& state,
                            std::vector<PppObservation>& modeled_obs,
-                           std::map<std::string, DropReason>* drop_reasons = nullptr);
+                           std::map<std::string, DropReason>* drop_reasons = nullptr,
+                           std::vector<std::string>* signal_notes = nullptr);
 
         /**
          * @brief Compute ionospheric delay for a single observation path.
@@ -190,40 +194,6 @@ namespace GnssProcessor {
          */
         Model::Geometry& getGeometry() { return geometry_; }
 
-        /**
-         * @brief Enable the phase wind-up diagnostic CSV trace.
-         *
-         * Call once at startup when logging.enable_windup_trace is set.
-         *
-         * @param log_dir Directory where windup_trace.csv will be created.
-         * @return True if the trace file opened successfully.
-         */
-        bool enableWindUpTracing(const std::filesystem::path& log_dir) {
-            return antenna_.enableWindUpTracing(log_dir);
-        }
-
-        /// @brief Arm the per-receiver phase wind-up census.  Telemetry only: the
-        ///        solve is byte-identical with it armed.
-        /// @param wu_gap_s    Accumulator continuity horizon in force (s).
-        /// @param carry_gap_s Phase-leveling carry horizon (s), used only to bucket gaps
-        ///                    between the two horizons; 0 disables that bucketing.
-        void enableWindUpCensus(double wu_gap_s, double carry_gap_s) {
-            antenna_.enableWindUpCensus(wu_gap_s, carry_gap_s);
-        }
-        /// @brief The census counters for this model's receiver.
-        /// @return Reference to the census (all zero unless @c enableWindUpCensus ran);
-        ///         valid for the lifetime of this model.
-        const GnssCorrections::WindUpCensus& windUpCensus() const {
-            return antenna_.windUpCensus();
-        }
-        /// @brief The accumulator-restart ledger.
-        /// @return Reference to the ledger, keyed by satellite identifier; empty when no
-        ///         restart is pending.  Valid for the lifetime of this model.
-        const std::map<std::string, GnssCorrections::WuRestart>& wuRestarts() const {
-            return antenna_.wuRestarts();
-        }
-        /// @brief Clear the restart ledger (the drain's consume edge).
-        void clearWuRestarts() { antenna_.clearWuRestarts(); }
         /// @brief Advance the wind-up accumulator of @p satellite to @p time without an observation model (the
         ///        waiting user's walk through a skipped network epoch): the satellite state from this model's own
         ///        orbit products (Geometry::getLookBackState), the angle as Antenna::walkWindUp gives it.
@@ -239,26 +209,6 @@ namespace GnssProcessor {
             if (!geometry_.getLookBackState(satellite, time, rx_pos, sat_pos, sat_vel, sun_pos)) return false;
             return antenna_.walkWindUp(satellite, system, time, rx_pos, sat_pos, sat_vel, sun_pos);
         }
-        /// @brief The walk of @ref walkWindUp with the satellite state given (Antenna::walkWindUp).
-        /// @param satellite Satellite identifier.
-        /// @param system    Its constellation.
-        /// @param time      The epoch walked through.
-        /// @param rx_pos    Receiver ECEF position (m).
-        /// @param sat_pos   Satellite ECEF position (m).
-        /// @param sat_vel   Satellite ECEF velocity (m/s).
-        /// @param sun_pos   Sun ECEF position (m).
-        /// @return False, and the accumulator untouched, when the wind-up is off or not accumulated.
-        bool walkWindUpWith(const std::string& satellite, System system, const GnssTime& time,
-                            const Eigen::Vector3d& rx_pos, const Eigen::Vector3d& sat_pos,
-                            const Eigen::Vector3d& sat_vel, const Eigen::Vector3d& sun_pos) {
-            return antenna_.walkWindUp(satellite, system, time, rx_pos, sat_pos, sat_vel, sun_pos);
-        }
-        /// @brief The wind-up accumulator of every satellite this model's receiver has seen
-        ///        (see GnssCorrections::windUpArcs).
-        /// @return One entry per satellite, sorted by identifier; empty in fractional mode.
-        std::vector<std::pair<std::string, GnssCorrections::WindUpArc>> windUpArcs() const {
-            return antenna_.windUpArcs();
-        }
         /// @brief The wind-up accumulator's entries exactly as kept, for the snapshot's station
         ///        memory section (see GnssCorrections::windUpRecords).
         /// @return One record per satellite, sorted by identifier; empty in fractional mode.
@@ -269,29 +219,6 @@ namespace GnssProcessor {
         /// @return False, and nothing changed, in fractional mode (no accumulator); true otherwise.
         bool restoreWindUpRecords(const std::vector<GnssCorrections::WindUpRecord>& records) {
             return antenna_.restoreWindUpRecords(records);
-        }
-        /// @brief The wind-up gap-bridge counters for this model's receiver (zero unless
-        ///        @c estimation.phase_windup_gap_bridge is on).
-        /// @return Reference to the counters; valid for the lifetime of this model.
-        const WindUpBridge::Counters& windUpBridgeCounters() const {
-            return antenna_.windUpBridgeCounters();
-        }
-        /// @brief The named gap-bridge attempts of this model's receiver (capped).
-        /// @return Reference to the attempts, oldest first; empty when none was made.
-        ///         Valid for the lifetime of this model.
-        const std::vector<WindUpBridge::Event>& windUpBridgeEvents() const {
-            return antenna_.windUpBridgeEvents();
-        }
-
-        /**
-         * @brief Whether the BIA product covers this satellite+signal pair.
-         *
-         * @param satellite Satellite identifier (e.g. "G01").
-         * @param signal    RINEX observation code (e.g. "C7Q").
-         * @return True if BIA coverage exists.
-         */
-        bool hasBiasEntry(const std::string& satellite, const std::string& signal) const {
-            return gnss_corrections_.hasBiasEntry(satellite, signal);
         }
 
         /**
@@ -331,9 +258,9 @@ namespace GnssProcessor {
         const PppUtils& pppUtils() const { return ppp_utils_; }
 
         /**
-         * @brief The antenna model (receiver and satellite offsets and variations), read-only.
+         * @brief The antenna model (receiver and satellite offsets and variations, the phase wind-up), read-only.
          *
-         * The user's 1 s carry (card U1S) takes each phase signal's offsets and variations from it through the
+         * The user's 1 s carry takes each phase signal's offsets and variations from it through the
          * signal's code twin, which carries no wind-up, so the filter's wind-up accumulator is never touched.
          *
          * @return The model's antenna instance.
@@ -341,106 +268,18 @@ namespace GnssProcessor {
         const Antenna& antenna() const { return antenna_; }
 
         /**
+         * @brief The antenna model, to arm its wind-up trace and census at the start of a run, to walk its accumulator
+         *        and to clear its restart ledger once read.
+         * @return The model's antenna instance.
+         */
+        Antenna& antenna() { return antenna_; }
+
+        /**
          * @brief The stochastic (weighting) model, read-only: the carry weights its rows with the filter's own
          *        phase variance.
          * @return The model's stochastic model.
          */
         const StochasticModelWeight& stochasticModel() const { return stochastic_model_; }
-
-        /**
-         * @brief GLONASS FDMA channel k for a satellite, from the seeded slot map.
-         *
-         * Reads the map @ref setGlonassSlots populated, so callers holding only a
-         * const PppModel& (e.g. StateInitializer) get the current channel instead
-         * of their own unseeded default table.
-         *
-         * @param satellite GLONASS satellite id ("R07").
-         * @return Channel k in [-7,+6], or -999 if the slot is unknown.
-         */
-        int getGlonassChannel(const std::string& satellite) const {
-            return ppp_utils_.getGlonassChannel(satellite);
-        }
-
-        /**
-         * @brief Whether the receiver antenna has ATX coverage for a signal.
-         *
-         * @param signal RINEX observation code (e.g. "L5Q").
-         * @param system GNSS system of the observation.
-         * @return True if the antenna model has PCO data for this signal.
-         */
-        bool hasReceiverAtxEntry(const std::string& signal, System system) const {
-            return antenna_.hasReceiverAtxEntry(signal, system);
-        }
-
-        /**
-         * @brief Whether the RINEX receiver antenna type matched an ATX model entry.
-         *
-         * False means every receiver PCO/PCV correction is silently zero for this
-         * station's carrier phase.  The network driver warns at startup and can
-         * exclude the station (network.exclude_unmodeled_antenna_stations).
-         *
-         * @return True iff an ATX entry matches the receiver antenna type.
-         */
-        bool hasReceiverAntennaMatch() const {
-            return antenna_.hasReceiverAntennaMatch();
-        }
-
-        /**
-         * @brief The run-start warning for a receiver antenna with no ATX entry
-         *        (forwards to Antenna::receiverAntennaMissWarning).
-         * @param atx_file The antenna file named in the sentence.
-         * @return The warning sentence, or an empty string when the type matches an entry.
-         */
-        std::string receiverAntennaMissWarning(const std::string& atx_file) const {
-            return antenna_.receiverAntennaMissWarning(atx_file);
-        }
-
-        /**
-         * @brief The route the receiver antenna correction of a signal takes to an
-         *        ATX frequency (forwards to Antenna).
-         * @param signal  RINEX observation code.
-         * @param system  GNSS system of the observation.
-         * @param out_key [out, optional] The ATX frequency key used, empty when none.
-         * @return "exact", "same_system", "cross_system" or "none".
-         */
-        std::string receiverAtxFrequencySource(const std::string& signal, System system,
-                                               std::string* out_key = nullptr) const {
-            return antenna_.receiverAtxFrequencySource(signal, system, out_key);
-        }
-
-        /**
-         * @brief Whether the receiver antenna resolved only via the always-on
-         *        type-preserving radome→NONE fallback (Tier 1).
-         *
-         * True means the PCO/PCV comes from the radome-agnostic "NONE"
-         * calibration of the same physical antenna because the specific radome
-         * code is uncalibrated.  This is standard IGS/EPN practice, with an error
-         * at the mm level.  The network driver reports it as a startup diagnostic.
-         *
-         * @param out_detail [out,optional] Human-readable substitution detail.
-         * @return True iff the antenna matched only through radome→NONE.
-         */
-        bool receiverAntennaViaRadomeFallback(std::string* out_detail = nullptr) const {
-            return antenna_.receiverAntennaViaRadomeFallback(out_detail);
-        }
-
-        /**
-         * @brief Check whether both satellite and receiver ATX entries
-         *        are fully populated for a (sat, signal) pair.
-         *
-         * The AR pipeline uses this to gate WL/NL constraints on signals lacking
-         * strict ATX coverage when require_atx_coverage_for_ar is set.
-         *
-         * @param satellite Satellite identifier (e.g. "G05").
-         * @param signal    RINEX-3 observation code (e.g. "L5Q").
-         * @param system    GNSS system.
-         * @return True iff both sat and rx have finite PCO and PCV.
-         */
-        bool hasFullAtxCoverage(const std::string& satellite,
-                                const std::string& signal,
-                                System system) const {
-            return antenna_.hasFullAtxCoverage(satellite, signal, system);
-        }
 
         /**
          * @brief Whether a (sat, signal) ATX correction comes from the
@@ -460,14 +299,6 @@ namespace GnssProcessor {
                                 const std::string& signal,
                                 System system) const {
             return antenna_.wasAtxSubstituted(satellite, signal, system);
-        }
-
-        /**
-         * @brief Access the parsed ATX antenna entries.
-         * @return Const reference to the antenna data vector.
-         */
-        const std::vector<AntennaData>& getAntennas() const {
-            return antenna_.getAntennas();
         }
 
         /**
@@ -565,7 +396,7 @@ namespace GnssProcessor {
          * against the broadcast a priori), so its stations' phase carries the
          * information the estimator needs.
          *
-         * The network station setup (ApplicationNetworkSetup) sets this on
+         * The network station setup (network/driver/SetupStations.cpp) sets this on
          * producer station models only, true when network.apriori_source ==
          * brdc_rts.  Do not set it on the closed-loop consumer: its broadcast-grade
          * satellites cannot use phase, and satellites that did get a network clock
@@ -1236,8 +1067,11 @@ namespace GnssProcessor {
          * without changing its latch.
          *
          * @param observations Observations for the current epoch.
+         * @param signal_notes Takes the lines a decision writes to the main log; nullptr:
+         *        they are logged at once.
          */
-        void decideConstellationCanonicals(const std::vector<RinexObservation>& observations);
+        void decideConstellationCanonicals(const std::vector<RinexObservation>& observations,
+                                           std::vector<std::string>* signal_notes = nullptr);
 
         // --- Signal selection helpers (decomposed from selectSignals) ---
 
@@ -1435,6 +1269,15 @@ namespace GnssProcessor {
             const SatGeometry& geom);
 
     };
+
+    /**
+     * @brief The band name behind each RINEX code and phase prefix, by constellation.
+     *
+     * Free, not a member: the signal selection and the canonical signals of PppModel, two source files, read one table.
+     *
+     * @return Constellation name -> (two-character RINEX prefix, band name) pairs, e.g. "GPS" -> ("C1", "L1").
+     */
+    const std::map<std::string, std::vector<std::pair<std::string, std::string>>>& getSystemToBands();
 
     /**
      * @brief RINEX band digits activated by a @c FrequencyMode for a constellation.

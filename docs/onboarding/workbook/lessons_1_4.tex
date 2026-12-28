@@ -1,127 +1,135 @@
 % ==================================================================
-%  Lessons 1 to 4: the theory on small examples, then the project's
-%  reference choices.  Answers in answers_1_4.tex.
+%  Lessons 1 to 4: the theory on small examples, the count of the null
+%  directions, and the reference choices of the network.
+%  Answers in answers_1_4.tex.  The commands read extracts of one run of
+%  the simulated reference configuration (evidence/README.txt).
 % ==================================================================
 
 % ==================================================================
 \section{One receiver: three directions the data cannot fix}\label{sec:l1}
 % ==================================================================
 
-\paragraph{Goal.} Start from the familiar user model and find the first null
-directions: combinations of unknowns along which every observation stays the
-same.
+\paragraph{Goal.} Find the null directions of one receiver: the changes of its
+unknowns that leave every observation unchanged.
 
-\paragraph{The idea.} For receiver $\rx$, satellite $\sat$ and signal $\sigl$ on
-two frequencies, the code and phase equations of the status report (section
-``One observation model'') are
+\paragraph{The idea.} Receiver $\rx$ observes the code and the phase of satellite
+$\sat$ on two signals $\sigl$ of different frequency:
 \begin{align}
 \code^\sat_{\rx,\sigl} &= \geomrange^\sat_\rx + \sLight(\mathrm{d}t_\rx - \mathrm{d}t^\sat)
   + T^\sat_\rx + \mu_\sigl I^\sat_\rx + B_{\rx,\sigl} - B^\sat_\sigl + \varepsilon,
   \label{eq:l1-code}\\
 \phaseo^\sat_{\rx,\sigl} &= \geomrange^\sat_\rx + \sLight(\mathrm{d}t_\rx - \mathrm{d}t^\sat)
   + T^\sat_\rx - \mu_\sigl I^\sat_\rx + \lambda_\sigl N^\sat_{\rx,\sigl}
-  + b_{\rx,\sigl} - b^\sat_\sigl + \varepsilon,
+  + b_{\rx,\sigl} - b^\sat_\sigl + \varepsilon .
   \label{eq:l1-phase}
 \end{align}
-with $\mu_\sigl = f_1^2/f_\sigl^2$ (so $\mu_1 = 1$), $I^\sat_\rx$ the slant
-ionospheric delay on the first frequency, $B$ and $b$ the code and phase biases,
-and $N$ the ambiguity in cycles. A PPP user takes the orbit and the satellite
-terms $\mathrm{d}t^\sat$, $B^\sat_\sigl$ and $b^\sat_\sigl$ from a product and
-estimates the rest. Even then some combinations of the remaining unknowns leave
-every observation unchanged. Such a combination is a null direction of the
-design matrix: the data cannot fix a parameter along it, so a convention must.
-The rest of the course follows these directions from one receiver into a
-network.
+Here $\geomrange^\sat_\rx$ is the range between satellite and receiver, $\sLight$ the speed of
+light, and $\mathrm{d}t$ a clock error. $T^\sat_\rx$ is the tropospheric delay, and
+$I^\sat_\rx$ is the slant ionospheric delay on the first frequency. The factor
+$\mu_\sigl = f_1^2/f_\sigl^2$ scales $I^\sat_\rx$ to signal $\sigl$, so $\mu_1 = 1$. The phase
+also contains the ambiguity $N^\sat_{\rx,\sigl}$, in cycles of the wavelength $\lambda_\sigl$.
+$B$ and $b$ are the code and phase biases of the receiver and of the satellite, and
+$\varepsilon$ is noise.
+
+With precise point positioning (PPP), a user takes the orbit and the satellite terms
+$\mathrm{d}t^\sat$, $B^\sat_\sigl$, and $b^\sat_\sigl$ from a product and estimates the rest.
+Some changes of the estimated unknowns leave every observation unchanged. Such a change is a
+\emph{null direction} of the design matrix, which has one \emph{row} for each observation and
+one column for each unknown. The data cannot fix a value along a null direction, so a
+convention must. The course follows these directions from one receiver into a network.
 
 \begin{question}{rx-clock}{derive}{The receiver clock and the code biases}{}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item Show that the change $\sLight\,\mathrm{d}t_\rx \to \sLight\,\mathrm{d}t_\rx + \delta$,
-      with every receiver bias $B_{\rx,1}, B_{\rx,2}, b_{\rx,1}, b_{\rx,2}$ changed
-      by $-\delta$, leaves all four rows of a satellite unchanged.
-\item Write the two receiver code biases as
-      $B_{\rx,\sigl} = B_{\rx,\mathrm{IF}} + \mu_\sigl\, d_\rx$. Solve for
-      $B_{\rx,\mathrm{IF}}$ and $d_\rx$ in terms of $B_{\rx,1}$ and $B_{\rx,2}$,
-      and show that $B_{\rx,\mathrm{IF}}$ is their ionosphere-free combination.
+\item Raise the receiver clock $\sLight\,\mathrm{d}t_\rx$ by $\kappa$, and lower the four
+      receiver biases $B_{\rx,1}$, $B_{\rx,2}$, $b_{\rx,1}$, and $b_{\rx,2}$ by the same
+      amount. Show that none of the four observations of a satellite changes.
+\item Split the two receiver code biases as
+      $B_{\rx,\sigl} = B_{\rx,\mathrm{IF}} + \mu_\sigl\, d_\rx$, and solve for
+      $B_{\rx,\mathrm{IF}}$ and $d_\rx$. Show that $B_{\rx,\mathrm{IF}}$ is the
+      ionosphere-free combination of $B_{\rx,1}$ and $B_{\rx,2}$.
 \item Rewrite the code rows with this split. Which combination of clock and code
-      biases do they contain, and what is a user's estimated ``receiver clock''
-      therefore?
+      biases do they contain? What is the ``receiver clock'' that a user estimates?
 \end{enumerate}
 \end{question}
 
 \begin{question}{rx-phase}{derive}{The phase bias and the ambiguity}{\ref{q:rx-clock}}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item Show that, for each signal $\sigl$, the change
-      $b_{\rx,\sigl} \to b_{\rx,\sigl} - \delta_\sigl$ together with
-      $N^\sat_{\rx,\sigl} \to N^\sat_{\rx,\sigl} + \delta_\sigl/\lambda_\sigl$ for
-      every satellite leaves every phase row unchanged. How many such directions
-      does one receiver have?
-\item A PPP user estimates one float ambiguity per satellite and signal and no
-      receiver phase bias. What does that float ambiguity contain, and why is it
-      not an integer even with exact satellite phase biases?
-\item What does a difference between two satellites at the same receiver
-      remove, and what must the product supply for that difference to be an
-      integer?
+\item For each signal $\sigl$, lower $b_{\rx,\sigl}$ by $\kappa_\sigl$ and raise
+      $N^\sat_{\rx,\sigl}$ of every satellite by $\kappa_\sigl/\lambda_\sigl$. Show that no
+      phase observation changes. How many such directions does one receiver have?
+\item A PPP user estimates each ambiguity as a real number, a \emph{float} ambiguity, and
+      estimates no receiver phase bias. What does a float ambiguity contain? Why is it not an
+      integer, even with exact satellite phase biases?
+\item Take the difference between the float ambiguities of two satellites at the same
+      receiver. What does it remove? What must the product supply to make it an integer?
 \end{enumerate}
 \end{question}
 
 \begin{question}{rx-iono}{derive}{The ionosphere and the geometry-free code bias}{\ref{q:rx-clock} and \ref{q:rx-phase}}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item With the split of \cref{q:rx-clock}, show that the code rows of every
-      satellite contain the slant ionosphere only as $I^\sat_\rx + d_\rx$.
-\item Show that $I^\sat_\rx \to I^\sat_\rx + \delta$ for every satellite, with
-      $d_\rx \to d_\rx - \delta$, leaves the code rows unchanged, and find what
-      absorbs the change on the phase rows.
-\item What does a user's estimated slant ionosphere therefore contain? What
-      would have to be fixed by convention for it to be the physical ionosphere?
+\item Use the split of \cref{q:rx-clock} to show that the code rows contain the slant
+      ionosphere only as $I^\sat_\rx + d_\rx$.
+\item Raise $I^\sat_\rx$ of every satellite by $\kappa$, and lower $d_\rx$ by the same amount.
+      Show that no code observation changes. What absorbs the change in the phase?
+\item What does a user's estimate of the slant ionosphere therefore contain? What must the user
+      know to obtain the physical ionosphere?
 \end{enumerate}
 \end{question}
 
 \lessonbox{What this lesson establishes}{%
 \begin{itemize}[leftmargin=*, itemsep=0pt, topsep=2pt]
-\item One receiver has three kinds of null direction: the clock against the
-      ionosphere-free code bias; each signal's phase bias against all of that
-      signal's ambiguities; all slant ionospheres against the geometry-free code
-      bias.
-\item A parameter estimated along such a direction is a combination whose
-      split a convention fixes: here the clock takes $B_{\rx,\mathrm{IF}}$, the
-      ambiguities take the phase bias, the ionosphere takes $d_\rx$.
-\item A network has the same directions at every receiver, and their mirror
-      images at every satellite (\cref{sec:l2}). For the meeting: these
-      directions are why a network must state its reference choices.
+\item One receiver has three kinds of null direction. The clock trades a constant with the
+      biases, the phase bias of a signal with all ambiguities of that signal, and the slant
+      ionospheres with the geometry-free code bias.
+\item The data see such unknowns only as a sum, and a convention splits the sum. Here the
+      clock takes $B_{\rx,\mathrm{IF}}$, the ambiguities take the phase bias, and the
+      ionosphere takes $d_\rx$.
+\item A network has these directions at every receiver, and their mirror images at
+      every satellite (\cref{sec:l2}).
 \end{itemize}}
 
 % ==================================================================
-\section{Two receivers: rank, reference choice and invariance}\label{sec:l2}
+\section{Two receivers: rank, reference choice, and invariance}\label{sec:l2}
 % ==================================================================
 
-\paragraph{Goal.} Work the smallest network by hand: find its null directions,
-remove them with a reference choice, and see what the choice changes and what it
-cannot change.
+\paragraph{Goal.} Work the smallest network by hand. Find its null directions, remove
+them with a reference choice, and see what the choice changes and what it leaves alone.
 
-\paragraph{The idea.} The Mathematical Reference works this example
-(\texttt{docs/report/network\_example.tex}, ``Worked example: estimability in a
-two-receiver network''). Receivers $A$ and $B$ observe satellites 1 to 4
-(\cref{fig:l2-toy}). Positions are known; one frequency; no troposphere or
-ionosphere; no noise. The code collapses to a difference of two clock lumps,
+\paragraph{The idea.} A \emph{reference choice} fixes values along null directions by
+convention. The simplest one is a \emph{pin}, which holds one unknown at a chosen value. In the
+equations a pin is one more row, a \emph{datum row}. Choices that together remove every null
+direction form a \emph{datum}.
+
+\paragraph{The example.} Receivers $A$ and $B$ observe satellites 1 to 4 on one frequency
+(\cref{fig:l2-toy}). The positions are known, there is no atmosphere, and the data carry no
+noise. The code then depends on two sums only:
 \begin{equation}
 \code^\sat_\rx = a_\rx - g^\sat, \qquad
 a_\rx = \sLight\,\mathrm{d}t_\rx + B_\rx, \qquad
-g^\sat = \sLight\,\mathrm{d}t^\sat + B^\sat,
+g^\sat = \sLight\,\mathrm{d}t^\sat + B^\sat .
 \label{eq:l2-code}
 \end{equation}
-which is the convention of \cref{q:rx-clock} already applied: each clock carries
-its code bias. The phase is
+A sum of unknowns that the data cannot separate is a \emph{lump}. Here each clock takes its
+code bias, as in \cref{q:rx-clock}. The phase adds a satellite bias and an ambiguity:
 \begin{equation}
-\phaseo^\sat_\rx = a_\rx - g^\sat + b^\sat + N^\sat_\rx,
+\phaseo^\sat_\rx = a_\rx - g^\sat + b^\sat + N^\sat_\rx .
 \label{eq:l2-phase}
 \end{equation}
-with $b^\sat$ the satellite phase bias and $N^\sat_\rx$ the ambiguity in metres,
-which also absorbs the receiver's phase bias (\cref{q:rx-phase}). The truth, in
-metres:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item $b^\sat$ is the code bias minus the phase bias of the satellite in
+      \cref{eq:l1-code,eq:l1-phase}, because $g^\sat$ already contains the code bias. It enters
+      with $+1$, as every satellite bias does in the rows of the network.
+\item $N^\sat_\rx$ holds the ambiguity in meters and the \emph{receiver term} $b_\rx - B_\rx$,
+      which is the same for every satellite (\cref{q:rx-phase}).
+\end{itemize}
+The wavelength is 1~m, and the receiver terms stay zero until \cref{q:chain}. Every
+$N^\sat_\rx$ is therefore a whole number. A list in parentheses runs over the satellites 1 to 4.
+The true values in meters are
 \begin{gather*}
-a_A = 5,\quad a_B = 3;\qquad g = (2, -1, 4, 0.5);\qquad b = (0.10, -0.20, 0.05, 0.15);\\
-N_A = (10, -5, 20, 8),\qquad N_B = (12, -3, 18, 9).
+a_A = 5,\quad a_B = 3,\qquad g = (2, -1, 4, 0.5),\qquad b = (0.10, -0.20, 0.05, 0.15),\\
+N_A = (10, -5, 20, 8),\qquad N_B = (12, -3, 18, 9),
 \end{gather*}
+and they give these observations:
 \begin{center}\small
 \begin{tabular}{@{}lcccc@{\qquad}lcccc@{}}
 \toprule
@@ -132,8 +140,10 @@ $B$ & 1 & 4 & $-1$ & 2.5 & $B$ & 13.10 & 0.80 & 17.05 & 11.65 \\
 \bottomrule
 \end{tabular}
 \end{center}
-A third receiver, $C$, appears in \cref{q:toy-user} as a user of the network's
-corrections.
+The network \emph{emits} its estimates of $g^\sat$ and $b^\sat$ as corrections. A third
+receiver, $C$, uses them in \cref{q:toy-user}. The chapter ``Worked example: estimability in a
+two-receiver network'' of the Mathematical Reference (\texttt{docs/report/main.pdf}) solves the same
+network with the same numbers. Its user has other ambiguities.
 
 \begin{figure}[h]
 \centering
@@ -152,23 +162,73 @@ corrections.
   \draw[gray!70] (B) -- (s\i);
   \draw[green!50!black, dashed] (C) -- (s\i);}
 \node[note, anchor=west] at (7.4, 3.1) {satellites 1 to 4};
-\node[note, anchor=west] at (7.4, 0) {network: $A$, $B$;\ user: $C$};
+\node[note, anchor=west] at (7.4, 0) {network: $A$ and $B$\\ user: $C$};
 \end{tikzpicture}
-\caption{The worked example: two network receivers and four satellites; the user
-$C$ of \cref{q:toy-user} applies the network's corrections.}
+\caption{Network of the example, receivers $A$ and $B$ with four satellites, and the user
+$C$ of \cref{q:toy-user}.}
 \label{fig:l2-toy}
 \end{figure}
 
+\paragraph{The normal matrix.} \Cref{fig:l2-anim} shows the same network with two satellites
+and unit weights. No observation contains unknowns of both receivers, so the blocks between
+them are zero. The receivers meet only through the unknowns of the satellites. This gives the
+normal matrix the shape of an \emph{arrowhead}, with blocks along the diagonal and a border at
+the end. The eight observations leave three null directions among the ten unknowns, and the
+three pins remove them.
+
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.49\linewidth]{toy_network_arrowhead.png}\hfill
-\includegraphics[width=0.49\linewidth]{toy_network_three_pins.png}
-\caption{The same network with two satellites, from the project's concept
-animation (\texttt{D:/GnssProcessorSupport/presentation/figures/network\_concept.gif}):
-design matrix $\bm{A}$ and normal matrix $\bm{N} = \bm{A}^\Tr\bm{W}\bm{A}$. Left:
-the empty blocks show that the receivers meet only through satellite terms.
-Right: eight observations, ten unknowns, three null directions, removed by three
-pins (the clock of satellite 1 and receiver $A$'s two ambiguities).}
+\begin{tikzpicture}[x=5.3mm, y=-5.3mm, font=\scriptsize]
+% each list holds row/column/value of the entries that are not zero
+% ---- design matrix: rows 0 to 7 are observations, rows 8 to 10 pins ----
+\foreach \r/\c/\v in {0/0/1, 0/6/-1, 1/0/1, 1/1/1, 1/6/-1, 1/7/1, 2/0/1, 2/8/-1, 3/0/1,
+  3/2/1, 3/8/-1, 3/9/1, 4/3/1, 4/6/-1, 5/3/1, 5/4/1, 5/6/-1, 5/7/1, 6/3/1, 6/8/-1, 7/3/1,
+  7/5/1, 7/8/-1, 7/9/1, 8/6/1, 9/1/1, 10/2/1} {
+  \ifnum\c<6 \fill[blue!12] (\c,\r) rectangle ++(1,1);
+  \else \fill[orange!20] (\c,\r) rectangle ++(1,1);\fi
+  \node at (\c+0.5,\r+0.5) {$\v$};}
+\foreach \k in {1, ..., 9} \draw[gray!35, very thin] (\k,0) -- (\k,11);
+\foreach \k in {1, ..., 10} \draw[gray!35, very thin] (0,\k) -- (10,\k);
+\draw[gray!80] (0,0) rectangle (10,11) (3,0) -- (3,11) (6,0) -- (6,11) (0,4) -- (10,4);
+\draw[semithick] (-1.9,8) -- (10,8);
+\foreach \r/\l in {0/{\code^1_A}, 1/{\phaseo^1_A}, 2/{\code^2_A}, 3/{\phaseo^2_A},
+  4/{\code^1_B}, 5/{\phaseo^1_B}, 6/{\code^2_B}, 7/{\phaseo^2_B}}
+  \node[anchor=east] at (-0.1,\r+0.5) {$\l$};
+\foreach \r/\l in {8/{g^1}, 9/{N^1_A}, 10/{N^2_A}}
+  \node[anchor=east] at (-0.1,\r+0.5) {pin $\l$};
+\node[font=\small] at (5,-1.6) {design matrix $\bm{A}$ and pins};
+% ---- normal matrix of the eight observations ----
+\begin{scope}[shift={(13,0)}]
+\foreach \r/\c/\v in {0/0/4, 0/1/1, 0/2/1, 0/6/-2, 0/7/1, 0/8/-2, 0/9/1, 1/0/1, 1/1/1,
+  1/6/-1, 1/7/1, 2/0/1, 2/2/1, 2/8/-1, 2/9/1, 3/3/4, 3/4/1, 3/5/1, 3/6/-2, 3/7/1, 3/8/-2,
+  3/9/1, 4/3/1, 4/4/1, 4/6/-1, 4/7/1, 5/3/1, 5/5/1, 5/8/-1, 5/9/1, 6/0/-2, 6/1/-1, 6/3/-2,
+  6/4/-1, 6/6/4, 6/7/-2, 7/0/1, 7/1/1, 7/3/1, 7/4/1, 7/6/-2, 7/7/2, 8/0/-2, 8/2/-1, 8/3/-2,
+  8/5/-1, 8/8/4, 8/9/-2, 9/0/1, 9/2/1, 9/3/1, 9/5/1, 9/8/-2, 9/9/2} {
+  \ifnum\r<6
+    \ifnum\c<6 \fill[blue!12] (\c,\r) rectangle ++(1,1);
+    \else \fill[black!7] (\c,\r) rectangle ++(1,1);\fi
+  \else
+    \ifnum\c<6 \fill[black!7] (\c,\r) rectangle ++(1,1);
+    \else \fill[orange!20] (\c,\r) rectangle ++(1,1);\fi
+  \fi
+  \node at (\c+0.5,\r+0.5) {$\v$};}
+\foreach \k in {1, ..., 9} \draw[gray!35, very thin] (\k,0) -- (\k,10) (0,\k) -- (10,\k);
+\draw[gray!80] (0,0) rectangle (10,10) (3,0) -- (3,10) (6,0) -- (6,10) (0,3) -- (10,3)
+  (0,6) -- (10,6);
+\node[font=\Large, text=black!45, fill=white, inner sep=1.5pt] at (4.5,1.5) {$\bm{0}$};
+\node[font=\Large, text=black!45, fill=white, inner sep=1.5pt] at (1.5,4.5) {$\bm{0}$};
+\foreach \r/\l in {0/{a_A}, 1/{N^1_A}, 2/{N^2_A}, 3/{a_B}, 4/{N^1_B}, 5/{N^2_B}, 6/{g^1},
+  7/{b^1}, 8/{g^2}, 9/{b^2}}
+  \node[anchor=east] at (-0.1,\r+0.5) {$\l$};
+\node[font=\small] at (5,-1.6) {normal matrix $\bm{N} = \bm{A}^\Tr\bm{A}$ without pins};
+\end{scope}
+\foreach \o in {0, 13}
+  \foreach \c/\l in {0/{a_A}, 1/{N^1_A}, 2/{N^2_A}, 3/{a_B}, 4/{N^1_B}, 5/{N^2_B}, 6/{g^1},
+    7/{b^1}, 8/{g^2}, 9/{b^2}}
+    \node at (\o+\c+0.5,-0.55) {$\l$};
+\end{tikzpicture}
+\caption{Design matrix with its pins (left) and normal matrix (right) of the network with two
+satellites.}
 \label{fig:l2-anim}
 \end{figure}
 
@@ -176,11 +236,11 @@ pins (the clock of satellite 1 and receiver $A$'s two ambiguities).}
 Order the unknowns $\bm{x} = [a_A, a_B, g^1, g^2, g^3, g^4]^\Tr$.
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
 \item Write the $8\times6$ design matrix of the code rows and the normal matrix
-      $\bm{N} = \bm{A}^\Tr\bm{A}$ (unit weights).
-\item Show that $\bm{N}\bm{1} = \bm{0}$ for the all-ones vector. What is the rank
+      $\bm{N} = \bm{A}^\Tr\bm{A}$ with unit weights.
+\item Show that $\bm{N}\bm{1} = \bm{0}$ for the vector $\bm{1}$ of ones. What is the rank
       of $\bm{N}$?
-\item What change of the unknowns does $\bm{1}$ describe, and why can no number
-      of observations of this kind fix it?
+\item What change of the unknowns does $\bm{1}$ describe? Why can no number of
+      observations of this kind fix it?
 \end{enumerate}
 \end{question}
 
@@ -188,358 +248,427 @@ Order the unknowns $\bm{x} = [a_A, a_B, g^1, g^2, g^3, g^4]^\Tr$.
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
 \item Solve the code rows with the pin $a_A \equiv 0$, then with the pin
       $g^1 \equiv 0$.
-\item Subtract the two solutions. What is the difference, in the terms of
-      \cref{q:toy-normals}?
-\item Compute $a_A - a_B$, $g^2 - g^1$, $g^3 - g^1$ and $a_B - g^4$ in both
-      solutions. Why do they agree?
+\item Subtract the first solution from the second. How is the difference related to the null
+      vector of \cref{q:toy-normals}?
+\item Compute $a_A - a_B$, $g^2 - g^1$, $g^3 - g^1$, and $a_B - g^4$ in both solutions. These
+      combinations are \emph{estimable}: every solution gives them the same value. Why?
 \item Under $a_A \equiv 0$, what does the estimated clock of satellite 2 equal in
       terms of the true clocks?
 \end{enumerate}
 \end{question}
 
-\begin{question}{toy-phase}{derive}{Phase: the satellite phase bias needs a second receiver}{\ref{q:toy-datums}}
+\begin{question}{toy-phase}{derive}{The satellite phase bias and a second receiver}{\ref{q:toy-datums}}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item With code and phase together, count the unknowns, the observations, the
-      null directions and the redundancy. Which null directions does the phase
-      add?
-\item With receiver $A$ alone, what does each satellite's phase determine, and
-      which pair of unknowns can it not separate? What changes with receiver $B$?
-\item Apply the reference choice $a_A \equiv 0$ with $N^\sat_A \equiv 0$ for every
-      satellite. Compute the emitted phase bias $\bar b^\sat$ and the estimate
-      $\hat N^\sat_B$ for the four satellites.
-\item The physical phase bias of satellite 1 is 0.10~m and the emitted one
-      10.10~m. What did it absorb? What is $\hat N^\sat_B$?
+\item Take code and phase together. Count the unknowns, the observations, the null
+      directions, and the redundancy. Which null directions does the phase add?
+\item With receiver $A$ alone, what does the phase of a satellite determine? Which
+      pair of unknowns can it not separate? What changes with receiver $B$?
+\item Pin $a_A \equiv 0$, and $N^\sat_A \equiv 0$ for every satellite. Compute the phase
+      biases $\bar b^\sat$ that the network emits and its estimates $\hat N^\sat_B$.
+\item For satellite 1 the true $b^\sat$ is 0.10~m, and the network emits 10.10~m. What did the
+      emitted bias absorb? What does $\hat N^\sat_B$ equal in terms of the true ambiguities?
 \end{enumerate}
 \end{question}
 
-\begin{question}{toy-biases}{derive}{Where the hardware biases went}{\ref{q:rx-clock}, \ref{q:rx-phase} and \ref{q:toy-phase}}
-Write the network with every hardware bias explicit: receiver and satellite code
-biases $B_\rx$, $B^\sat$, receiver and satellite phase biases $b_\rx$, $b^\sat$,
-and the integer ambiguities. For $f$ frequencies, $n$ receivers and $m$
-satellites, Odijk et al.~\cite{odijk2016estimability} count six types of null
-direction (\texttt{SBASIS-THEORY-E.md}, section E2): 1a, receiver clock against
-satellite clock, 1; 1b, receiver against satellite hardware biases, $2f$; 2a,
-receiver clock against receiver biases, $n-1$; 3a, satellite clock against
-satellite biases, $m$; 4, receiver phase bias against ambiguities, $f(n-1)$; 5,
-satellite phase bias against ambiguities, $f\,m$.
+\begin{question}{toy-biases}{derive}{Six types of null direction}{\ref{q:rx-clock}, \ref{q:rx-phase}, and \ref{q:toy-phase}}
+Now every hardware bias of \cref{eq:l1-code,eq:l1-phase} is an unknown of its own. These are the
+code biases $B_\rx$ and $B^\sat$ and the phase biases $b_\rx$ and $b^\sat$. The ambiguities then
+contain no bias. For $f$ frequencies, $n$ receivers, and $m$ satellites, Odijk et
+al.~\cite{odijk2016estimability} count six types of null direction:
+
+\begin{center}\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Type & Unknowns that trade a constant & Number \\
+\midrule
+1a & receiver clocks and satellite clocks & 1 \\
+
+1b & receiver biases and satellite biases of one signal, code and phase & $2f$ \\
+
+2a & receiver clock and the biases of the receiver & $n - 1$ \\
+
+3a & satellite clock and the biases of the satellite & $m$ \\
+
+4 & receiver phase bias and ambiguities & $f(n-1)$ \\
+
+5 & satellite phase bias and ambiguities & $f\,m$ \\
+\bottomrule
+\end{tabular}
+\end{center}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
 \item Evaluate the six types for $f = 1$, $n = 2$, $m = 4$ and add them.
-\item The worked example defined $a_\rx$, $g^\sat$ and $N^\sat_\rx$ as lumps.
-      How many unknowns did the lumps remove, and how does the rank change?
-      Which types are gone and which remain? Check the remainder against
-      \cref{q:toy-phase}.
+\item The lumps $a_\rx$, $g^\sat$, and $N^\sat_\rx$ absorb some of these biases. How many
+      unknowns do they remove, and how does the rank change? Which types are gone, and which
+      remain? Check the remaining number against \cref{q:toy-phase}.
 \end{enumerate}
 \end{question}
 
 \begin{question}{toy-user}{derive}{A user of the emitted corrections}{\ref{q:toy-datums} and \ref{q:toy-phase}}
-A third receiver $C$, not in the network, has the truth $a_C = 4$ and
-$N_C = (11, -4, 19, 10)$~m.
+A third receiver, $C$, stays outside the network. Its true clock is $a_C = 4$~m, and its true
+ambiguities $N^\sat_C$ are $(11, -4, 19, 10)$~m.
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
 \item Compute its four code and four phase observations.
-\item $C$ applies the network's satellite clocks $\hat g^\sat$ (from the choice
-      $a_A \equiv 0$) and phase biases $\bar b^\sat$. Solve for its clock
+\item $C$ applies the satellite clocks $\hat g^\sat$ and the phase biases $\bar b^\sat$ that the
+      network emits under the reference choice of \cref{q:toy-phase}. Solve for its clock
       $\hat a_C$ and its ambiguities $\tilde N^\sat_C$.
-\item What do $\hat a_C$ and $\tilde N^\sat_C$ equal in terms of the true values?
-      Whose values does $C$'s solution carry, and does $C$ need to know it?
+\item What do $\hat a_C$ and $\tilde N^\sat_C$ equal in terms of the true values? Which
+      receiver's clock and ambiguities do they contain? Does $C$ need to know that?
 \end{enumerate}
 \end{question}
 
-\begin{question}{toy-setchange}{derive}{When the satellite set changes}{\ref{q:toy-datums}}
+\begin{question}{toy-setchange}{derive}{A change of the satellite set}{\ref{q:toy-datums}}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item From the solution with $g^1 \equiv 0$, give the solution under the
-      sum-to-zero choice $\sum_\sat g^\sat = 0$ over the four satellites.
+\item Turn the solution with $g^1 \equiv 0$ into the solution under the \emph{sum-to-zero}
+      choice, $\sum_\sat g^\sat = 0$ over the four satellites.
 \item Satellite 4 sets. Recompute both solutions with satellites 1 to 3. By how
       much does every clock move under each choice?
-\item Instead satellite 1, the pinned one, sets, and the pin moves to satellite
-      2. By how much does every clock move?
-\item Does any of these changes move an estimable quantity? What must a user be
-      told at such an epoch, and why?
+\item Now the pinned satellite 1 sets instead, and the pin moves to satellite 2. By how
+      much does every clock move?
+\item Does any of these changes move an estimable quantity? What must the network tell a user
+      at such an epoch, and why?
 \end{enumerate}
 \end{question}
 
 \lessonbox{What this lesson establishes}{%
 \begin{itemize}[leftmargin=*, itemsep=0pt, topsep=2pt]
-\item A reference choice is a set of pins or rows that removes the null
-      directions; every admissible choice fits the data equally well.
-\item Differences (estimable functions) agree under every choice; the emitted
-      values carry the choice (the satellite clock carries the reference
-      receiver's clock, the phase bias its ambiguity).
-\item A user applying the corrections inherits the network's reference without
-      knowing it: its estimates are relative to the network.
-\item A sum-to-zero reference moves whenever a satellite rises or sets; a pin
-      moves only when its own satellite leaves. Either move must be declared.
+\item Pins and sum-to-zero rows remove null directions. A datum that removes exactly the null
+      directions is \emph{admissible}, and every admissible datum fits the data equally well.
+\item Estimable quantities, such as differences of clocks, agree under every admissible datum.
+      The emitted values depend on the choice: a satellite clock contains the clock of the
+      reference receiver, and a phase bias contains its ambiguity.
+\item A user takes over the reference of the network without knowing it. Its clock and
+      its ambiguities are relative to the network.
+\item A sum-to-zero reference moves whenever a satellite rises or sets, a pin only when its own
+      satellite leaves. The network must declare either move.
 \end{itemize}}
 
 % ==================================================================
-\section{The real network: elimination, counting and the rank gate}\label{sec:l3}
+\section{The real network: elimination, counting, and the rank gate}\label{sec:l3}
 % ==================================================================
 
-\paragraph{Goal.} Scale the worked example up to the real network: eliminate the
-stations, count the null directions, and find them again in a run.
+\paragraph{Goal.} Scale the example up to the real network. Eliminate the stations,
+count the null directions, and find them again in a run.
 
-\paragraph{The idea.} The network processor solves one joint system per epoch
-over all stations (status report, step 6). The unknowns shared by all stations,
-$\bm{x}_{\mathrm{B}}$, are the satellite clocks, code biases and phase biases;
-each station $\rx$ has its own, $\bm{x}_\rx$: ambiguities, slant ionosphere,
-zenith wet delay, receiver clock, inter-system bias and receiver code-bias
-difference. Stations meet only through $\bm{x}_{\mathrm{B}}$, so the normal
-matrix is an arrowhead (\cref{fig:l2-anim}, left) and each station's block is
-eliminated exactly before the shared solve:
+\paragraph{The idea.} The receivers of the network are its \emph{stations}. At each epoch the
+network solves one joint system for all of them. The satellite clocks, code biases, and phase
+biases are the \emph{shared} unknowns $\xshared$, because many stations see the same satellite.
+Each station $\rx$ also has \emph{local} unknowns $\xlocal{\rx}$ of its own:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item the receiver clock, an inter-system bias for Galileo (\cref{q:twosys}), and the zenith
+      wet delay,
+\item one phase bias $\delta_{\rx,\sigl}$ per constellation and phase signal,
+\item three offsets from the known station position, with a tight prior,
+\item for each satellite the slant ionosphere, one ambiguity per signal, and a phase color
+      (\cref{q:level}).
+\end{itemize}
+The stations meet only through $\xshared$, so the normal matrix is an arrowhead
+(\cref{fig:l2-anim}, right). The network eliminates the block of each station exactly and then
+solves for the shared unknowns:
 \begin{equation}
-\bar{\bm{N}}_{\mathrm{BB}} = \sum_{\rx}\Big(\bm{N}^{(\rx)}_{\mathrm{BB}}
-  - \bm{N}_{\mathrm{B}\rx}\bm{N}_{\rx\rx}^{-1}\bm{N}_{\mathrm{B}\rx}^\Tr\Big)
-  + \bm{N}^{\mathrm{prior}}_{\mathrm{BB}},
+\redNss = \sum_{\rx}\Big(\Nss^{\,\rx}
+  - \Nsr^{\,\rx}\,(\Nrr^{\,\rx})^{-1}\,\Nsr^{\,\rx\Tr}\Big)
+  + \bm{N}^{\mathrm{prior}}_{ss},
 \qquad
-\bm{x}_\rx = \bm{N}_{\rx\rx}^{-1}\big(\bm{u}_\rx - \bm{N}_{\mathrm{B}\rx}^\Tr\bm{x}_{\mathrm{B}}\big).
+\xlocal{\rx} = (\Nrr^{\,\rx})^{-1}\big(\bm{u}^{\,\rx}_r - \Nsr^{\,\rx\Tr}\,\xshared\big).
 \label{eq:l3-schur}
 \end{equation}
-From epoch to epoch the solution is a Kalman filter in information form. Every
-epoch a check, the \emph{rank gate}, counts the eigenvalues of
-$\bar{\bm{N}}_{\mathrm{BB}}$ below $\mathtt{rank\_gate\_tol}\times\lambda_{\max}$
-and requires exactly the declared number (\texttt{include/network/solve/Sbasis.hpp},
-\texttt{src/core/network/solve/RankGate.cpp}). A single-receiver PPP filter has
-the same shape, with epochs in the place of stations (\cref{fig:l3-ppp}).
+$\Nss^{\,\rx}$, $\Nsr^{\,\rx}$, and $\Nrr^{\,\rx}$ are the shared, mixed, and local blocks
+of the normal matrix of station $\rx$, and $\bm{u}^{\,\rx}_r$ is its local right-hand side.
+A tilde marks what the elimination leaves. $\bm{N}^{\mathrm{prior}}_{ss}$ collects the rows that
+contain shared unknowns only: the code-bias datum of \cref{sec:l4} and the information
+carried from the last epoch. The station blocks contain carried information too, so from epoch
+to epoch the network is a Kalman filter in information form.
 
-\begin{figure}[h]
-\centering
-\includegraphics[width=0.62\linewidth]{per_epoch_arrowhead.png}\hfill
-\includegraphics[width=0.36\linewidth]{schur_equals_direct.png}
-\caption{Left: one receiver over two epochs; a clock per epoch makes $1\times1$
-(static) or $4\times4$ (moving receiver) epoch blocks around a shared border.
-Right: eliminating the blocks first gives the direct solution to $6\times10^{-17}$~m.
-September 2026 illustrations.}
-\label{fig:l3-ppp}
-\end{figure}
+\paragraph{The rank gate.} At every epoch the \emph{rank gate} tests whether the datum leaves
+the expected null directions open. It counts the eigenvalues of $\redNss$ below the cutoff
+$\tau\,\lambda_{\max}$, where $\lambda_{\max}$ is the largest one (\cref{fig:l3-count}, right).
+The count must equal the number that the network declares (\cref{q:twosys}). The tolerance
+$\tau$ is \texttt{network.rank\_gate\_tol} (default $10^{-9}$, reference value $10^{-11}$). An
+eigenvalue above the cutoff belongs to a \emph{real} direction, held by the data or by a datum
+row. The gate acts before the network adds the carried information of the shared unknowns,
+because that information could hide a missing datum row.
 
-\begin{question}{schur}{derive}{Eliminating the receivers}{\ref{q:toy-normals} and \ref{q:toy-datums}}
-In the code system of \cref{q:toy-normals}, the receiver clocks are the local
-unknowns and the satellite clocks the shared ones.
+\paragraph{The run.} This lesson and the next use extracts of one run from the folder
+\texttt{docs/onboarding/workbook/evidence/}. The run has the reference configuration for
+simulated data, before three settings joined it: the earthquake response, the wind-up walk through a
+network stop, and the second proof of a station. With them the corrections are the same. Its data set is
+\texttt{simnet60\_quiet\_col\_24h}, which the reference configuration read until December 27, 2026. The run has 60
+stations, GPS and Galileo, two signals per constellation, and one epoch every 30~s. It starts at 00:31:00 on May 8, 2024, second 261060 of the GPS week.
+
+\begin{question}{schur}{derive}{Elimination of the receivers}{\ref{q:toy-normals} and \ref{q:toy-datums}}
+In the code system of \cref{q:toy-normals}, the receiver clocks are the local unknowns and the
+satellite clocks the shared ones. The index $a$ stands for the receiver clocks and $g$ for the
+satellite clocks.
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item Compute the reduced shared normal
-      $\bar{\bm{N}}_{gg} = \bm{N}_{gg} - \bm{N}_{ga}\bm{N}_{aa}^{-1}\bm{N}_{ag}$ and
+\item Compute the reduced normal matrix
+      $\tilde{\bm{N}}_{gg} = \bm{N}_{gg} - \bm{N}_{ga}\bm{N}_{aa}^{-1}\bm{N}_{ag}$. Then compute
       the reduced right-hand side
-      $\bar{\bm{u}}_g = \bm{u}_g - \bm{N}_{ga}\bm{N}_{aa}^{-1}\bm{u}_a$ from the
-      pseudorange table.
-\item Find the eigenvalues of $\bar{\bm{N}}_{gg}$ and its normalized null
+      $\tilde{\bm{u}}_g = \bm{u}_g - \bm{N}_{ga}\bm{N}_{aa}^{-1}\bm{u}_a$ from the code
+      observations of \cref{sec:l2}.
+\item Find the eigenvalues of $\tilde{\bm{N}}_{gg}$ and its normalized null
       eigenvector. What weight does it put on each satellite clock?
-\item Solve the reduced system with $g^1 \equiv 0$, then back-substitute the
-      receiver clocks with \cref{eq:l3-schur}. Compare with \cref{q:toy-datums}.
+\item Solve the reduced system with $g^1 \equiv 0$, and obtain the receiver clocks by
+      back-substitution (\cref{eq:l3-schur}, right). Compare with \cref{q:toy-datums}.
 \end{enumerate}
 \end{question}
 
 \begin{question}{twosys}{derive}{Two constellations}{\ref{q:schur}}
-Add Galileo satellites. Each receiver gets an inter-system bias $d^{E}_\rx$ on its
-Galileo rows ($d^{G}_\rx \equiv 0$ by definition: GPS is the reference system), so
-$\code^\sat_\rx = a_\rx + d^{g(\sat)}_\rx - g^\sat$.
+Add Galileo satellites. The receiver clock refers to GPS, so each receiver gets an
+\emph{inter-system bias} $\sLight\,\delta t^{(\mathrm{E})}_\rx$ in its Galileo rows. The code of
+a GPS satellite is $\code^\sat_\rx = a_\rx - g^\sat$, and that of a Galileo satellite is
+$\code^\sat_\rx = a_\rx + \sLight\,\delta t^{(\mathrm{E})}_\rx - g^\sat$.
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
 \item Find the null directions of this system.
-\item After the receiver clocks and inter-system biases are eliminated, how many
-      null directions does the reduced shared normal keep, and what do they look
-      like on the satellite clocks?
+\item Eliminate the receiver clocks and the inter-system biases. How many null
+      directions does the reduced normal matrix keep? What do they look like on the
+      satellite clocks?
 \item For 32 GPS and 24 Galileo satellites, what weight does each normalized
       direction put on each clock?
 \end{enumerate}
 \end{question}
 
-\begin{question}{eq24}{derive}{Eq.~24 for the real network}{\ref{q:rx-iono} and \ref{q:toy-biases}}
+\begin{question}{eq24}{derive}{The count for the real network}{\ref{q:rx-iono} and \ref{q:toy-biases}}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item Sum the six types of \cref{q:toy-biases} to obtain Eq.~24 of
-      \cite{odijk2016estimability}, $1 + 2f + (1+f)(n-1+m)$. Add the
-      slant-ionosphere term $n - 1 + m$ (the direction of \cref{q:rx-iono}, now at
-      every receiver and every satellite).
-\item \Cref{fig:l3-count} uses one constellation of 32 satellites and two
-      frequencies with a slant ionosphere. Check its 369 directions for 60
-      stations, 361 for 58 and 1,349 for 305.
-\item The first epoch of the simulated reference run has $n = 60$, $m = 56$ (32
-      GPS, 24 Galileo) and $f = 2$. What does Eq.~24 with the slant term give?
+\item Show that the six types of \cref{q:toy-biases} add up to $1 + 2f + (1+f)(n-1+m)$, which
+      is Eq.~24 of \cite{odijk2016estimability}.
+\item With one slant ionosphere per line of sight, the direction of \cref{q:rx-iono} exists
+      at every receiver and at every satellite. Show that this adds $n - 1 + m$ directions.
+      Why not $n + m$?
+\item \Cref{fig:l3-count} (left) shows the count for one constellation of 32 satellites and two
+      frequencies. Check its values for a slant ionosphere: 369 directions for 60 stations and
+      1,329 for 300.
+\item The first epoch of the run has 60 stations, 32 GPS satellites, and 24 Galileo
+      satellites. A station has its own clock and its own biases for each constellation.
+      How many directions do the two constellations have together?
 \end{enumerate}
 \end{question}
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.48\linewidth]{undetermined_directions.png}\hfill
-\includegraphics[width=0.5\linewidth]{rank_gate_eigenvalues.png}
-\caption{Left: Eq.~24 against the number of stations, one constellation of 32
-satellites, two frequencies: about four more directions per station with a slant
-ionosphere, three with a vertical one (deck slide 6). Right: the rank gate on the
-first real-data epoch, the 14 smallest eigenvalues of the $414\times414$ reduced
-shared normal matrix: two near $10^{-10}$ (one clock direction per constellation),
-the weakest real direction 5.8 decades higher, the dashed line the cutoff (deck
-slide 7).}
+\includegraphics[width=0.49\linewidth]{undetermined_directions.png}\hfill
+\includegraphics[width=0.49\linewidth]{rank_gate_eigenvalues.png}
+\caption{Left: number of null directions for one constellation of 32 satellites and two
+frequencies. Right: the 14 smallest eigenvalues of the $280\times280$ reduced normal matrix at
+the first epoch of the run.}
 \label{fig:l3-count}
 \end{figure}
 
-\begin{question}{inventory}{read}{The parameters as armed}{\ref{q:rx-clock} to \ref{q:rx-iono} and \ref{q:schur}}
-Print the table of the simulated reference run (60 stations, GPS and Galileo,
-two signals each):
+\begin{question}{inventory}{read}{The parameters of the network}{\ref{q:rx-clock} to \ref{q:rx-iono} and \ref{q:schur}}
+Print the parameters of the first epoch, a table from the log of the run:
 \begin{cmd}
-sed -n '658,686p' runs/_rf0hv15_sim6/stdout.txt
+cat docs/onboarding/workbook/evidence/first_epoch_parameters.txt
 \end{cmd}
+The column \texttt{estimated\_border} counts shared unknowns, and \texttt{estimated\_local}
+counts local ones. A parameter of a satellite or of a line of sight counts once for each line
+of sight. A parameter of a station counts once for each station, and the position counts three
+times.
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item Map each unknown of \cref{eq:l1-code,eq:l1-phase} to a row of the table.
-      Which term has no row, and where did \cref{q:rx-phase} put it?
-\item How many shared and how many local columns does the run carry at its first
-      epoch?
+\item Find the entry of the table for each unknown of \cref{eq:l1-code,eq:l1-phase}. Which
+      unknown has no entry? Where did \cref{q:rx-clock,q:rx-iono} put it?
+\item Which entries have no term in the two equations?
+\item How many shared and how many local unknowns does the epoch have?
 \end{enumerate}
 \end{question}
 
-\begin{question}{rankgate}{measure}{The rank gate on the real network}{\ref{q:twosys} and \ref{q:eq24}}
-Run (about 9~s):
+\begin{question}{rankgate}{measure}{The rank gate on the network}{\ref{q:twosys} to \ref{q:inventory}}
+Print the eigenvalues of the first epoch and the summary of the gate:
 \begin{cmd}
-C:/Python313/python.exe -I scripts/rf_null_space_read.py runs/_rf0hv15_sim6
-grep -n "rank gate evaluated" runs/_rf0hv15_sim6/stdout.txt
+head -6 docs/onboarding/workbook/evidence/rank_gate.csv
+cat docs/onboarding/workbook/evidence/rank_gate.txt
 \end{cmd}
+Each \texttt{DIR} line holds one eigenvalue and the largest entries of its eigenvector.
+\texttt{CLK|E13} stands for the clock of satellite E13, and \texttt{PB} for a phase bias.
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item Which two eigenvalues fall below the cutoff at the first epoch, and what
-      weights do their eigenvectors carry? Compare with \cref{q:twosys}.
-\item How many decades lie between the cutoff and the larger of the two, and
-      between the cutoff and the weakest real direction? Does that meet the
-      placement rule of \texttt{src/core/network/solve/RankGate.cpp} (lines 408
-      to 410)?
-\item Eq.~24 gave 465 directions; the gate declares 2. Where did the others go?
-      (\Cref{q:toy-biases} holds the key; \cref{q:rows} counts the rows.)
+\item Which two eigenvalues lie below the cutoff? Which clocks do their eigenvectors
+      move? Compare the weights with \cref{q:twosys} and explain the difference.
+\item Of these two eigenvalues, take the one of larger magnitude. How many decades separate it
+      from the cutoff, and how many separate the cutoff from the weakest real direction? The
+      rule in the code asks for at least two on each side. Does the default tolerance $10^{-9}$
+      meet it?
+\item \Cref{q:eq24} gave 706 directions, and the network declares 2. How many of the other
+      704 does \cref{q:inventory} explain? What must remove the rest?
 \end{enumerate}
 \end{question}
 
 \lessonbox{What this lesson establishes}{%
 \begin{itemize}[leftmargin=*, itemsep=0pt, topsep=2pt]
-\item Eliminating the stations is exact; the reduced shared normal keeps the
-      network's shared null directions.
-\item With two constellations the shared null space is two flat clock shifts,
-      weight $1/\sqrt{m_g}$ on every clock of system $g$; the real run shows
-      exactly these, at 0.1767 and 0.2040.
-\item Eq.~24 counts hundreds of directions; lumps, pins and priors remove almost
-      all of them before the gate, which sees one per constellation. For the
-      meeting: the per-epoch check confirms this count on every epoch.
+\item The elimination of the stations is exact, so the reduced normal matrix keeps the shared
+      null directions of the network.
+\item With two constellations there are two of them, a flat shift of all GPS clocks and a flat
+      shift of all Galileo clocks.
+\item The full model has hundreds of null directions. The network leaves some parameters out,
+      which removes a part of these directions. Datum rows remove the others except the clock
+      directions, and the rank gate checks the count at every epoch.
 \end{itemize}}
 
 % ==================================================================
-\section{The project's four reference choices}\label{sec:l4}
+\section{The reference choices of the network}\label{sec:l4}
 % ==================================================================
 
-\paragraph{Goal.} Name the reference choices the reference configurations make,
-count their rows, and find the one direction they leave to a weak prior.
+\paragraph{Goal.} Name the reference choices that the network makes, count their rows, and find
+the directions that only a prior holds.
 
 \paragraph{The idea.} A reference choice is a set of constraints
-$\bm{B}^\Tr\bm{x} = \bm{0}$, or pins, that picks one solution among those that fit
-the data equally well. The S-transformation
-$\bm{S} = \bm{I} - \bm{V}[(\bm{S}^\perp)^\Tr\bm{V}]^{-1}(\bm{S}^\perp)^\Tr$ projects
-onto the estimable space along the null space $\bm{V}$; its rows are the
-estimable combinations, and the reference directions carry zero variance
-(\texttt{SBASIS-THEORY-E.md}, section E1, after \cite{teunissen1985generalised,
-odijk2016estimability}). The record names four kinds of choice (section E3), each
-with an analogue in \cref{sec:l2}: a \emph{pin} ($g^1 \equiv 0$); a
-\emph{prioritized anchor} ($N^\sat_A \equiv 0$, but elected per satellite and
-signal); a \emph{sum-to-zero} row ($\sum g^\sat = 0$); an \emph{ensemble}, an inner
-constraint over all receivers, measured dead and deleted on 2026-10-14. The
-reference configurations combine four choices:
+$\bm{B}^\Tr\bm{x} = \bm{0}$, one for each datum row. It picks one solution among all that fit
+the data equally well. Let the columns of $\bm{V}$ span the null space. The
+\emph{S-transformation}
+\begin{equation}
+\bm{S} = \bm{I} - \bm{V}\big(\bm{B}^\Tr\bm{V}\big)^{-1}\bm{B}^\Tr
+\label{eq:l4-s}
+\end{equation}
+maps every solution to the chosen one. A constraint with a target other than zero adds a known
+shift along $\bm{V}$. The rows of $\bm{S}$ are estimable combinations, and the constrained
+combinations have zero variance \cite{teunissen1985generalised,odijk2016estimability}.
+\Cref{sec:l2} used three forms of $\bm{B}$: a clock pin ($g^1 \equiv 0$), a set of ambiguity
+pins ($N^\sat_A \equiv 0$), and a sum-to-zero row ($\sum g^\sat = 0$).
 
-\begin{center}\footnotesize
-\begin{tabular}{@{}p{2.6cm}p{4.1cm}p{4.6cm}p{2.9cm}@{}}
-\toprule
-Choice & What it fixes & Settings (\texttt{golden\_sim\_refound.json}) & First epoch, simulated \\
-\midrule
-Clock pin & one satellite clock per constellation (the pivot); \cref{q:toy-datums,q:twosys} & no key (the default); \texttt{sticky\_pivot}, \texttt{handover\_stransform} & 2 pins (E02, G01) \\
-Prioritized phase anchors, held basis & one ambiguity per satellite and signal, frozen at its basis value; \cref{q:toy-phase} & \texttt{phase\_datum\_prioritized}, \texttt{phase\_datum\_held\_basis}, \texttt{ambiguity\_vehicle} \texttt{float\_kf} & 112 pins on 18 stations \\
-Code-bias datum & per satellite the ionosphere-free pin and the geometry-free pin at the broadcast $T_{GD}$; \cref{q:rx-clock,q:rx-iono} at the satellites & \texttt{estimate\_sat\_code\_bias}, \texttt{sat\_gf\_datum} \texttt{broadcast\_tgd}, \texttt{sat\_gf\_datum\_time\_linked} & $56 + 56$ rows \\
-Zero-mean receiver DCB prior & the mean of the receivers' geometry-free code biases, $\sigma$ 10~m; \cref{q:rx-iono} at the receivers & \texttt{rx\_code\_bias\_datum}, \texttt{station\_prior\_before\_pd} & 120 prior entries on 60 stations \\
-\bottomrule
-\end{tabular}
-\end{center}
+\paragraph{The three choices.} In the reference configurations the network combines three
+reference choices:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The \emph{clock pin} holds the clock of one satellite per constellation, the
+      \emph{pivot}. The pin $g^1 \equiv 0$ of \cref{q:toy-datums} is a small example.
+\item The \emph{chain datum} acts on each constellation and signal. It pins the phase bias of
+      one receiver, the \emph{datum receiver}, and the ambiguities along a spanning tree.
+      \Cref{q:chain} is a small example.
+\item The \emph{code-bias datum} pins two combinations of the code biases of each satellite,
+      the ionosphere-free one at zero and the geometry-free one at the broadcast group delay.
+      It removes the directions of \cref{q:rx-clock,q:rx-iono} at the satellite.
+\end{itemize}
 
-One direction per station and constellation is left to the weak prior: the
-station's \emph{level}, its slant ionosphere, receiver geometry-free code biases
-and ambiguities shifted together. It is local, so it is eliminated before the
-rank gate sees anything.
+\paragraph{Other code biases.} The network has no receiver code bias on the two signals of a
+constellation (\cref{q:inventory}), so none needs a datum row. On real data the network also
+uses a second GPS code on the first frequency, C1W (\texttt{network.second\_code\_channel},
+default off, on in the reference configurations). It adds one code bias per satellite, one per
+station that tracks C1W beside C1C, and one sum-to-zero row.
 
-\begin{question}{theorem}{read}{The theorem in the record}{\ref{q:toy-datums}}
-Read the boxed theorem of \texttt{SBASIS-THEORY-E.md}, section E1, and the
-paragraph ``Datum-invariant even before choosing a datum'' of section E2.
-\begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item What exactly is invariant, and under which choices? Where did
-      \cref{q:toy-datums} show it in six unknowns?
-\item Which of these are estimable before any choice: position, zenith delay,
-      vertical ionosphere, a satellite clock, a satellite phase bias?
-\item A differential satellite clock wander of about 47~cm was measured before
-      the re-founding. Why could no change of reference cure it, and what kind of
-      change can?
-\end{enumerate}
-\end{question}
+\paragraph{Other configurations.} The frozen float configurations and the BeiDou configuration
+(\texttt{golden\_field\_bds\_refound.json}) fix the phase biases in another way. For each
+satellite and signal they elect one station, the \emph{anchor}, and pin its ambiguity, as
+\cref{q:toy-phase} did with receiver $A$.
 
-\begin{question}{four}{read}{Four choices in the reference configuration}{\ref{q:toy-phase}, \ref{q:toy-setchange} and \ref{q:theorem}}
-Confirm that the reference configurations are the generated ones, then read
-\texttt{config/golden/golden\_sim\_refound.json}:
+\begin{question}{theorem}{read}{The invariance theorem}{\ref{q:toy-datums}}
+The page \texttt{SBASIS-THEORY-E.md} collects the theory. Read the boxed theorem in its
+section E1 and the paragraph on estimable quantities in its section E2:
 \begin{cmd}
-C:/Python313/python.exe scripts/make_golden_config.py --verify
+grep -n -A8 "DATUM-INVARIANCE THEOREM" docs/cards/network-vehicle/SBASIS-THEORY-E.md
+grep -n -A4 "even before choosing a datum" docs/cards/network-vehicle/SBASIS-THEORY-E.md
 \end{cmd}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item Through which keys does the file arm each choice of the table above?
-\item How does each choice behave when a satellite rises or sets, and which of
-      them, by \cref{q:toy-setchange}, would move at every rise and set?
-\item Which datum-looking keys are absent from the file?
+\item What exactly is invariant, and under which reference choices? Where did
+      \cref{q:toy-datums} show it with six unknowns?
+\item Which of these are estimable without any reference choice: position, zenith delay,
+      vertical ionosphere, a slant ionosphere per line of sight, a satellite clock, a satellite
+      phase bias?
+\item Suppose the difference between two satellite clocks wanders by 47~cm. Why can no
+      change of the reference choice cure it? What kind of change can?
 \end{enumerate}
 \end{question}
 
-\begin{question}{rows}{derive}{The rows of the first epoch}{\ref{q:rankgate} and \ref{q:four}}
-The simulated case's first epoch has 56 satellites (32 GPS, 24 Galileo) at 60
-stations, two signals per constellation; each satellite carries one clock, two
-phase biases and two code biases.
+\begin{question}{chain}{derive}{Integers from a spanning tree}{\ref{q:toy-phase} and \ref{q:toy-biases}}
+So far the receiver terms were zero. Now add $\delta_A = 0.30$~m to every phase observation of
+receiver $A$ and $\delta_B = -0.20$~m to every phase observation of receiver $B$.
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item How many shared columns are there, and how many rows does each choice
-      contribute?
-\item Account for the gate's 2: which rows act before the gate, and which after?
-\item What does the solver do on an epoch whose count differs, and what would
-      S-basis completion add?
+\item Compute the eight phase observations. With the choice $N^\sat_A \equiv 0$ of
+      \cref{q:toy-phase}, what does $\hat N^\sat_B$ become? Is it an integer?
+\item Add one phase bias $\delta_\rx$ per receiver to the unknowns, and count the null
+      directions of the phase rows. Then draw a graph with the receivers and satellites as
+      vertices and the ambiguities as edges. A \emph{spanning tree} is a set of edges that
+      connects all vertices without a loop. Show that two kinds of pin remove all null
+      directions, $\delta_A \equiv 0$ and $N \equiv 0$ on the edges of a spanning tree.
+\item Solve with the tree $A$--1, $A$--2, $A$--3, $A$--4, $B$--1. What are
+      $\hat\delta_B$ and $\hat N^\sat_B$ in terms of the true values?
+\item Solve again with the tree $A$--1, $A$--2, $B$--2, $B$--3, $B$--4. Which emitted
+      phase biases change, and by how much? Why is every ambiguity outside a tree an
+      integer?
 \end{enumerate}
-Check against lines 631, 679 to 738 and 4109 to 4112 of
-\texttt{D:/GnssProcessorSupport/runs\_nom/\_rap\_scb\_g\_q6/stdout.txt}.
 \end{question}
 
-\begin{question}{cbdatum}{measure}{The code-bias datum on the corrections}{\ref{q:rx-clock} and \ref{q:rx-iono}}
-Read the first epoch's code-bias records of G05 in the simulated reference case
-and the G05 record of the broadcast navigation file:
+\begin{question}{four}{read}{The choices in the configuration file}{\ref{q:toy-setchange}, \ref{q:theorem}, and \ref{q:chain}}
+Check the reference configurations against the settings that the project has adopted. Then
+print the keys of the datum:
 \begin{cmd}
-grep -n -m2 '^B,G05,' D:/GnssProcessorSupport/runs_nom/_rap_scb_g_q6/products.txt
-sed -n '562,568p' data/2024-129/products/BRDC00IGS_R_20241290000_01D_MN.rnx
+python scripts/make_golden_config.py --verify
+grep -n -E '"(sticky|handover_s|phase_datum_|estimate_sat_c|sat_gf_|code_datum_t)' \
+    config/golden/golden_sim_refound.json
 \end{cmd}
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item What is the ratio of the C2W record to the C1C record, what is their
-      ionosphere-free combination, and how does the C1C record compare with
-      $c\,T_{GD}$?
-\item Where does the satellite's true geometry-free code bias go in the network
-      solution, and what must a user do with its own slant ionosphere for the
-      records to apply?
+\item Which keys of the file make each of the three choices?
+\item How does each choice behave when a satellite rises or sets? Which rule of
+      \cref{q:toy-setchange} would move at every rise and set?
+\item Repeat the second command for the frozen float configuration
+      \texttt{golden\_sim\_rf0hv18.json}. Which two keys fix the phase biases there?
 \end{enumerate}
 \end{question}
 
-\begin{question}{level}{derive}{The direction the shared check cannot see}{\ref{q:rx-iono}, \ref{q:schur} and \ref{q:rows}}
-Card R1D (section 1) gives the loadings of the GPS level direction of station
-MAJU00MHL: the receiver DCB carries a share 0.0074 of the unit direction, the
-band-5 code delay $0.2392^2$ and the second-channel offset $0.1334^2$. The
-receiver DCB prior has $\sigma = 10$~m.
+\begin{question}{rows}{derive}{The rows of the first epoch}{\ref{q:inventory}, \ref{q:rankgate}, and \ref{q:chain}}
+At the first epoch 60 stations observe 32 GPS and 24 Galileo satellites on two signals per
+constellation.
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item What standard deviation does the prior alone give along the unit level
-      direction? Check the card's ``about 116~m''.
-\item A zero-mean row on the band-5 delay and the second-channel offset at the
-      same $\sigma$ would add information. By what factor? Check ``about eleven
-      times''.
-\item Card ALD (section 3) gives $v^\Tr N v = 110$ per unit level for the coupling
-      rows. What $\sigma$ follows, and which rows hold the level?
-\item Why can the rank gate never see this direction, and how did it carry the
-      GPS L5 event into the corrections?
+\item How many rows does each choice contribute?
+\item Which rows act before the rank gate, and which after it? Why does the gate expect
+      exactly 2 null directions?
+\item The epoch has 1,788 code and 1,788 phase observations. Priors hold 894 phase colors
+      and 180 position offsets. How large is the redundancy? Compare it with the
+      redundancy of the ionosphere-free code alone.
+\item What does the network do when the gate finds another count?
+\end{enumerate}
+Check the counts with two extracts:
+\begin{cmd}
+cat docs/onboarding/workbook/evidence/first_epoch_rows.txt
+cat docs/onboarding/workbook/evidence/first_epoch_tree.txt
+\end{cmd}
+\end{question}
+
+\begin{question}{cbdatum}{measure}{The code-bias datum in the corrections}{\ref{q:rx-clock} and \ref{q:rx-iono}}
+Print the code-bias records of G05 at the first epoch and the navigation record of G05:
+\begin{cmd}
+grep '^B,G05,' docs/onboarding/workbook/evidence/first_epoch_products.txt
+cat docs/onboarding/workbook/evidence/G05_navigation_record.txt
+\end{cmd}
+The group delay $T_{\mathrm{GD}}$ is the third value of the seventh line, in seconds.
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+\item What is the ratio of the C2W record to the C1C record? What is their
+      ionosphere-free combination? Compare the C1C record with
+      $\sLight\,T_{\mathrm{GD}}$.
+\item Where does the true geometry-free code bias of the satellite go in the network
+      solution? What must a user do with its own slant ionosphere for the records to
+      apply?
+\end{enumerate}
+\end{question}
+
+\begin{question}{level}{derive}{Directions the rank gate cannot see}{\ref{q:rx-iono}, \ref{q:schur}, and \ref{q:rows}}
+The network estimates one \emph{phase color} $\xi^\sat_\rx$ per line of sight. It stands for
+slow phase errors such as multipath and enters both phase rows of the satellite with the
+coefficient $+1$. Its prior has mean zero and the standard deviation
+$\sigma(\elev) = \sigma_{\mathrm{zen}}/\sin\max(\elev, 20^\circ)$ at elevation $\elev$, with
+$\sigma_{\mathrm{zen}} = 5$~mm.
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+\item Add $\kappa$ to the color of a line of sight, and subtract it from both of its
+      ambiguities, in meters. Show that no observation changes. On how many lines of sight of
+      the first epoch does only the prior hold this direction?
+\item Scale this direction to unit length. What standard deviation does the prior give along
+      it at the zenith and at $20^\circ$?
+\item The frozen float configurations read a bias file. They estimate the differential
+      code bias $B_{\rx,1} - B_{\rx,2}$ of each receiver and constellation, and no receiver
+      phase bias. Which direction does this open? Take a station with nine GPS satellites
+      and no pinned ambiguity. At the first epoch only a prior of 10~m on the bias holds the
+      direction. What standard deviation does this prior give along the direction of unit
+      length?
+\item Why does the rank gate see neither direction?
 \end{enumerate}
 \end{question}
 
 \lessonbox{What this lesson establishes}{%
 \begin{itemize}[leftmargin=*, itemsep=0pt, topsep=2pt]
-\item No admissible reference choice changes an estimable value or its variance;
-      only estimation (weights, dynamics, model) can.
-\item The project pins one clock per constellation, anchors one ambiguity per
-      satellite and signal, pins each satellite's code biases to the broadcast
-      group delay, and holds the receivers' code-bias mean with a weak prior.
-\item The published code biases of the pinned pair carry no estimate; the
-      ionosphere absorbs the true geometry-free bias.
-\item Each station's level is held by the carried coupling, not by the datum,
-      and the gate cannot see it. For the meeting: the choices are 226 rows and
-      120 prior entries at the first simulated epoch, not ``a few''.
+\item No admissible reference choice changes an estimable value or its variance. Only the
+      estimation does, through its weights, dynamics, and model.
+\item The network pins one clock per constellation and two code-bias combinations per
+      satellite. For each constellation and signal it pins one receiver phase bias and a
+      spanning tree of ambiguities.
+\item The tree turns every ambiguity outside it into a sum of true ambiguities around a
+      loop, and so into an integer.
+\item The code-bias records of the two signals repeat the broadcast group delay. The slant
+      ionosphere absorbs the rest of the true geometry-free bias.
+\item The rank gate sees shared directions only. Inside a station a prior or a carried
+      value has to hold what the data leave free.
 \end{itemize}}

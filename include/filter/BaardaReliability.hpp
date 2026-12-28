@@ -48,7 +48,7 @@
  * population.
  *
  * @note This header has no project includes.  It is consumed by
- *       @c filter/KalmanFilter.cpp (the PPP path) and by @c filter/NetworkMdb.*
+ *       @c filter/KalmanResidualQc.cpp (the PPP path) and by @c network/qc/Mdb.*
  *       (the network path), and keeping it dependency-free keeps both paths on
  *       one copy of the convention.
  */

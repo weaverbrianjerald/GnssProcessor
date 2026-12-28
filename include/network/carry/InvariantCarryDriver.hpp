@@ -1,8 +1,8 @@
 #pragma once
 /**
  * @file InvariantCarryDriver.hpp
- * @brief Per-epoch driver that time-links the DD cycle-basis carry (`NetworkZStore`)
- *        through the network producer solve (M1, phase C3b).
+ * @brief Per-epoch driver that time-links the DD cycle-basis carry (its own blocks; `NetworkZStore` serves
+ *        the unit tests only) through the network producer solve (M1, phase C3b).
  *
  * The driver is the factored, unit-drivable core of the "invariant-function carry"
  * (design handoff `docs/record/SPEC_card4_invariant_carry.md`).  Phase B built the z-store
@@ -56,17 +56,17 @@
  *
  * ## Scope and conventions
  *
- * Pure numeric leaf that depends only on `NetworkArcGraph` (the cycle algebra: the
- * union-find, the tree, the fundamental cycles and the W rows; it took
- * them over from `NetworkZStore`) and the
+ * Numeric leaf: the class depends on the cycle algebra (network/ar/ArcGraph.hpp: the union-find, the tree, the
+ * fundamental cycles and the W rows; it took them over from ZStore.hpp), the σ̂₀² accumulator (CarryVce.hpp), the
+ * snapshot's text helpers (products/StateText.hpp) and the
  * `NetworkEstimator` kernel (the fold and the posterior readout).  It does not depend on
  * `ApplicationNetwork`: the caller (the live epoch loop or a unit test) resolves each
  * arc to a stable (rx_vertex, sat_vertex) pair (disjoint id ranges, receiver <
  * satellite, so the `ArcKey` orientation is receiver→satellite) and to the current
  * epoch's estimator (station, local_col).  GLONASS (FDMA) has no common-wavelength
  * integer DD, so the caller must exclude it (it never enters the CDMA (const,signal)
- * groups).  With the carry off the output is byte-identical by construction: the driver
- * is constructed and called only under `network.carry_invariant`.
+ * groups).  With the carry off the output is byte-identical: every network run constructs the driver
+ * (NetworkRunEngines), but its epoch steps are called only under `network.carry_invariant`.
  *
  * @note v1 simplifications, left for the phase-D follow-up: a carried chord whose
  * fundamental cycle has an unresolvable arc this epoch (a dropped station or a missing
@@ -99,7 +99,7 @@ namespace GnssProcessor {
  */
 class NetworkInvariantCarryDriver {
 public:
-    /// Tuning (spec D7 `network.carry_invariant_qz`, plus the fresh-chord diffuse prior).
+    /// Tuning: q_z (network.carry_invariant_qz), the fresh-chord prior, the D5 gate, PD safety and the ZL capture.
     struct Config {
         double qz{0.0};                 ///< z process noise (state²/s); 0 = constant DDs (correct absent slips).
         double fresh_prior_var{1.0e6};  ///< diffuse prior variance for a fresh chord (state units²); large, so the prior carries almost no information and the chord's posterior is the data-only tap-off.
@@ -128,8 +128,8 @@ public:
          * untouched and D5 still fires on every corroborated chord.
          *
          * Fed per epoch through @ref setInnovFlatChords.  Inert unless @c innov_gate, and
-         * inert (empty flat set, nothing suppressed) unless a slip-QC consumer computed the
-         * raw observables that epoch.  Off: byte-identical to D5 v2.
+         * inert (empty flat set, nothing suppressed) unless a slip-QC decision instrument qualified the
+         * raw observables that epoch (SlipQcChannel::decisionInstrumentArmed).  Off: byte-identical to D5 v2.
          */
         bool   innov_corroborate{false};
         /**
@@ -189,7 +189,7 @@ public:
          * not touched.  Off: byte-identical.
          */
         bool   pd_safe{false};
-        // --- Linearization-frame carry (docs/record/SPEC_event_harness.md §21.4; RS-2). ---
+        // --- Linearization-frame carry (docs/record/SPEC_event_harness.md §21.4). ---
         /**
          * @brief Capture each chord's linearization DD @f$z_\ell=\sum c\,x_{\rm lin}@f$
          *        (@c network.state_snapshot_carry_lin), the write half.
@@ -204,7 +204,7 @@ public:
          */
         bool   carry_lin{false};
         /**
-         * @brief Run the D5 gate diagnostic-only (@c network.resume_d5_warmup_ep, RS-2b).
+         * @brief Run the D5 gate diagnostic-only (@c network.resume_d5_warmup_ep).
          *
          * Set per epoch by the install seam from the post-resume countdown, not fixed at
          * construction, because the window is a property of the seam rather than of the
@@ -238,8 +238,8 @@ public:
         bool tree_edge{false};   ///< election spanning-tree edge (gauge pin) vs chord (a carried DD).
         int  est_station{-1};    ///< estimator station index of this arc's ambiguity (−1 = unresolvable this epoch).
         int  local_col{-1};      ///< A_r local ambiguity column of this arc (−1 = unresolvable).
-        bool slipped{false};     ///< a cycle slip or refloat invalidated this arc's carried ambiguity this epoch (its pre-slip DD would be a stiff wrong prior).  The caller sets it from the network's slip funnel (MW wide-lane, LLI, IF-phase TD, RAIM culprit).  The arc is treated as absent from A_old, so any new cycle whose support includes it is re-tapped fresh (data-only), the birth path; a carried chord lost this way is counted in @ref Counters::slip_kills (C3c).
-        double x_lin{0.0};       ///< this arc's ambiguity linearization value (m), the value the kernel takes its corrections about.  Read only under @ref Config::carry_lin; otherwise left 0 and unused, so the off path costs nothing (RS-2, docs/record/SPEC_event_harness.md §21.4).
+        bool slipped{false};     ///< a cycle slip or refloat invalidated this arc's carried ambiguity this epoch (its pre-slip DD is a stiff wrong prior).  The caller sets it from the slip funnel (raw detectors, screens, the last epoch's D5 flags; SlipFunnel.hpp) or a RAIM culprit.  The arc is treated as absent from A_old, so any new cycle through it is re-tapped fresh (the birth path); a carried chord lost this way is counted in @ref Counters::slip_kills (C3c).
+        double x_lin{0.0};       ///< this arc's ambiguity linearization value (m), the value the kernel takes its corrections about.  Read only under @ref Config::carry_lin; otherwise left 0 and unused, so the off path costs nothing (docs/record/SPEC_event_harness.md §21.4).
     };
 
     /// One (const,signal) group's arcs this epoch.  Groups are independent z-store
@@ -263,7 +263,7 @@ public:
         long long slip_kills{0};          ///< chords that would have been carried but were refloated fresh because a cycle slip or RAIM culprit invalidated an arc of their fundamental cycle (about the slip rate the carry saw) (C3c).
         long long innov_flags{0};         ///< chord rows flagged by the D5 gate: post-solve standardized innovation above @c innov_k·σ̂₀ and not skipped or suppressed (a fine slip the coarse layer missed).  Born chords are tested too unless @c innov_carried_only; flags inside the post-resume warm-up window are included (D5).
         long long innov_retaps{0};        ///< flagged chord rows re-tapped fresh at install: @c innov_flags minus @ref d5_warmup_suppressed (D5).
-        long long innov_suppressed{0};    ///< chord rows that tripped the gate but were not re-tapped because the raw observables showed the arc continuous (@c innov_corroborate).  This counter is the only evidence that the corroboration gate acts (invariant #4): 0 with the knob armed means the flat set never reached it, usually because no slip-QC decision mechanism ran the qualify pass that fills the verdicts (SlipQcState::decisionInstrumentArmed(); network.trace_slip_raw alone computes the observables but adjudicates none, so every verdict map is empty) (D5 v3).
+        long long innov_suppressed{0};    ///< chord rows that tripped the gate but were not re-tapped because the raw observables showed the arc continuous (@c innov_corroborate).  The only evidence that the corroboration gate acts (invariant #4): 0 with the knob on means no flat chord tripped, or the flat set never reached it because no slip-QC decision instrument ran the qualify pass that fills the verdicts (SlipQcChannel::decisionInstrumentArmed(); network.trace_slip_raw computes the observables but adjudicates none, so every verdict map is empty) (D5 v3).
         long long innov_born_skipped{0};  ///< chord rows the gate did not evaluate under @c innov_carried_only because the chord was born this epoch or its Cov(v)_ii is at least half of @c fresh_prior_var.  Counted before the threshold test, so it is the whole skipped population, not only the part that would have flagged: the measure of how much of the gate had no hypothesis to test (D5 v5).
         long long merges{0};              ///< components formed from ≥2 previous components.
         long long splits{0};              ///< previous components spread across ≥2 new components.
@@ -275,8 +275,8 @@ public:
         long long chords_marg_perchord{0};///< old chords dropped from a surviving component (their projection-W column is all zero: no new fundamental cycle references them).  This is the per-chord marginalization that @ref chords_marginalized (whole blocks only) does not count; the two together are the kill rate.  Near zero while @ref max_z_dim grows means dead arcs are retained (§0 case (b)); large means the kill path is exact and has churn to kill (§0 case (a)) (INC-C0).
         long long max_cycle_len{0};       ///< longest fundamental cycle (tree-path length + 1) folded this run; a G-side screen only for D-c viability.  Short cycles (adjacent chords share few tree edges) keep the cycle matrix G sparse, which is necessary but not sufficient for the exact info-form carry (SPEC_carry_factored_pz_C2 D-c) to be bounded: the border term is Gᵀ Σ_ss G, so the binding probe is the sparsity and rank of Σ_ss, which this counter does not measure.  §6.1 of that doc corrects the earlier claim that J = Pᶻ⁻¹ is sparse iff cycles are short (the probe read short and sparse at both tiers, yet D-c remains unconfirmed because global co-visibility makes a dense Σ_ss the likely case).  Long cycles still imply a dense J, so a dense-G reading is decisive against D-c while a sparse-G reading is not decisive for it (INC-C0).
         long long sum_cycle_len{0};       ///< Σ fundamental-cycle lengths over all folded chords this run (mean = sum / (chords_carried + chords_born)) (INC-C0).
-        // --- Post-resume D5 warm-up (RS-2b): a run total. ---
-        long long d5_warmup_suppressed{0};      ///< gate trips counted but not acted on because the post-resume warm-up window (@c network.resume_d5_warmup_ep) was open: the chord's posterior was installed as usual (no re-tap), and the caller keeps its arc out of the slip funnel.  0 with the knob armed means the window closed before any chord tripped, or nothing was restored to trip (invariant #4) (RS-2b).
+        // --- Post-resume D5 warm-up: a run total. ---
+        long long d5_warmup_suppressed{0};      ///< gate trips counted but not acted on because the post-resume warm-up window (@c network.resume_d5_warmup_ep) was open: the chord's posterior was installed as usual (no re-tap), and the caller keeps its arc out of the slip funnel.  0 with the knob armed means the window closed before any chord tripped, or nothing was restored to trip (invariant #4).
         // --- Fold-dimension distribution of the emitted components (SPEC §7.4; LF-1
         //     INC-0).  It answers the INC-4 Amdahl question: one giant G component that sets
         //     the parallel ceiling, or a spread the component-parallel fold can balance.
@@ -288,7 +288,7 @@ public:
         // --- PD-safe invariant-DD fold (docs/record/SPEC_pd_safe_dd_fold.md) ---------------
         /**
          * @brief Chord rows the D5 gate could not test because @f$\mathrm{Cov}(v)_{ii}@f$
-         *        was not strictly positive: the @c if(!(var>0.0)) skip in both gate bodies
+         *        was not strictly positive: the @c if(!(var>0.0)) skip in the gate body both installs share
          *        (INC-0).
          *
          * The skip itself leaves no trace, and it is where a degenerate block drops out of
@@ -376,7 +376,7 @@ public:
      * The @ref Counters are a run instrument and survive this call; only @c z_dim is
      * zeroed, because it is a live dimension rather than a tally and the carry it measured
      * is gone.  reset() is reachable mid-run from the install seam's exception handler
-     * (@c NetworkInstallCarry, around the @c installPosterior call).  Zeroing the tallies
+     * (@c networkInstallCarry, around the @c installPosterior call).  Zeroing the tallies
      * there would make the run-end line under-report every total and drive the seam's
      * per-epoch churn deltas (differences of these cumulative totals) negative
      * (invariant #4).
@@ -399,7 +399,7 @@ public:
      * already stores verbatim.  @ref restoreCarry consumes it and replaces the current
      * carry, round-tripping every field exactly (fmt shortest form ⇄ strtod is lossless).
      * The caller must also restore the ArcKey vertex numbering the blob references
-     * (@c net::SatelliteState::carry_vertex and @c carry_group_id); otherwise the reconstructed
+     * (@c net::SatelliteState::carry_vertex and @c net::ChannelState::group_id); otherwise the reconstructed
      * chords point at the wrong satellites or groups next epoch.  Those maps are ctx
      * state, not driver state.
      *
@@ -486,8 +486,8 @@ public:
      * the same logged degrade path as a parse failure.
      *
      * @param n_stations   roster size; an endpoint in [0, n_stations) binds as a receiver.
-     * @param sat_vertices the live @c carry_sat_vertex values.
-     * @param group_ids    the live @c carry_group_id values.
+     * @param sat_vertices the live @c net::SatelliteState::carry_vertex values.
+     * @param group_ids    the live @c net::ChannelState::group_id values.
      * @param err          set to the first offending binding when the check fails.
      * @return true when every block's group is live and every chord and arc endpoint is a
      *         roster index or a live satellite vertex.
@@ -538,7 +538,7 @@ public:
     long long resumeCarryRebirthBlocks() const { return resume_carry_rebirth_blocks_; }
     /// @brief Blocks restored with a @c ZL row: the writer captured its linearization DD.  0 on a
     /// blob whose writer computed no linearization DDs (@c network.state_snapshot_carry_lin
-    /// off, or written before the row existed) (RS-2).
+    /// off, or written before the row existed).
     /// @return Number of blocks read with a @c ZL row at the last restore.
     long long resumeCarryLinBlocks() const { return resume_carry_lin_blocks_; }
 
@@ -588,8 +588,8 @@ public:
      * Independently of @f$q_z@f$, the call advances the forgetting of the σ̂₀²
      * accumulator once per epoch when calibration is armed.
      * @param dt_s Elapsed time since the previous epoch (s); no inflation when ≤ 0.
-     * @param content_s Epoch content time (continuous GPS s), the D5 v2 σ̂₀² reporting
-     *        bucket (ignored unless @c Config::innov_calibrate).
+     * @param content_s Epoch time (the caller passes the GPS seconds of week); the σ̂₀² accumulator stores
+     *        it and nothing reads it (ignored unless @c Config::innov_calibrate).
      * @param clean False marks a contaminated epoch whose innovations are excluded from the
      *        σ̂₀² accumulator (D5 v2; ignored unless @c innov_calibrate).
      */
@@ -723,8 +723,8 @@ public:
 
     /// @brief The current empirical innovation-inflation σ̂₀ (= √σ̂₀², the factor the standardized
     /// innovation is divided by), clamped to [1, 1000] (σ̂₀² ∈ [1, @c kInflationFactorCap]);
-    /// 1.0 when calibration is off, still in warm-up, or floored.  Run-end telemetry: how far the
-    /// formal Cov(v) was off (D5 v2).
+    /// 1.0 when calibration is off, still in warm-up, or floored.  It says how far the formal Cov(v) is off
+    /// (D5 v2).  Read by the unit tests; the run end reads @ref innovInflationStatus.
     ///
     /// @warning A returned 1.0 is ambiguous: it does not say which state produced it.
     ///          Telemetry reports @ref innovInflationStatus instead; do not publish this
@@ -784,7 +784,7 @@ public:
      * One-epoch state, consumed and cleared by @ref installPosterior, so a stale set cannot
      * suppress a later epoch's re-tap.  Membership must
      * mean "measured and flat", never "no evidence".  The caller owns that distinction
-     * (@c SlipQcEpoch::verdict[].measured && !@c SlipQcEpoch::stepped): an unmeasured arc
+     * (@c RawSlipEpoch::verdict[].measured && !@c RawSlipEpoch::stepped): an unmeasured arc
      * passed here would disable the slip response on it without any signal (standing
      * invariant #1).
      *
@@ -800,12 +800,12 @@ public:
 
     /**
      * @brief Arm or disarm the diagnostic-only D5 gate for the next install
-     *        (@ref Config::innov_diagnostic_only, RS-2b).
+     *        (@ref Config::innov_diagnostic_only).
      *
      * Per-epoch state, set by the install seam from the post-resume countdown, for the
      * same reason @ref setInnovFlatChords is per epoch: the window belongs to the seam,
      * not to the run, and a construction-time policy could not be retired mid-run.
-     * Writes the Config field so both gate bodies read one flag.  Unlike the flat set, the
+     * Writes the Config field, which the gate body reads.  Unlike the flat set, the
      * flag is not cleared at install: it holds until the next call, and the seam sets it
      * before every install.
      *
@@ -816,7 +816,7 @@ public:
 
     /**
      * @brief Per flag, whether the post-resume warm-up suppressed the trip, index-aligned
-     *        with @ref lastInnovFlags (1 = suppressed, 0 = acted on) (RS-2b).
+     *        with @ref lastInnovFlags (1 = suppressed, 0 = acted on).
      *
      * Consult this before folding a flag into the next epoch's slip funnel: a suppressed
      * trip is a measurement, and marking its arc slipped would refloat the chord the
@@ -830,7 +830,7 @@ public:
     }
 
     /// @brief The carried DD mean and variance of @p chord in @p group (false if not carried), read
-    /// by the driver's gap-resumption classifier.  Same as @ref carriedDdForTest, named for
+    /// by the gap-resumption census (networkGapResumeCensus).  Same as @ref carriedDdForTest, named for
     /// production use.
     /// @param group    The (const,signal) group id.
     /// @param chord    The chord arc.
@@ -874,7 +874,7 @@ public:
     /// @brief Test hook: attach a linearization DD @p zl (the value @ref serializeCarry writes as
     /// the block's @c ZL row) to the most recently seeded block of @p group.  Production
     /// never calls this; the harvest (@ref buildDdPriors → @ref installPosterior) owns @c zl
-    /// end to end (RS-2).
+    /// end to end.
     /// @param group The (const,signal) group id; no effect when no block of that group is carried.
     /// @param zl    The linearization DD per chord, same length and order as the block's means.
     void seedCarriedLinForTest(int group, const Eigen::VectorXd& zl);
@@ -928,7 +928,7 @@ private:
         /// relative to: same length and row order as @c z, over the same fundamental cycle.
         /// Empty unless @ref Config::carry_lin was armed at the install that built the block,
         /// or the block was restored from a blob's @c ZL row; @ref serializeCarry writes the
-        /// row when it is sized like @c z (RS-2).
+        /// row when it is sized like @c z.
         Eigen::VectorXd zl;
     };
     /// Per-emitted-block metadata (parallel to the returned blocks) for the install.
@@ -947,7 +947,7 @@ private:
         /// This epoch's linearization DD @f$z_\ell=\sum c\,x_{\rm lin}@f$ per emitted fold row
         /// (same length and row order as @c zhat), computed over the same fundamental cycle
         /// that built the rows.  @ref installPosterior copies it into CarriedBlock::zl (@c GnssProcessor::NetworkInvariantCarryDriver::CarriedBlock::zl) so
-        /// the stored means stay self-describing.  Empty unless @ref Config::carry_lin (RS-2).
+        /// the stored means stay self-describing.  Empty unless @ref Config::carry_lin.
         Eigen::VectorXd  zl;
     };
 
@@ -956,7 +956,7 @@ private:
     std::vector<BlockMeta>    block_meta_;   ///< layout of the blocks returned by the last @ref buildDdPriors.
     std::vector<std::pair<int, ArcKey>> last_innov_flags_;  ///< (group, chord) flagged at the last install (D5).
     std::vector<InnovTerms> last_innov_terms_;  ///< the (ẑ, v, Cov(v)_ii, σ̂₀, z_post) behind each flag, aligned with last_innov_flags_; see @ref lastInnovFlagTerms (D5 diagnostic).
-    std::vector<char> last_innov_warmup_;       ///< 1 where the flag at the same index was suppressed by the post-resume D5 warm-up (counted, not re-tapped); see @ref lastInnovWarmupSuppressed (RS-2b).
+    std::vector<char> last_innov_warmup_;       ///< 1 where the flag at the same index was suppressed by the post-resume D5 warm-up (counted, not re-tapped); see @ref lastInnovWarmupSuppressed.
     std::vector<FoldRebirth> last_fold_rebirths_;  ///< blocks rebirthed at the last install; see @ref lastFoldRebirths (PD-safe INC-2a).
     std::set<std::pair<int, ArcKey>> innov_flat_;   ///< (group, chord) whose arc the raw observables measured as continuous this epoch; see @ref setInnovFlatChords.  Consumed and cleared in @ref installPosterior (D5 v3).
     std::optional<NetworkCarryVce> inflation_;  ///< the σ̂₀² accumulator, present only when Config::innov_calibrate (D5 v2).
@@ -973,10 +973,10 @@ private:
     double    resume_seed_rows_{0.0};  ///< that line's n_eff (0 when there was no line) (RE-1).
     long long resume_carry_diag_blocks_{0};   ///< blocks restored from a PD (diagonal) row (RTB-7(e)).
     long long resume_carry_rebirth_blocks_{0}; ///< blocks rebirthed at restore because the blob's Pᶻ was not PD (PD-safe INC-2c).
-    long long resume_carry_lin_blocks_{0};    ///< blocks restored with a ZL (linearization-DD) row (RS-2).
+    long long resume_carry_lin_blocks_{0};    ///< blocks restored with a ZL (linearization-DD) row.
     Counters counters_;
-    /// The carry-state half of @ref reset (containers and epoch index), without the counter
-    /// policy.  @ref reset keeps the run tallies; @ref restoreCarry drops them (RE-4).
+    /// The carry-state half of @ref reset (the carry, the block layout, the D5 flags and the flat set), without the
+    /// counter policy.  @ref reset keeps the run tallies; @ref restoreCarry drops them (RE-4).
     void resetCarryState_();
     bool      perf_timing_{false};   ///< per-op timers armed; survives reset() (INC-C0).
     PerfTimers perf_timers_;         ///< per-op wall-clock accumulators, whole-run (INC-C0).
@@ -1002,8 +1002,8 @@ struct NetworkRunEndView;
  * @brief Run-end report: the invariant carry driver: the PD-safe DD fold, the M1 carry, the
  *        D5 gate and its map misses.
  *
- * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
- * beside it in InvariantCarryDriver.cpp, print in this order, each gated on its own knob:
+ * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined beside it in InvariantCarryDriver.cpp,
+ * print in this order, the first two under carry_invariant and the last two under carry_innov_gate:
  *   - networkCarryDdFoldRunEnd: the PD-safe invariant-DD fold.
  *   - networkInvariantCarryRunEnd: the M1 invariant carry.
  *   - networkD5GateRunEnd: the D5 fine-slip innovation gate and its variants.

@@ -154,4 +154,15 @@ private:
     Counters counters_;
 };
 
+/// Run state of the user's answer to a broadcast-baseline jump (processing.ephemeris_jump_reseed).
+struct EphemerisJumpState {
+    /// The broadcast record each satellite used last and the range-jump test
+    /// (RealTimeEngine::reactToEphemerisJumps_), with its response counters.  Not part of the RT
+    /// snapshot: after a restore, each satellite's first record is a first sighting.
+    EphemerisJumpLedger ledger;
+    long long pivot_jumps{ 0 };     ///< jumps of a between-satellite pivot
+    long long reseeded_sats{ 0 };   ///< satellites re-seeded (a pivot jump counts each)
+    long long amb_resets{ 0 };      ///< ambiguities reset by those re-seeds
+};
+
 } // namespace GnssProcessor

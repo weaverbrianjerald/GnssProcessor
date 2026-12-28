@@ -13,11 +13,12 @@
  * satellite from its code, its position moves, and its post-fit phase test resets the
  * satellites that disagree with the moved position one by one (2026 day 146, WUH2, 05:13:30).
  *
- * This file holds the decision only, as a plain value function tested without an engine.  The
- * engine seam (@c RealTimeEngine::keepUnsteppedMarks_, RealTimeEngineSsrBreaks.cpp) gathers one
+ * This file holds the decision, as a plain value function tested without an engine, and the run
+ * state the engine keeps for it (MarkKeepState).  The engine seam
+ * (@c RealTimeEngine::keepUnsteppedMarks_, RealTimeEngineKeepHolds.cpp) gathers one
  * @ref MarkKeepSample per (satellite, phase signal) of every observed satellite, calls
- * @ref decideMarkKeep, and for a kept satellite consumes its phase counter steps so the reset
- * path does not see them; a refused satellite is reset by the reset path, as without the key.
+ * @ref decideMarkKeep, and for a kept satellite consumes its phase counter steps so the reset path
+ * does not see them; a refused satellite is reset by the reset path, as without the key.
  *
  * The quantity checked is the drift-corrected step of the correction of each phase
  * signal: (clock c0 plus phase bias) at this epoch less the previous one, less the same step
@@ -55,7 +56,10 @@
  * @ref decideMarkKeep.
  */
 
+#include <array>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GnssProcessor {
@@ -252,6 +256,19 @@ struct MarkKeepCounters {
     double    max_residual_cyc{0.0};   ///< Largest residual of a kept satellite (cycles).
     long long holds_at_keep{0};        ///< Held pairs of the integer search just before each keep, summed.
     long long released_in_window{0};   ///< Holds that left within kMarkKeepWindowEpochs after a keep.
+};
+
+/// Run state of the reaction; touched only when it is armed.
+struct MarkKeepState {
+    MarkKeepCounters counters{};                 ///< Run-end counters.
+    std::map<std::string, int>  last_pb_ctr;     ///< "sat|signal" -> last phase discontinuity counter seen.
+    std::map<std::string, bool> last_flag;       ///< "sat|signal" -> integer flag at the last epoch seen.
+    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
+    std::map<std::string, std::array<std::pair<double, double>, 2>> hist;
+    std::map<std::string, int> hist_n;           ///< "sat|signal" -> records in hist (0 to 2).
+    std::map<std::string, int> hist_rec;         ///< "sat|signal" -> the broadcast record hist is read in (-1: none).
+    int  window_left{ 0 };                       ///< Epochs left in the re-validation window.
+    bool inert_logged{ false };                  ///< The inert notice was logged.
 };
 
 } // namespace GnssProcessor

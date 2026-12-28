@@ -26,6 +26,7 @@ namespace GnssProcessor {
     struct NetworkPaceConfig;   // config/PaceConfig.hpp (network.pace.*)
     struct NetworkStationOpenConfig;   // config/StationOpenConfig.hpp (network.station_open_*)
     struct NetworkStationWayBackConfig;   // config/StationWayBackConfig.hpp (network.station_verdict_retry*)
+    struct NetworkStationReturnConfig;   // config/StationReturnConfig.hpp (network.station_verdict_up_check, network.station_verdict_extend_s)
 
     /**
      * @brief Closed-loop integer-recovery harness configuration (held-out consumer).
@@ -364,6 +365,18 @@ namespace GnssProcessor {
          */
         bool          code_latch_bias_coverage{ false };
         /**
+         * @brief How the consumer chooses each band's signal (key @c network.closed_loop.signal_rule):
+         *        "count", the default, or "priority" (@c CanonicalSignalRule).
+         *
+         * @c deriveClosedLoopConsumerConfig sets the consumer engine's @c processing.canonical_signal_rule
+         * from it, so the file's own @c processing.canonical_signal_rule moves the network's stations
+         * only.  "count" takes the signal of the most satellites, "priority" the first of the file's
+         * signal priorities that enough satellites carry; the code follows the phase's channel under
+         * "priority".  A receiver run on its own has its own file and takes that file's rule.  It never
+         * reaches the producer's solve or its resume fingerprint.
+         */
+        std::string   signal_rule{ "count" };
+        /**
          * @brief At a user, only @c estimation.phase_colour_state arms a phase-colour column (key
          *        @c network.closed_loop.user_colour_own_key_only, default false and byte-identical).
          *
@@ -406,6 +419,18 @@ namespace GnssProcessor {
          *        Set: in [0, 90).  See @ref user_colour_sigma_zen_m.
          */
         double        user_colour_elev_floor_deg{ -1.0 };
+        /**
+         * @brief The user's elevation mask, deg (key @c network.closed_loop.elevation_mask_deg; unset =
+         *        @c processing.elevation_mask_deg).
+         *
+         * One setting, @c processing.elevation_mask_deg, masks the network's stations and its user.  This key,
+         * when set, replaces it at the users only (the built-in user of a network run, the replay user and the live
+         * user, through @c GnssConfig::deriveClosedLoopConsumerConfig); unset (the stored value is negative, the
+         * default) the user has the file's mask, byte-identical.  Never read by the producer's solve or its resume
+         * fingerprint, nor by the still user that proves a station's return (@c GnssConfig::deriveStationUserConfig).
+         * Set: in [0, 90).
+         */
+        double        elevation_mask_deg{ -1.0 };
         /**
          * @brief The receiver-satellite code-bias family (card RSCB) in the built-in user (key
          *        @c network.closed_loop.rx_sat_code_bias, default false and byte-identical).
@@ -463,6 +488,8 @@ namespace GnssProcessor {
          * record at or before it; when the producer withheld it, or when the newest observation is more than this
          * many seconds past t_n without it, the update of t_n is skipped and counted.  The network rows therefore
          * always enter at age 0.  0 (default): every epoch is handed over at once, as before (byte-identical).
+         * Read by a user that takes the network from a product file; the built-in user, which takes each epoch in the
+         * run itself, leaves it alone, so a reference file may state it.
          */
         double        epoch_wait_s{ 0.0 };
         /**
@@ -2008,7 +2035,8 @@ namespace GnssProcessor {
         /// | @c ring_fix_plant (simulation only, needs @c network.ring_fix.enable and
         /// @c network.ring_fix.truth_root: at the first epoch from @ref tow at which the ring fix
         /// holds a link of (@ref station, @ref sat), both bands' held integers are shifted by
-        /// @ref delta_cycles, a planted wrong hold for the residual monitors to find; with @ref mode
+        /// @ref delta_cycles, a planted wrong hold for the residual monitors to find (band 2 by
+        /// @ref delta2_cycles instead when that is non-zero); with @ref mode
         /// "to_tree", at the first epoch at which such a held link enters the chain's tree, its band-1
         /// held integer, carried entry and pin move by @ref delta_cycles, a wrong wide-lane integer kept
         /// as a tree edge, and @ref station may be "any" with @ref sat "any" or a system letter ("G"):
@@ -2038,7 +2066,9 @@ namespace GnssProcessor {
         /// @ref up_m) from @ref tow on), "ramp" (linear from 0 at @ref tow to that vector at @ref tow + @ref ramp_s,
         /// held after) or "table" (the rows of @ref table); @ref duration_s 0 holds the last displacement to the run
         /// end, a positive one puts the antenna back at @ref tow + @ref duration_s.  The honest form of a station that
-        /// moves, where @c station_step moves the model instead).
+        /// moves, where @c station_step moves the model instead)
+        /// | @c withhold (the epoch ends without a stored or emitted solution, through the exit of the solve that
+        /// @ref mode names: every epoch from @ref tow for @ref duration_s, or the one epoch at @ref tow when 0).
         std::string kind;
         /// GPS seconds-of-week at which the event starts.  The run's week is implied
         /// (a leg never spans a rollover); matched with a +/-0.25 s half-epoch guard.
@@ -2062,6 +2092,10 @@ namespace GnssProcessor {
         /// integers (a non-zero integer); outage: optional cycles added to every dropped phase
         /// observable from the end of the window on (the re-acquisition's new integer).
         double      delta_cycles{ 0.0 };
+        /// @c ring_fix_plant only, not with @ref mode "to_tree": band 2's shift when non-zero (an integer), so the
+        /// planted error can be a pair the ionosphere-free phase hardly sees, e.g. 13 and 16 on BeiDou B1I/B3I or
+        /// 3 and 4 on Galileo E1/E5a; 0 (the default): band 2 moves by @ref delta_cycles like band 1.
+        double      delta2_cycles{ 0.0 };
         /// slip: also raise LLI bit 0x1 on the onset epoch; outage: raise it on every
         /// dropped phase observable at the first epoch back.
         bool        flag_lli{ false };
@@ -2086,6 +2120,9 @@ namespace GnssProcessor {
         /// with their carried entries).
         ///
         /// @c antenna_move: "step" (default) | "ramp" | "table", the shape of the displacement in time (see @ref kind).
+        ///
+        /// @c withhold: the exit, by its disposition in network_epoch_status.csv: "datum_failed" | "gate_withheld" |
+        /// "solve_failed" | "we_restore_failed" | "sigma0_withheld".  The stages before that exit have run.
         std::string mode;
         /// Metres of non-dispersive range step.  @c sat_clock_step adds it to the
         /// a-priori satellite clock of @ref sat (at every station); @c rx_clock_step
@@ -2198,6 +2235,16 @@ namespace GnssProcessor {
         /// @c network.ring_fix.wl_frac_max: a bound on the wide lane's fraction at the decision (cycles, in (0, 0.5));
         /// 0 (default): no bound.
         double wl_frac_max{ 0.0 };
+        /// @c network.ring_fix.wl_window_test: a decision's wide lane is tested with the variance its own arc shows:
+        /// five windows of the single-epoch lanes since the ambiguities were born (Student's t, four degrees of
+        /// freedom), scored together with the ionosphere-free row; the pair must beat every other one by the odds of
+        /// @c wl_window_level.  "count" forms and counts it beside the decision and changes nothing; "refuse" refuses
+        /// what does not pass (cause wl_window) and asks again at the next epoch.  Needs rule "gated" or "log".
+        /// "off" (default): not formed, byte-identical.
+        std::string wl_window_test{ "off" };
+        /// @c network.ring_fix.wl_window_level: the wrong lanes accepted in 1,000 decisions, in (0, 1000); the odds
+        /// asked for are 1,000 over it.  Default 1.  Read only with @c wl_window_test on.
+        double wl_window_level{ 1.0 };
         /// @c network.ring_fix.sigma_scale: the odds gate computes the log-odds of N1 and of the wide lane with this
         /// factor times their formal sigmas (in [1, 100]; needs gate "odds").  1 (default): the formal sigmas.
         double sigma_scale{ 1.0 };
@@ -2332,6 +2379,31 @@ namespace GnssProcessor {
         /// is where the wind-up accumulation restarts.  Needs resume_response.  In [60, 86400]; 0 (default): off,
         /// byte-identical.  Events and a run-end line.
         double network_stop_s{ 0.0 };
+        /// @c network.ring_fix.network_stop_test_level: the second answer to such a stop, in place of the resume response
+        /// (network/ar/RingFixStopTest.hpp): the held integers are kept, suspended at the first epoch back and tested together
+        /// on their joint covariance in that epoch's solve.  One arc at a time is tested at this level (a chi-square of one
+        /// degree of freedom per band): a named link is released, a named tree edge gives up its pins and is unseated by the next
+        /// election while its links stay, and the accepted links are in the epoch's solution.  The carried satellite phase biases are left out of that epoch, and after a stop longer
+        /// than the leveling carry's horizon the ionosphere-free slip detectors start anew (their difference would span the
+        /// stop).  A satellite clock the stop alone made too old for the clock anchor is held again after its first in-band
+        /// epoch, not after @c network.clock_anchor_recouple_epochs (ringFixStopReleasedClock).  At a station where an arc is
+        /// named, a link on which a slip could have been missed (kRingFixStopProvenPower) is released with it.
+        /// Needs @c network_stop_s, @c network.stop_windup_walk (accumulators that restart together put whole cycles
+        /// on dozens of arcs, which the test cannot sort out), @c network.raim_within_epoch (its capture is what the epoch
+        /// is solved again from) and the chain's slip row, which unseats the edge.  In (0, 0.1]; 0 (default): off, byte-identical.  Events, counters and a run-end line.
+        double network_stop_test_level{ 0.0 };
+        /// @c network.ring_fix.network_stop_test_stations: that test asks the stations as well whether they moved
+        /// (network/ar/RingFixStopStation.hpp).  Without it an earthquake inside the stop is put down to slipped arcs and wrong
+        /// links stand.  A displaced station is an alternative beside an arc that is off by whole cycles: chi-square over the
+        /// directions in which the integers know its displacement within @c network.station_open_sigma_h_m, at the stop's part of
+        /// @c network.station_open_move_false_per_day shared by the held stations.  A station named is opened in the epoch's last
+        /// solve as route A of the earthquake response opens one.  It keeps its integers, unless an arc of its own is named as
+        /// well, and gives up those on which a slip could have been missed with the displacement unknown.  Route A does not ask
+        /// at such an epoch; route D (@c network.station_open_move) reads the moves over the stop before the solve, and the
+        /// stations it opens are taken as moved.  No number of its own.  Needs
+        /// @c network_stop_test_level above 0, @c network.station_open_response and @c network.station_open_sigma_u_m above 0.
+        /// Default false: byte-identical.
+        bool network_stop_test_stations{ false };
         /// @c network.ring_fix.window_monitor: the windowed residual monitor of held links, measure only (card NRF
         /// section 132): on every held link the scaled sums in the robust scale of the other links of its class over
         /// the trailing hour (station class and network receiver class), the fixed forms O2b, O1 and O2a beside them,
@@ -2348,6 +2420,27 @@ namespace GnssProcessor {
         /// record ("lock"), a run-end line.  Nothing is released and no product changes.  False (default): off,
         /// byte-identical.
         bool lock_alarm{ false };
+        /// @c network.ring_fix.link_iono_screen: the link ionosphere screen (network/ar/RingFixScreen.hpp).  Every
+        /// epoch, the slant ionosphere of every link with a whole pair (held, a tree edge, or about to be decided, at
+        /// the pair it would take) against the surface of its neighbours on the same satellite, the link left out of the
+        /// fit and of its scale: Student's t on the epoch alone.  A link is named when zero is refused and a whole step
+        /// of its pair is not (Galileo E1/E5a 0.565 m, the pair (3, 4), which the ionosphere-free phase cannot see).  A
+        /// named decision is refused, a named hold released by the monitor's path, a named tree edge cut at the next
+        /// election; no pair is moved.  A link whose neighbours are too far for a step to show is not tested, so a
+        /// global network is left as it is.  RINGFIX screen_refuse / screen_release / screen_cut events, a run-end
+        /// report.  Needs rule "gated", order "certain" and the chain's slip row.  False (default): off, byte-identical.
+        bool link_iono_screen{ false };
+        /// @c network.ring_fix.link_iono_screen_false_per_day: the refusals of zero a day accepted over the whole
+        /// network with nothing wrong.  An epoch's level is its share of the day by the seconds since the epoch before,
+        /// divided among the links it tests, so the rate is the same at every epoch interval and network size.  Default
+        /// 1.6: 1e-6 a link and epoch on 45 stations at 30 s.  Above 0.  Read only with link_iono_screen.
+        double link_iono_screen_false_per_day{ 1.6 };
+        /// @c network.ring_fix.link_iono_screen_refuse_at_zero: a pair about to be decided is refused as soon as zero is
+        /// refused and a whole step of the pair fits, also where the epoch's scatter cannot tell half a step (there the
+        /// screen leaves the link untested, and it is decided).  What else a named link has to pass stays: the same with
+        /// any one other link of its station or satellite let go, and most of their links standing.  Held links and tree
+        /// edges are named as without it.  Read only with link_iono_screen.  False (default): off, byte-identical.
+        bool link_iono_screen_refuse_at_zero{ false };
         /// @c network.ring_fix.sign_release: the sign release of held links (card HLA).  The window monitor forms, on
         /// every held link, the narrow-lane projection of its two post-fit phase residuals, its trailing 30-minute
         /// mean within the hold and z against the robust scale of the other held links' means of its elevation band
@@ -2393,6 +2486,14 @@ namespace GnssProcessor {
         /// episode's edges and a run-end table; nothing is moved or released (products identical).  False (default):
         /// off, byte-identical.
         bool nn_monitor{ false };
+        /// @c network.ring_fix.nn_families: the pair families, besides Galileo E1/E5a, whose held chords the near-null
+        /// signature reads (the guard, the monitor and the entry re-validation), as "<constellation>:<signal>/<signal>"
+        /// with the shorter wavelength first ("C:L2I/L6I").  A listed family's near-null pair (a, b) is the one of the
+        /// smallest ionosphere-free phase error from its two wavelengths (BeiDou B1I/B3I: (13, 16), a code
+        /// geometry-free step of 16 lambda2 - 13 lambda1, about 1.285 m), and the guard moves such a chord by -k (a, b);
+        /// Galileo E1/E5a keeps (3, 4).  Read with nn_guard, nn_monitor or entry_revalidate.  Empty (default): Galileo
+        /// E1/E5a only, byte-identical.
+        std::vector<std::string> nn_families{};
         /// @c network.ring_fix.nn_guard_release: the release form of the guard (the queue's item N4, card NRF section
         /// 115): a chord the guard flags is released at its first flag (its hold dropped, its integer never moved),
         /// in place of the move by -k (3, 4).  Read only with nn_guard.  False (default): the move, byte-identical.
@@ -2847,6 +2948,20 @@ namespace GnssProcessor {
         /// Default off: the RF-0c/RF-0d absolute RHS, byte-identical.  Inert (with a
         /// warning) without @ref sat_gf_datum.
         bool sat_gf_datum_time_linked{ false };
+        /// BeiDou's broadcast group delay TGD1 describes the (B1I, B3I) pin pair.
+        /// The D1/D2 broadcast clock refers to B3I and TGD1 is the
+        /// B1I group delay against it, so in this model's sign convention
+        /// d_B1I = c*TGD1 and d_B3I = 0, and the pinned geometry-free combination of the
+        /// pair (sig1, sig2) is (d_2 - d_1) / (mu_2 - 1), mu_2 = (f_sig1 / f_sig2)^2
+        /// (@ref NetworkSbasis::satGfBroadcastTarget).  Unlike GPS T_GD, the
+        /// ionosphere-free combination of those two delays is not zero; the
+        /// geometry-free row does not see it (a common offset of both codes leaves the
+        /// combination unchanged), so the ionosphere-free pin keeps its own target.
+        /// With it on, a BeiDou pair other than (B1I, B3I) is not described, which
+        /// refuses the (B1C, B1I) pair the band-digit rule names for BeiDou today.
+        /// Default off: BeiDou keeps the band-digit (1, 2) rule, byte-identical.  Inert
+        /// (with a warning) unless @ref sat_gf_datum is @c BroadcastTgd.
+        bool sat_gf_bds_tgd1{ false };
         /// The broadcast T_GD pin applies only to the P-code pair (RF-0f).  A same-band
         /// companion on the pin's second band (GPS C2X beside C2W) is left unpinned, so
         /// its satellite code bias is `b(C2W) + ISC^s` with the inter-signal correction
@@ -2983,11 +3098,16 @@ namespace GnssProcessor {
         /// station x satellite fit about its constellation's median (network/slip/SatelliteStep.hpp); beyond the
         /// larger of @ref clock_anchor_step_release_floor_m and @ref clock_anchor_step_release_k times the satellite's
         /// own ordinary step the satellite enters @c EpochEvents::Slip::sat_clock_step, and the anchor answers as it
-        /// answers a pooled clock event: it folds loose in that epoch and the edge writes the clock mark.  The usual
+        /// answers a pooled clock event: the clock folds loose in that epoch, its value moved by the step first
+        /// (network/solve/ClockStepMove.hpp), and the emitter reads across it.  In four cases the edge writes the clock
+        /// mark instead: a step within its own noise there (few stations, or few earlier readings of the satellite), which
+        /// moves no value, one that fewer than three quarters of the stations bear out, one that was read late after an
+        /// outage, and a run that does not apply steps to its clocks (clockStepMoveOffReason).  The usual
         /// cause is a change of the a priori clock product at midnight.  Needs network.clock_temporal_anchor and
         /// network.cycle_slip.if_phase_td (refused without them).  Not seen: a step under the bar, a satellite with
         /// fewer than 5 readings, a step common to a constellation.  Changes the solve on a release only; not
-        /// fingerprinted.  Default off: nothing is read, byte-identical.
+        /// fingerprinted.  Default off: the steps are still read, and applied to
+        /// the clock pivots and to a satellite that the pooled clock event rule names.
         bool   clock_anchor_step_release{false};
         /// @c network.clock_anchor_step_release_floor_m: smallest step that is released (m); above 0.
         double clock_anchor_step_release_floor_m{0.02};
@@ -3201,6 +3321,20 @@ namespace GnssProcessor {
         /// birth variance, which the epoch's solve would spread into the line of sight's ionosphere, the other
         /// band and the receiver's states.  0 (default): the drop as before.  Read only on the float vehicle.
         double amb_float_drop_jump_k{ 0.0 };
+        /// @c network.amb_float_drop_jump_by_signal: the step of @ref amb_float_drop_jump_k is also measured for a signal
+        /// whose partner changed between the two epochs, or that stands alone, and a band the common-band scope
+        /// (@c network.cycle_slip.common_band_scope) would keep beside a flagged one goes with it when its own step is
+        /// 5 m or more (network/slip/CommonBandScope.hpp).  The pair of the raw row gives a step
+        /// only when both epochs hold the same two signals; with this, every signal reported at both epochs has its
+        /// own phase-minus-code step.  Without it, a receiver that loses its second band and falls back on another
+        /// hides a slip of the first band, and the drop leaves a prior at the pre-slip level with the birth variance.
+        /// It also gives up the old level at a return whose break nobody measured: one the receiver flags but no pair
+        /// spans, one nobody flags (it implies @c network.cycle_slip.gap_reentry_relevel_unmeasurable), one whose pair of
+        /// signals changed across the gap, one after more than @c network.phase_leveling_max_gap_s, and a band the input
+        /// screen lets back (@c network.adm_screen).
+        /// False (default): the pair's steps alone, and such a return as before.  Read only with @ref amb_float_drop_jump_k above 0, which the
+        /// loader requires.
+        bool amb_float_drop_jump_by_signal{ false };
         /// @c network.amb_float_drop_gap_cover ("off" | "step" | "free"): the drop of a band latched at its return
         /// after a tracking gap covers the band's measured step across the gap ("step", scaled by
         /// @ref amb_float_drop_jump_k, which must then be positive) or frees a band whose return the gap
@@ -3278,6 +3412,19 @@ namespace GnssProcessor {
          * off: byte-identical.
          */
         bool trace_station_return{ false };
+        /**
+         * @brief The covariance identity check, measure-only (@c network.trace_covariance_identity).
+         *
+         * What enters an epoch as prior must carry the joint covariance the last epoch left, plus the
+         * stated noise.  Every kept epoch the check forms, beside the engine's normals, the normals of
+         * one honest step from the last epoch's own posterior on the same data, and writes for every
+         * station the ratio of the engine's wet-delay variance to the honest one (1 is honest, below 1 the
+         * step invented information): @c network_covariance_identity.csv, an event for the lowest
+         * ratios and run-end lines (network/diag/CovarianceIdentity.hpp).  Requires
+         * @c network.carry_coupling_exact_update and the station's whitened block; refused with the clock
+         * clone, whose border columns it does not read.  Default off: byte-identical.
+         */
+        bool trace_covariance_identity{ false };
         /// Estimate a north and an east troposphere gradient per station
         /// (network.estimate_tropo_gradients): two local columns of every station's block,
         /// born at 0 and estimated afresh every epoch (uncarried), with the partials
@@ -4412,6 +4559,21 @@ namespace GnssProcessor {
          */
         bool station_single_band_park{ false };
         /**
+         * @brief The phase wind-up walked through a stop of the whole network
+         *        (@c network.stop_windup_walk; network/slip/StopReturn.hpp).
+         *
+         * The accumulated wind-up restarts from the raw angle after a gap of
+         * @c estimation.phase_windup_max_gap_s, which loses the whole cycles.  When no epoch reaches
+         * the network for that long, every accumulator restarts in the same epoch and the integers
+         * held around the chain's loops are wrong by those cycles.  On, at the first epoch after
+         * such a stop every accumulator that was live before it is walked through the stop from the
+         * orbit products alone, before any station model is evaluated, and holds the value it would
+         * hold had every epoch been processed.  An arc whose satellite was at the horizon during the
+         * stop, or without an orbit, ends there and restarts as before.  Events and a run-end line.
+         * Inert without @c estimation.accumulate_phase_windup.  Default off: byte-identical.
+         */
+        bool stop_windup_walk{ false };
+        /**
          * @brief A station's entry after an absence from the solve is a re-coupling with a
          *        cold entry (@c network.station_entry_cold).
          *
@@ -4568,6 +4730,10 @@ namespace GnssProcessor {
         /// and their defaults are in config/StationWayBackConfig.hpp).  Null outside the network mode; off by
         /// default: a final station stays out to the end of the run, byte-identical.
         std::shared_ptr<const NetworkStationWayBackConfig> station_way_back;
+        /// Two additions to the return of a station out (@c network.station_verdict_up_check,
+        /// @c network.station_verdict_extend_s; the fields and their defaults are in
+        /// config/StationReturnConfig.hpp).  Null outside the network mode; off by default, byte-identical.
+        std::shared_ptr<const NetworkStationReturnConfig> station_return;
         /// The check of a station's band identity at the network's input (@c network.band_identity.*; the fields
         /// and their defaults are in config/BandIdentityConfig.hpp, held apart so that a change to them does not
         /// recompile every reader of this header).  Null outside the network mode: the check is off.

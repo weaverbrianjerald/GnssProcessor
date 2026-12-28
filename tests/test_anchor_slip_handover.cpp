@@ -393,6 +393,7 @@ TEST(AnchorSlipHandoverElection, StagedBanMovesTheAnchorAndTakesTheContinuousBra
     EXPECT_EQ(d.retired.front(), "S29");
     ASSERT_EQ(d.elected.size(), 1u);
     EXPECT_EQ(d.elected.front(), "S06");
+    EXPECT_EQ(anchorSlipOutcome(d), AnchorSlipOutcome::Continuous);
 }
 
 TEST(AnchorSlipHandoverElection, ColdOutcomeIsCountedNotHidden) {
@@ -433,6 +434,7 @@ TEST(AnchorSlipHandoverElection, ColdOutcomeIsCountedNotHidden) {
                                        "continuous total";
     EXPECT_EQ(d.n_forced_cold, 0) << "nobody ASKED for cold here — that field is the "
                                      "harness's request, not the outcome";
+    EXPECT_EQ(anchorSlipOutcome(d), AnchorSlipOutcome::Cold);
 }
 
 TEST(AnchorSlipHandoverElection, NoSuccessorLeavesTheFamilyUnpinnedAndSaysSo) {
@@ -461,6 +463,9 @@ TEST(AnchorSlipHandoverElection, NoSuccessorLeavesTheFamilyUnpinnedAndSaysSo) {
     const auto& d = inject.anchor_now_slip.front();
     EXPECT_EQ(d.n_no_successor, 1);
     EXPECT_EQ(d.n_families, 0);
+    // Not one the election passed over: that directive comes back with nothing filled in.
+    EXPECT_EQ(anchorSlipOutcome(d), AnchorSlipOutcome::NoSuccessor);
+    EXPECT_EQ(anchorSlipOutcome(InjectAnchorDirective{}), AnchorSlipOutcome::Inert);
 }
 
 TEST(AnchorSlipHandoverElection, NullDirectiveSetLeavesTheStickyIncumbentInPlace) {

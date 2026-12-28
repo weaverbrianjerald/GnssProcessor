@@ -13,13 +13,17 @@
   the datum station has every epoch; through its gaps the network keeps its integers. The epochs it withheld on day 153 come
   from a station's rank test, not from the schedule; the floor of that test (`network.station_pd_rank_floor` 10) removes them, every
   forecast met. The answer to a stop of the whole network (`network.ring_fix.network_stop_s` 300) does its part and leaves the network worse
-  after the stop: off, no candidate. Both built default off in round 50.
+  after the stop: off, no candidate. Both built default off in round 50. Its second form (the wind-up walked through the stop,
+  the held integers kept and tested together; two keys, default off, round 50c) keeps 245 and 472 integers through the simulator's stop, all right, finds
+  every planted slip and gains for 14 and 16 of 16 users in the first hour; on four observed days the walk alone is clean, and the test keeps a wrong integer
+  at one station (last heading).
 - **dates:** 2026-12-18 (the desk page, the build, the plain suite, this card, the pre-check); 2026-12-21 (the proofs, the
   withheld epochs, the stop of the whole network, the floor of the rank test, the proofs of the floor and of the stop on m1221r50).
 - **knobs / posture:** new, default off: `network.epoch_schedule` (ledger UNVALIDATED),
   `network.epoch_schedule_min_stations` (default 2, ledger PARAM), `network.station_pd_rank_floor` and
   `network.ring_fix.network_stop_s` (both 0). The pair `network.epoch_schedule` union with `network.station_pd_rank_floor` 10 is armed since
-  2026-12-21 in the 14 reference files (last heading); `network.ring_fix.network_stop_s` in none.
+  2026-12-21 in the 14 reference files (heading of that evening); `network.ring_fix.network_stop_s` in none.
+  The second form of the stop: `network.stop_windup_walk` true in the 14 files since 2026-12-22 (card ESU2); `network.ring_fix.network_stop_test_level` (0) in none.
 - **code:** branch `net/epoch-schedule-2026-12-18` at 00c11dc (from int 38b8336), merged into the integration round
   `round/r47-2026-12-18` (31a55b9), in `int/2026-12-01` at 28a1a7f. `rinex/MultiRinexSync` (the union path, `SyncSchedule`, `SyncScheduleReport`),
   `network/driver/EpochSchedule` (the run-start line, the observer, the counters, the run-end report), the loader in
@@ -37,7 +41,8 @@
 with `union` three gaps of day 153 no longer cost the integers (held rows 122,386 to 344,019). The 20 to 22 epochs still withheld came from a rank
 test that admitted VOIM00MDG on rounding; with the floor every epoch is emitted, as if the station were absent. Held integers pass a stop of the whole network
 over 900 s. The key that releases them was run and is worse: 1,534 wrong held link-epochs against 13 on the GPS-only simulator, because a
-station's zenith delay after a start from code is worse than its stated sigma.
+station's zenith delay after a start from code is worse than its stated sigma. A second form, which keeps the integers and tests them
+together, keeps none wrong on the simulator; on four observed days its walk alone is clean and its test has a gap (several slips at one station).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -473,6 +478,62 @@ the truth rebuilt from the simulator's files agrees on every held link after it.
 - The held integers suspended at the stop and tested against the float before they are used again.
 - The stated sigma of a station's zenith delay after a start from code: a card of its own (user side), with the causal run.
 
+## 2026-12-21: the stop's second form, written and not run (branch `net/network-stop-keep-2026-12-21`)
+
+The design, its forecast and the scripts behind every number are in `D:/GnssProcessorSupport/gates/netstop_next_1221/` (`DESIGN.md`). All numbers of
+this section are desk work on the kept runs of the two sections above; no engine was run on this code.
+
+**Correction to the limit of the audit stated above.** The engine restarts an accumulator after 300 s (`estimation.phase_windup_max_gap_s`, default 300,
+set by no arm), as the audit does, not after 900 s. The 900 s is the horizon of the carried ambiguities (`network.phase_leveling_max_gap_s`): beyond it the
+response to a restart stands down, so above 900 s a restart passes in silence with the integers still held.
+
+**What goes wrong at the first epoch back with the key off** (S2: simulator, GPS only; S1: two systems).
+
+| what | S2 | S1 | cause |
+|---|---|---|---|
+| held links that are wrong | 13 of 169 | 54 of 338 | whole cycles of wind-up lost over the stop |
+| right links released as slips | 65 of 343 | 115 of 639 | the ionosphere-free slip detector differences the phase over the whole hour; the fixture has no slip on them |
+
+Every link held before the stop was right in both runs. Counted as distinct integers (the smallest set whose removal closes every cycle) the wrong ones are 10 in S2 and 34 in S1.
+
+**With the key off the held integers live for one epoch after a stop.** At 03:00:30 every link held at 03:00:00 is released with the cause `refloat` (169 of 169, 338 of 338; on day 153
+336 and 284), because the first solve makes its carried entries anew. So the integers are lost one epoch late, after one solve on them has been carried on (`after_return.txt`).
+
+**The two keys.**
+
+- `network.stop_windup_walk` (`network/slip/StopReturn`): at the first epoch after a time without any epoch of at least 300 s, and before any station model
+  is evaluated, every live accumulator is walked through the stop from the orbits in 30 s steps. An arc whose satellite was at the horizon ends. The
+  simulator's truth goes on for the same time. On paper the wrong links at the first epoch back become 0 in both beds.
+- `network.ring_fix.network_stop_test_level` (`network/ar/RingFixStopTest`): the second answer to a stop longer than `network_stop_s`. The held integers of
+  the arcs walked through are kept, the epoch is solved without their rows, each arc in their loops is tested for whole cycles on the joint covariance of the
+  floats, a named link is released, a named tree edge is unseated while its links stay, and the epoch is solved again with the rest. In that epoch no
+  carried satellite phase bias is folded. After a stop above 900 s no carried ambiguity from before it is folded (the float vehicle otherwise folds it at its birth variance
+  about its old value) and the slip detectors start anew. The accepted links keep their integers past the first epoch.
+
+**What the test can see** (a linear model of the runs' own networks at the level 0.001; `joint_test_desk.txt`). One cycle on one band is found in 292 of 300 draws
+(S2) and 291 of 300 (S1); one on both bands in 221 and 255. With nothing wrong 0.05 and 0.03 links are released per stop. The model is sharper than the engine by 1.26.
+An arc on which one cycle on both bands would be missed more than one time in five is counted as unproven, held, and left to the residual monitors.
+
+**What it would throw away, and the remedy for a tree edge** (`false_release.txt`, eight observed days, 112 stops made to end at ordinary epochs, about 606 links held). When a named tree
+edge released every link whose loop runs through it, 2.13 links were lost per stop, up to 37 at one, seven eighths of them through 11 edges named just above the bound. The links through an edge
+still hold each other and its pin is a choice of frame, so the edge now leaves alone: 0.29 per stop, 3 at most, with the planted one-cycle slips found alike (531 of 560 on both bands of a link, 533
+against 534 of an edge). At the test its pins are loosened to 10 m; the next election unseats it through the slip row's de-seat path; it returns as an ordinary link through the ring fix's gate. Where it
+cannot be unseated the links through it are released, at the test for an edge of one band alone, at the election when no other route reaches its child.
+
+**The test does not replace the walk.** On restarted accumulators it would remove 2.3 wrong and 2.9 right arcs in S2, 10.0 and 8.9 in S1. The loader refuses the
+level without the walk.
+
+**The warm-up is not repeated.** A cold start folds no carry in its first seven epochs; after a stop everything is carried from the second. The flag that would repeat it also folds the hold
+rows, so it would take every kept integer out. With the kept integers no station is loose at the first epoch back (stated zenith sigma 0.051 m at most in S2, 0.024 in S1, linear model;
+0.70 and 0.57 m in the median without them). A stop after which few integers are accepted is not covered by this.
+
+**Events at both edges** (standing invariant 7): WINDUP `stop_walk` and `stop_arc_ended`; RINGFIX `network_stop` (verdict `test`), `stop_test`, `stop_test_released`, `stop_edge_named`,
+`stop_edge_unseated`, `stop_edge_returned` and `stop_edge_decided`;
+two run-end lines.
+
+**State.** Written with a unit suite of its own (`tests/network/test_network_stop_return.cpp`, `tests/network/test_ring_fix_stop_test.cpp`), compiled for errors only. Not
+built, no unit test run, no proof made. The arms are in section 7 of `DESIGN.md`; the forecast for the two simulator beds, with the cold start at 03:00:00 as the comparison run, is in its section 9.5.
+
 ## 2026-12-21, evening: the union and the floor armed as one pair in the reference files
 
 **Armed.** `network.epoch_schedule` = `union` and `network.station_pd_rank_floor` = 10 in the 14 reference files of the integer-fixing posture (GPS and
@@ -491,3 +552,85 @@ pair. Forecasts before the runs: `PAIR_FORECAST.md` and `PAIR_GPS_FORECAST.md` i
 **Left open.** CEDU 9.3 to 15.0 mm in one hour of day 153; the pair was not run on a regional network; the rows of record move at the rerun only if a day has a hole.
 
 The proof that nothing else moved: `D:/GnssProcessorSupport/gates/arming_A_1221/commit/scope_pair.txt`. No code changes, no loader default moves.
+
+## 2026-12-21, night: each file is read from its own first epoch (open row, not built)
+
+Found by reading the code after the union's start line gave 723 grid epochs under the floor on day 147. That count is right: the epochs
+(08:39:30 to 14:40:30) are VOIM00MDG's alone, whose file of that day begins at 08:39:30, and all lie after the run's end. Record:
+`D:/GnssProcessorSupport/gates/rerun_A_1221/PARAGRAPH_under_floor.md`; the count made again from the observation files of eight days: `out/under_floor.csv` there.
+
+**What the code does.** With `processing.max_duration_s` set, each station's file is read from the file's own first epoch for the start offset, the run's
+length and 60 s more (`network/driver/ApplicationNetworkSetup.cpp`, the parse window; the cut is in `rinex/RinexParser.cpp`). The run itself counts from the
+schedule's first epoch.
+
+**Open row.** A file that begins more than 60 s before the schedule's first epoch ends too early: the station is absent for the last part of the run,
+by its lead less 60 s, although its file has the data.
+
+- With `union` this needs one producer station other than the datum station, or the held-out consumer, whose file begins alone before all others: the first
+  epoch that the datum station or two producer stations hold starts the schedule.
+- With `datum_station` (the loader default, and the frozen and BeiDou lineages) a late start of the datum station's file is enough: every
+  station whose file begins at the usual time is then cut short by that delay less 60 s.
+- The station's epochs are missing, not wrong. A run without a length limit reads whole files and is not concerned.
+- Neither case occurred on days 143 to 147 and 153 to 155 of 2026: no network file begins before 00:00:00, and the datum station's begins there.
+
+**With a start offset the window is right.** The offset is part of the length read from each file, and the run skips the same offset from the schedule's first
+epoch, so the files are read to 60 s past the run's end, under the same condition on a file's first epoch as without an offset.
+
+**What would close it.** The window counted from one time for all files. It is not built; no order is given.
+
+## 2026-12-22: the first runs of the stop's second form, and a rule for the clocks
+
+Engine m1221r50c (`gnss_processor_m1221r50c_eq.exe`, 5d2307984133e08d). Forecasts frozen before each set of runs; everything is in `D:/GnssProcessorSupport/gates/netstop_next_1221/` (`FORECAST_first_runs.md`, `FORECAST_users_S2.md`,
+`FORECAST_users_S1.md`, `read/`, `truth/`), the runs in `D:/GnssProcessorSupport/runs_ns/`. Beds S2 (simulator, GPS) and S1 (two systems), source stopped from 01:59:30 to 03:00:00.
+
+| after the stop | S2: key off / walk alone / both keys | S1: the same |
+|---|---|---|
+| held links at 03:00:00 (wrong) | 169 (13) / 177 (0) / 245 (0) | 338 (54) / 356 (0) / 472 (0) |
+| wrong held link-epochs to 06:30:30 | 13 / 0 / 0 of 147,000 | 2,791 / 0 / 0 of 265,312 |
+| share held, 03:00 to 06:30 | 78.5 / 81.2 / 87.8 % | 78.0 / 82.8 / 88.5 % |
+| station-epochs of the zenith delay above 4 sigmas | 11 / 0 / 0 | 251 / 0 / 0 |
+
+- **Planted slips** (S2, one cycle inside the stop): a held link and a tree edge, each on L1 and on both bands, are named with statistics 677, 35.7, 712 and 31.8 against 13.8. The link alone is released; the edge is unseated at the next epoch with none of its 54 links lost;
+  both are held again 15 minutes later one cycle off. No right link was released in any run.
+- **Users.** 16 stations as replay users on each product, paired, by a rule written before the runs (12 of 16 on one side). Both keys against the key off, first hour: 14 of 16 better on S2 (median -188 mm; 197 against 383), 16 of 16 on S1 (-159 mm; 43 against 212). Second
+  hour: 14 of 16 on S2 (-4 mm); 9 of 16 on S1, not shown. The built-in user alone read 639 against 423 mm in S2's first hour and 37 against 26 mm in S1's second: after a stop one user is one draw.
+- **Not shown:** observed data; a stop after which few integers survive; one cycle on both bands on the 70 (S2) and 105 (S1) links counted as unproven.
+
+**The remedy of card ZSS beside it** (the clocks held again at once, as three keys). With both keys or the walk alone nothing changes but the clocks. With the stop's keys off it does harm on S2 (3,106 wrong held link-epochs against 13) and is mixed on S1 (1,755 against 2,791, but
+416 station-epochs above 4 sigmas against 251): the clocks are tied at once to a first solve that holds wrong integers.
+
+**The rule** (`ringFixStopReleasedClock`, no key of its own). With the joint test armed, a satellite clock the stop alone made too old for the clock anchor is held again after its first in-band epoch, not after four, once the held integers of the stop were tested. A clock let go by its own
+step, one of a satellite that was away longer than the anchor's bound besides the stop, and one that fails its first test wait as configured. Written and compiled for errors only; not built. What it should change, and the proposed runs on four observed days with the stop cut in, are in
+`FORECAST_rule.md` of the same folder.
+
+### Open rows from these runs
+
+| row | what | where | state |
+|---|---|---|---|
+| S1 | **A satellite clock's age is stamped when the clock is folded, not when the epoch is kept.** When the first epoch back is folded and then skipped (the solve fails, so the guard that lets the old clocks go never runs), the next epoch takes the hour-old clock as 30 s old and folds it at the anchored variance | `src/core/network/solve/ClockAnchor.cpp:426` (the stamp), `:367` (the age read from it) | read in the code, seen in no run. A unit case shows it: `ClockAnchorStop.DISABLED_AClockFoldedInASkippedEpochKeepsItsAge` |
+| S2 | **A satellite new to the network after the stop is marked as interrupted at every epoch until its first settled integer.** On S2 G12 for 39 epochs (03:00:00 to 03:19:00) and G25 for 68 (03:15:00 to 03:48:30), with every key alike | `src/core/products/NetworkProductEmitter.cpp:1187`; the armed rule `network.ring_fix.unsettled_steps` | **not a defect but the price of an armed rule:** the phase bias still moves, and the mark says so. A user re-floats the satellite's two phases at each mark, so for those 20 and 34 minutes it gives the user code only: one or two of 8 to 9 satellites on S2 |
+
+## 2026-12-22, night: four observed days with the stop cut in; the test has a gap
+
+2026 days 146, 147, 154, 155, GPS, 02:00:00 to 02:59:30 taken out of the file that sets the epochs (the user-side session's bed, card ZSS), engine m1221r50c, read against the same day uncut. No truth: a difference means that one of the two runs is wrong, and agreement does not prove an integer right.
+Forecast `FORECAST_cut_days.md`, figures `cut/TABLE.txt`, runs `runs_ns/_rap_NSd<day>_{0,w,t}`.
+
+| link-epochs at another integer than the uncut day, 03:00 to 06:00 | 146 | 147 | 154 | 155 | all |
+|---|---|---|---|---|---|
+| the stop's keys off | 65 | 917 | 767 | 5 | 1,754 |
+| the walk alone | 0 | 264 | 0 | 0 | 264 |
+| walk and test | 1 | 78 | 337 | 0 | 416 |
+| the old key (every link released); with card ZSS's three keys | 1; 1 | 461; 147 | 581; 0 | 56; 56 | 1,099; 204 |
+
+- Links kept at 03:00:00 unlike the uncut day: 20 of 492 with the keys off, 0 of 519 with the walk alone, 1 of 835 with both. Day 147's differences of both forms are one station, MAJU.
+- The test named 12 links and 4 tree edges with statistics from 20.8 to 3.6 million. All had slipped, lost lock or hung on an arc that had, but SGOC G11 (day 154, 22.5), held again at the same integer by 03:15.
+- **The forecast is broken** (bar 204 in all). At URUM on day 154 the tree edge G06 slipped by one L1 cycle, G11 and G13 slipped too. The test names one arc at a time and took the innocent G12 first, then G13 and G11; G19 and the edge were left, one L1 cycle apart, and the zenith delay, loose after
+  the stop, took it up (1.82 m off at a stated 0.062 m). The wrong integer was held to 03:33:00, wrong decisions at URUM followed to 05:14:30.
+- **Proposed:** at a station where the test names an arc, the accepted links counted as unproven are released with it. Written 2026-12-22 on `net/stop-test-station-2026-12-22`, not built. URUM's pattern rebuilt at the desk (`urum_pattern.py`) gives the wrong naming (G11, G12, G13; G19 left at a
+  statistic of 7.9) and a power of 0.003 for G19, so the rule takes it. The run now writes each unproven arc with its power (RINGFIX `stop_unproven`).
+
+The user side's reader started accumulators at the ring fix's first row, three minutes late, and named 205 right link-epochs on the simulator; `read_integers_exact.py` corrects it (its count for day 154 with the three keys falls from 70 to 0). The page for the author is `STOP_FORM_FOR_THE_AUTHOR.md` in the same folder.
+
+## 2026-12-22: correction
+
+The table of the four cut days above is read again on card [ESU2](ESU2-NETWORK-STOP-SECOND-FORM.md): 1,698 link-epochs with the stop's keys off, not 1,754; the bar is 203. No verdict changes.

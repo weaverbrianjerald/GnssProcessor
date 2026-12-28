@@ -12,10 +12,11 @@
  * keep its holds on such a satellite when the step of the correction it applies is common:
  * the step cancels in every between-satellite difference and the receiver clock absorbs it.
  *
- * This file holds the decision only, as a plain value function, so it is tested without an
- * engine.  The engine seam (@c RealTimeEngine::reactToDatumChange_, RealTimeEngineSsrBreaks.cpp)
- * gathers one @ref DatumHoldSample per (satellite, phase signal) of the stepped satellites,
- * calls @ref decideDatumHold and resets the ambiguities of a satellite the decision refuses.
+ * This file holds the decision, as a plain value function, so it is tested without an engine, and
+ * the run state the engine keeps for it (DatumHoldState).  The engine seam
+ * (@c RealTimeEngine::reactToDatumChange_, RealTimeEngineKeepHolds.cpp) gathers one
+ * @ref DatumHoldSample per (satellite, phase signal) of the stepped satellites, calls
+ * @ref decideDatumHold and resets the ambiguities of a satellite the decision refuses.
  *
  * The quantity checked is the drift-corrected step of the correction of each
  * phase signal, (clock c0 plus phase bias) at this epoch less the previous one, less the
@@ -35,7 +36,10 @@
  * before, under its own name (drift_over_line).
  */
 
+#include <array>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GnssProcessor {
@@ -149,6 +153,19 @@ struct DatumHoldCounters {
     long long holds_at_change{0};      ///< Held pairs of the integer search just before each change, summed.
     long long released_in_window{0};   ///< Holds that left within kDatumHoldWindowEpochs after a change.
     long long held_at_window_end{0};   ///< Held pairs at the end of each window, summed.
+};
+
+/// Run state of the reaction; touched only when it is armed.
+struct DatumHoldState {
+    DatumHoldCounters counters{};                ///< Run-end counters.
+    std::map<std::string, int> last_clk_ctr;     ///< "sat" -> last clock discontinuity counter seen.
+    std::map<std::string, int> last_pb_ctr;      ///< "sat|signal" -> last phase discontinuity counter seen.
+    /// "sat|signal" -> the last two corrections (product time s, keepTestCorrectionM), newest first.
+    std::map<std::string, std::array<std::pair<double, double>, 2>> hist;
+    std::map<std::string, int> hist_n;           ///< "sat|signal" -> records in hist (0 to 2).
+    std::map<std::string, int> hist_rec;         ///< "sat|signal" -> the broadcast record hist is read in (-1: none).
+    int  window_left{ 0 };                       ///< Epochs left in the re-validation window.
+    bool inert_logged{ false };                  ///< The undifferenced-user notice was logged.
 };
 
 } // namespace GnssProcessor

@@ -71,9 +71,9 @@
  * wire sees a phase-bias step.
  *
  * Two structural consequences:
- *  - `a_r`, and with it the spanning tree and any tree churn, cancels in the SD at use.
- *    Only the identity of r0 sets the frame, so the seam keeps r0 sticky and counts
- *    re-elections (@c sdewl_sd_ref_reelected) instead of stabilizing the tree.
+ *  - `a_r` cancels in the SD at use, so for the satellites r0 tracks only the identity of r0 sets the frame,
+ *    and the seam keeps r0 sticky and counts re-elections (@c sdewl_sd_ref_reelected).  A satellite r0 does not
+ *    track is framed at the first tree station that tracks it, so tree churn can move its frame.
  *  - r0's own true SD integers are absorbed into that constant, so this is a datum
  *    choice, not a measurement: the link satellite s* is not gated.
  *
@@ -212,8 +212,8 @@ double sdEwlRoundingFfr(double sigma_cyc);
  *        a name-keyed graph.  Kept separate from the seam so that the property that
  *        matters is unit-testable without a detector, a station roster or a solver.
  *
- * @param arcs  station name -> satellite -> arc statistic, all on one constellation and
- *              one network-common channel pair (the caller enforces both; the file
+ * @param arcs  station name -> satellite -> arc statistic, all on one constellation, each satellite on
+ *              its own network-common channel pair (the caller enforces both; the file
  *              banner explains why channel identity is a correctness precondition).
  * @param r0    the component reference station.  Its satellites are assigned 0 by
  *              definition; every other value is propagated relative to it.
@@ -221,16 +221,16 @@ double sdEwlRoundingFfr(double sigma_cyc);
  * @param min_ffr       reject a DD whose rounding success probability is below this.
  * @param[out] tally    per-call tallies.
  * @return station name -> satellite -> decision.  A satellite absent from a station's
- *         map got no integer (no admissible link reached it); the caller counts that.
+ *         map got no integer (no link reached it, or a gate rejected its every DD); the caller counts that.
  *
  * @par Guaranteed invariant
- * For any station r and any two satellites s, p that both received an integer,
+ * For any station r and any two satellites s, p that r0 tracks and the spanning tree gave an integer,
  * @f$n(r,s)-n(r,p)@f$ equals the true SD integer @f$\nabla N(r;s,p)@f$ minus
- * @f$\nabla N(r_0;s,p)@f$, the same constant for every station in the component.  It is
- * therefore independent of the spanning tree and of each station's link satellite
- * (those only shift @f$n@f$ by a per-station constant, which the between-satellite
- * difference removes), so only the identity of @p r0 sets the frame.  `SdEwlDatumTest`
- * pins this property.
+ * @f$\nabla N(r_0;s,p)@f$, the same constant for every station in the component, whatever the tree and each
+ * station's link satellite (`SdEwlDatumTest` pins this).  A satellite r0 does not track has one constant too, set
+ * at the first tree station that tracks it.  The integers a closure sweep adds from a second neighbour q do NOT
+ * have the property: they assume @f$n(r,link)=n(q,link)@f$, and where r's own constant differs they are off by
+ * that whole number.
  */
 std::map<std::string, std::map<std::string, SdEwlDecision>> sdEwlPropagate(
     const std::map<std::string, std::map<std::string, SdEwlArcStat>>& arcs,
@@ -437,8 +437,8 @@ StationStep networkSdEwlStationRows(StationBuild& build);
  * @param station_index  This station's index into @p fix.
  *
  * @p config_ is the run's configuration.
- * @param config_  The run's configuration; the @c network.sd_ewl settings (arc maturity,
- *                 fixed-integer gates, trace switch) are read from it.
+ * @param config_  The run's configuration; the @c network.sd_ewl settings (arc maturity, sigma floors,
+ *                 residual limit, row cap, integer and trace switches) are read from it.
  */
 void networkAppendSdEwlRows(const GnssConfig& config_, NetStation& st, const NetworkEstimator& est,
                             const std::vector<PppObservation>& sta_obs,
@@ -472,7 +472,7 @@ struct SdEwlArCounters {
     long long sdewl_sd_ref_reelected = 0;   ///< the sticky component reference station r0 changed (re-datums the whole component's SD frame).
     long long sdewl_dd_skip_channel = 0;    ///< (station, satellite) excluded: its MW arc is on a different tracking-channel pair than the network-common election, so B^s would not cancel in the DD.
     long long sdewl_dd_skip_frame = 0;      ///< (station, satellite) excluded: BIA frame disagrees with the majority at that satellite.
-    long long sdewl_dd_no_link = 0;         ///< (station, satellite) left unfixed: no admissible link satellite reached it from the tree/closure.
+    long long sdewl_dd_no_link = 0;         ///< (station, satellite) left unfixed: no link satellite reached it, or a gate rejected every DD.
     long long sdewl_dd_no_graph = 0;        ///< stations dropped: fewer than two stations hold an admitted arc on the constellation, so no DD can be formed.
 };
 

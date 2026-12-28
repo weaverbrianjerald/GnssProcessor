@@ -1,21 +1,23 @@
 #pragma once
 /**
  * @file PassASlipDrains.hpp
- * @brief The serial response drains of the PASS A slip scan as named stages: the MW refloat
- *        with the datum re-reference queues, the IF-phase driver, the arc-scoped GF jump,
- *        the wind-up restart, the gap re-entry pair, the injected free_epoch response and the earthquake
- *        response's restart of a station (route C).
+ * @brief The serial slip tests and responses of PASS A as named stages: the MW refloat with the datum re-reference
+ *        queues, the IF-phase driver, the satellites' steps and the clock anchor's release, the arc-scoped GF jump,
+ *        the three-carrier test, the wind-up restart, the gap re-entry pair, the injected free_epoch response, the
+ *        earthquake response (a station's own move, the latch of routes B and C) and the simulation's slip mask.
  *
- * Each stage wraps one drain seam of SlipQc.hpp or GfArcJump.hpp with the explanation of
- * why it sits at its place in the epoch. The bridge pends, the re-level state pointer and
- * the common-band pointer are the values the drains share; they are explicit parameters.
- * Called in order by `Application::networkPassASlipScan_`.
+ * A stage calls its seam (SlipQc.hpp, GfArcJump.hpp, ThreeCarrier.hpp, SatelliteStep.hpp, StationMove.hpp; the slip
+ * mask and the station latch are written here) and says why it sits at its place in the epoch. The bridge pends, the
+ * re-level state pointer and the common-band pointer are the values the drains share; they are explicit parameters.
+ * Called by `Application::networkPassASlipScan_`, in the order of its body and not of this file.
  */
 
 #include "network/slip/PassASlipScan.hpp"
 #include "network/slip/SatelliteStep.hpp"
+#include "network/slip/StationMove.hpp"
 
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -28,8 +30,9 @@ namespace GnssProcessor {
  *
  * @param v               The PASS A view of the epoch.  The drain writes through it to the stations
  *                        (pending-reseed marks), the slipped-ambiguity set and the slip-QC channel.
- * @param mw_carry_warm   True when the drain may refloat the carry; false (a cold carry, or the
- *                        first epochs after a warm resume) makes it diagnostic-only.
+ * @param mw_carry_warm   True when a wide-lane step may refloat the carry; false (a cold carry, or the
+ *                        first epochs after a warm resume) makes that answer diagnostic-only.  The
+ *                        receiver's own loss-of-lock flag follows the view's @c carry_warm.
  * @param datum_detect_on True when the datum-station slip detect is armed: the drain then also takes
  *                        the datum re-reference queues (copied in from the satellite table and
  *                        written back after the drain), the reference-satellite mark set and the
@@ -50,8 +53,8 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
 /**
  * @brief IF-phase triple-difference slip driver.
  *
- * @param v                The PASS A view of the epoch (stations, presence, slip-QC channel and
- *                         flag-rate counter are written through it).
+ * @param v                The PASS A view of the epoch (presence is read; the stations, the slip funnel, the slip-QC
+ *                         channel, the pair tally and the flag-rate counter are written through it).
  * @param relevel_ptr      The epoch's free-epoch latch, or nullptr when
  *                         @c network.cycle_slip.relevel_free_epoch is off.
  * @param relevel_pend     The epoch's bridge pends, updated in place: a flagged pair creates or
@@ -63,27 +66,98 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
  *                      @c EpochEvents::Slip::sat_clock_step and the run's slip-QC
  *                      counters), non-null only when
  *                      @c network.cycle_slip.if_phase_td_sat_clock_event is armed.
- * @param sat_centre_ptr The two-way centring sink (its minimum column size and the run's
- *                      slip-QC counters), non-null only when
- *                      @c network.cycle_slip.if_phase_td_sat_centre is armed.
+ * @param sat_centre_ptr The two-way centring sink (its minimum column size, the run's slip-QC counters, the epoch's
+ *                      columns for @c network.apriori_clock_track and the satellites' steps of the value
+ *                      @c "satellite"), non-null only when @c network.cycle_slip.if_phase_td_sat_centre is armed.
+ * @param station_moves The stations' own moves (@ref passAStationMoveSettleStage), non-null only when
+ *                      @c network.station_open_move is armed.
+ * @param satellite_steps The satellites' own steps (@ref passASatelliteStepStage), taken out of what the jump test's
+ *                      joint and hybrid forms read; nullptr leaves them in.
  */
 void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                     std::map<net::ArcTuple, RelevelPend>& relevel_pend,
                     const CommonBandEpoch* common_band_ptr,
                     IfTdSatClockSink* sat_clock_ptr,
-                    IfTdSatCentreSink* sat_centre_ptr = nullptr);
+                    IfTdSatCentreSink* sat_centre_ptr = nullptr,
+                    const StationMoveEpoch* station_moves = nullptr,
+                    const SatelliteStepEpoch* satellite_steps = nullptr);
 
 /**
- * @brief Reads each satellite's own between-epoch step from the IF-TD pools, once per epoch: the common-band
- *        preview, the IF-TD driver and the clock anchor's release take the same numbers.
+ * @brief Reads every station's own displacement since the epoch before from the slip test's values
+ *        (@c network.station_open_move; network/slip/StationMove.hpp).
  *
- * Gate: @c network.cycle_slip.if_phase_td_sat_centre is @c "satellite", or @c network.clock_anchor_step_release
- * is armed.  Sited before the common-band verdict, whose preview reads it.
+ * Sited first of the readings of those values: a station read as moved is left out of the
+ * satellites' steps (@ref passASatelliteStepStage).  Nothing is acted on here.
  *
- * @param v The PASS A view of the epoch (the detectors' published jumps are read).
+ * @param v The PASS A view of the epoch (the detectors' published jumps and the modelled rows are read).
+ * @return The readings and the stations read as moved; empty, not @c armed, with the key off.
+ */
+StationMoveEpoch passAStationMoveReadStage(const PassAView& v);
+
+/**
+ * @brief Settles the epoch's moves and answers them: route D of the earthquake response.
+ *
+ * With the satellites' steps taken out of the slip test, the stations are read again on those values
+ * (@ref stationMoveSettle).  A station read as moved is opened at this epoch (@ref networkStationOpenRouteD); at an opened station the
+ * slip test then reads what the move left of every arc.  A reference the fit tested is reset only when the fit left it
+ * out, gate or no gate; one it did not test keeps the gate's reset.  A station that cannot be opened keeps the slip
+ * test's own answer, and so do three or more arcs over their bars that no move explains; both are counted by cause.
+ * Writes the openings, the reference resets, the STATION_OPEN events @c station_move, @c station_move_refused and
+ * @c arcs_unexplained, and the run-end counters.  Sited before the common-band verdict, whose preview reads the values.
+ *
+ * @param v     The PASS A view of the epoch.
+ * @param steps The satellites' steps when the slip test takes them out, else nullptr.
+ * @param moves The epoch's readings (@ref passAStationMoveReadStage); written: settled, with the values left.
+ */
+void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves);
+
+/**
+ * @brief At the first epoch after a stop of the whole network: route D reads the stations' moves over the stop.
+ *
+ * With the test of the held integers the slip detectors start anew there (@ref networkStopReturn), and the epoch's own
+ * readings are empty.  The detectors as they were before the stop are run on the epoch's observations, the moves are read from
+ * them and answered as at any other epoch (@ref passAStationMoveSettleStage), and the copies are dropped.  Only the openings
+ * and their records stay: the stations' own detectors, their resets and the epoch's readings are left as they were, so no
+ * arc is restarted for a difference that spans the stop.  The test of the held integers takes the stations opened here as
+ * moved (network/ar/RingFixStopStation.hpp).
+ *
+ * @param v The PASS A view of the epoch.
+ */
+void passAStopMoveStage(const PassAView& v);
+
+/**
+ * @brief Reads each satellite's own between-epoch step from the IF-TD pools as the slip test sees it, once per epoch: the
+ *        common-band preview, the IF-TD driver and the jump test take the same numbers.
+ *
+ * Gate: @c network.cycle_slip.if_phase_td is on, and one of three: @c network.cycle_slip.if_phase_td_sat_centre is
+ * @c "satellite"; the jump test's joint or hybrid form is armed; @c network.clock_anchor_step_release is armed in a run that
+ * does not apply measured steps to its clocks, whose release takes this reading (@ref passAClockStepReadStage).  Sited
+ * before the common-band verdict, whose preview reads it (under the first of the three only).
+ *
+ * @param v        The PASS A view of the epoch (the detectors' published jumps are read).
+ * @param left_out Stations not read: the ones that moved (@ref passAStationMoveReadStage).
  * @return The fits by signal pair; empty when nothing reads them.
  */
-SatelliteStepEpoch passASatelliteStepStage(const PassAView& v);
+SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out);
+
+/**
+ * @brief Reads the satellites' steps for the clocks themselves and for the release of the clock anchor.
+ *
+ * Where the run applies measured steps to its clocks (@c NetworkKnobs::cta_step_move) each step is read over the span the
+ * clock's value stands for (network/slip/SatelliteStep.hpp): since the last epoch whose steps were applied
+ * (@c NetworkCarryState::clock_steps_s) or, for a satellite that was not read in that one, since its own last reading
+ * (@c net::SatelliteState::clock_read_s), when enough chains run from there.  Over more than the anchor's longest gap
+ * (network.clock_anchor_max_gap_s) nothing is read: no clock is held that long without news, and the phase differences
+ * then hold more than the clocks.  Elsewhere the release takes the slip test's reading.  Sited beside that one, before the
+ * IF-TD driver restarts gradients.
+ *
+ * @param v        The PASS A view of the epoch (the detectors' published jumps and the run's state are read).
+ * @param steps    The slip test's reading (@ref passASatelliteStepStage).
+ * @param left_out Stations not read: the ones that moved (@ref passAStationMoveReadStage).
+ * @return Satellite to its step; empty when neither reads them.
+ */
+std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView& v, const SatelliteStepEpoch& steps,
+                                                                 const std::set<int>& left_out);
 
 /**
  * @brief The release of the satellite clock anchor on a step of the satellite's clock
@@ -95,17 +169,23 @@ SatelliteStepEpoch passASatelliteStepStage(const PassAView& v);
  * satellite it finds in that map, and this release must not change what the driver decides.  Writes the
  * satellites' step histories, a @c clock_step_release event row each and the run-end counters.
  *
+ * Where the run applies measured clock steps to its clocks (@c NetworkKnobs::cta_step_move) every step read also
+ * goes into the epoch's @c sat_step_seen, with its own noise, whether it is more than that allows (@ref isClockStep at the
+ * level of the network's pivots), and whether its stations bear it out (@ref kSatelliteStepShare).  That test is not the
+ * release's own;
+ * without the release nothing else is written then but the histories.
+ *
  * @param v     The PASS A view of the epoch.
- * @param steps The epoch's fits (@ref passASatelliteStepStage).
+ * @param steps The satellites' steps (@ref passAClockStepReadStage).
  */
-void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& steps);
+void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, SatelliteStepRead>& steps);
 
 /**
  * @brief Arc-scoped GF jump trigger, then the AR search's suspect-corner stamps for every
  *        GF flag.
  *
- * @param v               The PASS A view of the epoch (stations, presence and slip-QC channel are
- *                        written through it).
+ * @param v               The PASS A view of the epoch (presence is read; the stations, the slip funnel, the slip-QC
+ *                        channel and the AR search's suspect-corner mask are written through it).
  * @param relevel_ptr     The epoch's free-epoch latch, or nullptr when
  *                        @c network.cycle_slip.relevel_free_epoch is off.
  * @param relevel_pend    The epoch's bridge pends, updated in place (a fresh free voids a stale
@@ -128,12 +208,12 @@ void passAThreeCarrierTestStage(const PassAView& v);
 
 /**
  * @brief The three-carrier slip test's response stage (network/slip/ThreeCarrier.hpp): the identification response
- *        of every link the test stage reported.  Sited after the GF jump trigger, whose flags and
- *        the earlier drains' frees it reads as the L1/L2 detectors' pattern.  No-op unless
- *        network.cycle_slip.three_carrier_m.
+ *        of every link the test stage reported.  Sited after the GF jump trigger: its L1/L2 detectors are the IF-TD
+ *        and loss-of-lock frees of the drains before it (not the MW frees, not the GF flags), and a band already
+ *        freed takes only the cause bit.  No-op unless network.cycle_slip.three_carrier_m.
  *
- * @param v               The PASS A view of the epoch (stations, presence and slip-QC channel are
- *                        written through it).
+ * @param v               The PASS A view of the epoch (the stations, the slip funnel and the slip-QC channel
+ *                        are written through it).
  * @param relevel_ptr     The epoch's free-epoch latch, or nullptr when
  *                        @c network.cycle_slip.relevel_free_epoch is off.
  * @param relevel_pend    The epoch's bridge pends, updated in place (a fresh free voids a stale
@@ -174,14 +254,14 @@ void passAGapReentryStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                           std::map<net::ArcTuple, RelevelPend>& relevel_pend);
 
 /**
- * @brief Injected free_epoch arc response of the event harness. Unreachable unless the
- *        injector staged a free_epoch directive.
+ * @fn void passAInjectedFreeStage(const PassAView&, RelevelEpochState*, std::map<net::ArcTuple, RelevelPend>&)
+ * @brief Injected free_epoch arc response of the event harness (the function is declared below, after
+ *        passASlipMaskApplyStage). Does nothing unless the injector staged a free_epoch directive.
  *
  * @param v            The PASS A view of the epoch (stations, presence and the slipped-ambiguity
  *                     set are used through it).
- * @param relevel_ptr  The epoch's free-epoch latch, or nullptr when
- *                     @c network.cycle_slip.relevel_free_epoch is off (the mark alone cannot then
- *                     deliver the free epoch).
+ * @param relevel_ptr  The epoch's free-epoch latch, or nullptr when @c network.cycle_slip.relevel_free_epoch
+ *                     is off (the mark alone cannot then deliver the free epoch).
  * @param relevel_pend The epoch's bridge pends, updated in place; left untouched when
  *                     @p relevel_ptr is null.
  */
@@ -211,14 +291,14 @@ SlipMaskSnapshot passASlipMaskSnapStage(const PassAView& v);
  * @brief Undo the epoch's slip response on the masked arc (simulation only), so that its phase
  *        steps under a hold with no latch.
  *
- * Restores the arc's carried entries to the snapshot and takes every phase signal of the arc out
- * of the free-epoch latch (with its cause), the slip funnel and the bridge pends; writes one
- * RINGFIX @c mask_slip event and the ring fix's mask counters.  The detectors' own traces and
- * counters keep what they saw.  A no-op when @p snap is inactive.
+ * Restores the arc's carried entries to the snapshot and takes every phase signal of the arc out of the free-epoch
+ * latch (with its cause) and the slip funnel; writes one RINGFIX @c mask_slip event and the ring fix's mask counters.
+ * The arc's pending-reseed marks stay, and so does a bridge pend (keyed by signal pair, erased by single signal).
+ * The detectors' own traces and counters keep what they saw.  A no-op when @p snap is inactive.
  *
  * @param v            The PASS A view of the epoch (the arc table, the slip funnel and the traces).
  * @param relevel_ptr  The epoch's free-epoch latch, or nullptr when the latch is off.
- * @param relevel_pend The epoch's bridge pends, updated in place.
+ * @param relevel_pend The epoch's bridge pends (the erase by single signal finds none of them).
  * @param snap         The snapshot taken before the drains.
  */
 void passASlipMaskApplyStage(const PassAView& v, RelevelEpochState* relevel_ptr,
@@ -232,8 +312,8 @@ void passAInjectedFreeStage(const PassAView& v, RelevelEpochState* relevel_ptr,
  *        after @p event_s: an arc born since the event, in the earthquake response's rule.
  * @param lc      The arc's carried entry.
  * @param event_s The event's epoch (continuous GPS seconds).
- * @return True when @c max(birth_s, relevel_s) is at or after @p event_s (a restored entry, birth_s -1 and relevel_s
- *         0, never is).
+ * @return True when @c max(birth_s, relevel_s) is at or after @p event_s.  A restored entry (birth_s -1, relevel_s 0)
+ *         never is, unless @c network.resume_chain_restore put its re-level time back.
  */
 bool passAArcBornSince(const LocalCarry& lc, double event_s);
 
@@ -248,6 +328,32 @@ bool passAArcBornSince(const LocalCarry& lc, double event_s);
  */
 std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& params, const net::ArcTable& arc_rows,
                                                    double event_s);
+
+/**
+ * @brief Lends the slip tests of the first epoch after a warm resume the arcs of the last epoch before it.
+ *
+ * A slip test answers for the live ambiguity columns of its station.  After a warm resume there are none until the epoch
+ * builds them, which it does after the scan, so without this a slip at that epoch is reported with the action "no_arc" and
+ * the carried level and the held integers of the arc stay, wrong by the slip.  The columns an uninterrupted run would have
+ * are the last epoch's: the arcs whose leveling carry was last stashed then, and the pinned edges of the phase datum's
+ * tree, which are never carried.  They enter the stations' ambiguity maps without a slot (index @ref kLentAmbiguity) and
+ * must be taken back before anything but the tests reads the maps (@ref passATakeBackResumedArcs).
+ *
+ * Consumes @c ctx.carry.resume.slip_arcs, so it does nothing on any other epoch and in a run that was not resumed.  The
+ * wind-up restart and the gap re-entry find a missing column's arc by its carry themselves and run without the loan.
+ * @param ctx      The run context (written: the resume's hand-off, the counter).
+ * @param stations The stations (written: their ambiguity maps).
+ * @return The arcs lent.
+ */
+int passALendResumedArcs(NetworkRunContext& ctx, std::vector<NetStation>& stations);
+
+/// The slot index of an arc @ref passALendResumedArcs lent: no slot.
+inline constexpr int kLentAmbiguity = -1;
+
+/// @brief Takes the lent arcs out of the stations' ambiguity maps again.  A reseed mark a test set on one stays, and the
+///        birth of its column at this epoch consumes it, as in any epoch.
+/// @param stations The stations (written: their ambiguity maps).
+void passATakeBackResumedArcs(std::vector<NetStation>& stations);
 
 /**
  * @brief Latches the phase arcs of one station (every one, or the listed ones) as a detected slip on each of them is

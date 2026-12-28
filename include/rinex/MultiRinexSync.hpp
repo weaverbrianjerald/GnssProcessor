@@ -55,20 +55,28 @@ namespace GnssProcessor {
      * stations' modal epoch spacing (each station's most common spacing, then the most
      * common among the stations, the smaller on a tie); a key station's epoch is on the grid
      * when it lies within the sync tolerance of a multiple of the step.
+     *
+     * The run's start offset and length do not change the schedule: they say which of its epochs
+     * the caller processes, and only the report reads them, to count those.  The run begins at the
+     * first epoch that lies the offset after the schedule's first, and ends its length after that
+     * epoch (the epoch at the end is not processed).
      */
     struct SyncSchedule {
         bool                  union_of_stations{ false }; ///< false (default): the reference schedule; true: the union.
         std::set<std::string> not_keys;                   ///< Stations matched at every epoch that make no epoch (the network's held-out consumer).
         int                   min_stations{ 2 };          ///< The union's floor: the key stations an epoch without the reference needs.
+        double                run_offset_s{ 0.0 };        ///< The run's start offset (s).
+        double                run_length_s{ 0.0 };        ///< The run's length (s); <= 0: to the schedule's end.
     };
 
     /// @brief What @c MultiRinexSync::synchronize() built under the union schedule (all zero under the
-    ///        reference schedule).
+    ///        reference schedule).  The counts of epochs are those inside the run (@ref SyncSchedule); the
+    ///        epochs of a file that does not cover the same time as the run are named in @c outside.
     struct SyncScheduleReport {
         bool        union_of_stations{ false }; ///< The union schedule was built.
         std::size_t key_stations{ 0 };          ///< Loaded stations that make epochs, the reference included.
         double      step_s{ 0.0 };              ///< The grid step (s).
-        std::size_t epochs{ 0 };                ///< Epochs scheduled.
+        std::size_t epochs{ 0 };                ///< Epochs scheduled inside the run.
         std::size_t reference_epochs{ 0 };      ///< Of them, the reference station's epochs (built as the reference schedule builds them).
         std::size_t without_reference{ 0 };     ///< Of them, grid epochs the reference station does not hold.
         std::size_t spans_without_reference{ 0 };  ///< Runs of consecutive scheduled epochs without the reference station.
@@ -76,6 +84,14 @@ namespace GnssProcessor {
         GnssTime    longest_span_start{};       ///< The first epoch of the longest run.
         std::size_t under_floor{ 0 };           ///< Grid epochs without the reference station held by fewer than the floor's key stations: not scheduled.
         std::size_t off_grid{ 0 };              ///< Epochs of key stations other than the reference beyond the tolerance of the grid: they make no epoch.
+        /// The key stations with epochs read before the schedule's first epoch, or later than a file that begins with
+        /// the schedule is read (the parse window, @c MultiRinexSync::setParseWindowSeconds), and how many.  Each
+        /// file is read from its own first epoch, so a file that begins late is read past the run's end.
+        std::vector<std::pair<std::string, std::size_t>> outside;
+
+        /// @brief The stations of @c outside in words, for the schedule's log lines.
+        /// @return "no station read outside the run", or "read outside the run: NAME n epoch(s), ...".
+        std::string outsideText() const;
     };
 
     /**

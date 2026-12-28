@@ -16,19 +16,24 @@
 #include "network/carry/Inject.hpp"           // the injected free_epoch directive
 #include "config/GnssConfig.hpp"
 #include "filter/StateKeySchema.hpp"           // StateKeys::makeAmbiguityKey (the slip mask)
+#include "math/Coordinates.hpp"                // the axes of a station's move
 #include "math/TimeUtils.hpp"                  // TimeUtils::continuousGpsSeconds (the slip mask)
 #include "network/ar/RingFix.hpp"              // NetworkRingFix: the slip mask's arc and counters
 #include "network/diag/RunTraces.hpp"          // the mask's event row
-#include "network/qc/StationOpen.hpp"          // StationOpenCounters (route C's restart)
+#include "network/qc/StationOpen.hpp"          // StationOpenCounters (route C's restart), route D
+#include "network/slip/StopReturn.hpp"         // the detectors as they were before a stop (route D over it)
 #include "network/state/StationParams.hpp"     // markPendingReseed
+#include "slip/IfPhaseSlipDetector.hpp"
 #include <cmath>
 #include <fmt/format.h>
 
 #include <algorithm>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace GnssProcessor {
 
@@ -83,7 +88,9 @@ std::map<net::ArcTuple, RelevelPend> passAMwRefloatStage(const PassAView& v, boo
                               ctx.carry.slip_oracle.get(),
                               common_band_ptr,
                               // The MW re-flag rule reads each band's last re-level.
-                              &arc_rows);
+                              &arc_rows,
+                              // The receiver's flag needs no reference of ours: the resume warm-up does not hold it back.
+                              v.carry_warm);
     if (datum_detect_on) {
         net::assignSatFlags(entities, &net::SatelliteState::datum_reref_pb, datum_reref_pb_sats);
         net::assignSatFlags(entities, &net::SatelliteState::datum_reref_amb, datum_reref_amb_sats);
@@ -97,7 +104,9 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                     std::map<net::ArcTuple, RelevelPend>& relevel_pend,
                     const CommonBandEpoch* common_band_ptr,
                     IfTdSatClockSink* sat_clock_ptr,
-                    IfTdSatCentreSink* sat_centre_ptr) {
+                    IfTdSatCentreSink* sat_centre_ptr,
+                    const StationMoveEpoch* station_moves,
+                    const SatelliteStepEpoch* satellite_steps) {
     const SyncedEpoch& se = v.se;
     NetworkRunContext& ctx = v.ctx;
     NetworkRunTraces& traces = v.traces;
@@ -155,29 +164,205 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                           qc.params.gf_jump.witness_k > 0.0 ? &qc.epoch.if_td_ratio : nullptr,
                           // The GF trigger's joint form: null unless
                           // network.cycle_slip.gf_arc_jump_joint_bar or _hybrid_m armed the run.
-                          qc.params.gf_jump.jointArmed() ? &qc.epoch.if_td_sample : nullptr);
+                          qc.params.gf_jump.jointArmed() ? &qc.epoch.if_td_sample : nullptr,
+                          // The stations' own moves: null unless network.station_open_move armed the run.
+                          station_moves,
+                          // The satellites' own steps, out of the joint and hybrid forms' samples only.
+                          satellite_steps);
 }
 
-SatelliteStepEpoch passASatelliteStepStage(const PassAView& v) {
+namespace {
+
+/// The text of a station's move for its event.
+std::string stationMoveDetail(const StationMoveReading& r, const NetStation& st) {
+    const StationMoveFit& f = r.say.fit;
+    const Coordinates::Llh llh = Coordinates::ecefToLlh(st.ecef);
+    const Eigen::Vector3d enu = Coordinates::enuToEcefMatrix(llh.lat_rad, llh.lon_rad).transpose() * f.d;
+    std::string out;
+    for (const int k : f.out.arcs) out += (out.empty() ? "" : "+") + r.in.rows[static_cast<std::size_t>(k)].sat;
+    for (const std::string& sat : f.out.refs) out += (out.empty() ? "" : "+") + sat + "(reference)";
+    return fmt::format("east_m={:.4f};north_m={:.4f};up_m={:.4f};rms_m={:.4f};worst={:.3f};dof={};global_p={:.2g};arcs={};"
+                       "over_bar={};left_out={};values={}",
+                       enu.x(), enu.y(), enu.z(), f.rms_m, f.worst, f.dof, f.globalP(), r.in.rows.size(),
+                       r.in.over_bar, out.empty() ? "none" : out, r.steps_out ? "satellite_steps_out" : "own");
+}
+
+/// The level of one reading of the epoch: with the satellites' steps taken out of the slip test there are two.
+double stationMoveReadingLevel(const PassAView& v) {
+    const bool twice = v.config_.getNetworkConfig().slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite;
+    return stationMoveLevel(v.ctx.knobs.open_move_false_per_day, v.dt, twice ? 2 : 1);
+}
+
+}  // namespace
+
+StationMoveEpoch passAStationMoveReadStage(const PassAView& v) {
+    StationMoveEpoch out;
+    if (!v.ctx.knobs.open_move) return out;
+    out.armed = true;
+    out.read = stationMoveReadings(v.stations, v.present, v.modeled, v.i_lo, v.n_sta_total, v.config_,
+                                   /*steps=*/nullptr, stationMoveReadingLevel(v));
+    for (const auto& [s, r] : out.read.station)
+        if (r.say.moved()) out.displaced.insert(s);
+    return out;
+}
+
+void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves) {
+    if (!moves.armed) return;
+    NetworkRunContext& ctx = v.ctx;
+    StationOpenCounters& c = ctx.carry.station_open.counters;   // written
+    const std::vector<NetStation>& stations = v.stations;
+    const auto event = [&](const char* name, int s, const char* action, const std::string& before = {},
+                           const std::string& after = {}) {
+        const NetStation& st = stations[static_cast<std::size_t>(s)];
+        const StationMoveReading& r = moves.read.station.at(s);
+        v.traces.emitEvent(v.se.time, "STATION_OPEN", name, "", st.name, r.say.stat, r.say.bar, action,
+                           before + stationMoveDetail(r, st) + after);
+    };
+    ++c.d_epochs;
+    c.d_expected += stationMoveLevel(ctx.knobs.open_move_false_per_day, v.dt, /*readings=*/1);
+    if (steps)
+        stationMoveSettle(moves.read, stationMoveReadings(stations, v.present, v.modeled, v.i_lo, v.n_sta_total,
+                                                          v.config_, steps, stationMoveReadingLevel(v)));
+
+    // The stations read as moved, and the bursts of slips no move explains.
+    std::map<int, double> moved;   // station -> its statistic
+    for (const auto& [s, r] : moves.read.station) {
+        ++c.d_station_epochs;
+        if (r.say.moved()) {
+            ++c.d_read;
+            if (r.steps_out) ++c.d_read_steps_out;
+            moved[s] = r.say.stat;
+        } else if (r.in.over_bar >= kStationMoveTriggerArcs) {
+            const char* why = stationMoveCauseName(r.say.cause);
+            ++c.d_unexplained[why];
+            event("arcs_unexplained", s, "none", fmt::format("cause={};", why));
+        }
+    }
+
+    const StationOpenDecision d =
+        networkStationOpenRouteD(ctx, stations, v.traces, v.se.time, v.pl_now_s, moved);
+    for (const auto& [s, refusal] : d.refused) {   // the slip test's own answer stays
+        const char* why = stationOpenRefusalName(refusal);
+        ++c.d_refused[why];
+        event("station_move_refused", s, "refuse", fmt::format("cause={};", why));
+    }
+    for (const int s : d.open) {
+        const StationMoveReading& r = moves.read.station.at(s);
+        int kept = 0, slipped = 0;
+        for (std::size_t k = 0; k < r.in.rows.size(); ++k) {
+            const StationMoveRow& row = r.in.rows[k];
+            const double left = r.say.fit.left_m[k];
+            moves.left_m[{ s, row.sat, row.pair }] = moves.read.median_m.at(row.pair) + left;
+            if (std::abs(left) > row.thr_m) ++slipped;
+            else if (std::abs(row.seen_m) > row.thr_m) ++kept;
+        }
+        const auto [refs_kept, refs_added] = stationMoveResets(r, v.pa.sta_if_resets[static_cast<std::size_t>(s)]);
+        c.d_arcs_kept += kept;
+        c.d_arcs_slipped += slipped;
+        c.d_refs_kept += refs_kept;
+        c.d_refs_slipped += static_cast<long long>(r.say.fit.out.refs.size());
+        event("station_move", s, "open", {},
+              fmt::format(";arcs_kept={};arcs_slipped={};references_kept={};references_added={}", kept, slipped, refs_kept,
+                          refs_added));
+    }
+}
+
+void passAStopMoveStage(const PassAView& v) {
+    if (v.ctx.carry.stop_return.detectors_before.empty()) return;
+    std::map<int, std::shared_ptr<IfPhaseSlipDetector>> before;
+    before.swap(v.ctx.carry.stop_return.detectors_before);   // written: read once
+    if (!v.ctx.knobs.open_move) return;
+    const std::vector<std::vector<std::string>> resets = v.pa.sta_if_resets;
+    std::map<int, std::unique_ptr<IfPhaseSlipDetector>> own;
+    for (const auto& [i, detector] : before) {
+        const std::size_t u = static_cast<std::size_t>(i);
+        if (u >= v.stations.size() || u >= v.modeled.size() || v.modeled[u].empty() || !v.stations[u].if_slip) continue;
+        NetStation& st = v.stations[u];
+        own[i] = std::move(st.if_slip);
+        st.if_slip = std::make_unique<IfPhaseSlipDetector>(*detector);
+        v.pa.sta_if_resets[u].clear();
+        try {
+            st.if_slip->setEpochStamp(v.pl_now_s);
+            v.pa.sta_if_resets[u] = st.if_slip->detect(v.modeled[u], 0.0, st.ecef);
+        } catch (const std::exception& ex) {
+            v.log->warn("Network (earthquake response, route D): {}: no reading over the stop ({}).", st.name, ex.what());
+        }
+    }
+    StationMoveEpoch moves = passAStationMoveReadStage(v);
+    passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
+    for (auto& [i, detector] : own) v.stations[static_cast<std::size_t>(i)].if_slip = std::move(detector);
+    v.pa.sta_if_resets = resets;
+}
+
+SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out) {
     const NetworkConfig& nc = v.config_.getNetworkConfig();
     const bool read = nc.slip_qc.if_phase_td_sat_centre == SlipQcConfig::IfTdCentre::Satellite
-                   || nc.clock_anchor_step_release;
+                   || (nc.clock_anchor_step_release && !v.ctx.knobs.cta_step_move)
+                   || v.qc.params.gf_jump.jointArmed();
     if (!read || !v.config_.networkCycleSlipIfPhaseTd()) return {};
     return satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
-                              nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All);
+                              nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All, left_out);
 }
 
-void passAClockStepReleaseStage(const PassAView& v, const SatelliteStepEpoch& steps) {
+std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView& v, const SatelliteStepEpoch& steps,
+                                                                 const std::set<int>& left_out) {
     const NetworkConfig& nc = v.config_.getNetworkConfig();
-    if (!nc.clock_anchor_step_release) return;
+    std::map<std::string, SatelliteStepRead> out;
+    if (!v.ctx.knobs.cta_step_move) {
+        if (nc.clock_anchor_step_release) out = satelliteStepReads(steps);
+        return out;
+    }
+    if (!v.ctx.carry.clock_steps_s) return out;   // the first epoch
+    const double applied_s = *v.ctx.carry.clock_steps_s;
+    const auto   readSince = [&](double since_s) {
+        std::map<std::string, SatelliteStepRead> reads;
+        // Longer than this no clock is held, and the phases hold more than the clocks (the wind-up of an absence).
+        if (v.ctx.knobs.cta_max_gap_s > 0.0 && v.pl_now_s - since_s > v.ctx.knobs.cta_max_gap_s) return reads;
+        reads = satelliteStepReads(satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
+                                                      nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All,
+                                                      left_out, since_s));
+        for (auto& [sat, read] : reads) read.since_s = since_s;
+        return reads;
+    };
+    out = readSince(applied_s);
+    // The clock of a satellite that was not read in that epoch stands where its last reading left it.
+    std::map<double, std::map<std::string, SatelliteStepRead>> earlier;
+    net::forEach(v.ctx.entities.sats, &net::SatelliteState::clock_read_s, [&](const SatId& id, double read_s) {
+        if (read_s == applied_s) return;
+        const auto [reads, fresh] = earlier.try_emplace(read_s);
+        if (fresh) reads->second = readSince(read_s);
+        const auto it = reads->second.find(net::satKey(id));
+        if (it != reads->second.end()) out[it->first] = it->second;
+    });
+    return out;
+}
+
+void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, SatelliteStepRead>& steps) {
+    const NetworkConfig& nc = v.config_.getNetworkConfig();
+    const bool for_clocks = v.ctx.knobs.cta_step_move;
+    if (!nc.clock_anchor_step_release && !for_clocks) return;
     net::NetworkEntities& entities = v.ctx.entities;   // written: sats
     EpochEvents::Slip& slip_ev = v.slip_ev;            // written
     SlipQcCounters& cnt = v.qc.counters;               // written
-    for (const auto& [sat, s] : satelliteStepReads(steps)) {
+    int pivots = 0;
+    net::forEach(std::as_const(entities.constellations), &net::ConstellationState::cxu_pivot, [&](System, const auto&) { ++pivots; });
+    const double level = clockStepLevel(v.dt, pivots);
+    // The interval the earlier readings were taken at: across a stop of the network this epoch's is longer.
+    const double before_dt  = v.ctx.carry.clock_steps_dt_s;
+    const double regular_dt = before_dt > 0.0 ? std::min(v.dt, before_dt) : v.dt;
+    for (const auto& [sat, s] : steps) {
+        std::vector<double>& sizes = net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes);
+        const double epochs = regular_dt > 0.0 ? std::max(1.0, (v.pl_now_s - s.since_s) / regular_dt) : 1.0;   // the reading runs over
+        const ClockStepNoise noise = for_clocks ? clockStepNoise(sizes, s.se_m, s.se_free, epochs) : ClockStepNoise{};
         const SatelliteStepVerdict r =
-            satelliteStepTest(net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes),
-                              s.step_m, nc.clock_anchor_step_release_floor_m,
+            satelliteStepTest(sizes, s.step_m, nc.clock_anchor_step_release_floor_m,
                               nc.clock_anchor_step_release_k);
+        if (for_clocks) {
+            const bool beyond = isClockStep(s.step_m, noise, level);
+            const bool shared = s.share >= kSatelliteStepShare;
+            slip_ev.sat_step_seen[sat] = {s.step_m, beyond && shared, beyond && !shared, s.since_s, noise};
+        }
+        if (!nc.clock_anchor_step_release) continue;
         ++cnt.clock_step_read;
         if (s.reference_only) ++cnt.clock_step_read_reference_only;
         if (!r.release) continue;
@@ -214,10 +399,10 @@ void passAGfArcJumpStage(const PassAView& v, RelevelEpochState* relevel_ptr,
     // bands, the 60/77 family (one or two wide-lane cycles), and a slip repeated in
     // the epoch after an IF-TD flag.  Sited after the
     // IF-TD driver, so a band that driver already freed takes only the cause bit (its
-    // response and bridge pend stay as they were), and before the wind-up, gap
-    // re-entry and injected-free drains, like every freeing
-    // site, so this epoch's PASS-B inject and the anchor-slip handover read the latch
-    // it fills.  No-op unless network.cycle_slip.gf_arc_jump.
+    // response and bridge pend stay as they were), and before the wind-up, gap re-entry and injected-free drains.
+    // This epoch's later stages read the latch it fills, among them the chain election, the ring fix, the float
+    // vehicle's drop, the PASS-B inject and, under the prioritized datum only, the anchor-slip handover.  No-op unless
+    // network.cycle_slip.gf_arc_jump.
     networkSlipDrainGfArcJump(qc, stations, present, i_lo, n_sta_total,
                               carry_invariant, carry_warm, carry_slipped_ambs,
                               se, traces, log, relevel_ptr,
@@ -261,9 +446,9 @@ void passAThreeCarrierStage(const PassAView& v, RelevelEpochState* relevel_ptr,
     const int i_lo = v.i_lo;
 
     // ---- Three-carrier slip test ------------------------------------
-    // (include/network/slip/ThreeCarrier.hpp.)  After the GF jump trigger: its flagged set and
-    // the MW, LLI and IF-TD frees above are the L1/L2 detectors of the identification rule, and a
-    // band they already freed takes only the cause bit.  Before the wind-up, gap re-entry and
+    // (include/network/slip/ThreeCarrier.hpp.)  After the GF jump trigger: the LLI and IF-TD frees above are the
+    // L1/L2 detectors of the identification rule (the MW frees and the GF flags are not), and a band
+    // any drain above already freed takes only the cause bit.  Before the wind-up, gap re-entry and
     // injected-free drains, like every freeing site.  No-op unless network.cycle_slip.three_carrier_m.
     networkSlipDrainThreeCarrier(qc, stations, present, i_lo, n_sta_total,
                                  carry_invariant, carry_warm, carry_slipped_ambs,
@@ -331,9 +516,9 @@ void passAGapReentryStage(const PassAView& v, RelevelEpochState* relevel_ptr,
     const int i_lo = v.i_lo;
 
     // ---- Gap re-entry refloat (gap response) ------------------------------
-    // An arc that re-appears within
-    // network.phase_leveling_max_gap_s has no detector covering its return epoch
-    // (MW needs an adjacent predecessor and IF-TD three consecutive epochs), so its
+    // An arc that re-appears within network.phase_leveling_max_gap_s may have no detector covering its return epoch
+    // (MW keeps an arc across at most 120 s, mw::kDefaultMaxGapSeconds; IF-TD tests a return only where the station's
+    // whole constellation was absent, against the last epoch before the absence), so its
     // pre-gap zero-q leveling level would be re-injected across a break that the raw
     // MW/GF evidence (or the receiver's own LLI) says it did not survive.  This drain
     // is the wired slip response: it marks both bands of a slipped re-entry
@@ -451,6 +636,29 @@ std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& p
         if (lc != nullptr && passAArcBornSince(*lc, event_s)) out.push_back(net::ambKey(arc));
     }
     return out;
+}
+
+int passALendResumedArcs(NetworkRunContext& ctx, std::vector<NetStation>& stations) {
+    if (!std::exchange(ctx.carry.resume.slip_arcs, false)) return 0;
+    // The last epoch that stored a solution: its harvest stamped the entries it stashed with its time.
+    const double last_s = static_cast<double>(ctx.counters.prev_week) * 604800.0 + ctx.counters.prev_tow;
+    constexpr double kSameEpochS = 0.5;
+    int lent = 0;
+    for (const auto& [arc, row] : ctx.entities.arcs) {
+        const std::size_t i = static_cast<std::size_t>(arc.station.index);
+        if (arc.station.index < 0 || i >= stations.size()) continue;
+        const bool carried = row.amb && std::abs(row.amb->last_seen_s - last_s) < kSameEpochS;
+        if (!carried && !row.eq34_prev_target) continue;
+        if (stations[i].params.amb.emplace(SatSignalId{arc.sat, arc.signal}, kLentAmbiguity).second) ++lent;
+    }
+    ctx.counters.n_resume_slip_arcs += lent;
+    return lent;
+}
+
+void passATakeBackResumedArcs(std::vector<NetStation>& stations) {
+    for (NetStation& st : stations)
+        for (auto it = st.params.amb.begin(); it != st.params.amb.end();)
+            it = it->second == kLentAmbiguity ? st.params.amb.erase(it) : std::next(it);
 }
 
 int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bool carry_warm,

@@ -100,6 +100,26 @@ namespace GnssProcessor {
 		static double correctAzimuth(double azimuth_deg, double orientation_deg);
 
 		/**
+		 * @brief Azimuth at which a satellite's PCV table is read.
+		 *
+		 * Pure, stateless helper (exposed for unit testing).  The ANTEX 1.4
+		 * format counts the azimuth of a satellite antenna from the body Y axis
+		 * toward the X axis (clockwise, looking along the negative Z axis): 0
+		 * along +Y, 90 along +X.  Counted from X toward Y the angle is 90 degrees
+		 * less the format's, the mirror image; that form is kept for the runs and
+		 * the simulated data made with it.
+		 *
+		 * @param los_body Direction from the satellite to the receiver in the
+		 *                 satellite body frame (+Z toward the Earth, +X on the
+		 *                 Sun's side, +Y completing the right-handed set).
+		 * @param from_y True: from Y toward X, as the format defines it.  False:
+		 *               from X toward Y.
+		 *               (@c model_corrections.satellite_pcv_azimuth_from_y)
+		 * @return Azimuth in degrees, 0 to 360.
+		 */
+		static double satellitePcvAzimuth(const Eigen::Vector3d& los_body, bool from_y);
+
+		/**
 		 * @brief Result of receiver-antenna matching (@ref matchReceiverAntenna).
 		 */
 		struct ReceiverMatch {
@@ -407,7 +427,8 @@ namespace GnssProcessor {
 		 *
 		 * Used when @c model_corrections.require_atx_coverage is true
 		 * to filter out observations whose (sat, signal) pair would
-		 * otherwise process without proper antenna calibration.  The
+		 * otherwise process without proper antenna calibration, and by the
+		 * ambiguity resolution's gate when require_atx_coverage_for_ar is.  The
 		 * @c enable_atx_frequency_fallback chain is deliberately not
 		 * consulted by this query.  The one exception is the receiver half:
 		 * when @c enable_receiver_cross_system_atx_fallback is set, a receiver

@@ -5,8 +5,8 @@
  *        file.  network/driver/EpochObservers.hpp states how to add a row,
  *        the slots and the order constraints.
  *
- * Each row's seam is declared in the header of its home file and gates itself on its first
- * line after its bindings.
+ * Each row's seam is declared in the header of its home file; a seam with a key tests it before
+ * any work.
  */
 
 #include "network/driver/EpochObservers.hpp"
@@ -30,6 +30,7 @@
 #include "network/qc/Vcf.hpp"
 #include "network/assembly/MultiGnss.hpp"
 #include "network/assembly/ParamInventory.hpp"
+#include "network/diag/CovarianceIdentity.hpp"   // networkCovarianceIdentity
 #include "network/diag/PhaseVisibleDiag.hpp"
 #include "network/qc/PrefitCensus.hpp"
 #include "network/qc/RedundancyCensus.hpp"
@@ -58,6 +59,8 @@ const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEp
     // ---- AfterClockQc: after the epoch's last re-solve ----
     {"networkPhaseVisibleMonitor", "phase-visible consistency",
      "network/diag/PhaseVisibleDiag.cpp", Slot::AfterClockQc, &networkPhaseVisibleMonitor},
+    {"networkCovarianceIdentity", "the wet delay's variance against one honest step from the last epoch",
+     "network/diag/CovarianceIdentity.cpp", Slot::AfterClockQc, &networkCovarianceIdentity},
     // ---- RosterTail: after the roster audit ----
     {"networkLedgerEmitFold", "ledger emit, fold half",
      "network/emit/LedgerEmit.cpp", Slot::RosterTail, &networkLedgerEmitFold},

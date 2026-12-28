@@ -14,7 +14,7 @@ Each page ends with a working result.
 | 7 | [Network tour](07_network_tour.md) | One network run read from its tables: what it estimates, its eight stages, where a quantity lives | 1 day, when a task touches the network |
 | 8 | [Adding a network parameter](08_adding_a_network_parameter.md) | The recipe for a new per-station state of the network producer, with the wet delay as the worked example | ½ day, when a task adds a station state |
 | 9 | [The chain datum and the ring fix](09_chain_and_ring_fix.md) | The chain datum's and the ring fix's seams in the order a run reaches them, the identities they key on, and every rule with its key, its ledger verdict and the function that applies it | ½ day, when a task touches the chain or the ring fix |
-| 10 | [Workbook: network theory](workbook/workbook.pdf) | A course of 41 progressive questions with an answer key, from one receiver to the real network: the estimation theory and reference (S-basis) choices of the network, each answer checked against a card, a line of code or a run (LaTeX source `workbook/workbook.tex`) | about 7 hours, after page 7 |
+| 10 | [Workbook: network theory](workbook/workbook.pdf) | A course of 43 progressive questions with an answer key, from one receiver to the real network: the estimation theory and reference (S-basis) choices of the network, with answers derived by hand, read from the code or read from extracts of finished runs (LaTeX source `workbook/workbook.tex`) | about 7 hours, after page 7 |
 
 Afterwards, [CONTRIBUTING.md](../../CONTRIBUTING.md) is the one-page reference: the five
 rules, the merge-request checklist, and a table that maps each kind of change to its
@@ -103,6 +103,8 @@ These pages are looked up, not read in order.
 | [Event legs](event_legs.md) | Resumed runs from one seed: the tool, the matched null, what a leg can be compared with |
 | [Warm start](warm_start.md) | A network run resumed at a chosen time from a saved state: one command, the checks that say the start is sound, what crosses the seam |
 | [Where new code goes](where_new_code_goes.md) | The decision trees of the network producer and the real-time engine, at full length |
+| [Names in the comments and in the log](names.md) | What `D2`, `Q3`, `IF-TD` or `RTB-7` stand for: a sentence, the key and the file for each; with [the product file, the live service and the user](names_user.md) |
+| [The project's own words](project_words.md) | Arm, posture, seam, gauge and the numbers of steps, in a sentence or two each; worth reading once |
 | [Network dashboard](network_view.md) | One network run on one interactive page in layers (receivers, satellites, slips, stochastic model, ...): making it, making a run that can be viewed, comparing two runs, reading it; the live monitor that follows a running engine |
 | [CLAUDE.md history](claude_md_history.md) | Descriptive and historical text cut from `CLAUDE.md` |
 

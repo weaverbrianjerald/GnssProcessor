@@ -38,14 +38,14 @@ struct WarmResumeCounters {
     long long n_resume_datum_cb_pair      = 0;  ///< code-bias IF-pin reference pairs restored (CBI); 0 here with CBP > 0 means the IF-pin half re-seeds anyway
     // Resume emit-layer restore (network.resume_emit_restore): the re-coupling edge's
     // identities for the emit re-base.  0 under an armed knob means inert: the snapshot
-    // carried no ER rows (a writer without network.state_snapshot_emit_capture), this run
-    // builds no emit re-base, or no warm resume happened, and the run-end line says which.
+    // carried no ER rows (a writer without network.state_snapshot_emit_capture, or with its re-base off), or no warm
+    // resume happened.  A count above 0 does not say that this run's re-base is on: the rows are restored either way.
     long long n_resume_emit_rebase_keys = 0; ///< emission-frame keys restored into NetworkEmitRebase (ER)
-    // Resume hold restore (network.resume_hold_restore, card CRS2): the re-coupling edge's
+    // Resume hold restore (network.resume_hold_restore): the re-coupling edge's
     // identities for the emit-side phase-bias hold.  0 keys under an armed knob means
     // inert: the snapshot carried no PH rows (a writer without
     // network.state_snapshot_hold_capture, or with the hold off), the hold is off on this
-    // run, or no warm resume happened; the run-end line says which.  The queued clone
+    // run, or no warm resume happened; the resume's own warning says which.  The queued clone
     // births are the smoothed hold's half: 0 with the smoothed hold off is structural.
     long long n_resume_hold_keys          = 0; ///< held keys restored (PH)
     long long n_resume_hold_gen_max       = 0; ///< the largest restored generation (a continued generation above 1 is what a cold resume loses)
@@ -56,13 +56,13 @@ struct WarmResumeCounters {
     // edge's identities for the two station memories.  0 under an armed knob means
     // inert: the snapshot carried no RC / SD rows (a writer without
     // network.state_snapshot_station_capture), the run arms neither carry, a sub-switch
-    // withheld that half, or no warm resume happened; the run-end line says which.
+    // withheld that half, or no warm resume happened; the resume's own warning says which.
     long long n_resume_station_rxcb  = 0; ///< rx-CB carry entries restored (RC)
     long long n_resume_station_shdev = 0; ///< entries of the per-LOS SH deviation carry restored (SD)
     // Resume canonical-signal restore (network.resume_signal_canon_restore).  0 stations
     // under an armed knob means inert: the snapshot carried no CN rows (a writer without
-    // network.state_snapshot_signal_capture) or no warm resume happened, and the
-    // run-end line says which.  The disagree count (PppModel::canonicalAuditDisagreements,
+    // network.state_snapshot_signal_capture) or no warm resume happened; the
+    // resume's own warning says which.  The disagree count (PppModel::canonicalAuditDisagreements,
     // summed in the run-end line) measures the problem directly: it is the number of
     // restored entries that this run's first epoch would have latched differently, i.e.
     // the flips the restore prevents, so a nonzero value confirms the restore acted, and
@@ -76,17 +76,16 @@ struct WarmResumeCounters {
     // no warm resume happened.
     //
     // The uncovered tally is scoped to the keys for which the RL rows carry a reference.
-    // The rows pair 1:1 with the RC rows, so that is exactly the set with an rx-CB carry,
-    // i.e. the set whose x_lin the inject gate reads.  A code-bias family with no carry
-    // (GPS_IFB5 beside the carried GPS_DCB on a GPS L1/L2/L5 station) takes the
-    // one-epoch seed and is not a miss, so it is not counted.  A nonzero tally
-    // therefore means a carried key whose restored reference could not be applied (a
-    // non-finite value, or a state index this run does not hold), which is a defect.
-    // `_uncovered` itself is never written: the tally is kept per station in
+    // An RC row has one beside it unless its station held no such state (or a non-finite one) at the
+    // write, so that is in effect the set whose x_lin the diagonal route's inject gate reads.  A code-bias
+    // family with no carry (GPS_IFB5, unless network.estimate_rx_extra_band_code_delay carries it) takes
+    // the one-epoch seed and is not a miss, so it is not counted.  A nonzero tally therefore means a
+    // carried key whose restored reference could not be applied (a state this run does not hold: the
+    // parser refuses a non-finite value), which is a defect.
+    // The uncovered tally is kept per station in
     // NetworkCarryState::rxcb_lin_sta_counts and summed by the run-end readout.
     long long n_resume_rxcb_lin_stations  = 0; ///< stations handed an RL override map
     long long n_resume_rxcb_lin_entries   = 0; ///< RL entries installed across them
-    long long n_resume_rxcb_lin_uncovered = 0; ///< carried code-bias keys whose restored reference could not be applied (expected 0); never written, see above
     // Coupling-regressor restore (network.resume_coupling_restore): both edges of the
     // seam.  rows/zrows/terms/dict are the re-coupling edge's identities; seed_reinit is
     // the decoupling edge (columns the write epoch was re-drawing, diverted on purpose);

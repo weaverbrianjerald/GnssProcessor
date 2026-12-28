@@ -1,971 +1,858 @@
 % ============================================================
-%  Network mode
-%  Multi-station PPP-RTK network estimator that generates the
-%  SSR-style corrections the single-receiver modes consume:
-%  architecture of the epoch loop, joint observation model and
-%  parameter set, explicit satellite phase-bias state, the
-%  minimum-constraint datum (clock and pivot election, phase,
-%  satellite code bias), per-station Schur reduction with exact
-%  sparse station normals and the datum-frame covariance,
-%  constellation scope, and the emitted product with its test
-%  station.
+%  The network estimator
+%  The multi-station estimator of satellite clocks, code biases, and
+%  phase biases.  Order: the model of one epoch, its constellations and
+%  signals, the datum, the elimination of the station parameters, the
+%  rank gate, the emitted product and the test station.  The last
+%  section maps a run to its code.
 %
-%  Sources: network/solve/Estimator (NetworkEstimator, with the
-%  explicit satellite-bias blocks) + network/solve/NormalEquations
-%  (NetworkNormalEquations, the arrowhead Schur kernel) +
-%  network/solve/Sbasis, ClockDatum, PivotElection, PhaseDatum,
-%  PhaseAnchorEpoch, CodeBiasDatum, RankGate, SbasisCompletion +
-%  network/assembly/ParamInventory, ParamRegistry, StationRows,
-%  StationSplit, StationBuild + network/state/StationParams +
-%  measurement/ObservationEquation (one equation for every parameter
-%  set) + network/driver/ApplicationNetwork.cpp (setup and the epoch
-%  source), ApplicationNetworkEpoch.cpp (one epoch: the seam spine),
-%  ApplicationNetworkSetup.cpp, ApplicationNetworkAssembly.cpp,
-%  EpochAdmission, EpochObservers + network/state/RunContext and the
-%  files that define its functions, and the S-system theory in
-%  foundations (\Cref{sec:diff}).
+%  Sources, relative to src/core/network/ and include/network/:
+%    driver/    ApplicationNetwork, ApplicationNetworkSetup, SetupStages and
+%               its five files, ApplicationNetworkEpoch,
+%               ApplicationNetworkAssembly, EpochAdmission, EpochObservers,
+%               TimeWindows
+%    state/     RunContext, Entities, BorderPrior, CarryDisposition, WarmResume
+%    assembly/  StationBuild, StationRows, StationSplit, ParamInventory,
+%               ParamRegistry, SignalRoster
+%    solve/     SolveGlue, SolveStations, Estimator, NormalEquations, Sbasis,
+%               ClockDatum, PivotElection, CodeBiasDatum, PhaseAnchorEpoch,
+%               ChainDatum, RankGate, SbasisCompletion
+%    runend/    RunEnd, Teardown
+%  Also measurement/ObservationEquation, one equation for every parameter set.
+%  Theory: foundations.tex (sec:diff).
 % ============================================================
 \documentclass[main.tex]{subfiles}
 \begin{document}
-\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
+\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\
+\today\end{center}}{}
 
-\section{Network mode}\label{sec:net}
+\section{The network estimator}\label{sec:net}
 
-\newcommand{\Nss}{\bm{N}_{ss}}          % shared (satellite) normal block
-\newcommand{\Nrr}{\bm{N}_{rr}}          % per-station local normal block
-\newcommand{\Nsr}{\bm{N}_{sr}}          % shared<->local cross block
-\newcommand{\redNss}{\tilde{\bm{N}}_{ss}} % Schur-reduced shared normals
-\newcommand{\redus}{\tilde{\bm{u}}_s}   % Schur-reduced shared RHS
-\newcommand{\xshared}{\bm{x}_s}         % shared satellite-parameter estimate
-\newcommand{\xlocal}[1]{\bm{x}_{#1}}    % station r's private nuisance block
-\newcommand{\satbiasPB}{\bar b}         % satellite phase bias (estimable); same symbol as $\bar b$ in notation.tex
-\newcommand{\satbiasCB}{B}              % satellite code bias (estimable)
+% Macros of this chapter.  Both biases carry a bar: the network estimates each one as it enters the
+% observation, with the partial +1, so \bar B^i_s = -B^i_s and \bar b^i_s = -b^i_s of the observation equations.
+\providecommand{\satbiasPB}{\bar b}               % estimated phase bias of a satellite signal
+\providecommand{\satbiasCB}{\bar B}               % estimated code bias of a satellite signal
+\providecommand{\stagefn}[1]{\texttt{#1}}         % a stage function, printed without its prefix
+\providecommand{\netoff}{\textsuperscript{\dag}}  % a stage whose mechanism is off in the reference configurations
 
-This section documents the multi-station network estimator
-(\texttt{ProcessingMode::PPP\_RTK\_Network}), which \emph{produces} the
-satellite-side corrections that the single-receiver user modes consume.
-The other modes in this reference either difference away the satellite
-clock and hardware biases (\dcref{sec:diff}{the differencing section}),
-take them as known inputs from precise orbit, clock and bias products,
-or import them as known SSR quantities
-(\dcref{sec:ssr}{the SSR-corrections section}). The network estimator
-inverts that relationship. It estimates the satellite clock and the
-satellite \emph{phase} bias as explicit states, and the satellite
-\emph{code} bias as well when \texttt{network.estimate\_sat\_code\_bias}
-is set (armed by both reference configurations; the loader default is
-off), jointly across a network of stations with known coordinates, and
-emits them in IGS-SSR convention for a downstream user. The loop is
-closed by design: the single-receiver PPP-RTK engine documented
-elsewhere is the product test, run on a \emph{test station} held out of
-the network solve.
+The network estimator turns the observations of many stations with known coordinates into satellite corrections. At
+each epoch it estimates a clock correction for every satellite that two or more stations observe, and a bias for each of
+its code and phase signals. The network writes these values into its \emph{product}, and a single receiver applies them
+as known corrections (\dcref{sec:net-user}{the chapter on the user}). The ambiguities of this receiver then become
+integers in differences between satellites.
 
-\paragraph{Scope and status.}
-The numerical core consists of the arrowhead normal-equation kernel
-(\texttt{network/solve/NormalEquations}) and the semantic estimator
-that drives it (\texttt{network/solve/Estimator}). It is validated on a
-synthetic noise-free network, where it recovers the truth up to the
-declared S-transform (\texttt{tests/network/test\_network\_estimator.cpp}),
-and on real and simulated networks through the two reference
-configurations (\texttt{config/golden/golden\_field\_refound.json}: 58
-stations of real data, day 129 of 2024;
-\texttt{config/golden/golden\_sim\_refound.json}: 60 stations of a
-simulated data set). Both are GPS L1/L2 and Galileo E1/E5a, dual
-frequency, with a free per-line-of-sight slant ionosphere (no global
-ionosphere map, no spherical-harmonic constraint), the satellite
-geometry-free code bias pinned at the broadcast group delay, the
-prioritized phase datum with a held basis, the float ambiguity vehicle,
-and the armed quality control: post-fit network RAIM with its
-attribution pass and within-epoch tier
-(\dcref{sec:stoch-net-raim}{the network-RAIM section}), the gross
-line-of-sight screen, the measurement admission screen and the clock
-runaway check. The network owns its stations' parameter sets
-(\Cref{sec:net-model}) and builds every row through the one observation
-equation that also serves the single-receiver filter and the first-epoch
-seeds (\dcref{sec:obs-shared}{the one-equation section}). The pipeline
-around the core is complete: the \texttt{PPP\_RTK\_Network} enum with
-the forced uncombined configuration of the PPP-RTK family, the explicit
-satellite phase-bias state (\Cref{sec:net-phasebias}), the mode
-dispatch in \texttt{Application::run}, the setup calls and epoch source
-of \texttt{Application::runNetwork}, and one epoch as
-\texttt{Application::networkProcessEpoch\_}, which calls a fixed,
-ordered sequence of single-concern seams (\Cref{sec:net-arch}). Every
-step derived in this chapter runs inside one of those seams.
+The baseline mode cancels satellite clocks and biases in differences between receivers (\dcref{sec:diff}{the chapter on
+differences}). A single receiver takes them from a product or a stream (\dcref{sec:ssr}{the chapter on corrections}).
+The network estimates them, but its observations determine them only up to common shifts. For example, no observation
+changes when the satellite clocks of a constellation and the receiver clocks shift together. Each such freedom is a
+\emph{rank defect}, and one constraint removes it. The constraints together are the \emph{datum} of the network
+(\Cref{sec:net-sbasis}).
 
-This chapter treats the single-epoch solve and its datum. The
-between-epoch carry has three layers; each is developed in its own
-document.
+Each station adds parameters of its own, such as its clock and its ambiguities. The network eliminates them station by
+station, which leaves a small system for the satellite parameters (\Cref{sec:net-schur}).
+
+A \emph{test station} checks the product. It stays out of the network and computes its position with the emitted
+corrections (\Cref{sec:net-closedloop}). Unit tests compare the estimator with a known truth, on small networks like the
+one that \dcref{sec:net-example}{the worked example} solves by hand.
+
+\paragraph{Method.}
+The reference configurations (\dcref{sec:intro-reference}{the introduction}) use this method:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
-\item The \emph{shared border} (satellite clocks, phase biases, code
-      biases) is always carried as a filtered solve. In the reference
-      configurations the carried posterior is one dense information block
-      $(\covM_{\text{prev}} + \bm{Q})^{-1}$
-      (\texttt{network.shared\_carry\_full\_cov},
-      \texttt{networkInjectD2CarryPrior} in
-      \texttt{network/state/BorderPrior}). With that setting off, each key
-      is carried as a diagonal prior of variance $\mathrm{var} + q\,\dt$.
-      A satellite clock takes the increment of the temporal clock anchor
-      instead when \texttt{network.clock\_temporal\_anchor} is on (both
-      reference configurations), and a phase or code bias variance is
-      floored when a floor is set. A clock-pivot handover drops the
-      carry of the constellation whose datum changed
-      (\texttt{network.scoped\_handover\_response}), unless
-      \texttt{network.handover\_stransform} re-expresses it in the
-      incoming datum (\Cref{sec:net-pivot}); both settings are on in the
-      reference configurations.
-\item The \emph{station-local columns} are carried as whitened coupling
-      rows of each station's design, not as independent priors
-      (\dcref{sec:net-carry}{the between-epoch carry document}). In the
-      reference configurations the carried families are the float
-      ambiguities (the float ambiguity vehicle,
-      \texttt{network.ambiguity\_vehicle} set to \texttt{float\_kf};
-      the loader default is \texttt{level}) and the receiver code biases
-      (\texttt{network.carry\_rx\_code\_bias\_in\_block}). The vehicle,
-      its exact coupling time update
-      (\texttt{network.carry\_coupling\_exact\_update}) and the temporal
-      clock anchor are developed in
-      \dcref{sec:net-vehicle}{the float-ambiguity-vehicle section}.
-\item The \emph{invariant DD carry} (\texttt{network.carry\_invariant},
-      default off, off in the reference configurations) carries the
-      double-differenced cycle basis instead of the raw ambiguities
-      (\dcref{sec:net-carry-cycles}{the cycle-space section}).
+\item \emph{Observations}: uncombined code and phase of GPS L1/L2 and Galileo E1/E5a, without differences
+      (\Cref{sec:net-constellations}).
+\item \emph{Ionosphere}: one free slant delay per station, satellite, and epoch, without an ionosphere map.
+\item \emph{Satellite code biases}: estimated, while the broadcast group delays fix the part that the observations leave
+      open (\Cref{sec:net-cbdatum}).
+\item \emph{Phase datum}: the chain datum, which makes the ambiguities of the network integers (\Cref{sec:net-chain}).
+\item \emph{Integers}: the ring fix, which decides these integers and holds them (\dcref{sec:net-ringfix}{the chapter on
+      integer fixing}).
+\item \emph{Quality control}: tests before the solve, inside it, and after it (\dcref{sec:net-qc}{the chapter on quality
+      control}). Further tests judge whole stations (\dcref{sec:net-stations}{the chapter on station tests}).
 \end{itemize}
-The event responses and the holds on the emitted product are in
-\dcref{sec:net-wire}{the event-response and emitted-product section}.
-The single-difference extra-widelane constraint
-\texttt{network.sd\_ewl}, a PASS~B row set that is not a layer of the
-carry, is default off.
+The frozen float configurations and the BeiDou configuration use neither the chain datum nor the ring fix
+(\Cref{sec:net-anchors}).
 
-\subsection{Architecture: the decomposed epoch loop}
-\label{sec:net-arch}
-
-The rest of this chapter is mathematics. This subsection maps each
-piece of it to the code that executes it, which is spread over several
-translation units.
-
-\paragraph{Decomposition.}
-The network driver began as a single function of more than $14{,}000$
-lines. At that size it could not be reasoned about as a whole,
-exercised below the granularity of a full run, or reviewed: a search
-for the datum build could not bound where it was \emph{not}. It was
-decomposed into single-concern \emph{seams}, first by verbatim
-relocation gated on byte-identical output against the pre-cut binary
-(per-increment records:
-\texttt{docs/record/network\_decomposition\_plan.md}), then into one source
-folder per concern under \texttt{src/core/network/} and
-\texttt{include/network/}: \texttt{driver}, \texttt{state},
-\texttt{assembly}, \texttt{carry}, \texttt{solve}, \texttt{qc},
-\texttt{slip}, \texttt{ar}, \texttt{emit}, \texttt{diag} and
-\texttt{runend}. The driver
-(\texttt{network/driver/ApplicationNetwork.cpp}) holds the setup calls
-and the epoch source. One epoch is the spine
-(\texttt{network/driver/ApplicationNetworkEpoch.cpp}). The placement rules
-for new network code (the anti-regrowth decision tree in
-\texttt{CLAUDE.md}) exist to keep both short.
-
-\paragraph{Four stages.}
-A network run has four stages: three translation units and the seam
-sequence between them.
+\paragraph{From one epoch to the next.}
+This chapter treats the solve of one epoch. In the reference configurations two groups of parameters carry information
+into the next epoch:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
-\item \textbf{Setup} (\texttt{network/driver/ApplicationNetworkSetup}).
-      \texttt{networkValidateInputs\_} rejects a station with no
-      observation \texttt{rinex\_path} before anything is allocated.
-      \texttt{networkSetup\_} then builds the station roster and its
-      synchroniser, the product sink and its declared S-basis contract,
-      and, when the closed loop is armed, the test-station engine
-      (\Cref{sec:net-closedloop}). Its output is one
-      \texttt{NetworkSetupResult}, filled in place and neither copyable
-      nor movable: three run-long references pin its member addresses,
-      so the member declaration order in that header
-      (\texttt{network/driver/SetupResult.hpp}) is normative. Further
-      setup builders, one per concern and called in a fixed order from
-      \texttt{runNetwork}, configure the engines the run owns.
-\item \textbf{Assembly} (\texttt{network/driver/ApplicationNetworkAssembly}),
-      two passes per epoch. PASS~A is \emph{layout}. It runs each present
-      station's geometry models and pre-allocates the shared satellite
-      states. On the legacy single-pivot datum
-      (\texttt{network.phase\_datum\_prioritized} off, the loader default)
-      it takes the datum (pivot) station \emph{first}, so that the
-      phase-bias columns admitted to the shared block are those backed
-      by a pivot-receiver ambiguity pin, and the local half of the datum
-      (\Cref{sec:net-sbasis}) therefore constrains the column layout as
-      well as the solve. Under the prioritized datum that the reference
-      configurations arm, the pivot is not taken first and the shared set
-      is the union elected by the phase-anchor epoch
-      (\Cref{sec:net-phasedatum}). PASS~B is \emph{assembly}. Each
-      station's undifferenced design block is computed in parallel over the
-      stations (\texttt{network.parallel\_stations};
-      \texttt{networkAssemblyProduce}), with no
-      receiver-side differencing, and then \emph{split}
-      (\texttt{networkSplitStation}): the satellite clock and
-      satellite-bias columns scatter into the shared border
-      $\bm{A}_{s,\rx}$, and the remainder, less the columns held at their
-      seed and the structurally unobservable ones, becomes the private
-      block $\bm{A}_{r,\rx}$ of \Cref{eq:net-station-rows}. The three
-      receiver-position columns are dropped, because network station
-      coordinates are held fixed; the split throws if one reaches
-      $\bm{A}_{r,\rx}$. The blocks are then folded into the estimator
-      serially in station order (\texttt{networkAssemblyConsume}).
-      \Cref{eq:net-blocks} is formed from these two pieces.
-\item \textbf{The epoch seams}: the ordered sequence tabulated
-      below, which is the body of the loop.
-\item \textbf{Teardown} (\texttt{network/runend/Teardown}). The run-end
-      readout is one report per subsystem, each a row of
-      \texttt{kNetworkRunEndReports} (\texttt{network/runend/RunEnd}).
-      \texttt{networkTeardown} walks that table and returns the process
-      exit code; the driver ends with a \texttt{return} of that call.
-      The service counters (\texttt{NetworkServiceCounters},
-      \texttt{network/state/RunContext}) and the summary writers
-      (\texttt{NetworkRunTraces}, \texttt{network/diag/RunTraces}) are
-      held outside the teardown, which reads them.
+\item The satellite parameters return as a prior with their full covariance matrix, the \emph{carried border}.
+\item Each station returns its ambiguities, code and phase biases, wet delay, phase colors, and position offset as
+      priors in its own equations. Its clocks and slant ionospheres start anew at every epoch.
 \end{itemize}
+\dcref{sec:net-carry}{The chapter on carried information} derives these priors, and \dcref{sec:net-vehicle}{the chapter
+on float ambiguities} joins the priors of a station in one block. \dcref{sec:net-wire}{The chapter on events and the
+emitted product} describes the responses to slips, gaps, and returns.
 
-\paragraph{The seam contract.}
-A seam is a free function (or one of five \texttt{Application} members)
-over the run, \texttt{NetworkRun\&}, and the epoch,
-\texttt{const NetworkEpoch\&}, with any outputs as further parameters.
-The run (\texttt{network/driver/Run.hpp}) holds the references to the
-context, the configuration, the logger, the trace bundle and the setup,
-and owns the estimation engines, the emit engines, the timing record and
-the closed-loop tally. The epoch (\texttt{network/driver/Epoch.hpp})
-holds the values the stages hand each other, grouped by the stage that
-writes them; it is built empty with the epoch and destroyed at its end,
-so nothing in it reaches the next epoch. A seam \emph{owns no state}:
-every carried object is a reference into the run. It opens with one
-binding per name it uses, reads through the epoch, and writes only
-through its output parameters. A block that used to \texttt{continue}
-the epoch loop returns an \texttt{EpochAction} of \texttt{Proceed},
-\texttt{SkipEpoch} or \texttt{StopRun} (\texttt{network/driver/RunTypes})
-instead; the per-skip bookkeeping stays inside the seam. A block whose
-locals are read further down the loop returns a result struct
-(\texttt{NetworkSolveGlueResult},
-\texttt{network/solve/SolveGlue}) that the spine stores in a group of the
-epoch (\texttt{ep.solve}); later seams read the values there. The
-placement of a new epoch-level value, event or observer is fixed by the
-same decision tree: a value the next epoch reads is run state, never an
-epoch member.
+An epoch is \emph{accepted} when its solve passes every test inside it. Any other epoch emits no corrections and stores
+no new carried values. \Cref{sec:net-arch} lists the steps of an epoch and maps them to the code.
 
-\paragraph{The run context.}
-Carried state, configuration snapshots and counters live in
-\texttt{NetworkRunContext} (\texttt{network/state/RunContext}). It holds a
-\texttt{const} \texttt{NetworkKnobs} snapshot of the configuration, the
-cross-epoch \texttt{NetworkCarryState}, the entity tables
-(\texttt{ctx.entities}, \texttt{network/state/Entities}) and
-\texttt{NetworkServiceCounters}. The entity tables key the cross-epoch
-state by typed identity (station, constellation, line of sight,
-satellite and signal, satellite, arc; \texttt{common/GnssIdentity}), and
-each field has a declared persistence row (\texttt{kStationFields} and
-its siblings). A cross-epoch value outside the entities has a row in
-\texttt{net::kRunFields} (\texttt{network/state/RunFields}); an
-undeclared member is rejected by the verification script
-\texttt{scripts/nom\_n4\_verify.py}. Persistence follows the
-\emph{three-place rule}: a carry field that is a snapshot member appears
-in the warm-resume fingerprint, in the restore and in the snapshot
-write, in \texttt{network/state/SnapshotFingerprint},
-\texttt{network/state/WarmResume} and
-\texttt{network/state/StateSnapshotWrite} respectively. A field present
-in only two of the three yields a warm resume that disagrees with the
-run that wrote it, with no error raised.
+\subsection{Joint observation model}\label{sec:net-model}
 
-\paragraph{The ordered epoch seams.}
-The table below lists the per-epoch call sequence in spine order
-(\texttt{networkProcessEpoch\_},
-\texttt{network/driver/ApplicationNetworkEpoch}). The spine's section
-timers bracket groups of the calls. Rows marked \emph{default off} are
-inert unless armed. The measure-only instruments (the tallies, the
-frame diagnostics, the first-epoch tables) are not spine calls. Each is a
-row of the table \texttt{kNetworkEpochObservers}
-(\texttt{network/driver/EpochObservers}, 22 rows in six slots), and the
-spine walks a slot with \texttt{networkObserveEpoch}; the row after the
-table summarises them.
-
-{\footnotesize
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.335\linewidth}>{\raggedright\arraybackslash}p{0.595\linewidth}@{}}
-\toprule
-seam call (spine order) & concern (translation unit) \\
-\midrule
-\endhead
-\texttt{networkFastForward}, \texttt{networkInjectEpoch}, \texttt{networkCanonicalPairAdmission}, \texttt{networkSecondBandAdmission}, \texttt{networkBandIdentity} & start-offset skip; simulated-fault injection (default off); record admission upstream of every model and detector: the canonical-pair rule, the second-band rule (\Cref{sec:net-constellations}) and the check of a station's band identity (all default off) (\texttt{network/driver/EpochAdmission}, \texttt{network/carry/Inject}, \texttt{network/assembly/CanonicalPairAdmission}, \texttt{SecondBandAdmission}, \texttt{BandIdentity}) \\
-\texttt{networkBuildSignalRoster}, \texttt{networkAdmitEpoch} & signal roster and arc ledger, advanced on every synced epoch; the epoch's clears and broadcast feeds, the max-duration stop, the decimation skip (\texttt{network/assembly/SignalRoster}, \texttt{network/driver/EpochAdmission}) \\
-\texttt{networkSlipFunnelOpen}, \texttt{networkPassAHead\_}, \texttt{networkPassASlipScan\_}, \texttt{networkSlipFunnelUnionRaw} & PASS~A: the slip funnel opens with the previous epoch's deferred flags; per-station geometry and shared-state pre-allocation, on the legacy datum the datum station first; the slip scans that fill the funnel (\texttt{network/slip/SlipFunnel}, \texttt{network/driver/ApplicationNetworkAssembly}, \texttt{network/slip/PassASlipScan}, \texttt{SlipQc}) \\
-\texttt{networkAssemblyPrefilter\_} & raw slip observables; cross-station observability prune (\texttt{network/driver/ApplicationNetworkAssembly}) \\
-\texttt{networkSignalIntegrity}, \texttt{networkMeasurementAdmission} & per-line-of-sight band-state classifier (default off); product-referenced corrupt-channel screen, the one admission test a differential screen cannot see (armed by \texttt{network.adm\_screen}) (\texttt{network/assembly/SignalIntegrity}, \texttt{MeasurementAdmission}) \\
-\texttt{networkPhaseAnchorEpoch}, \texttt{networkReceiver\-Phase\-Bias\-Allocation} & election of the \emph{local} half of the phase datum: the candidate tally and coverage gate, then the armed realisation (\texttt{network/solve/PhaseAnchorEpoch}, \texttt{PhaseDatum}, \texttt{AnchorHygiene}, \texttt{ChainDatum}); the receiver phase-bias allocation is inert unless the chain datum is armed \\
-\texttt{networkAssembly\-RegisterColumns\_} & clear the layout, register this epoch's shared columns, open the arrowhead system (\texttt{network/driver/ApplicationNetworkAssembly}) \\
-\texttt{networkSdEwlAr}, \texttt{networkOraclePinEpoch}, \texttt{networkAmbFloatDropEpoch} & single-difference extra-widelane decision (default off); simulation-only ambiguity pin; the float vehicle's bounded drop (\texttt{network/ar/SdEwlAr}, \texttt{network/slip/OraclePin}, \texttt{network/ar/AmbFloat}) \\
-\texttt{networkClockLevelRestoreRaise}, \texttt{networkHandover\-StransformBeforeRows}, \texttt{networkCarryDecide}, \texttt{networkCouplingExactPrepare} & the first two default off; the fold decision for every carried border entry, made once per epoch and read by both the coupling rows and the border fold; the inputs of the exact coupling time update (\texttt{network/state/CarryDisposition}, \texttt{network/state/BorderPrior}) \\
-\texttt{networkPassB\_} & PASS~B produce and consume: the split design blocks handed to \texttt{addStation} (\texttt{network/driver/ApplicationNetworkAssembly}, \texttt{network/assembly/StationBuild}, \texttt{network/carry/Coupling}) \\
-\texttt{networkGapResumeCensus}, \texttt{networkCarryDriverBeginEpoch}, \texttt{networkBuildCarryDdPriors} & arc-resumption tally (measure-only); the invariant DD carry's predict and prior blocks (default off) (\texttt{network/slip/GapResumeCensus}, \texttt{network/carry/DdPriorBuild}) \\
-\texttt{networkSolveGlue} & the solve as a fixed list of 14 stages (below) (\texttt{network/solve/SolveGlue}, calling \texttt{Sbasis}, \texttt{CodeBiasDatum}, \texttt{ClockDatum}, \texttt{RankGate}, \texttt{SbasisCompletion}, \texttt{network/qc/RaimWithinEpoch}) \\
-\texttt{networkInstallCarry}, \texttt{networkProducerAr} & DD posterior read-back into the invariant carry (default off); network-side integer decision, read-only and log-only unless its fixed-cycle fold is set to emit (default off) (\texttt{network/carry/InstallCarry}, \texttt{network/ar/ProducerAr}) \\
-\texttt{networkGrossLosScreen} (decision half), \texttt{networkFixedCycles}, \texttt{networkSolPrep} & gross line-of-sight decision, so a declaration reaches the epoch it declares (\texttt{network.gross\_los\_emit\_exclude}); fixed-cycle fold (default off); map to the solution epoch and per-satellite discontinuity signalling (\texttt{network/qc/GrossLos}, \texttt{network/ar/FixedCycles}, \texttt{network/emit/SolPrep}) \\
-\texttt{networkPbHoldCloneUpdate}, \texttt{networkEmitStore} & smoothed-hold clock clones (default off); emit re-base, phase-bias hold, store push, product write, test-station step (\texttt{network/emit/PbHoldClone}, \texttt{EmitStore}, \texttt{PbHold}) \\
-\texttt{networkIonoDiag}, \texttt{networkDdFrac}, \texttt{networkShDevVtec}, \texttt{networkShHealth}, \texttt{networkLeveling} & diagnostic sweeps, and the harvest of the station-local carries after the solve (\texttt{networkHarvestLocalCarries}, \texttt{network/carry/LocalCarryHarvest}) (\texttt{network/diag/IonoDiag}, \texttt{DdFrac}, \texttt{ShDevVtec}, \texttt{ShHealth}, \texttt{Leveling}) \\
-\texttt{networkPostFitRaim}, \texttt{networkGrossLosScreen} (response half) & post-fit network RAIM with its attribution pass; the gross line-of-sight response (\texttt{network/qc/Raim}, \texttt{GrossLos}) \\
-\texttt{networkClockQc} & post-solve satellite-clock quality control and the retro-flag feed (\texttt{network/qc/ClockQc}) \\
-\texttt{networkSignalRosterAudit}, \texttt{networkBlockBaardaPredict}, \texttt{networkCongruencePredict} & roster disagreement pass; the predict halves of the block-Baarda and station-congruence tallies (\texttt{network/assembly/SignalRoster}, \texttt{network/qc/BlockBaarda}, \texttt{Congruence}) \\
-\texttt{networkStashStatus}, \texttt{networkPbHoldCloneHarvest}, \texttt{networkClockLevelMonitor}, \texttt{networkBufferedTraceDrains} & carry re-stash and the epoch-status record; the clones' re-harvest and the level monitor (both default off); the buffered trace rows (\texttt{network/diag/StashStatus}, \texttt{network/emit/PbHoldClone}, \texttt{network/solve/ClockLevel}) \\
-\texttt{networkWriteStateSnapshot} & warm-resume state snapshot (\texttt{network/state/StateSnapshotWrite}) \\
-\midrule
-\texttt{networkObserveEpoch}, six slots & the 22 measure-only instruments, by slot: admitted (satellite-identity tally), before columns (level-authority tally), after clock QC (phase-visible monitor), roster tail (ledger emit, second-phase and all-channel censuses, second-constellation census, the \emph{parameters as armed} and \emph{contributions as armed} tables), frame diagnostics (post-fit variance factor and residual traces, reduced-normal spectrum, station-block audit, prefit census, redundancy census, block-Baarda and congruence drains, minimal-detectable-bias flush, datum-graph census, reduced-RHS attribution and its flight recorder), stash tail (carry-state trace drain, entity reach sampler) (\texttt{network/driver/EpochObservers}) \\
-\bottomrule
-\end{longtable}}
-
-\paragraph{The solve.}
-\texttt{networkSolveGlue} (\texttt{network/solve/SolveGlue.hpp}) calls 14
-stages in a fixed order; the estimator accumulates its folds in that
-order, so the order is part of the numerical result. In order: (1)
-\texttt{networkCensusSigma0}, the prefit variance tally; (2)
-\texttt{networkCodeBiasDatum}, the satellite code-bias datum rows
-(\Cref{sec:net-cbdatum}); (3) \texttt{networkClockDatum}, the clock
-datum and pivot election (\Cref{sec:net-pivot}); (4)
-\texttt{networkPreGatePriors}; (5) \texttt{networkEstimabilityDump}; (6)
-\texttt{networkKaulaMargin}; (7) \texttt{networkSbasisCompletion}; (8)
-\texttt{networkRankGate} (\Cref{sec:net-rankgate}); (9)
-\texttt{networkClockModelWarm}; (10) \texttt{networkPostGatePriors}
-(the ephemeris re-level, the handover S-transform, the border carry
-prior, the clock-oscillator prior and the cold clock anchor); (11)
-\texttt{networkPrimarySolve}; (12) \texttt{networkClockAnchorGuardEpoch};
-(13) \texttt{networkWithinEpochAdapt}, the within-epoch RAIM tier; (14)
-\texttt{networkSigma0Ceiling}. Four stages can end the epoch, five ways;
-each way is a row of \texttt{kSolveSkips}. Everything the rank gate must
-see is folded before stage~8.
-
-\paragraph{Reading key.}
-The derivations that follow map to places in that sequence. The rank
-deficiency and its minimum-constraint datum (\Cref{sec:net-sbasis} to
-\Cref{sec:net-rankgate}) are built and gated inside
-\texttt{networkSolveGlue}. The arrowhead Schur reduction
-(\Cref{sec:net-schur}) runs in the kernel that the same seam invokes, on
-normals accumulated station by station during PASS~B. The emitted
-product and the test station (\Cref{sec:net-closedloop}) are handled in
-\texttt{networkEmitStore}. The rest of the table is assembly, datum
-election, ambiguity resolution and solution preparation, with quality
-control, diagnostics and carry bookkeeping, around those places.
-
-\subsection{Joint multi-station observation model}\label{sec:net-model}
-
-The network estimator uses the same \emph{undifferenced, uncombined}
-observations as single-receiver PPP
-(\dcref{sec:obs}{the observation-equations section}), but stacks the
-equations of every station $\rx \in \rxset$ into one system. The unknowns
-partition into a block \emph{shared} by all stations and a block
-\emph{private} to each:
+The network solves the equations of all stations $\rx \in \rxset$ in one system. It uses undifferenced, uncombined code
+and phase observations (\dcref{sec:obs}{the chapter on observation equations}). The unknowns form two groups:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
-\item \textbf{Shared (satellite-side).} The estimable satellite clock
-      $\sLight\,\mathrm{d}t^\sat$, the per-signal satellite code bias
-      $\satbiasCB^\sat_\sigl$, and the per-signal satellite \emph{phase}
-      bias $\satbiasPB^\sat_\sigl$. These columns are identical for
-      every station, since a satellite's clock and hardware delays do
-      not depend on the observer. Orbits are held fixed to a precise
-      product; orbit determination is outside the scope of the network
-      estimator. A fourth family, the coefficients of a global
-      spherical-harmonic VTEC expansion
-      (\texttt{network.estimate\_iono\_sh}), is kept in the code and is
-      off in both reference configurations: the ionosphere is the free
-      per-line-of-sight slant delay below
-      (\texttt{docs/refound/AB1\_sh\_consumer\_product\_2026-09-20.md}).
-\item \textbf{Private (station-side).} For each station $\rx$ the
-      parameter set of \Cref{tab:net-params}. Station coordinates are
-      known and held fixed, so position is not a free parameter.
+\item The \emph{shared parameters} $\xshared$ belong to the satellites and are the same for every station. They are a
+      correction $\sLight\,\Delta\delta t^\sat$ to the a~priori clock of each satellite, a code bias
+      $\satbiasCB^\sat_\sigl$ per code signal, and a phase bias $\satbiasPB^\sat_\sigl$ per phase signal. The a~priori
+      orbits stay fixed.
+\item The \emph{private parameters} $\xlocal{\rx}$ belong to one station. Examples are its clock, its wet delay, its
+      slant ionospheres, and its ambiguities. \dcref{tab:state-network}{The table of station parameters} lists all of
+      them.
 \end{itemize}
+The setting \texttt{network.estimate\_iono\_sh} (default off) adds the coefficients of a global ionosphere field to the
+shared parameters (\dcref{sec:atmos-shvtec}{the section on the ionosphere field}).
 
-\paragraph{The parameter set.}
-A station's model is a list of columns, held in one \texttt{StationParams}
-(\texttt{network/state/StationParams}). Each column has a typed identity
-(\texttt{ParamRef}, \texttt{common/ParamRef}), a linearization point and
-the disposition the split gave it
-(\dcref{sec:state-network}{the network-station-parameters section of the
-state-vector document} describes the layout from the state-vector side). The set also names the shared border
-parameters the station's rows reference and the shared parameters a gate
-withheld from it. \Cref{tab:net-params} lists the families.
-
-\begin{table}[tbp]
-\centering
-\caption{Parameter families of a network station. The kind names are
-those of \texttt{NetworkParamKind} (\texttt{common/ParamRef}).}
-\label{tab:net-params}
-\footnotesize
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.54\linewidth}@{}}
-\toprule
-family & kind & content \\
-\midrule
-receiver clock and inter-system biases & \texttt{rx\_clock} & $\sLight\,\mathrm{d}t_\rx$ and one $\sLight\,\delta t^{(g)}_\rx$ per active constellation $g$ other than the time reference (GPS) \\
-wet troposphere & \texttt{zwd} & $\zwd_\rx$ (no gradient columns) \\
-slant ionosphere & \texttt{slant\_iono} & one $I^\sat_{\rx,1}$ per tracked satellite, scaled to signal $\sigl$ by $\mu_\sigl$ (+ on code, $-$ on phase) \\
-ambiguities & \texttt{ambiguity} & one float ambiguity per satellite and phase signal, $\lambda_\sigl N^\sat_{\rx,\sigl}$ in metres \\
-receiver code biases & \texttt{rx\_code\_bias} & differential bias of the constellation's clock-reference pair, inter-frequency bias of each further band, inter-signal correction of a second code \\
-receiver phase biases & \texttt{rx\_phase\_bias} & $\delta_{\rx,\sigl}$ per (system, signal); only under the chain datum (\texttt{network.phase\_datum\_eq34}, default off) \\
-phase colour & \texttt{phase\_colour} & per-satellite phase nuisance, Gauss--Markov (\texttt{network.phase\_colour\_state}, default off) \\
-position & \texttt{rx\_position} & three columns, held at the roster coordinate \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\paragraph{Dispositions and the \emph{parameters as armed} table.}
-Every column of every station, and every shared satellite parameter a
-gate withheld from a station, is an instance with a declared
-\emph{disposition} on each epoch
-(\texttt{ParamDisposition}, \texttt{network/assembly/ParamInventory}):
-\emph{estimated in the shared border}, \emph{estimated in the local
-block}, \emph{held at its seed} (in the station's model at a fixed value,
-outside the solve), \emph{absorbed} (a shared satellite phase or code
-bias a gate withheld from the station, which another column of the
-station takes up), \emph{pinned} (the station coordinates), \emph{dropped
-with a stated reason} and \emph{unobserved} (in the layout, but its
-design column is zero this epoch). The run prints the counts per
-parameter class and disposition as the \emph{parameters as armed} table
-once after the first emitted epoch and again at the run end, with a
-warning for a class governed by a rule whose premise does not hold, and
-the run manifest carries the same record. A gate that withholds a shared
-parameter has a row in a reason table (\texttt{AbsorbedReason}): the
-GLONASS code-only scope, the coverage allowlist of the phase-bias
-columns, the legacy pivot allowlist, the code-bias admission tally, the
-anchored-union coverage gate and the anchor-hygiene block. On both reference
-configurations the border count plus the absorbed count of a satellite
-phase-bias class equals the ambiguity count of the same signal, because
-the screens that remove an observation remove its ambiguity with it. A second table, \emph{model as
-armed}, is built from the parameter registry
-(\texttt{NetworkParamRegistry}, \texttt{network/assembly/ParamRegistry}),
-which declares once per parameter kind whether it is estimated and
-carried, its process-noise rule and rate, its variance floors, its gap
-horizon, the route it takes into the next epoch's solve (dense border,
-diagonal border, local block, conditional row, diagonal station prior)
-and the responses it has to slips, gaps, handovers, decoupling and
-re-admission.
-
-Write the shared satellite-parameter vector as $\xshared$ and station
-$\rx$'s private nuisance vector as $\xlocal{\rx}$. The undifferenced
-observation rows of station $\rx$ linearise to
+The linearized rows of station $\rx$ are
 \begin{equation}
 \bm{y}_\rx \;=\; \bm{A}_{s,\rx}\,\xshared \;+\; \bm{A}_{r,\rx}\,\xlocal{\rx}
             \;+\; \bm{\varepsilon}_\rx,
-\qquad \rx \in \rxset,
+\qquad \rx \in \rxset .
 \label{eq:net-station-rows}
 \end{equation}
-where $\bm{y}_\rx$ is the prefit residual (observed minus computed),
-$\bm{A}_{s,\rx}$ is the Jacobian with respect to the \emph{shared}
-satellite columns, and $\bm{A}_{r,\rx}$ is the Jacobian with respect to
-station $\rx$'s \emph{own} nuisances. There is no
-$\bm{A}_{r,\rx'}$ term for $\rx' \neq \rx$: a station's observations
-touch only the shared block and its own private block. The reduction of
-\Cref{sec:net-schur} rests on that sparsity.
+Here $\bm{y}_\rx$ holds the observations minus their computed values and $\bm{\varepsilon}_\rx$ their noise. The matrix
+$\bm{A}_{s,\rx}$ holds the partials of the shared parameters, and $\bm{A}_{r,\rx}$ those of the private ones. A row of
+one station contains no private parameter of another station. The elimination of \Cref{sec:net-schur} rests on this
+sparsity.
 
-\paragraph{One equation.}
-A row's predicted observable is the term list of
-\texttt{observationEquation} (\texttt{measurement/ObservationEquation.hpp};
-\dcref{sec:obs-shared}{the one-equation section}). The network reads it
-through \texttt{NetView}, which answers for each parameter with the slot
-of the station's set and its linearization point
-(\texttt{networkStationRows}, \texttt{network/assembly/StationRows}). A
-shared satellite parameter answers with its border column and the value
-zero: it is absolute in the network solve and is never written back to a
-station. On the network's rows the satellite clock enters with the partial
-$-1$ (\texttt{kSatClockPartial}) and each satellite bias, code or phase,
-with $+1$ (\texttt{kSatBiasSign}); the same two constants multiply the
-known terms of a user of the corrections. A network station always has
-one ambiguity per band, and the network takes no SSR bias term, because
-it estimates the biases themselves. The estimated bias parameters
-therefore carry the sign of the term as it appears in the observation,
-$-B^\sat_\sigl$ and $-b^\sat_\sigl$ of
-\dcref{eq:obs-code}{the pseudorange equation} and
-\dcref{eq:obs-phase}{the carrier-phase equation}.
+The network forms no differences, even when \texttt{estimation.between\_satellite\_sd.enabled} is on. A difference
+between stations would cancel the satellite parameters, and a difference between satellites would keep only their
+differences.
 
-\paragraph{No receiver-side differencing.}
-Unlike the PPP-RTK user mode, the network estimator applies \emph{no}
-between-satellite or between-receiver differencing. Its rows are the
-undifferenced equation of \texttt{networkStationRows}, and the
-differencing strategy of the mode is \texttt{DifferencingMode::None}
-(\texttt{differencingModeFor} in \texttt{measurement/MeasurementBuilder.cpp}),
-overriding any \texttt{between\_satellite\_sd} toggle in a network
-configuration. Differencing would cancel the satellite-side terms the
-network \emph{estimates}. The network carries them as explicit columns
-instead and resolves the resulting rank deficiency with a
-minimum-constraint datum (\Cref{sec:net-sbasis}).
+\paragraph{Signs.}
+A single receiver and the stations of the network build their rows with one observation equation
+(\dcref{sec:obs-shared}{the section on the one equation}).
+The satellite clock correction enters it with the partial $-1$ and a satellite bias with $+1$. An estimated bias is
+therefore the whole term as it stands in the observation, $-B^\sat_\sigl$ in \dcref{eq:obs-code}{the code equation} and
+$-b^\sat_\sigl$ in \dcref{eq:obs-phase}{the phase equation}. The shared parameters have zero as their linearization
+point, so the solve returns their full values.
+\codenote{\texttt{networkStationRows} in \texttt{network/assembly/StationRows.cpp}, \texttt{networkAdmitSharedStates} in
+\texttt{network/assembly/SharedAdmission.cpp}}
 
-\subsection{The explicit satellite phase-bias state}\label{sec:net-phasebias}
+\subsection{Constellations and signals}\label{sec:net-constellations}
 
-The main contrast with the user side is the treatment of the
-satellite phase bias $b^\sat_\sigl$ (written $\satbiasPB^\sat_\sigl$
-once promoted to a state). On the user side this term is never an
-explicit unknown: between-satellite single differencing
-(\dcref{sec:diff}{the differencing section}) cancels the
-\emph{receiver} phase bias, the satellite phase bias arrives as a
-\emph{known} SSR product, and what remains is an integer
-single-difference ambiguity. The user handles biases \emph{implicitly}.
+\texttt{processing.active\_systems} lists the constellations of a run (\Cref{tab:net-constellations}), and the setup
+removes the observations of all others. Each constellation also needs a signal list in
+\texttt{processing.signal\_priorities}, from which a station takes its signals (\dcref{sec:obs-signals}{the section on
+signals}).
 
-The network estimator \emph{generates} that known product, so it carries
-the satellite phase bias as an estimated state. The shared border gains a
-per-$(\text{satellite},\text{signal})$ phase-bias column,
+\begin{table}[!htb]
+\centering \footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Constellation & Bands & Satellite parameters & Used by \\
+\midrule
+GPS     & L1, L2   & clock, code biases, phase biases & every configuration \\
+Galileo & E1, E5a  & clock, code biases, phase biases & every configuration but the GPS-only ones \\
+BeiDou  & B1I, B3I & clock, code biases, phase biases & the BeiDou configuration \\
+GLONASS & G1, G2   & clock                            & none \\
+\bottomrule
+\end{tabular}
+\caption{Constellations of the network with two bands each, the default of
+\texttt{processing.frequency\_mode}.}
+\label{tab:net-constellations}
+\end{table}
+
+GPS is the time reference. Every other constellation adds one inter-system offset $\sLight\,\delta t^{(g)}_\rx$ per
+station. The receiver clock of such a constellation is the clock of the station plus this offset. A station without a
+GPS satellite leaves the epoch, because nothing then separates its clock from the offset.
+
+\paragraph{One Galileo network.}
+Receivers track the Galileo carriers E1 and E5a in two ways. Some use the pilot component (L1C, L5Q), others data and
+pilot together (L1X, L5X). As separate signals the two kinds would form two Galileo networks, each with phase biases and
+a phase datum of its own. \texttt{network.phase\_families} (default empty) joins them. In the reference configurations
+every network station reads L1X as L1C and L5X as L5Q. \texttt{network.phase\_family\_codes} (default off, on in the
+reference configurations) does the same for the codes C1X and C5X. The network then estimates one phase bias and one
+code bias per satellite and band.
+
+The rule assumes that a satellite has the same biases in both kinds of tracking. A difference that all satellites share
+does no harm, because the station absorbs it in its inter-system offset, its slant ionospheres, and its phase biases. A
+difference that varies from satellite to satellite stays in the code residuals and moves the ambiguities off their
+integers.
+
+The test station keeps the signal names of its file. The product repeats each bias under the second name
+(\dcref{sec:net-wire-pb}{the section on the emitted biases}), so every user finds the signal it tracks. The setup ends
+the run when the file of a network station declares both signals of a pair, or when the network reads live streams.
+\codenote{\texttt{network/assembly/PhaseFamily.hpp}, \texttt{networkSetupPhaseFamilyIntake} in
+\texttt{network/driver/SetupIngest.cpp}, \texttt{networkSetupPhaseFamiliesAsArmed} in
+\texttt{network/driver/SetupStations.cpp}}
+
+\paragraph{Second code on band 1.}
+A station takes one code per band, so a station on C1C would add nothing to the C1W biases of the GPS satellites. With
+\texttt{network.second\_code\_channel} (default off, on in the reference configurations) it also contributes every other
+code that it tracks from the list \texttt{network.second\_code\_signals} (default C1C and C1W). Such a code adds code
+rows and no phase rows. Its rows contain the satellite code bias of the signal and a private parameter of the station,
+the \emph{inter-signal bias} of the receiver. One constraint on the level of the signal separates the two
+(\Cref{eq:net-cb-level}). The setting requires the carry of the receiver code biases
+(\texttt{network.carry\_rx\_code\_bias}). Without it the code of a single epoch would have to determine the inter-signal
+bias.
+
+\texttt{network.second\_code\_sigma\_scale} (default 1, reference value 10) multiplies the standard deviation of these
+rows. \texttt{network.second\_code\_system\_aware} (default off, on in the reference configurations) limits the factor
+to the constellation of the second code. Without it a Galileo C1C row also takes the factor, at every station whose
+second GPS code is C1C.
+\codenote{\texttt{PppModel::selectUncombinedSignals} in \texttt{model/PppModelSignalSelection.cpp},
+\texttt{ReceiverBiasResolver::resolveReceiverBias} in \texttt{measurement/ReceiverBias.cpp},
+\texttt{secondCodeIscRows} in \texttt{network/assembly/SecondCodeScope.cpp}}
+
+\paragraph{GLONASS.}
+GLONASS satellites transmit on different frequencies, and the phase bias of a receiver changes from one frequency to the
+next. The phase datum assumes one bias per receiver and signal (\Cref{sec:net-phasedatum}), so the network estimates and
+emits no GLONASS phase biases. \texttt{network.estimate\_glonass} (default off) admits GLONASS with a satellite clock,
+an inter-system offset, and one receiver code bias per band and frequency channel. The central channel is the reference
+and has no bias. The phase rows stay in the solve, where the float ambiguities absorb the phase biases.
+
+Each of these code biases and each GLONASS slant ionosphere has one more row, which ties it to its point of
+linearization with a standard deviation of \SI{1}{m}. These rows keep the normal equations of the station regular. The
+mode drops the receiver code biases of GPS and Galileo, so the loader refuses it together with
+\texttt{network.estimate\_sat\_code\_bias}.
+
+\paragraph{Broadcast health.}
+\texttt{network.sat\_health} decides what the health flag of the navigation message does to a satellite. With the
+default \texttt{off} a flagged satellite stays in the solve. With \texttt{exclude} the setup removes its observations
+while the flag is set. With \texttt{pivot} the observations stay, and the choice of the clock pivot passes over the
+satellite (\Cref{sec:net-pivot}).
+\codenote{\texttt{networkGlonassAnchorRows} in \texttt{network/assembly/StationAnchors.cpp},
+\texttt{networkSetupAdmitSystems} and \texttt{networkSetupSatHealth} in \texttt{network/driver/SetupIngest.cpp}}
+
+\subsection{Satellite phase bias}\label{sec:net-phasebias}
+
+A user needs the phase biases of the satellites as known corrections. Without them the ambiguities of the user are not
+integers, even in differences between satellites (\dcref{sec:ssr}{the chapter on corrections}). The network therefore
+estimates one phase bias per satellite and phase signal, as a random walk:
 \begin{equation}
 \satbiasPB^\sat_\sigl \in \xshared,
 \qquad
-\text{registered by } \texttt{NetworkEstimator::registerPhaseBias}(\sat,\sigl),
-\quad \text{layout key } \texttt{"$\sat$|PB|$\sigl$"},
+\satbiasPB^\sat_{\sigl,k} = \satbiasPB^\sat_{\sigl,k-1} + w_k,
+\qquad
+\operatorname{Var}(w_k) = q_{\mathrm{PB}}\,\dt .
 \label{eq:net-pb-key}
 \end{equation}
-disjoint from the satellite \emph{code}-bias columns (layout key
-\texttt{"$\sat$|CB|$\sigl$"}) and the clock column
-(\texttt{"$\sat$|CLK"}). A station's parameter set names the parameter by
-the typed identity of kind \texttt{sat\_phase\_bias}; the spelling
-\texttt{"$\sat$|$\sigl$|PB"} of \texttt{filter/StateKeySchema} is the
-single-receiver filter's key for the same family
-(\dcref{sec:state}{the state-vector section}). Its process noise is a
-small random walk (\texttt{network.process\_noise.sat\_phase\_bias},
-legacy \texttt{filter.process\_noise.sat\_phase\_bias\_q}; default
-\SI{1e-12}{\metre\squared\per\second}, two orders of magnitude below the
-\texttt{sat\_code\_bias} default of
-\SI{1e-10}{\metre\squared\per\second}). The rate is the carry rate of
-the border, applied as $\mathrm{var} + q\,\dt$ in the carried prior.
-Satellite phase hardware delays are nearly constant but not strictly
-so: a $q=0$ random walk would over-converge the diagonal of $\covM$ and
-leave the column insensitive to real slow drift (the registry kind
-\texttt{sat\_phase\_bias}, \texttt{network/assembly/ParamRegistry}).
+The rate $q_{\mathrm{PB}}$ is \texttt{filter.process\_noise.sat\_phase\_bias\_q} (default
+\SI{1e-12}{\metre\squared\per\second}). It is small because hardware delays change slowly. With a rate of zero the
+variance would shrink until the estimate no longer followed a change.
 
-\begin{remark}
-The estimated $\satbiasPB^\sat_\sigl$ is not the raw satellite phase
-hardware delay, which is not separately estimable. It is the delay
-\emph{lumped with the network pivot-receiver ambiguity/clock datum}
-(Odijk's $\delta^s$, \cite{odijk2003fast}): the estimable combination
-that, when removed by a user receiver, restores the integer property of
-that user's single-difference ambiguities. Because of this lumping the
-phase-bias product must be \emph{consistent}
-(\dcref{sec:ssr}{the SSR-corrections section}): the datum of the network
-and the integer recovery of the user must use the same S-system.
-\end{remark}
+The estimate is not the hardware delay of the satellite. It also contains a part of the satellite's code biases
+(\Cref{eq:net-estimable}), the phase bias of a datum receiver, and whole cycles (\Cref{eq:net-chain-solution}). The user
+still recovers integers, provided that it takes the clocks, the code biases, and the phase biases from one datum.
+\codenote{\texttt{NetworkEstimator::registerPhaseBias} in \texttt{network/solve/Estimator.cpp}}
 
-\subsection{Rank deficiency and the minimum-constraint S-basis}
-\label{sec:net-sbasis}
+\subsection{Rank defects and the datum}\label{sec:net-sbasis}
 
-The undifferenced network system \Cref{eq:net-station-rows} is rank
-deficient. The linear dependencies that the user side removes by
-differencing appear here as exact \emph{gauge freedoms} of the joint
-normal matrix. No observation distinguishes a common shift of all
-satellite clocks of a constellation from the opposite shift of the
-receivers' clocks (the receiver clock for the time-reference
-constellation, the inter-system bias for each other one); none fixes the
-split of an absolute phase bias between the satellite column and the
-per-station ambiguity datum; none fixes the common level of the code
-biases between the satellite and receiver sides, or their split between
-the clock, the ionosphere and the geometry-free combination. These are
-the S-system ambiguities of \cite{teunissen1985generalised}: the data fix
-only \emph{estimable combinations}, and a \emph{datum} must be chosen to
-pin the remaining null space. The gauges are, in the order the datum
-treats them: one clock gauge per constellation; one phase-bias against
-ambiguity gauge per $(\text{satellite},\text{signal})$; and the code-bias
-gauges of \Cref{sec:net-cbdatum}.
+The rows of \Cref{eq:net-station-rows} contain more parameters than the data determine. A \emph{null direction} is a
+change of the parameters that leaves every row unchanged, and the network removes each one with a constraint. The
+constraints form the datum of the network, an S-basis in the terms of \textcite{teunissen1985generalised}. The network
+solves one epoch at a time, so every constraint acts at every epoch. \dcref{sec:net-example}{The worked example} shows
+the null directions of a network with two receivers.
 
-\paragraph{Exact gauge, soft elimination.}
-The datum is a \emph{minimum-constraint} datum applied as exact hard
-pins to the reduced shared system, never a structural elimination of
-columns. Each shared gauge that is a pin is realised as a single
-\emph{Dirichlet pin} of one shared column $c$ to a datum value (almost
-always $0$): the column's known contribution moves to the right-hand
-side, its row and column in the reduced normal matrix are zeroed, and a
-diagonal entry is set so that $x_c = \text{value}$ holds exactly
-(\texttt{NetworkEstimator::solve}, \texttt{applyDatumPins} in
-\texttt{network/solve/Estimator.cpp}). The pin is applied to a
-\emph{copy} of the reduced normals (the kernel's
-\texttt{solveSharedConstrained} seam). The estimator's own reduced
-system stays unmodified, so per-station back-substitution
-(\Cref{sec:net-schur}) stays valid. The pinned diagonal is set to the
-reduced normals' own scale (the largest diagonal magnitude, at least
-one) rather than to unity. An \emph{under}-specified datum then still
-appears as a near-zero \emph{relative} pivot in the positive-definiteness
-guard, independent of the network's overall weighting magnitude. The
-gauges that are rows (code-bias gauges, the sum-to-zero and
-broadcast-anchored clock datums, the S-basis completion) are folded as
-tight constraint rows before the rank gate; their weights are listed in
-the \emph{contributions as armed} table
-(\texttt{network/assembly/Contributions}).
+\Cref{tab:net-nulls} lists the null directions of the reference configurations. A \emph{further code} is a code signal
+beyond the two that the datum pins for a satellite, such as the second GPS code C1W on L1
+(\Cref{sec:net-constellations}). A station that tracks C1W alone on L1 has no receiver bias of this code. In the fourth
+direction of the table its clock, slant ionospheres, and phase biases change in place of that bias.
 
-In S-transform language, let $\bm{x}$ collect the rank-deficient
-undifferenced parameters and $\bm{S}$ be the S-basis selection. The
-emitted satellite corrections are the estimable combination
-$\bm{S}\,\bm{x}$. Choosing the datum is choosing $\bm{S}$, and the pins
-and rows above are the minimal set of rows of $\bm{S}$ that remove the
-deficiency. The datum is declared in the product
-(\texttt{SbasisDeclaration}, \Cref{sec:net-closedloop}) and has two
-halves that live in two places:
-
-\begin{itemize}[leftmargin=*, itemsep=1pt]
-\item \textbf{Shared-block gauges} touch the shared satellite columns:
-      the clock datum, one per constellation, and the code-bias gauges.
-      The clock pins go through the explicit
-      \texttt{NetworkEstimator::Datum} (a list of column pins) and are
-      applied in \texttt{solve}.
-\item \textbf{Local datum elements} live on one station's private
-      block: the phase-bias gauge is realised by tight prior rows on the
-      ambiguities of the elected anchor station, which the emitted
-      satellite phase bias absorbs (Odijk Eq.~4/9). The \emph{caller}
-      folds them into that station's $\bm{A}_{r,\rx}$, $\bm{W}$, and
-      $\bm{y}$ at information $10^{10}$ (row kind \texttt{ambiguity\_pin}),
-      not through the shared \texttt{Datum}. Station priors also make
-      each local block $\Nrr$ full rank for the Schur step
-      (\Cref{sec:net-schur}).
-\end{itemize}
-
-\paragraph{Selectable datum realisations.}
-Each gauge admits alternatives, selected by configuration and recorded in
-the \texttt{SbasisDeclaration}. All produce the same estimable
-$\bm{S}\,\bm{x}$ and differ in how they distribute the gauge.
-\Cref{tab:net-datum} lists what the reference configurations arm and what
-the loader offers instead.
-
-\begin{table}[tbp]
-\centering
-\caption{Datum realisations. The reference configurations are
-\texttt{config/golden/golden\_field\_refound.json} and
-\texttt{config/golden/golden\_sim\_refound.json}.}
-\label{tab:net-datum}
-\footnotesize
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}@{}}
+\begin{table}[!htb]
+\centering \footnotesize\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}p{0.19\linewidth}@{}}
 \toprule
-gauge & reference configurations & other realisations (default status) \\
+Direction & Change & Count & Constraint \\
 \midrule
-clock, per constellation & hard pin of one satellite clock, the pivot; sticky incumbent (\texttt{network.sticky\_pivot}); \Cref{sec:net-pivot} & sum-to-zero over the constellation (\texttt{network.clock\_datum\_sum\_to\_zero}); per-satellite soft anchor to the a priori clock (\texttt{network.clock\_datum\_broadcast\_anchored}); declared pivot (\texttt{network.clock\_datum\_satellite}); coverage election (\texttt{network.pivot\_election}) \\
-phase bias against ambiguity, per (satellite, signal) & prioritized anchor election, held basis (\texttt{network.phase\_datum\_prioritized}, \texttt{network.phase\_datum\_held\_basis}); \Cref{sec:net-phasedatum} & one pivot receiver (the loader default); single-receiver chain (\texttt{network.phase\_datum\_eq34}, off) \\
-satellite code biases & ionosphere-free pin, geometry-free pin and sum-to-zero rows, time-linked, geometry-free pin at the broadcast group delay (\texttt{network.sat\_gf\_datum}); Galileo family difference; \Cref{sec:net-cbdatum} & geometry-free pin at zero or none; Kaula prior (\texttt{network.cb\_kaula\_prior}, off) \\
-receiver code biases & loose zero-mean prior on each station's differential bias (\texttt{network.rx\_code\_bias\_datum}) & none \\
+clocks of a constellation & all its satellite clocks $\mathrel{+}=a$, its receiver clock at every station $\mathrel{+}=a$ & 1 per constellation & pin of one satellite clock, \Cref{sec:net-pivot} \\
+satellite clock and biases & $\sLight\,\Delta\delta t^\sat \mathrel{+}= \gamma$, $\satbiasCB^\sat_\sigl \mathrel{+}= \gamma$, and $\satbiasPB^\sat_\sigl \mathrel{+}= \gamma$ on every signal & 1 per satellite & ionosphere-free pin, \Cref{eq:net-cb-if} \\
+slant ionosphere and satellite biases & $I^\sat_{\rx,1} \mathrel{+}= \kappa$ at every station, $\satbiasCB^\sat_\sigl \mathrel{-}= \mu_\sigl\kappa$, and $\satbiasPB^\sat_\sigl \mathrel{+}= \mu_\sigl\kappa$ on every signal & 1 per satellite & geometry-free pin, \Cref{eq:net-cb-gf} \\
+level of a further code & $\satbiasCB^\sat_\sigl \mathrel{+}= \eta$ at every satellite, the receiver bias of this code $\mathrel{-}= \eta$ at every station that has one & 1 per further code & level row, \Cref{eq:net-cb-level} \\
+receiver phase bias and ambiguities & $\delta_{\rx,\sigl} \mathrel{+}= u$, $\lambda_\sigl N^\sat_{\rx,\sigl} \mathrel{-}= u$ for every satellite & 1 per station and phase signal & chain datum, \Cref{sec:net-chain} \\
+satellite phase bias and ambiguities & $\satbiasPB^\sat_\sigl \mathrel{+}= v$, $\lambda_\sigl N^\sat_{\rx,\sigl} \mathrel{-}= v$ at every station & 1 per satellite and phase signal & chain datum, \Cref{sec:net-chain} \\
 \bottomrule
 \end{tabular}
+\caption{Null directions of the joint model in the reference configurations. The amounts $a$, $\gamma$, $\kappa$,
+$\eta$, $u$, and $v$ are arbitrary. All parameters are in meters.}
+\label{tab:net-nulls}
 \end{table}
 
-\noindent The removed ensemble realisation of the phase gauge
-(a sum-to-zero over the receivers) remains in the S-basis declaration so
-that a stored product naming it can be read, and its Schur-projected
-fold remains a kernel capability (\dcref{sec:net-carry-doors}{the three-doors section}); no
-configuration the loader accepts arms it.
+\paragraph{Count.}
+Each direction moves a parameter that no direction below it in the table moves, so the directions are independent. In
+the order of the table these parameters are the receiver clocks, satellite clock, slant ionospheres, receiver code bias,
+receiver phase bias, and satellite phase bias. The counts therefore add to the rank defect
+\begin{equation}
+D \;=\; G + 2m + L + \sum_{\sigl}\sum_{c}\,(n_c + m_c) .
+\label{eq:net-defect}
+\end{equation}
+$G$ is the number of constellations, $m$ the number of satellites, and $L$ the number of further codes. The sums run
+over the phase signals $\sigl$ and over the connected components $c$ of the graph of each signal (\Cref{sec:net-chain}),
+with $n_c$ stations and $m_c$ satellites. For example, 54 stations, 32 GPS and 30 Galileo satellites, two bands, and the
+further code C1W give $D = 2 + 124 + 1 + 340 = 467$. The datum has exactly $D$ constraints and leaves no direction open,
+so it changes no estimable quantity.
 
-\subsection{The clock datum and the pivot election}\label{sec:net-pivot}
+The count assumes two bands per satellite and a connected graph per constellation. A separate part of the network adds a
+clock direction, and the rank gate detects it (\Cref{sec:net-rankgate}). The other parameters need no constraint. The
+zenith wet delay has a different mapping factor on every line of sight, so the data determine it. The phase-color states
+and the position offsets have priors. The reference configurations do not estimate the receiver code biases of the
+pinned pair (\Cref{sec:net-cbdatum}).
 
-\paragraph{The pivot pin.}
-Adding a constant to every satellite clock of a constellation and
-absorbing it in the receivers' clock and inter-system bias leaves every
-row unchanged. In the default pin mode
-(\texttt{SbasisDeclaration::IsbDatum::PerConstellationSatClockPin}) the
-gauge is fixed by one hard pin per constellation: the clock correction
-of one satellite, the \emph{pivot}, is held at $0$, that is at the
-a priori product clock, and every other clock of the constellation is
-estimated against it. No system is anchored to a receiver clock; each
-station's clock and inter-system bias stay free local states. After the
-local ambiguity pins are eliminated, the reduced shared normals then have
-exactly one null direction per constellation, which is the declared
-S-basis dimension that the rank gate checks (\Cref{sec:net-rankgate}).
-The two alternatives are constraint-realised and need no pivot: the
-sum-to-zero mode replaces the pin by the tight row $\sum_\sat
-\Delta\delta t^\sat = 0$ over the constellation's registered clocks, and
-the broadcast-anchored mode anchors each clock to its own a priori value
-by a soft pseudo-observation of declared $1\sigma$. In both the declared
-dimension is $0$. The reference configurations keep the pin.
-\texttt{network.clock\_datum\_station} names the reference receiver of
-the declaration; the pin is on a satellite clock, never on that
-receiver's clock.
+\paragraph{Constraints.}
+Let the columns of $\bm{V}$ span the null space of the normal equations, and let $\bm{B}^\Tr\stateV=\bm{d}$ hold one
+constraint per null direction, with $\bm{B}^\Tr\bm{V}$ regular. Every solution $\stateV$ of the normal equations then
+maps to the one that meets the constraints:
+\begin{equation}
+\stateV_{B} = \bm{S}\,\stateV + \bm{V}\,(\bm{B}^\Tr\bm{V})^{-1}\bm{d},
+\qquad
+\bm{S} = \bm{I} - \bm{V}\,(\bm{B}^\Tr\bm{V})^{-1}\bm{B}^\Tr .
+\label{eq:net-sbasis}
+\end{equation}
+The choice of $\bm{B}$ and $\bm{d}$ is the datum, and it changes no residual. The network writes the constraints in
+three places:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The phase datum consists of rows in the equations of the stations. Each row pins an ambiguity or a receiver phase
+      bias with the weight \SI{1e10}{\per\metre\squared}, a standard deviation of \SI{0.01}{mm}.
+\item The code-bias datum consists of rows on the shared parameters with the weight \SI{1e3}{\per\metre\squared}, a
+      standard deviation of about \SI{3}{cm}.
+\item The clock datum consists of exact pins, which the network applies when it solves for the shared parameters.
+\end{itemize}
+\Cref{tab:net-datum} lists the settings of the datum. The product declares its datum (\dcref{sec:net-wire-contract}{the
+section on the product file}).
 
-\paragraph{Choosing the pivot.}
-The pivot is only a gauge, but a satellite that few stations track, that
-the broadcast flags unhealthy, or that enters the Earth's shadow soon,
-holds the whole constellation's clock level on a weak and short-lived
-tie. The choice per constellation, in priority order
-(\texttt{NetworkSbasis::electClockPivot}):
+\begin{table}[!htb]
+\centering \footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}p{0.09\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+Setting & Default & Reference & Effect \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Clock datum} (\Cref{sec:net-pivot})} \\
+\texttt{sticky\_pivot} & off & on & keeps the clock pivot while the network observes it \\
+\texttt{scoped\_handover\_response} & off & on & limits a change of the pivot to its constellation \\
+\texttt{handover\_stransform} & off & on & moves the carried clocks to the new pivot, \Cref{eq:net-handover-s} \\
+\texttt{handover\_stransform\_dense} & off & on & moves their covariance with them, exactly \\
+\texttt{clock\_anchor\_datum\_keep} & off & on & keeps the clocks held through the change \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Code-bias datum} (\Cref{sec:net-cbdatum})} \\
+\texttt{estimate\_sat\_code\_bias} & off & on & satellite code biases as shared parameters \\
+\texttt{w6\_iono\_constraint} & \texttt{auto} & \texttt{none} & no ionosphere map as a constraint \\
+\texttt{sat\_gf\_datum} & \texttt{none} & \texttt{broadcast\_tgd} & value of the geometry-free pin \\
+\texttt{code\_datum\_time\_linked}, \texttt{sat\_gf\_datum\_time\_linked} & off & on & targets of the code-bias rows from the last accepted epoch \\
+\texttt{code\_pin\_single\_leg\_hold} & off & on & response to the loss of one signal of the pair \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Phase datum} (\Cref{sec:net-chain,sec:net-chain-events})} \\
+\texttt{phase\_datum\_eq34} & off & on & chain datum \\
+\texttt{phase\_datum\_eq34\_family} & \texttt{signal} & \texttt{pair} & one tree for two bands \\
+\texttt{phase\_datum\_eq34\_rpb\_in\_block} & off & on & carry of the receiver phase bias in the station's block \\
+\texttt{phase\_datum\_eq34\_rpb\_prior\_sigma\_m} & 1 & 0 & standard deviation of a zero-mean prior on each receiver phase bias, in meters, 0 for no prior \\
+\texttt{phase\_datum\_eq34\_carry\_shift} & off & on & shift of the carried values, \Cref{eq:net-chain-shift} \\
+\texttt{phase\_datum\_eq34\_event\_rows} & empty & six entries & rules for changes of the tree, \Cref{tab:net-chain-events} \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Test of the datum} (\Cref{sec:net-rankgate})} \\
+\texttt{sbasis\_complete} & off & on & completion of the datum \\
+\texttt{rank\_gate\_tol} & $10^{-9}$ & $10^{-11}$ & bound of the rank gate \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the datum, with the prefix \texttt{network}. The reference configurations change each of them.}
+\label{tab:net-datum}
+\end{table}
+\codenote{\texttt{NetworkSbasis} in \texttt{network/solve/Sbasis.cpp}, \texttt{networkPhaseDatumPinRows} in
+\texttt{network/solve/PhaseDatum.cpp}, \texttt{SbasisDeclaration} in \texttt{network/solve/Sbasis.hpp}}
+
+\subsection{Clock datum and pivot}\label{sec:net-pivot}
+
+One constant added to all satellite clocks of a constellation and to its receiver clocks changes no row. The network
+removes this freedom with one pin per constellation, which holds the clock correction of one satellite at zero. This
+satellite is the \emph{clock pivot}. It keeps its a~priori clock, and the network estimates the other clocks against it.
+The pin is exact (\Cref{sec:net-schur}).
+
+No row pins a receiver clock, not even that of the \emph{clock datum station}
+(\texttt{network.clock\_datum\_station}). The schedule of the epochs starts from the file of this station
+(\Cref{sec:net-arch}).
+
+\paragraph{Choice of the pivot.}
+For each constellation the network takes the first of these satellites that it observes:
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-\item the declared pin \texttt{network.clock\_datum\_satellite}, kept
-      even when unhealthy;
-\item the sticky incumbent (\texttt{network.sticky\_pivot}, armed in the
-      reference configurations), while it stays registered and, under
-      \texttt{network.sat\_health}, healthy: a new pivot is chosen only
-      when the incumbent is absent, and the old one returning does not
-      flip the datum back;
-\item the pick of an earlier election that no emitted product has
-      adopted yet;
-\item a new pick: the first registered satellite in lexical order or,
-      with \texttt{network.pivot\_election} set to \texttt{coverage}, the
-      satellite the coverage ranking below names.
+\item the satellite of \texttt{network.clock\_datum\_satellite} (default empty),
+\item with \texttt{network.sticky\_pivot}, the pivot of the last emitted product,
+\item the first satellite of the constellation in alphabetical order.
 \end{enumerate}
+A sticky pivot therefore changes only when it leaves, and its return does not change the datum back. With
+\texttt{network.sat\_health} = \texttt{pivot} (\Cref{sec:net-constellations}) the second and the third choice pass over
+a satellite that the broadcast flags unhealthy.
 
-\paragraph{Election by predicted coverage.}
-The election (\texttt{network/solve/PivotElection}) applies at a
-constellation's first epoch and at a forced handover only (the incumbent
-left the registered set, or the broadcast flags it unhealthy). It reads
-no observation: it uses the orbit product, the roster coordinates and the
-Sun. For a candidate satellite $i$ with an orbit and the samples
-$t_k = t_0 + k\,\Delta$, $k = 0,\dots,K$, with
-$K = \lfloor H/\Delta\rfloor$, horizon $H$
-(\texttt{network.pivot\_election\_horizon\_s}, default
-\SI{7200}{\second}) and step $\Delta$
-(\texttt{network.pivot\_election\_step\_s}, default \SI{300}{\second}),
-the score is
+\texttt{network.pivot\_election} (default \texttt{off}) replaces the third choice by an election. The value
+\texttt{coverage} predicts for each satellite $i$ how many stations will see it, and for how long:
 \begin{equation}
 n_i \;=\; \Big|\Big\{(k,\rx) \;:\; \rx\in\rxset,\ 0\le k\le K,\
-          \theta^\sat_\rx(t_k) \ge \theta_{\min}\Big\}\Big|,
+          \elev^\sat_\rx(t_0+k\,\Delta) \ge \elev_{\min}\Big\}\Big| .
 \label{eq:net-pivot-score}
 \end{equation}
-with $\theta_{\min}$ the run's elevation mask
-(\texttt{processing.elevation\_mask\_deg}), and the umbra time of $i$
-is the first sample inside the cylindrical Earth shadow (radius scaled
-by \texttt{GnssConfig::getEclipseShadowScale}). Candidates that stay out
-of the umbra for the whole horizon come first, and the largest $n_i$
-wins. When every candidate enters the umbra, the one that enters it last
-wins, then the larger $n_i$. A tie goes to the lexically first
-satellite, and a candidate without an orbit is never elected. The
-ranking is a pure function of integer counts, so the preview before
-PASS~B and the solve glue, which both elect, always agree. The setting
-is default off, never armed, and inert under the two constraint-realised
-clock datums
-(\texttt{docs/refound/PIV\_pivot\_election\_coverage\_2026-10-17.md}).
+The $K+1$ samples start at the current epoch $t_0$ and cover \texttt{network.pivot\_election\_horizon\_s} (default
+\SI{7200}{s}) in steps $\Delta$ of \texttt{network.pivot\_election\_step\_s} (default \SI{300}{s}). The angle
+$\elev_{\min}$ is the elevation mask of the run. The largest $n_i$ wins among the healthy satellites that stay out of
+the Earth's shadow. When all of them enter it, the last one to do so wins.
 
-\paragraph{Handover.}
-When the pin moves from satellite $p$ to $q$ inside a constellation, the
-estimable clock solution of the whole constellation is re-referenced.
-The pin swap is a rank-one S-transform along the constellation's
-structural clock null direction $v_c$:
+\paragraph{Change of the pivot.}
+The network carries the satellite clocks into the next epoch (\dcref{sec:net-vehicle-clock}{the section on the clock
+anchor}). A new pivot $q$ gives the clocks of the constellation a new reference. The S-transformation of
+\Cref{eq:net-sbasis} then subtracts the carried clock $x_q$ from every carried clock $x_i$ of the constellation:
 \begin{equation}
-c_0 = \frac{x_q^{\text{pre}}}{v_c[q]},
+x_i \leftarrow x_i - x_q,
 \qquad
-x_i \leftarrow x_i - v_c[i]\,c_0,
-\qquad
-\mathrm{var}_i \leftarrow \mathrm{var}_i + v_c[i]^2\,\mathrm{var}_q,
+\operatorname{Var}(x_i) \leftarrow \operatorname{Var}(x_i) + \operatorname{Var}(x_q) - 2\operatorname{Cov}(x_i, x_q) .
 \label{eq:net-handover-s}
 \end{equation}
-where $x_q^{\text{pre}}$ is the carried level of the incoming pivot in
-the outgoing frame (\texttt{network/solve/HandoverStransform}). Only the
-constellation's clock columns have a nonzero component of $v_c$, and
-every between-satellite difference is unchanged to machine precision.
-With \texttt{network.handover\_stransform} the carried clocks are
-re-expressed this way and folded; without it the carry of the changed
-constellation is skipped for one epoch and re-levels from the data.
-The code-bias and phase-bias carries are released to fold unchanged,
-because their gauges are realised independently of the clock pivot. The
-variance update drops the cross term, which is conservative for the
-positively correlated clock common mode; the full $\bm{S}\bm{P}\bm{S}^\Tr$
-form is a separate default-off setting
-(\texttt{network.handover\_stransform\_dense}). The time-linked clock
-anchor and the clock step test that bind a satellite's carried clock
-across epochs are in \dcref{sec:net-vehicle}{the float-ambiguity-vehicle
-section}.
+The right-hand sides hold the values in the old datum. Differences between satellites do not change. The code and phase
+biases need no transformation, because their datum does not depend on the pivot. The product declares the new clock
+datum of the constellation (\dcref{sec:net-wire-steps}{the section on declared steps}).
+Unless \texttt{network.handover\_stransform\_dense} (default off, on in the reference configurations) is on, the
+network leaves out the covariance term and keeps the stored covariances. In the prior of this epoch the variance of a
+clock difference between two satellites other than $q$ is then too large by $2\operatorname{Var}(x_q)$.
 
-\subsection{The phase datum}\label{sec:net-phasedatum}
+Without \texttt{network.handover\_stransform} the carried clocks and biases of the constellation drop out for one epoch.
+Without \texttt{network.scoped\_handover\_response} those of all constellations do.
 
-The satellite phase bias $\satbiasPB^\sat_\sigl$ is collinear with the
-column of ambiguities $\{N^\sat_{\rx,\sigl}\}_\rx$ (null vector
-$\delta \satbiasPB^\sat_\sigl = -\delta N^\sat_{\rx,\sigl}$ for any
-per-satellite shift). The datum fixes this gauge once per
-$(\text{satellite},\text{signal})$ key by pinning the ambiguity of one
-station. The emitted phase bias therefore carries that station's
-ambiguity lump (\Cref{sec:net-phasebias}).
+\paragraph{Clock datums without a pivot.}
+Two settings replace the pins by rows:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \texttt{network.clock\_datum\_sum\_to\_zero} (default off) sets the sum of a constellation's clock corrections to
+      zero.
+\item \texttt{network.clock\_datum\_broadcast\_anchored} (default off) ties each clock to its broadcast value with a
+      soft row. These rows outnumber the null directions, so they also add information.
+\end{itemize}
+\codenote{\texttt{NetworkSbasis::electClockPivot} and \texttt{NetworkSbasis::buildSharedDatum} in
+\texttt{network/solve/Sbasis.cpp}, \texttt{networkClockDatum} in \texttt{network/solve/ClockDatum.cpp},
+\texttt{rankPivotCandidates} in \texttt{network/solve/PivotElection.cpp}, \texttt{applyClockStransform} in
+\texttt{network/solve/HandoverStransform.cpp}}
 
-\paragraph{Legacy single pivot.}
-By default the datum receiver is one pivot receiver, whose ambiguities
-are all pinned (at information $10^{10}$), and the shared phase-bias set
-is restricted to the keys that pivot tracks. A satellite low or unseen at
-the pivot then has no clean gauge.
+\subsection{Code-bias datum}\label{sec:net-cbdatum}
 
-\paragraph{Prioritized anchors.}
-With \texttt{network.phase\_datum\_prioritized} (armed in the reference
-configurations) the shared set is the \emph{union} of the keys that at
-least \texttt{network.phase\_datum\_min\_stations} stations track (the
-coverage gate; a key below the bar is pruned at every station and, with
-\texttt{network.phase\_datum\_gate\_drop\_erase}, its carried ambiguities
-are erased at the drop edge). For each key one tracking station is the
-\emph{anchor}: its ambiguity is pinned and the other stations' are free.
-This is the same one-pin-per-gauge constraint realised at a different
-station per key
-(\texttt{networkBuildPhaseDatumCandidates} and
-\texttt{networkElectPhaseAnchors}, \texttt{network/solve/PhaseDatum}).
-The election keeps the sticky incumbent while it is present, still
-tracks the key and is not deposed by a screen flag on its own column
-(\texttt{network.phase\_datum\_sticky}, default on). Otherwise, under the
-held basis, the candidates whose arc is old enough
-(\texttt{network.phase\_anchor\_min\_age\_ep}) and has been free of
-screen flags for \texttt{network.phase\_anchor\_flag\_quiet\_ep} epochs
-are ranked by descending elevation, and the highest one whose carried
-level passes the handover ledger test is elected. When none passes, the
-highest eligible one is elected and pinned at $0$, a cold handover, and
-when none is eligible the coverage-ranked sweeps over the trackers elect
-(coverage is counted above \texttt{network.phase\_datum\_pref\_elev\_deg},
-default \SI{15}{\degree}). A handover pins the incoming anchor at its own
-carried level (\texttt{network.phase\_datum\_handover\_continuous}), so the
-family's frame does not step. The ledger test refuses a successor with no
-ledger entry, a non-finite value, or a carried variance that is not
-finite, not positive or above
-\texttt{network.phase\_datum\_handover\_max\_var\_m2}; a cold
-handover steps the emitted phase bias, and it is declared to the user
-(\texttt{network.phase\_datum\_held\_mark\_cold}). The
-\emph{held basis} (\texttt{network.phase\_datum\_held\_basis}) freezes
-the pin value of a retained incumbent for its whole tenure, so the datum
-is constant between declared handovers
-(\dcref{sec:net-vehicle}{the float-ambiguity-vehicle section}). The
-election runs once per epoch after the admission screens, whose withholds
-prune the states an election could otherwise pin
-(\texttt{network/solve/PhaseAnchorEpoch}).
+With \texttt{network.estimate\_sat\_code\_bias} the network estimates a code bias $\satbiasCB^\sat_\sigl$ per satellite
+and code signal, and it applies no satellite biases of a bias file. A bias is a shared parameter when at least two
+stations of the epoch observe the signal. With one station the data could not tell the bias from that station's own
+delay. A satellite that only one station observes leaves the epoch with all its rows.
 
-\paragraph{Chain datum.}
-With \texttt{network.phase\_datum\_eq34} (off) the gauge is fixed by one
-datum-receiver phase-bias pin plus a spanning tree of ambiguity pins over
-the bipartite receiver--satellite graph per (constellation, signal)
-connected component, with per-(receiver, system, signal) phase-bias
-split states $\delta_{\rx,\sigl}$ that carry each receiver's fractional
-bias (\texttt{network/solve/ChainDatum}). It is the substrate of the
-invariant DD carry (\dcref{sec:net-carry-cycles}{the cycle-space
-section}).
+The rows of \Cref{tab:net-cbdatum} remove the second, third, and fourth directions of \Cref{tab:net-nulls}. With
+\texttt{network.w6\_iono\_constraint} = \texttt{none} no ionosphere map constrains the slant ionospheres, so these rows
+are the whole datum of the code biases. With the default \texttt{auto} an ionosphere map takes the place of the
+geometry-free pins (\dcref{sec:atmos-gim}{the section on ionosphere maps}). \texttt{network.cb\_kaula\_prior} (default
+off) adds a weak zero-mean prior to every code bias.
+\begin{table}[!htb]
+\centering \footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.06\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}@{}}
+\toprule
+Row & One row for each & Target & Target with a previous value \\
+\midrule
+ionosphere-free pin, \Cref{eq:net-cb-if} & satellite with two frequencies & 0 & previous combination \\
+geometry-free pin, \Cref{eq:net-cb-gf} & satellite with two frequencies & $d^\sat_{\mathrm{GF}}$ & previous combination \\
+geometry-free pin with $\sigl_1$ & further signal on another frequency than $\sigl_1$ & $d^\sat_{\mathrm{GF}}$ & previous combination of that signal \\
+sum of the biases & satellite with one frequency & 0 & 0, or the held value of a lost pair \\
+level of a signal, \Cref{eq:net-cb-level} & constellation and signal with a bias that no geometry-free pin holds & 0 & previous sum over the same satellites \\
+\bottomrule
+\end{tabular}
+\caption{Constraint rows of the satellite code biases. The last column applies with the time link.}
+\label{tab:net-cbdatum}
+\end{table}
 
-\subsection{The satellite code-bias datum}\label{sec:net-cbdatum}
-
-With \texttt{network.estimate\_sat\_code\_bias} the network estimates a
-code bias $\satbiasCB^\sat_\sigl$ per satellite and code signal, and
-the external \texttt{.BIA} product is not used. The code biases are
-collinear with the clock, the slant ionosphere and the receiver code
-biases. The datum rows are built by
-\texttt{NetworkSbasis::buildCodeBiasDatumRows}, folded by
-\texttt{networkCodeBiasDatum} (stage~2 of the solve) as tight rows of
-information $10^{3}$, before the rank gate. With no ionosphere constraint
-(\texttt{network.w6\_iono\_constraint} \texttt{none}, armed in the
-reference configurations) these rows are the whole code-bias datum.
-
-\paragraph{Per-satellite pins.}
-For a satellite with code signals $\sigl_1,\sigl_2$ (the two lowest
-distinct-frequency signals of its registered set, chosen
-deterministically), two rows are built. The ionosphere-free pin ties the
-clock-common gauge,
+\paragraph{Pins of a satellite.}
+The pair $(\sigl_1,\sigl_2)$ of a satellite follows from its shared code biases. The network sorts their signals by the
+band digit and then by the name. The first is $\sigl_1$, and $\sigl_2$ is the next one on another frequency. The
+ionosphere-free pin ties the code biases to the clock,
 \begin{equation}
 a_1\,\satbiasCB^\sat_{\sigl_1} + a_2\,\satbiasCB^\sat_{\sigl_2} = 0,
 \qquad
-a_1 = \frac{f_1^2}{f_1^2 - f_2^2},\quad
-a_2 = -\frac{f_2^2}{f_1^2 - f_2^2},
+a_1 = \frac{f_{\sigl_1}^2}{f_{\sigl_1}^2 - f_{\sigl_2}^2},\quad
+a_2 = -\frac{f_{\sigl_2}^2}{f_{\sigl_1}^2 - f_{\sigl_2}^2},
 \label{eq:net-cb-if}
 \end{equation}
-so the ionosphere-free lump lives in the estimable satellite clock. The
-geometry-free pin fixes the split that the slant ionosphere would
-otherwise absorb,
+so the ionosphere-free code delay of the satellite becomes part of its clock. The geometry-free pin separates the code
+biases from the slant ionospheres,
 \begin{equation}
-\frac{\satbiasCB^\sat_{\sigl_2} - \satbiasCB^\sat_{\sigl_1}}
-     {\mu_{\sigl_2} - \mu_{\sigl_1}}
+\frac{\satbiasCB^\sat_{\sigl_2} - \satbiasCB^\sat_{\sigl_1}}{\tilde\mu - 1}
 \;=\; d^\sat_{\mathrm{GF}},
 \qquad
-\mu_\sigl = \frac{f_1^2}{f_\sigl^2},
+\tilde\mu = \frac{f_{\sigl_1}^2}{f_{\sigl_2}^2} .
 \label{eq:net-cb-gf}
 \end{equation}
-with $d^\sat_{\mathrm{GF}}$ a datum quantity: any value is legal and the
-estimable parameters absorb the difference. \texttt{network.sat\_gf\_datum}
-selects it: \texttt{none}, \texttt{zero}, or \texttt{broadcast\_tgd}
-(pinned in both reference configurations), where
-$d^\sat_{\mathrm{GF}} = \sLight\,T_{\mathrm{GD}}$ for GPS $(L1,L2)$ and
-$\sLight\,\mathrm{BGD}(E1,E5a)$ for Galileo $(E1,E5a)$. The identity is
-exact: in the model's sign convention the broadcast biases are
-$\sLight T_{\mathrm{GD}}\,\mu_\sigl$, whose ionosphere-free combination
-is identically zero and whose geometry-free combination is
-$\sLight T_{\mathrm{GD}}$, so the two pins do not conflict. The target is
-used only when the pinned pair is the pair the group delay describes;
-any other pair falls back to zero and is counted. Extra signals of a
-satellite are pinned through their geometry-free combination against the
-band-1 reference at the same target, and a channel whose every column
-the datum pins has its sum-to-zero row suppressed.
+For GPS and Galileo $\sigl_1$ lies on \SI{1575.42}{MHz}, and $\tilde\mu$ equals $\mu_{\sigl_2}$ of
+\dcref{eq:iono-scaling}{the ionospheric scaling}.
 
-\paragraph{Level of each channel.}
-The common level of a channel $(g,\sigl)$ between the satellite and the
-receiver sides is fixed by a sum-to-zero row over the satellites that
-carry it. On the receiver side the same freedom is fixed by a loose
-zero-mean prior $\delta_{\rx}\sim N(0,\sigma^2)$ on each station's
-differential bias (\texttt{network.rx\_code\_bias\_datum}, armed;
-$\sigma$ = \texttt{network.rx\_code\_bias\_datum\_sigma\_m}, default
-\SI{10}{\metre}). The prior adds $1/\sigma^2$ along the common mode,
-independent of the station count, and leaves the between-station
-differences to the data.
+\paragraph{Geometry-free level.}
+Any value of $d^\sat_{\mathrm{GF}}$ is a valid datum, because the slant ionospheres take up the difference.
+\texttt{network.sat\_gf\_datum} chooses it:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \texttt{none} omits the geometry-free pins.
+\item \texttt{zero} sets the value 0.
+\item \texttt{broadcast\_tgd} takes the broadcast group delay. This is $\sLight\,T_{\mathrm{GD}}$ for the GPS pair (L1,
+      L2) and $\sLight\,\mathrm{BGD}(\mathrm{E1},\mathrm{E5a})$ for the Galileo pair (E1, E5a). The value is 0 for a
+      pair that the group delay does not describe and for a satellite without a navigation record.
+\end{itemize}
+In the sign of the parameters the broadcast biases are $\sLight\,T_{\mathrm{GD}}$ on $\sigl_1$ and
+$\tilde\mu\,\sLight\,T_{\mathrm{GD}}$ on $\sigl_2$. Their ionosphere-free combination is zero and their geometry-free
+combination is $\sLight\,T_{\mathrm{GD}}$, so the two pins agree.
 
-\paragraph{Time linking.}
-With \texttt{network.code\_datum\_time\_linked} (armed) the rows pin the
-\emph{change} of the datum instead of its level. The right-hand side of
-the ionosphere-free row becomes the satellite's previous solved
-combination $a_1\hat\satbiasCB_{\sigl_1,\text{prev}}
-+ a_2\hat\satbiasCB_{\sigl_2,\text{prev}}$, but only when the pair is
-unchanged and both signals have previous values; otherwise the row
-re-seeds at $0$ and the satellite is marked. The geometry-free rows
-carry their previous combination
-(\texttt{network.sat\_gf\_datum\_time\_linked}), with the absolute target
-only at a first sighting. The sum-to-zero row spans the channel's
-\emph{veterans} (satellites with a previous solved value) with right-hand
-side $\sum_{\text{vet}}\hat\satbiasCB^\sat_{\sigl,\text{prev}}$, so a
-rise or set does not move the target. A channel with no veteran
-re-seeds at $\sum = 0$, which is the one path on which the emitted level
-re-references; it is counted and declared.
+The setup reads one group delay per satellite and keeps it for the whole run. By default
+(\texttt{network.sat\_gf\_latch} = \texttt{window}) this is the median of the satellite's healthy records with a clock
+epoch inside the processing window. Without such a record it is the healthy record in force at the start of the window.
+The value \texttt{start} takes the record that a receiver holds at the start of the run, so the datum does not depend on
+the length of the run. Both rules prefer the F/NAV records of Galileo.
 
-\paragraph{Family difference.}
-Galileo band-1 and band-5 codes come in two families by tracking
-attribute: the combined I+Q correlator output (attribute \texttt{X}, the
-\emph{secondary} family) and the discrete components (the pilot,
-the \emph{primary} family; \texttt{channelFamilyOf}). Their biases are
-distinct hardware paths with their own bias. A time-linked sum-to-zero
-row per family would leave the two families' levels independent, so
-that the combined and pilot clocks differ by a datum accident.
-With \texttt{network.code\_datum\_family\_difference} (armed with
-\texttt{network.code\_datum\_time\_linked}) the sum-to-zero row of a
-secondary channel $X$ is replaced by a row over the satellites
-$\mathcal{C}$ that carry both $X$ and its primary partner $P$ of the same
-band,
+\paragraph{Level of a signal.}
+A further code on the carrier of $\sigl_1$, such as C1W beside C1C, has no geometry-free combination with $\sigl_1$, so
+its biases stay free. One row fixes their common level against the receiver biases of the code,
 \begin{equation}
-\sum_{\sat\in\mathcal{C}}
+\sum_{\sat\in\mathcal{V}} \satbiasCB^\sat_\sigl
+\;=\; \sum_{\sat\in\mathcal{V}} \hat\satbiasCB^\sat_{\sigl,\mathrm{prev}} ,
+\label{eq:net-cb-level}
+\end{equation}
+where $\mathcal{V}$ holds the satellites of the signal with a value $\hat\satbiasCB^\sat_{\sigl,\mathrm{prev}}$ of the
+last accepted epoch. Without such a satellite the row spans all satellites of the signal, with the target 0. The network
+omits the row when geometry-free pins hold every bias of the signal.
+
+On the second band of the pair and on a third band a further code has a geometry-free pin. This pin asserts more than a
+datum, because a station that observes the codes together already determines the bias up to a common level. Two settings
+leave such a bias free and use the level row for its signal: \texttt{network.sat\_isc\_state} (default off) on the
+second band and \texttt{network.sat\_gf\_extra\_band\_free} (default off) on a third band.
+
+\paragraph{Time link.}
+With fixed targets the level would move at every rise and set, because the satellites of the level row change. The two
+time-link settings of \Cref{tab:net-datum} therefore replace each target by the value of the same combination at the
+last accepted epoch. The datum then moves only when a row restarts:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The ionosphere-free pin restarts at 0 when the satellite changes its pair or lacks a previous value.
+\item A geometry-free pin restarts at $d^\sat_{\mathrm{GF}}$ when a signal lacks a previous value, for example when the
+      satellite returns after an absence.
+\item The level row restarts when no satellite of the signal has a previous value.
+\end{itemize}
+A restart of the ionosphere-free pin or of the level row can move the emitted clocks and code biases. The product then
+marks the satellites concerned (\dcref{sec:net-wire-steps}{the section on declared steps}), except at their first
+appearance. \texttt{network.code\_datum\_pair\_continuity} (default off) avoids the restart at a change of the pair. The
+new pair then continues from its own previous combination.
+
+\paragraph{Loss of one signal of the pair.}\label{sec:sta-codepin}
+A satellite loses one signal of its pair when fewer than two stations observe that signal. The remaining bias then has
+the row of a satellite with one frequency and the target 0. Together with the carried value this row would pull the bias
+toward 0 a little at every epoch, and the satellite clock would follow. \texttt{network.code\_pin\_single\_leg\_hold}
+keeps the level through the gap. It needs the time link.
+
+Let $\sigl_a$ be the signal that stays and $\sigl_b$ the lost one. The network stores the values
+$\hat\satbiasCB^\sat_{\sigl_a}$ and $\hat\satbiasCB^\sat_{\sigl_b}$ of the last accepted epoch before the loss.
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item In the gap one row holds the remaining bias, $\satbiasCB^\sat_{\sigl_a} = \hat\satbiasCB^\sat_{\sigl_a}$.
+\item A station that still observes $\sigl_b$ applies $\hat\satbiasCB^\sat_{\sigl_b}$ as a known bias in its code row.
+\item When $\sigl_b$ returns, both pins use $\hat\satbiasCB^\sat_{\sigl_b}$ as its previous value. The pair continues at
+      the level before the loss.
+\end{itemize}
+The hold ends without this last step when the satellite also loses $\sigl_a$ or returns on another pair. The event trace
+names the start, the return, and the end (\texttt{CB\_PIN}).
+\codenote{\texttt{NetworkSbasis::buildCodeBiasDatumRows}, \texttt{NetworkSbasis::selectIfPinPair},
+\texttt{NetworkSbasis::satGfBroadcastTarget}, \texttt{NetworkSbasis::latchBroadcastGroupDelays}, and
+\texttt{networkCodePinLegKnownBiases} in \texttt{network/solve/Sbasis.cpp}, \texttt{networkCodeBiasDatum} in
+\texttt{network/solve/CodeBiasDatum.cpp}, \texttt{Application::networkAssemblyRegisterColumns\_} in
+\texttt{network/driver/ApplicationNetworkAssembly.cpp}}
+
+\paragraph{Receiver code biases.}
+The code delays of a receiver on a pair of bands have two parts. The ionosphere-free part belongs to the receiver clock
+of the constellation. The geometry-free part shifts all slant ionospheres of the station for the constellation alike.
+With free slant ionospheres the data can determine neither this part nor its difference between two stations. The
+network treats it in one of two ways:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{Without a bias file} the model has no parameter for the geometry-free part, and the slant ionospheres
+      contain it. The reference configurations read no such file (\texttt{files.use\_bias\_file}, default on, reference
+      value off). They switch the prior of the second case on, but it has nothing to act on.
+\item \emph{With a bias file} that names the reference pair of the constellation, each station has a differential code
+      bias. This adds one null direction per station and constellation. The prior $N(0,\sigma^2)$ of
+      \texttt{network.rx\_code\_bias\_datum} (default off) holds it, with $\sigma$ from
+      \texttt{network.rx\_code\_bias\_datum\_sigma\_m} (default \SI{10}{m}). The frozen float configurations and the
+      BeiDou configuration are in this case.
+\end{itemize}
+\texttt{network.rx\_gf\_datum} chooses how the prior enters: at every epoch (\texttt{prior\_refold}, default), once at
+the start of the bias (\texttt{birth\_prior}), or as an exact row (\texttt{hard}).
+\deviation{The default adds the same prior again to the carried bias at every epoch. After $n$ epochs the stated
+standard deviation is about $\sigma/\sqrt{n}$, although no data inform the bias.}
+\codenote{\texttt{ReceiverBiasResolver::resolveReceiverBias} in \texttt{measurement/ReceiverBias.cpp},
+\texttt{networkRxCbPriors} in \texttt{network/carry/RxCodeBiasCarry.cpp}}
+
+\paragraph{Contents of the estimates.}
+The clock datum and the code-bias datum decide what the estimates contain. The true code biases of a pair of bands have
+an ionosphere-free and a geometry-free part, $B^\sat_\sigl = B^\sat_{\mathrm{IF}} + \mu_\sigl\,B^\sat_{\mathrm{GF}}$ and
+$B_{\rx,\sigl} = B_{\rx,\mathrm{IF}} + \mu_\sigl\,B_{\rx,\mathrm{GF}}$. Let $\widehat{\mathrm{d}t}{}^\sat$ be the
+a~priori clock plus the estimated correction. For a GPS or Galileo satellite the datum gives
+\begin{equation}
+\begin{aligned}
+\sLight\,\widehat{\mathrm{d}t}{}^\sat &= \sLight\,\mathrm{d}t^\sat + B^\sat_{\mathrm{IF}} + C_g, &\qquad
+\satbiasCB^\sat_\sigl &= \mu_\sigl\,d^\sat_{\mathrm{GF}}, \\
+\hat I^\sat_{\rx,1} &= I^\sat_{\rx,1} + B_{\rx,\mathrm{GF}} - \big(B^\sat_{\mathrm{GF}} + d^\sat_{\mathrm{GF}}\big), & & \\
+\beta^\sat_\sigl &= -b^\sat_\sigl + B^\sat_{\mathrm{IF}} - \mu_\sigl\,\big(B^\sat_{\mathrm{GF}} + d^\sat_{\mathrm{GF}}\big), &\qquad
+\beta_{\rx,\sigl} &= b_{\rx,\sigl} - B_{\rx,\mathrm{IF}} + \mu_\sigl\,B_{\rx,\mathrm{GF}} .
+\end{aligned}
+\label{eq:net-estimable}
+\end{equation}
+$C_g$ is one constant per constellation, which makes the correction of the clock pivot zero. The phase rows contain the
+same clocks and slant ionospheres. The constants $\beta^\sat_\sigl$ and $\beta_{\rx,\sigl}$ are what remains of the
+biases of the satellite and of the receiver in these rows. The phase datum of \Cref{sec:net-chain} works with these
+constants.
+
+The estimated ionosphere contains these biases too, so a user must take an ionosphere correction of the network from the
+same datum as the clocks and biases. When the broadcast group delay is close to the truth,
+$B^\sat_{\mathrm{GF}} + d^\sat_{\mathrm{GF}}$ is small, and the estimated ionosphere contains little of the satellite's
+code delay.
+
+\paragraph{Galileo codes of two tracking modes.}
+The frozen float configurations and the BeiDou configuration do not join the Galileo tracking modes
+(\Cref{sec:net-constellations}). There the combined signals C1X and C5X have biases of their own beside C1C and C5Q. A
+receiver tracks one mode only, so the data do not fix the offset between the modes.
+\texttt{network.code\_datum\_family\_difference} (default off) replaces the level row of a combined signal $X$ by a row
+on its difference to the pilot signal $P$ of the same band:
+\begin{equation}
+\sum_{\sat\in\mathcal{V}}
    \left(\satbiasCB^\sat_{X} - \satbiasCB^\sat_{P}\right)
-\;=\; \sum_{\sat\in\mathcal{C}_{\text{vet}}}
-   \left(\hat\satbiasCB^\sat_{X} - \hat\satbiasCB^\sat_{P}\right)_{\text{prev}},
+\;=\; \sum_{\sat\in\mathcal{V}}
+   \left(\hat\satbiasCB^\sat_{X} - \hat\satbiasCB^\sat_{P}\right)_{\mathrm{prev}} .
 \label{eq:net-cb-family}
 \end{equation}
-time-linked like the sum-to-zero row. The partner is the same-band
-primary channel with the most satellites in common. The sum-to-zero row
-is kept where no partner or common satellite exists, where every
-spanned secondary column is pinned by another row, and for one epoch
-when the family row has no veteran but the sum-to-zero row has. At the
-first sighting of a secondary or partner column, with
-\texttt{network.code\_family\_birth\_prior\_sigma\_m} (armed at
-\SI{0.10}{\metre}), one soft row
-$\satbiasCB^\sat_X - \satbiasCB^\sat_P = \mu$ is folded, with $\mu$ the
-family's veteran mean difference and $0$ without a veteran. The
-option \texttt{network.code\_datum\_pair\_continuity}, which holds the
-ionosphere-free pin pair through a gap, is off: it preserved the two
-families' birth realisations and worsened pilot-family users
-(\texttt{docs/record/refound/GFC\_galileo\_family\_clock\_datum\_2026-10-10.md},
-\texttt{docs/record/refound/GAD\_galileo\_adoption\_2026-10-13.md}).
+$\mathcal{V}$ holds the satellites with both biases and a previous value of both. Without such a satellite the row spans
+all satellites with both biases, with the target 0. The level row of $X$ stays when no satellite has both biases or when
+geometry-free pins already hold every $\satbiasCB^\sat_{X}$ of the span. It also stays while $\mathcal{V}$ is empty but
+the level row still has a previous value.
 
-\subsection{The rank gate and the S-basis completion}\label{sec:net-rankgate}
+A satellite whose C1X or C1C bias is new can also receive the soft row $\satbiasCB^\sat_{X} - \satbiasCB^\sat_{P} = m$
+once. Here $m$ is the mean previous difference over $\mathcal{V}$, or 0 when \Cref{eq:net-cb-family} restarts in this
+epoch. \texttt{network.code\_family\_birth\_prior\_sigma\_m} (default 0, off) sets its standard deviation. The frozen
+float configurations and the BeiDou configuration switch both settings on. So do the reference configurations, where
+they have no effect, because Galileo has one code per band there.
+\codenote{\texttt{NetworkSbasis::codeFamilyDiffTimeLink} and \texttt{NetworkSbasis::codeFamilyBirthPriors} in
+\texttt{network/solve/Sbasis.cpp}}
 
-A null-space rank gate eigen-decomposes the pre-constraint reduced
-normals and asserts that the count of small eigenvalues equals the
-\emph{declared} S-basis dimension. It is implemented as
-\texttt{NetworkSbasis::assertNullSpaceRank} and is invoked on
-\texttt{reducedSharedNormals()} \emph{before} the constrained solve,
-against the declared dimension of the clock datum's plan. An eigenvalue
-is small when it is below $\mathrm{tol}\cdot\max(\lambda_{\max},1)$, with
-$\mathrm{tol}$ = \texttt{network.rank\_gate\_tol} (loader default
-$10^{-9}$, $10^{-11}$ in the reference configurations). The call sits in
-stage~8 of the solve (\texttt{networkRankGate},
-\texttt{network/solve/RankGate}). The gate complements the
-positive-definiteness guard. The guard catches the exact-deficiency
-(under-specified datum) case on the pinned pivot; the rank gate checks
-the reduced deficiency against the declared gauge dimension in both
-directions and records whether a mismatch was an under- or an
-over-specified datum, which need opposite fixes.
+\paragraph{Receiver bias of a third band.}
+With a bias file, a band outside the reference pair of its constellation has a receiver bias too, the
+\emph{inter-frequency bias}. A network that estimates satellite code biases holds it at its first value. As a free
+parameter it would absorb the code information that separates the satellite clock from the phase bias of that band. The
+common level of the station's slant ionospheres must then take up the delay of the band. A constraint to a global
+ionosphere map leaves this level free (\dcref{sec:atmos-gim}{the section on ionosphere maps}). Without the map nothing
+takes the delay up, and the log prints a warning. \texttt{network.estimate\_rx\_extra\_band\_code\_delay} (default off)
+estimates the bias and carries it between epochs. The reference configurations have two bands and no bias file, so they
+have no such bias.
+\codenote{\texttt{networkRxIfbRule} in \texttt{network/assembly/ParamInventory.cpp}}
 
-Two mechanisms keep a sound epoch from being withheld by a weak column.
-\emph{S-basis completion} (\texttt{network.sbasis\_complete}, armed;
-stage~7, \texttt{networkSbasisCompletion}) constrains each separated
-extra near-null direction of the reduced system along its own
-eigenvector at its carried level, with a tight row of information
-$10^{3}$, instead of withholding. It is capped per epoch
-(\texttt{network.sbasis\_complete\_max}, default $6$), refuses when the
-weight is less than two decades above the cutoff, and skips a direction
-not separated by a decade from the declared-gauge cluster; both edges are
-events. Under the prioritized phase datum the gate then runs a
-\emph{drop-and-heal} pass that soft-anchors the near-null phase-bias
-columns toward $0$ at $\sigma = \SI{1}{\metre}$ (\texttt{healNearNullPhaseBias},
-\texttt{network/solve/PhaseDatum}) and re-gates once. On the legacy pivot
-datum there is nothing to heal and the epoch is withheld immediately.
+\subsection{Chain datum}\label{sec:net-phasedatum}\label{sec:net-chain}
 
-\subsection{Per-station Schur reduction (arrowhead normals)}
-\label{sec:net-schur}
+The \emph{chain datum} (\texttt{network.phase\_datum\_eq34}) removes the last two directions of \Cref{tab:net-nulls}.
+Each station has a phase bias $\delta_{\rx,\sigl}$ of its own per constellation and phase signal. The network pins
+ambiguities at whole cycles along a tree that connects the stations and satellites of a constellation
+\parencite{deJonge1998processing,odijk2016estimability}. Every other ambiguity is then an integer.
 
-Stacking \Cref{eq:net-station-rows} over all stations and forming
-weighted normal equations $\bm{A}^\Tr \bm{W} \bm{A}\,\bm{x} =
-\bm{A}^\Tr \bm{W} \bm{y}$ yields a \emph{bordered block-arrow}
-(``arrowhead'') system. The station--station off-diagonal blocks are
-exactly zero, because stations couple only through $\xshared$:
+\paragraph{Graph.}
+The stations and satellites of a constellation are the vertices of the \emph{observation graph}. An \emph{arc} joins a
+station to a satellite that it tracks on one signal with a live ambiguity. An arc can return after a gap in the
+tracking. The chain treats each connected component by itself. \texttt{network.phase\_datum\_eq34\_family} decides which signals share a graph:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \texttt{signal} gives each phase signal a graph and a tree of its own.
+\item \texttt{pair} gives the two phase signals of a constellation one graph, whose edges are the lines of sight with
+      both signals. One tree pins both signals. A station or satellite with only one of the signals joins the tree of
+      that signal afterward. In a constellation with more than two phase signals the list
+      \texttt{network.phase\_datum\_eq34\_family\_pairs} (default empty) names the pairs, and every other signal has a
+      tree of its own.
+\end{itemize}
+
+\paragraph{Pins.}
+Let $N^\sat_{\rx,\sigl}$ be the true integer of an arc. With the constants $\beta$ of \Cref{eq:net-estimable} the
+estimates reproduce the constant part of every phase row:
+\begin{equation}
+\delta_{\rx,\sigl} + \satbiasPB^\sat_\sigl + \lambda_\sigl\,\hat N^\sat_{\rx,\sigl}
+\;=\; \beta_{\rx,\sigl} + \beta^\sat_\sigl + \lambda_\sigl\,N^\sat_{\rx,\sigl} .
+\label{eq:net-chain-sum}
+\end{equation}
+In a component with $n_c$ stations and $m_c$ satellites each arc has one such equation and one ambiguity of its own. The
+equations therefore leave all $n_c + m_c$ biases open, which is the defect of the signal. The chain places the same
+number of pins (\Cref{fig:net-chain}):
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item one pin on the phase bias of the \emph{datum receiver} $\rx_1$, $\delta_{\rx_1,\sigl} = d_\sigl$,
+\item $n_c + m_c - 1$ pins on the ambiguities along a spanning tree that starts at $\rx_1$, each at whole cycles.
+\end{itemize}
+In the figure these are the phase bias of $\rx_1$ and the six edges of the tree, $3 + 4$ pins for three stations and
+four satellites. Every station with phase data is a vertex of a tree, so its rows contain at least one pin. The network
+compares the pins of each epoch with this count and logs a shortfall.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[x=20mm, y=15mm, font=\small, tree/.style={thick}, chord/.style={thick, dashed, black!55},
+  sat/.style={circle, draw, inner sep=1pt, minimum size=6.5mm, fill=blue!4},
+  rec/.style={rectangle, draw, rounded corners=1pt, minimum size=6.5mm, fill=black!5}]
+\foreach \k in {1,2,3,4} \node[sat] (s\k) at (\k,1) {$\k$};
+\node[rec, very thick] (r1) at (1,0) {$\rx_1$}; \node[rec] (r2) at (2.5,0) {$\rx_2$}; \node[rec] (r3) at (4,0) {$\rx_3$};
+\draw[tree] (r1) -- (s1) (r1) -- (s2) (s1) -- (r2) (s2) -- (r3) (r2) -- (s3) (r3) -- (s4);
+\draw[chord] (r2) -- (s2) (r3) -- (s3);
+\end{tikzpicture}
+\caption{Chain datum of a component with three stations and four satellites. Solid lines are edges of the tree, dashed
+lines are chords.}
+\label{fig:net-chain}
+\end{figure}
+
+\paragraph{Integer ambiguities.}
+One path of the tree leads from $\rx_1$ to each vertex. The pins therefore fix all biases, from $\rx_1$ outward:
+\begin{equation}
+\begin{aligned}
+\satbiasPB^\sat_\sigl &= \beta^\sat_\sigl + (\beta_{\rx_1,\sigl} - d_\sigl) + \lambda_\sigl\,p^\sat_\sigl, &\qquad
+\hat N^\sat_{\rx,\sigl} &= N^\sat_{\rx,\sigl} - p^\sat_\sigl - q_{\rx,\sigl}, \\
+\delta_{\rx,\sigl} &= \beta_{\rx,\sigl} - (\beta_{\rx_1,\sigl} - d_\sigl) + \lambda_\sigl\,q_{\rx,\sigl} .
+\end{aligned}
+\label{eq:net-chain-solution}
+\end{equation}
+The numbers $p^\sat_\sigl$ and $q_{\rx,\sigl}$ are sums of true integers and pin values along the path, so they are
+integers. Three properties follow:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item An arc outside the tree, a \emph{chord}, closes a cycle with the tree. Its ambiguity is the signed sum of the true
+      integers around this cycle, less the same sum of the pin values, and therefore an integer
+      (\dcref{sec:net-carry-cycles}{the cycle-space section}).
+\item The emitted phase biases of two satellites $\sat$ and $j$ differ by $\beta^\sat_\sigl - \beta^{j}_\sigl$ and whole
+      cycles. The ambiguity of a user between the two satellites is therefore an integer.
+\item The fractional phase bias of a receiver stays in $\delta_{\rx,\sigl}$ and reaches no ambiguity.
+\end{itemize}
+In \Cref{fig:net-chain} the chord from $\rx_2$ to satellite 2 closes a cycle of four arcs, which is a double difference.
+Satellites 3 and 4 share the integer frame although $\rx_1$ does not track them.
+
+The solve estimates the chords as real numbers, and the ring fix decides their integers
+(\dcref{sec:net-ringfix}{the chapter on integer fixing}).
+
+\paragraph{Datum receiver.}
+The network takes the first rule that names a station of the component:
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+\item the station of \texttt{network.phase\_datum\_eq34\_receiver} (default empty),
+\item the datum receiver that most satellites of the component had at the last epoch,
+\item the last datum receiver of the signal,
+\item the station with the most satellites above \texttt{network.phase\_datum\_pref\_elev\_deg} (default
+      \SI{15}{\degree}).
+\end{enumerate}
+
+\paragraph{Growth of the tree.}
+The tree grows from the datum receiver. The network attaches new vertices through the first kind of arc on offer:
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+\item an edge of the last tree,
+\item an arc with a held integer (\texttt{network.ring\_fix.held\_first}, default off, on in the reference
+      configurations),
+\item any other arc, breadth first from the datum receiver.
+\end{enumerate}
+After each step the search returns to the first kind. A fragment that lost its link to the tree therefore rejoins
+through a new arc and keeps its other edges. With the entry \texttt{slip} of \Cref{tab:net-chain-events} all three kinds
+leave out arcs that slipped at this epoch. A second pass admits them for a vertex without another route. A station under
+suspicion (\dcref{sec:sta-verdict}{the section on the station verdict}) is neither datum receiver nor parent of a
+satellite while another one can take the role.
+
+\paragraph{Receiver phase bias.}
+The bias $\delta_{\rx,\sigl}$ enters every phase row of its signal with the partial $+1$. It is a random walk with the
+rate \texttt{network.phase\_datum\_eq34\_rpb\_q\_m2s} (default \SI{3e-6}{\metre\squared\per\second}). With
+\texttt{network.phase\_datum\_eq34\_rpb\_in\_block} the carried bias enters the next epoch in the block of the station's
+carried parameters, together with its correlations (\dcref{sec:net-vehicle}{the chapter on float ambiguities}). The
+carry ends in three cases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item at a cut release (\Cref{sec:net-chain-events}),
+\item at a step above ten standard deviations (\dcref{eq:carry-step}{the step test of the receiver biases}),
+\item after a gap above \texttt{network.phase\_leveling\_max\_gap\_s} (default \SI{120}{s}, reference value
+      \SI{900}{s}).
+\end{itemize}
+The network does not carry the pinned bias of the datum receiver. Its pin keeps the value $d_\sigl$ while the role
+lasts.
+\codenote{\texttt{networkElectChainDatum} and \texttt{electDatumReceiver} in \texttt{network/solve/ChainDatum.cpp},
+\texttt{arcgraph::growChainForest} in \texttt{network/ar/ArcGraph.cpp}, \texttt{networkReceiverPhaseBiasAllocation} in
+\texttt{network/solve/PhaseAnchorEpoch.cpp}, \texttt{networkHarvestRxPbBlock} in
+\texttt{network/carry/RxPhaseBiasCarry.cpp}}
+
+\subsection{Changes of the tree}\label{sec:net-chain-events}
+
+The tree changes when a satellite rises or sets, when an arc slips, and when a station enters or leaves. Each change
+must keep the integers of the chords, and the carried values must follow the pins.
+
+\paragraph{Frame steps.}
+The pins define the \emph{frame} of all phase biases. In the tree the \emph{parent} $v'$ of a vertex $v$ is its neighbor
+on the path to the datum receiver, and $v$ is a \emph{child} of $v'$. Let the pin on their edge differ from the previous
+value of the ambiguity by $\Delta k$ cycles. The bias of the child then steps by
+\begin{equation}
+\Delta_v \;=\; -\Delta_{v'} - \lambda_\sigl\,\Delta k , \qquad \Delta_{\rx_1} = 0 .
+\label{eq:net-chain-step}
+\end{equation}
+The network evaluates this rule from the datum receiver outward. With
+\texttt{network.phase\_datum\_eq34\_carry\_shift} it then moves every carried value into the new frame:
+\begin{equation}
+\delta_{\rx,\sigl} \leftarrow \delta_{\rx,\sigl} + \Delta_\rx, \qquad
+\satbiasPB^\sat_\sigl \leftarrow \satbiasPB^\sat_\sigl + \Delta^\sat, \qquad
+\lambda_\sigl\hat N^\sat_{\rx,\sigl} \leftarrow \lambda_\sigl\hat N^\sat_{\rx,\sigl} - \Delta_\rx - \Delta^\sat .
+\label{eq:net-chain-shift}
+\end{equation}
+The sum of \Cref{eq:net-chain-sum} and all variances stay the same. Without the setting the network treats every nonzero
+step as unknown.
+
+\paragraph{Cut release.}
+A real-valued ambiguity that becomes a pin jumps to a whole number of cycles. A shift by this fraction would take the
+chords behind the pin off their integers. The rules below therefore treat such a step as unknown and release the
+\emph{moved side}, the child and every vertex behind it. This \emph{cut release} acts on the signal of the pin and has
+three parts:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The network erases the carried ambiguities of all satellites and stations on the moved side, and the carried phase
+      biases of these stations.
+\item The phase biases of the satellites on the moved side get no carried prior at this epoch.
+\item With \texttt{network.disc\_step\_class\_pairs} the product declares a step of these satellite phase biases
+      (\dcref{sec:net-wire-steps}{the section on declared steps}).
+\end{itemize}
+
+\paragraph{Rules.}
+\texttt{network.phase\_datum\_eq34\_event\_rows} gives each kind of change its rule (\Cref{tab:net-chain-events}). The
+entry \texttt{root} acts first, on the datum receiver. For each edge the network then tests \texttt{merge\_split},
+\texttt{kept}, \texttt{returning}, \texttt{rehost}, and \texttt{slip} in this order, and the first match decides. A
+vertex that joins a tree for the first time gets the pin value 0 and has nothing to release.
+
+\begin{table}[!htb]
+\centering \footnotesize\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}@{}}
+\toprule
+Entry & Change & Pin & Carried values \\
+\midrule
+\texttt{kept} & the edge was in the last tree and its arc is unbroken & last value & kept, no step \\
+\texttt{returning} & the child comes back after an absence & 0 & cut release \\
+\texttt{rehost} & the child moves to another edge & rounded & cut release \\
+\texttt{slip} & the arc of an edge slipped & the edge leaves the tree on both signals & rule of the child's new edge \\
+ & the same, without another route to the child & last value & cut release \\
+\texttt{merge\_split} & the edge joins two trees of the last epoch & rounded & cut release of the absorbed side \\
+ & a part splits off and gets its own datum receiver & as \texttt{root} & kept, no step \\
+\texttt{root} & a component has a new datum receiver & phase bias at its carried value & kept, no step \\
+\bottomrule
+\end{tabular}
+\caption{Rules of the chain datum for a change of the tree. ``Rounded'' is the ambiguity that the station carried on the
+new edge, rounded to whole cycles, or 0 without a carried value.}
+\label{tab:net-chain-events}
+\end{table}
+
+Two conditions complete the table. A child that moves to an arc with a held integer can keep its carried values
+(\texttt{network.ring\_fix.rehost\_keep\_carry}, default off, on in the reference configurations). The carried ambiguity
+must equal that integer, so that the new pin causes no step. The entry \texttt{root} needs a carried phase bias inside
+the gap limit. Without one the pin is 0, and the component loses its carried ambiguities and phase biases.
+\codenote{\texttt{kChainEventSpec} in \texttt{network/solve/ChainFrame.cpp}, \texttt{walkFrameSteps},
+\texttt{eq34ShiftCarry}, and \texttt{releaseCutCarries} in \texttt{network/solve/ChainDatum.cpp}}
+
+\subsection{Anchors in place of the chain}\label{sec:net-anchors}
+
+The frozen float configurations and the BeiDou configuration do not use the chain. For each satellite and phase signal
+they pin the ambiguity of one elected station, the \emph{anchor} (\texttt{network.phase\_datum\_prioritized}, default
+off). The stations have no phase bias of their own, so one pin per satellite and signal completes the datum. The pin
+holds 0 or the anchor's own carried value, a real number. Let $a$ be the anchor of satellite $\sat$ and $t^\sat_\sigl$
+its pin in meters. The ambiguities of the other stations are
+\begin{equation}
+\lambda_\sigl\,\hat N^\sat_{\rx,\sigl}
+\;=\; \lambda_\sigl\,\big(N^\sat_{\rx,\sigl} - N^\sat_{a,\sigl}\big) + \beta_{\rx,\sigl} - \beta_{a,\sigl} + t^\sat_\sigl .
+\label{eq:net-anchor-amb}
+\end{equation}
+In a difference between two satellites $\beta_{\rx,\sigl}$ cancels. The constants of two different anchors remain, so
+the difference is not an integer. The emitted phase biases contain the same constants, so the ambiguities of a user are
+not integers either. \dcref{sec:net-vehicle-basis}{The section on held anchors} describes the election.
+
+The chain and the anchors are both off by default. One station, the clock datum station, then pins all its ambiguities
+at 0, and only its satellites and signals get a phase bias.
+\codenote{\texttt{networkPhaseAnchorEpoch} in \texttt{network/solve/PhaseAnchorEpoch.cpp},
+\texttt{networkElectPhaseAnchors} in \texttt{network/solve/PhaseDatum.cpp}}
+
+\subsection{Per-station Schur reduction}\label{sec:net-schur}
+
+A private parameter appears only in the rows of its own station, so the network can solve the normal equations in two
+steps. It first eliminates the private parameters, station by station, and solves the remaining system for the shared
+parameters. The private parameters of each station then follow from the shared ones. A network of 54 stations with GPS
+and Galileo has about 340 shared and 4000 private parameters per epoch, so the remaining system is small.
+
+\paragraph{Normal equations.}
+The rows of all stations (\Cref{eq:net-station-rows}) give the weighted normal equations
+$\bm{A}^\Tr \bm{W} \bm{A}\,\bm{x} = \bm{A}^\Tr \bm{W} \bm{y}$. The block between two stations is zero, so the matrix has
+the shape of an arrowhead. For $R$ stations the system is
 \begin{equation}
 \begin{bmatrix}
 \Nss      & \bm{N}_{s1} & \bm{N}_{s2} & \cdots & \bm{N}_{sR} \\
@@ -980,37 +867,29 @@ exactly zero, because stations couple only through $\xshared$:
 =
 \begin{bmatrix}
 \bm{u}_s \\ \bm{u}_1 \\ \bm{u}_2 \\ \vdots \\ \bm{u}_R
-\end{bmatrix},
+\end{bmatrix}.
 \label{eq:net-arrowhead}
 \end{equation}
-with the per-station blocks built from that station's pre-formed design
-rows,
+Station $\rx$ contributes the blocks
 \begin{equation}
 \Nss^{\,\rx} = \bm{A}_{s,\rx}^\Tr \bm{W}_\rx \bm{A}_{s,\rx},
 \quad
 \Nsr^{\,\rx} = \bm{A}_{s,\rx}^\Tr \bm{W}_\rx \bm{A}_{r,\rx},
 \quad
-\Nrr^{\,\rx} = \bm{A}_{r,\rx}^\Tr \bm{W}_\rx \bm{A}_{r,\rx},
+\Nrr^{\,\rx} = \bm{A}_{r,\rx}^\Tr \bm{W}_\rx \bm{A}_{r,\rx}
 \label{eq:net-blocks}
 \end{equation}
-and $\bm{u}_s^{\,\rx} = \bm{A}_{s,\rx}^\Tr \bm{W}_\rx \bm{y}_\rx$,
-$\bm{u}_r^{\,\rx} = \bm{A}_{r,\rx}^\Tr \bm{W}_\rx \bm{y}_\rx$. A full
-(non-diagonal) $\bm{W}_\rx$ is supported, so correlated undifferenced
-measurement covariance (e.g.\ shared pre-corrections) propagates
-exactly (\texttt{addStationObservations},
-\texttt{network/solve/NormalEquations.hpp}). The station's diagonal prior
-rows can be passed to \texttt{addStation} so that the positive-definiteness
-test judges the block the solve uses
-(\texttt{network.station\_prior\_before\_pd}, armed): a station whose
-observation-only block is rank deficient in the direction its own datum
-row gauges is then kept.
+and the right-hand sides $\bm{u}_s^{\,\rx} = \bm{A}_{s,\rx}^\Tr \bm{W}_\rx \bm{y}_\rx$ and
+$\bm{u}_r^{\,\rx} = \bm{A}_{r,\rx}^\Tr \bm{W}_\rx \bm{y}_\rx$. The shared block $\Nss$ and the vector $\bm{u}_s$ are
+sums over all stations. The blocks $\Nsr^{\,\rx}$ and $\Nrr^{\,\rx}$ of station 1 stand as $\bm{N}_{s1}$ and
+$\bm{N}_{11}$ in \Cref{eq:net-arrowhead}. The weight matrix $\bm{W}_\rx$ is diagonal. Correlated information, such as
+the carried parameters of a station, enters as whitened rows of unit weight (\dcref{eq:veh-block}{the joint block of a
+station}).
 
-\paragraph{Lossless marginalisation.}
-The arrowhead system is solved by Schur-eliminating each station's
-private block onto the shared border. Each $\Nrr^{\,\rx}$ is factorised
-once ($\mathrm{LDL}^\Tr$) when the station is added, and
-\texttt{reduce} and \texttt{reconstructStation} reuse the factor. The
-elimination accumulates
+\paragraph{Elimination.}
+The estimator factors the private block once, $\Nrr^{\,\rx} = \Lmat\Dmat\Lmat^\Tr$, when it adds the station. Held
+integers enter next and update the factor (\dcref{eq:carry-localprior}{the prior on private columns}). Every later step
+uses the result. The elimination leaves the reduced system $\redNss\,\xshared = \redus$ with
 \begin{empheq}[box=\fbox]{align}
 \redNss &= \sum_{\rx \in \rxset}
    \Big( \Nss^{\,\rx} - \Nsr^{\,\rx}\,(\Nrr^{\,\rx})^{-1}\,\Nsr^{\,\rx\Tr} \Big)
@@ -1018,327 +897,482 @@ elimination accumulates
 \label{eq:net-schur-N}\\
 \redus &= \sum_{\rx \in \rxset}
    \Big( \bm{u}_s^{\,\rx} - \Nsr^{\,\rx}\,(\Nrr^{\,\rx})^{-1}\,\bm{u}_r^{\,\rx} \Big)
-   \;+\; \bm{u}_s^{\text{prior}},
+   \;+\; \bm{u}_s^{\text{prior}} .
 \label{eq:net-schur-u}
 \end{empheq}
-the reduced shared system $\redNss\,\xshared = \redus$
-(\texttt{NetworkNormalEquations::reduce}). The reduction is a
-\emph{lossless} marginalisation. Solving
-\Cref{eq:net-schur-N,eq:net-schur-u} for $\xshared$ and
-back-substituting per station,
+The sum in \Cref{eq:net-schur-N} is the \emph{Schur complement} of the private blocks (\dcref{sec:la-elimination}{the
+section on elimination}). The terms marked ``prior'' hold information on the shared parameters alone, such as the datum
+rows of the code biases (\Cref{sec:net-cbdatum}) and the carried border. The sums over the stations do not contain these
+terms, so the estimator can add them before or after the elimination. A prior on a private parameter changes
+$\Nrr^{\,\rx}$, so it must enter before the elimination (\dcref{sec:net-carry-doors}{the section on the kinds of
+priors}).
+
+\paragraph{Clock pins and solution.}
+The clock pins (\Cref{sec:net-pivot}) make the reduced system regular. The estimator applies them to a copy of the
+system. It clears the row, the column, and the right-hand side of a pinned clock, so the clock comes out as exactly
+zero. The new diagonal element is the largest diagonal magnitude of the matrix, at least one. At this scale a freedom
+that the datum misses still gives a pivot near zero in the factorization, and the solve fails.
+
+The solution gives the shared parameters. Each station then follows from the unmodified equations:
 \begin{equation}
-\xlocal{\rx} = (\Nrr^{\,\rx})^{-1}\big(\bm{u}_r^{\,\rx} - \Nsr^{\,\rx\Tr}\,\xshared\big),
+\xlocal{\rx} = (\Nrr^{\,\rx})^{-1}\big(\bm{u}_r^{\,\rx} - \Nsr^{\,\rx\Tr}\,\xshared\big).
 \label{eq:net-backsub}
 \end{equation}
-reproduces the dense stacked solve to machine precision. Fill-in is
-confined to the satellite border and each station's elimination is
-independent, so the cost is linear in the station count and the
-per-station eliminations run in parallel (\texttt{reconstructStation},
-\texttt{network/solve/NormalEquations.cpp}). The shared-block priors
-$\bm{N}_{ss}^{\text{prior}}$ in \Cref{eq:net-schur-N} (soft physical
-priors, the datum rows and the carried border prior) are added before the
-reduction through \texttt{addSharedInfo} and pass through the Schur
-complement unchanged.
+The two steps give the solution of \Cref{eq:net-arrowhead} with these pins, without any approximation. The cost of the
+elimination grows linearly with the number of stations.
+\codenote{\texttt{NetworkNormalEquations::addStation}, \texttt{addSharedInfo}, \texttt{reduce}, and
+\texttt{reconstructStation} in \texttt{network/solve/NormalEquations.cpp}, \texttt{NetworkEstimator::applyDatumPins} in
+\texttt{network/solve/Estimator.cpp}}
 
-\paragraph{Exact sparse station normals.}
-A station's design rows touch a handful of the $n_s$ shared columns (its
-satellites' clocks and biases) and of its own locals. The dense products
-of \Cref{eq:net-blocks} spend almost all of their work on zeros. With
-\texttt{network.sparse\_station\_normals} (default on, set in both
-reference configurations; \texttt{false} gives the dense products) the
-blocks are formed from the nonzero entries only
-(\texttt{NetworkNormalEquations::formStationNormalsSparse}). The result
-is not an approximation. Each element is summed in the order Eigen's
-blocked product sums it: the terms in ascending row order from $+0$,
-except that an element of a 4-column block in the 2-row tile of its row
-panel keeps two accumulators (even and odd row index) that are added
-before the remaining rows. A skipped term is an exact zero, so the
-blocks equal the dense products bit for bit. The function reports that
-equality is not guaranteed, and the caller then forms the products
-densely, when the build contracts multiply and add, when Eigen runs
-more than one thread (the driver pins it to one for the epoch loop), when
-a result is a vector or the shapes are so small that Eigen evaluates
-the product coefficient by coefficient, when the row count exceeds the
-panel depth, and when an input, weight or weighted entry is not finite.
-The shared block $\Nss^{\,\rx}$ is accumulated on the square of the
-columns any row touches and added to the border entry by entry, which
-replaces an $n_s\times n_s$ product and symmetry check per station and
-epoch. The equality is gated against Eigen's own product in
-\texttt{tests/network/test\_neq\_sparse\_station\_normals.cpp} and was
-checked on whole runs
-(\texttt{docs/record/refound/NETCOST\_gps\_galileo\_cost\_attribution\_2026-10-18.md}).
-
-\paragraph{The datum frame, and the covariance of the locals.}
-The covariance of the shared estimate is the inverse of the
-datum-constrained reduced normals,
-$\bm{\Sigma}_{ss} = \redNss^{-1}$ of the constrained system, recovered
-from the same $\mathrm{LDL}^\Tr$ factor as the solve
-(\texttt{solveSharedConstrained}). A datum-pinned column and a folded
-ensemble gauge column carry only an artificial variance, so the
-consumers of the covariance treat them as exact. The \emph{datum frame}
-$\bm{\Sigma}^{\mathrm{df}}_{ss}$ is $\bm{\Sigma}_{ss}$ with the rows and
-columns of those columns zeroed. A station's locals then have the
-covariance
+\paragraph{Covariance of the private parameters.}
+The factor of the shared solution also gives the inverse of the pinned normal equations. A pinned clock is exact, so the
+estimator sets its row and its column in the inverse to zero. The result $\bm{\Sigma}_{ss}$ is the covariance of the
+shared parameters in the \emph{datum frame}. The private parameters of a station then have the covariance
 \begin{equation}
 \mathrm{Cov}(\xlocal{\rx}) \;=\;
    (\Nrr^{\,\rx})^{-1} \;+\; \bm{M}_\rx\,
-   \bm{\Sigma}^{\mathrm{df}}_{ss}\,\bm{M}_\rx^\Tr,
+   \bm{\Sigma}_{ss}\,\bm{M}_\rx^\Tr,
 \qquad
-\bm{M}_\rx = (\Nrr^{\,\rx})^{-1}\Nsr^{\,\rx\Tr},
+\bm{M}_\rx = (\Nrr^{\,\rx})^{-1}\Nsr^{\,\rx\Tr}.
 \label{eq:net-local-cov}
 \end{equation}
-which every reader of the datum-frame covariance uses: the conditional variance and
-regression of each carried column (the carry harvest), the row
-redundancy of the RAIM and Baarda tests, the redundancy and block
-tallies, and the covariance of a carried double difference
-(\dcref{sec:net-carry-fold}{the posterior and innovation section}).
-The frame is a function of three inputs only (the last solve's
-$\bm{\Sigma}_{ss}$, the pinned columns of the datum and the folded
-gauges), so the solve builds it once, right after $\bm{\Sigma}_{ss}$, and
-stores it with the list of pinned columns. A reader whose datum pins
-the same columns in the same order reads the stored matrix; any other
-datum builds a local frame by the same function. The stored frame is
-invalidated at the start of the next solve, by a reset and by a change of
-the gauges, and only the non-const solve writes it, so the parallel
-station loops read immutable data. This replaced one copy of the $n_s^2$
-matrix per call, and it changes no output bit.
+The first term is the \emph{conditional} covariance. It takes the shared parameters as known, so it does not depend on
+the clock pins. The second term adds their uncertainty through the regression matrix $\bm{M}_\rx$. The parameters of two
+stations $\rx$ and $\rx'$ correlate only through the shared parameters, with the covariance
+$\bm{M}_\rx\,\bm{\Sigma}_{ss}\,\bm{M}_{\rx'}^\Tr$.
 
-The \emph{border-known variance} is the case $\bm{\Sigma}^{\mathrm{df}}_{ss}
-= \bm{0}$ of \Cref{eq:net-local-cov}: $\mathrm{diag}\big((\Nrr^{\,\rx})^{-1}\big)$,
-the variance of a local column with the whole shared border treated as
-known. The anchor-handover test uses it, because the uncertainty of the
-shared phase-bias column moves the pin target and the realised frame
-together and so is common mode in a handover step. It is computed by
-\texttt{stationConditionalVarianceDiag}, one local solve $n_c =
-(\Nrr^{\,\rx})^{-1}e_c$ per column, without forming or multiplying the
-all-zero $n_s\times n_s$ matrix. The result is bit-identical to the
-product form: with $m_c = \Nsr n_c$ finite, $m_c^\Tr\bm{0}\,m_c = \pm 0$
-leaves a nonzero variance unchanged, and the two cases where the sum
-could differ (a zero variance, a non-finite $m_c$) take the product
-itself (\texttt{docs/record/refound/CVF\_conditional\_variance\_frame\_2026-10-29.md}).
+Three parts of the network use the two terms:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item The carry keeps them apart. It stores the conditional covariance of the carried parameters and their rows of
+      $\bm{M}_\rx$ (\dcref{sec:net-carry-families}{the section on the carried columns}).
+\item The ring fix reads the full covariance of the two ambiguities of a line of sight (\dcref{eq:ar-netcov}{the
+      covariance of two ambiguities}).
+\item The instruments of the quality control use both terms for the redundancy numbers and the covariance of the
+      residuals (\dcref{sec:stoch-instruments}{the section on instruments}).
+\end{itemize}
+\codenote{\texttt{NetworkEstimator::solve} and \texttt{datumFrame\_} in \texttt{network/solve/Estimator.cpp},
+\texttt{NetworkNormalEquations::stationRegression} and \texttt{reconstructStationCovariance} in
+\texttt{network/solve/NormalEquations.cpp}}
 
-\begin{remark}
-This arrowhead topology with exact reduction mirrors the NGS M-PAGES
-\texttt{NgsLsq::NormalEquations::reduce}\,/\,\texttt{reconstructLocals}
-batch network solver. In the specialisation, the M-PAGES ``global''
-block is the shared satellite border and the per-epoch swept block
-becomes the $R$ independent station blocks. A two-stage covariance-form
-alternative was rejected because the normal-equation Schur form is
-exact and cheaper here.
-\end{remark}
+\paragraph{Singular blocks.}
+A station with an unobservable parameter has a singular block $\Nrr^{\,\rx}$, which would spoil the shared solution. The
+estimator therefore tests $\Dmat$ before the station changes the shared block (\dcref{sec:sta-block}{the section on the
+normal block of a station}). A station that fails the test leaves the epoch with all its constellations, and the network
+solves without it. The event trace names the station and the parameters of its weakest direction
+(\texttt{network.trace\_station\_pd\_null}, default off, on in the reference configurations).
 
-\subsection{Constellation scope}\label{sec:net-constellations}
-
-The network estimator supports GPS, Galileo and BeiDou on the same
-footing, selected by \texttt{processing.active\_systems}. GPS is the time
-reference: it carries no inter-system bias, and every other active
-constellation adds one per station. The reference configurations are
-GPS and Galileo.
-
-\paragraph{Galileo.}
-The reference configurations estimate E1 and E5a for Galileo beside L1
-and L2 for GPS (\texttt{processing.frequency\_mode} \texttt{dual}), with
-both code families of each Galileo band on the signal list
-(\texttt{processing.signal\_priorities.Galileo}:
-\texttt{C1C}, \texttt{C1X}, \texttt{L1C}, \texttt{L1X}, \texttt{C5Q},
-\texttt{C5X}, \texttt{L5Q}, \texttt{L5X}). The package that makes this
-posture work includes the code-bias family difference
-(\Cref{sec:net-cbdatum}), the receiver cross-system antenna fallback
-(\texttt{model\_corrections.enable\_receiver\_cross\_system\_atx\_fallback},
-which substitutes the nearest GPS band when the receiver antenna entry
-lacks a Galileo frequency) and, on the user side,
-\texttt{estimation.clock\_disc\_isb\_reinflate\_std} of
-\SI{10}{\metre}: a network clock-datum re-reference steps one
-constellation's satellite clocks by a common constant, which the receiver
-clock absorbs for the reference constellation but which lands on the
-near-frozen inter-system bias of any other, so the user re-inflates that
-bias on a consumed clock-datum discontinuity
-(\texttt{docs/record/refound/GAD\_galileo\_adoption\_2026-10-13.md}).
-
-\paragraph{Free slant ionosphere.}
-The ionosphere of the network posture is the free per-line-of-sight
-slant delay $I^\sat_{\rx,1}$ of each station, re-estimated every epoch,
-with no external global map and no spherical-harmonic constraint
-(\texttt{estimation.ionosphere\_weighting.enable} off,
-\texttt{network.w6\_iono\_constraint} \texttt{none}). The datum of the
-code biases is therefore the pins above and nothing else
+\texttt{network.station\_prior\_before\_pd} (default off, on in the reference configurations) adds the prior of the
+receiver differential code bias to the block before the test. Only a run with a bias file has this parameter
 (\Cref{sec:net-cbdatum}).
+\codenote{\texttt{networkAssemblyConsume} in \texttt{network/solve/SolveStations.cpp}}
 
-\paragraph{BeiDou and the second-band rule.}
-BeiDou runs under the same rules (code-bias datum, phase datum, clock
-pivot) and is not armed in the reference configurations. On B1I and B3I
-it runs healthy on the 58-station real data set: every epoch is emitted
-and none is withheld. A station that
-tracks a non-reference constellation on one band only leaves three
-directions of its local block collinear: the constellation's
-inter-system bias, the slant ionosphere of its lines of sight and their
-ambiguities. One band gives a code row and a phase row per satellite
-against two free unknowns, so a common shift of the bias is absorbed by
-the unknowns of every satellite. The positive-definiteness guard of
-\texttt{addStation} then rejects the whole station at every epoch, and
-its other constellations leave the solve with it. The second-band rule
-(\texttt{network.second\_band\_admission}, default off) withholds the
-records of a constellation at a station unless the station holds it on
-two modelled bands. A band is modelled for a satellite when the epoch
-carries an admitted code signal and an admitted phase signal on it. Under
-\texttt{network.second\_band\_scope} \texttt{station} (default) the
-constellation is admitted at the station while at least
-\texttt{network.second\_band\_min\_sats} of its satellites are on two
-modelled bands there, and under \texttt{satellite} each satellite is
-tested alone. The unit that fails is withheld whole, upstream of the
-roster, the models and the detectors, so it is absent as if the RINEX
-record were missing and its return is read as a re-entry. Each edge is an
-event (\texttt{network/assembly/SecondBandAdmission}). The time-reference
-constellation is outside the rule. With BeiDou on B1I and B3I the rule
-reproduces the subtraction of the single-band stations; the setting is
-unvalidated and not armed
-(\texttt{docs/record/refound/BDS\_beidou\_third\_constellation\_2026-10-18.md},
-\texttt{docs/record/refound/BDS305\_beidou\_305\_stations\_6h\_2026-10-29.md}).
+\paragraph{Constellation on one band.}
+When a station observes a constellation on one band only, a shift of the inter-system offset changes no row. The slant
+ionospheres of the station absorb it together with its ambiguities or its phase bias. Without carried values for these
+parameters the block of the station is singular, and the network would lose the station with all its constellations. The
+reference configurations prevent this with the one-band rule (\dcref{sec:sta-block}{the section on the normal block of a
+station}). The BeiDou configuration uses the \emph{second-band rule} (\texttt{network.second\_band\_admission}, default
+off). It removes the constellation from the station and keeps the rest.
 
-\paragraph{Third band: the receiver band-5 code delay.}
-When the satellite code biases are estimated, the receiver
-inter-frequency bias columns of the bands outside a constellation's
-clock-reference pair would absorb the code information that separates
-that band's satellite clock from its phase bias. The declared rule
-(\texttt{RxIfbRule}, \texttt{network/assembly/ParamInventory}) therefore
-leaves them out of the station's local block, in the station's model at
-the value their first-epoch seed gave them (disposition \emph{held at
-seed}). The rule rests on a premise, that an ionosphere weighting leaves
-each station's ionosphere level free to fold the band's receiver delay;
-without that weighting nothing takes the delay up, and the
-\emph{parameters as armed} table prints a warning. With
-\texttt{network.estimate\_rx\_extra\_band\_code\_delay} (default off,
-unvalidated) the columns are estimated in the local block and carried by
-the receiver code-bias carry. The setting acts only where a
-constellation tracks a band outside a two-band pair under the run's
-frequency mode, so it is inert on the dual-frequency reference
-configurations
-(\texttt{docs/refound/L5B\_band5\_receiver\_delay\_2026-10-10.md}).
+A band counts for a satellite when the epoch holds a code and a phase of the signal list on it.
+\texttt{network.second\_band\_scope} sets the unit of the test:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \texttt{station} (default) keeps the constellation while at least \texttt{network.second\_band\_min\_sats}
+      (default 1) of its satellites have two bands at the station.
+\item \texttt{satellite} tests every satellite alone.
+\end{itemize}
+The rule acts before the models and the slip tests, so a removed observation is a gap in the data. An event marks each
+removal and each return. GPS is outside the rule, because its clock is the clock of the station.
+\codenote{\texttt{networkSecondBandAdmission} in \texttt{network/assembly/SecondBandAdmission.cpp}}
 
-\paragraph{GLONASS.}
-GLONASS phase biases are excluded.
-The reason is structural: GLONASS is FDMA, so each satellite transmits
-on a slightly different frequency, and the receiver inter-channel
-(hardware) bias does \emph{not} cancel across satellites as it does for
-the CDMA constellations. The satellite/receiver phase-bias bookkeeping
-that underpins the explicit-bias S-system
-(\Cref{sec:net-phasebias,sec:net-sbasis}) assumes a per-signal bias
-common to a constellation's satellites. The per-frequency GLONASS
-inter-channel bias breaks that assumption and would corrupt the phase
-datum. GLONASS is therefore excluded from the network \emph{phase}-bias
-product by design (\texttt{docs/record/attic/ssystem\_conformance\_2026-06-15.md});
-the user side excludes it from ambiguity resolution for the same reason.
-A \emph{code-only} GLONASS mode is available behind
-\texttt{network.estimate\_glonass} (\texttt{enableGlonassNetwork},
-default off, kept off). It admits GLONASS to the solve with a satellite
-clock and a per-slot receiver inter-frequency bias but \emph{no} FDMA
-phase bias, so the phase-datum bookkeeping above is unaffected. The mode
-is mutually exclusive with the satellite code-bias slice: GLONASS
-admission skips the GPS/Galileo receiver DCB that code-bias separation
-needs, so \texttt{network.estimate\_sat\_code\_bias} together with
-\texttt{network.estimate\_glonass} is a hard load error. This mode is
-distinct from the float-only GLONASS support that the user engine carries
-for positioning. With the code-only mode off, the network estimator
-generates no GLONASS bias products.
+\paragraph{Parallel computation.}
+The block of a station does not depend on the other stations. The network forms and factors the blocks in parallel and
+adds them one after another, in station order (\texttt{network.parallel\_station\_normals}, default off, on in the
+reference configurations). \texttt{network.parallel\_schur\_columns} (default off, on in the reference configurations)
+splits the subtraction of \Cref{eq:net-schur-N} into blocks of columns. Every element still receives the terms of the
+stations in the same order, so the number of threads does not change the result. After the solve the network evaluates
+\Cref{eq:net-backsub} once per station and keeps the private solutions for the rest of the epoch.
 
-\paragraph{Broadcast health.}
-Broadcast satellite health enters the network path through
-\texttt{network.sat\_health} (\texttt{off}, \texttt{pivot} or
-\texttt{exclude}, default \texttt{off}; unvalidated, not armed). Under
-\texttt{exclude}, setup removes a satellite's observations from the
-synchronised epochs at which the broadcast flags it; under
-\texttt{pivot}, only the clock-pivot election reads the health series
-(\Cref{sec:net-pivot}).
+A row touches few columns. \texttt{network.sparse\_station\_normals} (default on) sums only the nonzero terms of
+\Cref{eq:net-blocks} and gives the dense products bit for bit. It acts only in a build for SSE2 instructions. The
+default AVX2 build rounds its sums differently and always forms the dense products.
+\codenote{\texttt{NetworkNormalEquations::formStations}, \texttt{commitStation}, \texttt{reduceByColumns\_}, and
+\texttt{formStationNormalsSparse} in \texttt{network/solve/NormalEquations.cpp}, \texttt{networkHoldStationSolutions} in
+\texttt{network/solve/HeldStationSolutions.cpp}}
 
-\subsection{The emitted product and the test station}
-\label{sec:net-closedloop}
+\subsection{Rank gate}\label{sec:net-rankgate}
 
-\paragraph{The emitted product.}
-The network emits one \texttt{NetworkSolutionEpoch} per content epoch:
-the per-satellite clock $C_0$ and the per-signal code and phase biases,
-keyed by RINEX satellite id and serialised in IGS-SSR convention by
-\texttt{NetworkProductEmitter}
-(\texttt{NetworkEstimator::toSolutionEpoch}). The product also declares
-its datum (the S record, \texttt{SbasisDeclaration}): the reference
-receiver, the clock pivot of each constellation, the convention of the
-phase-bias gauge, the code-bias datum, the sign of the biases, and the
-wind-up model revision (\texttt{windup\_id}, \texttt{kWindUpYawModelId}).
-A user checks the declaration before it claims integer recovery
-(\texttt{NetworkProductReader::checkContract}), so a product built under a
-different wind-up convention is refused. Network and user share one
-wind-up convention, the accumulated wind-up of the \texttt{nominal-wu93}
-frame, and a mismatch is absorbed by the ambiguities and is invisible to
-the post-fit variance factor.
+Before the network solves for the shared parameters, it tests whether the datum fits the epoch. The reduced normal
+equations then contain all rows of the datum but not the clock pins, so exactly one null direction per pin must remain.
+The \emph{rank gate} computes the eigenvalues $\lambda_k$ of the reduced matrix and counts those with
+\begin{equation}
+\lambda_k \;<\; \mathrm{tol}\cdot\max(\lambda_{\max},\,1),
+\label{eq:net-rankgate}
+\end{equation}
+where $\mathrm{tol}$ is \texttt{network.rank\_gate\_tol}. The count must equal the number of clock pins. A larger count
+means that a constraint is missing. A smaller count means that a row already holds a freedom that the datum wants to
+pin, or that the tolerance is too small. In both cases the gate fails, and the network withholds the epoch unless the
+heal below repairs it.
 
-A user applies the product as known corrections: the satellite clock
-correction with the factor $-1$ and each signal bias with the factor $+1$,
-the constants the network's own rows use
-(\dcref{sec:obs-shared}{the one-equation section}), restoring the integer
-ambiguity property as described in
-\dcref{sec:ssr}{the SSR-corrections section}.
+The factorization of the solve would find only a missing constraint. The carried border could hide one, so it enters
+after the gate (\dcref{sec:net-carry-doors}{the section on the kinds of priors}).
 
-\paragraph{The test station.}
-The validation follows from this symmetry. The companion
-\texttt{ProcessingMode::PPP\_RTK\_User} mode runs the ordinary uncombined
-PPP-RTK pipeline but takes the network's own bias and clock product. A
-station held \emph{out} of the network solve, with a known coordinate,
-and positioned as a user against the produced corrections is a
-closed-loop product test of the whole chain. With integer recovery on,
-its fixed ambiguities show whether the datum of the network and the
-integer recovery of the user are mutually consistent; with it off (the
-reference configurations set \texttt{network.closed\_loop.ar\_mode} to
-$0$) its position error is the grade. The test station runs through the
-standard PPP path and is not a separate estimator; only the network
-estimator takes the joint multi-station pipeline of this section. The
-reference configurations hold out WTZZ00DEU (real data) and SZZ000SIM
-(simulated data).
+\paragraph{S-basis completion.}
+A satellite can lose the observations that separate its biases, which adds a null direction that the datum does not
+cover. Before the gate runs, \texttt{network.sbasis\_complete} holds each such direction at its last value.
+It adds one row along the eigenvector, with the weight \SI{1e3}{\per\metre\squared}. At a change of a clock
+pivot the targets of that constellation's clocks are 0. The completion has three limits:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item It leaves a direction alone whose eigenvalue is less than ten times the largest eigenvalue of the clock
+      directions, because the eigenvectors of close eigenvalues mix.
+\item It adds nothing when more than \texttt{network.sbasis\_complete\_max} directions (default 6) need a row.
+\item It adds nothing when the weight is less than 100 times the bound of \Cref{eq:net-rankgate}.
+\end{itemize}
+The event trace names the satellites of every completion and the epoch at which a satellite no longer needs one.
 
-\paragraph{Two forms of the test.}
-The \emph{in-process} form (\texttt{network.closed\_loop.enable}) builds
-the user engine from a derived configuration during setup
-(\texttt{GnssConfig::deriveClosedLoopConsumerConfig}) and gives it an
-\emph{owned} SSR correction store instead of the process-wide one, so the
-network's products cannot leak into a store that another component reads.
-The emit seam \texttt{networkEmitStore} steps the user after that
-epoch's products have been pushed, which closes the loop \emph{within}
-the epoch. The user runs a between-satellite single-difference model by
-default, or an undifferenced one under
-\texttt{closed\_loop.consumer\_undifferenced}, which the reference
-configurations arm. The derived configuration is a full copy of the
-network's and leaves \texttt{estimation.accumulate\_phase\_windup}
-unchanged, so the in-process user runs the network's wind-up mode; the
-reference configurations arm accumulation on both beds. The
-\emph{offline replay} form
-(\texttt{network.closed\_loop.replay\_products\_path} $\to$
-\texttt{Application::runConsumerReplay},
-\texttt{app/ApplicationConsumerReplay}) short-circuits
-\texttt{runNetwork} before input validation and setup. It fills the same
-owned store from an already-written product file through the same reader
-path, so the recorded stream's discontinuity bookkeeping is reconstructed
-exactly, and a position-domain case costs minutes instead of a full run.
-The replay derives its user through the same call from the replay
-configuration, and the product's S-basis contract records only the
-wind-up model revision, so a replay matches the network's mode only when
-its configuration does. The setting
-\texttt{network.closed\_loop.consume\_network\_iono} would supply the
-user a slant ionosphere from a spherical-harmonic model; the reference
-configurations build none, so it supplies nothing.
+\paragraph{Heal.}
+A station whose block fails its own rank test leaves the epoch with its datum pins (\Cref{sec:net-schur}). The phase
+biases that depend on these pins are then undetermined. The completion cannot separate such exact null directions from
+the clock directions, so the gate fails. The network makes one attempt to \emph{heal} the epoch. It takes the
+eigenvectors that the gate counts and removes from their span the directions that the pinned clocks hold. For each
+direction left it chooses one phase bias. Each time it takes the bias with the largest share $s$ of what is left of the
+span, and removes the direction of that bias. It stops when no bias has a share above 0.001. A chosen bias gets the soft
+row $\satbiasPB^\sat_\sigl = 0$ with the weight $\max(1, 0.09/s)\,\si{\per\metre\squared}$, and the network repeats the
+gate. The choice does not depend on how the decomposition mixes directions with the same eigenvalue. The chain datum and
+the anchors have this step. When one station holds the whole phase datum (\Cref{sec:net-anchors}), the network withholds
+the epoch at once.
 
-\paragraph{Holds on the product.}
-The reference configurations also arm two emit-side holds and the user's
-answer to them, treated in
-\dcref{sec:net-wire}{the event-response and emitted-product section}.
-The phase-bias generation hold (\texttt{network.emit\_pb\_hold}) freezes
-each emitted phase bias at the first value of its generation and
-declares every new generation. The phase-clock hold
-(\texttt{network.emit\_pb\_hold\_phase\_clock}), a mode of the same hold,
-keeps the satellite's phase-visible clock over the generation instead.
-Both run inside \texttt{networkEmitStore}
-(\texttt{network/emit/PbHold}) and leave the solve unchanged. Under
-\texttt{network.closed\_loop.pb\_hold\_presence\_flip} the derived user
-(\texttt{processing.ssr\_pb\_hold\_presence\_flip}) answers a held phase
-bias that appears on, or leaves, a phase row it already uses as it
-answers an unheld one.
+When the datum receiver of the chain has left, the null directions spread over all phase biases of the component. One
+bias for each direction then settles them, although its share is small.
+\codenote{\texttt{networkRankGate} in \texttt{network/solve/RankGate.cpp}, \texttt{NetworkSbasis::assertNullSpaceRank}
+and \texttt{NetworkSbasis::completeSbasisDimension} in \texttt{network/solve/Sbasis.cpp},
+\texttt{networkSbasisCompletion} in \texttt{network/solve/SbasisCompletion.cpp}, \texttt{healNearNullPhaseBias} in
+\texttt{network/solve/PhaseDatum.cpp}}
+
+\subsection{The emitted product and the test station}\label{sec:net-closedloop}
+
+\paragraph{Emitted product.}
+For each accepted epoch the network emits a clock correction $C_0^\sat$ per satellite, a code bias per code signal, and
+a phase bias per phase signal. $C_0^\sat$ is the solved $\sLight\,\Delta\delta t^\sat$ less an offset that all
+satellites of the constellation share (\dcref{sec:net-wire-clock}{the section on the emitted clock}). It adds to the
+a~priori clock of the satellite, so a user needs the a~priori orbits and clocks of the network. The biases have the sign
+of \Cref{sec:net-model}, so a user adds them to its modeled observation. An SSR message holds a bias with the opposite
+sign (\dcref{eq:ssr-bias-sign}{the sign of a bias record}).
+
+The same values go to a store in memory and to the product file. The file also declares the datum and the conventions of
+the product (\dcref{sec:net-wire-contract}{the section on the product file}).
+\codenote{\texttt{NetworkEstimator::toSolutionEpoch} in \texttt{network/solve/Estimator.cpp}, \texttt{networkEmitStore}
+in \texttt{network/emit/EmitStore.cpp}}
+
+\paragraph{Test station.}
+One station with a known coordinate stays out of the network and applies the product as a user would. Its position error
+tests the whole chain, from the datum of the network to the integers of the user. The reference configurations leave out
+WTZZ00DEU (real data) and SZZ000SIM (simulation).
+
+\texttt{network.closed\_loop.enable} (default off, on in the reference configurations) runs this user inside the network
+run, after each emitted epoch. It is the \emph{built-in user}. The same user can also replay a finished product file or
+follow a growing one (\dcref{sec:rt-drivers}{the section on the drivers of the engine}). \dcref{sec:net-user}{The
+chapter on the user} describes its settings and its responses to gaps and steps in the corrections. The trace
+\texttt{closed\_loop\_trace.csv} lists its position error and the result of its integer search per epoch.
+\codenote{\texttt{networkSetupClosedLoopUser} in \texttt{network/driver/SetupUser.cpp}}
+
+\subsection{Architecture}\label{sec:net-arch}
+
+This section maps a run of the network to its code. The onboarding page \texttt{docs/onboarding/07\_network\_tour.md}
+reads the log of one run. That run has an earlier configuration, with 58 stations, fixed station positions, and a
+receiver code bias at every station. The page \texttt{docs/onboarding/where\_new\_code\_goes.md} names the place of new
+code.
+\dcref{sec:diagrams}{The data-flow diagrams} show the run and its epoch.
+
+\texttt{Application::runNetwork} runs the mode \texttt{ppp-rtk-network} in three parts:
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+\item The \emph{setup} loads the products and the observations and builds the stations.
+\item The \emph{epoch loop} solves one epoch after the other and writes the product.
+\item The \emph{run end} closes the files and prints the reports of the subsystems. A run that emitted no epoch returns
+      exit code~1.
+\end{enumerate}
+The code has one folder per concern under \texttt{network/}: \texttt{driver}, \texttt{state}, \texttt{assembly},
+\texttt{carry}, \texttt{solve}, \texttt{qc}, \texttt{slip}, \texttt{ar}, \texttt{emit}, \texttt{diag}, and
+\texttt{runend}. The tables of this section give files relative to \texttt{network/}.
+
+\paragraph{Setup.}
+Nineteen stages run in a fixed order (\Cref{tab:net-setup}). Each stage fills its members of one
+\texttt{NetworkSetupResult}, and a stage that fails ends the run. A station whose observation file cannot be read stays
+out of the network. Only the clock datum station must load, because the schedule of the epochs starts from its file.
+After the setup the run builds its estimator and configures every subsystem.
+
+\begin{table}[!htb]
+\centering \footnotesize
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}p{0.345\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+\toprule
+ & Stages & Result & File in \texttt{driver/} \\
+\midrule
+1, 2 & \stagefn{Roster}, \stagefn{UserAndApriori} & stations, test station, source of the a~priori orbits and clocks & \texttt{SetupIngest} \\
+3--5 & \stagefn{Sync}, \stagefn{PhaseFamilyIntake}, \stagefn{LoadAndSync} & epochs of all stations, aligned in time & \texttt{SetupIngest} \\
+6--8 & \stagefn{AdmitSystems}, \stagefn{Window}, \stagefn{SatHealth} & data of the active constellations, processing window, broadcast health & \texttt{SetupIngest} \\
+9--11 & \stagefn{AprioriProducts}, \stagefn{BroadcastClock}, \stagefn{IonoAndCodeBias} & a~priori orbits and clocks, group delays of the code-bias datum & \texttt{SetupProducts} \\
+12 & \stagefn{UserLayoutNotes} & log of the settings that reach only the test station & \texttt{SetupUser} \\
+13--15 & \stagefn{Stations}, \stagefn{PhaseFamiliesAsArmed}, \stagefn{StationRosterTrace} & coordinate, parameter set, observation model, and slip detectors of each station & \texttt{SetupStations} \\
+16 & \stagefn{Parallelism} & number of threads & \texttt{ApplicationNetworkSetup} \\
+17, 18 & \stagefn{Emitter}, \stagefn{ProductFile} & emitter of the corrections, path and datum declaration of the product file & \texttt{SetupProductSink} \\
+19 & \stagefn{ClosedLoopUser} & engine of the test station & \texttt{SetupUser} \\
+\bottomrule
+\end{tabular}
+\caption{Stages of the network setup. Every function name starts with \stagefn{networkSetup}.}
+\label{tab:net-setup}
+\end{table}
+
+\paragraph{Epoch source.}
+The setup aligns the observation files before the loop starts. A station joins an epoch when one of its records lies
+within \texttt{network.epoch\_sync\_tolerance\_s} of it (default \SI{0.01}{s}, reference value \SI{1}{s}). The setting
+\texttt{network.epoch\_schedule} chooses the epochs:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \texttt{datum\_station} (default) takes the epochs of the clock datum station. The network loses every epoch that
+      this station lacks.
+\item \texttt{union} (reference value) keeps these epochs and adds the epochs of a common grid that the datum station
+      lacks. At least \texttt{network.epoch\_schedule\_min\_stations} other stations must hold such an epoch (default
+      2). The step of the grid is the most common spacing of the stations' records.
+\end{itemize}
+The test station joins epochs and never creates one. With \texttt{network.streaming.enable} (default off) a front end
+aligns live streams and feeds the same loop.
+\codenote{\texttt{Application::runNetwork} in \texttt{network/driver/ApplicationNetwork.cpp},
+\texttt{kNetworkSetupStages} in \texttt{network/driver/ApplicationNetworkSetup.cpp},
+\texttt{MultiRinexSync::synchronize} in \texttt{rinex/MultiRinexSync.cpp}, \texttt{NetworkStreamFrontEnd} in
+\texttt{network/driver/StreamFrontEnd.cpp}}
+
+\paragraph{One epoch.}
+\texttt{Application::networkProcessEpoch\_} calls its \emph{stage functions} in a fixed order. The code calls such a
+function a \emph{seam}. \Cref{tab:net-epoch} groups the stages into ten steps and names the main files. Many stages
+belong to optional mechanisms and return at once when their setting is off. The source file gives the reason for the
+place of each call.
+
+\begin{table}[!htb]
+\centering
+\footnotesize
+\let\allowbreak\relax  % file names stay whole
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{0.115\linewidth}>{\raggedright\arraybackslash}p{0.44\linewidth}>{\raggedright\arraybackslash}p{0.345\linewidth}@{}}
+\toprule
+ & Step & What the stages do & Main files \\
+\midrule
+1 & Admission & apply the start, the end, and the decimation of the run, remove the data of excluded stations and
+  constellations, list the signals and arcs of every station &
+  \texttt{driver/EpochAdmission}, \texttt{qc/StationVerdict}, \texttt{assembly/BandIdentity},
+  \texttt{assembly/SignalRoster} \\ \addlinespace
+2 & PASS A & carry the wind-up angles through a stop of the network, model the observations of every station, list the
+  satellite parameters they need, run the slip tests, open a station whose phases show that it moved
+  (\dcref{sec:sta-open}{the earthquake response}), enter the ambiguities to free into the free-epoch latch
+  (\dcref{sec:slip-latch}{the slip chapter}) &
+  \texttt{slip/StopReturn}, \texttt{slip/PassASlipScan}, \texttt{slip/StationMove}, \texttt{slip/PassASlipDrains},
+  \texttt{slip/SlipQc} \\ \addlinespace
+3 & Screens & remove a satellite that only one station observes, lower the weight of a phase that has just come back,
+  remove a band whose code lies far from its model &
+  \texttt{driver/ApplicationNetworkAssembly}, \texttt{assembly/SignalIntegrity},
+  \texttt{assembly/MeasurementAdmission} \\ \addlinespace
+4 & Datum & restart a station that the station verdict lets back in, elect the phase datum
+  (\Cref{sec:net-phasedatum}), register the columns of the satellite parameters &
+  \texttt{qc/StationReturn}, \texttt{solve/PhaseAnchorEpoch}, \texttt{solve/ChainDatum},
+  \texttt{driver/ApplicationNetworkAssembly} \\ \addlinespace
+5 & Carried information & release held integers and list the others, raise the variances of the freed ambiguities,
+  decide how each entry of the carried border enters, prepare the time update of the station blocks &
+  \texttt{ar/RingFixHold}, \texttt{ar/AmbFloat}, \texttt{state/CarryDisposition}, \texttt{state/BorderPrior} \\
+  \addlinespace
+6 & PASS B & build the block of every station, add it to the normal equations (\Cref{sec:net-schur}) &
+  \texttt{assembly/StationBuild}, \texttt{assembly/StationRows}, \texttt{assembly/StationSplit},
+  \texttt{solve/SolveStations} \\ \addlinespace
+7 & Solve & add the datum of the satellite clocks and code biases, test the rank, add the carried border, solve
+  (\Cref{tab:net-solve}) &
+  \texttt{solve/SolveGlue}, \texttt{solve/HeldStationSolutions} \\ \addlinespace
+8 & Integers and product & judge the lines of sight with gross code errors, decide new integers, leave out faulty
+  satellites, declare steps of the corrections, write the product, run the test station (\Cref{sec:net-closedloop}) &
+  \texttt{qc/GrossLos}, \texttt{ar/RingFixDecide}, \texttt{emit/SolPrep}, \texttt{emit/EmitStore} \\ \addlinespace
+9 & Harvest and tests & harvest the carried parameters of the stations from the solution, then test the residuals &
+  \texttt{carry/LocalCarryHarvest}, \texttt{qc/Raim}, \texttt{qc/GrossLos} \\ \addlinespace
+10 & Stations and storage & open further stations that an earthquake moved, judge whole stations, store the border for
+  the next epoch, write the status of the epoch and the snapshot of the state &
+  \texttt{qc/StationOpen}, \texttt{qc/StationReturn}, \texttt{qc/StationVerdict}, \texttt{diag/StashStatus},
+  \texttt{state/StateSnapshotWrite} \\
+\bottomrule
+\end{tabular}
+\caption{One epoch of the network in the order of the calls.}
+\label{tab:net-epoch}
+\end{table}
+
+Four rules explain the order:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item Steps 1 to 3 remove data before step 4 elects the datum, so no pin of the datum rests on data that they remove.
+\item Step 8 decides new integers from the floats of the solve. The next epoch holds them for the first time.
+\item The product leaves in step 8, so a test of step 9 or 10 acts from the next epoch on. The tests inside the solve
+      act on the epoch itself. In the reference configurations the screen for gross code errors and the checks of the
+      emitted clocks do too (\dcref{sec:net-qc-order}{the section on the tests in epoch order}).
+\item The harvest of step 9 comes before the tests, because a test frees an ambiguity by deleting its stored value or by
+      raising the stored variance.
+\end{itemize}
+
+\paragraph{Two passes over the stations.}
+An epoch visits the stations twice, because the datum election needs the arcs of all stations. PASS~A finds the arcs,
+and PASS~B builds the blocks with the elected pins. In the reference configurations a block receives five kinds of
+information. They are the observations (\Cref{eq:net-station-rows}), the pins of the phase datum, the carried priors,
+the held integers, and the first priors of new parameters.
+
+Both passes treat the stations in parallel when the network has more than \texttt{network.parallel\_min\_stations} of
+them (default 10, reference value 8). \texttt{network.parallel\_stations} (default on) is the switch.
+
+\paragraph{Dispositions.}
+At each epoch the network gives every parameter in the model of a station one \emph{disposition}, which says how the
+solve treats it (\Cref{tab:net-dispositions}). The log table \texttt{parameters as armed} gives the counts per class of
+parameters after the first emitted epoch and at the end of the run.
+\begin{table}[!htb]
+\centering \footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.78\linewidth}@{}}
+\toprule
+Disposition & Meaning \\
+\midrule
+estimated, border & a column of $\bm{A}_{s,\rx}$ \\
+estimated, local & a column of $\bm{A}_{r,\rx}$ \\
+held at its seed & in the model at its initial value and outside the solve. Example: the receiver phase bias of
+  a constellation that the station observes on one band only (\dcref{sec:sta-block}{the one-band rule}) \\
+absorbed & a satellite phase bias that a gate withheld from the station. The ambiguity takes it up \\
+pinned & a station coordinate that the network holds. The reference configurations estimate offsets instead
+  (\dcref{sec:sta-position}{the section on the station position}) \\
+unobserved & no row with a nonzero weight contains the parameter at this epoch \\
+\bottomrule
+\end{tabular}
+\caption{Dispositions of a parameter (\texttt{ParamDisposition}).}
+\label{tab:net-dispositions}
+\end{table}
+
+Six gates can withhold a satellite phase bias from a station. None of them acts in the reference configurations:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item the exclusion of GLONASS phase biases (\Cref{sec:net-constellations}),
+\item the least share of stations that track a phase signal (\texttt{network.phase\_bias\_min\_station\_fraction},
+      default 0),
+\item the least number of stations per phase bias (\texttt{network.phase\_datum\_min\_stations}, default 1),
+\item the admission of code biases (\texttt{network.cb\_admission}, default off), for a signal whose code bias it
+      refuses,
+\item the least age of an arc that takes over a pin of the phase datum (\texttt{network.eq34\_anchor\_min\_arc\_ep},
+      default 0),
+\item the default phase datum, which leaves out every satellite and signal that its one station does not observe
+      (\Cref{sec:net-anchors}).
+\end{itemize}
+
+\paragraph{The solve.}
+\texttt{networkSolveGlue} runs the stages of \Cref{tab:net-solve}. The estimator adds rows in this order, so the order
+is part of the numerical result.
+
+\begin{table}[!htb]
+\centering \footnotesize
+\begin{tabular}{@{}r>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}p{0.18\linewidth}@{}}
+\toprule
+ & Stage function & What it does & Status of an epoch that ends here \\
+\midrule
+1 & \texttt{networkCensusSigma0} & scale of the code residuals before the solve, for the status record & \\
+2 & \texttt{networkCodeBiasDatum} & datum rows of the satellite code biases (\Cref{sec:net-cbdatum}) & \\
+3 & \texttt{networkClockDatum} & clock datum of each constellation (\Cref{sec:net-pivot}) & \texttt{datum\_failed} \\
+4 & \texttt{networkPreGatePriors}\netoff & priors that the rank test must see & \\
+5 & \texttt{networkEstimabilityDump} & spectrum of the reduced system, for a trace & \\
+6 & \texttt{networkKaulaMargin}\netoff & margin of the code-bias prior against the rank test, logged once & \\
+7 & \texttt{networkSbasisCompletion} & constraints on further null directions (\Cref{sec:net-rankgate}) & \\
+8 & \texttt{networkRankGate} & rank test of the reduced system (\Cref{sec:net-rankgate}) & \texttt{gate\_withheld} \\
+9 & \texttt{networkClockModelWarm}\netoff & warm-up of the clock oscillator model & \\
+10 & \texttt{networkPostGatePriors} & prior of the carried border, moved to the new clock datum when the pivot changes & \\
+11 & \texttt{networkPrimarySolve} & solution of the reduced system (\Cref{sec:net-schur}) & \texttt{solve\_failed} \\
+11a & \texttt{networkRingFixStopTest}\netoff & joint test of the held integers after a stop of the network & \texttt{solve\_failed} \\
+12 & \texttt{networkClockAnchorGuardEpoch} & test of each carried satellite clock. A clock that fails is
+  usually loose from the next epoch on, without a new solve (\dcref{sec:net-vehicle-clock}{the section on the clock
+  anchor}) & \\
+13 & \texttt{networkWithinEpochAdapt} & within-epoch RAIM: frees the ambiguities of the worst satellite or line of
+  sight, or leaves the worst station out, and solves again (\dcref{sec:stoch-net-raim}{the section on network RAIM}). The
+  earthquake response opens a group of stations here (\dcref{sec:sta-open}{the section on this response}) & \texttt{we\_restore\_failed} \\
+14 & \texttt{networkSigma0Ceiling} & ceiling on the robust scale of the phase residuals
+  (\dcref{eq:qc-sigma0-net}{the robust scale}) & \texttt{sigma0\_withheld} \\
+\bottomrule
+\end{tabular}
+\caption{Stages of the solve in the order of their calls. A dagger marks a stage whose mechanism is off in the reference
+configurations.}
+\label{tab:net-solve}
+\end{table}
+
+Six stages can end the epoch before it is accepted. For the two withheld cases the network still writes a status
+into the product, there named \texttt{withheld\_gate} and \texttt{withheld\_sigma0}
+(\texttt{network.emit\_epoch\_status\_record}, default off, on in the reference configurations). A
+reader can then tell a withheld epoch from a stopped network. An epoch can also end before the solve, for example in
+step~4 when no satellite is left to estimate. Its status is then \texttt{sync\_skip}.
+
+An epoch that ends in the solve stores nothing and emits no correction. The next epoch starts from the last stored solution,
+and what the ended epoch had noted is handled as follows. The ring fix keeps the unbroken time of every link the epoch
+observed. A clock pivot that changed is found again, because the network takes its transform of the stored clocks back.
+A satellite clock event that the guard had not reached passes to the next epoch. The ended epoch does not count toward
+holding a loose clock again.
+\codenote{\texttt{Application::networkProcessEpoch\_} in \texttt{network/driver/ApplicationNetworkEpoch.cpp},
+\texttt{Application::networkPassASlipScan\_} and \texttt{Application::networkPassB\_} in
+\texttt{network/driver/ApplicationNetworkAssembly.cpp}, \texttt{kStationBuildSteps} in
+\texttt{network/assembly/StationBuild.cpp}, \texttt{networkSplitStation} in \texttt{network/assembly/StationSplit.cpp},
+\texttt{network/assembly/ParamInventory.cpp}, \texttt{networkSolveGlue} and \texttt{kSolveSkips} in
+\texttt{network/solve/SolveGlue.cpp}}
+
+\paragraph{State.}
+\texttt{NetworkEpoch} holds the values that the stages of one epoch hand to each other, and it ends with the epoch.
+\texttt{NetworkRun} lives as long as the run. Most stage functions receive both, and none owns state. A stage reads the
+epoch as a constant and writes an epoch value only through an output parameter. A value that a later epoch needs belongs
+to the run, which keeps:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item the settings, read once at the start (\texttt{NetworkKnobs}),
+\item the process noise, the gap limit, and the carry of each kind of parameter (\texttt{NetworkParamRegistry}),
+\item one table each for constellations, satellites, satellite signals, stations, lines of sight, and arcs
+      (\texttt{NetworkEntities}),
+\item the carried border and the remaining state (\texttt{NetworkCarryState}),
+\item the counters behind the reports of the run end (\texttt{NetworkServiceCounters}),
+\item the estimator, and for each station its parameter set, its model, and its slip detectors.
+\end{itemize}
+Every field of the tables and of the carried state declares how it survives a restart. With
+\texttt{network.state\_snapshot\_path} (default empty) the run writes a snapshot after an emitted epoch.
+\texttt{network.state\_snapshot\_interval\_s} (default \SI{10}{s}) is the least data time between two snapshots. A
+restarted run reads the snapshot before its first epoch, provided that it is recent enough and the fingerprint of its
+configuration matches. By default the snapshot holds the satellite parameters, the ambiguities and wet delays of the
+stations, and the discontinuity counters of the product. Further groups, such as the tree of the chain datum and the
+held integers, need settings of their own (\texttt{docs/onboarding/warm\_start.md}).
+
+\paragraph{Time windows.}
+The table \texttt{kNetworkTimeWindows} lists eighteen time windows of the network in seconds, such as waiting times and
+gap limits. Each window names the clock that counts it. The \emph{presence} clock counts the epochs that observe the
+arc, signal, or station. The \emph{decision} clock counts the solves. The code counts some windows in epochs, and the
+table converts them with an epoch interval of \SI{30}{s}. At another interval such a window lasts a different time.
+
+\paragraph{Instruments and records.}
+Thirty-two \emph{instruments} measure an epoch at six fixed places (\dcref{sec:stoch-instruments}{the section on
+instruments}). Most of them only write records. In the reference configurations two feed a later stage. The station
+verdict and the earthquake response read the congruence test of each station. The stated accuracy of a satellite clock
+follows the variance factor of the code observations.
+
+The log describes a run in tables: the model of each parameter, the time windows, the signals of the stations, and the
+rows of the normal equations by kind. Four files record the run as a whole (\Cref{tab:net-records}).
+
+\begin{table}[!htb]
+\centering \footnotesize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.42\linewidth}l@{}}
+\toprule
+File in \texttt{logs/} & Content & Setting \\
+\midrule
+\texttt{network\_run\_manifest.json} & hash of the configuration, build, settings, tables of the parameters, the
+  signals, and the rows &
+  \texttt{network.write\_run\_manifest} \\
+\texttt{network\_epoch\_status.csv} & status of every processed epoch, also of one that ended early &
+  \texttt{network.trace\_epoch\_status} \\
+\texttt{network\_events.csv} & one row per event with its station, satellite, and statistic &
+  \texttt{network.trace\_events} \\
+\texttt{network\_live.jsonl} & one line per epoch for a monitor, flushed at once &
+  \texttt{network.trace\_live\_record} \\
+\bottomrule
+\end{tabular}
+\caption{Files that record a network run. All four settings are off by default and on in the reference configurations.}
+\label{tab:net-records}
+\end{table}
+
+\codenote{\texttt{NetworkEpoch} in \texttt{network/driver/Epoch.hpp}, \texttt{NetworkRun} in
+\texttt{network/driver/Run.hpp}, \texttt{network/state/RunContext.hpp}, \texttt{network/state/Entities.hpp},
+\texttt{networkTryWarmResume} in \texttt{network/state/WarmResume.cpp}, \texttt{network/driver/TimeWindows.hpp},
+\texttt{kNetworkEpochObservers} in \texttt{network/driver/EpochObservers.cpp}, \texttt{NetworkRunTraces} in
+\texttt{network/diag/RunTraces.cpp}, \texttt{kNetworkRunEndReports} in \texttt{network/runend/RunEnd.cpp}}
 
 \ifSubfilesClassLoaded{\printbibliography}{}
 \end{document}

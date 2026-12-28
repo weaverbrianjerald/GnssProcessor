@@ -21,7 +21,7 @@
  *   edges are elected as first sightings and its states are born loose from the return epoch.
  *
  * Both edges of each are events with the station's identity under @c network.trace_topology
- * (@c sta_column_parked / @c sta_column_unparked, @c sta_refused / @c sta_returned) and run-end
+ * (@c sta_column_parked / @c sta_column_unparked, @c sta_refused / @c sta_entry_returned) and run-end
  * counters (@ref GnssProcessor::StationEntryCounters "StationEntryCounters").
  */
 
@@ -50,14 +50,14 @@ namespace net { struct NetworkEntities; struct StationEntryRecord; }
  *        @c NetworkServiceCounters).  Nothing in the solve reads them.
  */
 struct StationEntryCounters {
-    long long sen_park_station_epochs = 0;   ///< Admitted station-epochs with at least one receiver phase bias held at its seed.
+    long long sen_park_station_epochs = 0;   ///< Station-epochs, admitted or not, with a receiver phase bias held at its seed.
     long long sen_park_unpark_drops = 0;     ///< Carried entries of the free direction dropped when a park episode closed (reborn loose).
     long long sen_null_diag_directions = 0;  ///< Directions below the null bar counted by the measure-only diagnostic of refused stations.
     long long sen_park_columns = 0;          ///< Columns parked, summed over station-epochs.
     long long sen_park_kept = 0;             ///< Station-epochs with a parked column that then entered the solve.
     long long sen_park_episodes = 0;         ///< Park episodes opened (a station's first parked epoch after one without).
     long long sen_park_episodes_closed = 0;  ///< Park episodes closed (the first admitted epoch without a parked column).
-    std::map<std::string, long long> sen_park_family;   ///< Parked columns by family ("RPB", "CBIAS", "ISB", ...).
+    std::map<std::string, long long> sen_park_family;   ///< Parked columns by family (only "RPB", the one parked).
     long long sen_refused_events = 0;        ///< Decoupling edges: a station with data that was not admitted after an epoch in the solve or at its first epoch.
     long long sen_returned_events = 0;       ///< Re-coupling edges: a refused station admitted again.
     long long sen_returned_first_entry = 0;  ///< …of which the station had never been in the solve (refused from its first epoch).
@@ -195,7 +195,7 @@ StationEntryEdges networkStationEntryStep(net::StationEntryRecord& rec, bool in_
  * refused (@c net::StationEntryRecord::out_epochs > 0).
  *
  * @param run The run (entities, counters).
- * @param ep  The epoch (its time, for the trace).
+ * @param ep  The epoch (not read; the seam form).
  */
 void networkStationEntryCold(NetworkRun& run, const NetworkEpoch& ep);
 

@@ -93,6 +93,7 @@ void Application::runFilterUpdateLoop(const std::string& epoch_prefix,
         // is empty when nothing is held.
         meas_model_->setProtectedAmbiguityKeys(std::move(held));
     }
+    const std::set<std::string> held_rows = carry_excluded_measurements;   // no pass and no change of the pivot lets one in
 
     // Concise-log gate: marks the start of a new epoch's update loop.  When
     // logging.kalman_filter_concise_log is on, pass-1 messages are written
@@ -163,7 +164,7 @@ void Application::runFilterUpdateLoop(const std::string& epoch_prefix,
             forwardKfPivotHandovers(
                 *kalman_filter_, *meas_model_,
                 cycle_slip_manager_ ? cycle_slip_manager_->mwDetector() : nullptr,
-                log_manager_, epoch_prefix, carry_excluded_measurements);
+                log_manager_, epoch_prefix, held_rows, carry_excluded_measurements);
 
             // Residual-history tracker, shared by the MW arc-history reset below
             // (the per-constellation handover reset is done inside the helper).
@@ -520,9 +521,9 @@ void Application::applyGimIonoUpdate(const GnssTime& current_time,
     std::vector<double> var;    // per-row pseudo-obs variance (m^2)
     std::vector<System> cons;   // constellation, for the common-mode block structure
 
-    // BSSD pivot satellites hold their slant-iono state frozen (value 0,
-    // variance 0) as the rank-fixing datum; they must be excluded from the
-    // pseudo-observation entirely (see the per-row guard below).
+    // BSSD pivot satellites hold their slant-iono state frozen (variance 0) as the rank-fixing datum: a
+    // handover sets its value to 0, a state born at the pivot keeps its seed.  They must be excluded from
+    // the pseudo-observation entirely (see the per-row guard below).
     const std::set<std::string>& frozen_pivots =
         state_manager_->getFrozenPivotSatellites();
 
@@ -532,9 +533,9 @@ void Application::applyGimIonoUpdate(const GnssTime& current_time,
         if (iono_idx < 0 || iono_idx >= static_cast<int>(x.size())) continue;
         // Skip BSSD pivot / any frozen-datum iono row.  A zero-variance state
         // receives zero Kalman gain, so it cannot benefit from the GIM; but
-        // because it shares the per-constellation common-mode block in R, its
-        // spurious innovation (GIM_STEC - 0 ~ 5-30 m) would otherwise leak into
-        // every other same-constellation iono state through the off-diagonal
+        // because it shares the per-constellation common-mode block in R, its spurious
+        // innovation (the whole GIM slant delay, ~5-30 m, where the state is 0) would
+        // otherwise leak into every other same-constellation iono state through the off-diagonal
         // S^-1.  The pivot's datum offset is exactly what the common-mode block
         // is meant to absorb from the *remaining* rows, so it must not appear
         // as a row itself.
@@ -704,8 +705,8 @@ void Application::dropAtxGatedWlEntries_(const std::string& epoch_prefix,
             const System sys = systemOfSat(sat);
             bool drop = false;
             if (gate_strict) {
-                const bool a1 = ppp_model_->hasFullAtxCoverage(sat, sig1, sys);
-                const bool a2 = ppp_model_->hasFullAtxCoverage(sat, sig2, sys);
+                const bool a1 = ppp_model_->antenna().hasFullAtxCoverage(sat, sig1, sys);
+                const bool a2 = ppp_model_->antenna().hasFullAtxCoverage(sat, sig2, sys);
                 if (!a1 || !a2) { drop = true; ++n_dropped_strict; }
             }
             if (!drop && gate_substituted) {

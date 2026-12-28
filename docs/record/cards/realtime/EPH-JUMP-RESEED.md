@@ -112,3 +112,9 @@ card INAV-ODD (89 m semi-major axis; the E23 event moved 266 m).
 defect that produced it is fixed. A graded A/B of the response needs a paced obs / SSR / nav recorder or
 a live session that meets a stale IGS record again. Arming the key in the live configs is the author's
 decision after that grade.
+
+## 2026-12-22: a correction to section 2
+
+Section 2 says that the consumer satellite trace records `eph_jump_reseed` per satellite. The engine notes the reaction, but
+under the name `EPH`, which the trace never looks up, so `closed_loop_sat_trace.csv` does not show it. The warning line
+`EPH-JUMP` and the run-end line do. Open on card [SCA](../../../refound/SCA_stream_audit_set_2026-12-01.md), section 6.

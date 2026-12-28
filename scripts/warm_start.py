@@ -43,6 +43,7 @@ import datetime as dt
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 
@@ -54,6 +55,17 @@ import warm_resume_grade as WG    # noqa: E402
 
 EPOCH_S = EL.EPOCH_INTERVAL_S
 SLOTS = "D:/GnssProcessorSupport/gates/run_queue/slots.py"
+# Topology events that a warm resume writes about itself: a leg has them and its seed cannot, so check C4 leaves them out.
+RESUME_NOTES = {"verdict_windows_restarted"}   # the station check starts its windows again (network/qc/StationVerdict.cpp)
+
+
+def _resume_note(e, t0):
+    """Whether topology event @p e at the leg's first epoch is a note of the resume: one of RESUME_NOTES, or a station that was out
+    before the start and whose proof of return begins again (network/qc/StationReturn.cpp; its windows are not in the state)."""
+    if e[0] in RESUME_NOTES:
+        return True
+    m = re.search(r"out_since=([0-9.]+)", e[3]) if e[0] == "sta_user_started" else None
+    return m is not None and float(m.group(1)) < t0
 
 
 def _tod_s(text):
@@ -254,7 +266,7 @@ def check(seed_dir, leg_dir):
                 f"held links at TOW {t0:.0f}: seed {len(HU)}, leg {len(HL)}; same integers {same}, other integers "
                 f"{other}, seed only {u_only}, leg only {l_only}")
         ev = os.path.join("logs", "network_events.csv")
-        el = _events_at(os.path.join(leg_dir, ev), t0, "TOPOLOGY")
+        el = {e for e in _events_at(os.path.join(leg_dir, ev), t0, "TOPOLOGY") if not _resume_note(e, t0)}
         eu = _events_at(os.path.join(seed_dir, ev), t0, "TOPOLOGY")
         verdict("C4", not (el - eu), f"topology events at TOW {t0:.0f}: leg {len(el)}, seed {len(eu)}, in the leg "
                                      f"only {len(el - eu)}")

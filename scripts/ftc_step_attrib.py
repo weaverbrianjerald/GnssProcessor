@@ -1366,7 +1366,8 @@ def main():
     out.append(f"sum|d_pb| over translated     : {tr_any['d_pb'].abs().sum():.3f} m "
                f"(max |d_pb| {tr_any['d_pb'].abs().max():.3f} m)")
     out.append("SANITY: compare the three numbers above with the run-end "
-               "'pb step translate (PBT)' line in logs/main_log.log.")
+               "'SSR phase-bias STEP translation (closed loop)' line in logs/rt_engine.log "
+               "(runs before 2026-12-21: 'pb step translate (PBT)' in logs/main_log.log).")
     out.append(f"per-epoch common-mode support: n_clk_sats p50="
                f"{q(d['n_clk_sats'],.5):.0f}, n_pb_sats(per signal) p50="
                f"{q(d['n_pb_sats'],.5):.0f}")

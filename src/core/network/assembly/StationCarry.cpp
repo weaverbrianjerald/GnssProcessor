@@ -5,15 +5,15 @@
 
 #include "network/assembly/StationCarry.hpp"
 #include "network/assembly/StationBuild.hpp"   // StationBuild, StationCarryFrame
-#include "network/driver/Epoch.hpp"
-#include "network/state/RunContext.hpp"
-#include "network/driver/SetupResult.hpp"
+#include "network/driver/Epoch.hpp"   // NetworkEpoch
+#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
+#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "config/GnssConfig.hpp"
 #include "network/solve/Estimator.hpp"
-#include "network/driver/RunTypes.hpp"
-#include "network/assembly/Contributions.hpp"
-#include "network/carry/Coupling.hpp"
-#include "network/assembly/ParamInventory.hpp"
+#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
+#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
+#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
+#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
 #include "filter/StateKeySchema.hpp"
 #include "rinex/MultiRinexSync.hpp"
 #include <Eigen/Dense>
@@ -25,8 +25,6 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include "rinex/MultiRinexSync.hpp"
-#include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR: ils::ilsFix
 #include "network/solve/Sbasis.hpp"
 #include "network/assembly/ExtraBandScope.hpp"  // the extra-band / primary-pair predicates
@@ -36,22 +34,14 @@
 #include "network/carry/CarryVce.hpp"        // LS-VCE carry-row variance-component monitor
 #include "network/carry/InvariantCarryDriver.hpp"  // DD cycle-basis invariant carry
 #include "network/ar/SdEwlAr.hpp"               // the shared EWL band table (sdEwlBands) and the SD EWL integer decision
-#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
-#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
-#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
 #include "network/qc/PrefitCensus.hpp"   // structural fuse
 #include "network/diag/ShDevVtec.hpp"     // networkShDevCarryAge
-#include "network/assembly/StationBuild.hpp"  // networkAssemblyTally
 #include "network/solve/SolveStations.hpp" // the consume and the in-solve track
 #include "network/solve/ChainDatum.hpp"    // networkEq34PinAudit
 #include "network/ar/ArSuspect.hpp"      // arSuspectNote: the AR search's suspect-corner stamps
-#include "filter/StateKeySchema.hpp"
-#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
 #include "network/qc/RobustStats.hpp"   // median/MAD robust attribution helpers
 #include "logging/CsvRotator.hpp"     // size-based rotation of the unbounded service CSVs
 #include "network/diag/RunTraces.hpp" // trace-stream ownership + open logic + roster + FlagRate
-#include "network/state/RunContext.hpp"    // ctx: knobs + carry state + service counters
-#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "slip/MwSlipDetector.hpp"      // phase-leveling slip repair
 #include "slip/TurboEditResolver.hpp"   // per-signal MW+GF integer repair
 #include "slip/IfPhaseSlipDetector.hpp" // IF-phase between-sat/between-epoch slip detection
@@ -62,28 +52,18 @@
 #include "common/PppUtils.hpp"        // signal wavelengths for the DD fractional-cycle diagnostic
 #include "math/TimeUtils.hpp"
 #include "math/Coordinates.hpp"
-#include <Eigen/Dense>
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads: Eigen is pinned to 1 thread inside the per-station OpenMP region, which avoids nested oversubscription and keeps the result deterministic
 #include <fmt/format.h>
-#include <algorithm>
-#include <cmath>
 #include <chrono>
 #include <ctime>
 #include <deque>
 #include <random>
-#include <limits>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <numeric>             // std::iota
 #include <optional>
-#include <set>
 #include <sstream>
 #include <stdexcept>
-#include <string>
-#include <tuple>
-#include <vector>
-#include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
 
 namespace GnssProcessor {
@@ -125,16 +105,16 @@ StationStep networkStationCarriedPriors(StationBuild& build) {
     // ---- End of the bindings ----
 
     // --- Phase-leveling carry: record present ambiguities and build the
-    //     diagonal carried prior ----------------------
-    // For every present non-pivot ambiguity: record it for the post-solve
-    // stash and, if a converged carry exists and is not stale, build its
-    // diagonal prior (Λ=1/var_eff, η=Λ·(value_abs−x_lin)) to inject into this
-    // station's local block after addStation and before reduce.  Pivot
-    // ambiguities are skipped under the legacy single-pivot datum (the prioritized
-    // phase datum has no special pivot): their 1e10 pins define the phase-bias gauge
-    // exactly, so a carried diagonal there is redundant.  Pure per-station
-    // compute and a read-only local_carry lookup, no shared write, safe in
-    // the parallel produce phase.
+    //     carried prior (step `ambiguity`, networkAmbiguityCarryColumns) ----------------------
+    // For every present ambiguity that is not gauge-pinned: record it for the post-solve
+    // stash and, if a usable carry entry exists, build its prior: a column of the station's whitened
+    // block or a scalar coupling row under network.carry_conditional_coupling, else the diagonal
+    // prior (Λ=1/var_eff, η=Λ·(value_abs−x_lin)) folded after addStation and before reduce.  Pinned
+    // ambiguities (the pivot's under the legacy single-pivot datum, the anchored or tree-edge ones under
+    // the prioritized and chain datums) are skipped: their 1e10 pins define the phase-bias gauge
+    // exactly, so a carried prior there is redundant.  Pure per-station
+    // compute and a read-only lookup of the arcs' carried entries (net::ArcState::amb), no shared write,
+    // safe in the parallel produce phase.
     // rx-CB carry: the legacy predicate is hoisted so the
     // receiver code-bias carry can enter this block without the carry_warm
     // (phase-leveling) gate; the legacy interior (the carry steps below) keeps its
@@ -150,9 +130,9 @@ StationStep networkStationCarriedPriors(StationBuild& build) {
     // (the receiver code-bias datum rows in the pl_cb walk)
     // and their knobs are independent of both the legacy leveling carry and
     // the rx-CB carry.  Without them each would be inert wherever
-    // legacy_local_inject is false (phase_leveling off, carry_invariant, and
-    // the phase_leveling_warmup_epochs cold window at the head of every
-    // leveled run) while the loader and the run-end line report it armed:
+    // legacy_local_inject is false (phase_leveling off, its phase_leveling_warmup_epochs
+    // cold window at the head of every leveled run, the legacy datum's pivot without
+    // the ZWD carry) while the loader and the run-end line report it armed:
     // the armed-and-inert failure, and a contradiction of
     // the pl_cb walk's contract (pl_cb is filled whenever either knob is
     // armed).  opin_on is also admitted, but the oracle pin step itself
@@ -196,8 +176,8 @@ StationStep networkStationCarriedPriors(StationBuild& build) {
  *        result into the station's slot.
  *
  * Ascending column order gives a deterministic fold sequence. A column can receive two rows
- * (the receiver code-bias datum prior and its carry prior, an oracle pin on a carried
- * ambiguity column, or two datum rows on one receiver code-bias column), and information is
+ * (the receiver code-bias datum prior and its carry prior, or two of an oracle pin, a ring-fix hold and,
+ * in a run without coupling rows, the carry prior on one ambiguity column), and information is
  * additive, so duplicates are summed into one entry rather than handed to the estimator
  * twice (its diagonal fold does not sum). Without a duplicate the vector is unchanged. The
  * tag of an entry merged into another goes to @p merged_tags, in merge order. An empty
@@ -253,7 +233,7 @@ void networkStationPriorFinalize(StationCarryFrame& carry) {
 
     // Diagonal fold. Under carry_cpl_cond the ambiguity and ZWD carries
     // route through buildCplRow, so inj then holds only the diagonal-only
-    // families (rx-CB carry, rx-CB datum, oracle pin);
+    // families (the rx-CB carry outside the block, the rx-CB datum, the oracle pins, the ring-fix holds);
     // with all of them off it is empty, and the slot's R.carry_* stay empty
     // (byte-identical).
     finalizeDiagonalPriors(inj, R.carry_merged, R.carry_cols, R.carry_dNrr, R.carry_dur,

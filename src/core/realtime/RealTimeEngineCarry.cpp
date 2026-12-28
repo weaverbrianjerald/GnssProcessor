@@ -85,46 +85,46 @@ namespace {
 // ---------------------------------------------------------------------------
 
 void RealTimeEngine::initCarry_() {
-    carry_cfg_ = config_.getNetworkConfig().closed_loop.carry;
-    if (!carry_cfg_) carry_cfg_ = std::make_shared<const UserCarryConfig>();
-    if (!carry_cfg_->atNetworkEpochs()) return;
+    cadence_.config = config_.getNetworkConfig().closed_loop.carry;
+    if (!cadence_.config) cadence_.config = std::make_shared<const UserCarryConfig>();
+    if (!cadence_.config->atNetworkEpochs()) return;
     if (config_.enableObsSsrSync())
         throw std::runtime_error("network.closed_loop.cadence \"network_epochs\" with processing.enable_obs_ssr_sync: "
                                  "the observation-SSR hold re-times epochs the cadence must keep; arm one of the two");
     std::error_code ec;
     const std::filesystem::path log_dir{ "logs" };
     std::filesystem::create_directories(log_dir, ec);
-    carry_trace_.open(log_dir / "closed_loop_carry.csv");
-    if (carry_trace_) carry_trace_ << kCarryTraceHeader;
-    if (carry_cfg_->trace_spans) {
-        carry_span_trace_.open(log_dir / "closed_loop_carry_spans.csv");
-        if (carry_span_trace_) carry_span_trace_ << kCarrySpanTraceHeader;
+    carry_.trace.open(log_dir / "closed_loop_carry.csv");
+    if (carry_.trace) carry_.trace << kCarryTraceHeader;
+    if (cadence_.config->trace_spans) {
+        carry_.span_trace.open(log_dir / "closed_loop_carry_spans.csv");
+        if (carry_.span_trace) carry_.span_trace << kCarrySpanTraceHeader;
     }
     log_manager_.getLogger("rt_engine")->info(
         "User cadence: the filter runs at the network epochs (every {:.0f} s); the 1 s carry gives the seconds between "
         "(residual bound {:.1f}, outage after {:.0f} s, geometry-free bound by elevation {} m, a satellite kept over "
         "a gap up to {:.0f} s at {:.2f} times that bound){}",
-        carry_cfg_->network_interval_s, carry_cfg_->residual_k, carry_cfg_->outage_after_s,
-        joined(carry_cfg_->gf_max_m, "/"), carry_cfg_->gap_bridge_max_s, carry_cfg_->gf_bridge_factor,
-        carry_cfg_->trace_spans ? "; spans traced" : "");
+        cadence_.config->network_interval_s, cadence_.config->residual_k, cadence_.config->outage_after_s,
+        joined(cadence_.config->gf_max_m, "/"), cadence_.config->gap_bridge_max_s, cadence_.config->gf_bridge_factor,
+        cadence_.config->trace_spans ? "; spans traced" : "");
 }
 
 bool RealTimeEngine::cadenceAtNetworkEpochs() const {
-    return carry_cfg_ && carry_cfg_->atNetworkEpochs();
+    return cadence_.config && cadence_.config->atNetworkEpochs();
 }
 
 bool RealTimeEngine::isNetworkEpoch_(const GnssTime& t) const {
-    return isNetworkEpochTow(t.tow, carry_cfg_ ? carry_cfg_->network_interval_s : 30.0, kEpochTol);
+    return isNetworkEpochTow(t.tow, cadence_.config ? cadence_.config->network_interval_s : 30.0, kEpochTol);
 }
 
 void RealTimeEngine::cadenceGuard_(const std::vector<RinexObservation>& obs) {
-    if (cadence_guard_warned_ || obs.empty()) return;
+    if (cadence_.guard_warned || obs.empty()) return;
     const double t = TimeUtils::continuousGpsSeconds(obs.front().time);
-    const double iv = carry_cfg_ ? carry_cfg_->network_interval_s : 30.0;
-    if (cadence_guard_prev_s_ >= 0.0) {
-        const double dt = t - cadence_guard_prev_s_;
+    const double iv = cadence_.config ? cadence_.config->network_interval_s : 30.0;
+    if (cadence_.guard_prev_s >= 0.0) {
+        const double dt = t - cadence_.guard_prev_s;
         if (dt > 0.0 && dt < iv - 0.5) {
-            cadence_guard_warned_ = true;
+            cadence_.guard_warned = true;
             log_manager_.getLogger("rt_engine")->warn(
                 "Observations every {:.1f} s, faster than the network's interval of {:.0f} s, with the filter at every "
                 "epoch (network.closed_loop.cadence \"every_epoch\"): the stated accuracy is not valid here. Measured "
@@ -134,39 +134,40 @@ void RealTimeEngine::cadenceGuard_(const std::vector<RinexObservation>& obs) {
                 dt, iv);
         }
     }
-    cadence_guard_prev_s_ = t;
+    cadence_.guard_prev_s = t;
 }
 
 RealTimeEngine::CadenceStep RealTimeEngine::submitObservationEpoch(const std::vector<RinexObservation>& obs) {
+    clearFixingReadout_();
     if (!cadenceAtNetworkEpochs()) {
         cadenceGuard_(obs);
         return processEpoch(obs) ? CadenceStep::Update : CadenceStep::UpdateRefused;
     }
     if (obs.empty()) return CadenceStep::Carried;
-    ++carry_counters_.seconds;
-    cadence_buffer_.push(obs);
+    ++carry_.counters.seconds;
+    cadence_.buffer.push(obs);
     CarryOutputRow exits;
     carryContinuity_(obs, exits);
 
     const GnssTime t = obs.front().time;
     CadenceStep step = CadenceStep::Carried;
     if (isNetworkEpoch_(t)) {
-        const auto taken = cadence_buffer_.takeNetworkEpoch(t, kEpochTol);
+        const auto taken = cadence_.buffer.takeNetworkEpoch(t, kEpochTol);
         const bool ok = taken && processEpoch(*taken);
         step = ok ? CadenceStep::Update : CadenceStep::UpdateRefused;
         if (ok) {
-            ++carry_counters_.updates;
-            if (carry_cfg_->trace_spans) carrySpans_(*taken);
+            ++carry_.counters.updates;
+            if (cadence_.config->trace_spans) carrySpans_(*taken);
             carryAnchor_(*taken);
         } else {
-            ++carry_counters_.update_refused;
+            ++carry_.counters.update_refused;
         }
     } else {
-        cadence_buffer_.trim(cadenceBufferKeep_());
+        cadence_.buffer.trim(cadenceBufferKeep_());
     }
-    carry_counters_.exit_lli += exits.out_lli;
-    carry_counters_.exit_gap += exits.out_gap;
-    carry_counters_.exit_gf += exits.out_gf;
+    carry_.counters.exit_lli += exits.out_lli;
+    carry_.counters.exit_gap += exits.out_gap;
+    carry_.counters.exit_gf += exits.out_gf;
     carryWrite_(obs, step, exits);
     return step;
 }
@@ -174,51 +175,52 @@ RealTimeEngine::CadenceStep RealTimeEngine::submitObservationEpoch(const std::ve
 RealTimeEngine::CadenceStep RealTimeEngine::skipNetworkEpoch(const std::vector<RinexObservation>& obs) {
     if (!cadenceAtNetworkEpochs()) return CadenceStep::UpdateRefused;
     if (obs.empty()) return CadenceStep::Carried;
-    ++carry_counters_.seconds;
-    cadence_buffer_.push(obs);
+    ++carry_.counters.seconds;
+    cadence_.buffer.push(obs);
     CarryOutputRow exits;
     carryContinuity_(obs, exits);
-    cadence_buffer_.skipNetworkEpoch(obs.front().time, kEpochTol);
-    carry_counters_.exit_lli += exits.out_lli;
-    carry_counters_.exit_gap += exits.out_gap;
-    carry_counters_.exit_gf += exits.out_gf;
+    cadence_.buffer.skipNetworkEpoch(obs.front().time, kEpochTol);
+    carry_.counters.exit_lli += exits.out_lli;
+    carry_.counters.exit_gap += exits.out_gap;
+    carry_.counters.exit_gf += exits.out_gf;
     carryWrite_(obs, CadenceStep::Carried, exits);
     return CadenceStep::Carried;
 }
 
 void RealTimeEngine::bufferOutsideWindow(const std::vector<RinexObservation>& obs) {
     if (!cadenceAtNetworkEpochs() || obs.empty()) return;
-    cadence_buffer_.push(obs);
+    cadence_.buffer.push(obs);
     const GnssTime t = obs.front().time;
-    if (isNetworkEpoch_(t)) (void)cadence_buffer_.takeNetworkEpoch(t, kEpochTol);
-    else cadence_buffer_.trim(cadenceBufferKeep_());
+    if (isNetworkEpoch_(t)) (void)cadence_.buffer.takeNetworkEpoch(t, kEpochTol);
+    else cadence_.buffer.trim(cadenceBufferKeep_());
 }
 
 double RealTimeEngine::cadenceBufferKeep_() const {
     const double wait = config_.getNetworkConfig().closed_loop.epoch_wait_s;
-    return std::max(carry_cfg_->outage_after_s, wait) + carry_cfg_->network_interval_s;
+    return std::max(cadence_.config->outage_after_s, wait) + cadence_.config->network_interval_s;
 }
 
 RealTimeEngine::CadenceStep RealTimeEngine::carryObservationEpoch(const std::vector<RinexObservation>& obs) {
     if (!cadenceAtNetworkEpochs()) return CadenceStep::UpdateRefused;
     if (obs.empty()) return CadenceStep::Carried;
-    ++carry_counters_.seconds;
-    cadence_buffer_.push(obs);
+    ++carry_.counters.seconds;
+    cadence_.buffer.push(obs);
     CarryOutputRow exits;
     carryContinuity_(obs, exits);
-    cadence_buffer_.trim(cadenceBufferKeep_());
-    carry_counters_.exit_lli += exits.out_lli;
-    carry_counters_.exit_gap += exits.out_gap;
-    carry_counters_.exit_gf += exits.out_gf;
+    cadence_.buffer.trim(cadenceBufferKeep_());
+    carry_.counters.exit_lli += exits.out_lli;
+    carry_.counters.exit_gap += exits.out_gap;
+    carry_.counters.exit_gf += exits.out_gf;
     carryWrite_(obs, CadenceStep::Carried, exits);
     return CadenceStep::Carried;
 }
 
 RealTimeEngine::CadenceStep RealTimeEngine::updateNetworkEpoch(const GnssTime& t_n) {
+    clearFixingReadout_();
     if (!cadenceAtNetworkEpochs()) return CadenceStep::UpdateRefused;
-    const auto taken = cadence_buffer_.takeNetworkEpoch(t_n, kEpochTol);
+    const auto taken = cadence_.buffer.takeNetworkEpoch(t_n, kEpochTol);
     if (!taken || taken->empty() || !processEpoch(*taken)) {
-        ++carry_counters_.update_refused;
+        ++carry_.counters.update_refused;
         return CadenceStep::UpdateRefused;
     }
     carryLateUpdate_(*taken);
@@ -227,17 +229,17 @@ RealTimeEngine::CadenceStep RealTimeEngine::updateNetworkEpoch(const GnssTime& t
 
 void RealTimeEngine::carryLateUpdate_(const std::vector<RinexObservation>& epoch) {
     if (!cadenceAtNetworkEpochs() || epoch.empty()) return;
-    ++carry_counters_.updates;
-    ++carry_counters_.late_updates;
-    if (carry_cfg_->trace_spans) carrySpans_(epoch);
+    ++carry_.counters.updates;
+    ++carry_.counters.late_updates;
+    if (cadence_.config->trace_spans) carrySpans_(epoch);
     carryAnchor_(epoch);
-    const double late_s = std::max(0.0, carry_cont_.prev_t_s - TimeUtils::continuousGpsSeconds(epoch.front().time));
+    const double late_s = std::max(0.0, carry_.cont.prev_t_s - TimeUtils::continuousGpsSeconds(epoch.front().time));
     carryWrite_(epoch, CadenceStep::Update, CarryOutputRow{}, late_s);
 }
 
 void RealTimeEngine::skipNetworkEpochAt(const GnssTime& t_n) {
     if (!cadenceAtNetworkEpochs()) return;
-    cadence_buffer_.skipNetworkEpoch(t_n, kEpochTol);
+    cadence_.buffer.skipNetworkEpoch(t_n, kEpochTol);
 }
 
 // ---------------------------------------------------------------------------
@@ -260,11 +262,11 @@ void RealTimeEngine::carryContinuity_(const std::vector<RinexObservation>& obs, 
         s.lli = ((flag(o, c1) | flag(o, c2)) & mask) != 0;
         seen.push_back(std::move(s));
     }
-    const long long bridged_before = carry_cont_.gap_bridged;
-    const CarryContinuityStep step = carryContinuityStep(carry_cont_, *carry_cfg_, t_s, seen);
-    carry_counters_.gap_bridged += carry_cont_.gap_bridged - bridged_before;
-    for (std::size_t k = 0; k < carry_anchors_.size(); ++k) {
-        CarryAnchor& a = carry_anchors_[k];
+    const long long bridged_before = carry_.cont.gap_bridged;
+    const CarryContinuityStep step = carryContinuityStep(carry_.cont, *cadence_.config, t_s, seen);
+    carry_.counters.gap_bridged += carry_.cont.gap_bridged - bridged_before;
+    for (std::size_t k = 0; k < carry_.anchors.size(); ++k) {
+        CarryAnchor& a = carry_.anchors[k];
         for (auto it = a.alive.begin(); it != a.alive.end();) {
             if (step.continuing.count(*it)) { ++it; continue; }
             if (k == 0) {
@@ -277,14 +279,23 @@ void RealTimeEngine::carryContinuity_(const std::vector<RinexObservation>& obs, 
             it = a.alive.erase(it);
         }
     }
-    if (carry_step_old_)
-        for (auto it = carry_step_old_->alive.begin(); it != carry_step_old_->alive.end();)
-            it = step.continuing.count(*it) ? std::next(it) : carry_step_old_->alive.erase(it);
+    if (carry_.step_old)
+        for (auto it = carry_.step_old->alive.begin(); it != carry_.step_old->alive.end();)
+            it = step.continuing.count(*it) ? std::next(it) : carry_.step_old->alive.erase(it);
 }
 
 // ---------------------------------------------------------------------------
 // The model of one satellite at one end
 // ---------------------------------------------------------------------------
+
+/// The model terms of one satellite at one time and position that the carry differences.
+struct RealTimeEngine::CarryModelValue {
+    double          m_m{ 0.0 };            ///< The filter's model without wind-up, receiver clock and ambiguity (IF, m).
+    double          wu_angle_rad{ 0.0 };   ///< The raw wind-up angle (0 when wind-up is off).
+    double          elevation_deg{ 0.0 };
+    Eigen::Vector3d los{ Eigen::Vector3d::Zero() };
+    double          mf_w{ 0.0 };
+};
 
 bool RealTimeEngine::carryModel_(const RinexObservation& o, const CarryPair& p, const PppState& st,
                                  CarryModelValue& out) const {
@@ -332,7 +343,7 @@ bool RealTimeEngine::carryModel_(const RinexObservation& o, const CarryPair& p, 
 
 CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<RinexObservation>& obs, Eigen::Vector3d& x,
                                          int& model_failed, std::vector<std::string>* exited) {
-    const UserCarryConfig& cfg = *carry_cfg_;
+    const UserCarryConfig& cfg = *cadence_.config;
     const GnssCorrections::ScopedSsrAgeWindowFloor one_record(ppp_model_->getGeometry().getCorrections(),
                                                               carrySsrWindow());
     const double t_s = TimeUtils::continuousGpsSeconds(obs.front().time);
@@ -370,7 +381,7 @@ CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<Rinex
             const CarryPair& p = a.pairs.at(sat);
             CarryModelValue mt;
             if (!carryModel_(ot, p, st, mt)) { if (it == 0) ++model_failed; continue; }
-            carry_cont_.elevation_deg[sat] = mt.elevation_deg;
+            carry_.cont.elevation_deg[sat] = mt.elevation_deg;
             const double phi_t = p.a1 * p.lambda1 * value(ot, p.sig1) + p.a2 * p.lambda2 * value(ot, p.sig2);
             const double phi_a = p.a1 * p.lambda1 * value(oa, p.sig1) + p.a2 * p.lambda2 * value(oa, p.sig2);
             const double wu_m = (p.a1 * p.lambda1 + p.a2 * p.lambda2) * wrapPi(mt.wu_angle_rad - ma.wu_angle_rad)
@@ -388,13 +399,13 @@ CarrySolution RealTimeEngine::carryFrom_(CarryAnchor& a, const std::vector<Rinex
                 r.var_m2 += carryWanderVariance(cfg, wnd, dt);
                 if (it == 0) {
                     if (wnd > 0.0) {
-                        ++carry_counters_.wander_rows;
-                        if (wnd > cfg.wander_floor_m) ++carry_counters_.wander_rows_above;
-                        carry_counters_.wander_last_m[sat] = wnd;
+                        ++carry_.counters.wander_rows;
+                        if (wnd > cfg.wander_floor_m) ++carry_.counters.wander_rows_above;
+                        carry_.counters.wander_last_m[sat] = wnd;
                     } else {
-                        ++carry_counters_.wander_rows_none;
+                        ++carry_.counters.wander_rows_none;
                     }
-                    carry_counters_.wander_max_m = std::max(carry_counters_.wander_max_m, wnd);
+                    carry_.counters.wander_max_m = std::max(carry_.counters.wander_max_m, wnd);
                 }
             }
             rows.push_back(std::move(r));
@@ -429,16 +440,16 @@ void RealTimeEngine::carryAnchor_(const std::vector<RinexObservation>& obs) {
     a.time = obs.front().time;
     // Late (the newest second is past the anchor): the elevations of the newest second stay for the geometry-free
     // bound, and a satellite that broke after the anchor's time does not start alive.
-    const bool late = carry_cont_.prev_t_s > TimeUtils::continuousGpsSeconds(a.time) + kEpochTol;
+    const bool late = carry_.cont.prev_t_s > TimeUtils::continuousGpsSeconds(a.time) + kEpochTol;
     a.t_s = TimeUtils::continuousGpsSeconds(a.time);
     a.x = getPosition();
     a.P = getPositionCovariance();
     a.zwd_m = getTroposphereZwd();
     a.held = last_ar_ran_ && last_ar_result_.success;
     // The output's step is measured only from a position: the old anchor's last row gave one.
-    carry_step_old_.reset();
-    if (!carry_anchors_.empty() && carry_last_had_position_ && !carry_refused_)
-        carry_step_old_ = carry_anchors_.front();
+    carry_.step_old.reset();
+    if (!carry_.anchors.empty() && carry_.last_had_position && !carry_.refused)
+        carry_.step_old = carry_.anchors.front();
     const GnssCorrections::ScopedSsrAgeWindowFloor one_record(ppp_model_->getGeometry().getCorrections(),
                                                               carrySsrWindow());
     PppState st = ppp_state_;
@@ -457,28 +468,28 @@ void RealTimeEngine::carryAnchor_(const std::vector<RinexObservation>& obs) {
         p.lambda1 = u.getWavelength(o.system, c1, o.satellite);
         p.lambda2 = u.getWavelength(o.system, c2, o.satellite);
         CarryModelValue mv;
-        if (!carryModel_(o, p, st, mv)) { ++carry_counters_.model_failed; continue; }
-        if (!late) carry_cont_.elevation_deg[o.satellite] = mv.elevation_deg;
+        if (!carryModel_(o, p, st, mv)) { ++carry_.counters.model_failed; continue; }
+        if (!late) carry_.cont.elevation_deg[o.satellite] = mv.elevation_deg;
         a.obs[o.satellite] = o;
         a.pairs[o.satellite] = p;
-        if (!carryStartsAlive(carry_cont_, o.satellite, a.t_s, kEpochTol)) {
-            ++carry_counters_.anchor_broken_after;
+        if (!carryStartsAlive(carry_.cont, o.satellite, a.t_s, kEpochTol)) {
+            ++carry_.counters.anchor_broken_after;
             continue;
         }
         a.alive.insert(o.satellite);
     }
-    carry_anchors_.push_front(std::move(a));
-    const std::size_t keep = carry_cfg_->trace_spans ? kSpanAnchorsBack.back() + 1 : 1;
-    while (carry_anchors_.size() > keep) carry_anchors_.pop_back();
+    carry_.anchors.push_front(std::move(a));
+    const std::size_t keep = cadence_.config->trace_spans ? kSpanAnchorsBack.back() + 1 : 1;
+    while (carry_.anchors.size() > keep) carry_.anchors.pop_back();
 }
 
 void RealTimeEngine::carrySpans_(const std::vector<RinexObservation>& obs) {
-    if (!carry_span_trace_.is_open()) return;
+    if (!carry_.span_trace.is_open()) return;
     const Eigen::Vector3d x_up = getPosition();
     const Eigen::Matrix3d P_up = getPositionCovariance();
     for (const std::size_t back : kSpanAnchorsBack) {
-        if (back > carry_anchors_.size()) break;
-        CarryAnchor a = carry_anchors_[back - 1];   // a copy: the span never moves the live anchor
+        if (back > carry_.anchors.size()) break;
+        CarryAnchor a = carry_.anchors[back - 1];   // a copy: the span never moves the live anchor
         a.has_last = false;
         Eigen::Vector3d x;
         int failed = 0;
@@ -496,14 +507,14 @@ void RealTimeEngine::carrySpans_(const std::vector<RinexObservation>& obs) {
         r.sig_carry_3d_m = std::sqrt(std::max(0.0, sol.cov_dx.trace()));
         r.sig_anchor_3d_m = std::sqrt(std::max(0.0, a.P.trace()));
         r.sig_update_3d_m = std::sqrt(std::max(0.0, P_up.trace()));
-        carry_span_trace_ << formatCarrySpanRow(r);
-        ++carry_counters_.span_rows;
+        carry_.span_trace << formatCarrySpanRow(r);
+        ++carry_.counters.span_rows;
     }
 }
 
 void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, CadenceStep step,
                                  const CarryOutputRow& exits, double late_s) {
-    const UserCarryConfig& cfg = *carry_cfg_;
+    const UserCarryConfig& cfg = *cadence_.config;
     const GnssTime t = obs.front().time;
     const double t_s = TimeUtils::continuousGpsSeconds(t);
     CarryOutputRow row = exits;   // the continuity exits of this second, counted on the anchor before the step
@@ -512,13 +523,13 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
 
     std::vector<std::string> edge_marks;
     if (step == CadenceStep::Update) {
-        if (carry_in_outage_) { carry_in_outage_ = false; ++carry_counters_.outage_exits; }
-        if (carry_refused_) {
-            carry_refused_ = false;
-            ++carry_counters_.refused_exits;
+        if (carry_.in_outage) { carry_.in_outage = false; ++carry_.counters.outage_exits; }
+        if (carry_.refused) {
+            carry_.refused = false;
+            ++carry_.counters.refused_exits;
             edge_marks.push_back("refuse_exit");
         }
-        const CarryAnchor& a = carry_anchors_.front();
+        const CarryAnchor& a = carry_.anchors.front();
         row.source = "update";
         row.anchor_tow = a.time.tow;
         row.n_alive = static_cast<int>(a.alive.size());
@@ -527,27 +538,27 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
         row.sig_3d_m = row.sig_anchor_3d_m;
         row.dominant = "anchor";
         if (late_s >= 0.0) edge_marks.push_back(fmt::format("late:{:.0f}", late_s));
-        if (fixing_barred_) edge_marks.push_back("contract");   // float under a refused product contract
+        if (fixing_bar_.barred) edge_marks.push_back("contract");   // float under a refused product contract
         row.marks = joined(edge_marks, "|");
         // On time, the update is the first position from the new anchor; late, the next carried second is.
-        if (late_s < 0.0 && carry_step_old_) carryStep_(obs, a.x);
-        ++carry_counters_.dominant_anchor;
-    } else if (carry_anchors_.empty()) {
-        ++carry_counters_.no_anchor;
+        if (late_s < 0.0 && carry_.step_old) carryStep_(obs, a.x);
+        ++carry_.counters.dominant_anchor;
+    } else if (carry_.anchors.empty()) {
+        ++carry_.counters.no_anchor;
     } else {
-        CarryAnchor& a = carry_anchors_.front();
+        CarryAnchor& a = carry_.anchors.front();
         row.anchor_tow = a.time.tow;
         row.span_s = t_s - a.t_s;
         if (row.span_s > cfg.outage_after_s) {
             row.source = "outage";
             row.marks = "outage";
-            ++carry_counters_.outage_seconds;
-            if (!carry_in_outage_) { carry_in_outage_ = true; ++carry_counters_.outage_entries; }
-        } else if (carry_refused_) {
+            ++carry_.counters.outage_seconds;
+            if (!carry_.in_outage) { carry_.in_outage = true; ++carry_.counters.outage_entries; }
+        } else if (carry_.refused) {
             // Refused since an earlier second of this anchor: no position until the next update re-anchors.
             row.source = "refused";
             row.marks = "refused";
-            ++carry_counters_.refused_seconds;
+            ++carry_.counters.refused_seconds;
         } else {
             for (const auto& o : obs)
                 if (a.alive.count(o.satellite)) ++row.n_alive;
@@ -557,15 +568,16 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
             const CarrySolution sol = carryFrom_(a, obs, x, failed, &exited);
             row.out_model = failed;
             row.out_residual = static_cast<int>(exited.size());
-            carry_counters_.model_failed += failed;
-            carry_counters_.exit_residual += static_cast<long long>(exited.size());
+            carry_.counters.model_failed += failed;
+            carry_.counters.exit_residual += static_cast<long long>(exited.size());
             const CarryRefusal refusal = sol.ok ? carryRefuses(cfg, sol) : CarryRefusal::None;
             if (!sol.ok) {
-                ++carry_counters_.not_solved;
+                ++carry_.counters.not_solved;
             } else if (refusal != CarryRefusal::None) {
-                carry_refused_ = true;
-                ++carry_counters_.refused_seconds;
-                ++(refusal == CarryRefusal::Sigma0 ? carry_counters_.refused_by_sigma0 : carry_counters_.refused_by_rows);
+                carry_.refused = true;
+                ++carry_.counters.refused_seconds;
+                ++(refusal == CarryRefusal::Sigma0 ? carry_.counters.refused_by_sigma0
+                                                   : carry_.counters.refused_by_rows);
                 row.source = "refused";
                 row.marks = refusal == CarryRefusal::Sigma0 ? "refused|refuse_entry:sigma0" : "refused|refuse_entry:rows";
                 row.n_used = sol.n_used;
@@ -574,7 +586,7 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
                 row.sigma0 = sol.sigma0;
                 row.max_w = sol.max_w;
             } else {
-                ++carry_counters_.carried;
+                ++carry_.counters.carried;
                 row.source = "carry";
                 row.x = x;
                 row.n_used = sol.n_used;
@@ -587,53 +599,57 @@ void RealTimeEngine::carryWrite_(const std::vector<RinexObservation>& obs, Caden
                 row.sig_carry_3d_m = std::sqrt(tc);
                 row.sig_3d_m = std::sqrt(ta + tc);
                 row.dominant = ta >= tc ? "anchor" : "carry";
-                ++(ta >= tc ? carry_counters_.dominant_anchor : carry_counters_.dominant_carry);
+                ++(ta >= tc ? carry_.counters.dominant_anchor : carry_.counters.dominant_carry);
                 std::vector<std::string> marks;
-                if (sol.n_used < cfg.min_sats_mark) { marks.push_back("low_sats"); ++carry_counters_.mark_low_sats; }
-                if (sol.pdop > cfg.pdop_mark) { marks.push_back("pdop"); ++carry_counters_.mark_pdop; }
+                if (sol.n_used < cfg.min_sats_mark) { marks.push_back("low_sats"); ++carry_.counters.mark_low_sats; }
+                if (sol.pdop > cfg.pdop_mark) { marks.push_back("pdop"); ++carry_.counters.mark_pdop; }
                 if (sol.n_used <= 3 + sol.n_clocks) {
                     marks.push_back("no_redundancy");
-                    ++carry_counters_.mark_no_redundancy;
+                    ++carry_.counters.mark_no_redundancy;
                 }
-                if (fixing_barred_) marks.push_back("contract");   // float under a refused product contract
+                if (fixing_bar_.barred) marks.push_back("contract");   // float under a refused product contract
                 row.marks = joined(marks, "|");
                 // The position is put out: its age on the shared clock of a live rehearsal, measured from the data
                 // time of the second, its anchor's time beside it (nothing unless armed).
                 if (output_age_.clock.armed()) noteOutput(OutputKind::Carried, t_s, a.t_s);
-                if (carry_step_old_) carryStep_(obs, x);
+                if (carry_.step_old) carryStep_(obs, x);
             }
         }
     }
     // A change of anchor whose first row after it gives no position has no step (no output to step from).
     const bool position = row.source == "update" || row.source == "carry";
-    if (!position || (step == CadenceStep::Update && late_s < 0.0)) carry_step_old_.reset();
-    carry_last_had_position_ = position;
-    if (carry_trace_.is_open()) carry_trace_ << formatCarryRow(row);
+    if (!position || (step == CadenceStep::Update && late_s < 0.0)) carry_.step_old.reset();
+    carry_.last_had_position = position;
+    if (carry_.trace.is_open()) carry_.trace << formatCarryRow(row);
 }
 
 void RealTimeEngine::carryStep_(const std::vector<RinexObservation>& obs, const Eigen::Vector3d& x_new) {
-    CarryAnchor old = std::move(*carry_step_old_);
-    carry_step_old_.reset();
-    const bool held = !carry_anchors_.empty() && carry_anchors_.front().held;
+    CarryAnchor old = std::move(*carry_.step_old);
+    carry_.step_old.reset();
+    const bool held = !carry_.anchors.empty() && carry_.anchors.front().held;
     // The old anchor's carry of this second, as the output would have given it: no lasting effect (the elevations
     // it writes into the continuity memory are put back).
-    const std::map<std::string, double> elevations = carry_cont_.elevation_deg;
+    const std::map<std::string, double> elevations = carry_.cont.elevation_deg;
     Eigen::Vector3d x_old;
     int failed = 0;
     const CarrySolution sol = carryFrom_(old, obs, x_old, failed, nullptr);
-    carry_cont_.elevation_deg = elevations;
-    if (!sol.ok || carryRefuses(*carry_cfg_, sol) != CarryRefusal::None) {
-        ++carry_counters_.step_unmeasured;
+    carry_.cont.elevation_deg = elevations;
+    if (!sol.ok || carryRefuses(*cadence_.config, sol) != CarryRefusal::None) {
+        ++carry_.counters.step_unmeasured;
         return;
     }
-    (held ? carry_counters_.step_held_m : carry_counters_.step_float_m).push_back((x_new - x_old).norm());
+    (held ? carry_.counters.step_held_m : carry_.counters.step_float_m).push_back((x_new - x_old).norm());
 }
 
+/**
+ * @brief The run-end lines of the cadence, its buffer and the carry; silent under "every_epoch".
+ * @param tag Where the lines come from ("end of replay", "end of run").
+ */
 void RealTimeEngine::logCarrySummary(const char* tag) const {
     if (!cadenceAtNetworkEpochs()) return;
     const auto log = log_manager_.getLogger("rt_engine");
-    const CarryCounters& c = carry_counters_;
-    const ObsEpochBuffer::Counters& b = cadence_buffer_.counters();
+    const CarryCounters& c = carry_.counters;
+    const ObsEpochBuffer::Counters& b = cadence_.buffer.counters();
     log->info("[{}] user cadence (network epochs): {} seconds, {} updates ({} refused), {} carried, {} before the "
               "first anchor, {} not solved; outage {} seconds in {} entries ({} exits)",
               tag, c.seconds, c.updates, c.update_refused, c.carried, c.no_anchor, c.not_solved, c.outage_seconds,
@@ -642,15 +658,16 @@ void RealTimeEngine::logCarrySummary(const char* tag) const {
               "short gap {}; model "
               "failed {} satellite-seconds; marks: fewer than {} satellites {}, PDOP over {:.0f} {}, no redundancy "
               "{}; stated accuracy led by the anchor {} and by the carry {} seconds; span rows {}",
-              tag, c.exit_lli, c.exit_gap, c.exit_gf, c.exit_residual, c.gap_bridged, c.model_failed, carry_cfg_->min_sats_mark,
-              c.mark_low_sats, carry_cfg_->pdop_mark, c.mark_pdop, c.mark_no_redundancy, c.dominant_anchor,
-              c.dominant_carry, c.span_rows);
+              tag, c.exit_lli, c.exit_gap, c.exit_gf, c.exit_residual, c.gap_bridged, c.model_failed,
+              cadence_.config->min_sats_mark, c.mark_low_sats, cadence_.config->pdop_mark, c.mark_pdop,
+              c.mark_no_redundancy, c.dominant_anchor, c.dominant_carry, c.span_rows);
     log->info("[{}] user buffer: {} epochs pushed, {} network epochs taken, {} skipped, {} folded; flags {} pending, "
               "{} applied, {} raised a handed epoch's flag",
               tag, b.pushed, b.taken, b.skipped, b.folded, b.flags_pending, b.flags_applied, b.flags_raised);
     log->info("[{}] user carry whole-solve test (sigma0 over {:.2f}, or over a third of the rows removed): {} seconds "
               "refused in {} refusals by sigma0 and {} by the rows removed, {} ended by an update",
-              tag, carry_cfg_->sigma0_max, c.refused_seconds, c.refused_by_sigma0, c.refused_by_rows, c.refused_exits);
+              tag, cadence_.config->sigma0_max, c.refused_seconds, c.refused_by_sigma0, c.refused_by_rows,
+              c.refused_exits);
     const auto median_largest = [](std::vector<double> v) {
         if (v.empty()) return std::pair<double, double>{ 0.0, 0.0 };
         const std::size_t mid = v.size() / 2;
@@ -670,8 +687,8 @@ void RealTimeEngine::logCarrySummary(const char* tag) const {
         log->info("[{}] user late updates: {} (the network epoch run after later seconds); satellites left out of a "
                   "late anchor for a break after its time: {}",
                   tag, c.late_updates, c.anchor_broken_after);
-    if (carry_cfg_->wander_term) {
-        const double floor_m = carry_cfg_->wander_floor_m;
+    if (cadence_.config->wander_term) {
+        const double floor_m = cadence_.config->wander_floor_m;
         std::vector<double> last;
         std::size_t above = 0;
         for (const auto& [sat, w] : c.wander_last_m) {

@@ -342,7 +342,7 @@ void networkStationEntryTrack(NetworkRun& run, const NetworkEpoch& ep,
             c.sen_out_epochs_sum += e.out_epochs;
             c.sen_out_epochs_max = std::max(c.sen_out_epochs_max, e.out_epochs);
             if (topo)
-                traces.emitEvent(se.time, "TOPOLOGY", "sta_returned", "", name,
+                traces.emitEvent(se.time, "TOPOLOGY", "sta_entry_returned", "", name,
                                  static_cast<double>(e.out_epochs), std::nullopt, "recouple",
                                  fmt::format("epochs_out={};refused_at={:.1f};family={};"
                                              "first_entry={};cold={}",
@@ -366,9 +366,10 @@ int networkStationEntryRunEnd(const NetworkRunEndView& v) {
     }
     if (ctx.knobs.single_band_park)
         v.log->info("Network (station single-band park): {} station-epoch(s) with a constellation "
-                    "on one band, {} receiver phase-bias column(s) held at their carried value, "
-                    "{} of the station-epochs admitted; {} park episode(s) opened, {} closed, "
-                    "{} carried bias(es) dropped at a close (reborn loose); measure-only: {} free "
+                    "on one band, {} receiver phase-bias column(s) held at their seed of 0 (the "
+                    "carried value is not read), {} of the station-epochs admitted; {} park "
+                    "episode(s) opened, {} closed, {} carried entr(y/ies) dropped at a close "
+                    "(reborn loose); measure-only: {} free "
                     "direction(s) counted in refused stations.  0 parked is no single-band "
                     "constellation (or inert wiring).",
                     c.sen_park_station_epochs, c.sen_park_columns, c.sen_park_kept,

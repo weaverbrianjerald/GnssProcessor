@@ -43,10 +43,10 @@ void networkClockCloneRegister(NetworkRunContext& ctx, NetworkEstimator& est,
         if (!pcc.row.count(sharedCarryKey(SharedParamKind::Clock, sat, ""))) continue;
         E.col[sat] = est.registerClockClone(sat);
     }
-    // Border clones: after the clock clone's clocks.  BCL-a clones every phase and code bias with a
-    // stashed row; BCL-d clones the keys that will (or may) be re-attributed: a clock that
-    // the clock clone did not cover (reinit-marked, or its column absent) and, without BCL-a, a bias whose
-    // column is absent, whose phase-bias frame is re-referenced or held, or which is parked.
+    // Border clones: after the clock clone's clocks.  A bias clone for every phase and code bias with a
+    // stashed row; a departed clone for the keys that will (or may) be re-attributed: a clock that
+    // the clock clone did not cover (reinit-marked, or its column absent) and, without bias clones, a bias whose
+    // column is absent, whose phase-bias frame is re-referenced this epoch, or which is parked.
     // The routes are final only at the decision, after this layout; a clone registered for a
     // key that then folds is idle and takes an isolated prior.
     if (ctx.knobs.carry_cpl_bclone || ctx.knobs.carry_cpl_dclone) {
@@ -125,7 +125,7 @@ void networkClockClonePrepare(NetworkRunContext& ctx,
         a.shat = ep.shat_s(s);
         E.active[cp->sat] = a;
     }
-    // BCL-a: each phase and code bias in S on its clone at Q = 0, by the clock clone's rule.
+    // Bias clones: each phase and code bias in S on its clone at Q = 0, by the clock clone's rule.
     if (ctx.knobs.carry_cpl_bclone && !E.xcol.empty()) {
         for (Eigen::Index s = 0; s < nS; ++s) {
             const int p = ep.p_of_s[static_cast<std::size_t>(s)];
@@ -157,7 +157,7 @@ void networkClockClonePrepare(NetworkRunContext& ctx,
             E.xactive[key] = a;
         }
     }
-    // BCL-d: each key the exact coupling update re-attributes, with a carried entry and a registered
+    // Departed clones: each key the exact coupling update re-attributes, with a carried entry and a registered
     // clone, joins S on its clone at Q = 0 (the rows keep its harvested coefficient, and the
     // fold gives the clone the stashed block's row and column with no walk).
     CouplingExactEpoch ced;
@@ -211,8 +211,8 @@ void networkClockClonePrepare(NetworkRunContext& ctx,
         ced.shat_s = Eigen::Map<const Eigen::VectorXd>(sd.data(), static_cast<Eigen::Index>(sd.size()));
     }
     if (E.active.empty() && E.xactive.empty() && dep.empty()) return;
-    // The off-diagonal process noise is the seam's (a moved clock carries none), but a pair
-    // touching a moved clock would put a walk on a clone; drop it.
+    // The off-diagonal process noise is a switch-on seam's (a moved clock carries none) or the pivot frame's
+    // (network.clock_pivot_frame_q).  A pair touching a moved key would put a walk on a clone; drop it.
     const auto dropPairs = [](CouplingExactEpoch& e) -> long long {
         if (e.q_off.empty()) return 0;
         const Eigen::Index n = e.nS();
@@ -383,8 +383,8 @@ bool networkClockCloneDenseFold(NetworkRunContext& ctx, EpochWorkspace& ws,
     std::vector<NetworkEstimator::CloneWalk> walks;
     std::set<std::string> met;
     std::map<std::string, double> q_of;
-    // BCL-d: clones moved in the rows' epoch whose key does not fold as decided (retired
-    // or screened at the fold, or folded decorrelated as a reinit); with BCL-d they take the
+    // Clones moved in the rows' epoch whose key does not fold as decided (retired
+    // or screened at the fold, or folded decorrelated as a reinit); with departed clones on they take the
     // stashed prior with no walk instead of being left free.  A clone whose key folds on its
     // own column on a moved carry or a walk that is not positive stays free: the key's own
     // row would put c(t) and c(t-1) in one block with the walk as their only difference.
@@ -523,7 +523,7 @@ bool networkClockCloneDenseFold(NetworkRunContext& ctx, EpochWorkspace& ws,
         ++C.fold_retired;
         fallClock(sat, ac);
     }
-    // BCL-a: each bias key on its clone in the rows' epoch stands in for its column at
+    // Each bias key on its clone in the rows' epoch stands in for its column at
     // the stashed variance, with its walk b(t) - b(t-1) at the fold's own variance, by the
     // clock clone's rule for a clock.  A clock-pivot handover's transform acts on the clocks only, so
     // a bias stands in across it; its covariance with a transformed constellation's
@@ -621,9 +621,9 @@ bool networkClockCloneDenseFold(NetworkRunContext& ctx, EpochWorkspace& ws,
         }
         for (std::size_t e = 0; e < extra.size(); ++e) keys.push_back(extra[e]);
     }
-    // Pivot-frame process noise (network.clock_pivot_frame_q, docs/refound/PFQ_pivot_frame_process_noise_2026-
-    // 10-08.md section 6): two clocks of a constellation share the pinned pivot's walk, which
-    // the C1 fold put between their columns (cov_eff).  (1) A stand-in is a time t-1 state,
+    // Pivot-frame process noise (network.clock_pivot_frame_q, section 6 of
+    // docs/record/refound/PFQ_pivot_frame_process_noise_2026-10-08.md): two clocks of a constellation share the
+    // pinned pivot's walk, which the C1 fold put between their columns (cov_eff).  (1) A stand-in is a time t-1 state,
     // so that pair comes out of every covariance entry with a stood-in clone on either side;
     // between a stood-in clone and a clock folded on its own column the walks' covariance has
     // no place in this factorization and is lost (counted).  (2) The stood-in clocks' walks
@@ -692,7 +692,7 @@ bool networkClockCloneDenseFold(NetworkRunContext& ctx, EpochWorkspace& ws,
             C.pfq_walk_pairs += pairs;
         }
     }
-    // BCL-d: each re-attributed key on its clone, and each clone that fell above, as a
+    // Each re-attributed key on its clone, and each clone that fell above, as a
     // time t-1 state: the row and column of the block the rows were built on (the exact coupling epoch's copy,
     // before any handover transform), against a stood-in clone the same, against a current key
     // the same less the incoming pivot's row for a clock of a dense-transformed constellation
@@ -755,7 +755,7 @@ bool networkClockCloneDenseFold(NetworkRunContext& ctx, EpochWorkspace& ws,
     }
     Eigen::VectorXd lam;
     // Throws exactly when the exact coupling update's dense fold would (non-finite, non-PD, information
-    // budget), with nothing folded; the caller's diagonal fallback then applies.  BCL-d:
+    // budget), with nothing folded; the caller's diagonal fallback then applies.  Departed clones:
     // a block that does not factor with the time t-1 states is folded without them (they are
     // then left free), so the clones cannot add a fallback the clock clone alone would not take.
     // The stand-in block is the border carry in its dense form (each kind is
@@ -788,7 +788,7 @@ bool networkClockCloneDenseFold(NetworkRunContext& ctx, EpochWorkspace& ws,
             E.standin.insert(w.sat);
             ++n_clk_walks;
         } else {
-            E.xstandin.insert(sharedCarryKey(w.kind, w.sat, w.signal));   // BCL-a
+            E.xstandin.insert(sharedCarryKey(w.kind, w.sat, w.signal));   // a bias clone
             ++C.bcl_a_standin;
         }
     }
@@ -796,7 +796,7 @@ bool networkClockCloneDenseFold(NetworkRunContext& ctx, EpochWorkspace& ws,
         (void)e;
         E.standin.insert(sat);   // the incoming pivot's clone stood in (no walk of its own)
     }
-    for (const BorderCloneActive& d : dlist) {   // BCL-d
+    for (const BorderCloneActive& d : dlist) {   // the departed clones
         E.xdprior.insert(sharedCarryKey(d.id.kind, d.id.sat, d.id.signal));
         ++C.bcl_d_prior;
         if (d.route < 0) ++C.bcl_d_fallen;
@@ -847,7 +847,7 @@ void networkClockCloneFoldEnd(NetworkRunContext& ctx, EpochWorkspace& ws,
     for (const auto& [sat, col] : E.col) {
         (void)col;
         if (E.standin.count(sat)) continue;
-        // BCL-d: a clone that fell from the stand-ins took the stashed prior.
+        // A clone that fell from the stand-ins took the stashed prior.
         if (!E.xdprior.empty() && E.xdprior.count(sharedCarryKey(SharedParamKind::Clock, sat, "")))
             continue;
         if (E.referenced.count(sat)) {
@@ -937,7 +937,7 @@ bool networkClockCloneRefloat(NetworkRunContext& ctx, EpochWorkspace& ws, Networ
                               const std::set<std::string>& drop_sats, bool restore) {
     if (!ctx.knobs.carry_cpl_clone || !ws.cap_ccl_on) return false;
     // The refloat frees clocks: a walk is dropped when it is a dropped satellite's clock walk
-    // (BCL-a's bias walks of the same satellite stay).
+    // (the bias clones' walks of the same satellite stay).
     const auto dropped = [&](const NetworkEstimator::CloneWalk& w) {
         return w.kind == SharedParamKind::Clock && drop_sats.count(w.sat) > 0;
     };
@@ -1008,7 +1008,7 @@ bool networkClockCloneRefloat(NetworkRunContext& ctx, EpochWorkspace& ws, Networ
 void networkClockCloneRefloatTrim(EpochWorkspace& ws, const std::set<std::string>& drop_sats) {
     if (!ws.cap_ccl_on || drop_sats.empty()) return;
     auto& wk = ws.cap_ccl_walk;
-    // A dropped satellite's clock walk (BCL-a's bias walks stay).
+    // A dropped satellite's clock walk (the bias clones' walks stay).
     const auto dropped = [&](const NetworkEstimator::CloneWalk& w) {
         return w.kind == SharedParamKind::Clock && drop_sats.count(w.sat) > 0;
     };
@@ -1052,7 +1052,7 @@ ClockCloneHarvest networkClockCloneHarvestBegin(NetworkRunContext& ctx,
     ClockCloneHarvest h;
     // Shared history: Y = the clones and the shared-history columns (numBorderNuisance equals
     // numClockClones off), and the rows' conditional variance is deferred to the history's
-    // compression (filter/NetworkSharedHistory).
+    // compression (network/carry/SharedHistory.hpp).
     if (!ctx.knobs.carry_cpl_clone || est.numBorderNuisance() == 0) return h;
     h.shx = ctx.knobs.carry_cpl_shx;
     ClockCloneCounters& C = ctx.counters.ccl;

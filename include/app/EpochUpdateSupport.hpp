@@ -72,8 +72,11 @@ int computeRebuildPassBudget(const StateManager& state_manager,
  *   - clears the constellation's residual-history EWMA when the tracker is
  *     enabled (post-handover BSSD residuals are not comparable to the
  *     pre-handover statistics);
+ *   - has the election avoid the satellites with a row in @p held_rows while another
+ *     one will do, because the pivot's row stands in every SD row of its signal;
  *   - releases that constellation's carried exclusions from @p carry_excluded so
- *     that its SD rows re-form against the new pivot on the rebuild pass.
+ *     that its SD rows re-form against the new pivot on the rebuild pass, but for
+ *     those of @p held_rows.
  *
  * @param kalman_filter  KF whose request maps are drained (take-and-clear).
  * @param meas_model     Owns the @c PivotManager that receives the requests.
@@ -82,6 +85,10 @@ int computeRebuildPassBudget(const StateManager& state_manager,
  *                       real-time passes its own @c MwSlipDetector.
  * @param log_manager    For the "main_log" forwarding/diagnostic lines.
  * @param epoch_prefix   Log prefix string.
+ * @param held_rows      The rows held before the epoch's first pass (a bridged phase, a code without
+ *                       its stream bias, a three-carrier hold), those of the present pivot
+ *                       included, which stand in the update only while it is the pivot: no
+ *                       change of the pivot is a reason to let one in.
  * @param[in,out] carry_excluded  Running excluded-measurement set; handled
  *                       constellations' rows are erased so they re-form.
  */
@@ -90,7 +97,26 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
                              MwSlipDetector* mw_detector,
                              LogManager& log_manager,
                              const std::string& epoch_prefix,
+                             const std::set<std::string>& held_rows,
                              std::set<std::string>& carry_excluded);
+
+/**
+ * @brief One constellation's running exclusions at a change of its pivot: the held rows and no other.
+ * @param cons_prefix    The constellation's letter, the first of a row's key.
+ * @param held_rows      The rows held before the epoch's first pass, those of the former pivot included.
+ * @param[in,out] carry_excluded The running exclusions.
+ * @return The rows released.
+ */
+std::size_t exclusionsAtPivotChange(char cons_prefix, const std::set<std::string>& held_rows,
+                                    std::set<std::string>& carry_excluded);
+
+/**
+ * @brief The satellites of one constellation that have a held row.
+ * @param cons_prefix    The constellation's letter, the first of a row's key.
+ * @param held_rows      Row keys, "<sat>_<signal>".
+ * @return Their ids.
+ */
+std::set<std::string> satellitesWithHeldRows(char cons_prefix, const std::set<std::string>& held_rows);
 
 /**
  * @brief Re-inflate per-satellite ionosphere and satellite-bias variances for
@@ -114,7 +140,7 @@ void forwardKfPivotHandovers(KalmanFilter& kalman_filter,
  *     no @c getLastResetSignals entry (a per-signal reset does not justify
  *     satellite-wide reinflation).
  *   - Skips the current BSSD pivots when between-satellite SD is enabled (the
- *     StateManager layer guards their frozen (0,0) rows anyway; skipping avoids a
+ *     StateManager layer guards their frozen rows, of variance 0, anyway; skipping avoids a
  *     per-pivot warning line).
  *
  * @param kalman_filter  KF supplying the reset lists / complete-reset flag.

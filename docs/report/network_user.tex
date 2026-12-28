@@ -1,0 +1,496 @@
+\documentclass[main.tex]{subfiles}
+\begin{document}
+\ifSubfilesClassLoaded{\begin{center}\small\itshape Part of the GnssProcessor Mathematical Reference \textbullet\ \today\end{center}}{}
+\section{The user of the network's corrections}\label{sec:net-user}
+% ============================================================
+%  The user of the network's corrections: the corrections it reads,
+%  its configuration, and its responses to missing corrections,
+%  gross errors, and declared steps.  From the third section on,
+%  the order is that of one epoch.
+% ============================================================
+\providecommand{\usermed}{\operatorname*{med}}   % median over satellites
+
+A \emph{user} is a single receiver that works with the network's corrections. It applies the satellite clocks and biases
+of the network as known values and estimates its own position, troposphere, slant ionospheric delays, and ambiguities
+(\dcref{sec:state}{the state-vector chapter}). The real-time engine runs such a user with three kinds of input
+(\dcref{sec:rt-drivers}{the drivers of the real-time engine}):
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The \emph{built-in user} is part of a network run. It works at the test station, which the network leaves out of
+      its own solution.
+\item A \emph{replay} reads a finished product file.
+\item A \emph{live user} reads the product file while the network writes it.
+\end{itemize}
+A fourth form, the \emph{station user}, proves the data of a station that the network has taken out
+(\dcref{sec:sta-return}{the section on the return of a station}). It follows the same rules with a static position.
+
+Corrections can be missing, and they can step for reasons that do not concern the user. The receiver's own code can
+contain gross errors. This chapter first describes the corrections and the configuration of the user. It then follows
+one epoch (\dcref{tab:rt-epoch}{the epoch table of the real-time engine}) and describes how the user responds to such
+events.
+
+\dcref{sec:slip}{The chapter on cycle slips} covers the user's slip tests, and \dcref{sec:ar}{the chapter on integer
+ambiguities} covers its integer search. When the post-fit test finds a slip that the slip tests missed, the filter
+identifies the slipped satellite from the innovations (\dcref{sec:kf-ident}{the post-fit screen of the filter}).
+
+In this chapter a key without a prefix belongs to \texttt{network.closed\_loop}. \Cref{tab:user-settings} lists the
+settings with their defaults and reference values.
+
+\subsection{Corrections from the network}\label{sec:user-records}
+
+The user reads three kinds of values from the network (\dcref{sec:net-wire}{the chapter on the emitted product}):
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item a clock correction $C_0^\sat$ per satellite, which refers to the a~priori clock,
+\item a code bias $\tilde B^\sat_\sigl$ per satellite and code signal,
+\item a phase bias $\tilde b^\sat_\sigl$ per satellite and phase signal, with an \emph{integer flag}.
+\end{itemize}
+The flag admits the ambiguity of the signal to integer fixing (\dcref{sec:net-ringfix-user}{the section on the network's
+integers}). The user adds $\tilde B^\sat_\sigl - C_0^\sat$ to the modeled value of a code and
+$\tilde b^\sat_\sigl - C_0^\sat$ to that of a phase. Each correction has a counter, which the network raises to declare a
+step (\dcref{sec:net-wire-steps}{the section on declared steps}). The product contains no orbits, so the user loads the
+a~priori orbits and clocks that the network used.
+
+\paragraph{Age limits.}
+In the reference configurations a clock correction is valid for \SI{20}{s} and a bias for \SI{40}{s}
+(\dcref{sec:ssr-iod}{the age limit of a clock}, \dcref{sec:ssr-bias}{the age limit of a bias}). The network solves every
+\SI{30}{s}, so a clock correction expires before the next one arrives. This does not affect the built-in user, which
+runs only when the network emits corrections.
+
+By default a replay or a live user runs at every epoch of its receiver. It finds no valid clock correction when the last
+emission is more than \SI{20}{s} old, and the rules of \Cref{sec:user-unrecorded} then remove all its ambiguities. This
+happens in three cases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item The network missed the epoch.
+\item The receiver is faster than the network, so some of its epochs lie late in the interval of \SI{30}{s}.
+\item An epoch of the live user arrives before the network's record of the same time, as it usually does in a live run.
+\end{itemize}
+With \texttt{epoch\_wait\_s} above zero such a user runs only when the network emits corrections, and it keeps its states
+in between (\dcref{sec:rt-drivers}{the drivers of the real-time engine}). The live user of a reference configuration needs
+this setting.
+
+\paragraph{Choice of signals.}
+At the first epoch of a constellation the user chooses one code signal and one phase signal per band and keeps them for
+the whole run. It takes the signal that most satellites carry. With \texttt{signal\_rule} set to \texttt{priority} it
+takes instead the first signal in the file's order of preference that enough satellites carry. This setting belongs to
+the built-in user. The rule of the network's stations has its own key, \texttt{processing.canonical\_signal\_rule}.
+With \texttt{code\_latch\_bias\_coverage} a satellite
+counts for a code signal only when the corrections contain its bias for this signal. The user then chooses a code that
+the network corrects. With \texttt{roster\_latch} (default off) it takes the signals from the network's own list, the
+\texttt{N} record of the product file (\dcref{sec:net-wire-contract}{the section on the product file}).
+\codenote{\texttt{NetworkProductEmitter::emitToStore} in \texttt{products/NetworkProductEmitter.cpp},
+\texttt{addSsrBias} in \texttt{measurement/ObservationEquation.cpp},
+\texttt{PppModel::decideConstellationCanonicals} in \texttt{model/PppModelCanonicalSignals.cpp},
+\texttt{RealTimeEngine::refreshLatchBiasCoverage\_} in \texttt{realtime/RealTimeEngineCodeBiasGap.cpp}}
+
+\subsection{Configuration}\label{sec:ssr-netuser}
+
+The configuration file of a network also configures its user. In the reference configurations this user fixes integers
+and \emph{holds} them for the epochs that follow (\dcref{sec:ar-userhold}{the holds of the integer search}). It works in
+differences between each satellite and the \emph{pivot} satellite of its constellation (\dcref{sec:bssd}{the difference
+between satellites}). Its state vector therefore has no receiver clock and no inter-system offset. This chapter calls it
+a \emph{differenced} user. With \texttt{consumer\_undifferenced} (default off) the filter takes the observations without
+differences. The frozen float configurations and the BeiDou configuration use this \emph{undifferenced} user and fix no
+integers.
+
+\paragraph{Derived settings.}
+The program copies the network's configuration and changes the settings of \Cref{tab:user-derived}. All other settings
+keep the network's values, for example the models, the mode of the phase wind-up, the observation noise, and the
+a~priori orbits and clocks.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.29\linewidth}>{\raggedright\arraybackslash}p{0.39\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}@{}}
+\toprule
+Subject & Key & Value at the user \\
+\midrule
+% every user: the mode and the parameters of the network
+\multicolumn{3}{@{}l}{\emph{Every user}} \\
+processing mode & \texttt{processing.mode} & \texttt{ppp-rtk}, one receiver \\
+clocks and biases of the network & & applied, not estimated \\
+ionosphere field of the network & & not estimated \\
+% every user: code biases
+further satellite code biases & \texttt{estimation.estimate\_sat\_biases} & estimated only without the network's clocks \\
+code without a published bias & \texttt{estimation.no\_bia\_code\_downweight} & 100, a factor on its variance \\
+age limit of a bias & \texttt{processing.enable\_ssr\_bias\_max\_age} & on, unless the file sets the key \\
+% every user: differences and integer search
+between-satellite differences & \texttt{estimation.between\_satellite\_sd.enabled} & on for a differenced user only \\
+search for wide lanes only & \texttt{estimation.ambiguity\_resolution.wl\_only} & off for an undifferenced user \\
+% every user: limits of the integer search
+limit on the position sigma & \texttt{estimation.ambiguity\_resolution.max\_position\_sigma\_m} & at most \SI{0.2}{m} for an
+  undifferenced user \\
+Melbourne--W\"ubbena wide lanes & & unused without \texttt{wl\_only} \\
+\addlinespace
+% a user that the network's file configures: fixing and signals
+\multicolumn{3}{@{}l}{\emph{Only a user that the network's file configures}} \\
+integer fixing & \texttt{ar\_mode}, \texttt{ar\_wl\_only}, \texttt{ar\_active\_systems} & \dcref{sec:ar-config}{settings
+  of the integer search} \\
+signals per band & \texttt{channel\_mode} & \texttt{single} by default \\
+choice of these signals & \texttt{processing.canonical\_signal\_rule} & \texttt{count} (\Cref{sec:user-records}) \\
+% a user that the network's file configures: rows that only the network needs
+second code signal on band~1 & \texttt{network.second\_code\_channel} & off \\
+second phase signal on band~1 & \texttt{network.second\_phase\_channel} & off \\
+sigma factors of a third band & \texttt{network.extra\_band\_code\_sigma\_scale},
+  \texttt{network.extra\_band\_phase\_sigma\_scale} & 1 \\
+% a user that the network's file configures: states and responses
+phase color & \texttt{estimation.phase\_colour\_state} & \Cref{tab:user-settings} \\
+receiver-satellite code bias & \texttt{rx\_sat\_code\_bias} & \Cref{tab:user-settings} \\
+responses of this chapter & keys of \texttt{network.closed\_loop} & \Cref{tab:user-settings} \\
+\bottomrule
+\end{tabular}
+\caption{Settings that differ between the network and its user.}
+\label{tab:user-derived}
+\end{table}
+
+With \texttt{consume\_network\_clock} off (default on) the user applies the biases alone and keeps the a~priori clocks.
+With \texttt{consume\_network\_products} off (default on) it runs without corrections, for comparison. The rules of
+\Cref{sec:user-unrecorded} must then be off, because they would leave out every satellite.
+
+\paragraph{User with its own configuration file.}
+A receiver can also run with a configuration file of its own and follow the product file of a network
+(\texttt{realtime.network\_products\_path}). The profile \texttt{processing.network\_consumer.enable} (default off) then
+makes the changes in the upper part of \Cref{tab:user-derived}. It also switches on the receiver code biases
+(\texttt{estimation.estimate\_ifb}), which absorb a step of the network's code biases. This user is undifferenced by
+default and takes the orbits from a correction stream (\texttt{processing.network\_consumer.orbit\_source}, default
+\texttt{external}).
+
+The clock corrections of the product must refer to the clocks that the run loads. A run on a live stream or with a
+correction stream loads broadcast records and no clock file (\dcref{tab:prod-sources}{the table of orbit and clock
+sources}). It therefore needs a network with broadcast clocks, \texttt{network.apriori\_source} set to
+\texttt{sp3\_brdc\_clock} (\dcref{sec:prod-brdc-apriori}{the section on broadcast records in the network}). The clocks of a
+reference configuration refer to a clock file and do not fit, and by default no test reports this.
+
+Such a run also refuses \texttt{epoch\_wait\_s}, so it cannot wait for the network's record of an epoch. Its age limit
+\texttt{processing.ssr\_max\_age\_s} should therefore exceed the interval and the delay of the network together.
+
+Its responses to missing corrections, missing code biases, and gross errors have keys under \texttt{processing}, such as
+\texttt{processing.ssr\_drop\_unrecorded}. The two tests of \Cref{sec:user-steps} have no such key, so this user runs
+without them.
+\codenote{\texttt{GnssConfig::deriveClosedLoopConsumerConfig}, \texttt{applyNetworkConsumerCouplings}, and
+\texttt{applyNetworkConsumerProfile} in \texttt{config/GnssConfigLoadNetwork.cpp}}
+
+\subsection{Satellites without corrections}\label{sec:user-unrecorded}
+
+The clock corrections of a constellation share one offset, that of the network's clock datum (\dcref{sec:net-pivot}{the
+section on the clock datum}). It cancels between two corrected satellites, but it remains between a corrected satellite
+and one that has only its a~priori clock. The user therefore leaves a satellite out of an epoch in two cases:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item It has no valid clock correction (\texttt{drop\_unrecorded}).
+\item One of its phase signals in use has no valid phase bias (\texttt{drop\_unrecorded\_phase\_bias}). This setting
+      includes the first case.
+\end{itemize}
+The filter removes the ambiguities and the slant delay of such a satellite and starts them anew when the corrections
+return. A satellite that lacks only a code bias stays in the epoch (\Cref{sec:user-cbgap}).
+
+An epoch with fewer than five corrected satellites has no corrected solution. The user then removes every satellite,
+ambiguity, slant delay, and held integer, and the filter only predicts.
+\codenote{\texttt{RealTimeEngine::dropUnrecorded} in \texttt{realtime/RealTimeEngineUnrecorded.cpp},
+\texttt{UnrecordedSatGate::step} in \texttt{realtime/UnrecordedSatGate.cpp}}
+
+\subsection{Gross errors in the code}\label{sec:user-grossrow}
+
+At the first epoch of an \emph{arc}, an unbroken series of observations of one satellite, a receiver can report code and
+phase that are wrong by whole milliseconds. One millisecond is \SI{300}{km}. With \texttt{gross\_row\_test} set to
+\texttt{act} the user finds such a satellite before the slip tests and the update read its data. With \texttt{measure}
+it computes and records the test but removes nothing.
+
+\paragraph{Statistic.}
+The test subtracts the modeled value $\hat\code$ and the satellite's bias from the code of each band. The remainder
+contains a range error $d^\sat$ that all bands share, and the slant delay with the factor $\mu_\sigl$ of
+\dcref{eq:iono-scaling}{the notation section}:
+\begin{equation}
+u^\sat_\sigl = \code^\sat_{\rx,\sigl} - \hat\code^\sat_{\rx,\sigl} - \tilde B^\sat_\sigl
+             = d^\sat + \mu_\sigl\,I^\sat_{\rx,1} .
+\label{eq:user-gross-fit}
+\end{equation}
+A weighted fit over the bands gives $d^\sat$. With two bands the fit is the ionosphere-free combination. An error on one
+band alone then enters $d^\sat$ too, for GPS with the factor 2.5 on L1 and 1.5 on L2. With one band the test takes the
+slant delay from the filter state. The variance $\sigma_\sat^2$ of $d^\sat$ contains the code noise and the uncertainty of
+the predicted position along the line of sight.
+
+Every $d^\sat$ also contains the receiver clock. The median $m$ over the $n$ satellites with two or more bands removes it:
+\begin{equation}
+T^\sat = \frac{|d^\sat - m|}{\max\bigl(\sqrt{\sigma_\sat^2 + \sigma_m^2},\; s_d\bigr)} , \qquad
+\sigma_m^2 = \frac{\pi}{2n}\,\usermed_j\,\sigma_j^2 , \qquad s_d = 1.4826\,\usermed_j\,|d^j - m| .
+\label{eq:user-gross-stat}
+\end{equation}
+Here $\sigma_m^2$ is the variance of the median and $s_d$ the robust spread of the $d^j$. A sound satellite exceeds the
+bound $T^\sat = 4.89$ with probability $10^{-6}$. A satellite with three or more bands also gets a chi-square test of its
+fit residuals.
+
+The process noise of the position limits what the test can find. In the reference configurations it gives
+$\sigma_\sat = \SI{55}{m}$ after \SI{30}{s}. With eight satellites the test then finds only errors $d^\sat$ above about
+\SI{290}{m}.
+
+\paragraph{Response.}
+When a satellite over the bound has no ambiguity yet, the user removes the whole satellite from the epoch. From any other
+satellite over the bound it removes the code and keeps the phase. The test treats each constellation by itself, needs four
+satellites, and skips GLONASS. When more than a quarter of the satellites are over the bound, the prediction itself is
+wrong, and the test abstains.
+\codenote{\texttt{RealTimeEngine::testGrossRows\_} in \texttt{realtime/RealTimeEngineGrossRows.cpp},
+\texttt{evaluateGrossRows} in \texttt{realtime/GrossRowTest.cpp}}
+
+\subsection{Steps of the corrections}\label{sec:user-steps}\label{sec:net-wire-consumer}
+
+The user reads the counters once per epoch, after its slip tests and before its update. \Cref{tab:user-steps} lists its
+responses in their order. A \emph{reset} clears the covariances of an ambiguity, restores its initial variance, and
+takes a new value from the phase of the epoch (\dcref{sec:ssr-pbstep}{the section on phase-bias steps}). It also ends
+the holds of the satellite. To \emph{widen} a state means to clear its covariances and raise its sigma. The state keeps
+its value.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.40\linewidth}>{\raggedright\arraybackslash}p{0.55\linewidth}@{}}
+\toprule
+Event & Response of the user \\
+\midrule
+% new solution
+new solution identifier after a cold start of the network (\texttt{network.emit\_generation\_id}, default off)
+  & resets every ambiguity, widens the receiver code biases \\
+% the two tests
+clock counter rises, phase counters stay & runs the datum test, resets the ambiguities of a refused satellite \\
+phase counter rises & runs the mark test, resets the marked ambiguities of a refused satellite \\
+% phase biases
+new generation of a held phase bias & resets the ambiguity of the signal \\
+phase bias expires or returns & resets the ambiguity of the signal, unless \texttt{drop\_unrecorded\_phase\_bias} has
+  removed the satellite \\
+% code biases
+code counter rises, code bias expires or returns
+  & returns the receiver-satellite code bias of the signal to its prior, widens the receiver code biases of the
+    constellation, treats a gap as in \Cref{sec:user-cbgap} \\
+% clocks
+clock counter rises & widens the inter-system offsets \\
+\bottomrule
+\end{tabular}
+\caption{Responses of the user to steps of the corrections.}
+\label{tab:user-steps}
+\end{table}
+
+A change of the network's status, for example a withheld epoch, is not a step. The user logs it and changes no estimate.
+
+\paragraph{Applied correction.}
+Two kinds of declared steps leave the ambiguities of a differenced user valid. A new clock datum moves all clocks of a
+constellation by one amount, which cancels between satellites. The network can also raise the counters of a satellite
+whose correction did not move. Two tests of the differenced user recognize these cases. They read the correction $a$
+that a phase row applies. Its step $\slipd{a}$ is the change since the last network epoch, less the drift of the
+interval before:
+\begin{equation}
+a^\sat_\sigl = \tilde b^\sat_\sigl - C_0^\sat , \qquad
+\slipd{a}^\sat_\sigl = \bigl[a^\sat_\sigl(t_k) - a^\sat_\sigl(t_{k-1})\bigr]
+  - \frac{t_k - t_{k-1}}{t_{k-1} - t_{k-2}}\,\bigl[a^\sat_\sigl(t_{k-1}) - a^\sat_\sigl(t_{k-2})\bigr] .
+\label{eq:user-step}
+\end{equation}
+Here $t_k$, $t_{k-1}$, and $t_{k-2}$ are the last three network epochs with a value of $a^\sat_\sigl$.
+
+\paragraph{Datum test.}
+In the reference configurations the network declares a new clock datum with the clock counters alone. It first compares the
+clocks and raises all counters of a satellite whose clock moved differently (\dcref{sec:net-wire-steps}{the section on
+declared steps}). That check does not read the phase biases, although a phase row applies the bias less the clock. With
+\texttt{datum\_change\_keep\_holds} the user therefore tests the applied correction. A satellite keeps its ambiguities only
+when every one of its phase signals satisfies
+\begin{equation}
+\bigl|\slipd{a}^\sat_\sigl - \usermed_{j}\,\slipd{a}^{j}_\sigl\bigr| \le \SI{30}{mm} .
+\label{eq:user-datum}
+\end{equation}
+The median takes the satellites of the constellation whose clock counter rose alone. With fewer than four of them the
+test refuses all. After a missed network epoch the extrapolated drift is less certain, and the bound grows with this
+uncertainty. After a gap of more than about \SI{350}{s} the test refuses every satellite.
+
+\paragraph{Mark test.}
+For the user a satellite carries a \emph{mark} when one of its phase counters rises, whatever the cause. The correction
+itself can be unchanged, for example when the network finds a gross fault at one station (\dcref{sec:net-wire-gross}{the
+gross line-of-sight screen}). With \texttt{mark\_keep\_unstepped} the user tests the step of a marked satellite before it
+resets the ambiguities. A step that looks like ionosphere does no harm, because the slant delay absorbs it. Two
+quantities can still do harm, the ionosphere-free step $x$ and the wide-lane step $w$ of the two highest frequencies:
+\begin{equation}
+x^\sat = c_1\,\slipd{a}^\sat_1 - c_2\,\slipd{a}^\sat_2 , \qquad
+w^\sat = \frac{\slipd{a}^\sat_1 - m_1}{\lambda_1} - \frac{\slipd{a}^\sat_2 - m_2}{\lambda_2} .
+\label{eq:user-mark}
+\end{equation}
+Here $c_\sigl = f_\sigl^2/(f_1^2 - f_2^2)$, and $m_\sigl$ is the median of $\slipd{a}_\sigl$ over the unmarked satellites
+of the constellation. A step in $x$ reaches the position. A step in $w$ can lead the next search to a wrong wide lane.
+The satellite keeps its ambiguities when
+\begin{equation}
+\begin{aligned}
+\bigl|x^\sat - \usermed_{j}\,x^{j}\bigr| &\le \max\bigl(\beta_n\,s_x,\ \tfrac12\,\sigma_{\mathrm{IF}}\bigr)
+\quad\text{and}\quad |w^\sat| \le \tfrac14 , \\
+\beta_n &= t_\nu(0.0025)\,\sqrt{1 + \frac{\pi}{2n}} , \qquad \nu = \frac{n}{2.72} .
+\end{aligned}
+\label{eq:user-mark-bound}
+\end{equation}
+The bound contains four quantities:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item the number $n$ of unmarked satellites in the constellation,
+\item the robust spread $s_x$ of their $x$, formed like $s_d$ in \Cref{eq:user-gross-stat},
+\item the sigma $\sigma_{\mathrm{IF}}$ of the satellite's own ionosphere-free phase,
+\item the value $t_\nu(p)$ that Student's $t$ with $\nu$ degrees of freedom exceeds with probability $p$.
+\end{itemize}
+The factor $\beta_n$ limits false refusals by the first condition to 0.5\,\%. It is 8.4 for eight unmarked satellites and
+5.5 for twelve.
+
+In four cases the user refuses a marked satellite at once:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item At least half of the satellites of the epoch, and no fewer than two, carry a mark.
+\item A marked signal lacks its integer flag at this or at the previous network epoch.
+\item \Cref{eq:user-step} lacks a value, or its three epochs are unevenly spaced.
+\item Fewer than four unmarked satellites remain, or $\beta_n\,s_x$ reaches half the narrow-lane wavelength $\lamnl$.
+      Such a bound could not show a step of one cycle.
+\end{itemize}
+A satellite that passes its test also keeps its held integers. The release test of the integer search checks them again
+at every later epoch (\dcref{sec:ar-userhold}{the release of a hold}).
+
+\paragraph{Form of the tests.}
+\texttt{keep\_test\_form} selects what the two tests read:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{applied\_iono\_free} gives the tests as described above.
+\item \texttt{applied} changes the mark test, which then reads $\slipd{a}$ of each phase signal by itself. A satellite
+      with a single phase signal takes this form under the first value too.
+\item \texttt{clock\_plus\_bias} (the default) also reads each signal by itself, but both tests then take the sum
+      $C_0^\sat + \tilde b^\sat_\sigl$, which no row applies.
+\end{itemize}
+
+\paragraph{Unsettled satellites.}
+A satellite is \emph{unsettled} while at least one of its two integer flags is down. The network then raises the
+counters of both phase biases at every emission (\dcref{sec:net-ringfix-user}{the section on the network's integers}).
+The user resets the two ambiguities at every epoch, so the phase of this satellite adds no information. With
+\texttt{unsettled\_float} (default \texttt{off}) set to \texttt{step\_variance} or \texttt{fixed\_variance} the user
+keeps the ionosphere-free part of the two ambiguities during this time.
+
+\paragraph{Held biases.}
+In the frozen float configurations and the BeiDou configuration the network emits held phase biases
+(\dcref{sec:net-wire-hold}{the section on the phase-bias hold}). The user ignores the counter of a held bias and reads
+the number of its generation. With \texttt{pb\_hold\_presence\_flip} (default off, on in every generated configuration)
+the expiry or the return of a held bias resets the ambiguity too.
+
+\paragraph{Receiver states.}
+The inter-system offsets refer to GPS. A step of a GPS clock therefore widens all of them, and a step in another
+constellation widens the offset of that constellation alone. Between-satellite differences cancel these offsets and the
+receiver code biases, so widening them has no effect on a differenced user.
+
+A receiver-satellite code bias tells how far the receiver differs from the published code bias of a satellite
+(\dcref{sec:state-families}{the section on dynamic states}). In the reference configurations the code counters of a
+signal rise whenever a satellite with this signal joins or leaves the product (\dcref{sec:net-wire-steps}{the section on
+declared steps}). The receiver-satellite code biases of this signal then return to their prior.
+
+\paragraph{Optional responses.}
+With \texttt{pb\_disc\_carry} or \texttt{pb\_step\_translate} (default off) an undifferenced user shifts the step of the
+phase bias into the ambiguity and avoids the reset (\dcref{sec:ssr-pbstep}{the section on phase-bias steps}).
+\texttt{level\_step\_inflate} (default off) waits for a declared step in the level of the code. The network declares no
+such step, so the setting has no effect.
+\codenote{\texttt{RealTimeEngine::reactToDatumChange\_} and \texttt{RealTimeEngine::keepUnsteppedMarks\_} in
+\texttt{realtime/RealTimeEngineKeepHolds.cpp}, \texttt{decideDatumHold} in \texttt{realtime/DatumHold.cpp},
+\texttt{decideMarkKeepIonoFree} in \texttt{realtime/MarkKeep.cpp}, the resets in
+\texttt{realtime/RealTimeEnginePhaseBiasStep.cpp}, the other responses in \texttt{realtime/RealTimeEngineSsrBreaks.cpp}}
+
+\subsection{Missing code biases}\label{sec:user-cbgap}
+
+The corrections can contain a satellite and lack the bias of one of its code signals. The model then applies a bias of
+zero, and the code is wrong by the missing bias. An error of \SI{1}{m} in the Galileo E5a code shifts the code's wide
+lane by 0.57 cycle, and the search can then fix the neighboring integer. With \texttt{code\_bias\_gap\_response} set to
+\texttt{full} the user responds at both ends of such a gap:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item While the bias is missing, the code row stays out of the update, and the satellite gets no new integer. Integers
+      from before the gap stay held.
+\item When the bias returns, a window of 120 epochs opens, in which the user tests the held integers of the satellite.
+      During the first 20 epochs the satellite gets no new integer.
+\end{itemize}
+With the value \texttt{revalidate} the test after the return is the only response. The code row of the pivot satellite
+always stays in the update, because every difference contains it. Its variance takes the factor 100 of
+\Cref{tab:user-derived}.
+
+\paragraph{Test of the held integers.}
+The held integers $N_1$ and $N_2$ of the two lowest bands give a wide lane. The test takes the difference $o^\sat$ between
+this wide lane and the Melbourne--W\"ubbena combination of the corrected observations:
+\begin{equation}
+o^\sat = (N_1 - N_2) - \left[\frac{\phaseo_1 - \tilde b_1}{\lambda_1} - \frac{\phaseo_2 - \tilde b_2}{\lambda_2}
+ - \frac{f_1\,(\code_1 - \tilde B_1) + f_2\,(\code_2 - \tilde B_2)}{(f_1 + f_2)\,\lamwl}\right] .
+\label{eq:user-cbgap-offset}
+\end{equation}
+The antenna offsets of a satellite differ between the bands and would shift $o^\sat$. With
+\texttt{code\_bias\_gap\_antenna} the user first subtracts the modeled value of each observation, which removes them.
+
+When the integers are right, $o^\sat$ has the same value for all satellites of a constellation, up to noise. This value
+contains the wide-lane bias of the receiver and the wide lane of the pivot. The user estimates it by the median over the
+held satellites with complete biases, at least four, and subtracts it. It then averages the remainder over 20
+consecutive epochs. When the mean exceeds half a cycle in size, the code points to another wide lane. The user then
+resets the ambiguities of the satellite, forgets its held integers, and opens a new window. A smaller mean confirms the
+integers and closes the window.
+\codenote{\texttt{RealTimeEngine::observeCodeBiasGaps\_} and \texttt{RealTimeEngine::revalidateCodeBiasGaps\_} in
+\texttt{realtime/RealTimeEngineCodeBiasGap.cpp}, \texttt{CodeBiasGap::laneMinusCode} in
+\texttt{realtime/CodeBiasGap.cpp}}
+
+\subsection{Ionosphere and wet delay of the network}\label{sec:user-atmosphere}
+
+The user estimates its own slant and wet delays. Values from the network can support them as pseudo-observations, which
+enter after the update and before the integer search. Three settings select these values:
+\begin{itemize}[leftmargin=*, itemsep=0pt]
+\item \texttt{iono\_file} (default off) ties the differences of the slant delay between satellites to values from nearby
+      stations. It uses only lines of sight whose ambiguities are integers in the network.
+\item \texttt{zwd\_prior} (default \texttt{off}) starts the wet delay at a value from the three nearest stations.
+\item \texttt{consume\_network\_iono} (default off, on in the reference configurations) reads the ionosphere field of
+      the network. Its rows take the covariance of \dcref{eq:atmos-gim-R}{the constraint to a global map}. The product
+      file has no record for the field, so only the built-in user can receive it. The reference configurations estimate
+      no field, so nothing arrives.
+\end{itemize}
+\dcref{sec:atmos}{The atmosphere chapter} describes the field, the interpolation between stations, and the tests of the
+values.
+\codenote{\texttt{realtime/RealTimeEngineNetworkAtmosphere.cpp}, \texttt{realtime/NetworkIonoConstraint.cpp},
+\texttt{realtime/NetworkZwdPrior.cpp}, \texttt{networkEmitStore} in \texttt{network/emit/EmitStore.cpp}}
+
+\subsection{Settings}\label{sec:user-settings}
+
+\Cref{tab:user-settings} lists the settings of this chapter. Its last group belongs to two states of the user, the
+receiver-satellite code bias and the phase color, which absorbs slow phase errors such as multipath
+(\dcref{sec:state-families}{the section on dynamic states}). When the file omits one of the last three keys, the user
+takes the value of the network's own key, whose default the table gives. Of two reference values the first is for real
+data and the second for the simulation. The two sigmas of widened states matter for an undifferenced user only.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.148\linewidth}>{\raggedright\arraybackslash}p{0.168\linewidth}>{\raggedright\arraybackslash}p{0.227\linewidth}@{}}
+\toprule
+Key & Default & Reference & Role \\
+\midrule
+% corrections
+\texttt{code\_latch\_bias\_coverage} & off & on & choice of the code signals \\
+\texttt{signal\_rule} & \texttt{count} & \texttt{count} & rule of the choice of signals \\
+\texttt{drop\_unrecorded} & off & on & clock corrections required \\
+\texttt{drop\_unrecorded\_phase\_bias} & off & on & phase biases required \\
+\texttt{estimation.defer\_until\_corrections\_ready.min\_satellites} & 5 & 5 & fewest corrected satellites \\
+\addlinespace
+% gross errors in the code
+\texttt{gross\_row\_test} & \texttt{off} & \texttt{act} & gross errors in the code \\
+\addlinespace
+% steps of the corrections
+\texttt{datum\_change\_keep\_holds} & off & on & datum test \\
+\texttt{mark\_keep\_unstepped} & off & on & mark test \\
+\texttt{keep\_test\_form} & \texttt{clock\_plus\_bias} & \texttt{applied\_iono\_free} & form of both tests \\
+% widened states
+\texttt{estimation.code\_bias\_reinflate\_std} & \SI{0.5}{m} & \SI{0.5}{m} & sigma of a widened receiver code bias \\
+\texttt{estimation.clock\_disc\_isb\_reinflate\_std} & 0, off & \SI{10}{m} & sigma of a widened inter-system offset \\
+\addlinespace
+% missing code biases
+\texttt{code\_bias\_gap\_response} & \texttt{off} & \texttt{full} & missing code bias \\
+\texttt{code\_bias\_gap\_antenna} & off & on & antenna offsets in its test \\
+\texttt{code\_bias\_gap\_window\_ep} & 120 & 120 & epochs of the test window \\
+\texttt{code\_bias\_gap\_revalidate\_ep} & 20 & 20 & epochs of the mean, and epochs without a new integer \\
+\addlinespace
+% states of the user
+\texttt{rx\_sat\_code\_bias} & off & on & receiver-satellite code bias \\
+\texttt{filter.initial\_std.rx\_sat\_code\_bias} & \SI{0.15}{m} & \SI{0.05}{m} & its prior sigma \\
+% phase color
+\texttt{estimation.phase\_colour\_state} & off & on & phase color \\
+\texttt{user\_colour\_sigma\_zen\_m} & \SI{5}{mm} & \SI{4.1}{mm}, \SI{4.9}{mm} & its sigma at zenith \\
+\texttt{user\_colour\_tau\_s} & \SI{300}{s} & \SI{171}{s}, \SI{300}{s} & its correlation time \\
+\texttt{user\_colour\_elev\_floor\_deg} & \ang{20} & \ang{0}, \ang{20} & its elevation floor \\
+\bottomrule
+\end{tabular}
+\caption{Settings of the user.}
+\label{tab:user-settings}
+\end{table}
+\codenote{\texttt{ClosedLoopConfig} in \texttt{config/NetworkConfigTypes.hpp}, its loader in
+\texttt{config/GnssConfigLoadNetwork.cpp}}
+
+\ifSubfilesClassLoaded{\printbibliography}{}
+\end{document}

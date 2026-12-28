@@ -9,15 +9,15 @@
 #include "network/carry/RxClockCarry.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/assembly/StationBuild.hpp"   // StationBuild, StationCarryFrame
-#include "network/driver/Epoch.hpp"
-#include "network/state/RunContext.hpp"
-#include "network/driver/SetupResult.hpp"
+#include "network/driver/Epoch.hpp"   // NetworkEpoch
+#include "network/state/RunContext.hpp"    // ctx: knobs + Tier-1 carry state + service counters
+#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "config/GnssConfig.hpp"
 #include "network/solve/Estimator.hpp"
-#include "network/driver/RunTypes.hpp"
-#include "network/assembly/Contributions.hpp"
-#include "network/carry/Coupling.hpp"
-#include "network/assembly/ParamInventory.hpp"
+#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
+#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
+#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
+#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
 #include "network/state/StationParams.hpp"   // the station's parameter set
 #include "rinex/MultiRinexSync.hpp"
 #include <Eigen/Dense>
@@ -29,8 +29,6 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include "rinex/MultiRinexSync.hpp"
-#include "network/solve/Estimator.hpp"
 #include "filter/IlsCore.hpp"                 // producer-side network AR: ils::ilsFix
 #include "network/solve/Sbasis.hpp"
 #include "network/assembly/ExtraBandScope.hpp"  // the extra-band / primary-pair predicates
@@ -40,21 +38,14 @@
 #include "network/carry/CarryVce.hpp"        // LS-VCE carry-row variance-component monitor
 #include "network/carry/InvariantCarryDriver.hpp"  // DD cycle-basis invariant carry
 #include "network/ar/SdEwlAr.hpp"               // the shared EWL band table (sdEwlBands) + the SD-EWL decision
-#include "network/carry/Coupling.hpp"       // conditional coupling-row builder
-#include "network/assembly/ParamInventory.hpp" // the parameter inventory and the receiver IFB rule
-#include "network/assembly/Contributions.hpp" // row tags and the contribution tallies
 #include "network/qc/PrefitCensus.hpp"   // structural fuse
 #include "network/diag/ShDevVtec.hpp"     // networkShDevCarryAge
-#include "network/assembly/StationBuild.hpp"  // networkAssemblyTally
 #include "network/solve/SolveStations.hpp" // the consume and the in-solve track
 #include "network/solve/ChainDatum.hpp"    // networkEq34PinAudit
 #include "network/ar/ArSuspect.hpp"      // arSuspectNote: the AR search's suspect-corner stamps
-#include "network/driver/RunTypes.hpp"      // run-loop record types: NetStation / StationAssembly / carry PODs
 #include "network/qc/RobustStats.hpp"   // median/MAD robust attribution helpers
 #include "logging/CsvRotator.hpp"     // size-based rotation of the unbounded service CSVs
 #include "network/diag/RunTraces.hpp" // trace-stream ownership + open logic + roster + FlagRate
-#include "network/state/RunContext.hpp"    // ctx: knobs + Tier-1 carry state + service counters
-#include "network/driver/SetupResult.hpp"   // setup-phase handoff (setup) + navAvailabilityGpsSeconds
 #include "slip/MwSlipDetector.hpp"      // phase-leveling slip repair
 #include "slip/TurboEditResolver.hpp"   // per-signal MW+GF integer repair
 #include "slip/IfPhaseSlipDetector.hpp" // IF-phase between-sat/between-epoch slip detection
@@ -65,28 +56,18 @@
 #include "common/PppUtils.hpp"        // signal wavelengths for the DD fractional-cycle diagnostic
 #include "math/TimeUtils.hpp"
 #include "math/Coordinates.hpp"
-#include <Eigen/Dense>
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads: Eigen is pinned to 1 thread inside the per-station OpenMP region, which avoids nested oversubscription and keeps the result deterministic
 #include <fmt/format.h>
-#include <algorithm>
-#include <cmath>
 #include <chrono>
 #include <ctime>
 #include <deque>
 #include <random>
-#include <limits>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
-#include <set>
 #include <sstream>
 #include <stdexcept>
-#include <string>
-#include <tuple>
-#include <vector>
-#include "network/driver/Epoch.hpp"   // NetworkEpoch
 #include "network/driver/Run.hpp"     // NetworkRun
 #include "network/carry/LocalCarryHarvest.hpp"   // HarvestBorder, StationHarvestBlock
 #include "network/diag/AmbStateTrace.hpp"   // AmbStateRow / ambStateNoteErase
@@ -117,9 +98,9 @@ void networkRxClockBlockColumns(StationCarryFrame& carry) {
     // Conjoined with pl_blk_on, load-bearing for the same reason as the iono carry's:
     // there is no diagonal fallback row (a diagonal prior on the most station-common
     // direction is the n_LOS over-count that falsified the diagonal ZWD carry), so
-    // off the block path there is nothing to do.  The loader already refuses the arm
-    // without phase_leveling + phase_leveling_local_block; this is the live half of
-    // that gate.
+    // off the block path there is nothing to do.  The loader already switches the key off
+    // without phase_leveling and a station block (the float vehicle's, or that of
+    // phase_leveling_local_block); this is the live half of that gate.
     const bool   rxclk_blk_on  = ctx.knobs.rxclk_blk_on;
     const double rxclk_q       = ctx.knobs.rxclk_q_m2;       // m², per epoch
     const double rxclk_gap_s   = ctx.knobs.rxclk_max_gap_s;
@@ -204,8 +185,8 @@ void networkRxClockBlockColumns(StationCarryFrame& carry) {
             if (rit == nullptr) continue;  // first sighting / post-jump: cold by design
             const double rgap = pl_now_s - rit->last_seen_s;
             if (carryPastHorizon(pl_now_s, rit->last_seen_s, rxclk_gap_s)) {
-                // Absent-station edge: a stale carry is refused, never aged
-                // into a fold.  The harvest prune erases it.
+                // Absent-station edge: a stale carry is refused, never aged into a
+                // fold.  This epoch's harvest writes a fresh entry over it.
                 ++R.pl_blk_rxclk_gap_drop;
                 ++R.prm_rxclk_gap_skip;
                 continue;
@@ -390,8 +371,8 @@ void networkHarvestRxClock(NetworkRun& run, const NetworkEpoch& ep, HarvestBorde
                             // The receiver (or the solve) stepped.  Decoupling
                             // edge: erase both halves, so nothing crosses the jump.  Re-coupling edge: the next
                             // sighting is a cold rebirth whose rate prior is
-                            // uninformative again, so the two epochs after a jump
-                            // inject a nearly free prior rather than a stale one.
+                            // uninformative again, so after a jump one epoch injects no
+                            // clock prior and the next a nearly free one.
                             const std::size_t prm_n_clk = net::drop(sta_rows, StationId{key.first},
                                                                     &net::StationState::signals, key.second, &net::StationSignalState::rx_clk);
                             net::drop(sta_rows, StationId{key.first}, &net::StationState::signals,
@@ -417,7 +398,7 @@ void networkHarvestRxClock(NetworkRun& run, const NetworkEpoch& ep, HarvestBorde
                     } else if (dt > rxclk_gap_s) {
                         // Past the horizon the drift extrapolation is not trusted
                         // either: reset the rate filter to its uninformative prior.
-                        // The carry entry itself is erased by the prune below.
+                        // The carry entry itself is replaced by this epoch's stash below.
                         rt = {};
                     }
                 }
@@ -426,10 +407,10 @@ void networkHarvestRxClock(NetworkRun& run, const NetworkEpoch& ep, HarvestBorde
                 rt.prev_var = var;
             }
             LocalCarry ent{value_abs, var, pl_now_s, std::move(coupling)};
-            // birth_ep / birth_s / var_first survive a re-stash and restart only
-            // on an erase-and-rebirth (a jump response, or a gap prune): the
-            // ambiguity carry's rule, applied through the ambiguity carry's own
-            // helper, so the age of a clock carry means the same thing.  (Like the
+            // birth_ep / birth_s / var_first survive a re-stash and restart only on an
+            // erase-and-rebirth (a jump response, a gap prune, a station's cold drop or its
+            // return from a single-band park): the ambiguity carry's rule, applied through
+            // its own helper, so the age of a clock carry means the same thing.  (Like the
             // iono carry, this map is not snapshotted.)
             const auto* oit = net::get(sta_rows, StationId{key.first}, &net::StationState::signals,
                                        key.second, &net::StationSignalState::rx_clk);

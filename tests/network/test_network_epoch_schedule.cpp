@@ -7,7 +7,8 @@
  *    the reference holds every grid epoch the floor admits; it fills the reference's gap with the other stations'
  *    epochs at the first holder's tag and keeps the reference's tag elsewhere; it honours the floor; the held-out
  *    consumer is matched at each epoch but makes none; an epoch off the grid makes none and is counted; a step not
- *    above twice the tolerance is refused.
+ *    above twice the tolerance is refused; the report counts the epochs inside the run and names the stations read
+ *    outside it, and the schedule is the same whatever the run.
  *  * NetworkEpochScheduleKeys: the default, the parse, the refusals (an unknown value, a floor under 1, the union on
  *    the legacy single-pivot datum), and on the simulator's reference file (the eq34 chain) the knob that keeps the
  *    legacy pivot's epoch skip ("sync_skip") off, the one stage that ends an epoch for want of the datum station.
@@ -124,10 +125,12 @@ struct Bed {
         pp = std::make_unique<ProductParser>(cfg, lm);
     }
 
-    /// A synchronizer of the roster under @p schedule, loaded and synchronized; @p ok is the outcome.
-    std::unique_ptr<MultiRinexSync> sync(const SyncSchedule& schedule, bool& ok) {
+    /// A synchronizer of the roster under @p schedule, loaded and synchronized; @p ok is the outcome.  Each file is
+    /// read for @p window_s seconds from its first epoch (0: whole).
+    std::unique_ptr<MultiRinexSync> sync(const SyncSchedule& schedule, bool& ok, double window_s = 0.0) {
         auto s = std::make_unique<MultiRinexSync>(cfg, bc, lm, *pp);
         s->setSchedule(schedule);
+        s->setParseWindowSeconds(window_s);
         ok = s->load() && s->synchronize();
         return s;
     }
@@ -153,7 +156,8 @@ std::string namesOf(const SyncedEpoch& se) {
 // ---------------------------------------------------------------- the union of the synchronizer
 
 TEST(NetworkEpochScheduleSync, TheUnionEqualsTheReferenceScheduleWhenTheReferenceHoldsEveryAdmittedEpoch) {
-    // ROV2's extra epoch before the reference's first is held by one station only: under the floor of 2.
+    // ROV2's extra epoch before the reference's first is held by one station only: under the floor of 2, so it is not
+    // scheduled, and it lies before the run.
     Bed bed("equal", {{"REF1", {0.0, 30.0, 60.0, 90.0}},
                       {"ROV1", {0.0, 30.0, 90.0}},
                       {"ROV2", {-30.0, 0.004, 30.004, 60.004, 90.004}}});
@@ -191,8 +195,9 @@ TEST(NetworkEpochScheduleSync, TheUnionEqualsTheReferenceScheduleWhenTheReferenc
     EXPECT_EQ(r.reference_epochs, 4u);
     EXPECT_EQ(r.without_reference, 0u);
     EXPECT_EQ(r.spans_without_reference, 0u);
-    EXPECT_EQ(r.under_floor, 1u);
+    EXPECT_EQ(r.under_floor, 0u);
     EXPECT_EQ(r.off_grid, 0u);
+    EXPECT_EQ(r.outsideText(), "read outside the run: ROV2 1 epoch(s)");
     // The reference schedule reports nothing.
     EXPECT_FALSE(ref->scheduleReport().union_of_stations);
     EXPECT_EQ(ref->scheduleReport().epochs, 0u);
@@ -279,6 +284,95 @@ TEST(NetworkEpochScheduleSync, AnEpochOffTheGridMakesNoneAndIsCounted) {
     EXPECT_DOUBLE_EQ(uni->scheduleReport().step_s, 30.0);   // ROV1 votes 15 s, the two others 30 s
     EXPECT_EQ(uni->scheduleReport().off_grid, 1u);
     EXPECT_EQ(uni->scheduleReport().without_reference, 0u);
+}
+
+TEST(NetworkEpochScheduleSync, TheReportCountsTheRunsEpochsAndNamesTheStationReadPastItsEnd) {
+    // A run of 105 s; each file is read for 180 s from its own first epoch, as the network reads them.  LATE begins
+    // after the run's end: its epochs are its own alone, so the floor leaves them out, and none is of the run.
+    Bed bed("late", {{"REF1", {0.0, 30.0, 90.0, 120.0, 150.0, 180.0, 210.0}},
+                     {"LATE", {300.0, 330.0, 360.0, 390.0, 420.0}},
+                     {"ROV1", {0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0}}});
+    ASSERT_TRUE(bed.loaded);
+    bool ok = false;
+    SyncSchedule run = unionOf(2);
+    run.run_length_s = 105.0;
+    const auto uni = bed.sync(run, ok, 180.0);
+    ASSERT_TRUE(ok);
+    const SyncScheduleReport& r = uni->scheduleReport();
+    EXPECT_EQ(uni->getSyncedEpochs().size(), 6u);   // the reference's, 0 to 180 s: three of them (120 s on) after the run
+    EXPECT_EQ(r.epochs, 3u);
+    EXPECT_EQ(r.reference_epochs, 3u);
+    EXPECT_EQ(r.under_floor, 1u);                   // 60 s, ROV1 alone; not LATE's five
+    ASSERT_EQ(r.outside.size(), 1u);
+    EXPECT_EQ(r.outside[0].first, "LATE");
+    EXPECT_EQ(r.outside[0].second, 5u);
+    EXPECT_EQ(networkEpochScheduleLine(r, "REF1", 2),
+              "Network: EPOCH SCHEDULE union (network.epoch_schedule): 3 producer station(s) on a 30 s grid, 3 epoch(s) in "
+              "the run: 3 of the clock datum station REF1, 0 without it in 0 span(s); 1 grid epoch(s) under the floor of 2 "
+              "station(s); 0 station epoch(s) off the grid; read outside the run: LATE 5 epoch(s)");
+}
+
+TEST(NetworkEpochScheduleSync, TwoLateStationsAddEpochsAfterTheRunAndTheReportLeavesThemOut) {
+    Bed bed("late2", {{"REF1", {0.0, 30.0, 60.0, 90.0, 120.0}},
+                      {"LAT1", {300.0, 330.0, 345.0, 360.0}},
+                      {"LAT2", {300.0, 330.0, 360.0}},
+                      {"ROV1", {0.0, 30.0, 60.0, 90.0, 120.0}}});
+    ASSERT_TRUE(bed.loaded);
+    bool ok_run = false, ok_all = false;
+    SyncSchedule run = unionOf(2);
+    run.run_length_s = 45.0;
+    const auto uni = bed.sync(run, ok_run, 120.0);   // a run of 0 and 30 s
+    const auto all = bed.sync(unionOf(2), ok_all, 120.0);
+    ASSERT_TRUE(ok_run);
+    ASSERT_TRUE(ok_all);
+    // The schedule is the same with and without the run: the two stations' shared epochs are in it.
+    ASSERT_EQ(uni->getSyncedEpochs().size(), 8u);
+    ASSERT_EQ(all->getSyncedEpochs().size(), 8u);
+    for (std::size_t k = 0; k < 8; ++k) {
+        EXPECT_EQ(bitsOf(uni->getSyncedEpochs()[k].time.tow), bitsOf(all->getSyncedEpochs()[k].time.tow)) << k;
+        EXPECT_EQ(namesOf(uni->getSyncedEpochs()[k]), namesOf(all->getSyncedEpochs()[k])) << k;
+    }
+    // Without a run the report counts them; with it neither they nor their span, nor LAT1's epoch off the grid.
+    EXPECT_EQ(all->scheduleReport().epochs, 8u);
+    EXPECT_EQ(all->scheduleReport().without_reference, 3u);
+    EXPECT_EQ(all->scheduleReport().spans_without_reference, 1u);
+    EXPECT_EQ(all->scheduleReport().off_grid, 1u);
+    const SyncScheduleReport& r = uni->scheduleReport();
+    EXPECT_EQ(r.epochs, 2u);
+    EXPECT_EQ(r.reference_epochs, 2u);
+    EXPECT_EQ(r.without_reference, 0u);
+    EXPECT_EQ(r.spans_without_reference, 0u);
+    EXPECT_EQ(r.longest_span_epochs, 0u);
+    EXPECT_EQ(r.off_grid, 0u);
+    EXPECT_EQ(r.outsideText(), "read outside the run: LAT1 4 epoch(s), LAT2 3 epoch(s)");
+}
+
+TEST(NetworkEpochScheduleSync, TheRunOfTheReportBeginsAtTheStartOffsetAndAnEarlyFileIsNamed) {
+    // EARL alone begins 90 s before the schedule's first epoch.  Offset 45 s: the run begins at 60 s, for 45 s, in
+    // which the reference lacks 90 s.  Read for 165 s from its own first epoch, EARL ends at 60 s.
+    Bed bed("early", {{"REF1", {0.0, 30.0, 60.0, 120.0, 150.0}},
+                      {"EARL", {-90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0, 120.0, 150.0}},
+                      {"ROV1", {0.0, 30.0, 60.0, 90.0, 120.0, 150.0}},
+                      {"ROV2", {0.0, 30.0, 60.0, 90.0, 120.0, 150.0}}});
+    ASSERT_TRUE(bed.loaded);
+    bool ok = false;
+    SyncSchedule run = unionOf(2);
+    run.run_offset_s = 45.0;
+    run.run_length_s = 45.0;
+    const auto uni = bed.sync(run, ok, 165.0);
+    ASSERT_TRUE(ok);
+    const SyncScheduleReport& r = uni->scheduleReport();
+    ASSERT_EQ(uni->getSyncedEpochs().size(), 6u);
+    EXPECT_EQ(namesOf(uni->getSyncedEpochs()[2]), "EARL REF1 ROV1 ROV2");   // 60 s
+    EXPECT_EQ(namesOf(uni->getSyncedEpochs()[3]), "ROV1 ROV2");             // 90 s
+    EXPECT_EQ(r.epochs, 2u);
+    EXPECT_EQ(r.reference_epochs, 1u);
+    EXPECT_EQ(r.without_reference, 1u);
+    EXPECT_EQ(r.spans_without_reference, 1u);
+    EXPECT_EQ(r.longest_span_epochs, 1u);
+    EXPECT_NEAR(sec(r.longest_span_start), 90.0, 1.0e-4);
+    EXPECT_EQ(r.under_floor, 0u);                   // EARL's three alone lie before the run
+    EXPECT_EQ(r.outsideText(), "read outside the run: EARL 3 epoch(s)");
 }
 
 TEST(NetworkEpochScheduleSync, AStepNotAboveTwiceTheToleranceIsRefused) {

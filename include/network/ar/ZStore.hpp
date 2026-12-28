@@ -51,8 +51,8 @@
  *     covers the dying tree edge it is a cut edge and its death splits the
  *     component in two.  No z entry references a cut edge, so the split only
  *     re-partitions the existing blocks between the two sides (no transform).
- *     The phase-C epoch driver re-derives the component set each epoch (the eq34
- *     union-find), so this file has no split primitive; splitting is left to that
+ *     The phase-C epoch driver re-derives the component set each epoch (its own union-find over the
+ *     epoch's arcs, arcgraph::Dsu), so this file has no split primitive; splitting is left to that
  *     driver.
  *   - **component merge** (@ref GnssProcessor::ZComponent::mergedWith "ZComponent::mergedWith"): union the two z-blocks
  *     block-diagonally (they were independent), promote one bridge arc to the
@@ -70,8 +70,7 @@
  * synthetic components of known truth (unit gates 1–3: CycleBasisUnimodular,
  * ChordLifecycle, FilterEqualsBatch).  Not in this file:
  *   - phase C: wiring the store to the producer solve, i.e. the joint rank-K
- *     per-component Woodbury DD-prior fold on the retained Schur factors (the
- *     generalization of `foldReducedSumZeroGauges`; scout OPEN-1) and the
+ *     per-component Woodbury DD-prior fold on the retained Schur factors (scout OPEN-1) and the
  *     per-epoch tree hand-off from the eq34 election, plus gate 4 DatumFreedom.
  *     These are in `NetworkInvariantCarryDriver` and
  *     `NetworkNormalEquations::foldReducedDdPriors`;
@@ -79,15 +78,15 @@
  *     config toggles (`network.carry_invariant*`), and the field falsifier.
  *
  * Production use: `gnss_core` includes this header.  @ref GnssProcessor::ArcKey "ArcKey" (defined in
- * ArcGraph.hpp, included here) keys the carry
- * maps (NetworkRunContext, NetworkDdPriorBuild, NetworkInstallCarry).  The
+ * ArcGraph.hpp, included here) keys the epoch's chord map (`carry_arc_amb_key` in network/driver/Epoch.hpp, written by
+ * the DD-prior build and read by the carry install) and the chord sets of the invariant-carry driver.  The
  * @ref GnssProcessor::NetworkZStore "NetworkZStore" container, the lifecycle
  * transforms and the Kalman recursion on z are exercised by the unit gates (the
  * driver's gate uses them as the phase-B oracle), not by the producer.
  *
  * The producer builds no @ref GnssProcessor::ZComponent "ZComponent" either:
  * `NetworkInvariantCarryDriver` takes its trees and fundamental cycles from
- * filter/NetworkArcGraph (`arcgraph::singleTreeOf`, `arcgraph::fundamentalCycle`).
+ * network/ar/ArcGraph.hpp (`arcgraph::singleTreeOf`, `arcgraph::fundamentalCycle`).
  * @ref GnssProcessor::ZComponent "ZComponent" stays here as the phase-B test oracle: of the z-store gates
  * (tests/network/test_network_zstore.cpp), of the driver's gate, and of the arc-graph
  * oracles that prove those two functions equal to its constructor and its
@@ -126,7 +125,7 @@ namespace GnssProcessor {
  *
  * @note The phase-B test oracle: no production code
  *       constructs it (the carry driver's trees and cycles come from
- *       filter/NetworkArcGraph); see the file banner.
+ *       network/ar/ArcGraph.hpp); see the file banner.
  */
 class ZComponent {
 public:

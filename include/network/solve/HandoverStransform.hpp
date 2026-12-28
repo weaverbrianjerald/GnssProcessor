@@ -51,11 +51,11 @@
  *     Only the constellation's satellite-clock columns have a nonzero component, so the
  *     code-bias and phase-bias carries are not transformed.  They are still released
  *     (see below), which is where most of the measured benefit comes from.
- *  2. **Dropping the cross term is conservative.**  The exact variance of
- *     @f$x_i - v_i c_0@f$ is @f$\mathrm{var}_i + v_i^2\mathrm{var}_q -
- *     2 v_i \mathrm{cov}(i,q)@f$.  Clocks are positively correlated in the dominant
- *     common-mode case, so omitting the cross term overstates the variance.  The
- *     diagonal kernel (@ref GnssProcessor::applyClockStransform "applyClockStransform") omits it.  The dense build
+ *  2. **The diagonal kernel drops the cross term.**  The exact variance of @f$x_i - v_i c_0@f$ is
+ *     @f$\mathrm{var}_i + v_i^2\mathrm{var}_q - 2 v_i \mathrm{cov}(i,q)@f$.  The kernel
+ *     (@ref GnssProcessor::applyClockStransform "applyClockStransform") leaves out the last term.  That overstates the
+ *     variance of a clock positively correlated with q.  It is not conservative for the common level of the clocks or
+ *     for the phase bias of q: no covariance is re-expressed, so both can come out too tight.  The dense build
  *     (@c network.handover_stransform_dense, default off) is the full transform:
  *     @ref GnssProcessor::applyClockStransformDense "applyClockStransformDense" re-expresses the values and the dense covariance
  *     block together by @f$S P S^\top@f$, with the diagonal kernel as its fallback.
@@ -181,7 +181,7 @@ struct ClockStransformDenseResult {
     int         iq{-1};               ///< the incoming pivot's block row
     long long   rows{0};              ///< carried clocks with a block row re-expressed (q included)
     long long   parked{0};            ///< carried clocks of the constellation without a block row (the diagonal rule)
-    bool        p_added{false};       ///< the outgoing pivot was appended (value -c0, variance P_qq)
+    bool        p_added{false};       ///< the outgoing pivot was appended (value p_level - c0, variance P_qq)
     double      x_q_post{0.0};        ///< the incoming pivot's carried level after (expected 0)
     double      var_saved{0.0};       ///< summed (var_i + P_qq) - P'_ii over the re-expressed clocks other than q (m^2): what the diagonal bump over-states
     double      contrast_maxdev{0.0}; ///< largest |change| of a clock-contrast variance P_ii + P_jj - 2 P_ij over the constellation's rows (m^2)
@@ -211,8 +211,8 @@ struct ClockStransformDenseResult {
  * The incoming pivot's row and column are set to exactly 0.
  *
  * The outgoing pivot @p p_out is pinned at the stash and so has no row; it is exact in
- * the outgoing frame (value 0, zero row).  When it has neither a block row nor a carried
- * entry, it is appended with value @f$-c_0@f$, variance @f$P_{qq}@f$ and covariance
+ * the outgoing frame (value @p p_level, zero row).  When it has neither a block row nor a carried
+ * entry, it is appended with value @f$p_{level}-c_0@f$, variance @f$P_{qq}@f$ and covariance
  * @f$P'_{pj} = -r_j + P_{qq} u_j@f$, as a fresh @c CarryPrior (its fold decision is made
  * at the fold, which counts it as undecided).  A carried clock of the constellation with a
  * block row takes @f$\mathrm{var} = P'_{ii}@f$.  One without a block row (a parked
@@ -240,11 +240,13 @@ struct ClockStransformDenseResult {
  * @param q        The incoming pivot.
  * @param p_out    The outgoing pivot (the frame the block is in); empty: nothing is
  *                 appended.
+ * @param p_level  The value the outgoing pivot was pinned at (m), which a step of its clock can have
+ *                 moved (network/solve/ClockStepMove.hpp); the caller gives 0 where steps are not applied.
  * @return What was done.
  */
 ClockStransformDenseResult applyClockStransformDense(NetworkCarryState& carry, net::NetworkEntities& entities, char c,
                                                      const std::string& q,
-                                                     const std::string& p_out);
+                                                     const std::string& p_out, double p_level = 0.0);
 
 /**
  * @brief Undo a transform that @ref GnssProcessor::applyClockStransform "applyClockStransform" applied with
@@ -280,8 +282,8 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  * holds an earlier epoch's entries.
  *
  * With the knob armed, the call previews this epoch's clock datum election and handover
- * test.  Both are pure: the election reads only the registered clock columns, the datum
- * declaration, the sticky pivot baseline and the health filter, none of which PASS B
+ * test.  Both are pure: the election reads only the registered clock columns, the datum declaration, the sticky
+ * pivot, the health filter and (network.pivot_election) the coverage predictor and standby pivots, none of which PASS B
  * changes.  The one declaration is @ref GnssProcessor::networkClockDatumDeclaration "networkClockDatumDeclaration", which reads the
  * broadcast anchor sigma from @c ctx.knobs.clk_anchor_sigma.  For each constellation
  * whose pivot changed, the call re-expresses every clock reference the rows read through
@@ -305,8 +307,8 @@ struct EpochEvents;             // network/driver/Epoch.hpp
  * @param run    The run (network/driver/Run.hpp).  Writes the carry and counters through
  *               run.ctx and the event sink run.traces (STRANSFORM @c sts_undone rows).
  *               Reads run.config, run.setup.sat_health (the broadcast health the election
- *               passes over) and run.engines.est (this epoch's estimator, columns
- *               registered).
+ *               passes over), run.setup.pivot_coverage (the coverage election's predictor)
+ *               and run.engines.est (this epoch's estimator, columns registered).
  * @param ep     The epoch (network/driver/Epoch.hpp), read only: ep.se.time and
  *               ep.columns.registered_clock_sats (this epoch's registered satellite
  *               clocks).
@@ -358,6 +360,24 @@ void networkHandoverStransform(NetworkRunContext& ctx,
                                const std::set<char>& changed_consts,
                                const std::vector<std::string>& registered_clock_sats, EpochEvents& events);
 
+/**
+ * @brief Takes this epoch's transform after the rows back: the epoch ends without a stored solution.
+ *
+ * The handover baseline (@c prev_pivot) advances at the emission only, so the next epoch detects the same change
+ * again and transforms the carried clocks again.  Left in the incoming datum they would then gain the incoming pivot's
+ * variance at every further such epoch; and when the outgoing pivot is elected again no change is seen, and all
+ * clocks of the constellation would fold wrong by @c c0.  The coupling terms on the clocks are still in the outgoing
+ * datum too (the harvest did not run).  The transform before the rows keeps its own record
+ * (@c networkHandoverStransformBeforeRows) and is not touched here.
+ *
+ * Called by @c networkSolveSkip (network/solve/SolveGlue.hpp).  An exit before the transform has no record.
+ *
+ * @param run The run; written: the carried clocks and, for the dense kernel, their joint block, the counter and a
+ *            STRANSFORM @c sts_undone row a constellation.
+ * @param ep  The epoch, read: @c se.time, @c events.handover.sts_before.
+ */
+void networkHandoverStransformWithheld(NetworkRun& run, const NetworkEpoch& ep);
+
 // ---- Run-end reports ----
 
 struct NetworkRunEndView;
@@ -367,10 +387,10 @@ struct NetworkRunEndView;
  *        with their S-transform.
  *
  * One row of @c kNetworkRunEndReports.  Its sections are defined beside it in
- * HandoverStransform.cpp and print in this order, each gated on its own knob:
+ * HandoverStransform.cpp and print in this order, the first two each gated on its own knob:
  *   - networkSatHealthRunEnd: broadcast satellite health.
  *   - networkPivotElectionRunEnd: the clock pivot election by predicted coverage.
- *   - networkPivotHandoverRunEnd: clock-pivot handovers and their S-transform.
+ *   - networkPivotHandoverRunEnd: clock-pivot handovers (also with the knob off) and their S-transform.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0, or the last non-zero verdict of its sections.

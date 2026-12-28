@@ -39,7 +39,8 @@ import sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from simnet_amb_integer import load_truth, n_at  # noqa: E402
+from simnet_amb_integer import load_truth  # noqa: E402
+from simnet_windup_turns import arc_turns, n_arc  # noqa: E402
 
 EP = 30.0
 AGE_BUCKETS = [(0, 10), (11, 60), (61, 120), (121, 240), (241, 480),
@@ -153,6 +154,7 @@ def dd_age(run_dir, fixture_dir, t0, settle_h):
                 if os.path.isfile(os.path.join(fixture_dir, d,
                                                "truth_ambiguities.csv"))}
     n_int, slips = load_truth(fixture_dir, stations)
+    turns = arc_turns(fixture_dir, run_dir)
 
     birth = {}          # (sig, sat, sa, sb) -> birth tow
     last_seen = {}      # (sig, sat, sa, sb) -> last tow
@@ -178,10 +180,10 @@ def dd_age(run_dir, fixture_dir, t0, settle_h):
             if sa not in stations or sb not in stations:
                 n_newsta += 1
                 continue
-            legs = [n_at(n_int, slips, sa, sat, sig, tow),
-                    n_at(n_int, slips, sa, ref, sig, tow),
-                    n_at(n_int, slips, sb, sat, sig, tow),
-                    n_at(n_int, slips, sb, ref, sig, tow)]
+            legs = [n_arc(n_int, slips, turns, sa, sat, sig, tow),
+                    n_arc(n_int, slips, turns, sa, ref, sig, tow),
+                    n_arc(n_int, slips, turns, sb, sat, sig, tow),
+                    n_arc(n_int, slips, turns, sb, ref, sig, tow)]
             if any(v is None for v in legs):
                 n_drop += 1
                 continue

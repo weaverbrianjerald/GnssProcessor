@@ -454,3 +454,27 @@ block arrives, so every 1 s output is at least one second old (mend ordered 2026
 
 The plain rehearsal's results against its forecast, the epoch close (67e0f3c) and the RTCM input (b22e977, d0ba252,
 0d4e32c; int 957b193) are in card [LVU](../realtime/LVU-LIVE-USER.md), with the live user's later results.
+
+## 2026-12-26: a missing network epoch without and with `network.closed_loop.epoch_wait_s` (simulator, six receivers)
+
+Network GE12 of the simulator without its epochs 03:20:30, 04:42:30 (the two changes of the pivots) and 05:30:00; engine m1222r50g; six receivers from 01:00 for five hours; forecast `D:/GnssProcessorSupport/gates/userside_1221/FORECAST_refill_night2.md`, reader `stub7/read_s7.py`.
+
+| 18 cases (six receivers, three holes) | wait 0, as in the reference files | wait 90 |
+|---|---|---|
+| held integers at the first epoch back | none in 18 | as many as before in 17; one receiver 10 of 11, back after 2.5 minutes as in the run without a hole |
+| held again as many as before | after 13.5 to 50 minutes | at once |
+| first epoch back against the run without a hole | 0.5 to 2.9 m | at most 1 mm, 5 mm in the ten minutes after |
+
+With the wait and nothing cut the positions are those of the control to 0.1 mm. As forecast, but for one receiver without the wait that took 50 minutes (30 forecast). Not covered: a slip inside the hole, a moving receiver, the live path, which refuses the wait. The key is the author's: page `D:/GnssProcessorSupport/gates/userside_1221/missing/DESIGN_MISSING_CORRECTIONS.md`.
+
+## 2026-12-27: the wait of 90 s where nothing is missing (twelve receivers)
+
+Twelve receiver starts of rerun F with `network.closed_loop.epoch_wait_s` 90, two systems and GPS alone, the simulator and 2026 days (list and forecast: `D:/GnssProcessorSupport/gates/userside_1221/adopt/`, `FORECAST_adopt.md`, WT): `closed_loop_trace.csv` is the same to the byte in
+all twelve, every epoch complete, none skipped. So where no network epoch is missing the wait changes nothing, and where one is missing the section above holds. Until 2026-12-27 a network run with its own built-in
+user refused the key at its start; branch `fix/user-rulings-2026-12-27` mends that. Missing before an arming: that code in the integration line, the full set once, a second reader.
+
+## 2026-12-27: what stands before the wait of 90 s is armed
+
+- **Met:** a network run with its own built-in user starts with the key (round 52, int 80f3eb2). Second reader newuser-fixes: agree (`D:/GnssProcessorSupport/gates/userside_1221/READER_newuser_arming.md`).
+- **Missing:** the full set of 868 receiver starts once, by the managing session's word with the arming group after round 53. Page `D:/GnssProcessorSupport/gates/userside_1221/ARM_READY_wait.md`.
+- **A receiver faster than the network** (read in the code, not run): with the wait its filter runs at the network's epochs only. Today a receiver at 1 s runs at every second and loses its integers once the last network record is more than 20 s old. Of a skipped second only the loss-of-lock flags are kept, so a slip without a flag is looked for over the network's interval. A position at the seconds between needs `network.closed_loop.cadence` "network_epochs" (card [U1S](U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY.md)). The receivers of the record all lie on the network's 30 s grid.

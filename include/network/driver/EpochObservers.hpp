@@ -1,19 +1,19 @@
 #pragma once
 /**
  * @file EpochObservers.hpp
- * @brief The network producer's measure-only per-epoch instruments as a declared table
- *, the epoch's companion of network/runend/RunEnd.hpp.
+ * @brief The network producer's measure-only per-epoch instruments as a declared table, the epoch's
+ *        companion of network/runend/RunEnd.hpp.
  *
  * An observer is a seam of the observer form (network/driver/Epoch.hpp):
  *
  *     void networkXxx(NetworkRun& run, const NetworkEpoch& ep);
  *
- * It reads the run and the epoch and writes only its own instrument state (counters,
- * trace rows, events, run-manifest records, its own carried accumulators): nothing the
- * solve or the wire reads.  The one later reader allowed is the epoch-status row: the
- * FrameDiag observer networkPostfitSigma0 fills its post-fit sigma0 in the run state, and
- * the two recorder rows (below) fill the census group of the epoch's events, which
- * networkStashStatus writes out (see the FrameDiag note below).
+ * It reads the run and the epoch and writes only its own instrument state (counters, trace rows, events,
+ * run-manifest records, its own carried accumulators): nothing this epoch's solve or wire reads.  The epoch-status
+ * row (networkStashStatus) prints what the FrameDiag rows fill: the post-fit sigma0 (networkPostfitSigma0) and the
+ * census group (the two recorder rows below).  Under their own keys later steps also act on those rows' results, from
+ * the next epoch on: the station verdict and the earthquake response (the congruence sweep, the variance ratio's
+ * windows), the admission's re-entry vet (the prefit code flags), the URA and RAIM (the variance factors).
  *
  * A recorder is an observer that also writes the census group of the epoch's events
  * (EpochEvents::Census, network/driver/Epoch.hpp), and has the recorder form
@@ -21,8 +21,8 @@
  *     void networkXxx(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& events);
  *
  * Its row sets `record` and leaves `observe` null: networkPrefitCensus and
- * networkRedundancyCensus.  Every observer gates itself on the knob that
- * arms it, on its first line after its bindings, so an unarmed observer returns at once.
+ * networkRedundancyCensus.  An observer with a key tests it before any work, so an unarmed one returns at once;
+ * some rows have no key and run every epoch (the satellite ids, the contributions, the entity reach sampler).
  *
  * The spine (Application::networkProcessEpoch_, network/driver/ApplicationNetworkEpoch.cpp) calls
  * @ref GnssProcessor::networkObserveEpoch "networkObserveEpoch" at each spine point, a @ref GnssProcessor::NetworkObserverSlot "NetworkObserverSlot", and that walks
@@ -38,7 +38,7 @@
  *      kNetworkEpochObserverCount by one.
  *   3. Add its line to tests/network/test_network_epoch_observers.cpp (which pins every row) and
  *      its observer-form line to tests/network/test_network_epoch_contract.cpp.
- * A seam that writes the epoch, or anything a later non-observer stage reads, is not an
+ * A seam that writes any group of the epoch but the census, or anything this epoch's solve or wire reads, is not an
  * observer: it is an explicit spine call.  Not rows (step EP2's observer-form seams, kept as
  * explicit spine calls): networkGapResumeCensus, networkBufferedTraceDrains.
  *
@@ -47,16 +47,18 @@
  *     ids of no modelled constellation, and of SBAS, are counted on every processed epoch
  *     before any model reads its observations.
  *   - BeforeColumns: after networkReceiverPhaseBiasAllocation, before
- *     networkAssemblyRegisterColumns_.  The level-authority census (LV-6) runs after PASS A's
+ *     networkAssemblyRegisterColumns_.  The level-authority census runs after PASS A's
  *     CS-GF advance, before the registration's SkipEpoch (an empty-system epoch still gets its
  *     census row) and upstream of every withhold decision (it measures through withhold eras).
  *   - AfterClockQc: after SB_CLOCKUPD closes, before SB_ROSTER opens.  The phase-visible
- *     instrument runs after the epoch's last re-solve, while the fold capture
- *     still holds the prior (the stash at SB_STASH_STATUS overwrites it).
+ *     instrument runs after the epoch's last re-solve: it reads the fold capture of the epoch's workspace
+ *     (the prior, kept to the epoch's end) and the solved border.  The covariance identity
+ *     runs there too: the assembled rows are the ones the last solve took, and the exact coupling
+ *     epoch still holds the border the last epoch left.
  *   - RosterTail: inside SB_ROSTER, after networkSignalRosterAudit.  The ledger emit's fold
  *     half needs the ledger's admitted machine the audit has just advanced (an admitted arc
  *     birth at this epoch does not exist before the audit).  The second phase channel's tail
- *     needs relevel.free_cause with every tier's verdict, the post-solve RAIM ones included,
+ *     needs relevel.free_cause, which the PASS A drains have filled (no later tier writes it),
  *     and the elected phase-datum anchors.  The all-channel and multi-GNSS censuses need
  *     `present`, final here.  The parameters-as-armed and contributions-as-armed tables are
  *     written once, after the first emitted epoch.
@@ -78,7 +80,7 @@
  *
  * The order constraints within a slot (the table is walked top to bottom):
  *   - RosterTail: the parameters-as-armed table before the contributions-as-armed table
- *     (their log tables and run-manifest records are read in that order).  The other four
+ *     (their log tables and run-manifest records are read in that order).  The other five
  *     share no state; their counters, lines and ARC events keep the table's interleaving.
  *   - FrameDiag:
  *     - networkPostfitSigma0 before networkMdbFlush: the MDB's scaled variant needs this
@@ -135,7 +137,7 @@ struct NetworkEpochObserverRow {
 };
 
 /// The number of rows of @ref kNetworkEpochObservers.
-inline constexpr std::size_t kNetworkEpochObserverCount = 31;
+inline constexpr std::size_t kNetworkEpochObserverCount = 32;
 
 /// The observers in spine order (defined in network/driver/EpochObservers.cpp).
 extern const std::array<NetworkEpochObserverRow, kNetworkEpochObserverCount> kNetworkEpochObservers;

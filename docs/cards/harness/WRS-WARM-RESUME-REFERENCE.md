@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_nom/` (`RAPID_RUNS_ROOT`; seeds `evseed_wr_<bed>`, legs `evleg_wr_<bed>_<arm>`); reports and tools `D:/GnssProcessorSupport/gates/warm_resume/` (`ORDER.md`, `REPORT_1.md`, `REPORT_2.md`, `tools/wr_grade.py`, `tools/field_table.py`).
 - **source:** the author's words of 2026-11-21, relayed by the managing session (`D:/GnssProcessorSupport/gates/warm_resume/ORDER.md`); earlier resume records: cards [CRS](../../record/refound/CRS_leg_consumer_resume_2026-10-26.md), [CRS2](../../record/refound/CRS2_resume_hold_and_latches_2026-11-06.md), [NRF part 18](../../refound/NRF_network_ring_fixing_2026-11-14_part18.md) sections 125 to 125.5, [NRF part 19](../../refound/NRF_network_ring_fixing_2026-11-14_part19.md) sections 125.6 to 128, and the decision paper [XRS](../../record/refound/XRS_exact_resume_2026-11-19.md) (option A in stages, recommended, not yet ruled).
 
-**Outcome.** A resumed network of the reference files departed at once (step 2: wrong-frame integers, cold slip detectors, satellites returning cold). With the wind-up accumulators, the slip channel's GF arcs and raw history, the gross line-of-sight screen and the parked carries saved (keys default off), the simulator's resumed run holds the uninterrupted run's integers from minute 30 apart from one satellite's frame, clocks within 1 mm; on DOY 129 it stays within a few millimetres for about 40 minutes, then the uncarried per-station covariance lets the clocks drift to about 6 mm. The one-command warm start (`scripts/warm_start.py`) gave a sound start on DOY 146 at 03:00 and reproduced the 03:11 E18 event exactly.
+**Outcome.** A resumed network of the reference files departed at once (step 2: wrong-frame integers, cold slip detectors, satellites returning cold). With the wind-up accumulators, the slip channel's GF arcs and raw history, the gross line-of-sight screen and the parked carries saved (keys default off), the simulator's resumed run holds the uninterrupted run's integers from minute 30 apart from one satellite's frame, clocks within 1 mm; on DOY 129 it stays within a few millimetres for about 40 minutes, then the uncarried per-station covariance lets the clocks drift to about 6 mm. The one-command warm start (`scripts/warm_start.py`) gave a sound start on DOY 146 at 03:00 and reproduced the 03:11 E18 event exactly. Since 2026-12-27 a restarted network answers a slip in its first epoch and the receiver's own loss-of-lock flag from the first epoch on (no key): four slips planted there are answered at once, where the engine before put up to 21 mm into the product for ten minutes; the price is one or two good links let go for 15 minutes.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -173,3 +173,99 @@ The same command with `--name wr4_n146 --exe gnss_processor_wr4.exe` (seed `runs
 ## 2026-11-22: the four memory keys armed by default in the two tools (the author's adoption)
 
 The author adopted the warm start on 2026-11-22 ("Nice work! Adopt all improvements.", relayed by the managing session). `scripts/event_leg.py` and through it `scripts/warm_start.py` arm the four memory keys by default, as they have since commit 985125a: on a seed, `network.state_snapshot_station_memory_capture` where `estimation.accumulate_phase_windup` is on and `network.state_snapshot_park_capture` where `network.readmit_seed_horizon_s` is above zero; on a leg, `network.resume_station_memory_restore` and `network.resume_park_restore` where the seed wrote the matching section, with `--no-station-memory-restore` and `--no-park-restore` for the null legs. The four keys stay off in the loader and in the reference files; their ledger rows are unchanged. The warm-start page says the same (`docs/onboarding/warm_start.md`, "What crosses the seam").
+
+## 2026-12-27, 13:45: no slip test could answer in the first epoch after a resume; mended
+
+**Found** by the library of saved states (`D:/GnssProcessorSupport/warm/47879cf`), whose check C3 refused day 143: at 03:00:00 the geometry-free phase of CAS100ATA G20 jumps by 0.54 m, 4 and 5 cycles on L1 and L2. The uninterrupted run releases the
+held integers in that epoch. The start from 02:59:30 reports the same jump with the action `no_arc` and holds 94 and 73 cycles to its end (21 of 21 epochs). The two slips nearly cancel in the ionosphere-free phase, so the satellite's clock moves by
+under 1 mm and nothing contradicts the hold later. Runs kept: `D:/GnssProcessorSupport/warm/findings/slip_at_the_first_epoch_GE_n143`.
+
+**Cause.** The answers of the four slip tests (wide lane, ionosphere-free step, geometry-free jump, three carriers) walk the station's live ambiguity columns. The snapshot does not hold them and the epoch builds them only after the slip scan, so the walk
+finds nothing. The wind-up restart and the gap re-entry look at the carried arcs when a column is missing and are not affected. A live restart has the same defect.
+
+**Mended** (`passALendResumedArcs`, `network/slip/PassASlipDrains`). For the length of the four tests, the first scan after a resume borrows the arcs of the last epoch: those the leveling carry stashed then, and the pinned edges of the phase tree. They
+are taken back before anything else reads the maps. No key: a run that was not resumed is not touched. Not covered: a restart of arcs that the earthquake response decided at the last epoch before the snapshot (routes B and C).
+
+**The proof, and its forecast (before any run):**
+
+| start of 30 minutes, engine before against after | forecast |
+|---|---|
+| day 143, two systems, from 02:59:30 | G20 at CAS1 released at 03:00:00 with cause slip, as in the uninterrupted run; E28 at CAS1 freed too, which the uninterrupted run does not do; links held at 03:00:00: 620, all among the twin's 621 |
+| day 146, two systems | **one good arc freed:** SCTB00ATA E27, held. The start flags it and the uninterrupted run does not (below). Its hold comes back within 30 minutes; every integer common to both is the same |
+| simulator, two systems | the same bytes (no slip flagged at 03:00:00) |
+| day 146 with a stop of 10 minutes (start at 03:10) | the same bytes but for arcs a test flags at 03:10: at most 3 |
+| simulator, not resumed, 20 minutes | the same bytes |
+
+**What the mend does not cure: the jump test knows less in the first epoch.** Its ionosphere-free part needs the detector's values of the epoch before, which the snapshot does not hold, so it judges by the geometry-free phase alone (`if=0` in the event)
+and flags a little too often: SCTB00ATA E27 on day 146. With the mend such an arc is freed. That is the safe side: a freed hold is decided again after its window, a wrong hold stays. Seen in three starts: three flags, of which the uninterrupted runs
+confirm one (CAS100ATA G20) and not the other two (SCTB00ATA E27, CAS100ATA E28). The cure is the ionosphere-free step's memory in the snapshot's station section, a change of its format.
+
+**A second hole, found before any run (day 145, refused by the same check).** At 03:00:00 the receiver at LEIJ00DEU reports a loss of lock on G25, G29 and G32. The uninterrupted run releases all three; the start holds them. The warm-up of
+`network.resume_slip_warmup_ep` is there for the wide-lane test, whose reference is not saved, and it silenced the receiver's own flag with it, **for five epochs**. The live producer's configuration sets the same five. Mended: the wide-lane test
+waits as before, the receiver's flag is answered from the first epoch (`lli_carry_warm` of `networkSlipDrainMwRefloat`).
+
+Added to the forecast: **day 145, two systems, from 02:59:30: LEIJ G25, G29 and G32 released at 03:00:00 as in the uninterrupted run.** Two more jumps flagged there without the ionosphere-free part (CAS100ATA E09, CHUR00CAN E10) are not in the
+uninterrupted run and will be freed too. So of five such flags in four starts one is right. In a restarted run the jump test frees about one or two good arcs in its first epoch, of about 1,750.
+
+**The forecast completed for epochs 2 to 5** (17:57, before any run; read from the uninterrupted runs with `gates/restart_slip_1227/ahead.py`). The second mend lets the receiver's flag act in those epochs too:
+
+- **Days 143, 145, 146 and the simulator, from 02:59:30:** the uninterrupted runs let no held link go for a slip in epochs 2 to 5, so no further link than those named above is let go there.
+- **Day 146 with the stop of 10 minutes:** one, CUSV00THA G19 at 03:12:00. The start with the mend lets it go in that epoch as well.
+- **What stays different from the uninterrupted run, with the mend or without it:** a start decides new links later, since the windows of the ring fix begin again. On day 143 it misses 4 links after one minute and 12 after three.
+
+The runs use int 80f3eb2 (engine `gnss_processor_m1227r52_eq` before, `gnss_processor_restartslip1227` with the mend; the latter also holds the writing thread of card WTH, which leaves every byte as it is).
+
+**Four true slips planted in the first epoch** (frozen 18:12, before the runs). The four starts from field days turned out to hold no true slip (results below), so they cannot show what the fault does. A start of the simulator's saved state gets four slips at 03:00:00 on held links, once with
+each engine (`gates/restart_slip_1227/plant.py`):
+
+| link | slip, cycles | right integers after it | forecast, engine before | forecast, with the mend |
+|---|---|---|---|---|
+| S09000SIM G05 | +1 on L1 | (-123, 68) | holds (-124, 68), wrong, in the first epoch; let go later by the residual tests | not held in the first epoch, held again after about 15 minutes with the right integers |
+| S05000SIM E27 | +1 on L5 | (-52, -23) | holds (-52, -24), wrong, the same | the same |
+| S04000SIM G29 | -4 on L1, -5 on L2: only 5 cm in the ionosphere-free phase | (-13, 71) | holds (-9, 76), wrong, **to the end** (80 %) | the same |
+| S03000SIM G01 | +3 on L1, reported by the receiver | (-8, -55) | holds (-11, -55), wrong, in the first epoch; let go later | the same |
+
+## 2026-12-27, 18:13: the twelve starts, read against the same starts without the mend
+
+Six pairs from the saved states of int 47879cf, 30 minutes each, the run without a restart 20: engine `gnss_processor_m1227r52_eq` (int 80f3eb2) and `gnss_processor_restartslip1227`. **The latter is the mend joined with the writing thread of card WTH** (4687fb6, trial branch); the mend's own
+branch does not hold the thread. Runs `gates/restart_slip_1227/runs`, read with `read.py` there. A restarted network's shared integers are the same in all of them.
+
+| start | held links let go in the first epoch by the mend | as forecast | held again | shared integers that differ | largest change of a satellite's clock against the others |
+|---|---|---|---|---|---|
+| day 143 | CAS100ATA G20, E28 | yes: 620 held, all among the uninterrupted run's 621 | both after 15 to 15.5 minutes, the same integers | 0 of 38,238 | 1.2 mm |
+| day 145 | LEIJ00DEU G25, G29, G32; CAS100ATA E09; CHUR00CAN E10 | yes, with a remark below | the first four after 15 to 15.5 minutes, the same integers | 0 of 37,381 | 0.4 mm |
+| day 146 | SCTB00ATA E27 | yes | after 15 minutes, the same integers | 0 of 39,088 | 0.6 mm |
+| simulator | none | yes, products the same bytes | | 0 of 38,735 | 0 |
+| day 146 after a stop of 10 minutes | none at once; CUSV00THA G19 at 03:12:00, as in the uninterrupted run | yes | not by 03:40 | 0 of 37,186 | 0.4 mm |
+| simulator, not restarted | none | yes, products the same bytes | | 0 of 102 | 0 |
+
+- **Not foreseen on day 145:** CHUR00CAN E10 was an edge of the chain's tree and not an ordinary held link. When it is let go, E12, held at zero cycles, takes its place as the edge and so leaves the list of held links. No integer is lost by that, and no mark goes to a receiver.
+- **Correction of what stands above ("Found", 13:45).** CAS100ATA G20 did not slip. Its geometry-free phase jumps by 0.55 m at 03:00:00 and is back within two minutes (-8.93, -8.38, -8.58, -8.75, -8.85 m), and the code minus phase moves the way an ionospheric delay moves it. The uninterrupted run
+  decides 94 and 73 cycles again at 03:14:30, the integers it had let go. The three satellites at LEIJ00DEU with a reported loss of lock come back with their integers too. **So none of these starts held a wrong integer,** and "holds 94 and 73 cycles to its end" was no error of the start.
+  What the four days show is that a restarted network does not answer what the uninterrupted one answers. What a true slip does is shown by the planted ones.
+
+## 2026-12-27, 18:19: the four planted slips
+
+Runs `evleg_old_plant` and `evleg_new_plant`, read with `plant.py` against the same start without a slip (`evleg_old_sim`):
+
+| link | engine before | with the mend |
+|---|---|---|
+| S09000SIM G05 | the old integers, wrong, for four epochs; held again after 18.0 minutes, right but for one common cycle of its station (below) | let go at once; held after 15.0 minutes with the right integers |
+| S05000SIM E27 | wrong for four epochs; right after 17.0 minutes | the same, right after 15.0 minutes |
+| S04000SIM G29 | wrong for four epochs; right after 17.0 minutes | the same, right after 15.0 minutes |
+| S03000SIM G01 | wrong for one epoch; right after 15.5 minutes | the same, right after 15.0 minutes |
+
+| against the start without a slip | engine before | with the mend |
+|---|---|---|
+| satellite clocks between satellites, first 5 minutes, 95 % and largest | 7.6 and 33.9 mm | 0.3 and 0.5 mm |
+| the same at 30 minutes | 7.8 and 16.3 mm | 0.1 and 0.1 mm |
+| **clock and phase bias together, as a fixing receiver uses them,** first 10 minutes | **4.1 and 21.2 mm** | 0.4 and 0.7 mm |
+| the same at 30 minutes | 0.5 and 1.4 mm | 0.1 and 0.1 mm |
+| links held at 30 minutes, of 637 | 631 | 637 |
+| built-in receiver, cold: largest change of an epoch's position | 11.7 mm | 1.6 mm |
+
+- **The mend does what it is for:** all four slips are answered in the first epoch and all four integers come back right.
+- **Forecast missed in one point:** G29 was expected to stay wrong to the end. The residual tests let it go after four epochs, like the two others without a report.
+- **What the engine before does wrong is the product of the first ten minutes.** Most of the clock change that remains later is taken up by the phase biases and does not reach a fixing receiver.
+- **No wrong integers after that:** from minute 18 all six GPS links held at S09000SIM differ by the same (+1, +1) from the truth of the other run. That is one common cycle, a shift of the station's own reference.
+- The truth audit of a restarted run counts wrong links in both runs (9,796 and 9,637): it is not valid after a resume, since its wind-up counts begin with the run.

@@ -378,4 +378,17 @@ std::string formatArFixRow(int week, double tow, const ArFixRow& row, const ArEp
 std::string formatArEpochRow(int week, double tow, const ArEpochSummary& s,
                              const ArEpochErrors& err);
 
+/// Run state of the observe-mode integer search (RealTimeEngineArObserve.cpp).
+struct ArObserveState {
+    /// The latest epoch's search output: cleared by the first admission seam of every epoch
+    /// (admitBacklogAndSync) and filled by the search stage (read through RealTimeEngine::arObserveEpoch).
+    ArObserveEpoch epoch;
+    /// Run totals of the search (printed by RealTimeEngine::logArObserveSummary).
+    ArObserveCounters counters;
+    /// What the wire declares about its integer frame (RealTimeEngine::setWireChainContext).
+    WireChainContext wire_chain;
+    bool logged{ false };       ///< One-shot echo of the armed search and its gate.
+    bool gate_warned{ false };  ///< One-shot warning that the chain gate admitted nothing.
+};
+
 } // namespace GnssProcessor

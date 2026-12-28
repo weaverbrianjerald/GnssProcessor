@@ -38,8 +38,8 @@
  * `network.clock_disc_jump_m` (default 1.5 m, about 16 σ of the measured per-epoch
  * walk step, about 7 marks/h on the reference lineage) is reported for a
  * @ref GnssProcessor::NetworkProductEmitter::markSatDiscontinuity "NetworkProductEmitter::markSatDiscontinuity" retro-bump, the existing R-record
- * chain (the per-satellite phase, code and clock counters step; the consumer resets
- * that satellite's ambiguities at the event epoch).  The emitter itself is unchanged,
+ * chain (the satellite's phase, code and clock counters step, under network.disc_mark_scope "channel" the clock
+ * counter alone; a phase step resets its ambiguities at the consumer).  The emitter itself is unchanged,
  * and the rule of no magnitude test inside the clock counter still holds: the test
  * lives at the emission-prep tier and drives the forced path, which a replay reproduces
  * from the serialized R/E records without a re-run.  Stage 2b
@@ -116,6 +116,7 @@ public:
         bool        forced{false}; ///< A per-satellite retro-bump or constellation datum change is already pending for this satellite this epoch, so it is excluded from the μ vote and the step test (marked upstream; its step must not be marked twice or drag the frame).
         bool        marked{false}; ///< OUT: the stage-2 (or stage-2b) step test fired; the caller routes this satellite to markSatDiscontinuity and the R-record set.
         double      step_m{0.0};   ///< OUT: the common-removed step (m) when @ref marked, the event-row statistic; 0 otherwise.
+        double      known_step_m{0.0}; ///< IN: the part of the change since the last emission that is a step the producer knows (NetworkSatSolution::record_step_m, m): neither a jump nor a vote on the frame.
     };
 
     /// Running tallies for the run-end telemetry line.
@@ -139,11 +140,6 @@ public:
     explicit NetworkClockEmitRebase(Config cfg) : cfg_(cfg) {}
     /** @brief Construct with default tunables (frame hold and step test both off). */
     NetworkClockEmitRebase() = default;
-
-    /// @brief (Re)configure.  The run constructs the engine from the loaded knobs
-    /// (NetworkEngineSpec::clk_rebase_cfg).
-    /// @param cfg Tunables to adopt (copied).  Frame state and tallies are not touched.
-    void configure(const Config& cfg) { cfg_ = cfg; }
 
     /**
      * @brief The engine's cross-epoch frame state, exportable for the state

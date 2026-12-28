@@ -23,7 +23,10 @@
 #include "logging/LogManager.hpp"
 #include "math/RobustStats.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <map>
 #include <string>
@@ -188,6 +191,28 @@ TEST(RobustStatsTest, MedianIgnoresInputOrderAndLeavesSourceUnmodified) {
     EXPECT_DOUBLE_EQ(RobustStats::median(dq), 20.0);
     ASSERT_EQ(dq.size(), 3u);
     EXPECT_DOUBLE_EQ(dq[0], 30.0);
+}
+
+TEST(RobustStatsTest, MedianOfFiniteValuesEqualsTheSelectionForm) {
+    // The selection form: the middle value by nth_element and, for an even count, the largest value in front of it.
+    // The file ionosphere used it before it took the shared function; on finite values the two give the same double.
+    const auto selection = [](std::vector<double> v) {
+        const auto mid = v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2);
+        std::nth_element(v.begin(), mid, v.end());
+        const double hi = *mid;
+        return v.size() % 2 == 1 ? hi : 0.5 * (*std::max_element(v.begin(), mid) + hi);
+    };
+    EXPECT_DOUBLE_EQ(RobustStats::median(std::vector<double>{0.4, -0.1, 0.2}), 0.2);
+    EXPECT_DOUBLE_EQ(RobustStats::median(std::vector<double>{0.4, -0.1, 0.2, 0.3}), 0.25);
+    std::uint64_t s = 1;
+    for (std::size_t n = 1; n <= 41; ++n) {
+        std::vector<double> v;
+        for (std::size_t i = 0; i < n; ++i) {
+            s = s * 6364136223846793005ULL + 1442695040888963407ULL;
+            v.push_back(static_cast<double>(static_cast<std::int64_t>(s >> 40) % 2001 - 1000) * 1e-3);   // ties occur
+        }
+        EXPECT_EQ(RobustStats::median(v), selection(v)) << "n = " << n;
+    }
 }
 
 TEST(RobustStatsTest, MadSigmaKnownValues) {

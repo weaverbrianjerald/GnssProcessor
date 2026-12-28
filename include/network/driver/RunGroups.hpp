@@ -64,8 +64,8 @@ struct NetworkEngineSpec {
     NetworkClockEmitRebase::Config      clk_rebase_cfg;          ///< The clock emission re-base's configuration.
 };
 
-/// The run's estimation engines, owned (this name is
-/// a const view, so every run-end report's `engines.X` reads unchanged).  Built in place inside
+/// The run's estimation engines, held by value; the run-end reports read them as `engines.X` through
+/// the const references of NetworkRunEndInputs.  Built in place inside
 /// NetworkRun from a NetworkEngineSpec; setup then configures the members through references
 /// (slip-QC parameters, corroborators, release tracking, estimator settings, warm resume).
 struct NetworkRunEngines {

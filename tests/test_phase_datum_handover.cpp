@@ -137,7 +137,6 @@ TEST(PhaseDatumHandover, FirstPinIsNotAHandover) {
     Elected e;
     AnchorHandoverLedger led;
     led.value_abs[{0, "G01_L1C"}] = {7.5, kGoodVar};   // present, but must be ignored
-    led.primed = true;
     elect(c, e, &led);
     EXPECT_EQ(pinOf(c, "STA_A", "G01_L1C"), 0.0);
     EXPECT_EQ(e.tally.handover_continuous, 0);
@@ -153,7 +152,6 @@ TEST(PhaseDatumHandover, NoHandoverMeansNoRetarget) {
     auto c = makeCensus({{"STA_A", {"G01"}, 10}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);                       // epoch 1: first pin
     led.value_abs[{0, "G01_L1C"}] = {3.25, kGoodVar};    // A now has an estimate
     elect(c, e, &led);                       // epoch 2: same anchor, no move
@@ -170,7 +168,6 @@ TEST(PhaseDatumHandover, HandoverPinsSuccessorAtItsOutgoingFrameValue) {
     auto c = makeCensus({{"STA_A", {"G01"}, 10}, {"STA_B", {"G01"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     ASSERT_EQ(e.this_epoch["G01_L1C"], "STA_A") << "higher coverage wins first";
 
@@ -183,7 +180,6 @@ TEST(PhaseDatumHandover, HandoverPinsSuccessorAtItsOutgoingFrameValue) {
     e2.incumbent = e.this_epoch;             // carry the incumbent across the epoch
     // the ledger is keyed on station index, and STA_B is index 0 in the new census
     AnchorHandoverLedger led2;
-    led2.primed = true;
     led2.value_abs[{0, "G01_L1C"}] = {-12.0554, kGoodVar};
     elect(c2, e2, &led2);
 
@@ -214,7 +210,6 @@ TEST(PhaseDatumHandover, RatioCeilingRefusesUnconvergedAndUnknownArcs) {
     auto seed = makeCensus({{"STA_A", {"G01"}, 10}, {"STA_B", {"G01"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(seed, e, &led);
     ASSERT_EQ(e.this_epoch["G01_L1C"], "STA_A");
 
@@ -224,7 +219,6 @@ TEST(PhaseDatumHandover, RatioCeilingRefusesUnconvergedAndUnknownArcs) {
         Elected e2;
         e2.incumbent = e.this_epoch;
         AnchorHandoverLedger l2;
-        l2.primed = true;
         l2.value_abs[{0, "G01_L1C"}] = entry;
         AnchorHygiene hyg;
         networkElectPhaseAnchors(true, c2.stations, c2.present, c2.cnd, hyg, e2.tally,
@@ -283,15 +277,13 @@ TEST(PhaseDatumHandover, ColdSuccessorPinsAtZeroAndIsCounted) {
     auto c = makeCensus({{"STA_A", {"G01"}, 10}, {"STA_B", {"G01"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     ASSERT_EQ(e.this_epoch["G01_L1C"], "STA_A");
 
     auto c2 = makeCensus({{"STA_B", {"G01"}, 5}});
     Elected e2;
     e2.incumbent = e.this_epoch;
-    AnchorHandoverLedger empty;              // primed but no entry for STA_B
-    empty.primed = true;
+    AnchorHandoverLedger empty;              // no entry for STA_B
     elect(c2, e2, &empty);
 
     EXPECT_EQ(pinOf(c2, "STA_B", "G01_L1C"), 0.0);
@@ -308,13 +300,11 @@ TEST(PhaseDatumHandover, NonFiniteLedgerValueIsRefusedAsCold) {
     auto c = makeCensus({{"STA_A", {"G01"}, 10}, {"STA_B", {"G01"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     auto c2 = makeCensus({{"STA_B", {"G01"}, 5}});
     Elected e2;
     e2.incumbent = e.this_epoch;
     AnchorHandoverLedger bad;
-    bad.primed = true;
     bad.value_abs[{0, "G01_L1C"}] = {std::numeric_limits<double>::quiet_NaN(), kGoodVar};
     elect(c2, e2, &bad);
     EXPECT_EQ(pinOf(c2, "STA_B", "G01_L1C"), 0.0);
@@ -350,7 +340,6 @@ TEST(PhaseDatumHandover, StickyIncumbentIsNotHandedOverEvenWhenOutranked) {
     auto c = makeCensus({{"STA_A", {"G01"}, 1}, {"STA_B", {"G01"}, 99}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     e.incumbent["G01_L1C"] = "STA_A";        // A is the sticky incumbent
     led.value_abs[{1, "G01_L1C"}] = {42.0, kGoodVar};    // B has a value, but must not be used
     elect(c, e, &led, /*sticky=*/true, kMaxVar);
@@ -368,13 +357,11 @@ TEST(PhaseDatumHandover, LedgerLookupIsKeyedOnStationAndAmbiguity) {
     auto c = makeCensus({{"STA_A", {"G01", "G02"}, 10}, {"STA_B", {"G01", "G02"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     auto c2 = makeCensus({{"STA_B", {"G01", "G02"}, 5}});
     Elected e2;
     e2.incumbent = e.this_epoch;
     AnchorHandoverLedger led2;
-    led2.primed = true;
     led2.value_abs[{0, "G02_L1C"}] = {5.0, kGoodVar};    // only G02 has a value
     led2.value_abs[{1, "G01_L1C"}] = {99.0, kGoodVar};   // wrong station index for this census
     elect(c2, e2, &led2);
@@ -393,13 +380,11 @@ TEST(PhaseDatumHandover, IllDeterminedLedgerValueIsRefused) {
     auto c = makeCensus({{"STA_A", {"G01"}, 10}, {"STA_B", {"G01"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     auto c2 = makeCensus({{"STA_B", {"G01"}, 5}});
     Elected e2;
     e2.incumbent = e.this_epoch;
     AnchorHandoverLedger loose;
-    loose.primed = true;
     loose.value_abs[{0, "G01_L1C"}] = {17.0761, 25.0};   // sigma = 5 m: too loose for a datum
     elect(c2, e2, &loose, /*sticky=*/true, /*max_var=*/1.0);
     EXPECT_EQ(pinOf(c2, "STA_B", "G01_L1C"), 0.0) << "must NOT pin an unvalidated value";
@@ -414,13 +399,11 @@ TEST(PhaseDatumHandover, MissingVarianceIsRefused) {
     auto c = makeCensus({{"STA_A", {"G01"}, 10}, {"STA_B", {"G01"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     auto c2 = makeCensus({{"STA_B", {"G01"}, 5}});
     Elected e2;
     e2.incumbent = e.this_epoch;
     AnchorHandoverLedger novar;
-    novar.primed = true;
     novar.value_abs[{0, "G01_L1C"}] = {3.0, -1.0};
     elect(c2, e2, &novar);
     EXPECT_EQ(pinOf(c2, "STA_B", "G01_L1C"), 0.0);
@@ -489,13 +472,11 @@ TEST(PhaseDatumHandover, CarryRerefSkipsContinuousHandoversUnderTheStickyTarget)
     auto c = makeCensus({{"STA_A", {"G01", "G02"}, 10}, {"STA_B", {"G01", "G02"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     auto c2 = makeCensus({{"STA_B", {"G01", "G02"}, 5}});
     Elected e2;
     e2.incumbent = e.this_epoch;
     AnchorHandoverLedger led2;
-    led2.primed = true;
     led2.value_abs[{0, "G01_L1C"}] = {-12.0554, kGoodVar};   // G02 has no entry, so it is cold
     elect(c2, e2, &led2, true, kMaxVar, &reref);
     ASSERT_EQ(e2.tally.handover_continuous, 1) << "precondition: G01 continuous";
@@ -514,14 +495,12 @@ TEST(PhaseDatumHandover, StickyTargetPersistsForTheSuccessorsTenure) {
     auto c = makeCensus({{"STA_A", {"G01"}, 10}, {"STA_B", {"G01"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     // T: handover A -> B, continuous at the ledger value.
     auto c2 = makeCensus({{"STA_B", {"G01"}, 5}});
     Elected e2;
     e2.incumbent = e.this_epoch;
     AnchorHandoverLedger led2;
-    led2.primed = true;
     led2.value_abs[{0, "G01_L1C"}] = {-12.0554, kGoodVar};
     elect(c2, e2, &led2);
     ASSERT_EQ(pinOf(c2, "STA_B", "G01_L1C"), -12.0554);
@@ -529,7 +508,6 @@ TEST(PhaseDatumHandover, StickyTargetPersistsForTheSuccessorsTenure) {
     for (int k = 0; k < 2; ++k) {
         auto c3 = makeCensus({{"STA_B", {"G01"}, 5}});
         AnchorHandoverLedger led3;   // empty: a retained incumbent needs no ledger
-        led3.primed = true;
         elect(c3, e2, &led3);
         EXPECT_EQ(e2.tally.reattaches, 1) << "no further handover";
         EXPECT_EQ(pinOf(c3, "STA_B", "G01_L1C"), -12.0554)
@@ -543,27 +521,23 @@ TEST(PhaseDatumHandover, ColdHandoverDropsTheStoredTarget) {
     auto c = makeCensus({{"STA_A", {"G01"}, 10}, {"STA_B", {"G01"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     auto c2 = makeCensus({{"STA_B", {"G01"}, 5}, {"STA_C", {"G01"}, 3}});
     Elected e2;
     e2.incumbent = e.this_epoch;
     AnchorHandoverLedger led2;
-    led2.primed = true;
     led2.value_abs[{0, "G01_L1C"}] = {7.25, kGoodVar};   // index 0 = STA_B here
     elect(c2, e2, &led2);
     ASSERT_EQ(pinOf(c2, "STA_B", "G01_L1C"), 7.25) << "continuous A->B";
     // B drops the key: handover B->C with no ledger entry for C, so it is cold.
     auto c3 = makeCensus({{"STA_C", {"G01"}, 3}});
     AnchorHandoverLedger led3;
-    led3.primed = true;
     elect(c3, e2, &led3);
     EXPECT_EQ(e2.tally.handover_cold, 1);
     EXPECT_EQ(pinOf(c3, "STA_C", "G01_L1C"), 0.0) << "honest cold re-realization";
     // Retained epoch after the cold handover: still the 0-frame.
     auto c4 = makeCensus({{"STA_C", {"G01"}, 3}});
     AnchorHandoverLedger led4;
-    led4.primed = true;
     elect(c4, e2, &led4);
     EXPECT_EQ(pinOf(c4, "STA_C", "G01_L1C"), 0.0)
         << "the dead frame must not resurrect on a retained epoch";
@@ -577,26 +551,22 @@ TEST(PhaseDatumHandover, KeyLeavingTheUnionDropsItsTarget) {
     auto c = makeCensus({{"STA_A", {"G01"}, 10}, {"STA_B", {"G01"}, 5}});
     Elected e;
     AnchorHandoverLedger led;
-    led.primed = true;
     elect(c, e, &led);
     auto c2 = makeCensus({{"STA_B", {"G01"}, 5}});
     Elected e2;
     e2.incumbent = e.this_epoch;
     AnchorHandoverLedger led2;
-    led2.primed = true;
     led2.value_abs[{0, "G01_L1C"}] = {3.5, kGoodVar};
     elect(c2, e2, &led2);
     ASSERT_EQ(e2.pin_target.at("G01_L1C"), 3.5);
     // The key vanishes for one election (nobody tracks G01).
     auto c3 = makeCensus({{"STA_B", {"G02"}, 5}});
     AnchorHandoverLedger led3;
-    led3.primed = true;
     elect(c3, e2, &led3);
     EXPECT_FALSE(e2.pin_target.count("G01_L1C")) << "target dies with the incumbent";
     // Return: incumbent-less -> 0-pin, marked.
     auto c4 = makeCensus({{"STA_B", {"G01"}, 5}});
     AnchorHandoverLedger led4;
-    led4.primed = true;
     led4.value_abs[{0, "G01_L1C"}] = {3.5, kGoodVar};   // present, but must be ignored
     elect(c4, e2, &led4, true, kMaxVar, &reref);
     EXPECT_EQ(pinOf(c4, "STA_B", "G01_L1C"), 0.0)

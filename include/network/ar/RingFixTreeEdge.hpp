@@ -1,7 +1,7 @@
 #pragma once
 /**
  * @file RingFixTreeEdge.hpp
- * @brief The tree-edge test of the chain (network.ring_fix.tree_edge_test; card TET): a tree edge scored
+ * @brief The tree-edge test of the chain (network.ring_fix.tree_edge_test): a tree edge scored
  *        against the float chords that cross it.
  *
  * Why: a held link that enters the tree keeps its integer as the edge's pin; if that integer is wrong, the
@@ -12,12 +12,12 @@
  * for Galileo E1/E5a, where a wide-lane cycle moves the narrow lane by only 0.05 cycle.  The chords are the
  * family's links with a float that are neither held nor tree edges.
  *
- * The flag (card TET, section 2 item 7): n of kRingFixTreeEdgeMinChords or more, s above the null's 99.9 %
- * quantile for n (ringFixTreeEdgeQuantile), |m| of kRingFixTreeEdgeMinAbsMean or more, standing at
- * kRingFixTreeEdgeStanding consecutive sampled epochs; it clears at the first sampled epoch the condition fails
- * or the edge has left the tree.  Sampled at every kRingFixTreeEdgeStride-th epoch the ring fix decides, as the
- * card's emulation.  Events TREE_EDGE flag and clear (edge, n, m, s, the reconciling step k, the stations on the
- * child's side); counters in the ring fix's run-end report.
+ * The flag, on n (the crossing chords), m (the circular mean of their remainders) and s (the share of them within
+ * kRingFixTreeEdgeNear of m): n of kRingFixTreeEdgeMinChords or more, s above the null's 99.9 % quantile for n
+ * (ringFixTreeEdgeQuantile), |m| of kRingFixTreeEdgeMinAbsMean or more, standing at kRingFixTreeEdgeStanding
+ * consecutive sampled epochs; it clears at the first sampled epoch the condition fails or the edge has left the tree.
+ * Sampled at every kRingFixTreeEdgeStride-th epoch the ring fix decides, as the null was.  Events TREE_EDGE flag and
+ * clear (edge, n, m, s, the reconciling step k, the stations on the child's side); counters in the run-end report.
  *
  * Under "cut", at each sampled epoch and per family, the flagged edge with the largest n x s is cut at the next
  * election (ringFixTreeEdgeChooseCuts; the request is read by the chain's election through chainArcCut, and its
@@ -61,7 +61,7 @@ struct RingFixTreeEdgeEvent {
 };
 
 /**
- * @brief The reconciling wide-lane step of an edge read in the narrow lane, as card TET's tool reads it: the
+ * @brief The reconciling wide-lane step of an edge read in the narrow lane: the
  *        first k in -2..2 that minimises |wrap(m + k K)|, K = f2 / (f1 - f2) = lambda1 / (lambda2 - lambda1).
  * @param m       The edge's mean narrow-lane remainder (cycles).
  * @param lambda1 Band-1 wavelength (m).

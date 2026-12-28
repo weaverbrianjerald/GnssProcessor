@@ -25,7 +25,7 @@
  *          brdc_rts is true, the only mode in which relevel_iode is meaningful.
  */
 
-#include "rinex/MultiRinexSync.hpp"   // MultiRinexSync::SyncedEpoch (bare SyncedEpoch)
+#include "rinex/MultiRinexSync.hpp"   // SyncedEpoch
 #include "network/state/CarrySites.hpp" // CarrySiteCounts
 
 #include <memory>
@@ -54,9 +54,9 @@ struct NetworkRunTraces;    // network/diag/RunTraces.hpp, included in the .cpp 
  * satellite's clock references only: the stash's pinned pivot value (when the satellite is
  * the pivot), the code-bias excursion test's previous solved clock, the emitted clock at the
  * phase hold's previous emission, and, under the conditional coupling as for the ambiguity
- * and wet-delay carries, the s_prev of the satellite's clock terms in every other coupling
- * map (the slant ionosphere and its block, the gross screen's three holds, the receiver
- * clock, phase bias and code bias, the phase colour).
+ * and wet-delay carries, the s_prev of the satellite's clock terms in the other coupling sites
+ * (the in-block slant ionosphere, the gross screen's two holds, the receiver clock, phase bias and
+ * code bias, the phase colour, the three axes of the station position).
  * @param carry    the run's carried state.
  * @param entities the run's entity tables (the station carries).
  * @param sat      the satellite whose broadcast version rolled.
@@ -73,9 +73,9 @@ long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& e
 
 /**
  * @brief Apply the ephemeris-cutover re-level for this epoch.
- * @param ctx                   [in/out] carry (relevel_iode / eph_cutover_disc_pending /
- *                              clock_osc / prev_carry / prev_clk / local_carry / zwd_carry)
- *                              and knobs (carry_cpl_cond).  Passed whole so that a missing
+ * @param ctx                   [in/out] the satellite table (relevel_iode, the mark bit Disc::EphCutover), the
+ *                              carried references the walk moves, the knobs (carry_cpl_cond, rebase_complete)
+ *                              and the walk's tallies.  Passed whole so that a missing
  *                              `&` cannot drop a carry mutation; the body opens with an
  *                              alias preamble copied from the former SolveGlue block.
  * @param log                   "main_log": the per-satellite re-level and forced-disc lines.

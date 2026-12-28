@@ -415,7 +415,9 @@ python test_sif_propagate.py     # sections 1-4, 9 and 12 need data/static/sif/*
 The propagation math mirrors, line for line:
 
 - `src/core/products/StationInfoFile.cpp`: SIF parse, unit normalisation,
-  station lookup, occupation selection, `resolveStationCoordinate`.
+  station lookup.
+- `src/core/products/StationCoordinates.cpp`: occupation selection,
+  `resolveStationCoordinate`.
 - `include/common/StationInfo.hpp`: data model and unit conventions.
 - `src/core/math/Coordinates.cpp`: `ecefToLlh`, `enuToEcefMatrix` (WGS84).
 

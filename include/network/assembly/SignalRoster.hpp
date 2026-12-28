@@ -12,11 +12,11 @@
  * run.  @c network.signal_roster no longer arms them: it is the switch of the arc
  * ledger's trace only (@c logs/network_arc_ledger.csv, one row per arc transition,
  * and the @c ARC event rows the build and the audit write to @c network_events.csv).
- * The readers of the roster and the ledger (@c network.roster_tracker,
- * @c network.ledger_reentry, @c network.ledger_screens, @c network.ledger_emit) need
- * no other knob, because what they read now exists on every run.  The solve reads
- * neither object unless one of those readers is armed, so building them changes no
- * product.  After the first emitted epoch whose roster carries a modelled role, and at
+ * No reader of the roster or the ledger needs it: both exist on every run.  The solve and the wire read them only in
+ * steps that a key arms, among them the slip tracker's band signal (@c network.cycle_slip.tracker_modeled_first,
+ * @c network.roster_tracker), the wind-up restart, the chain's kept edges, @c network.ledger_reentry,
+ * @c network.ledger_anchor, @c network.n3c_wire_per_signal and @c network.ledger_emit; the reference files arm some
+ * of these steps.  After the first emitted epoch whose roster carries a modelled role, and at
  * run end, a "signals as planned" table is logged and written to the run manifest
  * (@ref GnssProcessor::signalRosterPlanTable "signalRosterPlanTable"): per constellation and band, the modelled, companion,
  * datum and excluded signals with the number of stations holding each role, then one
@@ -25,11 +25,11 @@
  *
  * ### Motivation
  *
- * The SID audit (`runs/_msc/sid_audit_report_2026-09-22.md`, Part A) lists 128 sites
- * in 38 files that choose which signal represents a band, under at least nine
- * different rules, including at least six independent implementations of "the two
- * lowest distinct bands" with different tie breaks.  No code compares them.  Part D
- * of the same report measures the effect on the field baseline: the arc-level slip
+ * The signal audit (summarized in docs/record/refound/SID_signal_identity_2026-09-22.md, which also defines the phases
+ * 1 to 6 named in this file; its report, `runs/_msc/sid_audit_report_2026-09-22.md`, is not in the repository) lists in
+ * Part A 128 sites in 38 files that choose which signal represents a band, under at least nine different rules,
+ * including at least six independent implementations of "the two lowest distinct bands" with different tie breaks.
+ * No code compared them.  Part D of the same report measures the effect on the field baseline: the arc-level slip
  * tracker's band signal differs from the carried one at 46 station-band cells (44 of
  * 58 stations), and band-1 re-entries at those cells go unanswered (0 of 31, against
  * 55 of 67 elsewhere).
@@ -42,7 +42,7 @@
  *  - Tracked: the phase and code signals the receiver reported this epoch.
  *  - Modelled: the phase and code the estimator carries, copied from the station's
  *    canonical latch (@c PppModel::exportCanonicalSignals), never re-derived.
- *  - Companion: the band-1 codes carried as second-code companions.
+ *  - Companion: the further codes carried beside the modelled one: on band 1, or on every band under channel_mode all.
  *  - Excluded: the signals that are present and not used, each with a reason.
  *  - Datum: the signal the S-basis pins.  Phase 1 leaves it empty.  Phase 2 makes
  *    the IF pin pair election write it (@ref GnssProcessor::networkSignalRosterDatumPin "networkSignalRosterDatumPin"), from the
@@ -52,9 +52,9 @@
  *
  * ### Build site
  *
- * A single call, @ref GnssProcessor::networkBuildSignalRoster "networkBuildSignalRoster", in @c ApplicationNetwork.cpp,
- * directly after the canonical-pair-admission seam returns the epoch and before
- * the reduced-RHS recorder.  @c computeModels, the T0 detectors,
+ * A single call, @ref GnssProcessor::networkBuildSignalRoster "networkBuildSignalRoster", in
+ * @c ApplicationNetworkEpoch.cpp, directly after the last admission seam (the band identity check) returns the epoch
+ * and before the reduced-RHS recorder.  @c computeModels, the T0 detectors,
  * @c networkComputeRawObservables, assembly, the RAIM pools and the traces all
  * derive from the @c RinexObservation handed on at that site, so the roster sees
  * the same record as all of them, and everything it needs is available there.
@@ -64,8 +64,8 @@
  * The roster and the arc ledger are read by the disagreement counters, the tables
  * and the trace.  With no reader armed, the solve and the wire are byte-identical
  * whether the trace is on or off (standing invariant 6 in both states), and the
- * run-end tables are the on-path telemetry (standing invariant 4).  The SID readers
- * read them under their own knobs.
+ * run-end tables are the on-path telemetry (standing invariant 4).  Each reader named at
+ * the top of this comment reads them under its own key.
  */
 
 #include "common/GnssTypes.hpp"         // System (the tracker cell census key)
@@ -92,26 +92,26 @@ namespace GnssProcessor {
     struct NetworkRunContext;
     struct PppObservation;           // common/PppObservation.hpp
     struct SyncedEpoch;              // rinex/MultiRinexSync.hpp
-    struct GnssTime;                 // common/GnssTypes.hpp
+    struct GnssTime;                 // math/TimeUtils.hpp
     struct RawSlipEpoch;             // network/slip/RawObservables.hpp
     struct NetworkSolutionEpoch;     // products/NetworkProductEmitter.hpp
 
     /**
      * @brief The role a signal holds at one station, one constellation, one band.
      *
-     * Readers ask for a role instead of re-deriving a selection rule.  Phase 1
-     * assigns the roles and counts them; phases 2 to 6 move the readers over one at
-     * a time.
+     * The roles are the fields of @ref BandRoster, and a reader reads the field instead
+     * of re-deriving a selection rule.  The enum only names them: no code but
+     * @ref signalRoleName and its unit test uses it.
      */
     enum class SignalRole {
         Tracked,    ///< reported by the receiver this epoch.
         Modelled,   ///< the estimator's choice for the band (the latch).
-        Datum,      ///< pinned by the S-basis (unfilled in phase 1).
+        Datum,      ///< pinned by the S-basis (written by @ref networkSignalRosterDatumPin).
         Companion,  ///< a second code channel.
         Excluded    ///< present and deliberately unused, with a reason.
     };
 
-    /// @brief Human-readable name of a role, for traces and log text.
+    /// @brief Human-readable name of a role (used by the unit suite; no trace or log line prints it).
     /// @param r A signal role.
     /// @return The role's lower-case name (@c "tracked", @c "modelled", @c "datum", @c "companion" or
     ///         @c "excluded"); @c "?" for a value outside the enum. Points to a string literal; never null.
@@ -132,7 +132,7 @@ namespace GnssProcessor {
         std::string modelled_phase;               ///< the latched phase of this band, or empty.
         std::string modelled_code;                ///< the latched code of this band, or empty.
         std::vector<std::string> modelled_extra;  ///< additional modelled phases (phase 6); else empty.
-        std::vector<std::string> companion_code;  ///< companion codes, in configured order.
+        std::vector<std::string> companion_code;  ///< companion codes, in configured order (channel_mode all: by name).
         /// The phase that the pinned code accompanies at this station (phase 2).  Filled
         /// only where @ref datum_code equals this cell's @ref modelled_code; anywhere
         /// else, naming a phase would derive a signal the estimator does not carry.
@@ -201,15 +201,15 @@ namespace GnssProcessor {
         bool all_channels = false);
 
     /**
-     * @brief The arc-level tracker's own band pick, reproduced for comparison.
+     * @brief The arc-level tracker's lexical band pick, reproduced for the unit suite.
      *
      * @c RawObservables.cpp forms its primary pair from the phases that have
      * a matching code, sorted on the band digit alone, and takes the first entry plus
-     * the first entry of a different band.  That comparator is not a strict weak
-     * ordering over same-band signals and @c std::sort is not stable, so the
-     * same-band order is formally unspecified.  The current toolchain yields lexical
-     * order, and this helper states that order explicitly.  Exposed so the unit suite
-     * can pin it.
+     * the first entry of a different band.  The sort is stable over keys in ascending
+     * order, so a band's first entry is its lexically lowest phase: the pick stated here.
+     * Under @c network.cycle_slip.tracker_modeled_first (on in the reference files) or
+     * @c network.roster_tracker the tracker then takes the band's latched phase instead,
+     * where it is reported with its code.  Only the unit suite calls this function.
      *
      * @param tracked Raw observation keys this epoch.
      * @return band digit -> the tracker's phase for that band (lexically lowest
@@ -226,8 +226,8 @@ namespace GnssProcessor {
      * @brief A site of the code that decides a question the roster or the arc ledger
      *        also answers, and whose disagreement with them the census counts.
      *
-     * The first six decide a band role or a signal choice (
-     * groups A to G, lists every such site; these are the ones with a counter today).
+     * The first six decide a band role or a signal choice.  Section 18 (groups A to G) of
+     * docs/record/refound/NOM_network_object_model_2026-10-08.md lists such sites; @ref RosterN3bSite counts nine more.
      * The last five hold an arc's lifecycle, which the arc ledger also tracks.  The
      * order is the table's.
      */
@@ -258,7 +258,7 @@ namespace GnssProcessor {
      */
     struct RosterSiteSpec {
         RosterSite  site;          ///< the site this row declares (its index in the table).
-        const char* name;          ///< stable identifier, used as the JSON key.
+        const char* name;          ///< stable identifier, the "site" value of the manifest record.
         const char* group;         ///< "signal" (a band role or signal choice) or "arc" (an arc's lifecycle).
         const char* where;         ///< the deciding code, by file or function.
         const char* compared;      ///< the unit of the compared count.
@@ -341,8 +341,8 @@ namespace GnssProcessor {
     };
 
     /**
-     * @brief The declared N3b site texts, in @ref GnssProcessor::RosterN3bSite "RosterN3bSite" order (checked by
-     *        @c static_assert).
+     * @brief The declared N3b site texts, in @ref GnssProcessor::RosterN3bSite "RosterN3bSite" order (the unit
+     *        suite checks the order; the @c static_assert checks only the number of sites).
      * @return One @ref GnssProcessor::RosterN3bSpec "RosterN3bSpec" per site, with static storage duration.
      */
     const std::array<RosterN3bSpec, kRosterN3bSites>& signalRosterN3bSpecs();
@@ -377,7 +377,7 @@ namespace GnssProcessor {
     // =====================================================================
 
     /// @brief One signal in one role, with the number of stations that hold it in
-    ///        that role (or, for a datum code, the number of satellites that pinned it).
+    ///        that role (in @c RosterPlanBand::datum_votes, the number of satellites that pinned it).
     struct RosterPlanEntry {
         std::string signal;      ///< RINEX observation code ("L1C", "C2W").
         int         count{ 0 };  ///< stations holding the role (satellites for a datum vote).
@@ -556,9 +556,9 @@ namespace GnssProcessor {
      *        and census accumulators from which the run-end table is read.
      *
      * Lives in @c NetworkRunContext (@c ctx.roster), where carried state belongs on
-     * this path.  Not snapshotted and not part of the warm-resume fingerprint, by
-     * design: the solve reads none of it, so a resumed run rebuilds every cell at its
-     * first post-resume epoch.
+     * this path.  Not snapshotted, and only the phase-family table is in the warm-resume fingerprint: the cells are
+     * built anew at every epoch, so a resumed run has them at its first post-resume epoch.  The solve reads them in
+     * steps that a key arms (the file header names them).
      */
     struct SignalRoster {
         /// The phase-family table of the run (network.phase_families, @ref signalRosterPhaseFamilies), applied at the
@@ -569,7 +569,7 @@ namespace GnssProcessor {
         /// The table's codes-shared form (network.phase_family_codes): members' codes read under the identities' names,
         /// members' code-bias records copied from the identities' at emission.
         bool phase_family_codes{ false };
-        /// Phase-bias records written for family members at emission (network.phase_families), over the run.
+        /// Member records emitted over the run: phase biases, and code biases with network.phase_family_codes.
         long long phase_family_member_records{ 0 };
         bool phase_family_pairs_logged{ false };   ///< The slip layer's watched-pairs line is out (network.phase_families).
         /// Set up for this run by @ref networkSignalRosterArm, which every network run
@@ -620,9 +620,9 @@ namespace GnssProcessor {
         /// population measured by the audit at six stations.
         std::set<std::string> rule_differs_b1;
         /// Stations at which the comparison ran at least once; the complement is the
-        /// unreachable population.  Tracked as a positive set because the roster sees
-        /// every constellation in the raw record, including ones the run does not
-        /// process, and those would set a per-station negative flag.
+        /// unreachable population.  Tracked as a positive set because a constellation can
+        /// have no candidate list (its latch is not decided yet, or a warm resume
+        /// restored it), and that would set a per-station negative flag.
         std::set<std::string> rule_reached;
 
         /// Carry-side presence memory: (station, satellite, signal) -> the last epoch
@@ -652,10 +652,10 @@ namespace GnssProcessor {
         /// Names of the producer stations, in roster order (for the trace and events).
         std::vector<std::string> station_names;
 
-        /// This epoch's realized per-satellite ionosphere-free pin, as
-        /// @c NetworkSbasis::selectIfPinPair returned it (satellite -> the two code
-        /// signals), recorded by the IF pin as a roster writer (phase 2).  Kept for the
-        /// run-end census only; nothing reads it.  The per-cell designation it
+        /// This epoch's realized per-satellite ionosphere-free pin (satellite -> the two code
+        /// signals; the held pair under a pair hold), recorded by the IF pin as a roster
+        /// writer (phase 2).  The site census reads it at every audited epoch
+        /// (@ref signalRosterSiteCensus).  The per-cell designation it
         /// produces lives in @c BandRoster::datum_code / @c datum_phase.
         std::map<std::string, std::pair<std::string, std::string>> datum_pin;
         /// "<constellation>|<band digit>" -> code signal -> number of satellites that
@@ -728,7 +728,7 @@ namespace GnssProcessor {
 
         // --- (e) the anchor election against the ledger ------------------------
         long long anchor_first_sightings{ 0 };    ///< keys that gained an incumbent with none before (denominator).
-        long long anchor_first_sighting_reentry{ 0 }; ///< of those, whose arcs were Reentered or Gap: a return read as a first sighting.
+        long long anchor_first_sighting_reentry{ 0 }; ///< of those, returns: an arc Reentered or reborn at this epoch (raw side).
 
         // --- (f) phase-bias family support -------------------------------------
         long long fam_families{ 0 };          ///< run-end: families with at least one alive epoch.
@@ -746,7 +746,7 @@ namespace GnssProcessor {
         // --- (h) coverage-gate drop edges against the ledger -------------------
         long long gate_drop_edges{ 0 };       ///< PHASE_ANCHOR gate_drop edges seen (denominator).
         long long gate_drop_edges_gapped{ 0 };///< of those, whose family has at least one arc in Gap.
-        long long gate_drop_edges_tracking{ 0 }; ///< of those, whose family is entirely Tracking.
+        long long gate_drop_edges_tracking{ 0 }; ///< of those, no arc in Gap, at least one Tracking or Reentered.
 
         // --- the ledger's own transitions --------------------------------------
         long long arc_birth{ 0 };             ///< arcs that began (Birth transitions of the ledger, raw side).
@@ -762,7 +762,7 @@ namespace GnssProcessor {
         long long gap_any{ 0 };               ///< raw-side re-entries after any number of missed epochs.
         /// Carry-side gap census: the audit's own population, presence in
         /// `network_amb_state.csv`, on which the original figures were measured.
-        long long carry_gap_any{ 0 };         ///< carry returns after at least one missed epoch.
+        long long carry_gap_any{ 0 };         ///< carry returns after 1 to 60 missed epochs (longer: forgotten).
         long long carry_gap_2_30{ 0 };        ///< of those, after 2 to 30 missed epochs.
         long long carry_gap_2_30_answered{ 0 };///< of those, answered by the gap re-entry tier at the return epoch.
         long long carry_entries_seen{ 0 };    ///< carry re-stashes walked (denominator of the census).
@@ -782,7 +782,7 @@ namespace GnssProcessor {
         long long trk_roster_fallback{ 0 };
         long long trk_roster_none{ 0 };       ///< lookups neither could answer (a band with no latch at all).
 
-        // --- the IF pin as a roster writer (observatory: nothing reads the fields)
+        // --- the IF pin as a roster writer (the plan table and the wire's declaration read it, the solve does not)
         long long datum_epochs{ 0 };          ///< epochs the pin writer ran with a nonempty pin (denominator).
         long long datum_sat_pins{ 0 };        ///< per-satellite pins seen, summed over epochs.
         long long datum_cells{ 0 };           ///< roster cells given a datum code, summed over epochs.
@@ -832,12 +832,12 @@ namespace GnssProcessor {
         // =================================================================
         // Phase 3 (network.ledger_reentry): the prune and expiry edges, and the
         // unified answered split.  The first three classes are observation only and
-        // follow the phase-1 knob; the split is reported with the phase-3 knob on
+        // counted on every network run; the split is reported with the phase-3 knob on
         // and off.
         // =================================================================
 
         /// `local_carry` entries the gap prune retired at `phase_leveling_max_gap_s`,
-        /// each recorded as an `ARC arc_death reason=horizon` (R3a).
+        /// each written as an `ARC arc_death reason=horizon` only with network.signal_roster on (R3a).
         long long carry_prune_deaths{ 0 };
         long long carry_prune_events{ 0 };    ///< of those, evented (holdoff-throttled).
         /// Ambiguity columns the state-vector prune destroyed while their admitted arc
@@ -863,8 +863,8 @@ namespace GnssProcessor {
 
         // =================================================================
         // Phase 4a (network.ledger_screens): the reason-mask writers and the
-        // anchor read.  Every class is observation only; phase 4b adds the two
-        // restore counters at the end, reported with its knob on and off.
+        // anchor read.  Every class is observation only; phase 4b adds the four
+        // counters of its behaviour half at the end, reported with its knob on and off.
         // =================================================================
 
         /// Admitted gaps the fold stamped a reason on (denominator) (S1).
@@ -875,10 +875,6 @@ namespace GnssProcessor {
         /// A gap with two reasons increments both, so these do not sum to
         /// @ref gap_folded; the run-end table states this.
         std::vector<long long> gap_by_reason{ std::vector<long long>(kArcReasonCount, 0) };
-        /// Per reason index: writer calls, i.e. (arc, screen) records made (S1).
-        std::vector<long long> writer_calls{ std::vector<long long>(kArcReasonCount, 0) };
-        /// Per reason index: writer invocations that reached no admitted arc (S1).
-        std::vector<long long> writer_unknown{ std::vector<long long>(kArcReasonCount, 0) };
         /// The phase-3 no-verdict population split by the reason mask of the gap that
         /// preceded the return (S1).  Same indices; a return whose gap mask is empty
         /// (no fold ran, e.g. the knob was armed mid-lineage) is counted in
@@ -894,7 +890,7 @@ namespace GnssProcessor {
         long long anchor_fs_new_gen{ 0 };     ///< of those, a return with new generations.
         long long anchor_fs_events{ 0 };      ///< ARC anchor_first_sighting_on_return rows written.
         /// Coverage-gate drop edges seen by this class (denominator; the same edges
-        /// class (h) counts, read here with the generation test as well).
+        /// class (h) counts, read here arc by arc on the admitted side).
         long long anchor_drop_edges{ 0 };
         long long anchor_drop_arcs_tracking{ 0 }; ///< arcs Tracking at the edges, summed.
         long long anchor_drop_arcs_gap{ 0 };      ///< arcs Gap or Reentered at the edges, summed.
@@ -953,22 +949,22 @@ namespace GnssProcessor {
      *
      * Resolves the ledger's horizon as the maximum of the readers' gap windows
      * (@c network.phase_leveling_max_gap_s, @c network.emit_pb_hold_max_gap_s,
-     * @c network.readmit_seed_horizon_s), sizes
-     * the per-station caches, records the station names, and reads
-     * @c network.signal_roster as the trace switch.
+     * @c network.readmit_seed_horizon_s), sizes the per-station caches, records the station names, types the
+     * phase-family table, reads @c network.signal_roster as the trace switch, arms the reason buffer
+     * (@c network.ledger_screens) and turns on every station's record of its pruned ambiguities.
      *
-     * @param ctx      Run context; @c ctx.roster and @c ctx.arc_ledger are filled in.
+     * @param ctx      Run context; @c ctx.roster, @c ctx.arc_ledger and @c ctx.reasons are filled in.
      * @param config_  The run's config.
-     * @param log      Producer logger (one line stating what is built and whether the
-     *                 trace is written).
-     * @param stations The producer roster.  The held-out consumer is not on it.
+     * @param log      Producer logger (one line stating what is built and whether the trace is written, and one
+     *                 more each for the phase families and the ledger screens when they are armed).
+     * @param stations The producer roster (written: the prune records).  The held-out consumer is not on it.
      */
     void networkSignalRosterArm(NetworkRunContext& ctx, const GnssConfig& config_,
                                 const std::shared_ptr<spdlog::logger>& log,
                                 std::vector<NetStation>& stations);
 
     /**
-     * @brief The phase-family table of network.phase_families, typed once (card NRF section 109.1, amendment 1).
+     * @brief The phase-family table of network.phase_families, typed (each setup step that needs it calls this).
      *
      * Each entry "<constellation>:<member>><identity>" (the loader checks its form) becomes a row of two signals of the
      * constellation; an entry whose codes do not parse as signals of one band is refused with an exception.
@@ -1033,11 +1029,11 @@ namespace GnssProcessor {
      * @brief The admitted phase arcs of this epoch.  Pure function.
      *
      * @c modeled[i] exists only for satellites that passed the elevation mask, and
-     * @c PppObservation::observed holds only the signals the model built (the
-     * canonical latch, its second-code companions and whatever the allow list admitted),
+     * @c PppObservation::observed holds only the signals the model built (the canonical latch, its second codes and
+     * second phases, and under channel_mode all every admitted channel) less those a screen has withheld by then,
      * which is the set that @c local_carry and the ambiguity states are keyed from.
-     * The roster's admitted lifecycle and the re-entry population
-     * both use this one definition, so the two cannot diverge.
+     * The audit calls this after the screens.  The re-entry population (@ref signalRosterModelledArcs) walks the same
+     * rows in PASS A, before them, so an arc a screen withholds at this epoch can be in it and is not in this set.
      *
      * @param modeled Per-station modelled observations of this epoch.
      * @param present Per-station PASS-A presence.
@@ -1053,9 +1049,9 @@ namespace GnssProcessor {
      *        function.
      *
      * @ref GnssProcessor::signalRosterAdmittedArcs "signalRosterAdmittedArcs" restricted by the roster's role.  This is the
-     * population the re-entry response is defined on: the response frees a carried
-     * level, and only a modelled signal has one.  An arc whose cell the roster cannot
-     * answer for (a constellation with no priority list, or the first epoch of a
+     * population the re-entry response is defined on.  Only a band's latched phase passes: a second phase or an extra
+     * channel (@c BandRoster::modelled_extra) is rejected, although it has a carried level of its own.  An arc whose
+     * cell the roster cannot answer for (a constellation with no priority list, or the first epoch of a
      * constellation, whose latch is decided inside @c computeModels downstream of the
      * build seam) is rejected and counted, not admitted.
      *
@@ -1133,9 +1129,9 @@ namespace GnssProcessor {
      * cell's modelled phase; anywhere else it stays empty instead of being derived
      * from the code's attribute.
      *
-     * Observation only: nothing reads @c BandRoster::datum_phase or @c datum_code.
-     * The fields are rebuilt with the roster at the next epoch, so the census is
-     * accumulated here.
+     * Observation only: the solve does not read @c BandRoster::datum_phase or @c datum_code; the plan table and the
+     * wire's declaration (@c network.ledger_emit) do.
+     * The fields are rebuilt with the roster at the next epoch, so the census is accumulated here.
      *
      * @param ctx         Run context (the roster and the counters).
      * @param if_pin_real Satellite -> the two realized IF-pin code signals.
@@ -1145,12 +1141,12 @@ namespace GnssProcessor {
         const std::map<std::string, std::pair<std::string, std::string>>& if_pin_real);
 
     /**
-     * @brief The disagreement pass: counts every class of P4 and does nothing else.
+     * @brief The disagreement pass: counts classes (a) and (c) to (g) and advances the ledger's admitted lifecycle.
      *
      * Runs late in the epoch, where each input exists: the tracker's rows are built
      * in PASS A, @c local_carry is post-harvest, the ambiguity states are
      * post-assembly, the anchor incumbents are post-election and the solution epoch
-     * is post-emit.  Read only; changes nothing.
+     * is post-emit.  It changes nothing of this epoch; steps of the next one read the ledger it advances.
      *
      * Phase 2 adds the admitted lifecycle here, ahead of every class that reads it:
      * each station's modelled phase rows (@c PppObservation::observed, which is what
@@ -1171,12 +1167,12 @@ namespace GnssProcessor {
      * under its former name.
      *
      * @param run The run (network/driver/Run.hpp). Written through non-const bindings: run.ctx (ctx),
-     *            run.traces (traces). Read: run.config (config_), run.log (log),
-     *            run.setup.stations (stations), run.engines.slip_qc.epoch.computed ?
+     *            run.traces (traces), run.setup.stations (stations: the record of pruned ambiguities is taken).
+     *            Read: run.config (config_), run.log (log), run.engines.slip_qc.epoch.computed ?
      *            &run.engines.slip_qc.epoch : nullptr (raw).
-     * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se),
-     *           ep.pass_a.modeled (modeled), ep.pass_a.present (present),
-     *           ep.funnel.carry_slipped_ambs (freed), ep.prep.sol (sol), ep.emitted (emitted).
+     * @param ep The epoch (network/driver/Epoch.hpp), read only. Bindings: ep.se (se), ep.pass_a.modeled (modeled),
+     *           ep.pass_a.present (present), ep.funnel.carry_slipped_ambs (freed, unused), ep.prep.sol (sol),
+     *           ep.emitted (emitted), ep.events.slip (slip_ev), ep.events.harvest.sid_carry_prune_deaths (same name).
      *
      * The former parameters, by binding:
      *   - @p ctx = run.ctx: Run context.
@@ -1202,8 +1198,8 @@ namespace GnssProcessor {
     /**
      * @brief Count one coverage-gate drop edge against the ledger (class h).
      *
-     * Called from the driver's existing @c gate_drop.events loop, so the edge is
-     * counted where it is already evented.  No-op in a context no run set up.
+     * Called from the @c gate_drop.events loop of network/solve/PhaseAnchorEpoch.cpp, so the edge is counted where it
+     * is already evented (never under @c network.phase_datum_eq34).  No-op in a context no run set up.
      *
      * @param ctx    Run context.
      * @param sat    Satellite of the dropped family.
@@ -1215,9 +1211,9 @@ namespace GnssProcessor {
     /**
      * @brief Fold the election's ledger read.
      *
-     * Called from the driver after @c networkElectPhaseAnchors returns and its
+     * Called from network/solve/PhaseAnchorEpoch.cpp after @c networkElectPhaseAnchors returns and its
      * @c gate_drop.events loop has run, where the per-epoch @ref GnssProcessor::AnchorReentry "AnchorReentry" result
-     * is in scope and every other election readback is already folded.  Counts the
+     * is in scope (never under @c network.phase_datum_eq34, whose chain elects instead).  Counts the
      * first sightings the ledger identifies as returns, emits their identity, and
      * reports phase 4b's restore decisions.  No-op when the read is not armed.
      *
@@ -1271,14 +1267,14 @@ namespace GnssProcessor {
     struct NetworkRunEndView;
 
     /**
-     * @brief Run-end report: the signal roster: signals as planned (NOM N3a), the roster and the
-     *        arc ledger (SID phase 1).
+     * @brief Run-end report: the signal roster: signals as planned, the roster and the
+     *        arc ledger, and the phase families.
      *
-     * The subsystem's one row of kNetworkRunEndReports.  Its sections, defined
-     * beside it in SignalRoster.cpp, print in this order, each gated on its own knob:
-     *   - networkSignalRosterPlanRunEnd: signals as planned (NOM N3a).
-     *   - networkSignalRosterLedgerRunEnd: the signal roster and the arc ledger (SID phase 1).
-     *
+     * One row of kNetworkRunEndReports.  Its sections, defined beside it in SignalRoster.cpp, print in this order, the
+     * first two on every network run:
+     *   - networkSignalRosterPlanRunEnd: signals as planned.
+     *   - networkSignalRosterLedgerRunEnd: the signal roster and the arc ledger.
+     *   - networkSignalRosterPhaseFamilyRunEnd: the phase families (silent without network.phase_families).
      * @param v The run at its end (network/runend/RunEnd.hpp).
      * @return 0, or the last non-zero verdict of its sections.
      */
@@ -1312,12 +1308,15 @@ namespace GnssProcessor {
      * holds; for each station and constellation with modelled phases on two bands or
      * more, the canonical pair (digits 1 and 2) against the two lowest modelled bands;
      * for each constellation, every pair of modelled signals of one observation type
-     * under the two channel-family definitions.  Reads the roster only.
+     * under the two channel-family definitions.  Reads the roster and the product cache's clock-reference pairs.
      *
-     * @param rs The roster of the epoch.
-     * @param c  The census to add to.
+     * @param rs              The roster of the epoch.
+     * @param c               The census to add to.
+     * @param sat_gf_bds_tgd1 @c network.sat_gf_bds_tgd1: the group-delay pair of a BeiDou
+     *                        satellite is (B1I, B3I); false keeps the
+     *                        band-digit rule.
      */
-    void signalRosterSiteCensus(const SignalRoster& rs, RosterN3bCensus& c);
+    void signalRosterSiteCensus(const SignalRoster& rs, RosterN3bCensus& c, bool sat_gf_bds_tgd1 = false);
 
     /**
      * @brief The signal that stands for a (station, constellation, band) in one

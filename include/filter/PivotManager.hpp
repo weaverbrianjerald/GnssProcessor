@@ -139,11 +139,17 @@ public:
      *                      offset by itself.  This is the code-only analogue of
      *                      the phase path's @c was_disturbed re-seed.  Unioned
      *                      per constellation and consumed with the request.
+     * @param avoid_sats    Satellites that become the replacement only when no
+     *                      other above the pivot elevation threshold is left: a
+     *                      request that names every candidate still moves the
+     *                      pivot.  Unioned per constellation and consumed with
+     *                      the request.
      */
     void requestForcedHandover(const std::string& constellation,
                                 const std::string& reason,
                                 const std::set<std::string>& exclude_sats = {},
-                                const std::set<std::string>& reinflate_sats = {});
+                                const std::set<std::string>& reinflate_sats = {},
+                                const std::set<std::string>& avoid_sats = {});
 
     /**
      * @brief Freeze pivot ambiguity covariances to zero.
@@ -302,8 +308,8 @@ public:
      *   - @c StateManager's frozen-pivot set is cleared so iono and
      *     sat-bias process noise applies to all satellites again
      *
-     * The iono / sat-bias / ambiguity state values of the old pivot are
-     * not modified here; they remain at value=0 with variance=0 (the
+     * The iono / sat-bias / ambiguity states of the old pivot are not
+     * modified here; they keep their values with variance=0 (the
      * frozen-pivot signature).  The caller (handleGap) is expected to drop
      * those states via the relevant
      * @c StateManager::pruneXxxStatesExcept({}) calls before the
@@ -683,6 +689,11 @@ private:
     /// and erased when the matching request is consumed.  This keeps the
     /// forced handover from re-anchoring on another offset satellite.
     std::map<std::string, std::set<std::string>> forced_handover_exclude_;
+
+    /// Per-constellation satellites a forced handover avoids while another
+    /// replacement is left (@c avoid_sats of @c requestForcedHandover); erased
+    /// when the matching request is consumed.
+    std::map<std::string, std::set<std::string>> forced_handover_avoid_;
 
     /// Per-constellation non-pivot satellites whose ionosphere / sat-bias
     /// state is re-inflated after a code-detected forced handover, carried

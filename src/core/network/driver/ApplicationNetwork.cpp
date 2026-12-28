@@ -7,12 +7,12 @@
  * shared satellite-parameter block by an exact Schur complement, which estimates
  * the estimable satellite clock and phase bias under an explicitly declared
  * minimum-constraint S-basis.  The products are emitted in IGS-SSR convention for
- * the companion PPP_RTK_User consumer.  The translation unit sits alongside
- * ApplicationBaseline.cpp and ApplicationRealtime.cpp.
+ * the companion PPP_RTK_User consumer.  The other modes' translation units,
+ * ApplicationBaseline.cpp and ApplicationRealtime.cpp, are in src/core/app.
  *
  * runNetwork is a thin orchestrator: the epoch loop is glue around calls into
  * single-concern seams.  New network code goes in the matching seam, not here:
- *   Setup / run end     network/driver/ApplicationNetworkSetup.cpp · network/runend/Teardown (walks
+ *   Setup / run end     network/driver/SetupStages.hpp (the stages, their files) · network/runend/Teardown (walks
  *                       the run-end table of network/runend/RunEnd)
  *   Setup builders      one per concern, in that concern's file, called in order from
  *                       runNetwork
@@ -36,15 +36,15 @@
  *       pin datum the datum (pivot) station goes first, so its usable phase-signal
  *       set restricts the phase-bias columns to those backed by a pivot-receiver
  *       ambiguity pin.  The shared column layout is then registered: a clock for
- *       every satellite any station sees, and a phase bias for each signal in the
+ *       every satellite at least two stations see, and a phase bias for each signal in the
  *       pivot's set.
  *
- *   PASS B (assembly)  networkStationRows produces an
- *       undifferenced H / innovation / R block per station
- *       (DifferencingMode::None).  Its columns split three ways: satellite clock
- *       (−1) and phase bias (+1) scatter into the shared border A_s; the three
- *       receiver-position columns are dropped (coordinates are fixed); the rest
- *       form the station's private nuisance block A_r.  In the pin datum the pivot
+ *   PASS B (assembly)  networkStationRows produces each station's undifferenced rows: the
+ *       innovation, the variance and the Jacobian entries of each row (no dense H).  Their
+ *       columns split three ways: satellite clock (−1) and phase bias (+1) scatter into the
+ *       shared border A_s; the three receiver-position columns are dropped (coordinates are
+ *       fixed) or, under network.station_position_prior, become east, north and up offsets in
+ *       A_r; the rest form the station's private nuisance block A_r.  In the pin datum the pivot
  *       also folds tight-prior pins on its own ambiguities.  These pins are the
  *       local half of the S-basis, so the emitted phase bias carries that
  *       pivot-receiver ambiguity lump (Odijk Eq. 4).
@@ -67,9 +67,9 @@
  * satellite code bias (network.estimate_sat_code_bias), post-fit network QC (RAIM,
  * satellite-clock QC), a streaming epoch source (network.streaming.enable) and a
  * producer-side AR (network.ambiguity_resolution) that is log-only unless its
- * fixed-cycle fold is set to emit.  Atmosphere products and the GLONASS FCN bias
- * are not produced; GLONASS is admitted only code-only (network.estimate_glonass),
- * with no FDMA phase bias.  Every station's coordinates must be known and its observation
+ * fixed-cycle fold is set to emit.  The stations' slant ionosphere and wet delays reach the product file only under
+ * network.emit_link_iono and network.emit_zwd.  The GLONASS FCN bias is not produced: GLONASS is admitted code-only
+ * (network.estimate_glonass), with no FDMA phase bias.  Every station's coordinates must be known and its observation
  * RINEX path must be set explicitly in the config: the PathResolver network gate is
  * deferred, so resolveData() here serves only products and broadcast navigation.
  */
@@ -142,7 +142,7 @@
 #include "network/assembly/ChannelAll.hpp"      // all-channel census
 #include "network/emit/LedgerEmit.hpp"  // emitter read against the ledger, declared roster
 #include "network/carry/InstallCarry.hpp" // installPosterior, the fold telemetry and the innovation-flag drain
-#include "network/carry/DdPriorBuild.hpp" // buildCarryDdPriors free function
+#include "network/carry/DdPriorBuild.hpp" // networkBuildCarryDdPriors
 #include "network/solve/SolveGlue.hpp" // datum, solve and within-epoch RAIM
 #include "network/diag/IonoDiag.hpp"    // iono / ZWD / anchor-info viz traces
 #include "network/diag/DdFrac.hpp"    // cross-station DD fractional-residual trace
@@ -237,7 +237,7 @@ int Application::runNetwork() {
                   "if orbits are missing).");
     }
 
-    // --- Phases 2-4, sinks, contract and consumer (in ApplicationNetworkSetup.cpp)
+    // --- Phases 2-4, sinks, contract and consumer (the stages of ApplicationNetworkSetup.cpp)
     // `setup` stays at one address for the whole run: MultiRinexSync references
     // setup.roster, and the closed-loop engine holds &setup.network_store plus a
     // GnssConfig& to setup.consumer_config (see SetupResult.hpp).
@@ -316,10 +316,10 @@ int Application::runNetwork() {
     const int eigen_threads_saved = Eigen::nbThreads();
     if (parallel_on) Eigen::setNbThreads(1);
 
-    // [TIMING] Wall clock of the per-epoch loop alone (excluding startup: product
-    // cache load and per-station RINEX parse).  It isolates the per-epoch compute that
-    // scales with station count, which is the scaling metric, and counts only epochs
-    // that entered processing (past the max-duration cutoff).  The run's timing record
+    // [TIMING] Wall clock from here to the run end: the estimator's configuration, the warm resume, the code-bias
+    // census and the epoch loop (startup is excluded: product cache load and per-station RINEX parse).  It is the
+    // scaling metric, the compute that grows with the station count; the run end divides it by the processed
+    // epochs (n_loop_epochs).  The run's timing record
     // (network/driver/RunGroups.hpp) also holds the assembly wall, the profiled-epoch
     // count and the sub-block totals; the run end reports all of them.
     NetworkRunTiming& timing = run.timing;

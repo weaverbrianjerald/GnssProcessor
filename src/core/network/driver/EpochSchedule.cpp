@@ -38,14 +38,14 @@ std::string timeOfDay(const GnssTime& t) {
 std::string networkEpochScheduleLine(const SyncScheduleReport& r, const std::string& datum, int floor) {
     return fmt::format(
         "Network: EPOCH SCHEDULE union (network.epoch_schedule): {} producer station(s) on a {:g} s grid, {} "
-        "epoch(s): {} of the clock datum station {}, {} without it in {} span(s){}; {} grid epoch(s) under the "
-        "floor of {} station(s); {} station epoch(s) off the grid",
+        "epoch(s) in the run: {} of the clock datum station {}, {} without it in {} span(s){}; {} grid epoch(s) under "
+        "the floor of {} station(s); {} station epoch(s) off the grid; {}",
         r.key_stations, r.step_s, r.epochs, r.reference_epochs, datum, r.without_reference,
         r.spans_without_reference,
         r.longest_span_epochs > 0 ? fmt::format(" (the longest {} epoch(s) from {})", r.longest_span_epochs,
                                                 timeOfDay(r.longest_span_start))
                                   : std::string(),
-        r.under_floor, floor, r.off_grid);
+        r.under_floor, floor, r.off_grid, r.outsideText());
 }
 
 void networkEpochScheduleEdges(NetworkRun& run, const NetworkEpoch& ep) {

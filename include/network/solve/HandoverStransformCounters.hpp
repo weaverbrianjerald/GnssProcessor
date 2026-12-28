@@ -23,6 +23,7 @@ struct HandoverStransformCounters {
     long long sts_pre_redetected = 0;    ///< re-detections after a skipped epoch, released without a second transform
     long long sts_pre_mismatch = 0;      ///< changed constellations the solve glue elected differently from the preview (the transform ran after PASS B instead)
     long long sts_pre_undone = 0;        ///< previewed transforms undone after a skipped epoch, the next election having chosen another pivot
+    long long sts_withheld_undone = 0;   ///< transforms after the rows taken back at an epoch without a stored solution
     long long sts_selfcheck_fail = 0;    ///< post-transform |x_q| or re-derived c0 above tolerance (§8.4 INC-3)
     double    sts_max_abs_c0 = 0.0;      ///< largest |c0| applied over the run (m)
     double    sts_last_c0 = 0.0;         ///< the last c0 applied (m)

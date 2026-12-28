@@ -6,27 +6,27 @@
  *
  * ### Purpose
  *
- * Of the 29 arc-keyed containers in @c RunContext.hpp, 5 are keyed at the
- * signal level, and 31 lifecycle holders emit nothing at their birth and death
- * edges.  Among them, @c pruneAmbiguitiesExcept destroys an
- * ambiguity after one missed epoch, with no window and no event, and the gap prune
- * of @c local_carry is silent.  The lifecycle vocabulary exists in three places
- * (@c adm_arc, @c pb_hold, @c gl_state) in three incompatible key spaces, and is
- * absent from the one container the producer depends on.  Audit:
- * `runs/_msc/sid_audit_report_2026-09-22.md`, Part B.
+ * The audit of 2026-09-22 (`runs/_msc/sid_audit_report_2026-09-22.md`, Part B) found 29 arc-keyed
+ * containers in the run state, 5 of them keyed at the signal level, and 31 lifecycle holders that
+ * emitted nothing at their birth and death edges.  Among them, @c pruneAmbiguitiesExcept destroyed an
+ * ambiguity after one missed epoch with no window and no event (this ledger now marks it), and the gap
+ * prune of the leveling carry was silent (now counted, and with @c network.signal_roster traced as a
+ * @c carry row).  The lifecycle vocabulary existed in three places (the measurement admission, the
+ * phase-bias hold, the gross line-of-sight screen) in three incompatible key spaces, and was absent
+ * from the one container the producer depends on, the leveling carry (now @c net::ArcState::amb).
  *
- * This ledger is one state machine those containers can read.  It is built on
- * every network run; the solve reads it only through a signal-identity
- * reader armed by its own knob, so with none armed it counts and traces and the
- * solve is unchanged.
+ * This ledger is one state machine those containers can read.  It is built on every network run.  The
+ * solve reads it only in steps that a key arms; the reference files arm two of them, the targets of a
+ * wind-up restart (@c network.cycle_slip.windup_restart_refloat) and the chain's kept tree edges (@c kept in
+ * @c network.phase_datum_eq34_event_rows).  With none armed it only counts, and the solve is unchanged.
  *
  * ### The machine
  *
  * @verbatim
  *   Absent ---- present ----> Tracking          (birth, generation += 1)
- *   Tracking -- missed  ----> Gap               (gap opens)
+ *   Tracking or Reentered -- missed --> Gap     (gap opens)
  *   Gap ------- present ----> Reentered         (inside the horizon)
- *   Reentered - present ----> Tracking          (one epoch later, silently)
+ *   Reentered - present ----> Tracking          (at the next epoch that holds the station, silently)
  *   Gap ------- horizon ----> Dead              (reason mask records why)
  *   Dead ------ present ----> Tracking          (birth, generation += 1)
  *   Dead ------ forget  ----> record reset (the arc's row stays)
@@ -69,10 +69,10 @@
  *
  * About 1 200 live records per epoch at 58 stations and about 6 000 at 305.  The
  * per-transition event stream is therefore holdoff-throttled per (station,
- * transition), and birth events are suppressed on the first epoch.  The
- * per-transition trace (`logs/network_arc_ledger.csv`) is not throttled and holds
- * every edge.  Each trace row names its side: raw, adm, or carry (a carry row is
- * written when the carry's gap prune retires an arc).
+ * transition), and birth events are suppressed on the first epoch.  The per-transition trace
+ * (`logs/network_arc_ledger.csv`), written like the roster's event rows only under
+ * @c network.signal_roster (off by default), is not throttled and holds every edge.  Each row names
+ * its side: raw, adm, or carry (a carry row is written when the carry's gap prune retires an arc).
  */
 
 #include <cstddef>
@@ -94,15 +94,15 @@ namespace GnssProcessor {
     /**
      * @brief The five lifecycle states of one (station, satellite, signal) arc.
      *
-     * @c Absent is never stored: a record exists only from its first sighting on,
-     * and the value is the "before the first sighting" reading a step reports as
-     * its @c from state.
+     * On the raw side @c Absent is never stored: a record exists only from its first sighting
+     * on, and a step reports the value as its @c from state at that sighting.  The admitted side
+     * holds it in the record (@c ArcRecord::adm_state) until the arc's first admitted row.
      */
     enum class ArcState {
         Absent,     ///< never seen, or forgotten after death.
-        Tracking,   ///< present at this epoch and at the previous one.
+        Tracking,   ///< present at this epoch: just born, or present at the previous one too.
         Gap,        ///< missed at least one epoch, still inside the horizon.
-        Reentered,  ///< returned this epoch after a gap (one epoch wide).
+        Reentered,  ///< returned from a gap at the last epoch that held the station.
         Dead        ///< the gap outran the horizon; kept for the forget window.
     };
 
@@ -120,24 +120,24 @@ namespace GnssProcessor {
      *        side, where only @ref GnssProcessor::kArcReasonHorizon "kArcReasonHorizon" is written) and on
      *        @c ArcRecord::adm_reason_mask (admitted side).
      *
-     * Every screen that removes a modelled row, a satellite or a station records
-     * the arcs it removed, with its own bit, in the per-epoch @ref GnssProcessor::ArcReasonEpoch "ArcReasonEpoch"
-     * buffer, and the fold in @ref GnssProcessor::ArcLedger::admitEpoch "ArcLedger::admitEpoch" stamps that mask on the
-     * admitted gap the removal opened.  An admitted gap
-     * that no writer explains carries @c kArcReasonUnknown; that bit counts the
-     * phase-3 no-verdict returns that remain unexplained.
+     * Each screen with a bit below records the arcs it removed in the per-epoch
+     * @ref GnssProcessor::ArcReasonEpoch "ArcReasonEpoch" buffer, and the fold in
+     * @ref GnssProcessor::ArcLedger::admitEpoch "ArcLedger::admitEpoch" stamps that mask on the admitted gap the
+     * removal opened.  A removal with no writer (the phase withhold of the signal integrity classifier, a record
+     * dropped by the admissions ahead of the roster) leaves a gap that carries @c kArcReasonUnknown; that bit
+     * counts the phase-3 no-verdict returns that remain unexplained.
      */
     enum ArcDeathReason : unsigned {
         kArcReasonNone      = 0u,       ///< no reason recorded.
         kArcReasonHorizon   = 1u << 0,  ///< the gap outran the readers' longest window.
         kArcReasonMask      = 1u << 1,  ///< the elevation mask refused the LOS.
         kArcReasonSlip      = 1u << 2,  ///< a slip tier erased or refloated the arc.
-        kArcReasonGate      = 1u << 3,  ///< the coverage gate dropped the family's column.
-        kArcReasonPrune     = 1u << 4,  ///< the state vector pruned the column.
+        kArcReasonGate      = 1u << 3,  ///< a coverage gate dropped the column, or a satellite under 2 stations.
+        kArcReasonPrune     = 1u << 4,  ///< no writer: a pruned column is the mark @c ArcRecord::state_pruned instead.
         kArcReasonAllowlist = 1u << 5,  ///< the network signal allow list excluded the signal.
         kArcReasonAdmission = 1u << 6,  ///< the measurement-admission / DW screen withheld the band.
         kArcReasonReadmit   = 1u << 7,  ///< the readmit horizon parked the satellite's carries.
-        kArcReasonGross     = 1u << 8,  ///< the gross-LOS screen removed the arc or its satellite.
+        kArcReasonGross     = 1u << 8,  ///< the gross-LOS screen erased the arc's carry (not under its bounded hold).
         kArcReasonDeweight  = 1u << 9,  ///< a de-weight, not a removal; excluded from every gap mask.
         kArcReasonNoModel   = 1u << 10, ///< the model built no row (no product, no usable pair, eclipsing).
         kArcReasonUnknown   = 1u << 11  ///< an admitted gap opened and no writer fired.
@@ -220,15 +220,21 @@ namespace GnssProcessor {
 
         // --- Admitted lifecycle, kept beside the raw one -----
         //
-        // The two populations differ: the raw side is observed upstream of the
-        // elevation mask, the allow list and every admission screen, while
-        // `local_carry` and the ambiguity states are keyed from the station's
-        // modelled rows.  The two sides are reported separately and never summed;
-        // a reader that keys on the ledger (phase 3) reads this side.
+        // The two populations differ: the raw side is observed after the admissions that drop whole records (station
+        // verdict, canonical pair, second band, band identity) but upstream of the elevation mask, the allow list
+        // and the screens on modelled rows, while the leveling carry (@c net::ArcState::amb) and the ambiguity
+        // states are keyed from the station's modelled rows.  The two sides are reported separately and never
+        // summed; a reader that keys on the ledger (phase 3) reads this side.
         ArcState  adm_state{ ArcState::Absent };    ///< current admitted-side state.
         long long ep_first_admitted{ -1 };          ///< epoch of the first admitted row ever.
         long long ep_last_admitted{ -1 };           ///< epoch of the most recent admitted row.
         long long ep_adm_state_changed{ -1 };       ///< epoch @ref adm_state was entered.
+        /// Epoch the current unbroken admitted run counts from: the birth's, or the one after a return from a gap.
+        /// Written once a run, at the birth or at the return, and read by the life stamp (network/ar/ArcLife.hpp).
+        /// @ref ep_adm_state_changed is another date when @c admitEpoch does not see the station in the epoch after the
+        /// return (withheld, left out by the decimation, or without rows of the station): Reentered then becomes
+        /// Tracking later.
+        long long ep_adm_run_start{ -1 };
         double    t_last_admitted_s{ 0.0 };         ///< continuous GPS seconds of the most recent admitted row.
         int       adm_gap_len_ep{ 0 };              ///< epochs missed by the current or last admitted gap.
         int       adm_generation{ 0 };              ///< increments at every admitted birth.
@@ -242,9 +248,7 @@ namespace GnssProcessor {
         // vector has to shrink); these fields record that it happened, so the
         // arc's next admitted re-entry or birth can report that its column was
         // re-created rather than carried.  Nothing in the solve reads them.
-        bool      state_pruned{ false };            ///< the column was pruned while this arc was in an admitted Gap inside the horizon.
-        long long ep_state_pruned{ -1 };            ///< epoch of that prune.
-        long long n_state_pruned{ 0 };              ///< how often it has happened to this arc.
+        bool      state_pruned{ false };            ///< pruned while this arc was in an admitted Gap inside phase_leveling_max_gap_s.
 
         /**
          * @brief Epochs the admitted side has missed as of @p ep.
@@ -279,7 +283,7 @@ namespace GnssProcessor {
         ArcTransition transition{ ArcTransition::None };   ///< the edge crossed (None when the arc stayed in its state)
         ArcState  from{ ArcState::Absent };   ///< state before the step.
         ArcState  to{ ArcState::Absent };     ///< state after the step.
-        int       gap_len_ep{ 0 };            ///< epochs missed (meaningful at Reentry and Death).
+        int       gap_len_ep{ 0 };            ///< epochs missed; at a Birth since the last sighting (0 at the first).
         int       generation{ 0 };            ///< the generation after the step.
         int       prev_generation{ 0 };       ///< the generation before a Birth (0 = a true first sighting).
         unsigned  reason_mask{ kArcReasonNone };   ///< reason bits of the side the step describes (@ref ArcRecord::reason_mask or @ref ArcRecord::adm_reason_mask at the step)
@@ -321,7 +325,7 @@ namespace GnssProcessor {
         bool refloat_no_verdict{ false };       ///< network.ledger_reentry_no_verdict == refloat.
         std::vector<ArcReentryArc> arcs;        ///< the population, in key order.
         long long outside_horizon{ 0 };         ///< admitted returns past phase_leveling_max_gap_s (not in @ref arcs).
-        long long not_modelled{ 0 };            ///< admitted returns whose signal the roster does not call Modelled.
+        long long not_modelled{ 0 };            ///< all admitted phase arcs of the epoch not Modelled, returns or not.
     };
 
     /// @brief The per-epoch reason buffer, defined below the class.
@@ -352,8 +356,8 @@ namespace GnssProcessor {
      * Held by @c NetworkRunContext (@c ctx.arc_ledger), bound to
      * @c ctx.entities: the records are the @c ledger fields of the arc table's rows
      * (see the file header).  Not part of the warm-resume fingerprint and not
-     * snapshotted: the solve reads no value from it, so a resumed run re-seats every
-     * arc at its first post-resume sighting, as a fresh observer would.
+     * snapshotted: a resumed run re-seats every arc at its first post-resume sighting, as a
+     * fresh observer would, and the solve's readers (file header) see this run's sightings only.
      */
     class ArcLedger {
     public:
@@ -563,21 +567,21 @@ namespace GnssProcessor {
     /**
      * @brief The per-epoch reason buffer the screens write.
      *
-     * Owned by @c NetworkRunContext.  Every screen that removes a modelled row, a
-     * satellite or a station records the arcs it removed, with its own bit, here;
-     * the roster's audit pass folds the buffer into the ledger, so an admitted gap
-     * carries the reasons that opened it.
+     * Owned by @c NetworkRunContext.  Each screen with a reason bit records the arcs it
+     * removed here; the roster's audit pass folds the buffer into the ledger, so an
+     * admitted gap carries the reasons that opened it, or @c kArcReasonUnknown when the
+     * removal has no writer.
      *
      * With @c armed false (the default, @c network.ledger_screens off) every
      * writer returns on its first line: no walk, no allocation, no counter moved.
-     * The fold then hands @c nullptr to the machine, so the ledger's behaviour is
-     * unchanged and the solve is byte-identical.
+     * The fold is still handed the buffer, reads @c armed false and stamps no reason, so the
+     * ledger's behaviour is unchanged and the solve is byte-identical.
      *
-     * The buffer is opened at the start of the fold's epoch through
-     * @ref arcReasonBeginEpoch rather than cleared at the build seam, because the
+     * The buffer is opened at the roster's build (networkBuildSignalRoster) through
+     * @ref arcReasonBeginEpoch, which keeps the late bits and clears the rest, because the
      * readmit park writes downstream of the audit pass; see @ref kArcReasonLateMask.
      * The gross-LOS screen writes before the fold (its calls precede
-     * networkSignalRosterAudit in ApplicationNetwork.cpp), so its bits reach the
+     * networkSignalRosterAudit in ApplicationNetworkEpoch.cpp), so its bits reach the
      * fold of their own epoch.
      */
     struct ArcReasonEpoch {
@@ -589,11 +593,11 @@ namespace GnssProcessor {
         /// writer cannot inherit a stale bit.  Rebuilt at every
         /// @ref arcReasonBeginEpoch.
         std::map<ArcLedger::Key, unsigned> late;
-        /// Writer calls per reason index.  A writer with zero calls is dead wiring
-        /// (invariant 4), and the run-end table reports it as such.
+        /// Arc records made per reason index, one per arc an expansion reached.  0: the reason has no writer
+        /// (horizon, prune), its screen removed nothing or reached no arc (@ref calls_unknown), or it is not wired.
         std::vector<long long> calls{ std::vector<long long>(kArcReasonCount, 0) };
-        /// Writer calls that named an arc the ledger has never admitted, so the
-        /// screen fired on something outside the admitted population.
+        /// Records of an arc the ledger holds no record of (the writer's @c known false), and expansions
+        /// that reached no arc alive on the admitted side.
         std::vector<long long> calls_unknown{ std::vector<long long>(kArcReasonCount, 0) };
     };
 
@@ -606,7 +610,7 @@ namespace GnssProcessor {
     void arcReasonBeginEpoch(ArcReasonEpoch& buf, long long ep);
 
     /**
-     * @brief Record one reason for one arc.  This is the whole writer API.
+     * @brief Record one reason for one arc.  A screen that names no single arc uses @ref arcReasonExpand.
      *
      * @param buf   The buffer; a no-op when it is not armed.
      * @param key   The arc the screen removed.
@@ -628,10 +632,10 @@ namespace GnssProcessor {
      *        one station: the expansion rule for a screen with no per-arc identity.
      *
      * The elevation mask refuses a whole LOS, the readmit horizon parks a whole
-     * satellite, and the coverage gate removes a whole family; none of them names
-     * a signal.  Such a writer expands to the arcs the screen removed, which on
-     * the admitted side are the arcs alive (admitted Tracking or Reentered) when
-     * the screen fired.
+     * satellite, and the phase-bias coverage gate drops a (satellite, signal) family at every
+     * station; none of them names an arc.  Such a writer expands to the arcs the screen
+     * removed, which on the admitted side are the arcs alive (admitted Tracking or Reentered)
+     * when the screen fired.
      *
      * @param buf     The buffer; a no-op when it is not armed.
      * @param led     The ledger, read-only.
@@ -646,15 +650,15 @@ namespace GnssProcessor {
                               const std::string& signal, unsigned bit);
 
     /**
-     * @brief The admitted Gap-to-Reentered arcs of this epoch.
+     * @brief The arcs admitted at this epoch after at least one missed epoch.
      *        Pure function.
      *
      * A query, not a step: the admitted machine is advanced once per epoch far
-     * downstream (the roster's audit pass), while the re-entry response runs in
-     * PASS A, so the population is read off the timestamps the ledger already
-     * holds instead of advancing the machine twice.  An arc qualifies when it has
-     * been admitted before (@c ep_last_admitted at or above zero), has missed at
-     * least one epoch since, and is admitted again at @p ep.
+     * downstream (the roster's audit pass), while the re-entry response runs in PASS A, so the
+     * population is read off the timestamps the ledger already holds instead of advancing the
+     * machine twice.  An arc qualifies when it has been admitted before (@c ep_last_admitted at or
+     * above zero), has missed at least one epoch since, and is admitted again at @p ep.  That includes
+     * the arcs of a station that was absent, whose state the machine froze.
      *
      * @param led        The ledger, read-only.
      * @param admitted   The (station, satellite, signal) phase arcs admitted at this epoch.

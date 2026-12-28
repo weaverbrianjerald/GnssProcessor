@@ -109,7 +109,7 @@ void networkCouplingAbsentUpdate(NetworkRun& run, const NetworkEpoch& ep, const 
     // ---- End of the bindings ----
     if (!ctx.knobs.coupling_absent) return;
     const std::size_t n_sta = est_index_of.size();
-    // A present station closes its absence (its record was read at the return, before the harvest).
+    // A present station closes its absence (read at its return: by the return's event and the wet delay's harvest).
     for (std::size_t i = 0; i < n_sta; ++i)
         if (est_index_of[i] >= 0) net::drop(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::coupling_absent);
     // The clock clones and the shared history put terms on the rows that this update does not carry.

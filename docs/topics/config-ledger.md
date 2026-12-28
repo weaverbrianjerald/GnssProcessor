@@ -16,10 +16,29 @@ hand-written head (procedure, regime vocabulary, bundles, history) and tables re
   (structural input).
 - A change is a JSON edit, `python scripts/ledger_render.py`, then
   `python scripts/make_golden_config.py --verify` and
-  `python scripts/config_posture_check.py --verify-loader`. A new knob gets its row in
+  `python scripts/config_posture_check.py --verify-loader`. `ledger_render.py` also rewrites the
+  table with which the program names unknown keys and idle ones (`scripts/gen_known_keys.py`). A key
+  is called idle only when its row carries `idle_without_parent`: every reader was looked up, and none
+  acts while the `parent` is off. `parent` alone does not say that. A new knob gets its row in
   the commit that adds it.
 - There is no promotion step separate from the ledger: a RECOMMEND row in regime for a
   golden that the golden does not arm fails `make_golden_config.py --verify`.
+- **A key that no reference file switches on also carries its state** (since 2026-12-26): `state`, `since` (the day it
+  came into that state) and `next` (one line of at most 300 characters). States: `ready`, `author`, `one_run_missing`,
+  `in_hand`, `to_mend` wait for something; `leave_off`, `remove`, `not_a_mend` wait for nothing. `ready` also names its
+  `kind` (repair, new check, feature), its `test`
+  (none, statistical, fixed size), where the claim was `counted` on the record's own products for two systems and for
+  GPS alone, and the day the gate folders were `searched` for a later run. `read` says whether one or two readers judged
+  the row. The commit that adds a key, switches one on or off, or lands a deciding result changes the row the same day.
+- **Who switches a key on** (the author, 2026-12-27: "If an implementation addresses a problem and doesn't overall harm
+  the network at a few millimeters, then we adopt"): the managing session, for a repair, a new check or a feature alike,
+  after a second reader and against a forecast frozen before the runs. A wrong integer, a good station taken out or
+  centimetres at a receiver is harm. `author` holds only what stays the author's: `main` and pushes, `CLAUDE.md`, the
+  removal of settings, downloads and streams. What the rule turns down goes to `leave_off` with the number against it.
+- [`LEFT_OFF.md`](../LEFT_OFF.md) is rendered from these fields, from `docs/branches_left.json` (branches never merged that
+  hold a mend) and from `docs/faults_left.json` (faults of the reference files that nobody has mended). Its first line
+  counts what waits and what has waited too long. `python scripts/ledger_render.py --show` prints it with today's ages,
+  `--list <state>` the entries of one state; `--check` fails on a missing state and on a stale page.
 - A verdict is only as good as its regime and its evidence: each row names the card that
   holds the measurement.
 

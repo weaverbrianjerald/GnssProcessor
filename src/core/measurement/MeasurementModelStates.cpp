@@ -275,7 +275,7 @@ namespace GnssProcessor {
                 const auto iono_seed_opt = seedIonosphere(
                     residualSeedInput(), obs,
                     [this](const std::string& satellite, const std::string& signal) {
-                        return ppp_model_.hasBiasEntry(satellite, signal);
+                        return ppp_model_.getCorrections().hasBiasEntry(satellite, signal);
                     });
                 if (iono_seed_opt.has_value())
                     log_manager_.getLogger("state_initializer")->debug(
@@ -1107,11 +1107,11 @@ namespace GnssProcessor {
                                                      const std::string& epoch_prefix,
                                                      const RequiredStates& need) {
         // --- Receiver-satellite code-bias states (user filter, uncombined raw code) ---
-        // The receiver's deviation from the published satellite code bias, so a signal whose
-        // published bias is applied (.BIA entry or SSR record) gets one: the signals without
-        // coverage keep the satellite code-bias state of ensureSatCodeBiasStates, and the two
-        // never share a (satellite, signal).  A state is born once, at the first epoch its
-        // pair is processed, and is never pruned: it outlives the arcs.
+        // The receiver's deviation from the published satellite code bias, so a signal gets one at
+        // the first processed epoch with its published bias applied (.BIA entry or SSR record).  The
+        // state is never pruned: it outlives the arcs.  With estimate_sat_biases a signal without
+        // coverage has the satellite code-bias state of ensureSatCodeBiasStates, and a signal that
+        // loses its coverage has both, each with +1 on its code rows, until the coverage returns.
         if (!config_.estimateRxSatCodeBias() || !need.is_uncombined
             || config_.getProcessingMode() == ProcessingMode::PPP_RTK_Network)
             return;

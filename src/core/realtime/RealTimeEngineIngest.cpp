@@ -7,7 +7,8 @@
  * The observation-buffering loop and the broadcast-ephemeris push stay in
  * the driver TU on purpose: both call anonymous-namespace helpers
  * (isSystemActive, refreshGlonassSlots) that are deliberately file-local
- * to RealTimeEngine.cpp.
+ * to RealTimeEngine.cpp, and moving those into a new internal header to
+ * relocate 51 lines costs more than leaving the two blocks in place.
  */
 
 #include "realtime/RealTimeEngine.hpp"

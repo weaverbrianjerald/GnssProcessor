@@ -80,6 +80,7 @@ SbasisContract armedContract(int hold_mode) {
     c.emit_pb_hold_phase_clock    = (hold_mode == 2);
     c.emit_pb_hold_smoothed       = (hold_mode == 3);
     c.windup_mode                 = kWindUpModeAccumulated;
+    c.sat_pcv_azimuth_from_y      = true;
     return c;
 }
 
@@ -339,7 +340,7 @@ void putContract(std::ostream& os, const SbasisContract& c) {
        << " clkset=" << c.clock_disc_on_set_change << " hsig=" << c.h_sigma0_source
        << " gid=" << c.generation_id << " frame=" << c.frame_id << " cepoch=" << c.coord_epoch
        << " atx=" << c.atx_id << " oref=" << c.orbit_ref << " gfd=" << c.sat_gf_datum
-       << " wumode=" << c.windup_mode << ' ';
+       << " wumode=" << c.windup_mode << " satpcvaz=" << c.sat_pcv_azimuth_from_y << ' ';
     putMap(os, "pivots", c.decl.clock_pivot_sat);
     putMap(os, "cbpin", c.cb_pin_pair);
     putMap(os, "gfpin", c.gf_pin_pair);

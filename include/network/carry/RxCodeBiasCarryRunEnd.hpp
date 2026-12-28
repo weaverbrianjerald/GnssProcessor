@@ -16,11 +16,11 @@ struct NetworkRunEndView;
 /**
  * @brief Run-end report: the receiver code-bias carry family.
  *
- * The receiver code-bias carry family: the carry itself and the H-rider census sigma0,
- * each under its own knob.
+ * The receiver code-bias carry family: the carry itself (with its in-block route), the receiver
+ * geometry-free datum and the H-rider census sigma0, each under its own knob.
  *
- * Gate: each section under its own condition, as in the teardown:
- * `config_.networkCarryRxCodeBias()`; `config_.networkHSigma0PrefitCensus()`.
+ * Gate: each section under its own condition: `config_.networkCarryRxCodeBias()`;
+ * `ctx.knobs.rx_gf_datum` other than prior_refold; `config_.networkHSigma0PrefitCensus()`.
  *
  * @param v The run at its end (network/runend/RunEnd.hpp).
  * @return 0 (this report does not set the exit code).
