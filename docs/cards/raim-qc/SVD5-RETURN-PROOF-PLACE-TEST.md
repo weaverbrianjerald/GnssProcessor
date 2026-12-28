@@ -22,8 +22,8 @@
 with it both come back at their right place 54 and 30 minutes later. Of 36 stations whose coordinate was made wrong by 3 to 10 cm, 26 are found within three hours, 18 of them at once, none comes back at
 its old place, 10 stay out (7 on the simulator, 3 of 3 cm on observed days). Without the key all 36 are found at the first settle: that is the price. No gain in the
 links is shown. **After the second reading the test is asked only for offsets under 4 cm** (section 4). With that all 24 moves of 5 and 10 cm are found at the epoch of the run without the key
-(section 5). In the earthquake with today's file nothing differs. In the harsher form without the group response one frozen bar is missed at one station, which the run without the key brings back 29 mm beside its true place. Whether that
-stands against arming is open.
+(section 5). In the earthquake with today's file nothing differs. In the harsher form without the group response one frozen bar is missed at one station: the moved stations have shifted the network, and against it a move of 62 mm
+settles 35 mm off. The second reader says yes to arming; the managing session rules on the missed bar.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -156,3 +156,15 @@ truth than the settled place both times, but with sigmas of 8 to 22 mm and seven
 what it learned then.
 
 **So:** the bar is missed as it was written. In today's files the case does not arise, since a group of moved stations is opened inside the network. Nothing was changed after the run.
+
+**2026-12-28, second reading of these runs (cards-census, `signals/place_reading/READING_place_limit.md`): the numbers stand, two sentences above do not.**
+
+- **The proofs settle short because the network is shifted,** and not because of what a still receiver keeps of the wrong integers. Moved stations that stay in with their old coordinates pull the whole network along, and a proof is made against that
+  network (found for the same earthquake on card [SVD3](SVD3-STATION-VERDICT-UP-AT-RETURN.md), sixth part, 45 mm). Checked with a script of its own (`shift.py`): one shift of 48 mm takes the six errors from 28.0 to 7.9 mm; each station told by the other
+  five leaves 4 to 15 mm; six errors in random directions would leave so little in 0.03 % of the cases. So the still receiver is about 8 mm off here, as elsewhere, and seen from the network of that hour S32000SIM did stand 35 mm off.
+- **That the run without the key brings it back 29 mm beside the truth is no argument for the key:** five others came back just as wrong, being 4 cm or more off, and S32000SIM held 209 link-epochs after its return there, none wrong. Nor is it one that the epoch alone was
+  nearer the truth: it reads against the same shifted network and lies within 2 of its sigmas of the settled place.
+
+**What the miss amounts to:** one station of eleven without its return for the rest of the run, 210 held link-epochs, no wrong integer, in a form that today's files do not run. The bar stays missed.
+
+**Not covered by any run:** a station at rest that goes out while the network is shifted would settle about as far off as the shift and be moved wrongly, with the key as without it. That is the group response's case.

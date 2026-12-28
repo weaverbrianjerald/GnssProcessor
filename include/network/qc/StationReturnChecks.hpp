@@ -34,8 +34,9 @@
  * proof is adopted only when one epoch's own phases say "moved" at a stated level (network/qc/StationPlaceTest.hpp).
  * It is asked for offsets under @ref kStationPlaceAskedUnderM alone.  A proof that settles farther off is adopted at
  * once: no station at rest has settled there (70 proofs of whole 2026 days, the largest 22 mm off), and a proof that
- * waits can run into the settle limit, is thrown away and tried again hours later, which a station moved by an
- * earthquake must not depend on.
+ * waits can run into the settle limit, is thrown away and tried again hours later.  The offset is read against the
+ * network as it stands: while other moved stations hold their old coordinates the network is shifted with them, and a
+ * station moved by 6 cm can settle 3.5 cm off and be asked.
  * Until then it goes on (the bar "place" fails): the test is read again after @ref kStationPlaceEveryEpochs epochs, the
  * span of the settle test's windows, so that each reading has data of its own; a proof whose offset comes back under the
  * floors returns the station at its held coordinate as ever, and one that does neither ends unsettled at the settle
