@@ -2764,9 +2764,10 @@ void coresumedShareTally(CoresumedShareLedger& sh, const GapArcOutcome& out,
 /// each satellite this tier owns to it, so nothing else answers for them.  Left alone, such an arc folds its old level
 /// across the break and drags the pair's wide lane with it.
 ///
-/// An arc counts as broken with the row when its signal is back at this epoch and was last seen no later than the pair's
-/// arcs.  One that was still tracked while the pair was gone has no break here, and one that is still missing (the L2 of
-/// a satellite that returns on L1 alone) has its own return later, which the per-signal tier answers.
+/// An arc is named when its signal is back at this epoch, whenever it was last seen: a signal that tracks through keeps
+/// the satellite's row, so a row that comes back broke every signal that comes back with it, also one that was lost an
+/// epoch after the pair.  A signal that is still missing (the L2 of a satellite that returns on L1 alone) has its own
+/// return later, which the per-signal tier answers.
 ///
 /// @param arcs      The leveling carry (the arc table).
 /// @param i         App station index.
@@ -2782,22 +2783,15 @@ std::vector<std::string> gapReentryFurtherBands(const net::ArcTable& arcs, int i
     const System sys = systemOfSat(satellite);
     const auto band1 = SignalId::fromObsCode(sys, sig1);
     const auto band2 = SignalId::fromObsCode(sys, sig2);
-    std::vector<std::pair<std::string, double>> further;   // signal, last seen (s)
-    std::optional<double> pair_seen_s;                      // the latest epoch at which an arc of the pair was seen
+    std::vector<std::string> out;
     for (auto it = net::arcsFrom(arcs, i, satellite); it != arcs.end() && net::arcOfLos(it->first, i, satellite); ++it) {
         if (!it->second.amb) continue;   // not a carry entry
         const std::string sig = net::signalKey(it->first.signal);
         const auto id = SignalId::fromObsCode(sys, sig);
-        if (!id) continue;
-        const double seen_s = it->second.amb->last_seen_s;
-        if ((band1 && id->digit == band1->digit) || (band2 && id->digit == band2->digit))
-            pair_seen_s = std::max(pair_seen_s.value_or(seen_s), seen_s);
-        else if (present.count(sig) != 0)
-            further.emplace_back(sig, seen_s);
+        if (!id || present.count(sig) == 0) continue;
+        const bool of_the_pair = (band1 && id->digit == band1->digit) || (band2 && id->digit == band2->digit);
+        if (!of_the_pair) out.push_back(sig);
     }
-    std::vector<std::string> out;
-    for (const auto& [sig, seen_s] : further)
-        if (!pair_seen_s || seen_s <= *pair_seen_s) out.push_back(sig);
     return out;
 }
 

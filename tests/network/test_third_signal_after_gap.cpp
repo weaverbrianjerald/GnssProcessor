@@ -8,10 +8,10 @@
  * a break of 12 m, the wide lane of L1 and L2 stood six cycles off and crept back over two hours, and the pair was held
  * on a wrong integer for 90 minutes.
  *
- * The cases: the third signal is freed with the pair; one that was tracked while the pair was gone keeps its level; so
- * does one that is still missing, and the L2 of a satellite that returns on L1 alone; a clean return frees nothing;
- * another channel of a band of the pair is not taken for a further band; a network of two bands answers as before; no
- * arc is named without the list of the signals that are back; the same for Galileo.
+ * The cases: the third signal is freed with the pair, whether it was lost before the pair, with it or after it; one that
+ * is still missing keeps its level, and so does the L2 of a satellite that returns on L1 alone; a clean return frees
+ * nothing; another channel of a band of the pair is not taken for a further band; a network of two bands answers as
+ * before; no arc is named without the list of the signals that are back; the same for Galileo.
  */
 
 #include <gtest/gtest.h>
@@ -121,13 +121,12 @@ TEST(ThirdSignalAfterGap, ItIsFreedWhereItWasGoneLongerThanThePair) {
     EXPECT_TRUE(r.freed("L5Q"));
 }
 
-TEST(ThirdSignalAfterGap, OneTrackedWhileThePairWasGoneKeepsItsLevel) {
-    WholeReturn r("G23", {{"L1C", kSeen}, {"L2W", kSeen}, {"L5Q", kNow - 30.0}});
+// WARK00NZL G25, 2026 day 144, 21:13:00: L1 and L2 were lost first, L5 an epoch later, and then the satellite was gone.
+TEST(ThirdSignalAfterGap, ItIsFreedWhereItWasLostAfterThePair) {
+    WholeReturn r("G25", {{"L1C", kSeen - 60.0}, {"L2W", kSeen - 60.0}, {"L5Q", kSeen}});
     r.returns("L1C", "L2W", true, {"L1C", "L2W", "L5Q"});
-    EXPECT_TRUE(r.freed("L1C"));
-    EXPECT_TRUE(r.freed("L2W"));
-    EXPECT_FALSE(r.freed("L5Q"));
-    EXPECT_EQ(r.counters.gap_reentry_further_band, 0);
+    for (const char* sig : {"L1C", "L2W", "L5Q"}) EXPECT_TRUE(r.freed(sig)) << sig;
+    EXPECT_EQ(r.counters.gap_reentry_further_band, 1);
 }
 
 TEST(ThirdSignalAfterGap, OneThatIsStillMissingIsLeftToItsOwnReturn) {
