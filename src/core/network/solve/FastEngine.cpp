@@ -8,6 +8,7 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "model/PppModel.hpp"                   // the station's wind-up counts
+#include "network/assembly/LatchCauses.hpp"     // the names of what freed an arc
 #include "network/assembly/StationBuild.hpp"
 #include "network/assembly/StationSplit.hpp"    // networkStationDataRows
 #include "network/diag/RunTraces.hpp"
@@ -23,6 +24,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/state/StationParams.hpp"
 #include "rinex/MultiRinexSync.hpp"             // SyncedEpoch
+#include "common/PppObservation.hpp"            // the phases a station tracks
 
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
@@ -40,7 +42,9 @@ namespace GnssProcessor {
 
 namespace {
 
-constexpr double kOneEpochS = 0.5;   // two epochs of 1 s data are still told apart
+constexpr double kOneEpochS = 0.5;       // two epochs of 1 s data are still told apart
+constexpr double kNetworkEpochS = 30.0;  // the interval assumed until two epochs are known
+constexpr double kWeekS = 604800.0;
 
 /// Reads the hand-over of @p t_s and matches the wind-up with this process's own counts of that epoch.
 void takeHandOver(const NetworkConfig::FastEngine& config, const NetworkFastEngineState& state, double t_s, FastHandOver& out,
@@ -127,16 +131,80 @@ void countUse(const FastSolveInUse& in_use, double now_s, FastEngineCounters& c)
     if (in_use.usable()) c.fe_oldest_s = std::max(c.fe_oldest_s, now_s - in_use.t_s);
 }
 
-/// One epoch's rows of network_fast_clocks.csv.
-void writeFastClocks(const FastEpoch& fast, const SolveHandOver& hand_over, const GnssTime& time, double age_s, std::ofstream& trace) {
-    if (!trace.is_open()) return;
+/// The clocks of an epoch with the stations behind them.
+std::vector<FastClock> clocksOf(const FastEpoch& fast, const SolveHandOver& hand_over) {
     const FastClockIndex index = fastClockIndex(hand_over);
     const std::map<SatId, double> clocks = fastSolvedClocks(fast, hand_over, index);
     const std::vector<int> n_stations = fastPhaseStations(fast, index.sat.size());
+    std::map<SatId, int> in_solve;
+    for (const auto& sights : hand_over.sights)
+        for (const auto& [sat, sight] : sights)
+            if (!sight.phase.empty()) ++in_solve[sat];
+    std::vector<FastClock> out;
     for (std::size_t k = 0; k < index.sat.size(); ++k)
         if (const auto clock = clocks.find(index.sat[k]); clock != clocks.end())
-            trace << fmt::format("{},{:.3f},{:.0f},{},{:.5f},{:.3f},{}\n", time.week, time.tow, age_s, net::satKey(index.sat[k]), clock->second,
-                                 1e3 * fast.clocks.sigma(static_cast<Eigen::Index>(k)), n_stations[k]);
+            out.push_back(FastClock{index.sat[k], clock->second, fast.clocks.sigma(static_cast<Eigen::Index>(k)), n_stations[k], in_solve[index.sat[k]]});
+    return out;
+}
+
+/// One epoch's rows of network_fast_clocks.csv.
+void writeFastClocks(const std::vector<FastClock>& clocks, const GnssTime& time, double age_s, std::ofstream& trace) {
+    if (!trace.is_open()) return;
+    for (const FastClock& c : clocks)
+        trace << fmt::format("{},{:.3f},{:.0f},{},{:.5f},{:.3f},{},{}\n", time.week, time.tow, age_s, net::satKey(c.sat), c.clock_m, 1e3 * c.sigma_m,
+                             c.stations, c.solve_stations);
+}
+
+/// Notes each phase signal of a station's epoch: its stretch goes on, or begins when it was not there at the epoch before.
+void noteTracked(const std::vector<PppObservation>& observations, double before_s, double now_s, std::map<SatSignalId, FastTracked>& tracked) {
+    for (const PppObservation& o : observations) {
+        const std::optional<SatId> sat = SatId::parse(o.satellite);
+        if (!sat) continue;
+        for (const auto& [code, value] : o.raw_observed) {
+            if (code.empty() || code[0] != 'L' || value == 0.0 || !std::isfinite(value)) continue;
+            const std::optional<SignalId> signal = SignalId::fromObsCode(sat->sys, code);
+            if (!signal) continue;
+            FastTracked& t = tracked[SatSignalId{*sat, *signal}];
+            if (t.last_s < 0.0 || std::abs(t.last_s - before_s) > kOneEpochS) t.since_s = now_s;
+            t.last_s = now_s;
+        }
+    }
+}
+
+/// The epochs from the next one on at which the wide-lane test still waits, @p elapsed_s after this process's first epoch.
+int epochsToWait(double wait_s, double elapsed_s, double dt_s) {
+    const double left_s = wait_s - elapsed_s - dt_s;
+    return left_s > 0.0 ? static_cast<int>(std::ceil(left_s / dt_s - 1e-6)) : 0;
+}
+
+/// The names of what freed an arc.
+std::string causesOf(std::uint16_t bits) {
+    std::string out;
+    for (std::size_t i = 0; i < std::size(kLatchCauseRows); ++i)
+        if ((bits >> i) & 1u) out += (out.empty() ? "" : "|") + std::string(kLatchCauseRows[i].name);
+    return out.empty() ? "none" : out;
+}
+
+/// Every break the solve in use can speak of gets its verdict: its arc there began at or after the break, or the break passed unseen.
+void judgeBreaks(NetworkFastEngineState& state, const GnssTime& time, FastEngineCounters& c, NetworkRunTraces& traces) {
+    const SolveHandOver& solve = state.held.values;
+    for (std::size_t i = 0; i < state.unjudged.size() && i < solve.sights.size(); ++i)
+        for (auto it = state.unjudged[i].begin(); it != state.unjudged[i].end();) {
+            const auto& [id, causes] = *it;
+            const double broke_s = state.broken[i].at(id);
+            const auto sight = solve.sights[i].find(id.sat);
+            const HandOverArc* arc = nullptr;
+            if (broke_s <= solve.t_s + kOneEpochS && sight != solve.sights[i].end())
+                for (const HandOverArc& a : sight->second.arcs)
+                    if (a.signal == id.signal) arc = &a;
+            if (arc == nullptr) { ++it; continue; }   // the solve is older, or does not have the arc
+            const bool shared = arc->start_s >= broke_s;
+            ++(shared ? c.fe_breaks_shared : c.fe_breaks_alone);
+            traces.emitEvent(time, "FAST", shared ? "break_shared" : "break_alone", net::satKey(id.sat), state.names[i], std::nullopt, std::nullopt,
+                             shared ? "taken_up" : "left_out",
+                             fmt::format("signal={};cause={};broke_tow={:.1f}", net::signalKey(id.signal), causesOf(causes), std::fmod(broke_s, kWeekS)));
+            it = state.unjudged[i].erase(it);
+        }
 }
 
 }  // namespace
@@ -150,6 +218,10 @@ void networkFastEngineArm(NetworkRun& run) {
     NetworkFastEngineState& state = *run.ctx.carry.fast_engine;   // written
     for (const NetStation& st : run.setup.stations) state.names.push_back(st.name);
     state.broken.resize(state.names.size());
+    state.unjudged.resize(state.names.size());
+    state.tracked.resize(state.names.size());
+    // The countdown of a resumed network; the interval is known from the second epoch on (networkFastEngineNote).
+    run.ctx.carry.resume_slip_warmup_left = static_cast<int>(std::ceil(config.mw_wait_s / kNetworkEpochS));
     run.log->warn("Network (fast process): this run solves no network.  At every epoch it solves the satellite clocks with everything "
                   "else held at the newest hand-over in {} that is at least {:.0f} s old, and at none older than {:.0f} s.",
                   config.hand_over_dir, config.age_s, config.max_age_s);
@@ -168,13 +240,26 @@ void networkFastEngineNote(NetworkRun& run, const NetworkEpoch& ep) {
     const double keep_s = run.config.getNetworkConfig().fast_engine.max_age_s + 2.0 * kOneEpochS;   // the oldest solve that may be taken up
     const std::vector<NetStation>& stations = run.setup.stations;
     const std::set<std::pair<int, std::string>>& freed = ep.events.slip.relevel.free_ambs;
+    const std::map<std::pair<int, std::string>, std::uint16_t>& causes = ep.events.slip.relevel.free_cause;
     const std::vector<bool>& present = ep.pass_a.present;
+    const std::vector<std::vector<PppObservation>>& modeled = ep.pass_a.modeled;
+    const double wait_s = run.config.getNetworkConfig().fast_engine.mw_wait_s;
+    int& warmup_left = run.ctx.carry.resume_slip_warmup_left;     // written
+    const double dt_s = ep.clock.dt;
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
+    if (state.first_s < 0.0) state.first_s = now_s;
+    if (dt_s > 0.0) warmup_left = epochsToWait(wait_s, now_s - state.first_s, dt_s);
+    for (std::size_t i = 0; i < state.tracked.size() && i < modeled.size(); ++i)
+        if (present[i]) noteTracked(modeled[i], state.before_s, now_s, state.tracked[i]);
+    state.before_s = now_s;
     for (const auto& [station, amb_key] : freed) {
         const std::optional<ArcId> arc = net::arcKey(station, amb_key);
         if (!arc || station < 0 || static_cast<std::size_t>(station) >= state.broken.size()) continue;
-        state.broken[static_cast<std::size_t>(station)][SatSignalId{arc->sat, arc->signal}] = now_s;
+        const SatSignalId id{arc->sat, arc->signal};
+        state.broken[static_cast<std::size_t>(station)][id] = now_s;
+        const auto cause = causes.find({station, amb_key});
+        state.unjudged[static_cast<std::size_t>(station)][id] = cause != causes.end() ? cause->second : std::uint16_t{0};
         ++c.fe_breaks;
     }
     FastWindUpCounts counts;
@@ -196,12 +281,15 @@ FastSolveInUse networkFastEngineTake(NetworkRun& run, const NetworkEpoch& ep) {
     NetworkFastEngineState& state = *run.ctx.carry.fast_engine;   // written
     FastEngineCounters& c = run.ctx.counters;                     // written
     std::vector<NetStation>& stations = run.setup.stations;       // written: receiver phase biases
+    NetworkRunTraces& traces = run.traces;                        // written: the verdicts' events
     const NetworkConfig::FastEngine& config = run.config.getNetworkConfig().fast_engine;
+    const GnssTime& time = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
     ++c.fe_epochs;
     const FastSolveInUse in_use = chooseSolve(config, state, now_s, c);
     countUse(in_use, now_s, c);
+    if (in_use.use == FastSolveUse::TakenUp) judgeBreaks(state, time, c, traces);
     takeHandOver(config, state, now_s, state.same, c);
     for (const FastHandOver* h : {&state.held, &state.same}) {
         if (!h->ok) continue;
@@ -256,7 +344,7 @@ void networkFastEngineRows(NetworkRun& run, const NetworkEpoch& ep, EpochAssembl
     }
 }
 
-void networkFastEngineSolve(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use) {
+std::vector<FastClock> networkFastEngineSolve(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use) {
     // ---- From the run and the epoch ----
     const NetworkKnobs& knobs = run.ctx.knobs;
     const NetworkFastEngineState& state = *run.ctx.carry.fast_engine;
@@ -276,20 +364,23 @@ void networkFastEngineSolve(NetworkRun& run, const NetworkEpoch& ep, const FastS
     const auto solve = [&](const FastHandOver& h, double age, FastSolveShadowAge& score) {
         const auto t0 = std::chrono::steady_clock::now();
         const FastClockIndex index = fastClockIndex(h.values);
-        const FastReader reader{true, &state.broken, &h.turns};
+        const FastReader reader{true, &state.broken, &h.turns, &state.tracked};
         FastEpoch fast = fastSolveEpoch(knobs, stations, asm_res, fastPlacesOfColumns(est, h.values), h.values, index, now_s, true, n_threads, reader);
         score.wall_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         scoreFastClocks(fast, h.values, index, network, time, age, score, trace);
         return fast;
     };
+    std::vector<FastClock> clocks;
     if (in_use.usable()) {
         const FastEpoch fast = solve(state.held, age_s, c.fe_age);
         if (fast.clocks.ok) {
             ++c.fe_solved;
-            writeFastClocks(fast, state.held.values, time, age_s, clocks_trace);
+            clocks = clocksOf(fast, state.held.values);
+            writeFastClocks(clocks, time, age_s, clocks_trace);
         }
     }
     if (state.same.ok) (void)solve(state.same, 0.0, c.fe_same);
+    return clocks;
 }
 
 void networkFastEngineClose(NetworkRun& run, const NetworkEpoch& ep) {
@@ -304,10 +395,12 @@ int networkFastEngineRunEnd(const NetworkRunEndView& v) {
                 "more although the next was due; {} had no clocks because the last one was too old, {} because none had been there yet.  {} "
                 "solve(s) were never used; the oldest in use was {:.0f} s old.",
                 c.fe_epochs, c.fe_solved, c.fe_taken, c.fe_goes_on, c.fe_missing, c.fe_too_old, c.fe_none, c.fe_passed, c.fe_oldest_s);
-    v.log->info("Network (fast process): {} file(s) refused{}; {} arc(s) broke while tracked; {} line(s) of sight had their wind-up matched by "
-                "whole turns, the largest part of a turn left {:.4f}; {} receiver phase bias(es) created from a hand-over.",
-                c.fe_refused, c.fe_refused > 0 ? " (" + c.fe_refused_why + ")" : "", c.fe_breaks, c.fe_turned, c.fe_max_part_turn,
-                c.fe_phase_biases);
+    v.log->info("Network (fast process): {} file(s) refused{}; {} line(s) of sight had their wind-up matched by whole turns, the largest part of a "
+                "turn left {:.4f}; {} receiver phase bias(es) created from a hand-over.",
+                c.fe_refused, c.fe_refused > 0 ? " (" + c.fe_refused_why + ")" : "", c.fe_turned, c.fe_max_part_turn, c.fe_phase_biases);
+    v.log->info("Network (fast process): {} arc(s) broke while tracked: {} the slow engine cut too, {} only this process, {} without a verdict (no "
+                "later solve has the arc).",
+                c.fe_breaks, c.fe_breaks_shared, c.fe_breaks_alone, c.fe_breaks - c.fe_breaks_shared - c.fe_breaks_alone);
     logFastScore(*v.log, "fast process, the network's values of the same epoch", c.fe_same);
     logFastScore(*v.log, fmt::format("fast process, held values at least {:.0f} s old", v.config.getNetworkConfig().fast_engine.age_s), c.fe_age);
     return 0;

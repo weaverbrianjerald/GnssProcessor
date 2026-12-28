@@ -273,13 +273,45 @@ TEST(NetworkFastRows, ABreakTheReaderSawNeedsAnArcThatBeganAfterIt) {
     const FastClockIndex index = fastClockIndex(h);
     // The solve is newer than the break, but its arc is older: the engine did not see it.
     FastStation f = fastStation(knobs(), s.stations[0], e[0], s.places(), h, index, 0, kT0 + 30.0, reader);
-    EXPECT_EQ(f.out.opened, 1);
+    EXPECT_EQ(f.out.only_here, 1);
+    EXPECT_EQ(f.out.total(), 1);
     EXPECT_EQ(f.rows, 23);
+    // A break after the solve's epoch waits for the next one.
+    broken[0].begin()->second = kT0 + 12.0;
+    f = fastStation(knobs(), s.stations[0], e[0], s.places(), h, index, 0, kT0 + 30.0, reader);
+    EXPECT_EQ(f.out.opened, 1);
+    EXPECT_EQ(f.out.total(), 1);
+    broken[0].begin()->second = kT0 - 12.0;
     // Cut by the engine too: its value is the new arc's.
     for (HandOverArc& a : h.sights[0].at(sat).arcs) a.start_s = kT0 - 12.0;
     f = fastStation(knobs(), s.stations[0], e[0], s.places(), h, index, 0, kT0 + 30.0, reader);
     EXPECT_EQ(f.out.total(), 0);
     EXPECT_EQ(f.rows, 24);
+}
+
+TEST(NetworkFastRows, AnAmbiguityIsCarriedOverUnbrokenTrackingOnly) {
+    const Scene s;
+    const SolveHandOver h = s.handOver();
+    const FastClockIndex index = fastClockIndex(h);
+    const std::vector<StationAssembly> e = s.epoch();
+    const std::vector<std::map<SatId, int>> turns = noTurns(s);
+    std::vector<std::map<SatSignalId, FastTracked>> tracked(s.stations.size());
+    for (std::size_t i = 0; i < tracked.size(); ++i)
+        for (const auto& [sat, sight] : h.sights[i])
+            for (const HandOverArc& a : sight.arcs) tracked[i][SatSignalId{sat, a.signal}] = FastTracked{kT0 - 600.0, kT0 + 30.0};
+    const FastReader reader{true, nullptr, &turns, &tracked};
+    const auto left_out = [&] { return fastSolveEpoch(knobs(), s.stations, e, s.places(), h, index, kT0 + 30.0, false, 1, reader).out; };
+    EXPECT_EQ(left_out().total(), 0);
+    const SatId sat = gnss_test::satOf("G05");
+    FastTracked& t = tracked[1].at(SatSignalId{sat, gnss_test::signalOf(sat.sys, "L1C")});
+    t.since_s = kT0;            // back at the solve's own epoch: the solve has it as it is now
+    EXPECT_EQ(left_out().total(), 0);
+    t.since_s = kT0 + 1.0;      // back a second later: nobody has said whether it slipped
+    EXPECT_EQ(left_out().returned, 1);
+    EXPECT_EQ(left_out().total(), 1);
+    tracked[1].clear();         // a station whose tracking is not known: its phases, not its codes
+    EXPECT_EQ(left_out().returned, 12);
+    EXPECT_EQ(left_out().total(), 12);
 }
 
 TEST(NetworkFastRows, AReaderApartDoesNotLookAtTheLinearizationPoint) {

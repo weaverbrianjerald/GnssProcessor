@@ -4996,6 +4996,9 @@ namespace GnssProcessor {
             /// @c network.fast_engine.max_age_s (seconds, default 300, not below @c age_s): a solve older than this is not used,
             /// and the epoch has no clocks.
             double max_age_s{ 300.0 };
+            /// @c network.fast_engine.mw_wait_s (seconds, default 150, not negative): how long after the start the wide-lane slip
+            /// test only notes and frees no arc, because its mean stands on a few samples then.
+            double mw_wait_s{ 150.0 };
         };
         FastEngine fast_engine;   ///< The fast process; off without a folder.
         /// @c network.zwd_event_inflate_m: the wet delay's event response (a slip latch at the station, a RAIM per-arc

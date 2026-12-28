@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** One engine solves the whole network every 30 s on its own threads; a light one solves the satellite clocks every second from the last solve's values. Four pieces: the light solve, the hand-over, the fast epoch loop, the two side by side. Pre-registered with pieces 1 and 2, the light solve and the hand-over.
 - **dates in the text:** 2026-11-24, 2026-12-27
-- **knobs / posture:** `network.trace_solve_hand_over`, `network.trace_fast_solve` (default false, measure-only), `network.solve_hand_over_dir` (the slow process), `network.fast_engine.hand_over_dir`, `age_s`, `max_age_s` (the fast process; off without a folder); in no reference file.
+- **knobs / posture:** `network.trace_solve_hand_over`, `network.trace_fast_solve` (default false, measure-only), `network.solve_hand_over_dir` (the slow process), `network.fast_engine.hand_over_dir`, `age_s`, `max_age_s`, `mw_wait_s` (the fast process; off without a folder); in no reference file.
 - **code:** `network/solve/SolveHandOver` (what one finished solve hands on); `network/solve/FastSolve`, `network/solve/FastRows` (the light solve), `network/diag/FastSolveShadow` (its check); `network/solve/SolveHandOverFile` (the hand-over as a file); `network/solve/FastEngine` (the fast process).
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
@@ -362,7 +362,7 @@ It answers findings 2 and 3 of piece 3. **It is not the way in** for the fast en
 
 1. **A held ambiguity is carried from the solve's epoch to now only over unbroken tracking.** The process notes for each phase signal since when it has had it without a missing epoch. A signal whose stretch began after the solve's epoch waits for a solve at or after its return. The slow engine answers the gap itself, with its carried levels; the fast process has
    none, so it asks no question a level would answer. This rule also covers the process's own start.
-2. **The wide-lane test waits after the start, as in a resumed network** (`network.resume_slip_warmup_ep`), because its mean stands on two samples then. The network counts five epochs of 30 s; here it is the same 150 s, whatever the interval.
+2. **The wide-lane test waits after the start,** because its mean stands on two samples then: `network.fast_engine.mw_wait_s`, 150 s. A network started from a saved state is given the same time, as five epochs of 30 s (`network.resume_slip_warmup_ep`, which the reference files do not set); here it is a time, whatever the interval.
 3. A break that the process sees stays as it was: the arc needs a solve whose arc began at or after the break.
 
 **What is counted**
@@ -387,3 +387,23 @@ It answers findings 2 and 3 of piece 3. **It is not the way in** for the fast en
 | rms at 60 s | 2.4 mm (2 to 3) | 1.7 mm (1.4 to 2.3) |
 | data rows left out at 30 s | 0.2 % (0.05 to 1) | 0.7 % (0.2 to 2.5) |
 | arcs cut by the fast process alone | 0 | 0 to 6 |
+
+## 2026-12-27, 19:02: the growth with the age, read in the fast process. All in the forecast
+
+Runs `runs_fast/evleg_p3_fast{120,180,300}_GE_{sim,n146}` (engine 7d11b5a, exit 1 by the known run-end line only), tables `gates/full_network_1227/fast/p3/age_apart.txt` and `risen_apart.txt`. Shared epochs of the five ages.
+
+| rms between satellites (mm) | simulator | forecast | by the root law | day 146 | without G20's one epoch | forecast | by the root law |
+|---|---:|---|---:|---:|---:|---|---:|
+| 30 s | 1.93 | 1.9 (1.7 to 3) | 1.87 | 1.38 | 1.38 | 1.4 (1.2 to 3) | 1.35 |
+| 60 s | 2.42 | 2.4 (2.1 to 3.5) | 2.36 | 1.92 | 1.70 | 1.7 (1.4 to 3) | 1.58 |
+| 120 s | 3.13 | 3.1 (2.7 to 4.5) | 3.11 | 2.31 | 2.12 | 2.2 (1.8 to 3.5) | 2.12 |
+| 180 s | 3.75 | 3.8 (3.3 to 5.5) | 3.71 | 2.66 | 2.50 | 2.6 (2.1 to 4) | 2.49 |
+| 300 s | 4.71 | 4.8 (4.2 to 7) | 4.69 | 3.17 | 3.17 | 3.3 (2.8 to 5.5) | 3.11 |
+
+- **The law of piece 1 holds:** the part from the age grows with its root. At 120 and 180 s, where the law had not been fitted, it is within 0.04 mm on the simulator.
+- **A slip across a gap costs the same at 60, 120 and 180 s:** G20's 50 mm of finding 3 is one epoch in each.
+- **A satellite that has just risen ages faster.** G25 on the simulator, the only one that rose, by its time in view at the solve: in the first five minutes 7.2, 10.1, 13.6, 19.5 and 26.7 mm at the five ages, in the next five 2.0, 3.5, 8.7, 10.8 and 10.2 mm, against 1.9 to 4.6 mm of the others at the same epochs
+  (expectation frozen in `fast/p3/FORECAST_risen.md`; all in it). One satellite: a case and no law. Its stated accuracy stays at 12 mm.
+- **Data rows left out at 300 s:** 5.1 % and 10.0 % (forecast 2 % (0.5 to 8) and 3 % (0.5 to 10)); most are findings 1 and 2.
+
+**For the limit of a missing solve** (piece 4): 300 s keeps the rms under 5 mm on both beds. A satellite in view for less than ten minutes at the solve needs a shorter one.

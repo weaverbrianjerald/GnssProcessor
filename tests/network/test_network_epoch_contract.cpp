@@ -387,7 +387,7 @@ static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSeam>(&networkFas
 static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSeam>(&networkFastEngineClose)), SigFastEngineSeam>);
 using SigFastEngineTake = FastSolveInUse (*)(NetworkRun&, const NetworkEpoch&);   // the fast process, direct
 static_assert(std::is_same_v<decltype(static_cast<SigFastEngineTake>(&networkFastEngineTake)), SigFastEngineTake>);
-using SigFastEngineSolve = void (*)(NetworkRun&, const NetworkEpoch&, const FastSolveInUse&);   // the fast process, direct
+using SigFastEngineSolve = std::vector<FastClock> (*)(NetworkRun&, const NetworkEpoch&, const FastSolveInUse&);   // the fast process, direct
 static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSolve>(&networkFastEngineSolve)), SigFastEngineSolve>);
 using SigFastEngineLayout = void (*)(NetworkRun&, const NetworkEpoch&, EpochPassA&);   // the fast process, direct
 static_assert(std::is_same_v<decltype(static_cast<SigFastEngineLayout>(&networkFastEngineLayout)), SigFastEngineLayout>);

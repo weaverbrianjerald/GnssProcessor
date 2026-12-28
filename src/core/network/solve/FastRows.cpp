@@ -21,6 +21,7 @@ namespace GnssProcessor {
 namespace {
 
 constexpr const char kClockLabel[] = "CLK:";   // NetworkEstimator::sharedColumnLabel
+constexpr double kHalfAnEpochS = 0.5;          // two epochs of 1 s data are still told apart
 
 /// A column of a station's local block in the fast solve.
 struct Column {
@@ -82,6 +83,8 @@ void FastRowsOut::add(const FastRowsOut& o) {
     born_again += o.born_again;
     released += o.released;
     opened += o.opened;
+    only_here += o.only_here;
+    returned += o.returned;
     other_signal += o.other_signal;
     no_windup += o.no_windup;
     no_variance += o.no_variance;
@@ -114,8 +117,10 @@ FastStation fastStation(const NetworkKnobs& knobs, const NetStation& st, const S
     const auto& sights = hand_over.sights[si];
     static const std::map<SatSignalId, double> kNoBreak;
     static const std::map<SatId, int> kNoTurns;
+    static const std::map<SatSignalId, FastTracked> kNotTracked;
     const auto& broken = reader.broken != nullptr && si < reader.broken->size() ? (*reader.broken)[si] : kNoBreak;
     const auto& turns = reader.turns != nullptr && si < reader.turns->size() ? (*reader.turns)[si] : kNoTurns;
+    const auto& tracked = reader.tracked != nullptr && si < reader.tracked->size() ? (*reader.tracked)[si] : kNotTracked;
 
     // ---- What each local column is ----
     std::map<SatId, Sight> sight_of;
@@ -176,8 +181,16 @@ FastStation fastStation(const NetworkKnobs& knobs, const NetStation& st, const S
         if (arc == nullptr) { c = leaveOut(&FastRowsOut::no_local); continue; }
         if (arc->released) { c = leaveOut(&FastRowsOut::released); continue; }
         if (reader.apart) {
-            const auto b = broken.find(SatSignalId{slot.ref.sat, slot.ref.signal});
-            if (b != broken.end() && arc->start_s < b->second) { c = leaveOut(&FastRowsOut::opened); continue; }
+            const SatSignalId id{slot.ref.sat, slot.ref.signal};
+            const auto b = broken.find(id);
+            if (b != broken.end() && arc->start_s < b->second) {
+                c = leaveOut(b->second > hand_over.t_s + kHalfAnEpochS ? &FastRowsOut::opened : &FastRowsOut::only_here);
+                continue;
+            }
+            if (reader.tracked != nullptr) {
+                const auto k = tracked.find(id);
+                if (k == tracked.end() || k->second.since_s > hand_over.t_s + kHalfAnEpochS) { c = leaveOut(&FastRowsOut::returned); continue; }
+            }
             const auto t = turns.find(slot.ref.sat);
             if (t == turns.end()) { c = leaveOut(&FastRowsOut::no_windup); continue; }
             // The wind-up is added to the modelled phase: a turn the reader counts more has left the ambiguity.

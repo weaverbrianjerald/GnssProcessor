@@ -135,12 +135,14 @@ void logFastScore(spdlog::logger& log, const std::string& title, const FastSolve
     log.info("Network ({}): {} epoch(s), {} not solved; {} clock(s) against the network's, "
              "between satellites: rms {:.2f} mm, {} beyond 5 mm ({:.2f} %), largest {:.1f} mm ({}); without the {} clock(s) seen "
              "in phase by fewer than {} stations: rms {:.2f} mm; data rows {} used, {} left out "
-             "(no shared value {}, no station value {}, born again {}, let go {}, opened {}, other signal {}, no wind-up {}, no variance {}); "
+             "(no shared value {}, no station value {}, born again {}, let go {}, broken since the solve {}, broken unseen by the solve {}, back "
+             "since the solve {}, other signal {}, no wind-up {}, no variance {}); "
              "residuals {:.2f} in units of their sigma; {:.1f} ms an epoch.",
              title, s.epochs, s.failed, s.clocks, 1e3 * std::sqrt(s.sum_sq_m2 / n), s.over_5mm,
              100.0 * static_cast<double>(s.over_5mm) / n, 1e3 * s.max_m, s.max_at.empty() ? "none" : s.max_at, s.few,
              kFastSolveShadowFewStations, 1e3 * std::sqrt(std::max(s.sum_sq_m2 - s.few_sum_sq_m2, 0.0) / many), s.rows,
-             s.out.total(), s.out.no_shared, s.out.no_local, s.out.born_again, s.out.released, s.out.opened, s.out.other_signal,
+             s.out.total(), s.out.no_shared, s.out.no_local, s.out.born_again, s.out.released, s.out.opened, s.out.only_here,
+             s.out.returned, s.out.other_signal,
              s.out.no_windup, s.out.no_variance, std::sqrt(s.chi2 / static_cast<double>(std::max<long long>(s.freedom, 1))), s.wall_ms / e);
 }
 
