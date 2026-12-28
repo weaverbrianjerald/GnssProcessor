@@ -32,6 +32,10 @@
  * three of its sigmas.  On 2026 day 145 this moved SOLO00SLB by 22 mm and on day 154 DJIG00DJI by 22 mm, each in
  * disturbed air and with a held coordinate right to a few millimetres.  With the test on, such a
  * proof is adopted only when one epoch's own phases say "moved" at a stated level (network/qc/StationPlaceTest.hpp).
+ * It is asked for offsets under @ref kStationPlaceAskedUnderM alone.  A proof that settles farther off is adopted at
+ * once: no station at rest has settled there (70 proofs of whole 2026 days, the largest 22 mm off), and a proof that
+ * waits can run into the settle limit, is thrown away and tried again hours later, which a station moved by an
+ * earthquake must not depend on.
  * Until then it goes on (the bar "place" fails): the test is read again after @ref kStationPlaceEveryEpochs epochs, the
  * span of the settle test's windows, so that each reading has data of its own; a proof whose offset comes back under the
  * floors returns the station at its held coordinate as ever, and one that does neither ends unsettled at the settle
@@ -62,6 +66,9 @@ namespace net { struct StationVerdictRecord; }   // network/state/Entities.hpp
 /// Epochs from one reading of the place test to the next: the span of the settle test's windows (30 minutes at 30 s).
 inline constexpr long long kStationPlaceEveryEpochs = 60;
 
+/// The horizontal offset from which a settled proof is adopted without the place test: twice the floor of "moved" (m).
+inline constexpr double kStationPlaceAskedUnderM = 0.040;
+
 /// Run-end tallies of the return's three additions (a base of @c NetworkServiceCounters).
 struct StationReturnCheckCounters {
     long long rc_up_read = 0;           ///< Settled proofs with no horizontal move, read by the up check.
@@ -72,6 +79,7 @@ struct StationReturnCheckCounters {
     long long rc_extended = 0;          ///< Of them, gone on.
     long long rc_place_read = 0;        ///< Place tests read at a settled proof past the floors of "moved".
     long long rc_place_moved = 0;       ///< Of them, "moved": adopted.
+    long long rc_place_far = 0;         ///< Proofs settled at @ref kStationPlaceAskedUnderM or farther off: adopted without the test.
     long long rc_place_unread = 0;      ///< Epochs of such a proof with too few held satellites to read the test.
     long long rc_place_waited = 0;      ///< Epochs such a proof went on for want of the test's word.
     long long rc_place_held_read = 0;   ///< Place tests read at proofs settled under the floors: written, not acted on.
@@ -137,13 +145,21 @@ bool stationProofExtend(const StationReturnCheckSinks& sinks, const std::string&
                         double extend_s);
 
 /**
+ * @brief Whether a settled offset past the floors of "moved" is near enough to be asked: under
+ *        @ref kStationPlaceAskedUnderM horizontally.
+ * @param offset_enu The settled offset, east, north, up (m).
+ */
+bool stationPlaceAsked(const Eigen::Vector3d& offset_enu);
+
+/**
  * @brief The place test of a settled proof past the floors of "moved" (the file comment).
  * @param sinks The counters, the traces and the epoch.
  * @param name  The station.
  * @param user  Its station-user, settled at this epoch (written: its place readings; not proven, the proof is no longer
  *              settled and its bar "place" fails).
  * @param rows  The engine's rows of the epoch (@c RealTimeEngine::consumerSatRows).
- * @return True when the epoch's own phases say "moved": the settled position is adopted.
+ * @return True when the settled position is adopted: the epoch's own phases say "moved", or the offset is too large to
+ *         be asked (@ref stationPlaceAsked).
  */
 bool stationPlaceProven(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& user,
                         const std::vector<ConsumerSatRow>& rows);
@@ -155,7 +171,9 @@ bool stationPlaceProven(const StationReturnCheckSinks& sinks, const std::string&
  * @param user   The station-user, settled.
  * @param rows   The engine's rows of the epoch.
  * @param adopts The settled position is adopted.
- * @return ";place_chance=...;place_tests=..." and, at the held coordinate, the reading's satellites and degrees of freedom.
+ * @return ";place_chance=...;place_tests=..." and, at the held coordinate, the reading's satellites and degrees of
+ *         freedom.  The chance is a number only where one was read: "far" at a proof too far off to be asked, "unread"
+ *         with too few satellites.
  */
 std::string stationPlaceWords(StationReturnCheckCounters& c, const StationUser& user,
                               const std::vector<ConsumerSatRow>& rows, bool adopts);

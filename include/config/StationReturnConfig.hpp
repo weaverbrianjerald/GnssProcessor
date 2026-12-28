@@ -35,7 +35,7 @@ namespace GnssProcessor {
         /// @c network.station_verdict_return.
         double extend_s{ 0.0 };
         /// @c network.station_verdict_place_test (default false): a settled proof that stands past the floors of
-        /// "moved" is adopted only when one epoch's own phases say so at their stated level
+        /// "moved" and under 4 cm across is adopted only when one epoch's own phases say so at their stated level
         /// (network/qc/StationPlaceTest.hpp); until then the proof goes on.  Needs
         /// @c network.station_verdict_return and a differenced user (refused before a run, GnssConfigCombinations.cpp).
         bool place_test{ false };

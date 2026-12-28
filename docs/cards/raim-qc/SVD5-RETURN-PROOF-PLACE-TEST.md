@@ -21,7 +21,7 @@
 **Outcome.** Built, default off, every bar of its frozen forecast met on 2026-12-28 (section 3). Without the key SOLO00SLB and DJIG00DJI are moved by 22 mm again;
 with it both come back at their right place 54 and 30 minutes later. Of 36 stations whose coordinate was made wrong by 3 to 10 cm, 26 are found within three hours, 18 of them at once, none comes back at
 its old place, 10 stay out (7 on the simulator, 3 of 3 cm on observed days). Without the key all 36 are found at the first settle: that is the price. No gain in the
-links is shown. Ready for the arming question after the second reading of the runs.
+links is shown. **The second reading asks for one change before arming, made in section 4:** the test is asked only for offsets under 4 cm. Its runs, among them an earthquake, are to come.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -112,3 +112,22 @@ The tip after fb7d67b moves one refusal in the loader and texts, nothing the run
 **The links** (`links.txt`, `frames.txt`): no integer differs in either pair (two at DJIG00DJI stand a whole turn of the wind-up apart). The forecast that fewer links stand off their phase at SOLO00SLB is **missed**: 54 link-minutes
 for 48 after 16:26. Over all other stations 943 for 893 with L5 and 1,474 for 1,480 with BeiDou. Of the 30 holds contradicted in one run of a pair only, 29 are the same integer in the other, a little above or
 below the limit (`pairs.py`). So neither a gain nor a harm in the links is shown. The gain is the coordinate: 22 mm wrong to the end of the run, and in the station memory of a service that restarts.
+
+## 4. 2026-12-28: the second reading of the runs, and the test asked only under 4 cm
+
+cards-census read the runs again with its own scripts (`gates/full_network_1227/signals/place_reading/READING_place_runs.md`): the same numbers, and a no to arming as it stood. Three points.
+
+**The price was larger than section 3 says.** A proof that ends unsettled is thrown away with its receiver. The next try starts 2 hours later, then 4, then 8, each with up to three hours of proof; after the third failed retry,
+26 hours after the start, the station is out until an operator acts (`network.station_verdict_retry_s` 7200 in the reference files, no daily try). On the simulator the first settle comes 105 to 173 minutes after the start,
+so one to three readings are left: a station 10 cm off had one, with four degrees of freedom. An earthquake looks like that.
+
+**So the test is asked only for a settled offset under 4 cm** (`kStationPlaceAskedUnderM`, twice the floor of "moved"); from there on the proof is adopted at once, as without the key. Of 70 settled proofs of stations at rest on 23 station days
+the largest stood 22.1 mm off, of the 36 planted ones the largest error is 13.5 mm. The number is a constant and was chosen after the runs were seen; 3.0 and 3.5 cm give the same for the 5 and 10 cm moves. Against it stands one
+receiver, CUSV00THA on day 153, that was 9.9 cm off for a while with its proof unsettled by the other bars. What remains of the price is a real move of 2 to 4 cm.
+
+**DJIG00DJI at 19.9 mm is no near miss:** a waiting proof returns at the first epoch under the floor, so an offset that falls slowly always returns a hair below it. The epoch itself gave 46 % there.
+
+An unread test now writes "unread" and a far one "far" into the event, where a chance of 1 stood before.
+
+Forecast of the runs to come, frozen before the build: `FORECAST_3.md` (2a9c5bf1e8968688): the planted moves again, and the known earthquake of 20 stations with the data moving, with today's file and without the group response, which otherwise opens the
+moved stations inside the network and leaves the return nothing to do.

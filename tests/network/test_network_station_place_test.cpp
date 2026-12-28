@@ -15,7 +15,7 @@
  *     held coordinate;
  *   - the return: a proof not proven is no longer settled, fails the bar "place", is read again after 60 epochs and not
  *     before, with too few satellites at the next epoch; proven, it stays settled; the words of the return's event, with
- *     a reading that decides nothing at the held coordinate.
+ *     a reading that decides nothing at the held coordinate; from 4 cm on a proof is adopted without the test.
  *
  * Suite names StationPlaceTestKey, StationPlaceTest, StationPlaceRows and StationPlaceProof are owned solely by this file.
  */
@@ -361,13 +361,15 @@ TEST(StationPlaceProof, NotProvenTheProofGoesOnAndIsReadAgainAfterSixtyEpochs) {
     EXPECT_EQ(stationUserBarsText(u.proof.fail), "place");
     ASSERT_EQ(report.size(), 1u);
     EXPECT_NE(report[0].find("not proven, the proof goes on"), std::string::npos) << report[0];
-    // The station has moved by 50 cm: seen, but not before the next reading is due.
+    // The station has moved by 39 mm, which quiet phases see: not before the next reading is due.
     const Truth at_engine;
-    settledAt(0.50, 190);
-    EXPECT_FALSE(stationPlaceProven(sinks, "AAAA", u, engineRows(at_engine, noise, 14)));
+    std::vector<double> quiet = noise;
+    for (double& q : quiet) q *= 0.1;
+    settledAt(0.039, 190);
+    EXPECT_FALSE(stationPlaceProven(sinks, "AAAA", u, engineRows(at_engine, quiet, 14)));
     EXPECT_EQ(u.place_tests, 1);
-    settledAt(0.50, 191);
-    EXPECT_TRUE(stationPlaceProven(sinks, "AAAA", u, engineRows(at_engine, noise, 14)));
+    settledAt(0.039, 191);
+    EXPECT_TRUE(stationPlaceProven(sinks, "AAAA", u, engineRows(at_engine, quiet, 14)));
     EXPECT_TRUE(u.proof.settled);
     EXPECT_EQ(u.proof.fail, 0u);
     EXPECT_EQ(u.place_tests, 2);
@@ -380,7 +382,41 @@ TEST(StationPlaceProof, NotProvenTheProofGoesOnAndIsReadAgainAfterSixtyEpochs) {
     // A proof settled under the floors: read and written, whatever it says.
     u.proof.at.offset_enu = Eigen::Vector3d::Zero();
     EXPECT_NE(stationPlaceWords(c, u, engineRows(at_engine, noise, 14), false).find(";place_n=14;place_dof=6"), std::string::npos);
-    EXPECT_NE(stationPlaceWords(c, u, engineRows(at_engine, noise, 6), false).find(";place_chance=1.00e+00"), std::string::npos);
+    EXPECT_NE(stationPlaceWords(c, u, engineRows(at_engine, noise, 6), false).find(";place_chance=unread"), std::string::npos);
     EXPECT_EQ(c.rc_place_held_read, 1);
     EXPECT_EQ(c.rc_place_held_low, 0);
+}
+
+TEST(StationPlaceProof, FromFourCentimetresOnAProofIsAdoptedWithoutTheTest) {
+    // SOLO00SLB on 2026 day 145 and DJIG00DJI on day 154 are asked; the bar is horizontal, a height does not count.
+    EXPECT_TRUE(stationPlaceAsked(Eigen::Vector3d(0.0002, -0.0219, 0.0022)));
+    EXPECT_TRUE(stationPlaceAsked(Eigen::Vector3d(0.0071, 0.0209, 0.0201)));
+    EXPECT_TRUE(stationPlaceAsked(Eigen::Vector3d(0.0, 0.0399, 0.30)));
+    EXPECT_FALSE(stationPlaceAsked(Eigen::Vector3d(0.0, 0.0400, 0.0)));
+    EXPECT_FALSE(stationPlaceAsked(Eigen::Vector3d(0.030, 0.030, 0.0)));
+    EXPECT_EQ(kStationPlaceAskedUnderM, 2.0 * StationUserRule::kFloorHM);
+    GnssConfig cfg;
+    ASSERT_TRUE(loadRefWith([](nlohmann::json& j) {
+        j["network"]["station_verdict"] = true;
+        j["network"]["station_verdict_return"] = true;
+        j["network"]["station_verdict_place_test"] = true;
+    }, cfg, "far"));
+    NetworkTestRun fx(cfg);
+    GnssTime time;
+    time.week = 2420;
+    StationReturnCheckCounters& c = fx.ctx().counters;
+    std::vector<std::string> report;
+    const StationReturnCheckSinks sinks{c, report, fx.run().traces, time, false};
+    StationUser u;
+    u.proof.settled = true;
+    u.proof.epochs = 130;
+    u.proof.at.offset_enu = Eigen::Vector3d(0.04, 0.0, 0.0);
+    EXPECT_TRUE(stationPlaceProven(sinks, "AAAA", u, {})) << "no satellite needed";
+    EXPECT_TRUE(u.proof.settled);
+    EXPECT_EQ(c.rc_place_far, 1);
+    EXPECT_EQ(c.rc_place_read + c.rc_place_unread + c.rc_place_waited, 0);
+    EXPECT_NE(stationPlaceWords(c, u, {}, true).find(";place_chance=far"), std::string::npos);
+    u.proof.at.offset_enu = Eigen::Vector3d(0.039, 0.0, 0.0);
+    EXPECT_FALSE(stationPlaceProven(sinks, "AAAA", u, {})) << "asked, and nothing to read";
+    EXPECT_EQ(c.rc_place_unread, 1);
 }

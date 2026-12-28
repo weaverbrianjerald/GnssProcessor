@@ -102,10 +102,18 @@ bool stationProofExtend(const StationReturnCheckSinks& sinks, const std::string&
     return true;
 }
 
+bool stationPlaceAsked(const Eigen::Vector3d& offset_enu) {
+    return std::hypot(offset_enu.x(), offset_enu.y()) < kStationPlaceAskedUnderM;
+}
+
 bool stationPlaceProven(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& user,
                         const std::vector<ConsumerSatRow>& rows) {
     StationUserProof& p = user.proof;
     StationReturnCheckCounters& c = sinks.counters;
+    if (!stationPlaceAsked(p.at.offset_enu)) {
+        ++c.rc_place_far;
+        return true;
+    }
     // Not proven until the test says so: the next epoch settles again, or falls back under the floors.
     p.settled = false;
     p.fail |= kStationUserBarPlace;
@@ -146,12 +154,16 @@ bool stationPlaceProven(const StationReturnCheckSinks& sinks, const std::string&
 
 std::string stationPlaceWords(StationReturnCheckCounters& c, const StationUser& user,
                               const std::vector<ConsumerSatRow>& rows, bool adopts) {
-    if (adopts) return fmt::format(";place_chance={:.2e};place_tests={}", user.place_chance, user.place_tests);
+    if (adopts)
+        return stationPlaceAsked(user.proof.at.offset_enu)
+                   ? fmt::format(";place_chance={:.2e};place_tests={}", user.place_chance, user.place_tests)
+                   : fmt::format(";place_chance=far;place_tests={}", user.place_tests);
     const StationPlaceReading r = stationPlaceTest(stationPlaceRows(rows, user.proof.at.offset_enu));
     c.rc_place_held_read += r.read;
     c.rc_place_held_low += r.moved();
-    return fmt::format(";place_chance={:.2e};place_tests={};place_n={};place_dof={};place_scale={:.3f}", r.chance,
-                       user.place_tests, r.n, r.dof, r.scale);
+    return fmt::format(";place_chance={};place_tests={};place_n={};place_dof={};place_scale={:.3f}",
+                       r.read ? fmt::format("{:.2e}", r.chance) : std::string("unread"), user.place_tests, r.n, r.dof,
+                       r.scale);
 }
 
 int networkStationReturnChecksRunEnd(const NetworkRunEndView& v) {
@@ -173,9 +185,11 @@ int networkStationReturnChecksRunEnd(const NetworkRunEndView& v) {
     if (ctx.knobs.station_place_test)
         v.log->info("Network (station verdict, the place test): ARMED (network.station_verdict_place_test).  {} "
                     "reading(s) at settled proofs past the floors of moved, level {:g}: {} moved (adopted), {} not proven; "
+                    "{} proof(s) settled {:g} m or more off, adopted without it; "
                     "{} epoch(s) such a proof went on, {} of them with too few held satellites to read.  At proofs "
                     "settled under the floors {} reading(s), {} under the level (written, not acted on).",
                     c.rc_place_read, kStationPlaceLevel, c.rc_place_moved, c.rc_place_read - c.rc_place_moved,
+                    c.rc_place_far, kStationPlaceAskedUnderM,
                     c.rc_place_waited, c.rc_place_unread, c.rc_place_held_read, c.rc_place_held_low);
     return 0;
 }

@@ -373,7 +373,7 @@ height alone.
 \paragraph{Place test.}
 The stated standard deviations of the proof treat its epochs as independent, so they are far too small to separate a move
 from an error that lasts. With \texttt{network.station\_verdict\_place\_test} (default off) the network therefore asks one
-epoch before it takes a new coordinate. It uses the ionosphere-free phases of the $n$ satellites with fixed ambiguities on two
+epoch before it takes a new coordinate less than \SI{4}{cm} away. It takes a larger offset at once. It uses the ionosphere-free phases of the $n$ satellites with fixed ambiguities on two
 bands. Let $S_0$ be their weighted sum of squared residuals at the held coordinate, and $S_1$ the sum with east and north
 free. Both solutions also estimate one receiver clock for each constellation, the zenith wet delay, its two horizontal gradients,
 and the height, which leaves $\nu$ degrees of freedom in the second one. When the station stands at its held

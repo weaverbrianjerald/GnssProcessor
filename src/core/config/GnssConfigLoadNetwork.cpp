@@ -9597,8 +9597,8 @@ namespace GnssProcessor {
                               vnc.station_return->extend_s);
                 if (vnc.station_return->place_test)
                     log->info("Network: network.station_verdict_place_test ON (the place test): a settled proof past the "
-                              "floors of moved is adopted only when one epoch's own phases say so at {:g}; until then "
-                              "it goes on.", kStationPlaceLevel);
+                              "floors of moved and under 4 cm across is adopted only when one epoch's own phases say so "
+                              "at {:g}; until then it goes on.", kStationPlaceLevel);
             }
             // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
             // the in-epoch step and reads the congruence screen, so it is refused without any of the three.
