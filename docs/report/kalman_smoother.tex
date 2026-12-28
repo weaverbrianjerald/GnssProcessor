@@ -221,6 +221,17 @@ The filter updates the covariance in the Joseph form:
 In exact arithmetic the shorter product $(\bm{I} - \Kgain\jacH)\,\tilde{\covM}_{k|k-1}$ gives the same matrix. The
 Joseph form is a sum of two positive semidefinite matrices for any gain, so round-off harms it less.
 
+\paragraph{Guard of the covariance.}
+Round-off can still make the matrix indefinite when states with a variance of \SI{1e-9}{\meter\squared} share one of
+\SI{1e6}{\meter\squared}. The real-time engine therefore judges the covariance twice at every epoch: before the integer
+step, because an integer held on an invalid covariance outlives the epoch, and after the last step that writes it. It scales the
+matrix to unit variances, adds $n^2 \varepsilon$ to the diagonal ($n$ states, $\varepsilon = \num{2.2e-16}$) and tries a
+Cholesky factorization. When this succeeds, the engine changes nothing. Otherwise it adds the size of an update's
+round-off, $20\,\varepsilon$ times the largest variance that an update of the epoch has read, to the variance of every
+ambiguity, and held integers stay held. When the matrix is still indefinite, the satellite with the largest part in the
+negative direction starts anew with its ambiguities and its ionosphere, and then the next one, until the matrix is valid.
+When a state of no satellite has that part, all covariances start anew. The engine logs and counts each of these answers.
+
 \paragraph{Symmetry.}
 Round-off still leaves a small asymmetry. The filter therefore replaces the result by its symmetric part:
 \begin{equation}

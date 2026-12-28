@@ -1025,6 +1025,12 @@ public:
      */
     const PppModel::DeclaredLatchCounters& declaredLatchCounters() const;
 
+    /**
+     * @brief The signals this receiver has taken, by constellation: "GPS C1C L1C C2W L2W;Galileo C1C L1C C5Q L5Q".
+     * @return Every constellation whose choice is final; empty before the first.
+     */
+    std::string chosenSignalsText() const;
+
     // --- Consumer ambiguity level check readout --------------------
     /**
      * @brief True iff @c processing.amb_level_check is armed on this engine's config
@@ -1225,6 +1231,7 @@ private:
     friend struct WindUpRestartTestAccess;  ///< Drives the wind-up restart response on a hand-filled ledger.
     friend struct RecordSwitchTestAccess;  ///< Drives the same step tests across a change of the stamped broadcast record.
     friend struct FixingReadoutTestAccess;  ///< Fills a fixing step's result and rows ahead of an epoch that is turned away.
+    friend struct CovarianceGuardTestAccess;  ///< Hands the guard of the covariance a damaged matrix and reads its counters.
     friend struct CodeBiasGapAntennaTestAccess;  ///< Drives the code-bias gap's two seams on hand-built observations and holds.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
@@ -1334,6 +1341,8 @@ private:
         /// seam, added to the update's exclusions.  Per-epoch by design (a hold lasts one epoch; the decision the
         /// next epoch reads is in the arc state, a member).  Empty unless estimation.cycle_slip.three_carrier_m.
         std::set<std::string> tc_hold_rows;
+
+        bool covariance_lost{ false };       ///< @ref guardCovariance_ found the covariance not valid this epoch.
     };
 
     // --- Admission gates (RealTimeEngineAdmit.cpp) ---
@@ -1627,6 +1636,38 @@ private:
     /// The covariance audit's checkpoint after the step named @p step (processing.cov_audit); measure-only.
     void auditCovariance_(const char* step);
 
+    // --- The judgment of the covariance (RealTimeEngineCovariance.cpp) ---
+    /// Counters of @ref guardCovariance_, for the run-end line.
+    struct CovarianceGuardCounters {
+        long long epochs{ 0 };                ///< Epochs with a covariance that was not valid at either step.
+        long long before_integers{ 0 };       ///< Of them, those lost before the integer step.
+        long long in_a_row{ 0 };              ///< Such epochs in a row up to now.
+        long long longest_run{ 0 };           ///< The most in a row: a source that comes back every epoch.
+        long long widened{ 0 };               ///< Answers: the rounding's size added to the ambiguities.
+        long long restarted{ 0 };             ///< Answers: satellites started anew.
+        long long satellites_restarted{ 0 };  ///< Satellites of those answers.
+        long long restarted_whole{ 0 };       ///< Answers: the whole covariance started anew.
+    };
+    CovarianceGuardCounters covariance_guard_;
+    /// Where in the epoch the covariance is judged.
+    enum class CovarianceGuardStep {
+        BeforeIntegers,   ///< After the updates, before the integer step: a held integer outlives the epoch.
+        EndOfEpoch        ///< After the last step that writes the covariance.
+    };
+    /// Judge the whole covariance and answer one that is not valid (@ref answerLostCovariance_).  Reads only when it is
+    /// valid.
+    void guardCovariance_(RtEpochContext& ctx, CovarianceGuardStep step);
+    /// Widen the ambiguities by the rounding's size, or start satellites anew, or the whole filter.
+    /// @param largest_read The largest variance that an update of the epoch has read (m^2).
+    void answerLostCovariance_(const RtEpochContext& ctx, double largest_read);
+    /// Start the satellites anew that carry a loss, one after the other, until @p P is valid.
+    /// @return False when a state that belongs to no satellite carries it; nothing is changed then.
+    bool restartWeakSatellites_(const RtEpochContext& ctx, Eigen::MatrixXd P, const std::vector<std::string>& labels);
+    /// Forget the held pairs of every satellite, and mark each ambiguity in the satellite table as started anew.
+    void forgetAllHeldPairs_();
+    /// The satellite table's key ("G05|L1C") of an ambiguity state; empty for another state.
+    std::string guardEventKey_(Eigen::Index state) const;
+
     // --- RT filter-state snapshot (RealTimeEngineStateSnap.cpp) ---
     // The consumer-side warm start, armed by realtime.state_snapshot_path: with the path empty the load, the restore
     // and the cadence write do nothing.  writeStateSnapshotTo uses the harvest and the fingerprint without the path.
@@ -1742,6 +1783,7 @@ private:
     void logCodeBiasGapSummary(const char* tag) const;       ///< The code latch's coverage, the code-bias gap response.
     void logCarrySummary(const char* tag) const;             ///< The cadence and the 1 s carry.
     void logCovAuditSummary(const char* tag) const;          ///< The covariance audit.
+    void logCovarianceGuardSummary(const char* tag) const;   ///< The guard of the covariance; silent unless it acted.
     void logRxSatCodeBiasSummary(const char* tag) const;     ///< The receiver-satellite code-bias states.
     void logThreeCarrierSummary(const char* tag) const;      ///< The three-carrier slip test.
     void logGfJumpSummary(const char* tag) const;            ///< The geometry-free jump test.

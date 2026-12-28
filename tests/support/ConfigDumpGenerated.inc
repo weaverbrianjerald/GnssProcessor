@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 664 public const getters without arguments; 1737 dump statements.
+// 665 public const getters without arguments; 1738 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -682,6 +682,7 @@ add("enableCioFrame", cfg.enableCioFrame());
 add("enableSunFrameCorrection", cfg.enableSunFrameCorrection());
 add("getBssdPivotMinElevation", cfg.getBssdPivotMinElevation());
 add("bssdPivotNeedsState", cfg.bssdPivotNeedsState());
+add("bssdPivotKeepsHeldPairs", cfg.bssdPivotKeepsHeldPairs());
 add("getPivotSlipMinCycles", cfg.getPivotSlipMinCycles());
 add("getPersistentBiasMinCycles", cfg.getPersistentBiasMinCycles());
 add("getStuckCodeBiasConfig.enabled", cfg.getStuckCodeBiasConfig().enabled);

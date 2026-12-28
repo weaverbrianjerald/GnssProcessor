@@ -422,6 +422,28 @@ namespace GnssProcessor {
          */
         CovarianceAudit& covAudit() { return cov_audit_; }
 
+        /**
+         * @brief The largest variance that an update has read since @ref takeLargestVarianceRead.
+         *
+         * An update leaves rounding in proportion to it (filter/CovarianceRounding.hpp).
+         * @return The variance (m^2 for the metric states); 0 when no update ran.
+         */
+        double largestVarianceRead() const { return largest_variance_read_; }
+
+        /// @ref largestVarianceRead, and start over: once an epoch, after its last step.
+        double takeLargestVarianceRead() {
+            const double largest = largest_variance_read_;
+            largest_variance_read_ = 0.0;
+            return largest;
+        }
+
+        /**
+         * @brief Start the whole covariance anew: every state at its initial variance, no covariance between states, the
+         *        values kept, frozen references kept frozen.  The complete reset of the post-fit screen, on demand.
+         * @param epoch_prefix Log prefix.
+         */
+        void restartCovariance(const std::string& epoch_prefix);
+
         /// @brief The covariance audit, read only (its run-end line).
         const CovarianceAudit& covAudit() const { return cov_audit_; }
 
@@ -653,6 +675,7 @@ namespace GnssProcessor {
         EpochCadence       phase_residuals_cadence_;
         UnpromptedEvidence unprompted_evidence_;
         CovarianceAudit cov_audit_;   ///< processing.cov_audit (measure-only; off: nothing computed or written).
+        double largest_variance_read_{ 0.0 };   ///< Largest variance read by an update since @ref takeLargestVarianceRead.
         /// The forced handover the identity requested for a named pivot (pivot-handover key): its epoch, the old
         /// pivot and its constellation, and whether the next pass's edge (noteNamedPivotHandover_) was read.
         GnssTime    named_pivot_request_time_{ -1, -1.0 };

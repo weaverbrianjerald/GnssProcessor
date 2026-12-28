@@ -158,13 +158,14 @@ TEST(ConsumerTraceSchema, SigmaRotatesIntoTheErrorFrame) {
     EXPECT_NEAR(d_enu.x(), 0.0, 1e-12);
 }
 
-TEST(ConsumerTraceSchema, NegativeVarianceWritesZeroNotNan) {
+/// A negative variance is a lost covariance.  Written as 0 it read as a perfect position and passed every bar on the sigma.
+TEST(ConsumerTraceSchema, ANegativeVarianceIsNotAZeroSigma) {
     Coordinates::Llh ref;
     Eigen::Matrix3d p = Eigen::Matrix3d::Zero();
     p(0, 0) = -1e-9;
     const Eigen::Vector3d got = enuSigmaFromEcefCovariance(p, ref);
-    EXPECT_TRUE(std::isfinite(got.x()));
-    EXPECT_TRUE(std::isfinite(got.y()));
-    EXPECT_TRUE(std::isfinite(got.z()));
-    EXPECT_EQ(sigma3dFromCovariance(-Eigen::Matrix3d::Identity()), 0.0);
+    EXPECT_FALSE((got.array() == 0.0).all());
+    EXPECT_TRUE(got.hasNaN());
+    EXPECT_TRUE(std::isnan(sigma3dFromCovariance(-Eigen::Matrix3d::Identity())));
+    EXPECT_EQ(sigma3dFromCovariance(Eigen::Matrix3d::Zero()), 0.0);   // a position held fixed
 }

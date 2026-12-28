@@ -25,6 +25,7 @@ void RealTimeEngine::logUserRunEndReport(const char* tag) {
     // The cadence, the covariance and the receiver's own biases.
     logCarrySummary(tag);              // the cadence and the 1 s carry
     logCovAuditSummary(tag);           // the covariance audit
+    logCovarianceGuardSummary(tag);    // the guard of the covariance: only where it acted
     logRxSatCodeBiasSummary(tag);      // the receiver-satellite code bias
     // The slip tests.
     logThreeCarrierSummary(tag);
