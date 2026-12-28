@@ -227,12 +227,18 @@ std::int64_t NetworkIonoFile::keyOf(double gps_seconds) {
 }
 
 std::optional<bool> networkRanLinkIonoScreen(const std::string& logs_dir) {
-    std::ifstream in(logs_dir + "/main_log.log");
-    if (!in) return std::nullopt;
-    std::string line;
-    while (std::getline(in, line))
-        if (line.find("LINK IONOSPHERE SCREEN: every epoch") != std::string::npos) return true;
-    return false;
+    constexpr int kRotatedKept = 3;   // the older files the logger keeps beside the current one (LogManager.cpp)
+    for (int age = 0; age <= kRotatedKept; ++age) {
+        std::ifstream in(logs_dir + (age == 0 ? std::string("/main_log.log") : fmt::format("/main_log.{}.log", age)));
+        if (!in) {
+            if (age == 0) return std::nullopt;
+            return false;   // the file before this one holds the start of the run
+        }
+        std::string line;
+        while (std::getline(in, line))
+            if (line.find("LINK IONOSPHERE SCREEN: every epoch") != std::string::npos) return true;
+    }
+    return std::nullopt;   // all the files that are kept are there: the start of the run can be gone
 }
 
 NetworkIonoFile NetworkIonoFile::read(const std::string& logs_dir, const std::vector<std::string>& stations,
