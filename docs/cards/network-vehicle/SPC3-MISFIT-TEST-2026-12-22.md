@@ -13,7 +13,7 @@
   from the accepted rate of false openings. No run of the record is asked.
 - **dates in the text:** 2026-12-22 (the defect, the test, the count on quiet runs, the wind-up's part), 2026-12-22 and 12-23
   (the proof runs, section 3)
-- **knobs / posture:** sections 1 to 3: `network.station_misfit_test`, default off (since 2026-12-27, section 14). Section 4, default off, refused without route D: `network.station_open_route_c_scale`. Sections 5 and 12: a guard and a key (`network.station_open_return_position`) that were taken out again before they were merged. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
+- **knobs / posture:** `network.station_misfit_test` (sections 1 to 3, 14) and `network.station_open_route_c_scale` (section 4, needs route D): on in the seven two-system reference files since 2026-12-28, default off. Sections 5 and 12: a guard and a key (`network.station_open_return_position`) that were taken out again before they were merged. The level comes from `network.station_open_move_false_per_day` (0.0288 a day),
   which every run now reads, with the earthquake response on or off. `network.stop_windup_walk`, on in the
   reference files, widens the test's margin after a stop.
 - **code:** branch `net/misfit-test-2026-12-22` from `int/2026-12-01` at 515f052: ac23351 (the test and the loader's
@@ -29,7 +29,7 @@
 nobody and rule F names nobody, where the reference files opened 13 to 18 stations at the four stops of an hour and 13
 beside a half stop. The simulated earthquake keeps its group and two simulated stations at fault go out at the same
 epochs, all to the byte. One bar is missed: after the hour's stop of day 155 route C opens three stations (16 before),
-and one of them goes out for 82 minutes. Route C's own form is built behind a key, off (section 4). Alone they leave an earthquake inside a stop unanswered (section 3). The answer is the test after a stop that asks the stations whether they moved (card ESU2): with it 0 wrong link-epochs in the hour after a stop with a 52 cm earthquake, where the files as armed on 2026-12-27 have 247 (section 13). The two are one unit, off, being run again on the files of 2026-12-28. The pull after a rejoin is mended without a key (sections 15 and 16). On nine quiet runs 23 of 292,310 station-epochs are
+and one of them goes out for 82 minutes. Route C has a form of its own (section 4). Alone they leave an earthquake inside a stop unanswered (section 3). The answer is the test after a stop that asks the stations whether they moved (card ESU2): with it 0 wrong link-epochs in the hour after a stop with a 52 cm earthquake, where the files as armed on 2026-12-27 have 247 (section 13). The two are one unit, armed on 2026-12-28 (card ESU2). The pull after a rejoin is mended without a key (sections 15 and 16). On nine quiet runs 23 of 292,310 station-epochs are
 over the bar where the level states 222.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.

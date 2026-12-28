@@ -23,7 +23,7 @@
 - **source:** the managing session's order and rulings of 2026-12-16 on the desk study
   `D:/GnssProcessorSupport/gates/oregon_ge_2026-12-16/REGIONAL_WIRE_SPEC.md` ("accepted, with a smaller version 1").
 
-**Outcome.** Version 1 coded and merged into int on 2026-12-16 (fa9d826); engine m1216r33. With both keys off it equals
+**Outcome.** Since 2026-12-28 the wait of version 2 (`network.closed_loop.epoch_wait_s`) stands at 90 s in the 14 reference files (last section); the regional pair itself stays off. Version 1 coded and merged into int on 2026-12-16 (fa9d826); engine m1216r33. With both keys off it equals
 m1216r32 on 46 runs; with them on, the wire-fed user equals the log-fed user to the byte on Oregon (GPS: 14 and 98
 starts; two systems: 14); the pair costs 23.8 KB per 30 s epoch on two systems. Two counts replace the re-anchor
 condition before arming (the managing session's ruling). Version 2, the live tail (int 6126858, engine m1216r34a): with
@@ -478,3 +478,17 @@ user refused the key at its start; branch `fix/user-rulings-2026-12-27` mends th
 - **Met:** a network run with its own built-in user starts with the key (round 52, int 80f3eb2). Second reader newuser-fixes: agree (`D:/GnssProcessorSupport/gates/userside_1221/READER_newuser_arming.md`).
 - **Missing:** the full set of 868 receiver starts once, by the managing session's word with the arming group after round 53. Page `D:/GnssProcessorSupport/gates/userside_1221/ARM_READY_wait.md`.
 - **A receiver faster than the network** (read in the code, not run): with the wait its filter runs at the network's epochs only. Today a receiver at 1 s runs at every second and loses its integers once the last network record is more than 20 s old. Of a skipped second only the loss-of-lock flags are kept, so a slip without a flag is looked for over the network's interval. A position at the seconds between needs `network.closed_loop.cadence` "network_epochs" (card [U1S](U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY.md)). The receivers of the record all lie on the network's 30 s grid.
+
+## 2026-12-28: the wait of 90 s armed in the 14 reference files
+
+`network.closed_loop.epoch_wait_s` 90, by the managing session on the author's word of 2026-12-27 ("adopt everything that is helpful"). It mends the case of the section of 2026-12-26 and changes nothing where no epoch is missing: the full set of 868 receiver starts, read on 2026-12-28 on the OSU cluster (Linux engine of round 53, its reference files): every table the same bytes at all 868 up to the network's last epoch. Second reader newuser-fixes: agree. Page `D:/GnssProcessorSupport/gates/userside_1221/ARM_READY_wait.md`.
+
+What it changes for whom: the network's own user does not read it. A replay or live user skips a network epoch that is missing, keeps its states and integers, and runs over the gap at the next one. A receiver faster than the network computes at the network's epochs only; the seconds between come from `network.closed_loop.cadence` "network_epochs". Of a skipped second only the loss-of-lock flags are kept, so a slip without a flag is looked for over the network's interval. A receiver that follows a live product (`realtime.network_products_path`) refuses the key: it needs 0 there until its observation buffer exists.
+
+**What it changes in two armings of the author,** at a single missing network epoch:
+
+- **`network.closed_loop.drop_unrecorded` and `drop_unrecorded_phase_bias` (armed 2026-11-23)** leave out a satellite for which the network has sent no valid clock or phase bias. Until now one missing network epoch made every satellite such a one: the receiver left all of them out, deleted their ambiguities and lost every integer. With the wait the receiver does not compute that epoch, so the rule is not asked; it goes on acting on a satellite that is missing from an epoch the network did send.
+- **`processing.ssr_max_age_s` 20 (armed 2026-12-17)** allows no correction older than 20 seconds. Until now that limit was what made every satellite count as missing, because at a single missing epoch the newest correction is 30 seconds old. With the wait the limit stays and no old correction is used; the receiver skips the epoch and goes on at the next one with its integers.
+
+**When the network stops, the receiver stops.** 122 of the 868 starts (the simulator's of five hours) had been made to run 30 minutes past the end of their network's products. With the wait they end at the network's last epoch, 539 epochs for 600, and that much is the same bytes. Without it they go on for 61 epochs on old corrections and lose every held integer.
+Rerun H begins these starts half an hour earlier, so the record has no such tail. Result files: `D:/GnssProcessorSupport/gates/hpc_1227/results/wait.txt` and `wait.tsv`; forecast LW in `adopt/FORECAST_adopt.md`, missed as written ("868 of 868 the same bytes") by these tails alone.
