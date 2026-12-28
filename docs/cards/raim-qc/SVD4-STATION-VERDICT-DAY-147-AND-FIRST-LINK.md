@@ -251,3 +251,20 @@ question but for S05's 46; no decision at a planted station after its question; 
   far as the fraction test: a follow-up.
 
 Open: twelve receivers on the products of day 146 (the second reader runs them; no receiver has run on these products so far).
+
+### 7.2 2026-12-27, night: the second reader's yes, and two runs with GPS L5 armed
+
+The twelve receivers of day 146 (01:00 to 03:00) on the question's products: middle change -0.10 mm, from -2.55 (KOKB) to +0.45 mm (UTQI), no hold lost
+(`gates/card_census_1222/ask_reading/FORECAST_ask12.md`). The second reader says yes to the arming of "links" in the seven files with two systems, on the condition of the two
+runs below and of the unit suite on the round's branch. Not covered by it: the weighing of the price, "by_system", the files with GPS alone, a move within two hours after "not
+moved", the five observed days without a run, receivers on other days.
+
+**The two runs meet the condition.** Forecast `gates/ruleK_1227/FORECAST_l5.md` (ebb5084c6cc068db), engine `gnss_processor_askr53.exe` (this branch joined with round 53, 5c94f89),
+with the zero rule, L5's 25 settings and the receivers' weight for L5:
+
+- **LCK4, day 155, to 03:00:** asked 01:50 (p 8.05e-4 against 1e-3), "not moved" 02:32:30, barred to 02:50, in throughout.
+- **The clock step at S48, to 05:30:** asked 02:21, no answer, out 05:21. Its last decision is at 02:19:30: none after the question, neither on a pair nor on L5. 16 wrong held
+  link-epochs, all before the question.
+- Against the same runs without L5: 0 of about 479,000 integers of the pairs different.
+
+The answer comes at the same epoch as with two bands at LCK4. LCK4's count is close to the level: a small move in the data can leave it unasked, and it then stays in all the same.
