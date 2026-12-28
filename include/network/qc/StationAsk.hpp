@@ -46,7 +46,7 @@
  *
  * **A wrong first link.**  The first link of a constellation sets the station's level for it: a wrong one refuses the
  * others by one common shift, and the position answers "not moved".  For @ref StationAskRule::kAgainS after that answer
- * the shift is tested at every epoch (@ref stationAskCommonShift); standing for @ref StationAskRule::kAnswerEpochs in a row
+ * the shift is tested at every epoch (@ref stationAskCommonShift), not while the earthquake response has the station open; standing for @ref StationAskRule::kAnswerEpochs in a row
  * it starts the station's arcs of that constellation anew, once, as a detected slip does.
  *
  * Off (the default): rule K takes a station out by its own bar, to the byte.
@@ -82,6 +82,7 @@ struct StationAskRule {
     static constexpr double kOrdinary = 0.05;       ///< A window is ordinary when its count's probability is above this.
     static constexpr double kShiftLevel = 1e-3;     ///< The common shift's two chi-square tests.
     static constexpr int    kShiftLinks = 3;        ///< Free links a common shift needs.
+    static constexpr int    kShiftRefused = 2;      ///< Of them, refused for their fraction at the same epoch.
     static constexpr int    kShiftOthersHeld = 2;   ///< Links held in the other constellations that it needs.
 };
 
@@ -148,7 +149,8 @@ struct StationAskShift {
 
 /**
  * @brief Whether a station's free links of one constellation share a shift, the sign of a wrong first link: they agree
- *        with one shift (chi-square, links - 1 degrees of freedom, not refused at @ref StationAskRule::kShiftLevel), the
+ *        with one shift (chi-square, links - 1 degrees of freedom, not refused at @ref StationAskRule::kShiftLevel), at
+ *        least @ref StationAskRule::kShiftRefused of them are refused for their fraction, the
  *        shift is not zero (1 degree, significant at the same level), and in the other constellations no link is refused
  *        for its fraction and at least @ref StationAskRule::kShiftOthersHeld are held.  The last point is needed: a moved
  *        station's few links can share a shift as well.

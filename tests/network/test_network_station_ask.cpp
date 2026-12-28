@@ -389,6 +389,26 @@ TEST(StationAskFirstLink, TheCommonShiftOfOneConstellation) {
     EXPECT_EQ(stationAskCommonShift(rows({0.25, 0.32, 0.30}, 3, 1)).system, 0);            // the other constellation refused too
     EXPECT_EQ(stationAskCommonShift(rows({0.25, 0.32, 0.30}, 1, 0)).system, 0);            // it holds too little
     EXPECT_EQ(stationAskCommonShift(rows({0.25, 0.32}, 3, 0)).system, 0);                  // two links
+    std::vector<Row> one = rows({0.25, 0.32, 0.30, 0.27}, 3, 0);                           // one of them refused
+    for (std::size_t k = 1; k < 4; ++k) one[k].refused = false;
+    EXPECT_EQ(stationAskCommonShift(one).system, 0);
+    one[1].refused = true;
+    EXPECT_EQ(stationAskCommonShift(one).system, 'G');
+}
+
+TEST(StationAskFirstLink, NotWhileTheEarthquakeResponseHasTheStationOpen) {
+    AskRun r("first_link_opened");
+    r.run(7 * 20 + 1, 0);
+    r.rec().ask.p_ask = 1e-12;
+    r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;   // answered "not moved"
+    net::StationPositionCarry& pc = net::put(r.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos);
+    pc.opening = net::StationPositionOpening{};
+    pc.opening->open_s = 2444.0 * 604800.0 + 261060.0;
+    for (int i = 0; i < 2 * A::kAnswerEpochs; ++i) r.stepShift(0.30);
+    EXPECT_EQ(r.n().first_links, 0);
+    pc.opening.reset();
+    for (int i = 0; i < A::kAnswerEpochs; ++i) r.stepShift(0.30);
+    EXPECT_EQ(r.n().first_links, 1);
 }
 
 TEST(StationAskFirstLink, OpenedOnceAfterNotMoved) {

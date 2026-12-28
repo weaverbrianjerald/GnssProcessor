@@ -215,7 +215,7 @@ StationAskShift stationAskCommonShift(const std::vector<StationAskTally::Row>& r
     StationAskShift best;
     for (const auto& [letter, links] : free_of) {
         const int n = static_cast<int>(links.size());
-        if (n < R::kShiftLinks) continue;
+        if (n < R::kShiftLinks || held_refused[letter].second < R::kShiftRefused) continue;
         int others_held = 0, others_refused = 0;
         for (const auto& [other, hr] : held_refused)
             if (other != letter) {
@@ -262,6 +262,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
     // ---- From the run and the epoch ----
     net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
     const std::vector<NetStation>& stations = run.setup.stations;
+    const double pl_now_s = ep.clock.pl_now_s;
     StationAskTally& tally = ctx.carry.station_ask;         // written
     StationAskCounters& n = ctx.counters.ask;               // written
     const GnssTime& time = ep.se.time;
@@ -270,6 +271,12 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
     // ---- End of the bindings ----
     using R = StationAskRule;
     const double now_s = TimeUtils::continuousGpsSeconds(time);
+    // The earthquake response has the station: its opening stands, or its shield does.  It is the one that acts there.
+    const auto openedByResponse = [&sta_rows, &shielded, pl_now_s](int station) {
+        const net::StationPositionCarry* pc = net::get(sta_rows, StationId{station}, &net::StationState::pos);
+        return (pc != nullptr && pc->opening && pc->opening->standsAt(pl_now_s))
+               || (static_cast<std::size_t>(station) < shielded.size() && shielded[static_cast<std::size_t>(station)]);
+    };
     if (tally.open >= 0 && now_window > tally.open && tally.epochs > 0) {
         ++n.windows;
         std::map<int, StationAskLinks> links;
@@ -308,9 +315,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
                 continue;
             }
             if (waiting) ++n.asked_again;
-            const net::StationPositionCarry* pc = net::get(sta_rows, StationId{station}, &net::StationState::pos);
-            const bool opened = pc != nullptr && pc->opening && pc->opening->standsAt(ep.clock.pl_now_s);
-            if (opened || (static_cast<std::size_t>(station) < shielded.size() && shielded[static_cast<std::size_t>(station)])) {
+            if (openedByResponse(station)) {
                 ++n.not_asked_shield;
                 continue;
             }
@@ -358,7 +363,8 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
     for (const StationAskTally::Row& r : tally.epoch) {
         const net::StationVerdictRecord* rec = net::get(sta_rows, StationId{r.station}, &net::StationState::verdict);
         if (rec != nullptr && !rec->ask.open() && now_s < rec->ask.again_s && !rec->ask.opened_first
-            && rec->state != net::StationVerdictState::Out && rec->final_out == net::StationVerdictFinal::None)
+            && rec->state != net::StationVerdictState::Out && rec->final_out == net::StationVerdictFinal::None
+            && !openedByResponse(r.station))
             waiting[r.station].push_back(r);
     }
     for (const auto& [station, rows] : waiting) {
