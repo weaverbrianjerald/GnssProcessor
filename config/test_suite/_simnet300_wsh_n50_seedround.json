@@ -19,7 +19,7 @@
     "      degrade-during-withhold deadlock broken at the root."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet300_wsh_n50_pinaudit.json"
+    "_simnet300_wsh_n50_pinaudit.json"
   ],
   "network": {
     "phase_datum_eq34_seed_round": true,

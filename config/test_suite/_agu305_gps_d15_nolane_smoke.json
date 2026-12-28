@@ -19,7 +19,7 @@
   "Read the rate from epoch 4 onward: epochs 1-2 run before the DD carry populates."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu305_gps_d15_smoke.json"
+  "_agu305_gps_d15_smoke.json"
  ],
  "network": {
   "lane_carry": {

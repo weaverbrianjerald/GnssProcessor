@@ -6,7 +6,7 @@
   "Any reaction difference at MAJU00MHL is caused by R,G16 / R,G11 and nothing else."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": { "max_duration_s": 3600.0, "elevation_mask_deg": 15.0 },
  "logging": { "enable_rt_engine": true },

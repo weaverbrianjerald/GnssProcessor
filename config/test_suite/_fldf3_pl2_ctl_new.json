@@ -5,7 +5,7 @@
     "ARM pl2: converging leveling vehicle, F3 OFF."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

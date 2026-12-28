@@ -6,7 +6,7 @@
     "ARM on2_ctl_sb (2026-09-10, Fable manager): SAME-BUILD control for runs/fldf3_on2_zwdblk - byte-for-byte _fldf3_on2 (no knob change) re-run with the merged HEAD exe gnss_processor_zwdblk_main.exe (sha256 319a6aed...) so the in-block A/B is same-build (invariant #6). Expected: products.txt identical to runs/fldf3_on2 (OFF path byte-certified by smokes); if not, this dir replaces runs/fldf3_on2 as the control in SPEC_amb_iono 6.16.7d Arm F2."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

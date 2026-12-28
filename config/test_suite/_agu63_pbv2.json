@@ -29,7 +29,7 @@
   "held-out consumer's fix rate and position."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu63.json"
+  "_agu63.json"
  ],
  "network": {
   "emit_pb_filter_gate_v2": true,

@@ -12,7 +12,7 @@
     "and the parent card already paid for one cross-build claim (its withdrawn '42% faster')."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+    "_ft63_pdfix_v3.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/cacov_off/products.txt",

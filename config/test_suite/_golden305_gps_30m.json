@@ -46,7 +46,7 @@
   "Its output paths are its own — never resume it onto another arm's snapshot."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden305_gps.json"
+  "_golden305_gps.json"
  ],
  "processing": { "max_duration_s": 1800.0 },
  "network": {

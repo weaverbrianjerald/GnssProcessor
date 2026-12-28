@@ -3,7 +3,7 @@
     "FOOTPRINT A/B (Q2), second arm: _fldf3_pl_gppdp3h.json with network.stations = the 61-entry _agu63.json roster MINUS BSHM00ISR, OAFA00ARG, INEG00MEX, CUSV00THA (57 entries).  Arrays REPLACE on extends.  Only run paths differ."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "processing": {
     "max_duration_s": 10800.0

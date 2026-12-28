@@ -26,7 +26,7 @@
   "copy so a concurrent rebuild cannot lock the binary mid-run."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_pc305_ggq_tri_slant_20m.json"
+  "_pc305_ggq_tri_slant_20m.json"
  ],
  "network": {
   "mw_wl": {

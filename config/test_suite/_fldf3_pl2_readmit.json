@@ -8,7 +8,7 @@
     "WHAT THIS RUN BUYS EVEN IF THE NULL HOLDS: it converts a source-read structural argument into measured counters on the field bed, and it is the first field exercise of the READMIT park/seed path (validated only on the sim golden, runs/readmit24h_e2).  It does NOT test the re-admission hypothesis for the field consumer - that hypothesis is already falsified on the control: 3 of 665 resets (0.5 %) fall within +-10 min of a return of their own satellite, and consumer rms in the 30 min after a return is 3.176 m vs 3.287 m elsewhere."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

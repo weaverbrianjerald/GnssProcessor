@@ -5,7 +5,7 @@
     "prints) and that its counter MOVES (invariant #4); it cannot show convergence."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+    "_ft63_pdfix_v3.json"
   ],
   "processing": {
     "max_duration_s": 300.0

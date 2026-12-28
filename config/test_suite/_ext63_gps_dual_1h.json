@@ -78,7 +78,7 @@
   "all fingerprinted.  Own paths; never resume onto another arm's snapshot."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": {
   "max_duration_s": 3600.0,

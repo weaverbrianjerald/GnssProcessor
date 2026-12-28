@@ -23,6 +23,6 @@
     "product_output_path": "C:/GnssProcessor/runs/simnet50_wsh_eq34/products.txt"
   },
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet50_wsh_probe.json"
+    "_simnet50_wsh_probe.json"
   ]
 }

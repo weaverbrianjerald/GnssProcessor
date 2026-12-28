@@ -15,7 +15,7 @@
     "pdfix_qz0 (q_z alone) to separate them."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+    "_ft63_pdfix_v3.json"
   ],
   "estimation": {
     "global_vtec_sh": {

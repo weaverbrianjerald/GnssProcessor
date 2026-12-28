@@ -41,7 +41,7 @@
   "30 epochs is entirely inside ignition; a00 here means nothing."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": {
   "max_duration_s": 900.0

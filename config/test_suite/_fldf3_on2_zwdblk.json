@@ -6,7 +6,7 @@
     "ARM on2_zwdblk (2026-09-10 02:30, Fable manager): the F3-ARMED field posture (_fldf3_on2 = pl2 + phase_leveling_local_block) + carry_zwd + carry_zwd_in_block — the in-block vehicle needs F3 (the pl2-based _fldf3_pl2_zwdblk arm had the sub-knob DISABLED by the loader and graded the diagonal B9 carry). Control = runs/fldf3_on2 (12 h, same chain; exe 00d5fdf worktree — NOT same-build; the OFF-path differences since are certified byte-identical smokes). Pre-registered vs on2 (consumer settled rms 4.034 / UP +2.83±2.39; fleet ZWD span p50 1.195, n>10 m 4; T3c ?): fleet span p50 -> < 0.3, no station > 10 m; UP |mean| < 1.0; T3c rise expected (exposed residuals) — report."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

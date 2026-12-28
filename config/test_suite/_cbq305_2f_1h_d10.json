@@ -28,7 +28,7 @@
   "300 s tier \u2014 the one the speed argument wants and the one on record as NO-GO."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_cbq305_2f_20ep.json"
+  "_cbq305_2f_20ep.json"
  ],
  "processing": {
   "max_duration_s": 3600.0

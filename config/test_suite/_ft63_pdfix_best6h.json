@@ -43,7 +43,7 @@
     "COST: ~22 min at the 3 h leg's 2481 ms/epoch (720 epochs)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+    "_ft63_pdfix_v3.json"
   ],
   "processing": {
     "max_duration_s": 21600.0

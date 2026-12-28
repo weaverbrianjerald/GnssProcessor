@@ -52,7 +52,7 @@
     "     cost; it is not a gate at 63 sta."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_qz0.json"
+    "_ft63_pdfix_qz0.json"
   ],
   "estimation": {
     "global_vtec_sh": {

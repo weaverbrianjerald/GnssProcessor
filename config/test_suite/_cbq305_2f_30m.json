@@ -44,7 +44,7 @@
   "60 epochs at 30 s.  Runs only if the 20-epoch arm is clean."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden305_gps.json"
+  "_golden305_gps.json"
  ],
  "processing": {
   "max_duration_s": 1800.0,

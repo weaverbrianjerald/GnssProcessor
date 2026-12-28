@@ -32,7 +32,7 @@
     "4436 forces it OFF otherwise), which this chain arms."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet60_tri_slant_trio_480_noewl.json"
+    "../../test_suite/_simnet60_tri_slant_trio_480_noewl.json"
   ],
   "network": {
     "phase_datum_eq34_seed_round_rehost_frame": true,

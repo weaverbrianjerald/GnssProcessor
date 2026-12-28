@@ -38,7 +38,7 @@
     "therefore a LOWER BOUND on what an exactly-composed injection would give."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep_wl1off.json"
+    "../../test_suite/_golden0729_net50_30ep_wl1off.json"
   ],
 
   "processing": {

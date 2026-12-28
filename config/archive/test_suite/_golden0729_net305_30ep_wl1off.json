@@ -31,7 +31,7 @@
     "live on this box but were only drawing ~18% total CPU when this launched."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net305_30ep.json"
+    "../../test_suite/_golden0729_net305_30ep.json"
   ],
 
   "processing": {

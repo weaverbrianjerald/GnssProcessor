@@ -8,7 +8,7 @@
     "certify the 3 h byte-identity."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_cacov_on.json"
+    "_ft63_cacov_on.json"
   ],
   "processing": {
     "max_duration_s": 300.0

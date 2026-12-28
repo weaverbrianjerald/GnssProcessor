@@ -24,7 +24,7 @@
   "rung 0 CONTROL \u2014 the shipped value, restated explicitly."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": {
   "max_duration_s": 43200.0

@@ -8,7 +8,7 @@
     "and must not be carried over on faith."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet300_wsh_n50.json"
+    "../../test_suite/_simnet300_wsh_n50.json"
   ],
   "processing": {
     "max_duration_s": 570.0

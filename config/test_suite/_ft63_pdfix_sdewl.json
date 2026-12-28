@@ -35,7 +35,7 @@
     "downstream NL frac improvement that the P6 null says is not available."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_v3.json"
+    "_ft63_pdfix_v3.json"
   ],
   "network": {
     "sd_ewl": {

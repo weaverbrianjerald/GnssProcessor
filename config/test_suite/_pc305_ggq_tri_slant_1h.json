@@ -31,7 +31,7 @@
   "any other arm's snapshot."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_pc305_ggq_tri_slant_20m.json"
+  "_pc305_ggq_tri_slant_20m.json"
  ],
  "processing": {
   "max_duration_s": 3571.0

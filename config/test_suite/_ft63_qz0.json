@@ -24,7 +24,7 @@
     "term), epoch-status counters BY NAME, and total_IF hr2 no-harm."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_base.json"
+    "_ft63_churn_base.json"
   ],
   "network": {
     "carry_invariant_qz": 0.0,

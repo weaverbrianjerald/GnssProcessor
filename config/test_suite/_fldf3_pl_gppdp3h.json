@@ -4,7 +4,7 @@
     "PRE-REGISTERED (2026-09-09 19:05): withholds ~0 (<= 5 of 360) with <= 10 unsolved epochs, h1-h3 ZWD span p50 < 2 m with sigma >= 5 mm, DD arc wander e1 MAD < 1 cyc on >= 40 arcs.  PASS => this is the converging leveling posture for the field and the F3 12 h arm is re-run on it; FAIL on any leg => the two defects are not additive and the leveling vehicle needs a design card."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "processing": {
     "max_duration_s": 10800.0

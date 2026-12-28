@@ -35,7 +35,7 @@
   "verdict, and do not promote the knob off one run."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": {
   "max_duration_s": 43200.0

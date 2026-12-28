@@ -24,7 +24,7 @@
   "rung 3 \u2014 an order above the knee; q DOMINATES the fold variance."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": {
   "max_duration_s": 43200.0

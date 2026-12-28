@@ -4,7 +4,7 @@
     "PROBE of the leveling-vehicle DIVERGENCE on the field chain (SPEC_amb_iono s6.15.4 arm 1): 3 h, same exe, same CWD discipline.  Pre-registered: the S-basis null-space withholds (observed 0 vs declared 1, onset epoch ~101 on both leveling arms) STOP and the ZWD per-station span falls below 1 m if the named family is the cause; unchanged withholds = not the cause."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "processing": {
     "max_duration_s": 10800.0

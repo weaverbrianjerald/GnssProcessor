@@ -17,7 +17,7 @@
   "means, which include the h10-11 pin-ramp era arm 30 cannot reach."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": { "max_duration_s": 10800.0 },
  "network": {

@@ -31,7 +31,7 @@
     "taking data - exactly the failure the giant-K risk above predicts."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_gg12h.json"
+    "_ft63_gg12h.json"
   ],
   "processing": {
     "max_duration_s": 10800.0

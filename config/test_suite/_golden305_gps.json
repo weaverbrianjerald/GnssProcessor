@@ -105,7 +105,7 @@
   "bb n_blocks, dg components, cg stations swept."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu305_gps.json"
+  "_agu305_gps.json"
  ],
  "network": {
   "product_output_path": "C:/GnssProcessor/runs/golden305_gps/products.txt",

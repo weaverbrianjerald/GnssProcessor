@@ -21,7 +21,7 @@
   "rung 2 \u2014 just below the derived fold-variance knee."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": {
   "max_duration_s": 600.0

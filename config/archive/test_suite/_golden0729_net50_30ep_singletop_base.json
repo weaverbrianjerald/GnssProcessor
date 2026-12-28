@@ -21,7 +21,7 @@
     "THIS ARM: ewl_fold_rows = False."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep_wl1off.json"
+    "../../test_suite/_golden0729_net50_30ep_wl1off.json"
   ],
   "processing": {
     "eigen_threads": 6

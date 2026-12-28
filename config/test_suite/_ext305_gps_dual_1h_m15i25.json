@@ -47,7 +47,7 @@
   "prior talking; 10/25 read 0.42 - firmly data-dominated - expect similar here)."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "processing": {
   "max_duration_s": 3600.0

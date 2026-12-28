@@ -41,7 +41,7 @@
   "tension ratio from a cold 10-epoch run."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ft63_s0g_raimlive_off.json"
+  "_ft63_s0g_raimlive_off.json"
  ],
  "network": {
   "prior_residual_global_sigma0": true,

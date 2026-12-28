@@ -46,7 +46,7 @@
   "FRESH LINEAGE ONLY: frequency_mode changes the state vector.  Own paths; never resume."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden305_gps.json"
+  "_golden305_gps.json"
  ],
  "processing": {
   "max_duration_s": 900.0,

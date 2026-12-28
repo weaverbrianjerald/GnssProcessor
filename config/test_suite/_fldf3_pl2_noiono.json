@@ -6,7 +6,7 @@
     "ARM noiono (2026-09-10, Fable manager, CONSUMER-side probe): pl2 CONTROL + network.closed_loop.consume_network_iono: false — the field consumer applies the network's SH-VTEC slant iono (TECU-grade, 1 TECU = 0.16 m at L1; the sim golden's consumer has no such feed and sits at 5 cm). Producer identical (products.txt must equal runs/fldf3_pl2_ctl_new/products.txt). Graded on the consumer only: settled >= h6 3D rms/p50 (ctl 3.178/2.418), UP rms (ctl 2.854), hourly h0..h11, resets (log-only knob not armed here). Pre-registered: if the SH feed is the vertical sink, UP rms 2.85 -> < 1.0 m."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ext63_12h_evt_pl_clkpin.json"
+    "_ext63_12h_evt_pl_clkpin.json"
   ],
   "network": {
     "sticky_pivot": true,

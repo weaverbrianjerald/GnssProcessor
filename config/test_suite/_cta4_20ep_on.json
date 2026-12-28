@@ -33,7 +33,7 @@
   "FRESH lineage (the anchor is FINGERPRINTED); run alone."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_gps_1h_laneoff.json"
+  "_golden63_gps_1h_laneoff.json"
  ],
  "processing": {
   "max_duration_s": 600.0

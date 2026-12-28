@@ -18,7 +18,7 @@
     "min_arc_epochs = 2 so rows arm at epoch 3 inside a 10-epoch window."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep_wl1off.json"
+    "../../test_suite/_golden0729_net50_30ep_wl1off.json"
   ],
   "processing": {
     "channel_mode": "single",

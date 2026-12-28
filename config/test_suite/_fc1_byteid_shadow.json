@@ -15,7 +15,7 @@
     "which is the one property that makes this card safe to land incrementally."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_fc1_byteid_off.json"
+    "_fc1_byteid_off.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/fc1_byteid_shadow/products.txt",

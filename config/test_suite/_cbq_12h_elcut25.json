@@ -1,5 +1,5 @@
 {
-  "extends": ["C:/GnssProcessor/config/test_suite/_cbq_12h_ctl.json"],
+  "extends": ["_cbq_12h_ctl.json"],
   "estimation": {
     "ionosphere_weighting": { "elevation_cutoff_deg": 25.0 }
   },

@@ -18,7 +18,7 @@
     "be attributed to screening (standing invariant #4)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet60_tri_slant_trio_480.json"
+    "../../test_suite/_simnet60_tri_slant_trio_480.json"
   ],
   "network": {
     "carry_invariant_innov_gate": true,

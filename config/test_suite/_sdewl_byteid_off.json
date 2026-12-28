@@ -13,7 +13,7 @@
     "verification integers are build-config sensitive at the ppm level."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep_wl1off.json"
+    "_golden0729_net50_30ep_wl1off.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/sdewl_byteid_off/products.txt"

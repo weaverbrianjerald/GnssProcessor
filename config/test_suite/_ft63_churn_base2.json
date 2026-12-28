@@ -14,7 +14,7 @@
     "false and every ON-arm number in this card is unattributable."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_base.json"
+    "_ft63_churn_base.json"
   ],
   "network": {
     "product_output_path": "C:/GnssProcessor/runs/churn_base2/products.txt",

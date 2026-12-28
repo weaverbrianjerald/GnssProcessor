@@ -1,6 +1,6 @@
 {
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_golden63_20ep_cta_on.json"
+  "_golden63_20ep_cta_on.json"
  ],
  "network": {
   "clock_anchor_gauge_free": true,

@@ -23,7 +23,7 @@
     "legs already established four times over that churn reduction does not touch them."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_churn_base.json"
+    "_ft63_churn_base.json"
   ],
   "network": {
     "phase_datum_eq34_slip_aware_election": true,

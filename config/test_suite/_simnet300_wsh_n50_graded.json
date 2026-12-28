@@ -35,7 +35,7 @@
     "level channel needs ~2 h, which is why the fixture is 4 h long."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_simnet300_wsh_n50.json"
+    "_simnet300_wsh_n50.json"
   ],
   "network": {
     "rank_gate_tol": 1e-12,

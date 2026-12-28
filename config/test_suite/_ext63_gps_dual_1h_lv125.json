@@ -28,7 +28,7 @@
   "   the de-mean does not see -- report it rather than tuning k."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_ext63_gps_dual_1h.json"
+  "_ext63_gps_dual_1h.json"
  ],
  "estimation": {
   "global_vtec_sh": {

@@ -17,7 +17,7 @@
     "the same config with the tier off (the INC-0/INC-1 isolation gate)."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_golden0729_net50_30ep.json"
+    "_golden0729_net50_30ep.json"
   ],
   "processing": {
     "max_duration_s": 10800.0

@@ -38,7 +38,7 @@
   "structural, not roster-dependent."
  ],
  "extends": [
-  "C:/GnssProcessor/config/test_suite/_agu305_gps_smoke.json"
+  "_agu305_gps_smoke.json"
  ],
  "processing": {
   "max_duration_s": 900.0

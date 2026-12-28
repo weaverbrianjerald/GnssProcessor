@@ -17,7 +17,7 @@
     "that completes a REAL slip reset, so suppressing it is not free."
   ],
   "extends": [
-    "C:/GnssProcessor/config/test_suite/_ft63_pdfix_on.json"
+    "_ft63_pdfix_on.json"
   ],
   "network": {
     "carry_invariant_innov_retap_only": true,
