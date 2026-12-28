@@ -47,3 +47,19 @@ The page that found the defect gave it 392 mm at KOKB00USA (day 145, GPS alone, 
 ## 4. Forecast
 
 Frozen 2026-12-28, 08:26, sha256 b3b41efa2d17bae1 (`FORECAST_entry.md`): the record's 18 networks of six hours equal to the byte but for day 143 with two systems from 03:47:30 on; whole days 145, 146 and 147 equal; no link really on another integer; the same stations out; receivers unchanged.
+
+## Results, 2026-12-28: the record's 18 networks, six hours
+
+Engine of int 95f6162 against the mended one (2ca0add), on the cluster (`D:/GnssProcessorSupport/gates/hpc_1227/tree_entry/`; page `RESULT_A.md` in the gate folder).
+
+| | forecast | found |
+|---|---|---|
+| networks equal to the byte | 17 | **16: missed** |
+| day 143, two systems | different from 03:47:30, no renumbering | met: 25 renumbering events to 0 |
+| simulator, two systems | equal | **different from 00:41:30** |
+| simulator, wrong integers | 0 | 0 of 417,738 and of 231,542 |
+
+- **The simulator has a case of its own.** S11000SIM G32 was decided on (-47, 12), its floats at -47.61 and 11.24. It entered the tree on (-48, 11) and four links were renumbered; with the mend it enters on (-47, 12) and none is.
+- **The miss is the census's.** It had read the 16 observed networks and no simulator.
+- **Nothing else moves** in the two networks: the same link-epochs held, no integer unlike free of frames, the same stations out, the built-in receiver equal to 0.1 mm in every hour.
+- **Unit cases** on Linux: 7,604 of 7,662 passed, 57 skipped, 1 failed (it wants a file that only the PC has).
