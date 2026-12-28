@@ -396,3 +396,20 @@ answer in three hours were proven in 60 to 98 minutes once they were out, the tw
 
 **The next form, on paper** (`gates/ruleK_1227/NEXT_FORM.md`): that proof runs while the station stays in under the bar, and no station goes out by the receiver
 with a new position at every epoch or for want of an answer. Not built.
+
+## 8. 2026-12-28: a station that has just come back needs no wait before new integers
+
+The managing session's question, answered on the kept runs of section 7.4 (today's network) and on the eight whole days with BeiDou
+(`gates/full_network_1227/beidou/hpc_full`). Page and frozen forecast: `gates/ruleK_1227/returned/PAGE.md`. No run, no code. Second reader asked: regional-loss.
+
+| decisions wrong from the start | today's network, 15 returns | with BeiDou, 17 returns |
+|---|---|---|
+| first two hours after a return | 3 of 282 = 1.1 % | 2 of 496 = 0.4 % |
+| same stations before they went out | 24 of 900 = 2.7 % | 23 of 1,661 = 1.4 % |
+
+The columns use two rules for "wrong" and are read down. The frozen line for building the wait was three times the share at other times; it is 0.4 and 0.3 times. A wait of two hours
+would leave 265 link-hours unheld (0.23 %) and put off 3 wrong decisions. The best possible test, one that knows the wet delay of the station processed alone, prevents none of them in
+today's network and the three of SOLO00SLB (day 145) with BeiDou, for 82 and 41 link-hours. **Not built.**
+
+Seen on the side, not frozen beforehand: 23 of the 32 wrong decisions at the 19 removed stations fall 30 to 120 minutes before rule K takes the station out (20 % of the decisions of that
+time are wrong). An earlier question would reach them, a later wait does not.
