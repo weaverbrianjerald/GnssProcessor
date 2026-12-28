@@ -282,3 +282,23 @@ Beside this paper: `cost_formulas.csv`, `model_inputs.csv`, `rate_inputs.csv`, `
 
 Filed on 2026-11-20 from the package draft named under **source**, unchanged apart from the removal of its
 integrator section. The ruling it asks (the stage profiler first, then the chord read-out package) is the author's.
+
+## 2026-12-28: what BeiDou costs, a trace that formed its values twice, and the processor time of each stage
+
+**The cost** (HPC's pair of day 143 of 2026, 54 stations, 8 threads on both sides, hours 2 and 3; `D:/GnssProcessorSupport/gates/full_network_1227/BEIDOU_COST.md`): 545 instead of 283 ms an epoch, 1.93 times by the clock and 2.12 in processor time. Of the 262 ms the station build takes 25 %, measuring 27, the work on rows 23, the
+dense work on the shared block 15 and the slip scans 12. Shared columns 342 to 492.
+
+**The trace.** With `network.ring_fix.form_configured_pairs`, which BeiDou needs, the ring fix lists a station's links with the configured pairs. The chain's trace (`network.trace_chain_datum`) listed them without. It takes the ring fix's values only for an equal list, so at every station with a BeiDou link it formed all of them again, GPS and Galileo
+included, one station after the other. Both now take the pairs from one function (`NetworkRingFix::formedPairs`).
+
+| three systems, simulator, 30 minutes | round 53's engine | with the mend |
+|---|---:|---:|
+| station-epochs whose values are formed again | 3,204 of 3,240 | 0 |
+| time of the readings behind it | 4,778 ms | 619 ms (on a busier machine) |
+| products | | the same bytes |
+| rows of `network_chain_frame.csv` | 38,444 | the same 38,444, and 28,138 of BeiDou that were missing |
+
+Two systems: the products of 75 minutes are the same bytes.
+
+**Processor time.** The run's end now prints it beside the wall time: over the epoch loop, over the assembly and over each sub-block (`network/driver/ProcessTime.hpp`). Two runs with different numbers of threads can be compared by it; the first table of BeiDou's cost, 4 threads against 20, could not. On Windows it counts in ticks of about 16 ms: a sum over some
+hundred epochs is good to a fraction of a second, a single epoch is not.
