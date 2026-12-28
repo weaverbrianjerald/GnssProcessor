@@ -121,7 +121,10 @@
  * middle keeps nothing.  Where that happens m epochs running the own scale is some micrometres, and the next ordinary step
  * stands thousands of scales out, on a pair such as (7, 9) that hardly moves this term.  With the key an own scale that
  * the station's other lines of sight call impossible (m s^2 over the square of theirs under the chi-square quantile of m
- * degrees at alpha) is not believed, and the cold scale stands in.  The other two terms are no remainders of a fit.
+ * degrees at alpha) is not believed, and the cold scale stands in.  The other two terms are no remainders of a fit.  Their
+ * scale is an estimate too, so about two sound own scales in a thousand are refused in place of one; that only widens the
+ * term.  Where their own scale is nothing the own one stands unchecked (about one reading in a thousand at a station with
+ * one constellation).
  *
  * The cold
  * fit needs every station's values, so the drain steps every station first
