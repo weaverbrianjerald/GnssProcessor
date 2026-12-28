@@ -5,14 +5,14 @@
 - **id:** SWR
 - **topic:** perf
 - **status:** open
-- **summary:** Pre-registered 2026-12-27 on the managing session's order (section 4 of `orders/rapid_1227.md`, the author's aim: the full network at speed). Step 1, first built: a station's carried rows updated together and kept as one matrix, equal to the bit. Step 2: the census reads a station's solution kept from the reduction, equal to the bit, and its epochs take half the time. One leverage matrix per station is not built (ruled 2026-12-27). A third rebuild, the station's unknowns relative to the shared ones, is judged on its own gain and not started
-- **dates:** 2026-12-27 (pre-registered; step 1 written, measured and in round 53, `b370dc0`; step 2 written and measured, for round 54)
-- **knobs / posture:** none. Steps 1 and 2 move no output, so they have no key.
-- **code:** step 1 on branch `perf/carried-rows-matrix-2026-12-27`, from round 52 (`fd9a955`): `couplingExactRows` (`network/carry/CouplingExact`), `blockRows` and `PendCplBlock` (`network/carry/Coupling`), `PlBlockRaw::shared` (`network/driver/RunTypes.hpp`); unit file `tests/network/test_coupling_exact_rows_together.cpp`. Step 2 on branch `perf/census-one-matrix-2026-12-27`: `NormalEquations::stationLocalSolutionKept` and `solveStationLocals_` (`network/solve/NormalEquations`); unit file `tests/network/test_station_solution_kept.cpp`
+- **summary:** Pre-registered 2026-12-27 on the managing session's order (section 4 of `orders/rapid_1227.md`, the author's aim: the full network at speed). Step 1, first built: a station's carried rows updated together and kept as one matrix, equal to the bit. Step 2: the census reads a station's solution kept from the reduction, equal to the bit, and its epochs take half the time. One leverage matrix per station is not built (ruled 2026-12-27). Step 3: the stations' shared blocks are formed without their zero terms, by columns, and never stored whole, equal to the bit. A further rebuild, the station's unknowns relative to the shared ones, is judged on its own gain and not started
+- **dates:** 2026-12-27 (pre-registered; step 1 written, measured and in round 53, `b370dc0`; step 2 written and measured); 2026-12-28 (step 2 in round 54, `95f6162`; step 3 written)
+- **knobs / posture:** none. Steps 1 to 3 move no output, so they have no key.
+- **code:** step 1 on branch `perf/carried-rows-matrix-2026-12-27`, from round 52 (`fd9a955`): `couplingExactRows` (`network/carry/CouplingExact`), `blockRows` and `PendCplBlock` (`network/carry/Coupling`), `PlBlockRaw::shared` (`network/driver/RunTypes.hpp`); unit file `tests/network/test_coupling_exact_rows_together.cpp`. Step 2 on branch `perf/census-one-matrix-2026-12-27`: `NormalEquations::stationLocalSolutionKept` and `solveStationLocals_` (`network/solve/NormalEquations`); unit file `tests/network/test_station_solution_kept.cpp`. Step 3 on branch `perf/shared-block-by-columns-2026-12-28`, from `95f6162`: `OrderedProduct` (`network/solve`), `NormalEquations::addDueBorders`; unit file `tests/network/test_ordered_product.cpp`
 - **run dirs:** design, forecasts, commands and readings in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/rows/`; timing programs in `speed/` beside it; runs `D:/GnssProcessorSupport/runs_rows`
 - **source:** `D:/GnssProcessorSupport/gates/full_network_1227/STRUCTURES.md` (the proposal and its corrections); the sampled profile of card [SSP](SSP-SERIAL-SPLIT.md); card [PES](../../record/refound/PES_parallel_epoch_stages_2026-10-29.md), for the rule of identical output
 
-**Outcome.** Open. Step 1, the carried rows as one matrix, is in round 53 without a key: no output moves (three record rows of 6 h, a simulator run with events, an earthquake run and six short starts, all equal to the byte). On a quiet machine at 4 threads the median epoch falls from 447 to 421 ms with two systems and from 847 to 743 ms with three. Step 2, a station's solution kept from the reduction for the census, moves no output either: in every tenth epoch 134 ms less with two systems and 401 ms less with three.
+**Outcome.** Open. Step 1, the carried rows as one matrix, is in round 53 without a key: no output moves (three record rows of 6 h, a simulator run with events, an earthquake run and six short starts, all equal to the byte). On a quiet machine at 4 threads the median epoch falls from 447 to 421 ms with two systems and from 847 to 743 ms with three. Step 2, a station's solution kept from the reduction for the census, moves no output either: in every tenth epoch 134 ms less with two systems and 401 ms less with three. Step 3, the stations' shared blocks formed by columns without their zero terms, moves no output: four pairs of short starts equal to the byte. Beside other runs the median epoch falls by 17 to 30 %; the quiet timing is open.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -126,3 +126,46 @@ Left as it is: `network.trace_covariance_identity` summed two terms of a time-up
 **Not built, ruled by the managing session on 2026-12-27: one leverage matrix per station.** What is left of the census is 120 ms with two systems and 385 ms with three in every tenth epoch, so at most 12 and 38 ms an epoch can still be gained. It would shift every stated accuracy by rounding, because Eigen rounds a row differently with its place in a block. A live network runs without most of the checks that ask for it.
 
 **Not shown.** `reconstructStationCovariance` has no caller in the program, so its use of the kept solution is shown by a unit case only.
+
+## 2026-12-28: step 3, the stations' shared blocks by columns
+
+**Why this one.** Of the time that BeiDou adds to an epoch, the station build is the largest part after the measuring code (`D:/GnssProcessorSupport/gates/full_network_1227/BEIDOU_COST.md`). Inside it, forming the stations' blocks took 110 of 198 ms with three systems and 41 of 75 with two (quiet starts of step 2, 4 threads).
+
+**What was slow.** A station has about 180 rows. A hundred are data rows, which touch about four of the shared columns; the others are carried rows, which touch all of them. Eigen's product spends the same work on both. Each station then kept a full block of shared by shared values, 1.9 MB with three systems and about 100 MB for all.
+Every block was compared with its own mirror and added on one thread.
+
+**What changes.**
+
+1. The product leaves out its zero terms (`orderedProductAdd`). On a build with fused multiply-add each element of Eigen's product is one chain of additions over the rows. A term with a zero factor does not change the chain, so the data rows give it their few terms, and the dense rows go on with it. The last rows, fewer than Eigen's tile of 12, are left to Eigen.
+2. The shared blocks are formed by blocks of columns in parallel: each thread forms every station's part of its columns in its own cache and adds it, in the order of the stations. No block is stored whole, and nothing is left for one thread to add.
+3. The comparison with the mirror is not made where it cannot fail (finite rows, weights that are not negative).
+4. The conditional variances of the carried columns no longer multiply the station's cross block, some 3,700 times an epoch with three systems, only to learn that the result is finite. A bound says so.
+
+A station whose rows are not finite, whose weights are negative or whose shape Eigen cuts otherwise takes the dense product as before. A build without fused multiply-add takes it always.
+
+**In a timing program** with random rows of the engine's sizes, 4 threads, beside other runs (`speed/border/` in the card's folder), forming and adding, bits compared:
+
+| shared columns | before | after |
+|---|---:|---:|
+| 339 (two systems) | 76 ms | 24 ms |
+| 489 (three systems) | 209 ms | 54 ms |
+| 944 (every band) | 711 ms | 217 ms |
+
+**Unit cases:** 347 of 350 passed, 3 skipped as on every build with fused multiply-add. The product is compared with Eigen's own at every remainder of its tiles and on both sides of the depth at which Eigen cuts it.
+
+**Second reader** (from the code alone, asked to refute "no bit changes in any configuration"): holds on all points. Mended: a network without shared columns, which the program cannot reach; time counted twice inside a commit; cases for a rejected station between others, deep stations, and values that are not finite, too large or too small.
+
+**Bytes** (`border/twins.txt`; engine of 15c5280, sha256[:16] 3b2f49199d35f883, against round 54's m1228r54, f4c0b2411e826792). Four pairs of 30 minutes from saved states: two systems on 2026 day 146, the simulator, GPS alone on day 143, three systems on day 146. Products and saved states equal to the byte but for the date a state was written; every table equal but for columns of wall time, every log line but for times and one line of the run's end, which now says how many shared blocks were added by columns: every committed station in all four (3,233 to 3,660).
+
+**Time, beside other runs** (the same pairs, 58 epochs each, 4 threads):
+
+| | epoch, median ms | epoch, least ms | station build, median ms | processor time of the start, s |
+|---|---:|---:|---:|---:|
+| three systems | 1,295 to 1,016 | 1,104 to 938 | 334 to 170 | 197 to 161 |
+| two systems, day 146 | 707 to 586 | 617 to 541 | 124 to 73 | 108 to 83 |
+| GPS alone, day 143 | 297 to 209 | 243 to 191 | 35 to 19 | 48 to 37 |
+| simulator, two systems | 615 to 499 | 517 to 454 | 95 to 58 | 85 to 71 |
+
+The machine was shared, so these do not count for the bar (`border/FORECAST.md`: at least 12 ms an epoch with two systems and 35 with three on a quiet machine). The quiet pairs follow below.
+
+**Not shown.** No run holds a station that takes the dense product; the unit cases do. The six-hour rows of the record are the round's own bar. The last commit changes the text of one log line and was not in the engine of these runs.
