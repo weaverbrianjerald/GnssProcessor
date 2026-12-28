@@ -275,7 +275,7 @@ namespace GnssProcessor {
         long long addCodeStep(RinexObservation& o, double step_m, const std::string& code) {
             const bool one = !code.empty() && code != "all";
             long long n = 0;
-            for (auto& kv : o.measurements)
+            for (auto&& kv : o.measurements)   // the iterator yields a pair of references by value
                 if (obsTypeOf(kv.first) == ObsType::Code && (!one || kv.first == code)) {
                     kv.second += step_m;
                     ++n;
@@ -354,7 +354,7 @@ namespace GnssProcessor {
          */
         long long scaleDoppler(RinexObservation& o, const std::string& prefix, double factor) {
             long long n = 0;
-            for (auto& kv : o.measurements)
+            for (auto&& kv : o.measurements)   // the iterator yields a pair of references by value
                 if (kv.first.compare(0, prefix.size(), prefix) == 0) {
                     kv.second *= factor;
                     ++n;

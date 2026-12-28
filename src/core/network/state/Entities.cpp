@@ -244,6 +244,8 @@ const std::vector<FieldDecl> kConstellationFields = {
      nullptr, nullptr, &constellationRows<&C::cxu_pivot>},
     {"pivot_level", "", Persist::ColdStart, "", "",
      nullptr, nullptr, &constellationRows<&C::pivot_level>},
+    {"clock_follow_pivot_m2", "", Persist::ColdStart, "", "network.clock_anchor_follow",
+     nullptr, nullptr, &constellationRows<&C::clock_follow_pivot_m2>},
     {"pfq_pivot", "pfq_pivot", Persist::ResumeSeeded, "", "",
      nullptr, nullptr, &constellationRows<&C::pfq_pivot>},
     {"pb_hold_frz_M", "pb_hold_frz_M", Persist::Record, "PHM", "",
@@ -559,12 +561,20 @@ const std::vector<FieldDecl> kSatelliteFields = {
      &satRows<&A::apriori_track_m>},
     {"apriori_track_paused", "", Persist::ColdStart, "", "network.apriori_clock_track", nullptr,
      nullptr, &satRows<&A::apriori_track_paused>},
-    {"clock_step_sizes", "", Persist::ColdStart, "", "network.clock_anchor_step_release", nullptr,
+    {"clock_step_sizes", "", Persist::ColdStart, "", "network.clock_anchor_step_release", nullptr,   // carried in the station memory section (CS)
      nullptr, &satRows<&A::clock_step_sizes>},
     {"clock_stepped_m", "", Persist::ColdStart, "", "", nullptr,
      nullptr, &satRows<&A::clock_stepped_m>},
     {"clock_read_s", "", Persist::ColdStart, "", "", nullptr,
      nullptr, &satRows<&A::clock_read_s>},
+    {"clock_follow_past", "", Persist::ColdStart, "", "network.clock_anchor_follow", nullptr,
+     nullptr, &satRows<&A::clock_follow_past>},
+    {"clock_follow_restless", "", Persist::ColdStart, "", "network.clock_anchor_follow", nullptr,
+     nullptr, &satRows<&A::clock_follow_restless>},
+    {"clock_follow_tie_m2", "", Persist::ColdStart, "", "network.clock_anchor_follow", nullptr,
+     nullptr, &satRows<&A::clock_follow_tie_m2>},
+    {"clock_follow_moved", "", Persist::ColdStart, "", "network.clock_anchor_follow", nullptr,
+     nullptr, &satRows<&A::clock_follow_moved>},
     {"phase_frame_prev", "", Persist::ColdStart, "", "", nullptr, nullptr,
      &satRows<&A::phase_frame_prev>},
     {"disc_pending", "clk_anchor_disc_pending", Persist::Pending, "", "", nullptr, nullptr,
@@ -909,7 +919,7 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationCells<&S::adm_event_last>},
     {"sba_since", "", Persist::ColdStart, "", "",   // no former member: new with the second-band admission
      nullptr, nullptr, &stationCells<&S::sba_since>},
-    {"band_identity", "", Persist::ColdStart, "", "",   // no former member: new with network.band_identity
+    {"band_identity", "", Persist::ColdStart, "", "",   // no former member: new with network.band_identity; carried in the station memory section (BI)
      nullptr, nullptr, &stationCells<&S::band_identity>},
     {"level_hold", "", Persist::ColdStart, "", "",   // no former member: new with the anchor-level hold
      nullptr, nullptr, &stationCells<&S::level_hold>},
@@ -1588,6 +1598,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkEq34PinAudit", "network/solve/ChainDatum.cpp", "arcs"},
     {"networkHarvestRxPhaseBias", "network/solve/ChainDatum.cpp", "stations"},
     {"decouple", "network/solve/ClockAnchor.cpp", "sats"},
+    {"networkClockFollow", "network/solve/ClockFollow.cpp", "all"},
     {"networkClockStepMove", "network/solve/ClockStepMove.cpp", "all"},
     {"notePivotElections", "network/solve/ClockDatum.cpp", "constellations"},
     {"clockLevelInnovation", "network/solve/ClockLevel.cpp", "sats"},

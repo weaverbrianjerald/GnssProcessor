@@ -728,8 +728,7 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
     for (const auto& [ss, sigs] : prev_of) {
         std::set<std::string> names;
         for (const auto& kv : sigs) names.insert(kv.first);
-        for (const auto& [s1, s2] : chainArcFamilies(ss.second, names,
-                                                     rf.form_configured_pairs ? &rf.configured_pairs : nullptr)) {
+        for (const auto& [s1, s2] : chainArcFamilies(ss.second, names, rf.formedPairs())) {
             const int sta = ss.first;
             const std::string& sat = ss.second;
             if (facts.tree.count({sta, sat, s1}) || facts.tree.count({sta, sat, s2})) continue;

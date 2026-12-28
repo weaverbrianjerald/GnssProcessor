@@ -523,3 +523,23 @@ orderly end.
 | its proof | a live run from a file, ended by closing its window, whose traces and run-end lines are complete |
 
 **Until then** a live run is ended with Ctrl+C. The point waits for the return to real time (section 9).
+
+## 12. 2026-12-28: how often the state is saved, a setting to try
+
+The live posture saves the state at every epoch (`config/live/live_producer.json`: `network.state_snapshot_interval_s` 30). Its comment gives 3.5 MB and 111 ms, measured on an older network of 45 stations. **Today's state has 15 to 19 MB and costs about half a second an epoch** (card
+WTH, section of 2026-12-28: a mean epoch of 1,255 ms with a state saved at each, 755 ms when another thread writes it; two systems, 4 threads, a machine in use). A writing thread is not taken in, for the reasons on that card.
+
+**The setting to try:** a state at every tenth epoch, `network.state_snapshot_interval_s` 300. The calculated cost is 50 ms an epoch; it has not been run.
+
+| | a state at every epoch | at every tenth |
+|---|---|---|
+| cost, mean epoch | about 500 ms | about 50 ms (calculated) |
+| age of the state after a stop | one epoch and the time of the stop | up to 5 minutes more |
+| a start that begins at its state's next epoch and catches up (section 9) | nothing to catch up | up to ten epochs, about ten seconds, **and the observations of those five minutes have to be there** |
+| a start that begins at the clock | as today | a gap of up to 5 minutes more |
+
+- **So it is a setting for a network whose streams are recorded** beside the producer. Without the record the gap decides: after a stop of 2 minutes four receivers kept every integer, after one of 8 minutes all four lost them (card TWP, simulator).
+- **At 30 s an epoch nothing presses:** half a second is spent after the product is out. It counts when the solve itself comes near its interval, with more stations or a shorter interval.
+- **To be measured when real time is taken up again:** the mean epoch with each setting, and a stop at the end of the ten epochs with a recorded stream.
+
+**One item of section 6 is being closed:** the ionosphere-free triple-difference chains (item 4) go into the saved state with version 5 of its station section (card [SVM](../harness/SVM-SLIP-MEMORY-IN-THE-SAVED-STATE.md)).

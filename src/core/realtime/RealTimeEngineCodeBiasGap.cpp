@@ -7,7 +7,9 @@
  *  - refreshLatchBiasCoverage_ (before computeModels, network.closed_loop.code_latch_bias_coverage):
  *    hands the first-epoch latch the (satellite, signal) pairs with a stream code or phase bias, so a
  *    band latches a code and a phase the stream corrects: no gap opens for the code, and the
- *    unrecorded-satellite rule has no reason to drop the satellite for the phase;
+ *    unrecorded-satellite rule has no reason to drop the satellite for the phase.  Under that rule
+ *    it also hands over which constellations have a phase bias on the stream at all: one without
+ *    any keeps its choice open;
  *  - observeCodeBiasGaps_ (with the datum-break reactions, before the update): asks the store
  *    whether each code signal of a modelled satellite has its bias, with the freshness test of the
  *    apply site (addSsrBias), and records the edges;
@@ -27,6 +29,7 @@
 #include "config/NetworkConfigTypes.hpp"   // NetworkConfig (getNetworkConfig().closed_loop)
 #include "filter/StateKeySchema.hpp"
 #include <fmt/format.h>
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <optional>
@@ -58,7 +61,7 @@ constexpr double kHeldIntegerTolCyc = 0.01;
 void RealTimeEngine::refreshLatchBiasCoverage_(const std::vector<RinexObservation>& obs) {
     if (!config_.getNetworkConfig().closed_loop.code_latch_bias_coverage) return;
     // Only while a constellation of this epoch is still undecided: the latch reads the set at
-    // that constellation's first epoch and never again.
+    // that constellation's first epoch, or at every epoch until the stream has a phase bias for it.
     bool undecided = false;
     for (const auto& o : obs)
         if (!ppp_model_->canonicalDecided(systemName(o.system))) { undecided = true; break; }
@@ -67,6 +70,9 @@ void RealTimeEngine::refreshLatchBiasCoverage_(const std::vector<RinexObservatio
     const SsrCorrectionStore& ssr = ssrStore();
     const bool   gate    = config_.enableSsrBiasMaxAge();
     const double max_age = config_.getSsrBiasMaxAge() * config_.getSsrBiasStaleHoldFactor();
+    const auto hasPhase = [&](const RinexObservation& o, const std::string& sig) {
+        return gate ? ssr.hasPhaseBias(o.satellite, sig, o.time, max_age) : ssr.hasPhaseBias(o.satellite, sig);
+    };
     std::set<std::pair<std::string, std::string>> pairs;
     for (const auto& o : obs) {
         for (const auto& kv : o.measurements) {
@@ -78,12 +84,27 @@ void RealTimeEngine::refreshLatchBiasCoverage_(const std::vector<RinexObservatio
                 has = gate ? ssr.hasCodeBias(o.satellite, sig, o.time, max_age)
                            : ssr.hasCodeBias(o.satellite, sig);
             else if (type == ObsType::Phase)
-                has = gate ? ssr.hasPhaseBias(o.satellite, sig, o.time, max_age)
-                           : ssr.hasPhaseBias(o.satellite, sig);
+                has = hasPhase(o, sig);
             if (has) pairs.emplace(o.satellite, sig);
         }
     }
-    ppp_model_->setLatchBiasCoverage(std::move(pairs));
+    if (!config_.ssrDropUnrecordedPhaseBias()) {   // a satellite without a phase bias stays in: the counts decide, for good
+        ppp_model_->setLatchBiasCoverage(std::move(pairs));
+        return;
+    }
+    // The constellations with a phase bias on the stream: any phase of the priority list, had by this receiver or
+    // not, on a satellite in view.
+    const auto& priorities = config_.getSignalPriorities();
+    std::set<std::string> corrected;
+    for (const auto& o : obs) {
+        const std::string cons = systemName(o.system);
+        const auto list = priorities.find(cons);
+        if (list == priorities.end() || corrected.count(cons)) continue;
+        if (std::any_of(list->second.begin(), list->second.end(), [&](const std::string& sig) {
+                return sig.size() >= 3 && obsTypeOf(sig) == ObsType::Phase && hasPhase(o, sig); }))
+            corrected.insert(cons);
+    }
+    ppp_model_->setLatchBiasCoverage(std::move(pairs), std::move(corrected));
 }
 
 /**
@@ -390,6 +411,15 @@ void RealTimeEngine::logCodeBiasGapSummary(const char* tag) const {
             b.phase_ruled, b.phase_moved, b.phase_fallback, b.sats_without_phase,
             !b.armed ? "; INERT: no coverage set reached the latch"
                      : (b.ruled == 0 ? "; INERT: no stream code bias reached the latch" : ""));
+        std::string open;
+        for (const auto& [cons, epochs] : ppp_model_->latchesOpen())
+            open += fmt::format("{}{} ({} epochs)", open.empty() ? "" : ", ", cons, epochs);
+        if (b.phase_followed || b.open_epochs)
+            log_manager_.getLogger("rt_engine")->info(
+                "[RT] Phase latch beside a stream that does not correct it ({}): phases that followed their band's "
+                "code {}; constellation-epochs with an open choice {} (no phase bias on the stream), decided "
+                "afterwards {}, open at the end: {}",
+                tag, b.phase_followed, b.open_epochs, b.decided_late, open.empty() ? "none" : open);
     }
     if (!code_bias_gap_.armed()) return;   // silent unless armed (byte-identical)
     const auto& c = code_bias_gap_.counters();

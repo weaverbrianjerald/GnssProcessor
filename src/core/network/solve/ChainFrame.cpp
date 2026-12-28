@@ -997,6 +997,9 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
     // The ring fix's chord floats of this epoch (null without the ring fix).
     RingFixChordFloats* const ring_floats =
         run.ctx.carry.ring_fix ? &run.ctx.carry.ring_fix->chord_floats : nullptr;   // written: its reuse counts
+    // The ring fix's own families, so that both ask for the same list of a station: with another list its floats of the epoch
+    // are not taken and all of the station's are formed again.
+    const ChainConfiguredPairs* const families = run.ctx.carry.ring_fix ? run.ctx.carry.ring_fix->formedPairs() : nullptr;
     // ---- End of the bindings ----
     std::set<std::tuple<int, std::string, std::string>> tree_arcs;
     std::set<std::string> chain_signals;
@@ -1025,7 +1028,7 @@ networkChainFrameChordTable(NetworkRun& run, const NetworkEpoch& ep, const Chain
         if (est_index_of[i] < 0) continue;
         const ChainAmbColumns cols = chainAmbColumns(asm_res[i]);
         std::vector<ChainChordRow> rows = chainStationChordRows(
-            static_cast<int>(i), stations[i].name, cols, tree_arcs, chain_signals);
+            static_cast<int>(i), stations[i].name, cols, tree_arcs, chain_signals, families);
         if (rows.empty()) continue;
         const std::size_t est_idx = static_cast<std::size_t>(est_index_of[i]);
         filled.clear();

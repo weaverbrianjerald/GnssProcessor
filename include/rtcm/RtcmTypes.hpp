@@ -220,6 +220,11 @@ struct SsrClockCorrection {
     /// 0 for every RTCM/IGS-SSR-decoded clock and when @c network.emit_wander_term is off.  Read only by the
     /// 1 s user's carry (@c network.closed_loop.carry.wander_term).
     double      wander_m{0.0};
+    /// The epoch of the network solve that the biases sent with this clock belong to, when the clock was solved
+    /// between two solves (the E line's @c solve= token, @c NetworkSolutionEpoch::solve_time); {0,0} = the record's
+    /// own epoch.  An internal extension like the ones above.  Read only by the 1 s user's carry
+    /// (@c network.closed_loop.carry.clock_each_second).
+    GnssTime    solve_time{0, 0.0};
 };
 
 /**

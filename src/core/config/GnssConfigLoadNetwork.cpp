@@ -300,6 +300,7 @@ namespace GnssProcessor {
             u->trace_spans         = c.value("trace_spans", u->trace_spans);
             u->wander_term         = c.value("wander_term", u->wander_term);
             u->wander_floor_m      = c.value("wander_floor_m", u->wander_floor_m);
+            u->clock_each_second   = c.value("clock_each_second", u->clock_each_second);
             const auto refuse = [](const std::string& why) {
                 throw std::runtime_error("network.closed_loop: " + why);
             };
@@ -1320,6 +1321,9 @@ namespace GnssProcessor {
                           "the test takes the satellites' own steps itself; the joint bar, the "
                           "floor and the multiplier are not read (card GFI2).  SOLVE-AFFECTING.",
                           sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m, sq.gf_arc_jump_hybrid_m);
+            if (sq.gf_arc_jump_own_scale_check)
+                log->warn("Network (GF arc jump): an own ionosphere-free scale that the station's other lines of sight call "
+                          "impossible at 1e-3 is not believed; theirs stands in.  SOLVE-AFFECTING.");
         }
         // The three-carrier test (include/network/slip/ThreeCarrier.hpp): its armed line.
         if (network_config_->slip_qc.three_carrier_m > 0)
@@ -7779,6 +7783,14 @@ namespace GnssProcessor {
                           "without network.cycle_slip.gf_arc_jump; set to 0.", sq.gf_arc_jump_hybrid_m);
                 sq.gf_arc_jump_hybrid_m = 0;
             }
+            sq.gf_arc_jump_own_scale_check =
+                jval<bool>(json, "network.cycle_slip.gf_arc_jump_own_scale_check",
+                           "network_cycle_slip_gf_arc_jump_own_scale_check", false);
+            if (sq.gf_arc_jump_own_scale_check && sq.gf_arc_jump_hybrid_m == 0) {
+                log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump_own_scale_check is INERT without "
+                          "network.cycle_slip.gf_arc_jump_hybrid_m; set to off.");
+                sq.gf_arc_jump_own_scale_check = false;
+            }
             if ((sq.gf_arc_jump_hybrid_m > 0 || sq.gf_arc_jump_joint_bar > 0.0) && !network_cycle_slip_if_phase_td_)
                 log->warn("Network (GF arc jump): the joint and hybrid forms take the ionosphere-free step from the "
                           "detectors of network.cycle_slip.if_phase_td, which is off: they decide on the geometry-free "
@@ -11448,6 +11460,34 @@ namespace GnssProcessor {
                       "the edge writes the clock mark.  Acts only on a release; not fingerprinted.",
                       network_config_->clock_anchor_step_release_floor_m,
                       network_config_->clock_anchor_step_release_k);
+        }
+        // The held clocks that follow their own measured steps.
+        {
+            const std::string form = jval<std::string>(json, "network.clock_anchor_follow", "", "off");
+            if (form == "off") network_config_->clock_anchor_follow = ClockFollowForm::Off;
+            else if (form == "read") network_config_->clock_anchor_follow = ClockFollowForm::Read;
+            else if (form == "own") network_config_->clock_anchor_follow = ClockFollowForm::Own;
+            else if (form == "step") network_config_->clock_anchor_follow = ClockFollowForm::Step;
+            else {
+                log->error("Network: network.clock_anchor_follow = '{}' is not one of off, read, own, step.", form);
+                return false;
+            }
+            if (network_config_->clock_anchor_follow != ClockFollowForm::Off) {
+                if (network_config_->clock_anchor_step_release) {
+                    log->error("Network: network.clock_anchor_follow and network.clock_anchor_step_release answer the same step: "
+                               "one of them has to be off.");
+                    return false;
+                }
+                if (!network_shared_carry_full_cov_) {
+                    log->error("Network: network.clock_anchor_follow needs network.shared_carry_full_cov: what is left of the "
+                               "reference clock's motion is common to all the others.");
+                    return false;
+                }
+                log->info("Network (clocks that follow their measured step): network.clock_anchor_follow = '{}'.  A held satellite clock whose "
+                          "steps, read from the network's phases, are beyond the readings' own noise gets a tie of its own size{}.  Quiet "
+                          "clocks keep the anchor's rate.",
+                          form, form == "step" ? " and moves by its step" : form == "read" ? " in the trace alone" : "");
+            }
         }
         network_clock_anchor_gauge_free_ =
             jval<bool>(json, "network.clock_anchor_gauge_free",

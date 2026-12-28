@@ -104,9 +104,9 @@ struct NetworkEmitEngines {
     NetworkClockEmitRebase clk_rebase; ///< Clock emission re-base: the common-mode frame hold and the per-satellite step marks.
 };
 
-/// The run's wall-clock record for the run-end timing report.  The driver writes every
+/// The run's record of wall and processor time for the run-end timing report.  The driver writes every
 /// member (the loop start, the D0b brackets' networkSubEnd, the per-epoch readout), except the
-/// assembly wall, which networkPassB_ sums; every value is wall clock and never reaches a
+/// assembly wall, which networkPassB_ sums; no value ever reaches a
 /// product.
 struct NetworkRunTiming {
     std::chrono::steady_clock::time_point loop_begin{};  ///< Wall clock captured just before the estimator is configured and the warm resume runs; the D0 "epoch-loop wall" counts from here.
@@ -116,7 +116,10 @@ struct NetworkRunTiming {
         std::vector<std::chrono::steady_clock::time_point>(SB_COUNT);              ///< networkSubBegin's wall stamp per sub-block.
     std::vector<NetworkNormalEquations::SectionTimers> sub_tmr0 =
         std::vector<NetworkNormalEquations::SectionTimers>(SB_COUNT);              ///< networkSubBegin's section-timer stamp per sub-block.
+    std::vector<double> sub_cpu0 = std::vector<double>(SB_COUNT);  ///< networkSubBegin's processor-time stamp per sub-block.
+    double      loop_begin_cpu_ms{0.0};  ///< The process's processor time at loop_begin (network/driver/ProcessTime.hpp).
     double      asm_wall_ms{0.0};    ///< Run-total driver-side assembly wall, produce plus serial scatter (D0).
+    double      asm_cpu_ms{0.0};     ///< Processor time of all threads over that wall.
     std::size_t profiled_epochs{0};  ///< Epochs that reached the post-solve per-epoch D0 readout.
 };
 

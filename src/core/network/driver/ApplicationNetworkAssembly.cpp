@@ -97,6 +97,7 @@
 #include <tuple>
 #include <vector>
 #include "network/driver/Epoch.hpp"   // NetworkEpoch
+#include "network/driver/ProcessTime.hpp"   // processCpuMs (the assembly's processor time)
 #include "network/driver/Run.hpp"     // NetworkRun
 #include "config/NetworkConfigTypes.hpp"
 
@@ -373,6 +374,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     passAStationOpenRestartStage(v, relevel_ptr, relevel_pend);   // the earthquake response's restarts (routes B and C)
     passAStationAskRestartStage(v, relevel_ptr, relevel_pend);    // a wrong first link opened after a question's answer
     passASlipMaskApplyStage(v, relevel_ptr, relevel_pend, slip_mask);
+    passAClockFollowReadStage(v, moves.displaced);   // the clocks' steps once more, without the arcs flagged above
     net::assignRelevelPend(entities, relevel_pend);
     // The clock events of an epoch that ended before the anchor's guard, for the fold and the guard.  After the slip
     // stages: the IF-TD driver keeps the arcs of a reference satellite that is in this map, a real slip included.
@@ -889,7 +891,11 @@ EpochAction Application::networkPassB_(NetworkRun& run, const NetworkEpoch& ep, 
     // (per-station row build) and the serial scatter (est.addStation): the
     // "assembly" section.
     std::chrono::steady_clock::time_point sec_asm_t0;
-    if (sec_timers_on) sec_asm_t0 = std::chrono::steady_clock::now();
+    double sec_asm_cpu0 = 0.0;
+    if (sec_timers_on) {
+        sec_asm_t0   = std::chrono::steady_clock::now();
+        sec_asm_cpu0 = processCpuMs();
+    }
 
     // The serial stages before the parallel produce.
     networkShDevCarryAge(run, ep);
@@ -912,6 +918,7 @@ EpochAction Application::networkPassB_(NetworkRun& run, const NetworkEpoch& ep, 
         sec_asm_ms_epoch = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - sec_asm_t0).count();
         sec_asm_wall_ms += sec_asm_ms_epoch;
+        run.timing.asm_cpu_ms += processCpuMs() - sec_asm_cpu0;
     }
 
     // The station side of "contributions as armed" (the rows and diagonal

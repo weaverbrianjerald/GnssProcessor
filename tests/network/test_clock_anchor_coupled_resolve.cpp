@@ -70,6 +70,7 @@
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 #include "../support/CarryKeyIds.hpp"   // testCarryKey: a key of the exact update's maps
+#include "../support/SameDraws.hpp"
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -119,7 +120,7 @@ int nIdx(const Scn& m, int r, int s) { return (r - 1) * m.S + s; }   // carried 
 
 Truth makeTruth(const Scn& m) {
     std::mt19937 rng(m.seed);
-    std::normal_distribution<double> nd(0.0, 1.0);
+    gnss_test::normal_distribution<double> nd(0.0, 1.0);
     Truth t;
     t.c1.assign(m.S, 0.0); t.c2.assign(m.S, 0.0); t.p.assign(m.S, 0.0);
     for (int s = 1; s < m.S; ++s) t.c1[s] = 0.8 * nd(rng);
@@ -144,7 +145,7 @@ Truth makeTruth(const Scn& m) {
 /// Epoch 1, solved densely over [border, ambiguities, receiver clocks], and its harvest.
 Harvest harvest(const Scn& m, const Truth& t) {
     std::mt19937 rng(m.seed + 1000u);
-    std::normal_distribution<double> nd(0.0, 1.0);
+    gnss_test::normal_distribution<double> nd(0.0, 1.0);
     Harvest h;
     h.nb = (m.S - 1) + m.S;
     h.nN = (m.R - 1) * m.S;

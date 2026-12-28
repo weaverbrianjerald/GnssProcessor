@@ -6,12 +6,12 @@
 - **topic:** realtime
 - **status:** open
 - **summary:** Pre-registered 2026-12-27. An ordinary RTK rover cannot read the network's corrections; it reads the observations of a base station near it. This card builds those observations for a chosen place from the network's own output: the satellite clocks and biases on the wire, the stations' slant ionosphere and their wet delays. Step 1 is an offline run that writes a RINEX file. No RTCM, no server, no network connection. The desk check of 2026-12-21 says that it works inside a dense network under two conditions, a publication rule and a finer ionosphere than the plane.
-- **dates:** 2026-12-21 (design and desk check), 2026-12-27 (pre-registration of step 1), 2026-12-28 (step 1 built and read: V1 missed, V2 and V5 met, V3 and V4 open)
+- **dates:** 2026-12-21 (design and desk check), 2026-12-27 (pre-registration of step 1), 2026-12-28 (step 1 built and read: V2 and V5 met, V1, V3 and V4 missed)
 - **knobs / posture:** `network.closed_loop.virtual_station` (`output`, `wait_s`, `max_leverage`), absent by default, in no reference file
 - **code:** branch `app/virtual-station-r54-2026-12-27`, on int/2026-12-01 at fef870c (first branch: `app/virtual-station-2026-12-27`, from b306dd8)
 - **source:** the managing session's orders of 2026-12-21 and 2026-12-26; design `D:/GnssProcessorSupport/gates/vrs_rover_1221/VRS_DESIGN.md`
 
-**Outcome.** Step 1 is built and off by default. On two whole days at five receivers inside the Oregon network the written file agrees with the receivers' own phases to 6 to 15 mm on the first band, as well as the desk script does to within 1.3 mm (bar V2 met). Against the desk script itself 28 of 40 values are under 5 mm and the largest is 8.8 mm (bar V1 missed). No file has an unmarked jump. The network must run the link ionosphere screen: without it one wrong station put 0.2 m into the file. Runs without the key are unchanged (V5 met). A real rover against the station (V3, V4) is not tested yet.
+**Outcome.** Step 1 is built and off by default. On two whole days at five receivers inside the Oregon network the written file agrees with the receivers' own phases to 6 to 15 mm on the first band, as well as the desk script does to within 1.3 mm (bar V2 met). Against the desk script itself 28 of 40 values are under 5 mm and the largest is 8.8 mm (bar V1 missed). No file has an unmarked jump. The network must run the link ionosphere screen: without it one wrong station put 0.2 m into the file. Runs without the key are unchanged (V5 met). Real rovers in the project's baseline engine fix on right integers against it, but late and at 31 to 83 % of the epochs (bar 95 %, V3 missed). That engine takes the ionosphere between rover and base as zero; a one-epoch rover that allows for 2 cm of it finds the right integers on the same files at 98.4 % or more.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -111,3 +111,41 @@ need the author's word; opening a port is his alone.
 **V5 is met,** as far as it was read. Two starts of 30 minutes from saved states of day 146, two systems and GPS alone, on the round's engine (`gnss_processor_m1227r53.exe`) and on the branch's (`gnss_processor_vrsgen56.exe`, b3004665ff341990), with the built-in receiver in each and two more receivers on the products of the first: products, 87 trace tables and the saved states (but for their date line) are equal to the byte, and in the 8 tables that remain only the columns of run time differ (`runs_vrs/v5/evleg_{ge,ba}_{ctrl56,mine56}`). The simulator's self-test, which uses the same RINEX writer, passes with 109 of 109, the branch's own test files with 53 of 53.
 
 **Not done.** V3 and V4: a real receiver fixed against the virtual station, and against a real station, by the project's baseline engine. Until they are read nothing here says that a rover fixes, and the feature stays off. OAKR on day 318 (5.5 to 8.8 mm against the desk script) is not explained.
+
+## 2026-12-28, later: real receivers as rovers (V3 and V4)
+
+**Runs.** The five inside receivers on both days as rovers in the project's baseline engine (`config/baseline_single.json`, GPS and Galileo, fix and hold), started from the header's place with 30 m: against a virtual station 5 km north (`runs_vrs/_rap_BV_*`, ten) and against real stations of the network (`_rap_BR_*`: MCSO from STAY 19 km, TDLS from PKDL 35 km, COND from GRAS 50 km, six). Forecast: eleventh, thirteenth and fourteenth addendum. True integers: formed from the receiver, the files and the desk script, independent of the baseline engine.
+
+| Rover | First right fix, minutes: virtual, real | Right integers after ten minutes, % of the epochs: virtual, real | Place after three hours, virtual: east, north, up, mm |
+|---|---|---|---|
+| 316 TDLS | 138, 481 | 67, 26 | 1, -5, -12 |
+| 316 MCSO | 189, 104 | 75, 47 | 9, 2, 18 |
+| 316 COND | 169, 305 | 54, 29 | 1, 4, -9 |
+| 316 UKIA | 324 | 36 | 2, -1, 15 |
+| 316 OAKR | 439 | 31 | -8, -2, 11 |
+| 318 TDLS | 129, 167 | 75, 42 | 4, -3, -14 |
+| 318 MCSO | 140, 97 | 83, 41 | 9, 7, 10 |
+| 318 COND | 238, 154 | 57, 36 | 4, 3, -11 |
+| 318 UKIA | 117 | 41 | 3, 1, 4 |
+| 318 OAKR | 127 | 58 | 4, 2, -4 |
+
+- **V3 is missed at all ten cases.** The bar asks for 95 %. In the rest of the epochs the engine reports no fix.
+- **No fixed value is wrong.** At the epochs with a fix the engine carries 180,792 values against the virtual station. Two stand on a wrong whole number, both below the 20 degrees where it starts to fix, so neither was fixed.
+- **OAKR and MCSO fix GPS alone.** They record Galileo as L1X and L5X, the station gives L1C and L5Q, and the engine fixes no difference between two tracking codes. MCSO and its real station STAY share their codes, so there the real one has the advantage of a second system.
+- **V4 is missed.** The virtual station has the larger share of right epochs at all six pairs, but the first right fix comes later than with the real one at three. Only one of the three real stations is 25 to 40 km away, as the bar asks. In height neither is better throughout.
+- **With 10 mm of phase noise in place of 2** (`_rap_BW_*`, `_rap_BQ_*`) the share of right epochs rises at seven of the ten cases, to 80 % at most.
+
+**The rover's model falls short, not the file.** The baseline engine has no ionosphere between rover and base in this mode. What is left of it, one to three centimeters, bends its float numbers, and the ratio test waits. The desk's one-epoch rover, which allows for 2 cm, was run on the written files of the same receivers (`step1/file_rover.py`, station at the receiver's own place, 247 single epochs a case):
+
+| | Allows for 2 cm | Takes it as zero |
+|---|---|---|
+| Right integers | 98.4 to 100 % | 83 to 100 % |
+| Accepted by the ratio test and right | 74 to 99.6 % | 59 to 96 % |
+| Accepted and wrong | 0 | 0 |
+| Place, single epoch, rms east, north, up | 5 to 8, 3 to 6, 9 to 19 mm | 6 to 12, 8 to 17, 16 to 37 mm |
+
+**Two mistakes on the way:** the eleventh addendum said that the engine estimates a free ionosphere (it has none), and the first reader counted hardly any value as fixed and took a whole turn of the wind-up, counted from another start at rover and base, for a wrong pair. Both are in the thirteenth addendum, written before the other cases ran.
+
+**What would come next** (not ordered): an ionosphere between rover and base in the baseline engine, small and tied to zero, and V3 and V4 again; and a rover that starts anew every hour, since each case here has one start.
+
+**Also mended:** the screen's line in the network's log is looked for in the rotated log files too, and the answer is "not known" where the start of the log can be gone (commit 620bfd2; found by the reader of round 54). Before, a run of more than 5 MB of log would have been called one without the screen.

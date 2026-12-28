@@ -287,3 +287,7 @@ The record's 18 networks now each have a saved state after 02:59:30 (`D:/GnssPro
 has it and answers none of the five.
 
 **How much it matters.** 5 of 4,842 links, about one in a thousand, at a restart; no wrong integer. Such a link is free for longer than the ten minutes read here. The library's tool names these links and enters the row, since the state itself is right. **Open:** the ionosphere-free step's last value in the state's station section, a change of its format.
+
+## 2026-12-28: the slip tests' memory has a card of its own
+
+A start still judged its first epochs, and single epochs a quarter of an hour later, otherwise than the run without a stop. What was missing in the saved state, its cure and the proof: card [SVM](SVM-SLIP-MEMORY-IN-THE-SAVED-STATE.md).

@@ -117,6 +117,7 @@ NetworkRunTraces::NetworkRunTraces(std::filesystem::path log_dir)
       pf_rows_trace_path(log_dir_ / "network_pf_rows.csv"),
       level_bound_trace_path(log_dir_ / "network_level_bound.csv"),
       anchor_guard_trace_path(log_dir_ / "network_anchor_guard.csv"),
+      clock_follow_trace_path(log_dir_ / "network_clock_follow.csv"),
       level_innov_trace_path(log_dir_ / "network_level_innov.csv"),
       level_innov_win_trace_path(log_dir_ / "network_level_innov_win.csv"),
       phase_visible_trace_path(log_dir_ / "network_phase_visible.csv"),
@@ -533,6 +534,12 @@ void NetworkRunTraces::openAll(const GnssConfig& config_, const NetworkConfig& n
                       // the clock's own innovation and sd, then each chosen phase-bias
                       // key's weight, innovation and sd.
                       "sigs,dclk,clk_sd,w1,dpb1,pb1_sd,w2,dpb2,pb2_sd\n");
+    }
+    if (nc.clock_anchor_follow != ClockFollowForm::Off && nc.trace_events) {
+        // The clocks that follow their measured steps (network/solve/ClockFollow.hpp).
+        clock_follow_trace.open(clock_follow_trace_path);
+        if (clock_follow_trace)
+            clock_follow_trace << "week,tow,sat,role,stations,step_m,se_m,se_free,center_m,own_m,tail,restless,move_m,tie_m,epochs\n";
     }
     if (config_.networkClockLevelMonitor() && nc.trace_events) {
         // The level monitor of the exact coupling update; the header documents the columns.
@@ -2576,6 +2583,7 @@ void NetworkRunTraces::closeAll() {
     if (level_innov_trace.is_open()) level_innov_trace.close();
     if (covariance_identity_trace.is_open()) covariance_identity_trace.close();
     if (anchor_guard_trace.is_open()) anchor_guard_trace.close();
+    if (clock_follow_trace.is_open()) clock_follow_trace.close();
     if (level_innov_win_trace.is_open()) level_innov_win_trace.close();
     // Same reason: added after INC-4, and the station-block audit is the graded
     // artifact of a §24.10 station-block arm, so its tail must be flushed at teardown.

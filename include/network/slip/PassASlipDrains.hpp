@@ -160,6 +160,16 @@ std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView
                                                                  const std::set<int>& left_out);
 
 /**
+ * @brief The same reading for the clocks that follow their steps (@c network.clock_anchor_follow, network/solve/ClockFollow.hpp).
+ *
+ * After all slip stages, and without the arcs they have freed in this epoch; the published differences stand until the next epoch.
+ * Fills the epoch's @c clock_follow_read.  No-op with the key off.
+ * @param v        The PASS A view of the epoch.
+ * @param left_out Stations not read: the ones that moved (@ref passAStationMoveReadStage).
+ */
+void passAClockFollowReadStage(const PassAView& v, const std::set<int>& left_out);
+
+/**
  * @brief The release of the satellite clock anchor on a step of the satellite's clock
  *        (@c network.clock_anchor_step_release).
  *

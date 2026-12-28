@@ -7,7 +7,7 @@
  * and covariance the resolver hands to the conditions are its own.
  */
 
-#include "support/ArWlcStageAccess.hpp"
+#include "ArWlcStageAccess.hpp"
 
 #include <cstddef>
 #include <string>
