@@ -475,3 +475,15 @@ the one that waited (`fast/no_verdict.py`). No clock changes by it. On 1 s data 
 **Reading 3 of the 1 s runs, made exact before them:** an arc counts once for each solve that gives a verdict on it, however often it broke since the solve before. The bar of 17 stands.
 
 **Known limit until round 53's mend is merged:** a loss-of-lock flag in the first 150 s is noted and not answered, as in every network started from a saved state (day 146: two, at 183660 and 183720).
+
+## 2026-12-27, 22:05: the count of breaks proven; round 53 merged in; what the offer is read on
+
+**The mend of the count:** engine `gnss_processor_fast6.exe` (90e4cac, sha256[:16] 9e7c8553f2b0eb65), every unit case passed, run `runs_fast/evleg_b_fast30_GE_n146` against `evleg_s_fast30_GE_n146`, table `gates/full_network_1227/fast/p6/RESULT.txt`. As forecast: the clocks the same bytes; 56 breaks, 56 in both processes, 0 alone,
+0 without a verdict.
+
+**Round 53** (int b370dc0) is merged in as 6be9ffb. It ends the known limit of the section before: a loss-of-lock flag in the first 150 s is answered.
+
+**The last check before the offer, frozen before its runs.** The record's 16 observed networks and two simulator rows, six hours each, on the engine of 6be9ffb with none of this card's keys, against round 53's own runs (`runs_r53rec`, `runs_r53sim`, engine m1227r53): `products.txt` the same bytes in 18 of 18; every other file the same but for
+measured times; no log line on one side only. One row that differs stops the offer. Runs `runs_fast/rec7/`, table `gates/full_network_1227/fast/rec7/RESULT.txt`. The build, the unit cases and these runs are the whole set.
+
+**The 1 s and 5 s runs** use the same engine.
