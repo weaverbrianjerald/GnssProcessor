@@ -94,3 +94,11 @@ on neither before the run ends. No receiver holds a wrong integer. While they co
 minute, 0.5 to 3.9 at 1.5 minutes, 1 to 2.3 from then on. It adds nothing of its own. A stop of 2 minutes on day 146 broke no arc, and there nothing of it is seen (1.4 mm).
 
 **Not tested:** a reader that follows the slow product while it is written anew from length zero.
+
+## 6. Results of 2026-12-27: on round 53, together with the writing thread
+
+One engine with round 53, the fast engine, this product and the writing thread of card WTH (`try/buildtime-r54`, 309775e): 379 unit cases passed. Against the first engine of section 4 (`D:/GnssProcessorSupport/gates/bg_writer_1227/r54same/`):
+
+- **Simulator:** the same product, to the byte.
+- **Day 146: not the same,** by up to 0.003 mm rms in any five minutes; every bias is still that of the solve named. The forecast had said "the same".
+- **The cause** is round 53's restart mend (card WRS): the wait after a start (`network.fast_engine.mw_wait_s`) now holds back the wide-lane test alone and no longer the receiver's own loss-of-lock flag. Without that wait both engines write the same product to the byte.
