@@ -932,7 +932,7 @@ TEST(RingFixStopTestStage, AnOldHostKeepsNoIntegerWhileItsStationIsAsked) {
     for (int station : {0, 1})
         for (const std::string& sig : kSigs) facts.chords.insert({station, "G07", sig});
     networkRingFixHoldInherit(r.fx->run(), e, facts, {}, {});
-    EXPECT_EQ(r.rf().links.count(link(0, "G07")), 0u);
+    EXPECT_EQ(r.rf().links.count(RingFixLinkId{0, "G07", "L1C", "L2W"}), 0u);
     EXPECT_TRUE(r.held(1, "G07"));   // the station beside it is not asked
     EXPECT_EQ(r.fx->ctx().counters.ask.not_inherited, 1);
     EXPECT_EQ(r.rf().counters.inherited, 1);

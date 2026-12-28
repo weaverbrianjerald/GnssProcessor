@@ -12,26 +12,41 @@ project(GNSSProcessor CXX C)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Python 3.13 paths
-set(Python_EXECUTABLE "C:/Python313/python.exe")
-set(Python_INCLUDE_DIRS "C:/Python313/include")
-set(Python_LIBRARY_DIRS "C:/Python313/libs")
-set(Python_LIBRARIES "C:/Python313/libs/python313.lib")
-set(Python_ROOT_DIR "C:/Python313")
-set(PYBIND11_FINDPYTHON ON)
-set(Python_FIND_STRATEGY LOCATION)
-set(Python_FIND_REGISTRY NEVER)
+# The Python bindings module (gnss_processor_module) is built on Windows only: its
+# suffix, import library and copy step are Windows forms.  The executables do not
+# need Python on any platform.
+if(WIN32)
+    set(GNSS_PYTHON_MODULE ON)
+else()
+    set(GNSS_PYTHON_MODULE OFF)
+endif()
 
-set(CMAKE_TOOLCHAIN_FILE "C:/vcpkg/scripts/buildsystems/vcpkg.cmake")
+# Third-party packages.  Windows takes them from the vcpkg tree at a fixed path;
+# elsewhere cmake/UnixDependencies.cmake finds them through CMAKE_PREFIX_PATH.
+if(WIN32)
+    # Python 3.13 paths
+    set(Python_EXECUTABLE "C:/Python313/python.exe")
+    set(Python_INCLUDE_DIRS "C:/Python313/include")
+    set(Python_LIBRARY_DIRS "C:/Python313/libs")
+    set(Python_LIBRARIES "C:/Python313/libs/python313.lib")
+    set(Python_ROOT_DIR "C:/Python313")
+    set(PYBIND11_FINDPYTHON ON)
+    set(Python_FIND_STRATEGY LOCATION)
+    set(Python_FIND_REGISTRY NEVER)
 
-find_package(Python REQUIRED)
-find_package(Eigen3 REQUIRED)
-find_package(spdlog REQUIRED)
-find_package(pybind11 CONFIG REQUIRED)
-find_package(GTest REQUIRED)
-find_package(netCDF REQUIRED)
-find_package(CURL REQUIRED)
-find_package(ZLIB REQUIRED)
+    set(CMAKE_TOOLCHAIN_FILE "C:/vcpkg/scripts/buildsystems/vcpkg.cmake")
+
+    find_package(Python REQUIRED)
+    find_package(Eigen3 REQUIRED)
+    find_package(spdlog REQUIRED)
+    find_package(pybind11 CONFIG REQUIRED)
+    find_package(GTest REQUIRED)
+    find_package(netCDF REQUIRED)
+    find_package(CURL REQUIRED)
+    find_package(ZLIB REQUIRED)
+else()
+    include(cmake/UnixDependencies.cmake)
+endif()
 
 # OpenMP for Eigen matmul / solve parallelism.  Eigen detects the
 # _OPENMP macro automatically and threads its dense BLAS-equivalent
@@ -42,10 +57,21 @@ include_directories(${CMAKE_SOURCE_DIR}/include ${Python_INCLUDE_DIRS})
 
 # Ensure optimized builds also emit debug info/PDBs for profiling
 # Put near the top of your top-level CMakeLists.txt
-set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} /O2 /Zi")
-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /O2 /Zi")
-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} /DEBUG")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /DEBUG")
+if(MSVC)
+    set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} /O2 /Zi")
+    set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /O2 /Zi")
+    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} /DEBUG")
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /DEBUG")
+else()
+    # GCC and Clang.  -O2 as on Windows, not CMake's -O3.  -ffp-contract=off: GCC
+    # otherwise fuses a*b+c into one rounding wherever it can, which the Windows
+    # build does not do outside Eigen's own kernels.  -g1 keeps the line numbers for
+    # stack traces and profiles; with full debug information the engine library alone is
+    # 9 GB, and every program that links it waits on that.  Debug takes -g1 for the same reason.
+    set(CMAKE_CXX_FLAGS_RELEASE "-O2 -g1 -DNDEBUG")
+    set(CMAKE_CXX_FLAGS_DEBUG "-g1")
+    add_compile_options(-ffp-contract=off)
+endif()
 
 # Instruction set.  AVX2 is the default build since 2026-11-07 (card AV2): the
 # network loop is about 16 to 21 % shorter, and outputs move by the size of a
@@ -54,12 +80,28 @@ set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /DEBUG")
 # GNSS_ARCH=SSE2 restores the compiler's default (the build before that date).
 set(GNSS_ARCH "AVX2" CACHE STRING "Target instruction set: AVX2 (default) or SSE2")
 set_property(CACHE GNSS_ARCH PROPERTY STRINGS AVX2 SSE2)
-if(MSVC AND GNSS_ARCH STREQUAL "AVX2")
-    add_compile_options(/arch:AVX2)
+if(GNSS_ARCH STREQUAL "AVX2")
+    if(MSVC)
+        add_compile_options(/arch:AVX2)
+    else()
+        # /arch:AVX2 implies FMA, which Eigen's kernels then use; GCC needs it named.
+        add_compile_options(-mavx2 -mfma)
+    endif()
 elseif(NOT GNSS_ARCH STREQUAL "SSE2")
     message(FATAL_ERROR "GNSS_ARCH must be AVX2 or SSE2, got '${GNSS_ARCH}'")
 endif()
 message(STATUS "GNSS_ARCH: ${GNSS_ARCH}")
+
+# Eigen cuts a large matrix product into blocks that fit the processor's cache, and it
+# reads the cache sizes when the program starts.  Other blocks add in another order, so
+# a processor with a 48 KB first-level cache (AMD EPYC 9005; many Intel ones since 2021)
+# gave other last bits than one with 32 KB.  Fixed sizes make every machine cut alike;
+# these are the sizes of the machine on which the reference runs are made.
+add_compile_definitions(
+    EIGEN_NO_CPUID
+    EIGEN_DEFAULT_L1_CACHE_SIZE=32768
+    EIGEN_DEFAULT_L2_CACHE_SIZE=1048576
+    EIGEN_DEFAULT_L3_CACHE_SIZE=17301504)
 
 # Core library
 add_library(gnss_core STATIC
@@ -566,6 +608,10 @@ target_link_libraries(gnss_core PUBLIC Eigen3::Eigen spdlog::spdlog netCDF::netc
 if(WIN32)
     # ws2_32 is needed by the raw TCP client (winsock2).  No-op elsewhere.
     target_link_libraries(gnss_core PUBLIC ws2_32)
+else()
+    # On Windows nlohmann-json sits in vcpkg's one include directory and threads
+    # need no library.
+    target_link_libraries(gnss_core PUBLIC nlohmann_json::nlohmann_json Threads::Threads)
 endif()
 if(OpenMP_CXX_FOUND)
     target_link_libraries(gnss_core PUBLIC OpenMP::OpenMP_CXX)
@@ -695,7 +741,10 @@ target_compile_definitions(gnss_core PUBLIC GNSS_PROJECT_ROOT="${CMAKE_SOURCE_DI
 
 # Main executable (link against gnss_core only)
 add_executable(gnss_processor src/main.cpp "src/core/math/Coordinates.cpp" "src/core/math/Interpolate.cpp")
-target_link_libraries(gnss_processor PRIVATE gnss_core pybind11::pybind11)
+target_link_libraries(gnss_processor PRIVATE gnss_core)
+if(GNSS_PYTHON_MODULE)
+    target_link_libraries(gnss_processor PRIVATE pybind11::pybind11)
+endif()
 
 # Standalone RTCM3 file diagnostic tool — decodes a captured dump and
 # prints message-type counts, station coords, latest SSR per satellite,
@@ -1517,7 +1566,9 @@ if(GNSS_TEST_FILES)
         target_compile_options(gnss_tests_named PRIVATE /bigobj)
     endif()
     target_compile_definitions(gnss_tests_named PRIVATE GNSS_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
-    target_link_options(gnss_tests_named PRIVATE /MANIFEST:NO)
+    if(MSVC)
+        target_link_options(gnss_tests_named PRIVATE /MANIFEST:NO)
+    endif()
     if(GNSS_PCH)
         # its own header: reusing gnss_tests' would make every test file build first
         target_precompile_headers(gnss_tests_named PRIVATE ${GNSS_PCH_HEADERS} "<gtest/gtest.h>")
@@ -1525,22 +1576,24 @@ if(GNSS_TEST_FILES)
 endif()
 
 # Python bindings module (only bindings source; link core)
-add_library(gnss_processor_module MODULE
-    src/bindings/gnss_module.cpp
- "src/core/math/Coordinates.cpp" "src/core/math/Interpolate.cpp")
-target_include_directories(gnss_processor_module PRIVATE ${CMAKE_SOURCE_DIR}/include ${Python_INCLUDE_DIRS})
-target_link_directories(gnss_processor_module PRIVATE ${Python_LIBRARY_DIRS})
-target_link_libraries(gnss_processor_module PRIVATE gnss_core pybind11::embed pybind11::module ${Python_LIBRARIES})
-set_target_properties(gnss_processor_module PROPERTIES
-    PREFIX ""
-    SUFFIX ".pyd"
-)
+if(GNSS_PYTHON_MODULE)
+    add_library(gnss_processor_module MODULE
+        src/bindings/gnss_module.cpp
+        "src/core/math/Coordinates.cpp" "src/core/math/Interpolate.cpp")
+    target_include_directories(gnss_processor_module PRIVATE ${CMAKE_SOURCE_DIR}/include ${Python_INCLUDE_DIRS})
+    target_link_directories(gnss_processor_module PRIVATE ${Python_LIBRARY_DIRS})
+    target_link_libraries(gnss_processor_module PRIVATE gnss_core pybind11::embed pybind11::module ${Python_LIBRARIES})
+    set_target_properties(gnss_processor_module PROPERTIES
+        PREFIX ""
+        SUFFIX ".pyd"
+    )
 
-add_custom_command(TARGET gnss_processor_module POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy
-            $<TARGET_FILE:gnss_processor_module>
-            ${CMAKE_SOURCE_DIR}/python/gnss_processor.pyd
-)
+    add_custom_command(TARGET gnss_processor_module POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy
+                $<TARGET_FILE:gnss_processor_module>
+                ${CMAKE_SOURCE_DIR}/python/gnss_processor.pyd
+    )
+endif()
 
 add_custom_command(TARGET gnss_processor POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
@@ -1556,9 +1609,11 @@ if(MSVC)
 endif()
 
 # For specific targets (e.g., gnss_processor)
-target_link_options(gnss_processor PRIVATE /MANIFEST:NO)
-target_link_options(gnss_tests PRIVATE /MANIFEST:NO)
-target_link_options(gnss_processor_module PRIVATE /MANIFEST:NO)
+if(MSVC)
+    target_link_options(gnss_processor PRIVATE /MANIFEST:NO)
+    target_link_options(gnss_tests PRIVATE /MANIFEST:NO)
+    target_link_options(gnss_processor_module PRIVATE /MANIFEST:NO)
+endif()
 
 # Doxygen
 #   Request the optional `dot` component so doxygen_add_docs() can wire up

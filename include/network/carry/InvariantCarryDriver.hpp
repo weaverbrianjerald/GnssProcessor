@@ -224,6 +224,12 @@ public:
         bool   innov_diagnostic_only{false};
     };
 
+    /// @brief The tuning with every gate off: the constructor's default argument.
+    /// A function, because GCC and Clang reject `{}` as a default argument inside the class
+    /// that nests the struct (its member initializers are not yet complete).
+    /// @return A default-constructed @ref Config.
+    static Config gatesOffConfig() { return Config{}; }
+
     /// One present, resolvable ambiguity arc this epoch (the caller has already
     /// excluded GLONASS and any arc it cannot resolve to a live column).
     struct ArcInput {
@@ -354,7 +360,7 @@ public:
      * @param cfg Tuning (see @ref Config).  The default leaves every gate off, holds the DDs
      *            constant between slips and gives a fresh chord a diffuse prior.
      */
-    explicit NetworkInvariantCarryDriver(Config cfg = {}) : cfg_(cfg) {
+    explicit NetworkInvariantCarryDriver(Config cfg = gatesOffConfig()) : cfg_(cfg) {
         // One pooled "dd" accumulator (no per-constellation split) whose robust
         // geometric-mean floor of the standardized innovations is σ̂₀²: the innovations
         // carry formal variance 1, so the floor is the empirical inflation.  Seed floor

@@ -98,6 +98,7 @@ These pages are looked up, not read in order.
 | Page | Content |
 | --- | --- |
 | [Build toolchain](build_toolchain.md) | The Visual Studio 2026 migration record, the traps behind the build wrapper, the disk placement background |
+| [Building on Linux](linux_build.md) | The build on the OSU engineering cluster: what differs from Windows, the scripts, what has been checked so far |
 | [Data files](data_files.md) | How RINEX files and products are located, downloaded and bootstrapped |
 | [Event legs](event_legs.md) | Resumed runs from one seed: the tool, the matched null, what a leg can be compared with |
 | [Warm start](warm_start.md) | A network run resumed at a chosen time from a saved state: one command, the checks that say the start is sound, what crosses the seam |

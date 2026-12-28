@@ -19,7 +19,7 @@
 #include "products/ProductCache.hpp"
 #include "products/ProductParser.hpp"
 #include "rinex/RinexParser.hpp"
-#include "support/TestTempDir.hpp"   // per-process, per-test scratch directory
+#include "TestTempDir.hpp"   // per-process, per-test scratch directory
 
 #include <gtest/gtest.h>
 #include <netcdf.h>

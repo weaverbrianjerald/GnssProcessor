@@ -456,6 +456,9 @@ public:
     }
     ~RecordingCaster() {
         stop_.store(true);
+#ifndef _WIN32
+        if (listener_ != INVALID_SOCKET) shutdown(listener_, SHUT_RDWR);   // on Linux a close alone leaves accept() waiting
+#endif
         if (listener_ != INVALID_SOCKET) closesocket(listener_);   // wakes accept()
         if (thread_.joinable()) thread_.join();
     }

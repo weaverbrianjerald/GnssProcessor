@@ -42,6 +42,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/solve/HandoverStransform.hpp"
 #include "network/solve/Sbasis.hpp"
+#include "../support/SameDraws.hpp"
 
 #include <Eigen/Dense>
 
@@ -148,7 +149,7 @@ Net makeNet(const Events& ev, unsigned seed = 2026u) {
     Net n;
     n.ev = ev;
     std::mt19937 rng(seed);
-    std::normal_distribution<double> nd(0.0, 1.0);
+    gnss_test::normal_distribution<double> nd(0.0, 1.0);
     double c0[kS], w[kK + 1][kS];
     for (int s = 0; s < kS; ++s) {
         c0[s] = 0.8 * nd(rng);
