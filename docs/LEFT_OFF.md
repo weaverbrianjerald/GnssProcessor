@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-28: **ready 1 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 17 (oldest 72 days), in hand 15 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 2 in hand for over 3 days.
+As of 2026-12-28: **ready 1 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 16 (oldest 72 days), in hand 16 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 2 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -18,7 +18,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/new-user-first-faults-2026-12-27 (61fa12a)` | repair | fixed size | 2026-12-27 | 1 | Merge this branch into main? Six faults of a new user, the false tide grid in the four starting files among them (it replaces fix/starting-configs-ocean-loading-2026-12-07): ready, read twice, whole suite passed (page newuser_fixes_1222/FOR_THE_AUTHOR.md). No word of his on the merge yet. | twice |  |
 
-## One run missing (17)
+## One run missing (16)
 
 | what | kind | its test | since | days | the run: days, base, bar | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -30,7 +30,6 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.ring_fix.nn_guard_release` | new check | fixed size | 2026-12-22 | 6 | The simulator day with real code errors, both keys, against runs_bed/_rap_BEDref_day (27 min). Bar: the 11 wrong holds it names come back right, no new wrong hold. If met: a small build (limits in the spread of the epoch's other links), day 146, then the adoption rule. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part17.md) |
 | branch `fix/ppp-week-roll-and-event-records-2026-12-18 (c12a6f6)` | repair | none | 2026-12-27 | 1 | Nobody has it. The kept run past midnight with the day's last bias value held, in place of 0 with a warning (built). Bar: 00:00:30 within 1 cm of 23:59:30; today 3.8 cm becomes 50.7. If missed: read the next day's file (a build). Asked of the author on 12-18 and 12-21, now under the rule. | twice |  |
 | branch `net/whole-solve-resume-2026-11-23` | repair | none | 2026-12-27 | 1 | Nobody has it. One restart on 2026 day 144 with today's files, then the merge with its keys off. Bar: clocks within 0.2 mm at 95 % of the run that never stopped, no integer different. A saved state grows to 47 to 56 MB. Only a live network gains. | twice |  |
-| `estimation.ambiguity_resolution.fix_by_constellation` | feature | none | 2026-12-27 | 1 | userside: a full set on networks with BeiDou, which counts first fixes by two systems against the third (integers) and joins while the third refuses for over 30 minutes. Read: twelve starts (two systems: the record's digits; three: no fix by one alone). |  | [FBC-FIX-BY-CONSTELLATION-part2](cards/user-ar/FBC-FIX-BY-CONSTELLATION-part2.md) |
 | `network.closed_loop.cadence` | feature | fixed size | 2026-12-27 | 1 | userside: one receiver of the record with the key (products equal: none of 292 lies off the 30 s grid), then COVL at 1 s on today's files, on against off; bar the adoption rule. Known (card U1S): run at every second, a receiver passes three stated sigmas for 238 minutes in 14 h. | twice | [U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY](cards/user-ar/U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY.md) |
 | `network.closed_loop.iono_file` | feature | statistical | 2026-12-27 | 1 | Nobody has it: a regional file of its own, the global files do not take it. Oregon days 316 and 318, 98 starts on networks of today's files, on against off, with network.closed_loop.zwd_prior; bar the adoption rule. Known: first fix after 8.5 min for 14.0. The link screen it needs is armed. | twice | [IOF-USER-IONOSPHERE-FROM-NETWORK](cards/user-ar/IOF-USER-IONOSPHERE-FROM-NETWORK.md) |
 | `network.closed_loop.zwd_prior` | feature | fixed size | 2026-12-27 | 1 | Goes with network.closed_loop.iono_file, the same starts (1.0 to 1.5 min of the gain). First its 9 mm, 20 mm and 75 km, fixed sizes, are replaced by the near stations' own stated accuracy. | twice | [UWD-USER-WET-DELAY-WUH2](cards/user-ar/UWD-USER-WET-DELAY-WUH2.md) |
@@ -40,7 +39,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.closed_loop.frequency_mode` | feature | none | 2026-12-28 | 0 | Goes on only with GPS L5's 17 network settings (row network.ring_fix.cascade), which are not armed: they are measured again after the station test is mended. Alone it changes nothing in a file on two bands. | twice | [GL5C](refound/GL5C_gps_l5_cascade_2026-12-02_part3.md) |
 | `network.ring_fix.cascade` | feature | statistical | 2026-12-28 | 0 | GPS L5, 18 settings, receivers on two bands: eight whole days again after the station test is mended (verdict-up), judged by the minutes with the station in on both sides, bound frozen before the runs; two lines missed on 2026-12-28 (card GL5C part 3). Not to be armed before. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part8.md) |
 
-## In hand (15)
+## In hand (16)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -57,6 +56,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.ring_fix.postfit_monitor` | new check | statistical | 2026-12-27 | 1 | netstop-next: build it beside the fixed 30 mm rule (either lets a hold go), then planted holds and planted hold D, the record's 18 networks and the receivers; when the managing session gives the word. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.ring_fix.settle_test` | new check | statistical | 2026-12-27 | 1 | netstop-next: read only together with network.ring_fix.postfit_monitor and never alone; its next step is that key's. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.sat_gf_bds_tgd1` | feature |  | 2026-12-27 | 1 | regional-loss: judged with BeiDou's integers (steps D and E of the BeiDou plan). It matters for a receiver that takes the broadcast group delay, not for ours. | once | [GCB-GPS-BEIDOU-REFERENCE](cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE.md) |
+| `estimation.ambiguity_resolution.fix_by_constellation` | feature | none | 2026-12-28 | 0 | userside: the full set with BeiDou is run (3,276 hourly starts): not to be armed, a wrong GPS or Galileo integer at 4 (bar 3), and starts that hold a satellite against its phase double, key on or off. Next: a test of held satellites in the receiver, then the same starts again. |  | [FBC-FIX-BY-CONSTELLATION-part2](cards/user-ar/FBC-FIX-BY-CONSTELLATION-part2.md) |
 | `network.cycle_slip.gf_arc_jump_own_scale_check` | defect | statistical | 2026-12-28 | 0 | The managing session: arm it beside gf_arc_jump_hybrid_m in the reference files that arm that key, with round 55. | once | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
 | `network.station_verdict_ask` | feature | statistical | 2026-12-28 | 0 | Not to be armed (card SVD4, sections 7.4 and 7.5). Next form on paper, gates/ruleK_1227/NEXT_FORM.md: the return's proof runs while the station stays in, barred; no quick "moved", nobody out for want of an answer. Waits for the managing session's word to build. | twice | [SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK](cards/raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md) |
 
