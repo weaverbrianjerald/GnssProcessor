@@ -19,7 +19,6 @@
 #include "network/qc/GrossLos.hpp"
 #include "network/qc/StationVerdict.hpp"   // stationVerdictPlantedBackOf
 #include "network/slip/GfArcJump.hpp"
-#include "network/solve/ClockFollow.hpp"      // clockFollowActs
 #include "network/solve/ClockStepMove.hpp"    // clockStepMoveOffReason
 #include "network/state/Entities.hpp"
 #include "network/slip/RawObservables.hpp"
@@ -51,8 +50,8 @@ constexpr const char* kStationMemoryVersion = "v5";
 /// The version before it, without the lines GH, IE, IC and BI.  It is still read: the slip tests then begin those parts of their
 /// memory anew at the resume and no constellation is parked, as with that version.
 constexpr const char* kStationMemoryVersionBefore = "v4";
-/// The version of a section that also holds the satellite clocks' steps (CK, CP, CL, CF), written where
-/// network.clock_anchor_follow acts: a build without those lines would pin a moved reference clock at 0, so it must refuse it.
+/// The version of a section that also holds the satellite clocks' steps (CK, CP, CL, CF), written where measured steps move the held
+/// clocks (NetworkKnobs::cta_step_move): a build without those lines would pin a moved reference clock at 0, so it must refuse it.
 constexpr const char* kStationMemoryVersionClocks = "v6";
 
 /// A list of numbers at the end of a line: its length, then the numbers.
@@ -524,7 +523,7 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
     // ---- End of the bindings ----
     n_records = 0;
     std::ostringstream os;
-    const bool clocks = clockFollowActs(run.ctx.knobs.clock_follow);
+    const bool clocks = run.ctx.knobs.cta_step_move;
     os << "STMEM," << (clocks ? kStationMemoryVersionClocks : kStationMemoryVersion) << ',' << fingerprintText(networkStationMemoryFingerprint(config))
        << '\n';
     for (const NetStation& st : stations) {

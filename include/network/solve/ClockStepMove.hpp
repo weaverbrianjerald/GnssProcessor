@@ -106,7 +106,7 @@ inline constexpr std::size_t kPivotSettledEpochs = 10;
  * a pivot is pinned at is kept; and the IF-TD detectors, with a setting that lets their gradients outlive a step over
  * the slip threshold.  They stay out where something else answers the same step (network.apriori_source brdc_rts,
  * network.apriori_clock_track) and where the moved value would be lost or carried on wrongly
- * (network.handover_stransform_before_rows, network.emit_pb_hold, a state snapshot without network.clock_anchor_follow).
+ * (network.handover_stransform_before_rows, network.emit_pb_hold, a state snapshot without its station memory).
  * @param config The run's configuration, loaded.
  * @return The reason in words; nullptr where the steps are applied (@c NetworkKnobs::cta_step_move).
  */

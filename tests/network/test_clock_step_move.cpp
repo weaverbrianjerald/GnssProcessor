@@ -106,7 +106,7 @@ const std::string kDense =
     "    \"handover_stransform_dense\": true,\n";
 const std::string kSource =
     "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_clock_event\": true },\n";
-/// Keeps the answer out and changes nothing else here: a snapshot has no place for a pivot's moved value.
+/// Keeps the answer out and changes nothing else here: a snapshot without its station memory has no place for a pivot's moved value.
 const std::string kOff = "    \"state_snapshot_path\": \"clock_step_move_snapshot.txt\",\n";
 
 /// A loaded network configuration with the given lines in its network section.
@@ -115,14 +115,14 @@ struct Loaded {
     GnssConfig cfg;
     fs::path   path;
     bool       ok{false};
-    Loaded(const std::string& tag, const std::string& network_extra) {
+    Loaded(const std::string& tag, const std::string& network_extra, bool accumulate = false) {   // the wind-up, for a snapshot's station memory
         path = gnss_test::tempDir() / ("clock_step_move_" + tag + ".json");
         {
             std::ofstream f(path);
             f << "{\n"
                  "  \"processing\": { \"mode\": \"ppp-rtk-network\", \"active_systems\": [ \"GPS\", \"Galileo\" ],\n"
                  "    \"signal_priorities\": { \"GPS\": \"WC\", \"Galileo\": \"CQX\" } },\n"
-                 "  \"estimation\": { \"estimate_ifb\": true },\n"
+                 "  \"estimation\": { \"estimate_ifb\": true, \"accumulate_phase_windup\": " << (accumulate ? "true" : "false") << " },\n"
                  "  \"filter\": { \"process_noise\": { \"sat_clock_q\": 1e-3 } },\n"
                  "  \"network\": {\n"
                  "    \"clock_datum_station\": \"AAAA\",\n"
@@ -735,8 +735,8 @@ TEST(ClockStepMove, AChangeOfPivotCarriesTheStepsOfBothPivots) {
 /// kept, unless something else answers the same step or would lose the value.
 TEST(ClockStepMove, WhereTheMeasuredStepsAreApplied) {
     const std::string kBase = kAnchor + kCarry + kExact;
-    const auto off = [](const std::string& tag, const std::string& lines) -> std::string {
-        const Loaded L(tag, lines);
+    const auto off = [](const std::string& tag, const std::string& lines, bool accumulate = false) -> std::string {
+        const Loaded L(tag, lines, accumulate);
         EXPECT_TRUE(L.ok) << tag;
         const char* const why = clockStepMoveOffReason(L.cfg);
         EXPECT_EQ(NetworkRunContext(L.cfg, L.cfg.getNetworkConfig()).knobs.cta_step_move, why == nullptr) << tag;
@@ -761,7 +761,9 @@ TEST(ClockStepMove, WhereTheMeasuredStepsAreApplied) {
                                                   "    \"handover_stransform_before_rows\": true,\n"),
                          "network.handover_stransform_before_rows"));
     EXPECT_TRUE(contains(off("pb_hold", kBase + kSource + "    \"emit_pb_hold\": true,\n"), "network.emit_pb_hold"));
-    EXPECT_TRUE(contains(off("snapshot", kBase + kSource + kOff), "network.state_snapshot_path"));
+    // A run that saves its state keeps a moved pivot's value in the state's station memory, so without that part it moves none.
+    EXPECT_TRUE(contains(off("snapshot", kBase + kSource + kOff), "network.state_snapshot_station_memory_capture"));
+    EXPECT_EQ(off("snapshot_whole", kBase + kSource + kOff + "    \"state_snapshot_station_memory_capture\": true,\n", true), "");
     EXPECT_TRUE(contains(off("track", kBase
                                           + "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_centre\": true },\n"
                                             "    \"apriori_source\": \"sp3_brdc_clock\",\n"
