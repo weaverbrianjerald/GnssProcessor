@@ -278,3 +278,19 @@ Second reading of the warm-up's mend by slipmove-r50b (`SECOND_READING_slipmove_
 No integer differs for it, and the first solves are the same. On the observed day the cost is small. The table now names the detector's memory as a hole, and the bar gets a start with the reference file's own settings.
 
 **2. The signal check's band history is not in the state.** An arc that was away in the last epoch before the stop and is back in the first three after it is a re-entry to the waiting process (a hundredth of its weight) and new to the started one (full weight). The warm-up had covered that by chance. About one arc a start on an observed day; the gap response on the restored slip history still judges it.
+
+## 2026-12-28, 13:40: the stations' positions are part of the state
+
+Order of the managing session; code ded287e (`network/state/StationPositionMemory`), no setting. A section of its own holds each station's offsets with variance and regression, its opening by the earthquake response, its re-birth, and the coordinate the offsets are stated about. Where a station is held elsewhere than when the state was written, the offset takes up the difference and the antenna stays in its place. A damaged line costs its station alone. Forecast and runs: `D:/GnssProcessorSupport/gates/clock_follow_1228/positions/`.
+
+| simulator and day 146, restart against the network that did not stop | what a receiver applies, mm rms, solves 1, 5, 40 | other integers | places |
+|---|---|---:|---|
+| 20 stations moved, all settled, 82 minutes later | 0.13, 0.27, 0.22 (**before the mend 0.4, 8.5, 17.4**) | 0 (61) | S48 441.4 mm east for 441.7 (5) |
+| the same, 20 minutes later, 14 still open | 0.18, 0.26, 0.14 | 0 (53) | S48 441.6 for 441.2; heights jump by 2.3 mm rms |
+| one station moved alone, opened, settled | 0.15, 0.33, 0.26 | 0 | S48 203.3 for 203.0 |
+| quiet, simulator (21 solves) | 0.57, 0.77, 0.57 | 0 | as before the mend |
+| quiet, day 146 | 0.59, 0.72, 0.67 | 0 | as before the mend |
+
+- **The links let go after the restart are those of the network that did not stop** in the first case: 46 releases in both (100 before).
+- **Two lines of the forecast are missed.** The heights at the first row differ by up to 7 mm (under 0.5 had been expected; east and north are within 0.6 mm). And of the four stations that settle in the second case within 20 minutes only one does after the restart. The settling test asks for 30 minutes within one stated sigma, and the heights jump by up to one sigma at the start. Such a station stays open longer, the safe side. The likely cause is the matrix of cross terms that the state does not hold yet; not shown by a run.
+- The state of day 146 grows from 19.5 to 21.0 MB, for the regressions.
