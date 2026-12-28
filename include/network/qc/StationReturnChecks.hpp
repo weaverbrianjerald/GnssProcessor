@@ -67,7 +67,9 @@ namespace net { struct StationVerdictRecord; }   // network/state/Entities.hpp
 /// Epochs from one reading of the place test to the next: the span of the settle test's windows (30 minutes at 30 s).
 inline constexpr long long kStationPlaceEveryEpochs = 60;
 
-/// The horizontal offset from which a settled proof is adopted without the place test: twice the floor of "moved" (m).
+/// The horizontal offset from which a settled proof is adopted without the place test (m): 4.8 times the still
+/// receiver's own place error, 8.4 mm root mean square across over 23 station days at rest on 2026 days.  It belongs to
+/// that error: a network whose still receiver is noisier needs a larger one.
 inline constexpr double kStationPlaceAskedUnderM = 0.040;
 
 /// Run-end tallies of the return's three additions (a base of @c NetworkServiceCounters).

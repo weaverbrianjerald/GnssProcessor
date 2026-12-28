@@ -23,7 +23,8 @@ with it both come back at their right place 54 and 30 minutes later. Of 36 stati
 its old place, 10 stay out (7 on the simulator, 3 of 3 cm on observed days). Without the key all 36 are found at the first settle: that is the price. No gain in the
 links is shown. **After the second reading the test is asked only for offsets under 4 cm** (section 4). With that all 24 moves of 5 and 10 cm are found at the epoch of the run without the key
 (section 5). In the earthquake with today's file nothing differs. In the harsher form without the group response one frozen bar is missed at one station: the moved stations have shifted the network, and against it a move of 62 mm
-settles 35 mm off. The second reader says yes to arming; the managing session rules on the missed bar.
+settles 35 mm off. The second reader says yes to arming; the managing session has ruled that the missed bar does not stand in the way and stays written as a miss (section 6). It is merged switched off with round 56 and
+then armed in the two-system files.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -177,3 +178,22 @@ its third reading would have fallen due, and the next try starts at 08:21:00. Wi
 still shifted by then, it is asked again. Its yes to arming stands with the larger number: no reference file runs this form, no wrong integer more, 24 of 24 without delay in a sound network.
 
 **What reopens the question:** a run of the record, or of a service, in which a proof ends unsettled on the place alone (event `sta_unsettled` with `reason=place`).
+
+## 6. 2026-12-28: the managing session's ruling, and the scale of the 4 cm
+
+**Ruled: yes.** Merged switched off with round 56, then armed in the two-system files as a commit of its own. The missed bar does not stand in the way and stays written as a miss. The reasons given: the key mends a rule that stands armed today, which moved a
+station by 22 mm three times in 80 whole-day runs though its coordinate was right; the test is one epoch's own at a stated level, with the size of the error from the same epoch; with today's file the earthquake pair is equal to the byte; in a sound network 24 of 24
+wrong coordinates of 5 and 10 cm come back without delay. The miss is one station's return about five hours late in a form no reference file runs, with no wrong integer more.
+
+**What the 4 cm are.** They are 4.8 times the still receiver's measured place error; above them the test is not asked (`scale.py`):
+
+| the still receiver's distance from the right place, across | proofs | root mean square | largest | 40 mm are |
+|---|---|---|---|---|
+| stations at rest, whole 2026 days, one value a station day | 23 | **8.4 mm** | 18.2 mm | **4.8 times** |
+| the same, every different proof | 57 | 9.3 mm | 22.1 mm | 4.3 times |
+| planted moves against the true place, days 146 and 153, simulator | 36 | 4.8 mm | 13.5 mm | 8.4 times |
+
+Most of the 23 station days are disturbed ones, since rule K had taken the station out. **The number belongs to this scale.** A network whose still receiver is noisier (fewer satellites, worse corrections, another receiver type) needs another one: 4 cm would then let a
+wrong place pass unasked. The code holds the constant and does not read the scale; that it should is a later piece, with the paper on the fixed lower limits (`gates/misfit_floor_1227/PAPER.md`).
+
+**Before the arming commit:** the record's two-system networks with the key on against rerun J (`FORECAST_record.md`, f7e495b2e2930ff8). The GPS-only files do not switch the station's return on, the loader refuses the key there, and they are not armed.
