@@ -133,6 +133,7 @@
     "enable_atmospheric_loading": false,
     "enable_satellite_pco": true,
     "enable_satellite_pcv": true,
+    "satellite_pcv_azimuth_from_y": true,       // the satellites' antenna tables read at the azimuth the ANTEX format defines (matters for Galileo E11, E12, E19: up to 9 mm); absent = the mirror image
     "enable_receiver_pco": true,
     "enable_receiver_pcv": true,
     "enable_phase_windup": true,

@@ -1833,6 +1833,23 @@ std::map<std::string, std::map<double, double>> ringFixParseWindupCsv(const std:
 
 // ---- The near-null guard (network.ring_fix.nn_guard) -------------------------------------------
 
+std::pair<int, int> ringFixNearNullPair(double lambda1, double lambda2) {
+    std::pair<int, int> best{0, 0};
+    if (!(lambda1 > 0.0 && lambda2 > lambda1)) return best;
+    // The ionosphere-free phase error of the pair (a, b), in metres, over its common factor.
+    const double den = 1.0 / (lambda1 * lambda1) - 1.0 / (lambda2 * lambda2);
+    double best_if = std::numeric_limits<double>::infinity();
+    for (int a = 1; a <= 20; ++a)
+        for (int b = 1; b <= 30; ++b) {
+            const double e = std::abs((a / lambda1 - b / lambda2) / den);
+            if (e < best_if) {
+                best_if = e;
+                best = {a, b};
+            }
+        }
+    return best;
+}
+
 std::vector<RingFixNearNullVerdict> ringFixNearNullVerdicts(const std::vector<RingFixNearNullIn>& in, double tol_gf_m,
                                                             double max_if_m) {
     const auto median = [](std::vector<double> v) {
@@ -1859,10 +1876,17 @@ std::vector<RingFixNearNullVerdict> ringFixNearNullVerdicts(const std::vector<Ri
             grouped[i] = 1;
         }
     }
-    // 2. Then on the receiver: the median of its grouped chords' remaining deviations.
-    std::map<int, std::vector<std::size_t>> by_rx;
+    // 2. Then on the receiver: the median of its grouped chords' remaining deviations, over the chords of one
+    // constellation and band pair (a receiver's code bias differs by family; Galileo E1/E5a alone is one family).
+    const auto family = [](const RingFixLinkId& id) {
+        std::string f = id.sat.substr(0, 1);
+        f += id.sig1.size() > 1 ? id.sig1[1] : '?';
+        f += id.sig2.size() > 1 ? id.sig2[1] : '?';
+        return f;
+    };
+    std::map<std::pair<int, std::string>, std::vector<std::size_t>> by_rx;
     for (std::size_t i = 0; i < in.size(); ++i)
-        if (grouped[i]) by_rx[in[i].id.station].push_back(i);
+        if (grouped[i]) by_rx[{in[i].id.station, family(in[i].id)}].push_back(i);
     std::vector<RingFixNearNullVerdict> out;
     for (const auto& [rx, idx] : by_rx) {
         if (idx.size() < 3) continue;
@@ -1874,6 +1898,8 @@ std::vector<RingFixNearNullVerdict> ringFixNearNullVerdicts(const std::vector<Ri
             v.id = in[i].id;
             v.dev_gf_m = d_gf[i] - mg;
             v.dev_if_m = d_if[i] - mf;
+            v.a = in[i].a;
+            v.b = in[i].b;
             if (in[i].step_m > 0.0) {
                 v.k = static_cast<int>(std::lround(v.dev_gf_m / in[i].step_m));
                 const bool fits = v.k != 0 && std::abs(v.dev_gf_m - v.k * in[i].step_m) <= tol_gf_m;
