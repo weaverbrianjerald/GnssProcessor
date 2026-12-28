@@ -3,7 +3,7 @@
  * @brief The judgment of the filter's covariance at every epoch, and the answer to one that is not valid.
  *
  * Every step of the epoch keeps the covariance valid in exact arithmetic.  In double precision an update can lose it,
- * and the receiver then states a sigma of zero while its position runs away (card CVG).  @ref
+ * and the receiver then states a sigma of zero while its position runs away.  @ref
  * RealTimeEngine::guardCovariance_ judges the whole matrix: a check of the variances alone comes minutes late or not at
  * all.  It does so twice an epoch.  Before the integer step, because the updates lose the matrix and an integer held on a
  * lost one outlives the epoch; and after the last step that writes it.  A valid matrix is only read, so the engine's
