@@ -2,17 +2,16 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 3 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 16 (oldest 71 days), in hand 16 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 4 in hand for over 3 days.
+As of 2026-12-27: **ready 2 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 16 (oldest 71 days), in hand 16 (oldest 5 days), found and not mended 9 (oldest 50 days).** Waiting too long: 4 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
-## Ready (3)
+## Ready (2)
 
 | what | kind | its test | since | days | the proof: card and section | counted on the record's products | gate folders searched | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/ppp-week-roll-and-event-records-2026-12-18 (bd1b2d0)` | repair | none | 2026-12-27 | 0 | Exact epoch time in the four starting files, for round 52 or 53; nobody has it. The author's "Yes, add it" of 2026-12-21 stands; the commit merges on int 5479a8b without a conflict (text only). ppp_rtk_internal.json then fixes 1.0 % of the Nome epochs for 2.2 %, at 1.26 cm for 1.34. | D:/GnssProcessorSupport/gates/card_census_1222/scratch/ready1_count.py, output ready1_count.txt (runs_rB, GE11 and BA11): exact time is already on in 18 of 18 networks, and 0 of 18 run the standard PPP loop that the four files start. | 2026-12-22 | twice |  |
 | `network.closed_loop.elevation_mask_deg` | feature | none | 2026-12-27 | 0 | The managing session arms it at 10 in the seven two-system files with the next arming group (2026-12-27). The GPS-only files keep 15: on day 154 the low satellites pull their built-in user 16 mm off. | the built-in user of all 18 networks at 10 beside 15 (nine of nine better with two systems, seven of nine with GPS alone, 0 integers different); both simulator networks with the key off: the same product bytes; the producer never reads it | 2026-12-27 | twice | [UOS-USER-OWN-SETTINGS](cards/user-ar/UOS-USER-OWN-SETTINGS.md) |
-| `network.ring_fix.link_iono_screen_refuse_at_zero` | new check | statistical | 2026-12-27 | 0 | Bars met on the files of 2026-12-27 too, second reader agrees: card LIS, section 16; page gates/link_iono_screen_1221/ARM_READY_zero_rule.md. The managing session arms it with the next group. | two systems: simulator 0 of 1,625 decisions put off, day 154 1 of 1,716; GPS alone: day 153 2 of 928 (rerun F's files, 6 h) | 2026-12-27 | twice | [LIS-LINK-IONOSPHERE-SCREEN](cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md) |
 
 ## With the author (1)
 
