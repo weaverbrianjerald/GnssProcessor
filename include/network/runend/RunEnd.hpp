@@ -91,6 +91,7 @@ struct NetworkRunEndView {
     NetworkSetupResult&                    setup;   ///< The setup handoff: stations, the product writer (closed by the contract round trip), the consumer.
     const NetworkRunEndInputs&             run;     ///< The driver-owned groups: engines, emit engines, timing, closed-loop tally.
     double                                 loop_ms; ///< The epoch-loop wall, ms, measured once by networkTeardown before the walk.
+    double                                 loop_cpu_ms{0.0};  ///< Processor time of all threads over that loop, ms (network/driver/ProcessTime.hpp).
 };
 
 /// A run-end report: prints its lines and returns 0, or a verdict for the exit code.

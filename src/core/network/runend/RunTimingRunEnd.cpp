@@ -53,6 +53,11 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
               loop_ms, n_loop_epochs,
               n_loop_epochs ? loop_ms / static_cast<double>(n_loop_epochs) : 0.0,
               stations.size(), parallel_on ? "PARALLEL" : "SERIAL", n_threads);
+    // What the loop cost whatever the number of threads: two runs with different thread counts compare by this.
+    const double loop_cpu_ms = v.loop_cpu_ms;
+    log->info("Network[timing]: processor time over the epoch loop {:.1f} s = {:.1f} ms/epoch, {:.2f} threads at work in the mean",
+              1.0e-3 * loop_cpu_ms, n_loop_epochs ? loop_cpu_ms / static_cast<double>(n_loop_epochs) : 0.0,
+              loop_ms > 0.0 ? loop_cpu_ms / loop_ms : 0.0);
 
     // === Section-timer run totals ============================================
     // Whole-run time breakdown that ranks the cost centres.  The accumulators
@@ -117,8 +122,8 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
         };
         log->info("Network (D0) section-timer RUN TOTALS over {} profiled / {} loop epochs "
                   "(epoch-loop wall {:.0f} ms):", sec_profiled_epochs, n_loop_epochs, loop_ms);
-        log->info("Network (D0)   assembly-wall {:>9.0f} ms ({:4.1f}%)  [primary produce+scatter]",
-                  sec_asm_wall_ms, pct(sec_asm_wall_ms));
+        log->info("Network (D0)   assembly-wall {:>9.0f} ms ({:4.1f}%)  [primary produce+scatter]  | processor time {:.0f} ms",
+                  sec_asm_wall_ms, pct(sec_asm_wall_ms), v.run.timing.asm_cpu_ms);
         log->info("Network (D0)   reduce        {:>9.0f} ms ({:4.1f}%)  [{} recomputes]",
                   stmr.reduce_ms, pct(stmr.reduce_ms), stmr.reduce_recomputes);
         log->info("Network (D0)   solve         {:>9.0f} ms ({:4.1f}%)  [{} solves]",
@@ -219,14 +224,14 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
         double d0b_sum_net = 0.0;
         for (const SubBlockTimer& s : sec_sub) d0b_sum_net += s.wall_ms - s.timed_ms;
         log->info("Network (D0b) `other` sub-block RUN TOTALS over {} profiled epoch(s) "
-                  "(ranked by net; net excludes recon/solve already in the D0 sections):",
+                  "(ranked by net; net excludes recon/solve already in the D0 sections, the processor time is that of the whole wall):",
                   sec_profiled_epochs);
         for (int b : d0b_order) {
             const SubBlockTimer& s = sec_sub[b];
             const double net = s.wall_ms - s.timed_ms;
             log->info("Network (D0b)   {:<13} net {:>9.0f} ms ({:4.1f}%)  | wall {:>9.0f} ms "
-                      "| cov-consumers {:>8.0f} ms ({} calls)",
-                      kSubNames[b], net, pct(net), s.wall_ms, s.covcon_ms, s.covcalls);
+                      "| cov-consumers {:>8.0f} ms ({} calls) | processor time {:>9.0f} ms",
+                      kSubNames[b], net, pct(net), s.wall_ms, s.covcon_ms, s.covcalls, s.cpu_ms);
         }
         log->info("Network (D0b)   {:<13} net {:>9.0f} ms ({:4.1f}%)  [Σ over blocks]",
                   "TOTAL", d0b_sum_net, pct(d0b_sum_net));

@@ -89,7 +89,7 @@ std::vector<std::pair<std::string, std::string>> chainArcFamilies(const std::str
 std::vector<ChainChordRow> chainStationChordRows(
     int station, const std::string& station_name, const ChainAmbColumns& cols,
     const std::set<std::tuple<int, std::string, std::string>>& tree_arcs,
-    const std::set<std::string>& chain_signals, const ChainConfiguredPairs* extra = nullptr);
+    const std::set<std::string>& chain_signals, const ChainConfiguredPairs* extra);
 
 /**
  * @brief The integer the producer's lattice of fixed cycles implies for a chord (cycles).

@@ -1621,6 +1621,12 @@ struct NetworkRingFix {
     bool        form_configured_pairs{false};   ///< The chord table forms every configured family (network.ring_fix.form_configured_pairs).
     /// The configured families by constellation letter, for the chord table (form_configured_pairs only).
     std::map<char, std::vector<std::pair<std::string, std::string>>> configured_pairs;
+    /// @brief The families that the chord table forms beside its rule: everyone who asks for a station's chord floats takes them from
+    ///        here, since floats are shared only between equal lists (@ref ringFixChordFloatsRecall).
+    /// @return @ref configured_pairs with network.ring_fix.form_configured_pairs; null without.
+    const std::map<char, std::vector<std::pair<std::string, std::string>>>* formedPairs() const {
+        return form_configured_pairs ? &configured_pairs : nullptr;
+    }
     // Simulation only: the slip mask (network.ring_fix.mask_slip_*).
     int         mask_station{-1};           ///< The masked arc's station (roster index; -1: no mask).
     std::string mask_sat;                   ///< The masked arc's satellite.
