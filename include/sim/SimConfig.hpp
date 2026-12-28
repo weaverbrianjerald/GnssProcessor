@@ -700,7 +700,7 @@ struct SimConfig {
          *
          * Satellite clocks are not one population.  In the 30 s final clocks the noisy GPS clocks swing
          * smoothly within bounds over about a minute, beside a small random walk; a random walk with their
-         * change in 30 s would be several times too rough within a few seconds and would leave the bounds
+         * change in 30 s would be too rough within a few seconds and would leave the bounds
          * within minutes.  The bounded part is the stationary second-order process with the covariance
          * sigma^2 (1 + |t| / tau) exp(-|t| / tau): it has a rate, so its change over a short time grows with
          * the time and not with its root.
