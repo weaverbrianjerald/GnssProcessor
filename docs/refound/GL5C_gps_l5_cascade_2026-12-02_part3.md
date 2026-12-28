@@ -546,7 +546,7 @@ Branch `fix/third-signal-restart-after-gap-2026-12-28`, code fca3892, no setting
 
 The mends address their cases, and no harm was measured. They carry no key, because the record stays equal to the byte.
 
-## 2026-12-28, 12:20: the two sides of day 144 had different engines; the numbers stay
+## 2026-12-28, 12:07: the two sides of day 144 had different engines; the numbers stay
 
 The section "eight whole days with L5" compares two networks that differ in more than L5. The side with L5 was made with a trial tree of
 round 54 (d3d6f54 with the mends), the side without it with round 53's engine. Between them lies the choice of a receiver's phase on the
