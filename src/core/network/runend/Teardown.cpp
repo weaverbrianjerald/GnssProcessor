@@ -11,6 +11,7 @@
 
 #include "network/runend/Teardown.hpp"
 
+#include "config/NetworkConfigTypes.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/runend/RunEnd.hpp"
 #include "network/driver/RunGroups.hpp"
@@ -47,7 +48,14 @@ int networkTeardown(const NetworkRunContext& ctx,
 
     // A run that emitted nothing failed, whatever the reports returned.  Checked after the
     // walk, so every report, the injection clause and the other tail reports among them, is
-    // on record for a run that produced nothing.
+    // on record for a run that produced nothing.  The fast process emits no epoch: its measure is the clocks it solved.
+    if (ctx.carry.fast_engine != nullptr) {
+        if (ctx.counters.fe_solved > 0) return verdict;
+        log->error("Network (fast process): no epoch had its satellite clocks solved.  Is {} the folder a run wrote with "
+                   "network.solve_hand_over_dir, over the same epochs and stations?",
+                   config_.getNetworkConfig().fast_engine.hand_over_dir);
+        return 1;
+    }
     if (ctx.counters.n_emitted == 0) {
         log->error("Network: produced ZERO solution epochs. Common causes: stations "
                    "do not overlap in time; the local nuisance block is rank-"

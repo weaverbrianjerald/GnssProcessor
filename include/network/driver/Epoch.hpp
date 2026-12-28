@@ -24,11 +24,13 @@
  *                                                                networkSignalIntegrity, networkMeasurementAdmission (network/slip/SlipFunnel.hpp)
  *   pass_a        EpochPassA           PASS A's sizing           networkPassAHead_, networkPassASlipScan_, networkAprioriClockTrack (modeled), networkAssemblyPrefilter_,
  *                                                                networkSignalIntegrity, networkMeasurementAdmission, networkPhaseAnchorEpoch
- *                                                                (shared_phase_keys), networkPassB_ (present; modeled is read only)
+ *                                                                (shared_phase_keys), networkPassB_ (present; modeled is read only);
+ *                                                                in the fast process networkFastEngineLayout (shared_phase_keys)
  *   columns       EpochColumns         networkAssemblyRegisterColumns_   that seam only
  *   assembly      EpochAssembly        networkPassB_             networkPassB_; est_index_of also networkSolveGlue (each T2 replay rebuilds it);
  *                                                                asm_res also networkRhsAttribHandOver (the epoch's last statement: the retained
- *                                                                frame takes the blocks by swap)
+ *                                                                frame takes the blocks by swap); in the fast process
+ *                                                                networkFastEngineRows alone (network/solve/FastEngine.hpp: the data rows)
  *   dd_build      EpochDdBuild         the DD build              networkBuildCarryDdPriors (the driver's primary call), networkSolveGlue
  *                                                                (each replay's DD rebuild)
  *   ws            EpochWorkspace       construction (empty)      networkSolveGlue (the primary DD build reads it empty)

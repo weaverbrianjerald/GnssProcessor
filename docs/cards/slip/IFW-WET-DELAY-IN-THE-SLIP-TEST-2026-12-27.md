@@ -5,14 +5,14 @@
 - **id:** IFW
 - **topic:** slip
 - **status:** open
-- **summary:** The IF-phase slip test compares a station's phases at two epochs after the model is taken out; the model holds no wet delay. Over 30 s its change is some millimetres, over an hour without data decimetres. After a stop of an hour a third of the arcs pass their bars without a slip, and route D of the earthquake response reads a westward displacement common to all stations. The key `network.cycle_slip.if_phase_td_wet_delay` (off) takes the change out with the zenith wet delay the network carries.
-- **dates in the text:** 2026-12-27
+- **summary:** The IF-phase slip test compares a station's phases at two epochs after the model is taken out; the model holds no wet delay. Over 30 s its change is some millimetres, over an hour without data decimetres. After a stop of an hour a third of the arcs pass their bars without a slip, and route D of the earthquake response reads a westward displacement common to all stations. The key `network.cycle_slip.if_phase_td_wet_delay` (off) takes the change out of differences that span missed epochs, with the zenith wet delay the network carries.
+- **dates in the text:** 2026-12-27, 2026-12-28
 - **knobs / posture:** `network.cycle_slip.if_phase_td_wet_delay`, default off, nothing armed.
 - **code:** branch `net/slip-test-wet-delay-2026-12-27`, on the stop unit's bdc7042.
-- **run dirs:** none yet; desk scripts `D:/GnssProcessorSupport/gates/stop_form_d_1227/wet_desk.py`, `wet_block.py`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_fr/_rap_FZ_*` (pairs `_n`, `_w`), `_rap_FW_*`; desk scripts `D:/GnssProcessorSupport/gates/stop_form_d_1227/wet_desk.py`, `wet_block.py`.
 - **source:** a common westward displacement at every stop, measured by the session slipmove-r50b on 2026-12-27 (`gates/earthquake_r46/which_side/NOTE.md`) and explained by the session netstop-next.
 
-**Outcome.** Open. On the values of kept runs the missing term is the network's own wet delay: fitted 12.3 to 14.1 cm where 12.4 to 14.1 are carried. With it taken out the common displacement of 3 to 8 cm is gone, the scatter of the stations' displacements falls from 5 to 9 cm to about 1 cm, and 32 to 49 arcs of about 570 pass the bar in place of 178 to 193. Built behind its key; not run.
+**Outcome.** Open. The missing term is the network's own wet delay: fitted 12.3 to 14.1 cm where 12.4 to 14.1 are carried; with it out, 32 to 49 arcs of about 570 pass the bar after an hour's stop in place of 178 to 193. Taken out at every epoch it gained nothing on ordinary data and cost stations (25 out for 19 over eight days), so it now acts over missed epochs only; there the stop unit's six settings change no integer and lose no station. Alone it harms where stations moved inside a stop: armed with the unit or not at all.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -56,3 +56,66 @@
 **Unit cases** (`tests/test_if_phase_wet_delay.cpp`): an hour's change is taken out; its uncertainty is published and enters the bar; a value not known yet stays in; the last value given is kept; a copy reports back; a slip keeps its size; a changed reference, one that was there before and one that was not; an unknown value, and one that becomes known.
 
 **To be read:** the block at 50, 35, 20, 10 and 7 cm with the stop unit, the stops with nothing moved, then the record's rows with the key alone, since ordinary epochs change by millimetres as well.
+
+## 2026-12-28: run; no gain at ordinary epochs, harm alone; the form over missed epochs
+
+**The form of 2026-12-27 took the change out at every epoch.** Files of 1bd2694 (`lacks.py`: the key is the one setting otherwise; Oregon's roster has three of its own on both sides). Forecasts frozen before the runs: `gates/stop_form_d_1227/FORECAST_wet_record.md`, `FORECAST_quiet.md`, `FORECAST_wet_24h.md`.
+
+**The record's 18 networks, six hours** (HPC session, `gates/hpc_1227/results/nets_YZ.txt`, `nets_WZ.txt`, `flags_WZ.txt`). Key off: products equal to the byte in 18 of 18. Key on: integers unlike on 0 links, 0 wrong on the simulator, the same stations out, 1,246 flags to 1,231. **The seven flags that are new:** CHUR00CAN day 145 at 02:48:00, G03 and G25, with two systems and with GPS alone; KIT300UZB day 154, one in each set; YKRO00CIV day 146, one. The one difference in the held share, +1.14 point of Galileo on day 147, is chance: at 01:06:00, an ordinary epoch, E27 loses its place in the tree at NYA200NOR without the key and 29 links go with it.
+
+**Whole days, 16 networks** (`nets_WZ24.txt`, `flags_WZ24_in.txt`):
+
+| | key off | key on |
+|---|---|---|
+| flags at stations at work | 7,612 | 7,617 |
+| stations taken out, two systems, eight days | 19 | **25** |
+| links with unlike integers | | 5, about 780 link-epochs (7 and 1,150 before the correction below) |
+
+Of the unlike integers the key's side is right at REYK00ISL E27 (day 153, 479 link-epochs) and wrong by the residuals at SOLO00SLB G31 (day 145, GPS alone, 274); three at SOLO00SLB are open, 6 to 9 link-epochs each (G27 on day 154, G23 and G03 on day 145, GPS alone). **Corrected 2026-12-28 (HPC session):** COCO00AUS G27 (day 143) and KRGG00ATF G08 (day 145) are no different integers. The station came back at another time on the two sides, its accumulated wind-up started again a whole turn apart, and the integer took up that turn on both bands; the phase is the same. The other links were tested for this too, but for G03, and their wind-up is the same on both sides. Two of the four stations lost more on day 145 are lost under another, unrelated change as well.
+
+**Cause.** The two networks of day 145 part at 02:47:30 at CHUR00CAN, between neighbouring epochs, with GPS swinging by up to 13 cm under a disturbed ionosphere. The millimetres taken out at 30 s make the scale of the values smaller, and a decision at its bar falls the other way: the reference satellite is reset in place of another satellite flagged. The values are read by other tests too, so a decision can move without a flag.
+
+**The stops, key alone, the stop unit off** (03:00 to 04:00; Oregon 04:00 to 05:00):
+
+| case | at rest opened, off and on | moved opened | links held in the hour, per cent |
+|---|---|---|---|
+| day 146, nothing moved | 16, 4 | | 58.9, 56.4 |
+| day 147, nothing moved | 18, 4 | | 54.5, 58.3 |
+| day 154, nothing moved | 15, 8 | | 58.4, 54.8 |
+| day 155, nothing moved | 20, 11 | | 47.2, 46.7 |
+| Oregon, 30 of 45 stations by 50 cm | 12, 2 | 28, 30 of 30 | 24.4, 28.7 |
+| Oregon, the same by 20 cm | 3, **15** | 26, 26 of 30 | 19.8, 26.3 |
+| simulator, up to 52 cm, each its own way | 1, 0 | 8, **6** of 20 | 49.0, 42.6; wrong link-epochs 697 on 15 links, 681 on **32** |
+
+The false flags after a stop are gone (183 of 680 arcs to 16 on day 154; 112 of 481 to 0 at the simulator's stations at rest). **What they had also done was to start arcs anew at stations that really moved;** taking them away exposes what the stop unit is there to do. Against the uncut day the key adds no link with an unlike integer on days 146, 154 and 155; on day 147 both sides hold some at MAJU00MHL alone (20 and 43 link-epochs), the station that the verdict takes out at 04:20 on the uncut day.
+
+**Ruling (managing session, 2026-12-28):** the key is armed together with the stop unit, as one group, and not before it.
+
+**The new form** (0978fca, f8abf05): the change is taken out only of a difference that spans missed epochs, more than one and a half of the shortest step between the detector's epochs. The step to the last processed epoch would not do: after a stop of the whole network it is the stop itself. Between neighbouring epochs the values are the same to the bit (unit case). Everything off: products equal to the byte in 18 of 18 networks (HPC session, inside 4e065b5). Second reading: slipmove-r50b, agree. Engine on Windows `gnss_processor_stopside1228b.exe` (759f7290d7d21c15, fdd1aa8), 303 of 303 unit cases.
+
+**The group of six settings in this form, nine networks with two systems, six hours, against everything off** (HPC session, engine 6c71aa10c03a828f, forecast `FORECAST_six_gap.md` met): products equal to the byte in 7 of 9 (simulator, days 143, 144, 145, 146, 153, 154). Days 147 and 155 part at 05:51:30 and 03:11:30, where MAJU00MHL and LCK400IND are readmitted by the station verdict. No integer unlike, the same stations out, the built-in receiver the same to 0.1 mm. Taken out in 56 of 60 readings that spanned missed epochs.
+
+**The same over whole days, eight days with two systems** (`gates/hpc_1227/results/nets_xZ24.txt`, `first_xZ24.txt`, `share_xZ24.txt`, `wet_xZ24.txt`; every line of the forecast met):
+
+| | everything off | the six settings |
+|---|---|---|
+| stations taken out | 19 | the same 19 at the same times (the old form: 25) |
+| links with unlike integers | | 0 (the old form: 5 in sixteen networks) |
+| held share by day and constellation | | within 0.04 point in 16 of 16 |
+| built-in receiver by hour | | within 0.1 mm but for two hours of day 144, +0.3 and +0.2 mm |
+| first difference | | on each of the eight days at the return of a station after missed epochs, in the flags as in the products |
+
+Taken out in 251 of 275 readings that spanned missed epochs, the largest change 0.98 m (MAJU00MHL, day 147, after 92 minutes). No day holds a stop of the whole network: this says that the group does no harm on ordinary days, and nothing about the stop.
+
+To be read: the unit's stops on this form (slipmove-r50b).
+
+**The seven new flags of the form at every epoch, six hours, by name** (with the key: HPC session; without it: reruns H and I, `gates/stop_form_d_1227/neigh.py`; metres):
+
+| network | time | station, satellite | value and bar with the key | without it |
+|---|---|---|---|---|
+| day 145, two systems and GPS alone | 02:48:00 | CHUR00CAN G03 | 0.1354, 0.1070 | 0.1343, 0.1597 |
+| day 145, two systems and GPS alone | 02:48:00 | CHUR00CAN G25 | 0.1339, 0.1070 | 0.1334, 0.1988 |
+| day 146, two systems | 00:08:00 | YKRO00CIV E36 | 0.1302, 0.1298 | 0.1349, 0.1437 |
+| day 154, two systems and GPS alone | 02:53:00 | KIT300UZB G21 | 0.1084 and 0.1085, 0.1070 | 0.1062, 0.1070 |
+
+Every one lies 30 s after the station's epoch before. At CHUR00CAN and YKRO00CIV it is the bar that came down, with the scale of the station's values; at KIT300UZB the value went up by 2 mm over a bar that stands at its floor. In return three flags are gone at CHUR00CAN in each network of day 145 (G03 at 02:47:30 and 03:10:30, G25 at 03:11:00). In the form over missed epochs the products of days 145, 146 and 154 with two systems equal everything off to the byte over the same six hours; GPS alone was not run in that form.

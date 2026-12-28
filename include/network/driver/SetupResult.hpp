@@ -83,6 +83,9 @@ namespace GnssProcessor {
         std::unique_ptr<MultiRinexSync> sync;
         bool closed_loop_on = false;  ///< The held-out closed-loop consumer is armed (network.closed_loop enabled with a station named).
         bool brdc_rts = false;        ///< The a-priori orbit and clock source is the broadcast ephemeris (network.apriori_source brdc_rts).
+        /// The records of the broadcast navigation file (files.navigation_path) in file order, parsed by the first
+        /// stage that asks for them (@ref networkSetupNavRecords) and given back when the setup ends.
+        std::optional<std::vector<BroadcastEphemeris>> nav_records;
         /// Staged broadcast nav records and the progressive feed cursor (brdc_rts
         /// only; empty otherwise).  The epoch loop's LiveEphemerisStore catch-up feed
         /// advances the cursor.

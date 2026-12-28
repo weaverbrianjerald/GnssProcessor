@@ -477,7 +477,8 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
     // A station named while others that moved were still held may stand at rest once they are not: with everything named unknown
     // the name least over its bar is taken back while it is no longer over it, one after the other.  Then the rest is read again.
     // An arc named beside a station was given the columns that the station's displacement had left it.  Without the name it has
-    // both bands again: else what slipped on the other band would be put down to an arc beside it.
+    // both bands again: else what slipped on the other band would be put down to an arc beside it.  A station named after the
+    // one taken back keeps the directions it was given: beside another's displacement it knows its own nearly as well as alone.
     const auto unknownsFromTheStart = [&] {
         P = P_start;
         Pw = Pw_start;
@@ -501,7 +502,7 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
         joint = jointEstimate(unknown, P_start, Pw_start);
     }
     if (!out.taken_back.empty()) {
-        nameWhatIsOver();   // those taken back are not asked again
+        nameWhatIsOver();   // those taken back are not asked again, and names given here are not looked at a second time
         joint = jointEstimate(unknown, P_start, Pw_start);
     }
     Eigen::Index at = 0;

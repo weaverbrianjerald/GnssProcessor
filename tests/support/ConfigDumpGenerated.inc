@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 663 public const getters without arguments; 1724 dump statements.
+// 664 public const getters without arguments; 1734 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -24,8 +24,10 @@
 //   getNetworkConfig.closed_loop.station.transport.password
 //
 // NOT PRINTED (type the dump cannot print):
+//   settingsInEffect (std::vector<SettingInEffect>)
 //   deriveClosedLoopConsumerConfig (GnssConfig)
 //   getStationInfo (std::shared_ptr<const StationInfoFile>)
+//   getNetworkConfig.closed_loop.virtual_station (std::optional<VirtualStationConfig>)
 //
 // NOT PRINTED (private members of GnssConfig that no getter above reads):
 //   enable_ssr_bias_max_age_explicit_ (bool)
@@ -1080,6 +1082,7 @@ add("getNetworkConfig.closed_loop.user_colour_sigma_zen_m", cfg.getNetworkConfig
 add("getNetworkConfig.closed_loop.user_colour_tau_s", cfg.getNetworkConfig().closed_loop.user_colour_tau_s);
 add("getNetworkConfig.closed_loop.user_colour_elev_floor_deg", cfg.getNetworkConfig().closed_loop.user_colour_elev_floor_deg);
 add("getNetworkConfig.closed_loop.elevation_mask_deg", cfg.getNetworkConfig().closed_loop.elevation_mask_deg);
+add("getNetworkConfig.closed_loop.frequency_mode", cfg.getNetworkConfig().closed_loop.frequency_mode);
 add("getNetworkConfig.closed_loop.rx_sat_code_bias", cfg.getNetworkConfig().closed_loop.rx_sat_code_bias);
 add("getNetworkConfig.closed_loop.state_snapshot", cfg.getNetworkConfig().closed_loop.state_snapshot);
 add("getNetworkConfig.closed_loop.replay_products_path", cfg.getNetworkConfig().closed_loop.replay_products_path);
@@ -1593,6 +1596,7 @@ add("getNetworkConfig.station_verdict_fraction", cfg.getNetworkConfig().station_
 add("getNetworkConfig.station_verdict_fraction_windows", cfg.getNetworkConfig().station_verdict_fraction_windows);
 add("getNetworkConfig.station_verdict_pull", cfg.getNetworkConfig().station_verdict_pull);
 add("getNetworkConfig.station_verdict_variance", cfg.getNetworkConfig().station_verdict_variance);
+add("getNetworkConfig.station_verdict_ask", cfg.getNetworkConfig().station_verdict_ask);
 add("getNetworkConfig.station_open.set", cfg.getNetworkConfig().station_open != nullptr);
 if (cfg.getNetworkConfig().station_open != nullptr) {
     add("getNetworkConfig.station_open.response", (*cfg.getNetworkConfig().station_open).response);
@@ -1675,6 +1679,14 @@ add("getNetworkConfig.trace_chain_datum", cfg.getNetworkConfig().trace_chain_dat
 add("getNetworkConfig.trace_pb_prehold", cfg.getNetworkConfig().trace_pb_prehold);
 add("getNetworkConfig.trace_rpb_states", cfg.getNetworkConfig().trace_rpb_states);
 add("getNetworkConfig.trace_windup_arcs", cfg.getNetworkConfig().trace_windup_arcs);
+add("getNetworkConfig.trace_fast_solve", cfg.getNetworkConfig().trace_fast_solve);
+add("getNetworkConfig.trace_solve_hand_over", cfg.getNetworkConfig().trace_solve_hand_over);
+add("getNetworkConfig.solve_hand_over_dir", cfg.getNetworkConfig().solve_hand_over_dir);
+add("getNetworkConfig.fast_engine.hand_over_dir", cfg.getNetworkConfig().fast_engine.hand_over_dir);
+add("getNetworkConfig.fast_engine.age_s", cfg.getNetworkConfig().fast_engine.age_s);
+add("getNetworkConfig.fast_engine.max_age_s", cfg.getNetworkConfig().fast_engine.max_age_s);
+add("getNetworkConfig.fast_engine.slow_product", cfg.getNetworkConfig().fast_engine.slow_product);
+add("getNetworkConfig.fast_engine.mw_wait_s", cfg.getNetworkConfig().fast_engine.mw_wait_s);
 add("getNetworkConfig.zwd_event_inflate_m", cfg.getNetworkConfig().zwd_event_inflate_m);
 add("getNetworkConfig.trace_live_record", cfg.getNetworkConfig().trace_live_record);
 add("getNetworkConfig.trace_events", cfg.getNetworkConfig().trace_events);

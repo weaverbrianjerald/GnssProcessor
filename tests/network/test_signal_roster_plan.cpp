@@ -26,6 +26,7 @@
 #include <gtest/gtest.h>
 
 #include "network/assembly/SignalRoster.hpp"
+#include "products/NetworkProductEmitter.hpp"   // NetworkSatSolution
 
 #include <nlohmann/json.hpp>
 
@@ -118,6 +119,40 @@ TEST(SignalRosterPlanTest, EverySiteIsDeclaredOnceInEnumOrderWithItsTexts) {
     // The signal-choice sites come first, then the arc sites, as the table prints them.
     EXPECT_STREQ(specs.front().name, "canonical_latch");
     EXPECT_STREQ(specs.back().name, "coverage_gate");
+}
+
+// A satellite is asked for its own constellation's signals: a Galileo satellite without an L2W
+// bias misses nothing, one without its L5Q bias does.
+TEST(SignalRosterPlanTest, TheWireCoverageAsksASatelliteForItsOwnSignals) {
+    std::vector<StationRoster> st(2);
+    st[0]["GPS"]['1'].modelled_phase = "L1C";   st[0]["GPS"]['1'].modelled_code = "C1C";
+    st[0]["GPS"]['2'].modelled_phase = "L2W";   st[0]["GPS"]['2'].modelled_code = "C2W";
+    st[1]["Galileo"]['1'].modelled_phase = "L1C";   st[1]["Galileo"]['1'].modelled_code = "C1C";
+    st[1]["Galileo"]['5'].modelled_phase = "L5Q";   st[1]["Galileo"]['5'].modelled_code = "C5Q";
+    const auto sat = [](const char* id, std::vector<std::string> phase, std::vector<std::string> code) {
+        NetworkSatSolution s;
+        s.sat = id;
+        s.has_clock = true;
+        for (const std::string& p : phase) s.phase_bias[p] = {};
+        for (const std::string& k : code) s.code_bias_m[k] = 0.0;
+        return s;
+    };
+    std::vector<NetworkSatSolution> sats{
+        sat("G01", {"L1C", "L2W"}, {"C1C", "C2W"}),   // complete
+        sat("E02", {"L1C", "L5Q"}, {"C1C", "C5Q"}),   // complete
+        sat("E03", {"L1C"}, {"C1C"}),                  // its second band is missing
+        sat("C19", {}, {})};                           // no station models its constellation
+    sats.push_back(sat("G05", {}, {}));
+    sats.back().has_clock = false;                      // no clock record: not counted
+
+    NetworkSignalRosterCounters c;
+    wireCoverageTally(st, sats, c);
+    using Counts = std::map<std::string, long long>;
+    EXPECT_EQ(c.wire_sat_epochs, 4);
+    EXPECT_EQ(c.wire_pb_present, (Counts{{"L1C", 3}, {"L2W", 1}, {"L5Q", 1}}));
+    EXPECT_EQ(c.wire_pb_missing, (Counts{{"L5Q", 1}}));
+    EXPECT_EQ(c.wire_cb_present, (Counts{{"C1C", 3}, {"C2W", 1}, {"C5Q", 1}}));
+    EXPECT_EQ(c.wire_cb_missing, (Counts{{"C5Q", 1}}));
 }
 
 TEST(SignalRosterPlanTest, EachSiteReadsItsDeclaredCounters) {

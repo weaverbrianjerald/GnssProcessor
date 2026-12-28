@@ -434,7 +434,8 @@ TEST(StashStatusSeedMirrorTest, OnlyAParkedEntryTheFoldAppliedIsASeed) {
 namespace {
 
 /// One epoch through networkStashStatus with a live code-bias prior (G01), an applied seed
-/// (E03), and a parked entry the fold did not apply (G05, column absent), the monitor and the
+/// (E03), a parked entry the fold did not apply (G05, column absent) and a folded prior whose
+/// satellite left this epoch (G07, no column: the stash parks it), the monitor and the
 /// census armed on the code-bias family.
 struct SeedMirrorRun {
     LogManager                       logman;
@@ -482,10 +483,13 @@ struct SeedMirrorRun {
             [] { CarryPrior c = codeBiasPrior("G01", 0.20, 1e-2);
                  c.fold.disposition = CarryDisposition::Folded; return c; }(),
             parked(codeBiasPrior("E03", 0.30, 1e-2), CarryDisposition::Seeded, 600.0),
-            parked(codeBiasPrior("G05", 0.40, 1e-2), CarryDisposition::Parked, 0.0)};
+            parked(codeBiasPrior("G05", 0.40, 1e-2), CarryDisposition::Parked, 0.0),
+            [] { CarryPrior c = codeBiasPrior("G07", 0.50, 1e-2);
+                 c.fold.disposition = CarryDisposition::Folded; return c; }()};
 
         const GnssTime t{2313, 259230.0};
         const double now_s = TimeUtils::continuousGpsSeconds(t);
+        ctx.carry.readmit_now_s = now_s;   // the fold sets it at every epoch; the stash dates a park with it
         fx->run().engines.carry_vce.beginEpoch(now_s, /*clean=*/true);
         fx->run().engines.prires.beginEpoch(now_s, t.tow);
         ep = &fx->newEpoch(t);
@@ -514,6 +518,15 @@ TEST(StashStatusSeedMirrorTest, OffTheSeedIsSkippedByBothMirrorsAndCounted) {
     EXPECT_EQ(r.vceRows("G01"), 1);
     EXPECT_EQ(r.vceRows("E03"), 0);
     EXPECT_EQ(r.ep->events.status.ep_prires_rows, 1);
+}
+
+// A code bias parked at this epoch's stash keeps its old value, so it is no innovation: neither
+// the monitor nor the census takes it as a row of exactly zero.
+TEST(StashStatusSeedMirrorTest, AnEntryParkedThisEpochFormsNoInnovation) {
+    SeedMirrorRun r(/*mirrors=*/true, "park");
+    ASSERT_EQ(r.fx->ctx().counters.n_readmit_parked, 1) << "G07's satellite left: the stash parks its prior";
+    EXPECT_EQ(r.vceRows("G07"), 1) << "the monitor pools by constellation: G01's row alone";
+    EXPECT_EQ(r.ep->events.status.ep_prires_rows, 2) << "G01 and E03";
 }
 
 // Knob on: the same seed is a row of the monitor and of the census, the parked entry the fold

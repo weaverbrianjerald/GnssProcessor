@@ -4,8 +4,8 @@
  *
  * decideConstellationCanonicals counts the satellites on each admitted channel at the constellation's first epoch and
  * locks the picks for the run.  The rules it applies are here too: the pick by count or by priority
- * (decideCanonicalPicks) and which of the two a station runs (canonicalRuleForStation), the code picks counted on the
- * stream's code biases (applyLatchBiasCoverage_), and the comparison with the signals the network declares, which may
+ * (decideCanonicalPicks) and which of the two a station runs (canonicalRuleForStation), the picks counted on the
+ * stream's biases (applyLatchBiasCoverage_), and the comparison with the signals the network declares, which may
  * move a pick (applyDeclaredLatch_).  The picks are exported to a snapshot and restored from one; a restored
  * constellation is counted once more, only to compare.
  */
@@ -182,8 +182,8 @@ namespace GnssProcessor {
             // earlier (higher-priority) signal keeps a tie.
             std::vector<CanonicalCandidate> candidates;
             candidates.reserve(signals.size());
-            // Under network.closed_loop.code_latch_bias_coverage each code candidate is
-            // also counted on the satellites whose code bias for it is on the stream
+            // Under network.closed_loop.code_latch_bias_coverage each candidate is
+            // also counted on the satellites whose bias for it is on the stream
             // (the set the engine handed over before this call).  Never in the audit
             // pass, which compares a restored latch and decides nothing.
             const bool bias_rule = latch_bias_.armed && !audit_only;
@@ -212,7 +212,7 @@ namespace GnssProcessor {
                     if (obs->measurements.count(sig)) ++count;
                 if (count == 0) continue;
 
-                if (bias_rule && sig_type == ObsType::Code) {
+                if (bias_rule) {
                     int n_biased = 0;
                     for (const auto* obs : sat_obs_list)
                         if (obs->measurements.count(sig)
@@ -392,12 +392,12 @@ namespace GnssProcessor {
                     : std::string(", code_follows_phase=false"),
                 config_.canonicalSignalMinCoverage(), sat_obs_list.size(),
                 latch_detail.empty() ? std::string("(none)") : latch_detail));
-            // Why each code cell latched what it did under the bias-coverage rule: per
-            // band, every code candidate's satellites with a stream code bias against
-            // those tracking it.  One line per station and constellation, only armed.
+            // Why each cell latched what it did under the bias-coverage rule: per band,
+            // every candidate's satellites with a stream bias against those tracking it.
+            // One line per station and constellation, only armed.
             if (bias_rule)
                 note(fmt::format(
-                    "Canonical latch counted on the stream's code biases for {} station '{}' "
+                    "Canonical latch counted on the stream's biases for {} station '{}' "
                     "(network.closed_loop.code_latch_bias_coverage): {}",
                     cons, canonical_trace_label_.empty() ? "-" : canonical_trace_label_,
                     bias_note));
@@ -407,35 +407,35 @@ namespace GnssProcessor {
     std::vector<PppModel::CanonicalCandidate>
     PppModel::biasCoveredCandidates(const std::vector<CanonicalCandidate>& candidates,
                                     const std::map<std::string, int>& biased_count,
-                                    std::set<std::string>* ruled_bands,
-                                    std::set<std::string>* fallback_bands) {
+                                    std::set<LatchCell>* ruled_cells,
+                                    std::set<LatchCell>* fallback_cells) {
         const auto biasedOf = [&](const std::string& sig) {
             const auto it = biased_count.find(sig);
             return it == biased_count.end() ? 0 : it->second;
         };
-        // A band is ruled when one of its code candidates has a satellite with a
-        // stream code bias; the others keep today's counts.
-        std::set<std::string> ruled, with_code;
+        // A cell (a band's code, or its phase) is ruled when one of its candidates has a
+        // satellite with a stream bias; the others keep today's counts.
+        std::set<LatchCell> ruled, seen;
         for (const auto& c : candidates) {
-            if (c.obs_type != 'C') continue;
-            with_code.insert(c.band);
-            if (biasedOf(c.signal) > 0) ruled.insert(c.band);
+            const LatchCell cell{ c.band, c.obs_type };
+            seen.insert(cell);
+            if (biasedOf(c.signal) > 0) ruled.insert(cell);
         }
         std::vector<CanonicalCandidate> out;
         out.reserve(candidates.size());
         for (const auto& c : candidates) {
-            if (c.obs_type != 'C' || !ruled.count(c.band)) { out.push_back(c); continue; }
+            if (!ruled.count({ c.band, c.obs_type })) { out.push_back(c); continue; }
             const int n = biasedOf(c.signal);
             if (n == 0) continue;   // no satellite's bias for it on the stream: not a candidate
             CanonicalCandidate r = c;
             r.count = n;
             out.push_back(std::move(r));
         }
-        if (ruled_bands) *ruled_bands = ruled;
-        if (fallback_bands) {
-            fallback_bands->clear();
-            for (const auto& b : with_code)
-                if (!ruled.count(b)) fallback_bands->insert(b);
+        if (ruled_cells) *ruled_cells = ruled;
+        if (fallback_cells) {
+            fallback_cells->clear();
+            for (const auto& cell : seen)
+                if (!ruled.count(cell)) fallback_cells->insert(cell);
         }
         return out;
     }
@@ -446,9 +446,9 @@ namespace GnssProcessor {
             const std::map<std::string, int>& biased_count,
             CanonicalSignalRule station_rule,
             std::map<std::pair<std::string, char>, CanonicalPick>& picks) {
-        std::set<std::string> ruled_bands, fallback_bands;
-        const auto covered = biasCoveredCandidates(candidates, biased_count, &ruled_bands,
-                                                   &fallback_bands);
+        std::set<LatchCell> ruled_cells, fallback_cells;
+        const auto covered = biasCoveredCandidates(candidates, biased_count, &ruled_cells,
+                                                   &fallback_cells);
         const auto bias_picks = decideCanonicalPicks(covered, station_rule,
                                                      config_.canonicalSignalMinCoverage(),
                                                      config_.canonicalSignalCodeFollowsPhase());
@@ -458,31 +458,29 @@ namespace GnssProcessor {
             return 0;
         };
 
-        // The candidates' codes per band in priority order, for the line.
-        std::map<std::string, std::string> band_note;
+        // The candidates per cell in priority order, for the line.
+        std::map<LatchCell, std::string> cell_note;
         for (const auto& c : candidates) {
-            if (c.obs_type != 'C') continue;
             const auto it = biased_count.find(c.signal);
-            auto& note = band_note[c.band];
+            auto& note = cell_note[{ c.band, c.obs_type }];
             if (!note.empty()) note += ", ";
             note += c.signal + " " + std::to_string(it == biased_count.end() ? 0 : it->second)
                   + " of " + std::to_string(c.count);
         }
 
         for (auto& [key, pick] : picks) {
-            if (key.second != 'C') continue;
-            const std::string& band = key.first;
-            if (fallback_bands.count(band)) {
-                ++latch_bias_.fallback;
-                band_note[band] += " (no stream code bias: today's counts)";
+            const bool code = key.second == 'C';
+            if (fallback_cells.count(key)) {
+                ++(code ? latch_bias_.fallback : latch_bias_.phase_fallback);
+                cell_note[key] += code ? " (no stream code bias: today's counts)" : " (no stream phase bias: today's counts)";
                 continue;
             }
-            if (!ruled_bands.count(band)) continue;
-            ++latch_bias_.ruled;
+            if (!ruled_cells.count(key)) continue;
+            ++(code ? latch_bias_.ruled : latch_bias_.phase_ruled);
             const auto bit = bias_picks.find(key);
             if (bit == bias_picks.end() || bit->second.signal == pick.signal) continue;
             // Moved: the new signal with its plain count, the count rule's as runner-up.
-            ++latch_bias_.moved;
+            ++(code ? latch_bias_.moved : latch_bias_.phase_moved);
             const std::string from = pick.signal;
             const int from_count   = pick.count;
             pick.signal          = bit->second.signal;
@@ -493,21 +491,21 @@ namespace GnssProcessor {
             for (const auto* obs : sat_obs_list)
                 if (obs->measurements.count(from) && !obs->measurements.count(pick.signal))
                     ++n_without;
-            latch_bias_.sats_without_code += n_without;
-            band_note[band] += " (MOVED " + from + " -> " + pick.signal + ", "
+            (code ? latch_bias_.sats_without_code : latch_bias_.sats_without_phase) += n_without;
+            cell_note[key] += " (MOVED " + from + " -> " + pick.signal + ", "
                              + std::to_string(n_without) + " satellite(s) without "
                              + pick.signal + ")";
         }
 
         std::string out;
-        for (const auto& [band, note] : band_note) {
+        for (const auto& [cell, note] : cell_note) {
             if (!out.empty()) out += "; ";
-            out += band + ": " + note;
+            out += cell.first + (cell.second == 'C' ? ": " : " phase: ") + note;
         }
         if (latch_bias_pairs_.empty())
-            out += " | INERT: no satellite's code bias was on the stream at this epoch, every band "
+            out += " | INERT: no satellite's bias was on the stream at this epoch, every band "
                    "keeps today's counts";
-        return out.empty() ? std::string("(no code candidate)") : out;
+        return out.empty() ? std::string("(no candidate)") : out;
     }
 
     void PppModel::setDeclaredSignalRoster(const NetworkSignalDeclaration& decl, bool act) {

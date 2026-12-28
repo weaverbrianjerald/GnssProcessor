@@ -100,6 +100,10 @@
 #include "network/diag/StashStatus.hpp"
 #include "network/diag/StationBlock.hpp"
 #include "network/diag/WindupArcs.hpp"
+#include "network/diag/FastSolveShadow.hpp"
+#include "network/emit/FastProduct.hpp"
+#include "network/solve/FastEngine.hpp"
+#include "network/solve/SolveHandOver.hpp"
 #include "network/carry/ZwdBirthPrior.hpp"
 #include "network/carry/StationPositionPrior.hpp"
 #include "network/driver/EpochAdmission.hpp"
@@ -121,6 +125,7 @@
 #include "network/carry/ZwdCarry.hpp"
 #include "network/carry/CouplingAbsent.hpp"
 #include "network/qc/StationVerdict.hpp"
+#include "network/qc/StationAsk.hpp"
 #include "network/qc/StationReturn.hpp"
 #include "network/qc/StationWayBack.hpp"
 #include "network/qc/StationCommands.hpp"
@@ -290,6 +295,8 @@ using SigStationVerdict = void (*)(NetworkRun&, const NetworkEpoch&);   // direc
 static_assert(std::is_same_v<decltype(static_cast<SigStationVerdict>(&networkStationVerdict)), SigStationVerdict>);
 using SigStationReturn = void (*)(NetworkRun&, const NetworkEpoch&, const StationVerdictWithheld&);   // direct: kept withheld; writes the stations' verdict, held coordinates, station-users, counters, events
 static_assert(std::is_same_v<decltype(static_cast<SigStationReturn>(&networkStationReturn)), SigStationReturn>);
+using SigStationAsk = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict (their questions, an out edge), the receivers of the questions, counters, events
+static_assert(std::is_same_v<decltype(static_cast<SigStationAsk>(&networkStationAsk)), SigStationAsk>);
 using SigStationCommands = void (*)(NetworkRun&, const NetworkEpoch&);   // direct: writes the stations' verdict, held coordinates, station-users, the commands' state, events
 static_assert(std::is_same_v<decltype(static_cast<SigStationCommands>(&networkStationCommands)), SigStationCommands>);
 using SigStationWayBackOpen = void (*)(NetworkRun&, const NetworkEpoch&, const StationVerdictWithheld&);   // direct: kept withheld; writes the stations' verdict (a retry), counters, events
@@ -378,6 +385,24 @@ static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&network
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkChainFrameObserve)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&net::networkEntitiesReachSample)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkWindupArcsTrace)), NetworkEpochObserver>);
+static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkFastSolveShadow)), NetworkEpochObserver>);
+using SigFastEngineSeam = void (*)(NetworkRun&, const NetworkEpoch&);   // the fast process, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSeam>(&networkFastEngineNote)), SigFastEngineSeam>);
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSeam>(&networkFastEngineClose)), SigFastEngineSeam>);
+using SigFastEngineTake = FastSolveInUse (*)(NetworkRun&, const NetworkEpoch&);   // the fast process, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineTake>(&networkFastEngineTake)), SigFastEngineTake>);
+using SigFastEngineSolve = std::vector<FastClock> (*)(NetworkRun&, const NetworkEpoch&, const FastSolveInUse&);   // the fast process, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineSolve>(&networkFastEngineSolve)), SigFastEngineSolve>);
+using SigFastProductWrite = void (*)(NetworkRun&, const NetworkEpoch&, const FastSolveInUse&, const std::vector<FastClock>&);   // the one product, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastProductWrite>(&networkFastProductWrite)), SigFastProductWrite>);
+using SigFastProductRead = void (*)(NetworkRun&);   // the one product, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastProductRead>(&networkFastProductRead)), SigFastProductRead>);
+using SigFastEngineLayout = void (*)(NetworkRun&, const NetworkEpoch&, EpochPassA&);   // the fast process, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineLayout>(&networkFastEngineLayout)), SigFastEngineLayout>);
+using SigFastEngineRows = void (*)(NetworkRun&, const NetworkEpoch&, EpochAssembly&);   // the fast process, direct
+static_assert(std::is_same_v<decltype(static_cast<SigFastEngineRows>(&networkFastEngineRows)), SigFastEngineRows>);
+static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkSolveHandOverCheck)), NetworkEpochObserver>);
+static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkSolveHandOverNote)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkZwdClimatologyAlarm)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkStationPositionTrace)), NetworkEpochObserver>);
 static_assert(std::is_same_v<decltype(static_cast<NetworkEpochObserver>(&networkLiveRecord)), NetworkEpochObserver>);
