@@ -1,0 +1,89 @@
+# SVM: the slip tests' memory in the saved state
+
+**STATUS**
+
+- **id:** SVM
+- **topic:** harness
+- **status:** open
+- **summary:** A network started from a saved state judged slips otherwise than the run without a stop, in its first epoch and up to a quarter of an hour later, because the saved state held only a part of the slip tests' memory. The station section (v5) now holds all of the jump test's and the ionosphere-free detector's, and which constellation is parked at a station.
+- **knobs / posture:** no key; the station section of the saved state is version 5 and version 4 is still read.
+- **code:** branch `net/restart-if-memory-2026-12-28` (worktree `D:/GnssProcessorSupport/worktrees/restart_slip`).
+- **run dirs:** `D:/GnssProcessorSupport/gates/restart_slip_1227/memory/` (`proof.py`, `read_proof.py`, `same.py`, `runs`, `runs_b`).
+- **source:** managing session, 2026-12-28, on the finding of card [WRS](WRS-WARM-RESUME-REFERENCE.md) of the day before (four of eleven rows of the library let one or two good links go in their first epoch).
+
+**Outcome.** With the whole memory a start gives every answer of the jump test in the same epoch and with the same statistic as the run without a stop, on four observed networks for 20 minutes each. Without it, as saved states were until now, every one of the four judged some slip otherwise: good links let go, slipped
+ones kept. A constellation that the band identity check had parked stays parked. A state of the version before is still read. Built, tested and offered for round 55.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 2026-12-28: what is missing, and the proof (for round 55)
+
+**Why.** With the first epoch's mend a start answers slips at once, but not yet all that the uninterrupted run answers. Of the eleven library rows written on fef870c, four (GE_n154, BA_n153, BA_n154, BA_n155) let one or two good links go in their first epoch: 5 of 4,842 links, none of
+them with a wrong integer. The cause was named as one missing value, the ionosphere-free part of the jump test. Reading the code shows more:
+
+| missing in the saved state | what the test does without it | how long |
+|---|---|---|
+| the ionosphere-free detector's last gradients, reference and gate | no satellite has a double difference, so the jump test decides on two terms of three | the first epoch |
+| the arc's own values of the three terms (`network.cycle_slip.gf_arc_jump_hybrid_m`, 4 in the reference files) | it judges the arc in the network's scale and not in the arc's own | four epochs, each term by itself |
+| the last wide-lane value | no wide-lane step | the first epoch |
+| the two wide-lane windows (10 and 20 values) and the last 20 steps | the fallback scales and the whole-cycle pair are formed from fewer values | up to ten minutes |
+
+Seen on day 146: a start at 03:00 gives an answer that the uninterrupted run does not give in its first epoch and another 3.5 minutes later.
+
+**What is built** (branch `net/restart-if-memory-2026-12-28`, on fef870c). Three kinds of lines in the station section of the saved state: `GH` with the rest of each jump arc, `IE` and `IC` with the ionosphere-free detector of each station. No configuration key, and the section's
+fingerprint stays.
+
+**What it means for the saved states that exist.** The section's version goes from v4 to v5. A state of v4 is still read, and the parts it does not have begin anew, as today: **no library has to be written again to stay valid,** but only a state written by the new engine gains from the change.
+The other direction does not work: an engine before this one refuses a state of v5. Of the pinned values one moves, the header line in `tests/network/test_station_memory.cpp`. A run that starts cold keeps every byte.
+
+**Left out:** the wide-lane detector's own averages (`network.resume_slip_warmup_ep` stands for them) and the windows of the ring fix.
+
+**The proof, in minutes of data** (`gates/restart_slip_1227/memory/proof.py`). The seam is laid just before an epoch in which the uninterrupted run is known to answer. From the library's 03:00 state one run goes on without a stop and writes its state one epoch before the seam. Two
+starts of 20 minutes follow from that state: as it is, and with the new lines cut out (a state of v4). The same engine runs all three.
+
+| row | first epoch of the start | answers there in the record |
+|---|---|---|
+| GPS and Galileo, day 154 | 03:40:00 | DARW00AUS E02 |
+| GPS, day 155 | 03:35:00 | HKSL00HKG G06, G22 |
+| GPS and Galileo, day 146 | 03:39:00 | DARW00AUS E06, and again in the next epoch |
+| GPS and Galileo, day 145 | 03:40:00 | REYK00ISL G11 |
+
+**Forecast, frozen before the build is ready:**
+
+1. With the whole memory every start gives the same answers of the jump test as the run without a stop, in all 40 epochs of all four rows, and the statistic of each agrees to 1 %. **This is the bar.**
+2. Without the new lines at least two of the four rows differ in the first ten epochs, by an answer missing or one too many. If none does, the change is not needed for these days and the page says so.
+3. The links held in the first epoch are the same as in the run without a stop, with the whole memory.
+4. The saved state grows from 19 MB by 2 to 3 MB.
+5. Not mended by this: a start decides new links later than the run without a stop, since the windows of the ring fix begin again.
+
+### Read, 04:19 (engine of 3445f49; `read_proof.py`, `together.py`)
+
+| row | answers without a stop, 41 epochs from the seam | whole memory | without the new lines, as a state is today |
+|---|---|---|---|
+| GPS and Galileo, day 154 | 7 | the same 7 | 2 missing: DARW00AUS E02 in the first epoch, whose link the start therefore keeps, and MAC100AUS E29 after 5 minutes |
+| GPS, day 155 | 9 | the same 9 | 5 too many: three good links let go in the first epoch (CHUR00CAN G04, NYA200NOR G25, STHL00GBR G29), MAC100AUS G15 twice; 1 missing, SYOG00ATA G08; the slips of HKSL00HKG G06 and G22 not seen by the ionosphere-free pool |
+| GPS and Galileo, day 146 | 3 | the same 3 | 3 too many: CAS100ATA G23, 14 to 15.5 minutes after the start |
+| GPS and Galileo, day 145 | 7 | the same 7 | 2 missing: SYOG00ATA G18 after 1.5 and 2 minutes; the slip of REYK00ISL G11 not seen by the pool |
+
+- **Forecast 1, the bar, is met.** Every answer comes in its epoch, and the statistic agrees in every printed digit.
+- **Forecast 2 is met:** without the lines three of the four rows differ within ten epochs, the fourth after 14 minutes. **The history acts for longer than I wrote.**
+- Forecast 3 is met: the links held in the first epoch are the same (639, 309, 640, 604). No integer differs in 20 minutes, with the lines or without.
+- **Forecast 4 was too high:** the state grows by 0.7 MB with GPS alone (6.1 to 6.7) and by 1.3 MB with two systems (18.5 to 19.8).
+- **Forecast 5 was wrong in its direction:** the starts hold 1 to 4 links more after 20 minutes than the run without a stop, and not fewer. This has nothing to do with the new lines.
+
+**What a receiver sees of a restart** (clock and phase bias together, between the satellites, a whole number of narrow lanes taken out): 0.2 to 0.5 mm rms over the 20 minutes, 2.1 mm at most. The clocks alone differ by up to 14 mm for a single satellite, and its phase biases take that up. The new lines change
+this by 0.1 mm on day 155 and not at all on the others.
+
+**Found on day 154: a parked constellation comes back.** HKSL00HKG sends another frequency in the columns of its second Galileo band, and the band identity check has parked its Galileo since 03:01:30. The state does not say so. The start takes all of it in again, seven satellites with a wrong ionosphere, until the
+check has seen it fail for 90 s. The same version of the section therefore gets one line more, `BI`: which constellation is parked at a station and since when (043d4c0).
+
+**Forecast for it, frozen 04:17, before the build:** the start on day 154 withholds HKSL00HKG's Galileo from its first epoch; its slip events are those of the run without a stop (4 instead of 10); the answers of the jump test stay the same 7.
+
+### Read, 04:47 (engine of 043d4c0, 59 of 59 unit cases; `runs_b`)
+
+- **Met.** HKSL00HKG's Galileo stays out from the first epoch. The slip events of the start are those of the run without a stop, 4 and 4, where they were 10. The jump test gives the same 7 answers with the same statistic.
+- The run's log says what was put back: 1,497 jump arcs, 106 gradient chains, 1 parked constellation.
+
+**Still begun anew at a start:** the wide-lane detector's averages, the windows of the ring fix, the third-band trigger's stretches of the band identity check, and the memories that the station table declares as cold (`ColdStart` in `include/network/state/Entities.hpp`).

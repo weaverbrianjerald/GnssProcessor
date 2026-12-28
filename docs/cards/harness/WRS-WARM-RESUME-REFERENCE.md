@@ -269,3 +269,7 @@ Runs `evleg_old_plant` and `evleg_new_plant`, read with `plant.py` against the s
 - **What the engine before does wrong is the product of the first ten minutes.** Most of the clock change that remains later is taken up by the phase biases and does not reach a fixing receiver.
 - **No wrong integers after that:** from minute 18 all six GPS links held at S09000SIM differ by the same (+1, +1) from the truth of the other run. That is one common cycle, a shift of the station's own reference.
 - The truth audit of a restarted run counts wrong links in both runs (9,796 and 9,637): it is not valid after a resume, since its wind-up counts begin with the run.
+
+## 2026-12-28: the slip tests' memory has a card of its own
+
+A start still judged its first epochs, and single epochs a quarter of an hour later, otherwise than the run without a stop. What was missing in the saved state, its cure and the proof: card [SVM](SVM-SLIP-MEMORY-IN-THE-SAVED-STATE.md).
