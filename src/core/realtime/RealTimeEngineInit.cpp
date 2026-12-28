@@ -397,7 +397,9 @@ void RealTimeEngine::initNetworkIonoFile_() {
     settings.min_elev_deg   = cl.iono_file_min_elev_deg;
     settings.pivot_anchor   = cl.iono_file_pivot_anchor;
     settings.state_birth_std_m = config_.getInitialStd().ionosphere;
-    settings.error_state    = cl.iono_file_error_state;
+    // The error state belongs to a filter.  It holds the plane's reference satellite until few stations see it, and by
+    // then the place lies outside those stations: a virtual station would lose a whole constellation for minutes.
+    settings.error_state    = cl.iono_file_error_state && !cl.virtual_station;
     settings.local          = cl.iono_file_local;
     parseIonoLocalShape(cl.iono_file_local_shape, settings.local_budget.shape);   // the loader refused any other
     settings.local_budget.nugget_share = cl.iono_file_local_nugget_share;
@@ -417,6 +419,11 @@ void RealTimeEngine::initNetworkIonoFile_() {
     }
     iono_supply_.offsets = ionoFileOffsets(cl.station.position_ecef, positions);
     log->info("{}", from_wire ? source_line : iono_supply_.file->runStartLine());
+    if (!from_wire && !networkRanLinkIonoScreen(cl.iono_file_logs).value_or(false))
+        log->warn("Network iono file: the main log of {} does not say that this network ran the link ionosphere screen "
+                  "(network.ring_fix.link_iono_screen).  A network receiver with a wrong pair of whole numbers then "
+                  "gives an ionosphere that is wrong by half a meter, and users near it take it over.",
+                  cl.iono_file_logs);
     std::string offsets;
     for (const auto& [station, en] : iono_supply_.offsets)
         offsets += fmt::format("{}{} {:+.1f} E {:+.1f} N km", offsets.empty() ? "" : ", ", station, en[0], en[1]);

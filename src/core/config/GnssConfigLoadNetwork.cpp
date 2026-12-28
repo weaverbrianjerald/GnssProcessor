@@ -15580,6 +15580,32 @@ namespace GnssProcessor {
             // still gates the station validation below), so a config that sets it is
             // a consumer-only run.
             clc.replay_products_path     = cl.value("replay_products_path", std::string{});
+            // The virtual reference station: the replay writes a base station's observations.
+            if (cl.contains("virtual_station")) {
+                const nlohmann::json& vj = cl.at("virtual_station");
+                VirtualStationConfig vs;
+                vs.output       = vj.value("output", std::string{});
+                vs.wait_s       = vj.value("wait_s", vs.wait_s);
+                vs.max_leverage = vj.value("max_leverage", vs.max_leverage);
+                if (vs.output.empty() || clc.replay_products_path.empty())
+                    throw std::runtime_error("network.closed_loop.virtual_station needs 'output' (the RINEX file to "
+                                             "write) and network.closed_loop.replay_products_path");
+                if (!(vs.wait_s >= 0.0) || !(vs.max_leverage > 0.0) || !std::isfinite(vs.wait_s)
+                    || !std::isfinite(vs.max_leverage))
+                    throw std::runtime_error("network.closed_loop.virtual_station: wait_s must not be negative and "
+                                             "max_leverage must be above 0");
+                clc.virtual_station = vs;
+                // A virtual station is a place: no observation file and no antenna.  Its entry gives the coordinates
+                // of the antenna reference point, and the header a file would give follows from them.
+                if (clc.station.rinex_path.empty() && clc.station.has_position) {
+                    if (clc.station.antenna.empty()) clc.station.antenna = "ADVNULLANTENNA";
+                    if (!clc.station.has_approx_position) {
+                        clc.station.approx_position_ecef = clc.station.position_ecef;
+                        clc.station.has_approx_position = true;
+                    }
+                    clc.station.has_header = true;
+                }
+            }
             // The handover of the user's epochs (card RGW version 2): the wait on the receiver's clock and the
             // replay's test delay.  Consumer side only, default 0, byte-identical.
             clc.epoch_wait_s             = cl.value("epoch_wait_s", 0.0);
@@ -15647,9 +15673,10 @@ namespace GnssProcessor {
             }
             if (clc.enable) {
                 // A live user's receiver without an observation file gives its header in the station's keys in
-                // place of rinex_path (closedLoopUserStationProblem checks them at the user's start).
-                const bool header_from_keys =
-                    clc.live && clc.station.rinex_path.empty() && clc.station.has_header;
+                // place of rinex_path (closedLoopUserStationProblem checks them at the user's start); a virtual
+                // station's follows from its place.
+                const bool header_from_keys = (clc.live || clc.virtual_station.has_value())
+                                              && clc.station.rinex_path.empty() && clc.station.has_header;
                 if (clc.station.name.empty() || (clc.station.rinex_path.empty() && !header_from_keys)
                     || !clc.station.has_position) {
                     log->error("Network closed_loop.enable=true but the consumer station is "

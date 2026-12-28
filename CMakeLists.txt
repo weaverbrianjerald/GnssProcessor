@@ -188,6 +188,8 @@ add_library(gnss_core STATIC
     src/core/network/driver/SetupProductSink.cpp
     src/core/network/driver/SetupUser.cpp
     src/core/app/ApplicationConsumerReplay.cpp
+    src/core/app/ApplicationVirtualStation.cpp
+    src/sim/RinexObsWriter.cpp
     src/core/app/ClosedLoopUser.cpp
     src/core/network/driver/ApplicationNetworkAssembly.cpp
     src/core/network/driver/Knobs.cpp
@@ -297,6 +299,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngine.cpp
     src/core/realtime/RealTimeEngineAdmit.cpp
     src/core/realtime/RealTimeEngineSsrDiag.cpp
+    src/core/realtime/RealTimeEnginePredict.cpp
     src/core/realtime/RealTimeEnginePrepare.cpp
     src/core/realtime/RealTimeEngineUnrecorded.cpp
     src/core/realtime/RealTimeEngineGrossRows.cpp
@@ -344,6 +347,7 @@ add_library(gnss_core STATIC
     src/core/realtime/NetworkIonoConstraint.cpp
     src/core/realtime/NetworkIonoFile.cpp
     src/core/realtime/NetworkZwdPrior.cpp
+    src/core/realtime/VirtualStationRules.cpp
     src/core/realtime/NetworkRegionalWire.cpp
     src/core/realtime/NetworkEpochHandover.cpp
     src/core/realtime/PaceClock.cpp
@@ -727,7 +731,6 @@ add_executable(gnss_simulator
     src/sim/SimConfig.cpp
     src/sim/SatClockError.cpp
     src/sim/ScriptedSlips.cpp
-    src/sim/RinexObsWriter.cpp
     src/sim/EphemerisProvider.cpp
     src/sim/TrajectoryGenerator.cpp
     src/sim/IonoDisturbance.cpp
@@ -1066,6 +1069,7 @@ add_executable(gnss_tests
     tests/test_contract_running_check.cpp
     tests/test_brdc_records_wire.cpp
     tests/test_network_zwd_file_block_read.cpp
+    tests/test_virtual_station_rules.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp
     tests/test_network_epoch_handover.cpp
@@ -1474,7 +1478,6 @@ add_executable(gnss_simulator_selftest
     tests/sim/test_sim_phase_colour.cpp
     tests/sim/test_sim_beidou.cpp
     tests/sim/test_sim_extra_signals.cpp
-    src/sim/RinexObsWriter.cpp
     src/sim/IonoDisturbance.cpp
     src/sim/SimConfig.cpp
     src/sim/SatClockError.cpp

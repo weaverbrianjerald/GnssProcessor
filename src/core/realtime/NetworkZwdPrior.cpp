@@ -475,6 +475,19 @@ void NetworkZwdPrior::setup(NetworkZwdFile file, const Eigen::Vector3d& user_ece
     if (settings_.rule.distance_height) counters_.seeds_by_bin.assign(settings_.rule.bins_km.size() + 1, 0);
 }
 
+std::optional<double> NetworkZwdPrior::valueAt(double gps_seconds) const {
+    const std::vector<NetworkZwdValue>* values = file_.epoch(gps_seconds);
+    double slope = 0.0;
+    if (values == nullptr || !zwdHeightSlope(file_, *values, kNone, slope)) return std::nullopt;
+    std::vector<std::size_t> kept;
+    for (const std::size_t i : zwdNearestThree(file_, *values, user_, kNone)) {
+        double r = 0.0;
+        if (zwdOwnResidual(file_, *values, i, r) && std::abs(r) <= settings_.neighbour_m) kept.push_back(i);
+    }
+    if (kept.size() < 2) return std::nullopt;
+    return zwdInterpolate(file_, *values, kept, user_, slope);
+}
+
 ZwdSeedDecision NetworkZwdPrior::decide(double gps_seconds, double state_sd, double birth_sd) {
     ZwdSeedDecision out;
     if (seeded_ && state_sd >= settings_.rebirth_fraction * birth_sd) {   // a re-birth: the state lost its seed
