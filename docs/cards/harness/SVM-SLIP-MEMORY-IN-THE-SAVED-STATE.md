@@ -118,3 +118,12 @@ netstop-next has read the restore of the detector in 83a78ee: right and complete
 **Not mended, and why.** Only `network.cycle_slip.if_phase_td_wet_delay` reads the value, and no reference file sets it. The reader's mend, the interval in the line `IM`, does not work as it stands: `IM` is compared with the reading run's settings, and an archive network run learns its interval from its second epoch, not from a setting. Another number in that line would have nothing to be compared with.
 
 **When it must be closed:** before a run with that key takes a state from a process of a shorter interval. Then the detector should take the resumed run's own step once it has seen it, with a unit case for 1 s to 30 s. Until then the rule of use stands in `docs/onboarding/warm_start.md`: a state goes to a run with the same interval.
+
+## 2026-12-28, 07:50: the epoch interval is in the settings line after all (4981605; managing session, ruling 7)
+
+**Correction to the section above.** Its reason, that a run over files learns its interval only from its second epoch, is wrong. The synchronizer holds the run's whole list of epochs before the state is read. The reader's mend is built as proposed.
+
+- **The line `IM` ends with the run's epoch interval in seconds:** the middle one of the steps between the synchronized epochs, times `network.epoch_decimation_n`; on live streams the setting `network.streaming.epoch_interval_s`.
+- **At another interval `GH`, `IE` and `IC` are left** with the same warning as under other settings, and those parts begin anew. Where one of the two intervals is not known, the lines are taken.
+- **Not covered: the lines `GA`,** which a state of version 4 has too. They are taken at any interval, and the arc's clean steps, from which the jump test forms its scale, are those of the writer's interval. The rule of use in `docs/onboarding/warm_start.md` stays for that reason: a state goes to a run with the same interval.
+- Two unit cases: the comparison with every kind of mismatch, and the middle step over a week's end, a gap and a short step.
