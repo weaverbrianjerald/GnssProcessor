@@ -1,0 +1,99 @@
+/**
+ * @file SettingsInEffect.cpp
+ * @brief The settings in effect beside the ones asked for (config/SettingsInEffect.hpp).
+ */
+
+#include "config/SettingsInEffect.hpp"
+
+#include "config/GnssConfig.hpp"
+#include "config/GnssConfigJsonHelpers.hpp"
+#include "config/NetworkConfigTypes.hpp"
+
+#include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <type_traits>
+
+namespace GnssProcessor {
+namespace {
+
+template <typename T> struct IsOptional : std::false_type {};
+template <typename T> struct IsOptional<std::optional<T>> : std::true_type {};
+
+/// A member's value as JSON: a path as text with forward slashes, an absent optional as null.
+template <typename T> nlohmann::json asJson(const T& value) {
+    if constexpr (std::is_same_v<T, std::filesystem::path>) return value.generic_string();
+    else if constexpr (IsOptional<T>::value) return value ? nlohmann::json(*value) : nlohmann::json();
+    else return value;
+}
+
+/// A text in the form texts are compared in: lower case, forward slashes.
+std::string plain(const std::string& s) {
+    std::string out = detail::toLower(s);
+    std::replace(out.begin(), out.end(), '\\', '/');
+    return out;
+}
+
+}  // namespace
+
+std::vector<SettingInEffect> GnssConfig::settingsInEffect() const {
+    std::vector<SettingInEffect> out;
+    const auto add = [&out](std::string_view setting, std::string_view short_name, const auto& member,
+                            std::string_view default_text) {
+        out.push_back({ setting, short_name, asJson(member), default_text });
+    };
+#include "SettingsInEffectGenerated.inc"
+    return out;
+}
+
+bool sameSettingValue(const nlohmann::json& a, const nlohmann::json& b) {
+    if (a.is_number() && b.is_number()) {
+        const double x = a.get<double>(), y = b.get<double>();
+        return x == y || std::abs(x - y) <= 1e-6 * std::max(std::abs(x), std::abs(y));
+    }
+    if (a.is_string() && b.is_string()) return plain(a.get<std::string>()) == plain(b.get<std::string>());
+    return a == b;
+}
+
+std::vector<ReplacedSetting> settingsReplacedByLoader(const nlohmann::json& file,
+                                                      const std::vector<SettingInEffect>& in_effect) {
+    std::vector<ReplacedSetting> out;
+    for (const SettingInEffect& s : in_effect) {
+        // The loader's own order: the path, then the old short name.
+        const nlohmann::json* asked = detail::resolvePath(file, std::string(s.setting));
+        if (asked == nullptr && !s.short_name.empty()) {
+            const auto it = file.find(std::string(s.short_name));
+            if (it != file.end()) asked = &*it;
+        }
+        if (asked == nullptr && s.default_text.empty()) continue;
+        const nlohmann::json value = asked ? *asked : nlohmann::json::parse(s.default_text);
+        if (!sameSettingValue(value, s.value))
+            out.push_back({ s.setting, value.dump(), s.value.dump(), asked != nullptr });
+    }
+    return out;
+}
+
+std::vector<ReplacedSetting> settingsThatDiffer(const std::vector<SettingInEffect>& from,
+                                                const std::vector<SettingInEffect>& derived) {
+    std::vector<ReplacedSetting> out;
+    // Both lists come from the one generated table, so they hold the same settings in the same order.
+    for (std::size_t i = 0; i < from.size() && i < derived.size(); ++i)
+        if (!sameSettingValue(from[i].value, derived[i].value))
+            out.push_back({ from[i].setting, from[i].value.dump(), derived[i].value.dump(), true });
+    return out;
+}
+
+void logReplacedSettings(const std::vector<ReplacedSetting>& rows, const std::string& title, const std::string& asked,
+                         spdlog::logger& log) {
+    log.info("{}: {} setting(s){}", title, rows.size(), rows.empty() ? "." : ":");
+    for (const ReplacedSetting& r : rows)
+        log.info("    {}: {} {}, in effect {}", r.setting, r.in_file ? asked : "not in the file, default", r.asked,
+                 r.in_effect);
+}
+
+}  // namespace GnssProcessor

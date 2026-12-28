@@ -26,6 +26,7 @@
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/BaselineFixtures.hpp"
 #include "config/NetworkConfigTypes.hpp"          // network_config_->pace (the shared clock of a live rehearsal)
+#include "config/SettingsInEffect.hpp"
 #include "config/PaceConfig.hpp"                  // loadNetworkPaceConfig
 #include "common/GnssIdentity.hpp"                // systemFromName (the receiver-satellite code-bias systems)
 #include "filter/FixingGateForms.hpp"             // wlPhaseHalfGap (the run-start line of wl_rounding_scope)
@@ -296,6 +297,9 @@ namespace GnssProcessor {
             }
 
             logConfigurationSummary_(log_manager);
+            logReplacedSettings(settingsReplacedByLoader(json, settingsInEffect()),
+                                "Settings in effect otherwise than the file asks", "the file asks",
+                                *log_manager.getLogger("gnss_config"));
             return true;
         }
         catch (const std::exception& e) {

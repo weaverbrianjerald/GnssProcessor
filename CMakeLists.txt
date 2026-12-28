@@ -79,6 +79,7 @@ add_library(gnss_core STATIC
     src/core/config/GnssConfigNetworkPosture.cpp
     src/core/config/GnssConfigCombinations.cpp
     src/core/config/KnownConfigKeys.cpp
+    src/core/config/SettingsInEffect.cpp
     src/core/config/RetiredConfigKeys.cpp
     src/core/logging/LogManager.cpp
     src/core/logging/GatedSink.cpp
@@ -889,6 +890,7 @@ add_executable(gnss_tests
     tests/test_config_extends.cpp
     tests/test_config_combinations.cpp
     tests/test_known_config_keys.cpp
+    tests/test_settings_in_effect.cpp
     tests/test_config_member_dump.cpp
     tests/test_config_signal_priorities.cpp
     tests/test_ambiguity_initial_std.cpp
