@@ -33,8 +33,7 @@ namespace GnssProcessor {
         /// is never opened by the response (the station verdict takes it).  At least 2.
         int group_min{ 3 };
         /// @c network.station_open_prominence_bar (default 10): RAIM's station prominence at or over which a
-        /// station counts toward route A's group, if its phase residuals are larger than their own stated noise allows
-        /// (stationMisfitStands, network/qc/Raim.hpp).  Above 0.
+        /// station counts toward route A's group; with @ref misfit_test only if its phases misfit.  Above 0.
         double prominence_bar{ 10.0 };
         /// @c network.station_open_screen_bar (default 10): the congruence screen's statistic at or over which a
         /// station is named by route B or is read by route C, whose group counts it only with the screen's
@@ -74,6 +73,14 @@ namespace GnssProcessor {
         /// station's phases (stationMisfitLevel, network/qc/Raim.hpp) takes its level from it too, with the response on
         /// or off.  Above 0.
         double move_false_per_day{ 0.0288 };
+        /// @c network.station_misfit_test (default false): a station that stands far from the others by RAIM's ratio is named
+        /// only if its phase residuals are larger than their own stated noise allows (stationMisfitStands,
+        /// network/qc/Raim.hpp).  Read by route A of this response and by the station verdict's first rule.  The ratio is over
+        /// the spread of all stations' effects, which goes to nothing where nearly every row fits by itself: at the first epoch
+        /// after a stop of the network it names 14 to 18 healthy stations of 53.  Needs @c network.station_open_response or
+        /// @c network.station_verdict.  Not alone after a stop: it closes the false openings and with them loses an earthquake
+        /// inside the stop, which @c network.ring_fix.network_stop_test_stations finds.  False: byte-identical.
+        bool misfit_test{ false };
 
         /// @return True when the response is armed.
         bool armed() const { return response; }

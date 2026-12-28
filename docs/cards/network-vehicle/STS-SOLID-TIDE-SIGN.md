@@ -9,7 +9,7 @@
   the IERS routine subtracts it since its correction of 20 June 2007. At most 0.16 mm of east. It moves every run, so the
   new sign sits behind `model_corrections.solid_tide_iers_2007_sign`, default off, armed 2026-12-23 in the field reference files. A network, its users and a simulator
   fixture must share it; the simulator's fixtures were made with the old sign.
-- **dates:** 2026-12-22 (finding, mend, unit cases; the other terms' sources), 2026-12-23 (armed), 2026-12-26 (the rerun read).
+- **dates:** 2026-12-22 (finding, mend, unit cases; the other terms' sources), 2026-12-23 (armed), 2026-12-26 (the rerun read), 2026-12-27 (the simulator's switch, a candidate data set).
 - **knobs / posture:** `model_corrections.solid_tide_iers_2007_sign` (ledger row ARMED since 2026-12-23), on in the 12 field reference files, off in the two simulator files.
 - **code:** `st2Diurnal` and `GnssCorrections::setSolidEarthTideIers2007Sign` (`src/core/corrections/GnssCorrections.cpp`),
   set in `Geometry::loadData` (`src/core/model/ModelGeometry.cpp`); tests `tests/test_site_displacement.cpp` (suite
@@ -24,7 +24,8 @@
 is read: as forecast. With the sign on, the published test vector is met to 0.0002 mm in every
 axis; with it off the east component misses by 0.062 mm. The comments that explained that misfit as rounding are put right
 in the unit case and in the reference script, which carried the same sign and so could not show it. All three
-published vectors are met; two of the other correction terms are left without a second source. The record's rerun on the armed files shows no harm.
+published vectors are met; two of the other correction terms are left without a second source. The record's rerun on the armed files shows no harm. The simulator has
+the switch since 2026-12-27, and a candidate data set made with it carries the new sign (last section).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -113,3 +114,19 @@ The new sign holds at three epochs, and with it no other term of the routine is 
 
 `D:/GnssProcessorSupport/runs_rE` (GE14, BA14; reference files a3a25e4, engine m1223r50h), against reruns D and C; forecast and readings in `gates/rerun_E_1223/`. Both keys of 2026-12-23 are armed there, this one and the satellite antennas' azimuth.
 With GPS alone only the tide's sign acts: 0 of 1,544,063 held link-epochs with another integer, the built-in receiver within 0.3 mm in every hour, 296 receiver starts from -0.3 to +0.6 mm, no fix lost. The two simulator networks and their 244 receivers are equal to the byte. **No harm; the to-do of section 4 is done but for the simulator's own switch.**
+
+## 2026-12-27: the simulator's switch, and a data set made with it
+
+The recipe takes `corrections.solid_tide_iers_2007_sign` (default false, the sign of the fixtures made before; refused without `corrections.solid_earth_tide`). Unit case in `tests/sim/test_sim_selfconsistency.cpp`, self-test 100 of 100. The candidate set carries this sign and the antennas' azimuth of card SPA; its runs and what they say about replacing the present set stand in card SPA, section 8.
+
+**The new sign is in the raw files.** With GPS nothing else differs between the two sets. The difference of their GPS phases was fitted, hour by hour at five stations, for a shift of the station (`gates/orbit_design_1221/simset/tide_in_raw.py`) and compared with the two signs of the IERS formula (`gates/baseline_dzwd_1222/signsize.py`):
+
+| 120 station hours, latitudes -69 to +69 | mm |
+|---|---|
+| expected east, rms and largest | 0.057, 0.121 |
+| fitted less expected east, rms and largest | 0.007, 0.021 |
+| fitted north and up, expected zero, rms | 0.006, 0.006 |
+
+The slope of the fitted on the expected east is 1.00. In a network's counts and at its users the sign alone is not seen, as forecast: with GPS alone the candidate holds 216,005 link-epochs with the key and 215,995 without, none wrong.
+
+**Next step:** the managing session's word on a new simulator set (card SPA, section 8).

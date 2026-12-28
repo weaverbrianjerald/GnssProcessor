@@ -576,3 +576,18 @@ that round (31,693 rows of `closed_loop_trace.csv`) no row has the position of t
 | --- | --- |
 | The test's trace: rows only for an epoch with a test | open; it changes a trace of the paused real-time work, so it waits for the author |
 | The fixing columns of the main trace at an epoch turned away | open, the same decision |
+
+## 2026-12-27: section 7 mended on the managing session's ruling (no key)
+
+Ruling 27 of the small rulings of that day: an epoch without a fixing step shows none. Written on branch
+`fix/user-rulings-2026-12-27`, unit cases in `tests/test_fixing_readout.cpp`; not built, no run yet.
+
+- **What changes, at an epoch the engine turns away ahead of the fixing step:**
+  - `closed_loop_trace.csv`: the fixing columns (`ar_ran`, `ar_success`, `num_fixed`, `num_candidates`, `ratio`, `ar_gate`, `p_succ`, `search_ratio`,
+    `n_pairs`, `n_held`, `held_joined`, `held_left`) read as for an epoch without a fixing step, `ar_gate` "not_run", in place of the values of the epoch before;
+  - `closed_loop_held_test.csv`: no row. The same at an epoch at which fixing is barred;
+  - the run-end counts of epochs with a fixing step and of fixes no longer count such an epoch.
+- **What stays:** the position, its error and the hour bands. The last fixing step's result itself (`lastArRan`, `lastArResult`), because the next epoch's own tests
+  read it: the geometry-free jump test (`RealTimeEngineGfJump.cpp`), the keep counters and the station's return (`StationReturn.cpp`). So no decision changes.
+- **Asked before it is offered:** every product and trace of the record equal, and no grader of the record that reads the repeated rows. By the count above
+  no run at hand has such an epoch.

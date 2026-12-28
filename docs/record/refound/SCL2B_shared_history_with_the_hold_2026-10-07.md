@@ -279,3 +279,24 @@ The last row takes the clock's step out and with it what every station counts fo
 **The two clock-keeping keys alone** (`runs_rl/_rap_K_*`). Day 154: no harm, every figure read as in the record. Day 146: as the record. Day 317: E33 is not healed (+0.34 cycle at 10:00), and GPS loses 6 to 15 points of held share in hours 11 to 13; not forecast, not looked at.
 
 **Reading.** The freeze is real in the engine and the shared number cures it. This form of it is not to be armed: it keeps the clone's harm on day 154, and it does not know the station positions (section 13). What remains is the form that keeps today's rows and adds the shared number (form B of `FROZEN_LEVEL.md`), which is not built.
+
+## 15. 2026-12-27: G12 on Oregon day 318, and two statements of section 14 corrected
+
+Forecast frozen before the runs (`gates/regional_loss_1221/share/FORECAST_share.md`, section 7). Oregon, 2026 day 318, two systems, eight hours, 44 stations, the slip mend of card RSW on, engine 77b00f2140f2c063.
+
+| Run (`runs_rl/_rap_H*_n318_8`) | step of G12's level at 00:48:00 | G12 at 01:30 | links over 4 sigmas off every integer, hours 2 to 6 |
+|---|---|---|---|
+| HC, as it is | 0.20 cycle | +0.28 cycle off, held at 0 of 44 stations, never held later | 24,759 |
+| HK, dense transform and clocks kept through a change alone | 0.01 | held at 43 of 44 | 90 |
+| HA, the four keys | -0.05 | held at 42 of 42 | 120 |
+
+- **The cause is the release of the clocks.** At 00:48:00 GPS changes its reference satellite and nine clocks are let go. The wrong level then stays, as section 14 describes. The shared number adds nothing for G12 on this day.
+- **HK against HC:** GPS held share in hours 2 to 6 is 71.6 to 78.5 % without the two keys and 86.7 to 90.6 % with them (the tree's links not counted). 0 of 386,761 held link-epochs differ, free of frames.
+
+**Corrections to section 14, "The two clock-keeping keys alone".**
+
+- **Days 154 and 146 are no evidence.** Neither network changes its reference satellite in its six hours, so the keys never acted.
+- **The loss of 6 to 15 points on day 317 is satellite G08 alone, and a slip stands behind it.** The slip at RSBG00USA at 10:01:00 pushes G08's level off in both runs: at 10:01:30 the links of the 33 other stations step together by 10.8 cycles, with the slip mend by 0.0 (`second_pair/push.py`). In the control the links are then fixed, -4 on N1 and +1 wide lane off the raw differences with the satellite's reference station P446 at five of five stations over the whole pass. The 44 links agree among themselves, so the least explanation is one wrong link, P446's; a receiver can use the satellite. With the two keys it stays without an integer at most stations. With the slip mend of card RSW alone (`runs_um/_rap_US_n317_24`) G08 is not pushed and is held right from 10:18:30 (`share/k317.py`, `second_pair/g08_pairs.py`).
+- **The slip mend and the two keys together on day 317** (`runs_rl/_rap_HS_n317_14`, 14 hours, forecast frozen, `second_pair/FORECAST_pair4.md`): G08 is held at 44 of 44 stations and right against the raw data at five of five; 0 of 721,930 held link-epochs differ from the slip mend alone. The keys lose nothing there once the slip is answered.
+
+The two keys have their own card, ZSS2. Form A stays as judged in section 14. No frozen level seen so far needs form B.

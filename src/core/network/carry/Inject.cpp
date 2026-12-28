@@ -561,10 +561,14 @@ namespace GnssProcessor {
             if (e.kind == "slip")           list += fmt::format(" d={:.3f}cyc", e.delta_cycles);
             if (e.kind == "fixed_cycle_plant") list += fmt::format(" d={:.0f}cyc", e.delta_cycles);
             if (e.kind == "ring_fix_plant")
-                list += e.mode == "to_tree" ? fmt::format(" d={:.0f}cyc band 1 at the tree entry", e.delta_cycles)
-                      : e.mode == "chord"       ? fmt::format(" d={:.0f}cyc both bands with their carried entries",
-                                                              e.delta_cycles)
-                                                : fmt::format(" d={:.0f}cyc both bands", e.delta_cycles);
+            {
+                const std::string d = e.delta2_cycles != 0.0
+                                          ? fmt::format(" d=({:.0f}, {:.0f})cyc", e.delta_cycles, e.delta2_cycles)
+                                          : fmt::format(" d={:.0f}cyc", e.delta_cycles);
+                list += e.mode == "to_tree" ? d + " band 1 at the tree entry"
+                      : e.mode == "chord"   ? d + " both bands with their carried entries"
+                                            : d + " both bands";
+            }
             if (e.kind == "outage") {
                 list += fmt::format(" dur={:.0f}s", e.duration_s);
                 if (e.delta_cycles != 0.0) list += fmt::format(" return_d={:.3f}cyc", e.delta_cycles);
@@ -1033,7 +1037,8 @@ namespace GnssProcessor {
                 // Re-staged at every epoch until the ring fix's hold epoch fires it: at the first epoch at which the
                 // ring fix holds a link of the station and satellite, or (mode to_tree) such a link enters the tree.
                 st.ring_fix_plant_now.push_back(InjectRingFixPlant{
-                    e.station, e.sat, std::llround(e.delta_cycles), i, e.mode == "to_tree", e.mode == "chord"});
+                    e.station, e.sat, std::llround(e.delta_cycles), i, e.mode == "to_tree", e.mode == "chord",
+                    std::llround(e.delta2_cycles)});
             }
         }
         return *out;

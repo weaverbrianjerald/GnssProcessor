@@ -235,7 +235,10 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     {
         // The earthquake response opens positions the prior carries (the loader refuses it without the prior).
         const auto& so = config_.getNetworkConfig().station_open;
-        if (so) k.open_move_false_per_day = so->move_false_per_day;   // the misfit test's level, with the response off too
+        if (so) {   // the misfit test and its level, with the response off too
+            k.open_move_false_per_day = so->move_false_per_day;
+            k.station_misfit_test = so->misfit_test;
+        }
         k.station_open = so && so->armed() && k.pos_prior_on;
         if (k.station_open) {
             k.open_group_min   = so->group_min;

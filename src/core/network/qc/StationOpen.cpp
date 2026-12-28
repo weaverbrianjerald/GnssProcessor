@@ -341,7 +341,7 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
     };
     StationOpenDecision d = decide();
     // The ratio alone makes a group: its stations are asked whether anything is wrong with them.
-    if (d.group && misfit_of) {
+    if (ctx.knobs.station_misfit_test && d.group && misfit_of) {
         const double level = stationMisfitLevel(
             stationMoveLevel(ctx.knobs.open_move_false_per_day, ep.clock.dt, /*readings=*/1),
             static_cast<int>(prominence.size()), ctx.knobs.open_group_min);
@@ -700,9 +700,10 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                 c.a_rows_edited, c.a_rewhiten, c.a_rewhiten_fail, c.b_sweeps, c.b_named, c.c_sweeps,
                 c.c_sweeps_1, c.c_sweeps_2, c.c_groups, c.c_group_max, c.c_under_floors, c.c_cold, kGuardS,
                 c.restarts, c.restart_arcs, ctx.knobs.open_c_since_event ? "since_event" : "restart");
-    v.log->info("Network (earthquake response): route A asked at {} epoch(s) with a group by RAIM's ratio alone whether "
-                "its stations' phases misfit beyond their own stated noise: {} station-epoch(s) did not and were left "
-                "out, at {} epoch(s) no group was left.", c.a_tested, c.a_fit, c.a_fit_groups);
+    if (ctx.knobs.station_misfit_test)
+        v.log->info("Network (earthquake response): route A asked at {} epoch(s) with a group by RAIM's ratio alone whether "
+                    "its stations' phases misfit beyond their own stated noise: {} station-epoch(s) did not and were left "
+                    "out, at {} epoch(s) no group was left.", c.a_tested, c.a_fit, c.a_fit_groups);
     v.log->info("Network (earthquake response): opened by route A {}, B {}, C {} (restarted), {} (members, form "
                 "since_event) and {} (under the horizontal floor); refused: first {:g} s {}, frame "
                 "floor {}, already open {}; {} rejoined, {} closed by the {:g}-hour limit (not settled), {} closed by "

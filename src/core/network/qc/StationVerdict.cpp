@@ -800,8 +800,9 @@ void networkStationVerdict(NetworkRun& run, const NetworkEpoch& ep) {
         if (in.planted)
             in.planted_back_s = stationVerdictPlantedBackOf(nc.station_verdict_plant, name, now_s);
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
-        // Over the bar a station stands far from the others; it is named only if its phases misfit beyond their stated noise.
-        if (in.prominence && *in.prominence > StationVerdictRule::kSuspectProminence && stationVerdictReads(rec, in)) {
+        // Over the bar a station stands far from the others.  With the misfit test it is named only if its phases misfit beyond
+        // their stated noise.
+        if (ctx.knobs.station_misfit_test && in.prominence && *in.prominence > StationVerdictRule::kSuspectProminence && stationVerdictReads(rec, in)) {
             const StationPhaseMisfit m = networkRaimStationMisfit(run, ep, est_index_of, x_s, shared_datum, si);
             const double level = stationMisfitLevel(stationMoveLevel(ctx.knobs.open_move_false_per_day, dt_s, /*readings=*/1),
                                                     static_cast<int>(prominence.size()), /*group_min=*/1);
@@ -965,8 +966,9 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v) {
                     ? "The return is armed (network.station_verdict_return): its line follows."
                     : "The return is not armed (network.station_verdict_return): a station out stays out to the "
                       "end of the run.");
-    v.log->info("Network (station verdict, rule F's misfit test): {} station-epoch(s) over the prominence bar were not "
-                "named: their phases fit their own stated noise.", c.sv_fit);
+    if (ctx.knobs.station_misfit_test)
+        v.log->info("Network (station verdict, rule F's misfit test): {} station-epoch(s) over the prominence bar were not "
+                    "named: their phases fit their own stated noise.", c.sv_fit);
     if (ctx.knobs.station_open)
         v.log->info("Network (station verdict, the earthquake response's shield): {} station-epoch(s) shielded in the "
                     "hour from the response's opening of the station, in {} shield(s), "

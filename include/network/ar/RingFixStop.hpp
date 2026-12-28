@@ -99,6 +99,7 @@ struct RingFixStopState {
     double    last_asked_s{-1.0};   ///< The last epoch at which a station was asked (continuous GPS seconds; -1: none yet).
     long long station_readings{0};  ///< Stations asked, over all stops.
     long long stations_moved{0};    ///< ...named as moved.
+    long long stations_route_d{0};  ///< Stations route D had read as moved over the stop, taken as moved.
     long long stations_slipped{0};  ///< ...of those, with an arc of their own named beside it.
     long long stations_opened{0};   ///< ...opened.
     long long stations_refused{0};  ///< ...refused by the frame's floor, their links released.

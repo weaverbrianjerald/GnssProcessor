@@ -1,7 +1,7 @@
 """Truth on the simulator beds (card GRA, plan step G7; bars B5 and B6 of card NRF): the run-end truth lines read by kind,
 the frame-free count of held Galileo chords, and the frame class of every wrong held chord and hold.
 
-    py -3.14 scripts/grading/truth.py runend <run> [<run> ...] [--view kinds|shell]
+    py -3.14 scripts/grading/truth.py runend <run> [<run> ...] [--view kinds|shell|split]
     py -3.14 scripts/grading/truth.py cover <run> <truth bed> [--stride 10] [--order seed0|sorted] [--cover-out f.jsonl]
                                       [--cache DIR]
     py -3.14 scripts/grading/truth.py guard <off run>:<on run>:<truth bed> ... [--order seed0|sorted] [--cache DIR]
@@ -19,6 +19,11 @@ runend   The engine writes three kinds of truth line into logs/main_log.log (Rin
          default): each kind found, by name.  shell: byte for byte the grading shell's line (grade_c3.sh:16): the run,
          the last line containing "held link-epochs right" from its first "] " on, cut to 200 characters, and the
          epochs of products.txt; that rule takes the audit file's line when a run writes one (card GRA, B5).
+         split: the kinds, then the truth audit split by constellation (card GCB stage 1): held link-epochs right
+         and wrong from the ring-fix trace (logs/network_ring_fix.csv, state held, column audit; a held link the
+         epoch did not observe is counted by the engine as without a true integer and has no row), decisions
+         right, WRONG and without truth from the RINGFIX hold events (logs/network_events.csv, the truth= token);
+         the sums over constellations are checked against the run-end line.
 cover    The frame-free count (frame_free_count.py of the grading folder, card NRF sections 103.3 and 108.4).  At every
          --stride-th epoch of the ring-fix trace (epochs in first-appearance order), every held Galileo chord is
          rebuilt on its fundamental cycle through the chain tree's targets of each band (the tree path found by a
@@ -105,6 +110,51 @@ def runend_shell(run, tag):
     return f"{tag}: {text} | epochs {n}"
 
 
+def truth_split(run):
+    """{letter: {"held_right", "held_wrong", "dec_right", "dec_wrong", "dec_none"}}: the truth audit by constellation.
+    Held link-epochs from the ring-fix trace's held rows (audit right / wrong), decisions from the RINGFIX hold events
+    (would_hold events, the log mode, are not decisions)."""
+    out = collections.defaultdict(collections.Counter)
+    for r in runs.rows(run, "network_ring_fix.csv"):
+        if r.get("state") != "held":
+            continue
+        a = (r.get("audit") or "").strip().lower()
+        if a in ("right", "wrong"):
+            out[r["sat"][:1]]["held_" + a] += 1
+    path = runs.trace_path(run, "network_events.csv")
+    if os.path.exists(path):
+        for ln in open(path, encoding="utf-8", errors="replace"):
+            f = ln.split(",", 9)
+            if len(f) < 10 or f[2] != "RINGFIX" or f[3] != "hold":
+                continue
+            m = re.search(r"truth=(right|WRONG|none)", f[9])
+            if m:
+                out[f[4][:1]]["dec_" + m.group(1).lower()] += 1
+    return out
+
+
+def split_lines(run):
+    """The split view's lines: one per constellation and the check of the sums against the run-end line."""
+    k = runend_kinds(run)
+    t = k.get("truth")
+    sp = truth_split(run)
+    lines = []
+    for c in sorted(sp):
+        v = sp[c]
+        lines.append(f"   {c}: held link-epochs right {v['held_right']}, WRONG {v['held_wrong']}; decisions right "
+                     f"{v['dec_right']}, WRONG {v['dec_wrong']}, without truth {v['dec_none']}")
+    hr = sum(v["held_right"] for v in sp.values())
+    hw = sum(v["held_wrong"] for v in sp.values())
+    dw = sum(v["dec_wrong"] for v in sp.values())
+    if t:
+        ok = (hr, hw, dw) == (t[0], t[1], t[3])
+        lines.append(f"   sums: held right {hr}, WRONG {hw}, decisions WRONG {dw} against the run-end line {t[0]}, {t[1]}, "
+                     f"{t[3]}: {'equal' if ok else 'DIFFER'}")
+    else:
+        lines.append(f"   sums: held right {hr}, WRONG {hw}, decisions WRONG {dw}; no run-end line to check against")
+    return lines
+
+
 def cmd_runend(a):
     for run in a.runs:
         if a.view == "shell":                      # the shell wrote LF line ends, as bash does
@@ -122,6 +172,9 @@ def cmd_runend(a):
                                    f"WRONG {f[4]}, not listed {f[5]}" if f else "no line (no audit file named)"))
         for c in k["cascade"]:
             print(f"   cascade {c[0]} against {c[1]}: held link-epochs right {c[2]}, WRONG {c[3]}; decisions WRONG {c[4]}")
+        if a.view == "split":
+            for ln in split_lines(run):
+                print(ln)
 
 
 # ------------------------------------------------------------------------------------------------------------- cover
@@ -563,6 +616,15 @@ def selftest():
         check([(r[1], r[2], r[6]) for r in rows2] == [("S2BBBBSIM", "E02", "I")], "a chord alone off is isolated")
         check(hold_class(["F", "I"]) == "I" and hold_class(["F", "F", "O"]) == "F" and hold_class(["U"]) == "unclassified",
               "a hold's class: the majority, ties to I then O then F")
+    with tempfile.TemporaryDirectory() as root:
+        fixture.materialize("g7b_truth_split.json", root)
+        os.environ["RAPID_RUNS_ROOT"] = root
+        sp = truth_split("split_run")
+        check(sp["G"]["held_right"] == 2 and sp["E"]["held_right"] == 1 and sp["C"]["held_right"] == 1
+              and sp["C"]["held_wrong"] == 1, "held link-epochs by constellation from the trace's audit column")
+        check(sp["C"]["dec_wrong"] == 1 and sp["G"]["dec_right"] == 1 and sp["E"]["dec_none"] == 1
+              and sum(v["dec_right"] for v in sp.values()) == 1, "decisions by constellation; a would_hold is not one")
+        check(split_lines("split_run")[-1].endswith(": equal"), "the sums equal the run-end line")
     chords = {("a", "x"): (1, {("a", "x"): 1, ("t", "x"): -1}), ("b", "x"): (1, {("b", "x"): 1, ("t", "x"): -1})}
     steps, resid, used = greedy(chords, "sorted")
     check(steps == [(("t", "x"), -1)] and not any(resid.values()), "the greedy cover takes the shared link")
@@ -578,7 +640,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("runend")
     r.add_argument("runs", nargs="+")
-    r.add_argument("--view", choices=("kinds", "shell"), default="kinds")
+    r.add_argument("--view", choices=("kinds", "shell", "split"), default="kinds")
     c = sub.add_parser("cover")
     c.add_argument("run")
     c.add_argument("bed")

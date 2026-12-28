@@ -1692,6 +1692,7 @@ struct NetworkRingFix {
     std::vector<RingFixLinkId> nn_reopen;   ///< Chords moved after the last solve: their carried entries re-open before PASS B.
     bool        entry_revalidate{false};    ///< Held entries to the tree are re-validated (network.ring_fix.entry_revalidate).
     bool        nn_monitor{false};          ///< The near-null monitor is armed (network.ring_fix.nn_monitor).
+    std::set<std::string> nn_families;      ///< The families read besides Galileo E1/E5a (network.ring_fix.nn_families).
     bool        nn_guard_release{false};    ///< The guard releases a flagged chord at its first flag, never moves it (network.ring_fix.nn_guard_release).
     RingFixNnMonitor nn_mon;                ///< Its state (measure-only).
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
@@ -1727,9 +1728,11 @@ struct NetworkRingFix {
 /// One held chord as the near-null guard reads it.
 struct RingFixNearNullIn {
     RingFixLinkId id;          ///< The chord.
-    double        step_m{0.0}; ///< Its pair's near-null step on the code's geometry-free combination, 4 lambda2 - 3 lambda1 (m).
+    double        step_m{0.0}; ///< Its pair's near-null step on the code's geometry-free combination, b lambda2 - a lambda1 (m).
     double        gf_m{0.0};   ///< Moving average of its geometry-free post-fit code residual (m).
     double        if_m{0.0};   ///< Moving average of its ionosphere-free post-fit code residual (m).
+    int           a{3};        ///< The near-null pair's band-1 cycles (Galileo E1/E5a: 3; network.ring_fix.nn_families).
+    int           b{4};        ///< Its band-2 cycles (Galileo E1/E5a: 4).
 };
 
 /// The guard's verdict on one chord.
@@ -1740,6 +1743,8 @@ struct RingFixNearNullVerdict {
     int           k{0};             ///< Near-null steps the held pair sits above the code's level, round(dev_gf / step).
     bool          act{false};       ///< k != 0, the deviation fits k steps and the ionosphere-free deviation is small.
     bool          refused_if{false};///< k != 0 and the deviation fits, refused for the ionosphere-free deviation.
+    int           a{3};             ///< The chord's near-null pair, band 1 (from its input): the guard moves by -k (a, b).
+    int           b{4};             ///< The pair's band 2.
 };
 
 /**
@@ -1749,7 +1754,8 @@ struct RingFixNearNullVerdict {
  * 4 lambda2; its free slant ionosphere absorbs it, and its code rows then show a geometry-free residual of k (4 lambda2
  * - 3 lambda1), about 0.448 m per step, with the ionosphere-free residual untouched, while a chord's own code bias shows
  * in both.  Each chord's moving averages are centred twice: on the median over the chords of its satellite and pair
- * family (at least 4), then on the median of its receiver's chords' remaining deviations (at least 3); a chord in a
+ * family (at least 4), then on the median of its receiver's chords' remaining deviations (at least 3; the chords of
+ * one constellation and band pair, since a receiver's code bias differs by family); a chord in a
  * smaller group gets no verdict.  k = round(dev_gf / step); @c act when k != 0, |dev_gf - k step| <= tol_gf_m and
  * |dev_if| <= max_if_m.
  *
@@ -1760,6 +1766,20 @@ struct RingFixNearNullVerdict {
  */
 std::vector<RingFixNearNullVerdict> ringFixNearNullVerdicts(const std::vector<RingFixNearNullIn>& in, double tol_gf_m,
                                                             double max_if_m);
+
+/**
+ * @brief The near-null pair of a two-band family: the (a, b) of the smallest ionosphere-free phase error (pure).
+ *
+ * A chord held k (a, b) above the truth carries the ionosphere-free phase error
+ * k (a / lambda1 - b / lambda2) / (1 / lambda1^2 - 1 / lambda2^2) and the geometry-free one k (a lambda1 - b lambda2),
+ * which the free slant ionosphere absorbs and the code rows then show as k (b lambda2 - a lambda1).  The pair returned
+ * is the one with a in [1, 20] and b in [1, 30] of the smallest ionosphere-free error, the smaller a on a tie: Galileo
+ * E1/E5a (3, 4), GPS L1/L2 (7, 9), BeiDou B1I/B3I (13, 16) (network.ring_fix.nn_families).
+ * @param lambda1 Band-1 wavelength (m).
+ * @param lambda2 Band-2 wavelength (m), longer than @p lambda1.
+ * @return The pair (a, b); (0, 0) when the wavelengths are not positive and in that order.
+ */
+std::pair<int, int> ringFixNearNullPair(double lambda1, double lambda2);
 
 // ---- The near-null monitor (network.ring_fix.nn_monitor; measure-only) ------------------------
 
@@ -2516,7 +2536,9 @@ std::set<net::ArcTuple> ringFixLatchedArcs(const RelevelEpochState& relevel);
 
 /**
  * @brief The near-null signature's inputs: every held Galileo E1/E5a chord whose moving averages of
- *        its code residuals span @c rf.nn_min_epochs, with its step 4 lambda2 - 3 lambda1.
+ *        its code residuals span @c rf.nn_min_epochs, with its step 4 lambda2 - 3 lambda1, and every such chord of a
+ *        family of @c rf.nn_families (network.ring_fix.nn_families) with its pair from @ref ringFixNearNullPair and
+ *        the step b lambda2 - a lambda1.
  *
  * The guard (network.ring_fix.nn_guard), the monitor (network.ring_fix.nn_monitor) and the entry
  * re-validation (network.ring_fix.entry_revalidate) read the verdicts of the same inputs.

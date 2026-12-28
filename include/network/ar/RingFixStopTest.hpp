@@ -126,6 +126,8 @@ struct RingFixStopTestInput {
     // The stations asked whether they moved (network.ring_fix.network_stop_test_stations).  Without one the test is that
     // of the arcs alone.
     std::vector<int> asked;               ///< The stations asked, by the numbers in @ref station.
+    /// Stations that moved, read elsewhere (route D of the earthquake response): their displacement is unknown from the start.
+    std::vector<int> opened;
     Eigen::VectorXd  lambda;              ///< Per entry of @ref w, the wavelength (m).
     Eigen::MatrixXd  move;                ///< Per arc a row: what its station's move east, north and up adds to its range (m per m).
     double           station_level{0.0};  ///< One station's level.
@@ -150,6 +152,7 @@ struct RingFixStopMoved {
     double          bar{0.0};      ///< The value it had to exceed.
     Eigen::Vector3d offset_enu{Eigen::Vector3d::Zero()};   ///< The displacement along them, given what was named before it (m).
     bool            slipped{false};   ///< An arc of its own is named as well.
+    bool            known{false};     ///< Not named here: one of @ref RingFixStopTestInput::opened.
 };
 
 /// What the joint test decided.

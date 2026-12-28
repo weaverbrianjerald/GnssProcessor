@@ -10,6 +10,7 @@
 #include "../support/TestTempDir.hpp"
 
 #include "config/GnssConfig.hpp"
+#include "config/StationOpenConfig.hpp"
 #include "logging/LogManager.hpp"
 #include "math/TimeUtils.hpp"
 #include "network/assembly/Contributions.hpp"
@@ -27,6 +28,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -41,12 +43,13 @@ constexpr int kStations = 53;   // the network of 2026 day 154
 /// The level of an epoch of 30 s at the default of 0.0288 false openings a day.
 const double kEpochLevel = stationMoveLevel(0.0288, 30.0, 1);
 
-/// The simulator's reference file without the station settings, but for the accepted rate at @p false_per_day.
-bool load(GnssConfig& cfg, double false_per_day) {
+/// The simulator's reference file without the station settings, but for the accepted rate at @p false_per_day and @p edit.
+bool load(GnssConfig& cfg, double false_per_day, const std::function<void(nlohmann::json&)>& edit = {}) {
     std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
     gnss_test::withoutStationKeys(j);
     j["network"]["station_open_move_false_per_day"] = false_per_day;
+    if (edit) edit(j["network"]);
     const fs::path p = gnss_test::tempDir() / "gnss_station_misfit.json";
     { std::ofstream out(p); out << j.dump(2); }
     LogManager log;
@@ -59,13 +62,14 @@ bool load(GnssConfig& cfg, double false_per_day) {
 
 StationPhaseMisfit misfit(double m, double redundancy) { return StationPhaseMisfit{m, redundancy, 30}; }
 
-/// What the loader logs on that file with the station verdict and the wind-up's walk through a stop as given.
-std::string loaderLog(const std::string& tag, bool verdict, bool walk) {
+/// What the loader logs on that file with the station verdict and the misfit test, and the wind-up's walk, as given.
+std::string loaderLog(const std::string& tag, bool test, bool walk) {
     std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
     gnss_test::withoutStationKeys(j);
-    j["network"]["station_verdict"]  = verdict;
-    j["network"]["stop_windup_walk"] = walk;
+    j["network"]["station_verdict"]     = true;
+    j["network"]["station_misfit_test"] = test;
+    j["network"]["stop_windup_walk"]    = walk;
     const fs::path dir = gnss_test::tempDir() / ("gnss_station_misfit_" + tag);
     fs::create_directories(dir);
     { std::ofstream out(dir / "config.json"); out << j.dump(2); }
@@ -164,11 +168,25 @@ TEST(StationMisfit, TheAcceptedRateReachesTheRunWithTheResponseOff) {
 }
 
 // The test takes the phases at their stated noise.  Whole cycles of wind-up lost in a stop of the network are no noise: a file
-// that arms the verdict without the walk through the stop is told so.
-TEST(StationMisfit, TheVerdictWithoutTheWindUpWalkIsWarned) {
-    const std::string warning = "network.station_verdict without network.stop_windup_walk";
+// that arms the test without the walk through the stop is told so.
+TEST(StationMisfit, TheTestWithoutTheWindUpWalkIsWarned) {
+    const std::string warning = "network.station_misfit_test without network.stop_windup_walk";
     EXPECT_NE(loaderLog("no_walk", true, false).find(warning), std::string::npos);
     EXPECT_EQ(loaderLog("walk", true, true).find("without network.stop_windup_walk"), std::string::npos);
-    EXPECT_EQ(loaderLog("no_verdict", false, false).find("without network.stop_windup_walk"), std::string::npos)
-        << "nobody asks the test";
+    EXPECT_EQ(loaderLog("no_test", false, false).find("station_misfit_test"), std::string::npos) << "off: not a word of it";
+}
+
+// The key is off by default, and refused where neither the response nor the verdict is there to ask the question.
+TEST(StationMisfit, TheKeyIsOffByDefaultAndNeedsSomebodyWhoAsks) {
+    GnssConfig plain, alone, verdict;
+    ASSERT_TRUE(load(plain, 0.0288));
+    EXPECT_FALSE(plain.getNetworkConfig().station_open->misfit_test);
+    EXPECT_FALSE(load(alone, 0.0288, [](nlohmann::json& n) { n["station_misfit_test"] = true; }));
+    ASSERT_TRUE(load(verdict, 0.0288, [](nlohmann::json& n) {
+        n["station_misfit_test"] = true;
+        n["station_verdict"]     = true;
+    }));
+    NetworkTestRun fx(verdict);
+    EXPECT_TRUE(fx.ctx().knobs.station_misfit_test);
+    EXPECT_FALSE(fx.ctx().knobs.station_open);
 }

@@ -15,8 +15,11 @@
  * here is intended for use outside these config loaders.
  */
 
+#include "config/KnownConfigKeys.hpp"   // noteShortConfigName (an old short name was read)
+
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
@@ -46,6 +49,28 @@ inline std::string joinStrings(const std::vector<std::string>& v,
         r += s;
     }
     return r;
+}
+
+/// @brief The constellations named in @p active that have no signal-priority list.
+///
+/// A constellation in @c processing.active_systems without a
+/// @c processing.signal_priorities list admits no signal: the user's model skips its
+/// satellites (one path without a word), and a network station carries an
+/// inter-system bias no row reaches.  The loader reports each one so the drop is
+/// never silent.  A list that is present but empty
+/// admits nothing either and is reported the same way.
+/// @param active      The configured active systems, in configuration order.
+/// @param priorities  The parsed signal-priority lists by constellation name.
+/// @return The names of @p active with no non-empty list, in @p active's order.
+inline std::vector<std::string> activeSystemsWithoutPriorities(
+    const std::vector<std::string>& active,
+    const std::map<std::string, std::vector<std::string>>& priorities) {
+    std::vector<std::string> out;
+    for (const auto& sys : active) {
+        const auto it = priorities.find(sys);
+        if (it == priorities.end() || it->second.empty()) out.push_back(sys);
+    }
+    return out;
 }
 
 /// @brief Recursively overlay @p overlay onto @p base, in place.
@@ -128,8 +153,10 @@ T jval(const nlohmann::json& root, const std::string& newPath,
        const std::string& legacyKey, const T& defaultVal) {
     if (auto* p = resolvePath(root, newPath))
         return p->get<T>();
-    if (!legacyKey.empty() && root.contains(legacyKey))
+    if (!legacyKey.empty() && root.contains(legacyKey)) {
+        noteShortConfigName(newPath, legacyKey);
         return root[legacyKey].get<T>();
+    }
     return defaultVal;
 }
 
@@ -166,8 +193,10 @@ inline const nlohmann::json& jsection(const nlohmann::json& root,
                                       const std::string& legacyKey = "") {
     if (auto* p = resolvePath(root, newPath))
         return *p;
-    if (!legacyKey.empty() && root.contains(legacyKey))
+    if (!legacyKey.empty() && root.contains(legacyKey)) {
+        noteShortConfigName(newPath, legacyKey);
         return root[legacyKey];
+    }
     static const nlohmann::json empty = nlohmann::json::object();
     return empty;
 }

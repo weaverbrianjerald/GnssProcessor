@@ -111,6 +111,20 @@ StationMoveEpoch passAStationMoveReadStage(const PassAView& v);
 void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves);
 
 /**
+ * @brief At the first epoch after a stop of the whole network: route D reads the stations' moves over the stop.
+ *
+ * With the test of the held integers the slip detectors start anew there (@ref networkStopReturn), and the epoch's own
+ * readings are empty.  The detectors as they were before the stop are run on the epoch's observations, the moves are read from
+ * them and answered as at any other epoch (@ref passAStationMoveSettleStage), and the copies are dropped.  Only the openings
+ * and their records stay: the stations' own detectors, their resets and the epoch's readings are left as they were, so no
+ * arc is restarted for a difference that spans the stop.  The test of the held integers takes the stations opened here as
+ * moved (network/ar/RingFixStopStation.hpp).
+ *
+ * @param v The PASS A view of the epoch.
+ */
+void passAStopMoveStage(const PassAView& v);
+
+/**
  * @brief Reads each satellite's own between-epoch step from the IF-TD pools as the slip test sees it, once per epoch: the
  *        common-band preview, the IF-TD driver and the jump test take the same numbers.
  *

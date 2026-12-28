@@ -378,6 +378,23 @@ TEST(RingFixStopStation, MoreThanHalfAsOneBlockNamesTheStationsAtRest) {
     EXPECT_EQ(b, (std::vector<int>{0, 1, 2}));
 }
 
+// The same region with five of its six moved stations read by route D, which measures each station by itself.  Their displacement
+// is unknown from the start, the sixth is in the minority now and is named, and nobody at rest is.
+TEST(RingFixStopStation, WithRouteDsStationsTheRestOfABlockIsNamed) {
+    Net n(9, 9, {}, /*one_sky=*/true);
+    for (int s = 3; s < 9; ++s) n.shift(s, {0.30, 0.10, 0.0});
+    n.in.opened = {3, 4, 5, 6, 7};
+    n.in.asked  = {0, 1, 2, 8};
+    const RingFixStopTestResult r = n.test();
+    ASSERT_EQ(movedStations(r), (std::vector<int>{3, 4, 5, 6, 7, 8}));
+    for (std::size_t i = 0; i < 6; ++i) EXPECT_EQ(r.moved[i].known, i < 5) << i;
+    EXPECT_NEAR(r.moved[5].T / 217.19191, 1.0, 1e-6);
+    EXPECT_LT((r.moved[5].offset_enu - Eigen::Vector3d(0.30, 0.10, 0.0)).norm(), 1e-6);
+    EXPECT_TRUE(r.named.empty());
+    EXPECT_EQ(kept(r), 52);
+    for (const int s : {1, 2}) EXPECT_EQ(n.keptAt(r, s), 8) << s;
+}
+
 // A station of which an arc has no line of sight cannot be asked; without a level nobody is.
 TEST(RingFixStopStation, WithoutALineOfSightOrALevelNobodyIsAsked) {
     Net n(8, 9);
@@ -467,7 +484,7 @@ struct Bed {
     static long long integer(int s, int k, int b) { return 10 * s + k - 3 * b; }
 
     Bed(std::vector<Eigen::Vector3d> d, const std::function<void(nlohmann::json&)>& set = [](nlohmann::json&) {},
-        std::map<std::tuple<int, int, int>, int> cycles = {})
+        std::map<std::tuple<int, int, int>, int> cycles = {}, int route_d = -1)
         : moved(std::move(d)), slipped(std::move(cycles)) {
         std::string why;
         EXPECT_TRUE(load(cfg, set, &why)) << why;
@@ -491,6 +508,14 @@ struct Bed {
             net::StationPositionCarry& pc = net::put(ctx.entities.stations, StationId{s}, &net::StationState::pos);
             for (std::optional<LocalCarry>& a : pc.enu) a = LocalCarry{0.0, 1e-6, now_s - kHourS};
             pc.first_s = now_s - 4.0 * 3600.0;
+            if (s == route_d) {   // opened at this epoch, before the solve
+                net::StationPositionOpening o;
+                o.open_s = now_s;
+                o.sigma_h_m = fx->ctx().knobs.open_sigma_h_m;
+                o.sigma_u_m = fx->ctx().knobs.open_sigma_u_m;
+                o.route = 'D';
+                pc.opening = o;
+            }
             for (int k = 0; k < kSat; ++k) {
                 ctx.carry.stop_return.through.insert({s, satName(k)});
                 if (s == 0) continue;
@@ -721,6 +746,24 @@ TEST(RingFixStopStationStage, NothingMovedChangesNothing) {
     EXPECT_EQ(bed.rf().stop.accepted, 4 * Bed::kSat);
 }
 
+// Station 2 is opened already at this epoch, as route D opens one before the solve.  It is taken as moved and not asked; its
+// record is route D's and stays so.
+TEST(RingFixStopStationStage, AStationRouteDOpenedIsTakenAsMoved) {
+    Bed bed(kMoveAt2, [](nlohmann::json&) {}, {}, /*route_d=*/2);
+    ASSERT_EQ(bed.test(), EpochAction::Proceed);
+    const RingFixStopState& S = bed.rf().stop;
+    EXPECT_EQ(S.stations_route_d, 1);
+    EXPECT_EQ(S.stations_moved, 0);
+    EXPECT_EQ(S.stations_opened, 0);
+    EXPECT_EQ(S.stations_asked.count(2), 0u);
+    EXPECT_TRUE(bed.fx->ep().ws.positions_opened.empty());
+    EXPECT_EQ(bed.carry(2)->opening->route, 'D');
+    EXPECT_GE(bed.held(2), 5);
+    for (const int s : {1, 3, 4}) EXPECT_EQ(bed.held(s), Bed::kSat) << s;
+    EXPECT_LT((bed.position(2) - kMoveAt2[2]).norm(), 0.01);
+    EXPECT_LT(bed.worstBias(), 0.01);
+}
+
 // ---- Who is asked ----
 
 TEST(RingFixStopAsked, HeldStationsOnceForEachStopAtTheStopsShare) {
@@ -765,6 +808,7 @@ TEST(RingFixStopAsked, TheNextStopAsksAgain) {
 TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     RingFixStopState s;
     s.stops = 1;
+    s.stations_route_d = 7;
     s.station_readings = 54;
     s.stations_moved = 3;
     s.stations_slipped = 1;
@@ -776,10 +820,10 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     s.moved_edges_staying = 1;
     s.route_a_silent = 1;
     const std::string off = ringFixStopRunEndText(300.0, s, 0.001, 0), on = ringFixStopRunEndText(300.0, s, 0.001, 0, true);
-    EXPECT_EQ(off.find("Stations asked"), std::string::npos);
+    EXPECT_EQ(off.find("Stations "), std::string::npos);
     EXPECT_EQ(on.substr(0, off.size()), off);
     EXPECT_EQ(on.substr(off.size()),
-              "  Stations asked whether they moved 54: 3 named (1 with an arc of their own named beside it), 2 opened, 1 refused "
+              "  Stations taken as moved from route D 7.  Stations asked whether they moved 54: 3 named (1 with an arc of their own named beside it), 2 opened, 1 refused "
               "by the frame's floor; 12 link(s) released with them, 4 more unproven with the displacement unknown, 5 tree edge(s) given up "
               "with them and 1 still pinned; route A of the "
               "earthquake response did not ask at 1 epoch(s).");
