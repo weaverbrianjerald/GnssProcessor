@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
 
-**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time; its own answer to slips and second codes leaves 0.2 % of the data rows out. Next: the first runs on 1 s and 5 s data, which also decide whether the fast process's slips need a way to the slow engine. Piece 4, the one product, is designed.
+**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time; its own answer to slips and second codes leaves 0.2 % of the data rows out. On 1 s and 5 s data of the simulator they differ by 3.2 mm one hour after a cold start. At 1 s the wide-lane slip test cuts falsely; kept silent (`mw_wait_s` longer than the run) nothing is cut falsely and 120 of 120 planted slips are found at once. The slow engine finds the same slips at its own next epoch, so no way in is built. Open: observed data at 1 s. Piece 4, the one product, is card TWP.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -508,3 +508,116 @@ Engine `gnss_processor_fast7.exe` (6be9ffb, sha256[:16] ffb471046195aa18), 284 o
 
 **The comparison tool counts two more files as different,** so its own verdict reads "not met" three times. They were read in full: of the start record's 4,599, 4,735 and 4,178 fields only the build's date, the time of writing, the measured time of an epoch and the hash of the settings file differ, and that hash differs by the run
 folder's name in the file; of the saved state one line of 27,186, 32,327 and 17,091, the one with the time of writing. The bar is met.
+
+## 2026-12-27, 22:59: round 53's mend acts in the fast process too: up to 0.003 mm on day 146
+
+Measured by session `buildtime` on the one product (`gates/bg_writer_1227/r54same/FORECAST.md`), an engine without round 53 against one with it. A loss-of-lock flag in the first 150 s is answered now: the first is CPVG00CPV/G26 at 183660, "diagnostic" before and "refloat" after. On day 146 the clocks' distance from the network's own moves
+by at most 0.003 mm rms in any five minutes; on the simulator nothing moves. With `mw_wait_s` 0 both engines write the same product to the byte, so this is the whole cause. The clock numbers above were read before round 53 and stand to the digits given.
+
+## 2026-12-27, 23:15: second reading (session `buildtime`): nothing stops the offer; one sentence is wrong, five points stay open
+
+Read: the branch at 436a63b against int b370dc0, without the hand-over and its file, which are `buildtime`'s; those were read by `newuser-fixes`. Without the keys every path is closed.
+
+**Correction to the rules of 14:13, number 3 (signals).** "So a line of sight the slow engine's screens had out is out here too" does not hold. The hand-over lists the signals of all data rows of the solve. The test within the epoch and the screen of gross lines of sight leave rows out on copies of their own, so a row they left out still counts as used and
+comes in here with its full weight. Neither half hour of the proofs has such a case; a day of the record has one or two gross lines of sight in six hours. `buildtime` hands the left-out rows over after round 54.
+
+**Open, by weight:**
+
+1. **A gap of the whole network.** A stretch of tracking goes on when the signal was there at this process's last epoch. When all stations are away together, that last epoch lies before the gap, and the stretch goes on over it. A bound on the time itself closes it; how long a gap may be at 1 s, where single seconds are missing often, has to be read
+   on observed 1 s data first.
+2. **No test of an outlier.** One undetected phase error of a cycle at one of 15 stations moves that satellite's clock by about 13 mm until the next solve. The residuals for a test are there.
+3. **A covariance that is not positive definite** is not noticed when the held values are whitened; one that is not a number is.
+4. **Runs on files solve twice at each network epoch:** the hand-over of the epoch itself is there, taken for the comparison, and also creates receiver phase biases that a live process would not have yet. The time an epoch holds both solves there.
+5. **After a flicker the slow engine weighs a phase down until its arc has settled** (`networkSignalIntegrity`); the fast process has no carried arcs and exempts nearly all (day 146: 3,943 of 4,018).
+
+## 2026-12-27, 23:22: the first runs on 1 s data read. The clocks hold the bar at 1 s and at 5 s; at 1 s the wide-lane test cuts falsely
+
+Engine `gnss_processor_fast7.exe` (6be9ffb), runs `runs_fast/evleg_1s_{slow,fast1s_age30,fast5s_age30}`, every run exit 0, table `gates/full_network_1227/fast/one/RESULT.txt`. The network's own run held 40,106 link-epochs right and none wrong. Read over the last ten minutes, solves 30 to 59 s old.
+
+| reading | bar | at 1 s | forecast | at 5 s | forecast |
+|---|---|---:|---|---:|---|
+| 1. at the network's epochs, between satellites, rms | 5 mm | 3.30 mm | 2.4 (1.7 to 4) | 3.17 mm | within 0.2 of the 1 s run |
+| 2. between them, against the straight line | 5 mm | 3.82 mm | 2.5 (1.8 to 4.2) | 3.65 mm | 2.5 (1.8 to 4.2) |
+| 3. arcs cut by the fast process alone | under 17 | **464** | 20 (0 to 200) | 2 | 5 (0 to 60) |
+| 4. time an epoch, 4 threads, shared machine | under 1 s | 0.20 s | 0.15 (0.08 to 0.35) | 0.19 s | the same |
+| 5. data rows left out, the whole run | | **7.7 %** | 1.5 (0.2 to 6) | 2.1 % | 1 (0.2 to 5) |
+
+- **The clocks are less good than on the earlier set** (1.9 mm at 30 s), inside the forecast: this network is one hour old. E24, in view for less than half an hour, is 8 mm off and gives 11 % of the sum of squares.
+- **In its first 30 to 60 s the fast process has clocks from code alone** (up to 1 m off): a held phase needs a solve from after its start. Such a clock says 0 stations; a writer has to leave it out, as the one product does.
+- **The way in for slips is not needed at 5 s.** At 1 s the count is far over its bar, and every cut is false: the set has no slips.
+
+**Why the wide-lane test cuts falsely at 1 s.** It compares the deviation from the running mean with 8 times the spread of neighbouring samples (`estimation.cycle_slip.mw_detect_reference`, `hatch_mean`). For independent samples that spread is 1.41 times the level's, and the bar stands at 11 sigma. When the code noise lasts 10 s, neighbours at
+1 s are nearly equal and the bar falls to 3.5 sigma of what is tested. Counted against this law (`fast/mw_law.py`):
+
+| | law, noise of 10 s | measured |
+|---|---:|---:|
+| spread of neighbours over spread of the level, 1 s | 0.436 | 0.445 |
+| the same, 5 s | 0.887 | 0.897 |
+| lines of sight cut falsely in ten minutes, 1 s | 246 | 232 |
+| the same, 5 s | 0 | 1 |
+
+The roof receiver's code lasts longer than 10 s on some signals, so observed 1 s data will be worse. **The law holds for every user of this test at a short interval,** the receivers in real time included.
+
+**The mend to try, frozen before its run:** `mw_detect_reference` `time_difference`, which is in the code: the step from one sample to the next against its own spread. Forecast at 1 s: arcs cut alone in the last ten minutes 0 (0 to 16); data rows left out 2.1 % (1.5 to 3); reading 1 3.17 mm (3.0 to 3.35). The bar in metres stays the
+same, 8 times the same spread, but a slip is met once, at its own epoch, and not again at each later one; what that costs has to be read on data with slips.
+
+## 2026-12-27, 23:28: the wide-lane test on time differences read: the false cuts are gone
+
+Run `runs_fast/evleg_1s_fast1s_age30_td`, the engine and the data of the 1 s run before, one setting changed, exit 0, table `gates/full_network_1227/fast/one/RESULT_td.txt`.
+
+| at 1 s | running mean (as today) | time differences | forecast | at 5 s, as today |
+|---|---:|---:|---|---:|
+| arcs cut alone in the last ten minutes | 464 | 2 | 0 (0 to 16) | 2 |
+| data rows left out, the whole run | 7.7 % | 2.1 % | 2.1 (1.5 to 3) | 2.1 % |
+| reading 1, at the network's epochs | 3.30 mm | 3.17 mm | 3.17 (3.0 to 3.35) | 3.17 mm |
+| reading 2, between them | 3.82 mm | 3.67 mm | none was frozen | 3.65 mm |
+| stations a satellite (in the solve 15.7) | 13.3 | 15.6 | none was frozen | 15.6 |
+
+- **The way in for the fast process's slips can wait** at 1 s too: 2 arcs in ten minutes against the bar of 17, on this set.
+- **What is left out now** (2.1 %) is nearly all from the first minute: phases tracked only since this process began, until a solve from after its start is in use.
+- **Not shown:** that the test still finds a slip. The set has none. A slip is met once now, at its own epoch. At 1 s the tests on phase alone (geometry-free, ionosphere-free) are the sharper ones; planted slips have to show it.
+
+## 2026-12-27, 23:29: two limits of that mend, from the ledger
+
+- **It is not proven on observed data, and there is a reason for doubt.** The ledger keeps `mw_detect_reference` `time_difference` off for receivers at 30 s (2026-12-06, 85 field starts). It brings a second check with a fixed bound: the running mean against the median of the last 20 samples, 0.4 of a wide lane. Slow code error passed that bound at SCRZ and UTQI, 236 Galileo
+  and 179 GPS flags against 24 and 72. At 1 s the median covers 20 s, so slow code error may do the same. The set here cannot show it: its code noise lasts 10 s and no longer. If observed 1 s data show it, the test of the step is needed without that second check.
+- **"The receivers in real time included" was too wide.** `realtime_ppp_rtk.json`, `realtime_igs_ntrip.json` and `sbf_replay_covl145.json` set `time_difference` already; `realtime_ppp_rtk_AR.json` and `sbf_replay.json` run the test as it is by default.
+
+## 2026-12-27, 23:32: slips planted in the 1 s files: design and forecast (before the runs)
+
+120 slips on 120 lines of sight above 15 degrees at 52 stations (`fast/slips_1s.py`, drawn with a fixed seed), without a loss-of-lock flag: 30 of one cycle on the first band, 30 on the second, 30 on both, 30 that the geometry-free combination cannot see (GPS 9 and 7 cycles, Galileo 4 and 3). The hand-overs are those of the
+network's own run without slips, so each cut is the fast process's own. Two runs, the wide-lane test on time differences and on the running mean.
+
+**Forecast,** both runs: cut at their own epoch 118 of 120 (112 to 120), by the tests on phase alone; the wide-lane test finds only GPS's 9 and 7 at once (two wide lanes, 1.72 m, against a bar near 1.3 m). Clocks with time differences 3.2 mm (3.1 to 3.6). **Bar:** at most 2 of the 30 of any kind never cut. More than that, and the fast process
+is not fit for 1 s data, whatever the wide-lane setting.
+
+## 2026-12-27, 23:46: the planted slips read: 120 of 120 at their own epoch, with either wide-lane setting
+
+Runs `runs_fast/evleg_1s_slips_{td,mean}`, exit 0, table `gates/full_network_1227/fast/one/RESULT_slips.txt`.
+
+| | time differences | running mean, as today |
+|---|---:|---:|
+| slips cut at their own epoch, first / second / both / 9 and 7 or 4 and 3 | 30 / 30 / 30 / 30 | 30 / 30 / 30 / 30 |
+| of them seen by the wide-lane test at all | 2 | 13 |
+| arcs cut falsely in the last ten minutes | 2 | 444 |
+| clocks at the network's epochs | 3.25 mm | 3.37 mm |
+
+- **The wide-lane test adds nothing here.** Every slip was found by the joint jump test (`network.cycle_slip.gf_arc_jump`, armed in the reference files), most by the ionosphere-free step test too. The joint test weighs the geometry-free, the ionosphere-free and the wide-lane step together and named the planted pairs; so the fourth kind is not
+  invisible to it, as the design said, only to the geometry-free step alone.
+- **What it does not show:** this ionosphere is quiet. On observed data at 1 s the steps are larger.
+
+**So the test can stay silent at 1 s, without the setting the ledger warns of.** `network.fast_engine.mw_wait_s` already holds it back after the start; with a time longer than the run it only notes. **Forecast,** the same files, `mw_wait_s` 100000, frozen before the run: 120 of 120 (118 to 120), arcs cut falsely 0 (0 to 2), clocks 3.25 mm
+(3.15 to 3.35).
+
+## 2026-12-27, 23:51: the wide-lane test kept silent at 1 s: no false cut, every slip found
+
+Run `runs_fast/evleg_1s_slips_silent`, `mw_wait_s` 100000, everything else as today, exit 0, table `gates/full_network_1227/fast/one/RESULT_slips.txt`. All in the forecast: **120 of 120 slips cut at their own epoch, 0 arcs cut falsely, clocks 3.25 mm.** The 240 cuts of the run are the two signals of each planted slip and nothing else.
+
+**For 1 s this is the setting to take:** a key of this card, no code, and none of the doubt about `time_difference` on observed data. At 5 s and 30 s the default of 150 s stays.
+
+**Does the slow engine meet these slips itself?** A slip stays in the data, so its next epoch, at most 30 s later, holds it. Whether its tests at 30 s find all that the tests at 1 s find decides what a way in for the fast process's slips would be worth. To be read: the network's own run on the 30 s copy of the same files (`slips_1s.py slow`).
+**Forecast, frozen before the run:** 118 of 120 (110 to 120) cut at the next epoch of 30 s; those missed, if any, of the kind "both". Bar: a kind of which more than 2 of 30 are missed asks for the way in.
+
+## 2026-12-28, 00:01: the slow engine finds the same slips itself: no way in is needed
+
+Run `runs_fast/evleg_1s_slips_slow` (30 s, cold, exit 0), table `gates/full_network_1227/fast/one/RESULT_slipslow.txt`: **120 of 120 flagged and answered at the next epoch of 30 s,** no flag on another line, 38,831 held link-epochs right and none wrong. In a quiet ionosphere. Results from here on go to a card of their own: this file is near its size limit.
