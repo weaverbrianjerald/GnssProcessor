@@ -99,12 +99,13 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
                 log->info("Network (PES) ring-fix readings: the ring fix is off, so the key is inert");
         }
         // The sparse station normals, when armed: how many stations the nonzero-entry formation
-        // formed and how many it declined to the dense products.  A build with fused multiply-add
-        // declines every station by design (NetworkNormalEquations::sparseFormationOnThisBuild).
+        // formed and how many it declined.  A build with fused multiply-add declines every station
+        // by design (NetworkNormalEquations::sparseFormationOnThisBuild); there the shared blocks are
+        // added by columns (the first line above), or formed by the dense products.
         if (pnc.sparse_station_normals) {
             const auto& fc = est.normals().stationFormationCounts();
-            log->info("Network station normals: {} formed sparse, {} formed dense after the sparse "
-                      "formation declined the shape{}", fc.sparse, fc.dense,
+            log->info("Network station normals: {} formed sparse, {} declined by the sparse formation{}",
+                      fc.sparse, fc.dense,
                       NetworkNormalEquations::sparseFormationOnThisBuild()
                           ? "" : " (this build has fused multiply-add: it declines every station)");
         }
