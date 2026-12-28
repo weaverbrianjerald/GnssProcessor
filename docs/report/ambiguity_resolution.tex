@@ -359,6 +359,8 @@ The added term models one independent error of variance $\sigma_{\mathrm{fl}}^2/
 pairs included. It returns the best integers $\check{\bm{n}}$ and the distances $s_1$ and $s_2$.
 With \texttt{fix\_by\_constellation} (default off) a refused set is followed by the largest set of whole constellations that
 passes the same search and tests, so that a pair of one constellation cannot refuse the pairs of the others.
+The key stays off: at receivers with GPS and Galileo, a first fix that both together refused and one alone made was wrong
+far more often than a common first fix.
 \codenote{\texttt{AmbiguityResolver::nlRowCoefficients} and \texttt{buildSearchProblem\_} in
 \texttt{filter/AmbiguityResolver.cpp}}
 
