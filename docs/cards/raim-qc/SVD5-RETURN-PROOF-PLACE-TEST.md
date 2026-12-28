@@ -172,3 +172,8 @@ what it learned then.
 **2026-12-28, the same run with the key on to 07:30** (`gates/hpc_1227/place_test_3/QC_on_0730`, equal to the shorter one to 06:00): S32000SIM does not come back. Its proof ends at 06:21:00 as unsettled, the place alone failing, 30 seconds before
 its third reading would have fallen due, and the next try starts at 08:21:00. With an hour or more for a new proof it is back after 09:00 at the earliest, where the run without the key has it back at 05:21:30: **the miss costs this station about four hours,** not the
 39 minutes counted above. Of the eleven stations that went out seven are back by 07:30 (two more after 06:00, both 4 cm or more off and not asked), three end unsettled on other bars, one on the place.
+
+**Corrected the same day (cards-census):** about five hours, not four. This station's first proof settled 120 minutes after its start (105 to 173 on the simulator), so the try of 08:21 has it back at about 10:20; and if the network is
+still shifted by then, it is asked again. Its yes to arming stands with the larger number: no reference file runs this form, no wrong integer more, 24 of 24 without delay in a sound network.
+
+**What reopens the question:** a run of the record, or of a service, in which a proof ends unsettled on the place alone (event `sta_unsettled` with `reason=place`).
