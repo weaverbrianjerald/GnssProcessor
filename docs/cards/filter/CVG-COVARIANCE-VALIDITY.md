@@ -1,0 +1,133 @@
+# CVG: the receiver's covariance loses its validity and nothing says so
+
+**STATUS**
+
+- **id:** CVG
+- **topic:** filter
+- **status:** open
+- **summary:** At a simulator start without L2W the receiver's covariance has a negative eigenvalue from minute 94 on. On one build it
+  stays small and heals, on another it runs away two hours later: 84 m off at a stated error of zero. The first loss is rounding in the
+  ordinary measurement update, at an epoch in which a satellite is made the reference and reset at once, so that all pairs share its
+  1e6 m2. Every update is of Joseph's form and symmetrized; that does not help. Proposed: such a satellite is not made the reference,
+  and a check of the whole matrix at the end of every epoch, with a count and an answer. Nothing is built.
+- **knobs / posture:** measured with `processing.cov_audit` (off in every file). Proposed: two keys, off.
+- **source:** the managing session's order of 2026-12-28; found by the HPC session with the parked third rule of card
+  [PLB](../user-ar/PLB-PHASE-CHOSEN-ON-THE-STREAMS-BIASES.md); pages `D:/GnssProcessorSupport/gates/userside_1221/covvalid/` and
+  `second_latchgaps/REFERENCE_BACK_AND_FORTH.md`.
+
+**Outcome.** Open; desk work and measuring runs only. The cause is proven in 60 digits on the engine's own matrices: the update that loses
+the matrix is off by 7e-9 m2 where held variances are 1e-8, and valid when computed exactly. No receiver of the record is known to be hit:
+0 variances below zero in 100 million rows of hourly starts, and the same start with L2W stays valid through 44 changes of the reference.
+With an initial ambiguity sigma of 100 m in place of 1000 the loss does not occur (both engines, Windows).
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. The case, in three stages
+
+Simulator receiver S27000SIM, two systems, its L1W, C1W, L2W and C2W blanked, begun at second 262830 of the week. Two engines: today's
+(round 54's sources) and the one with the parked rule, which keeps GPS on one band; each built for Windows and for the cluster (Linux).
+
+| | today, Windows | today, Linux | with the rule, Windows | with the rule, Linux |
+|---|---|---|---|---|
+| matrix invalid at an epoch's end | 209 of 600 epochs | 157 | 141 | 351 |
+| first at minute | 94.5 | 95.5 | 93.5 | 93.5 |
+| first variance below zero, minute | 104.0 | 101.0 | 102.0 | 98.0 |
+| smallest eigenvalue, m2 | -8e-9 | -1.4e-8 | -1.5e-8 | -9.9 |
+| largest error, stated error of zero | none | none | none | 84 m, 78 epochs |
+
+1. **The loss, minutes 93 to 113.** Galileo's reference goes back and forth between E25 and E18 at every epoch. E25's phase bias is not
+   settled, so E25 is reset at every epoch; E18 stands below the 45 degrees that a reference needs. Integers are held all the time.
+2. **At rest, minutes 113 to 206.** The bias has settled, nothing adds to the loss: -1.4e-7 to -8.5e-8 m2.
+3. **The runaway, from minute 206.5, on one build.** The reference moves to E18 and sets of integers are imposed again, with a variance of
+   1e-7 m2 (`hold_variance`). An update with noise R turns a negative p along its direction into pR/(p + R), which grows and has a pole at
+   p = -R. `resolveAmbiguities` takes it from -1.0e-7 to -8.3e-7 in two minutes; from -1e-5 on the measurement update does the same with
+   the phase noise. The stated error reaches zero at minute 232, before the position has moved by 25 cm.
+
+Whether stage 3 comes is a matter of the last digits: the same rule on Windows ends at 18 mm.
+
+## 2. The step that loses it
+
+| the managing session's question | answer |
+|---|---|
+| first variance below zero | minute 98.0, in the row build (`model_build`): the change of the reference from E25 to E18. It only shows what was lost before |
+| the loss itself | 9 epochs earlier, minute 93.5: the measurement update (`kf_update`), at an epoch in which E25 is the reference and was reset |
+| kind of update | an ordinary measurement update; not a hold, a constraint or a reset |
+| its form | Joseph's, as every update of the receiver (`KalmanFilter::update`, `josephPseudoUpdate`) |
+| symmetry | restored exactly after each (card [SYM](SYM-EXACT-SYMMETRIZATION.md), armed); the largest asymmetry of any step is 2e-15 |
+
+**Why.** E25 is reset to 1e6 m2 (1000 m, `filter.initial_std.ambiguity`) and is made the reference in the same epoch, being the one
+satellite above 45 degrees. The change of the reference adds its variance to every pair: eight pairs a signal with 1e6 m2 each and
+1e6 m2 between them, and held differences of 1e-8 m2 among them. In double precision 1e6 is resolved to 1e-10. The update has to cancel
+the 1e6 and to leave the 1e-8.
+
+**The proof** (`exact.py`, the engine's own matrices of single epochs):
+
+| epoch | the engine's result against 60 digits | smallest eigenvalue, scaled to unit variances: exact, engine |
+|---|---|---|
+| E25 reset, E18 the reference | 7e-18 m2 | 1.1e-4, 1.1e-4 |
+| **E25 reset and the reference** (today's engine) | **7e-9 m2** | 1.1e-8, **-1.0e-9** |
+| the same (with the parked rule) | 5e-9 m2 | 3.9e-9, -6.7e-9 |
+| the same with 1e4 m2 in place of 1e6 | 3e-11 m2 | 1.1e-8, 1.1e-8 |
+| the same with 1e2 m2 | 9e-13 m2 | 1.1e-8, 1.1e-8 |
+
+Another library loses the same update (numpy: -1.4e-8). The matrix that the update reads is still valid. The state is not harmed: the
+position is off by 1e-7 m at most. So a reset by itself is harmless, and so is a change of the reference. The two in one epoch are not.
+
+**What the run of a whole start adds:** with an initial sigma of 100 m the matrix stays valid in all 600 epochs on both engines on Windows,
+with the same first lasting fix, the same number of held epochs and the same last hour (21.9 and 20.9 mm).
+
+## 3. What is proposed
+
+**A. The cause: a satellite that starts anew is not made the reference.** Card [PNS](../user-ar/PNS-PIVOT-NEEDS-STATES.md) asks that a
+reference has states (`estimation.between_satellite_sd.pivot_needs_state`, armed). This is its next step: states that are no longer at
+their start, a variance under a quarter of the initial one.
+
+- Where a candidate above 45 degrees has started anew, the present reference is kept, also below 45 degrees, while its own states are good.
+- Where no satellite of the constellation has better states, nothing changes: a network's start, a receiver's first epoch.
+- It also ends the back and forth: the reference then waits for the first epoch without a reset. That is 6 of 3,272 hourly starts of
+  today's receivers and 39 of 3,276 with BeiDou (five changes in a row or more).
+- In `PivotManager::selectPivotCandidates`, `bestCandidate` and `handleDisturbedPivot`. A key of its own, off.
+
+**B. The guard: the whole matrix is judged at the end of every epoch.** A check of the variances alone comes late: 9 to 19 epochs after the
+loss in the four runs, and never where the loss stays between states.
+
+- The check: the matrix scaled to unit variances has a Cholesky factor, but for a bound of rounding (n times 2.2e-16 times its largest
+  eigenvalue). 0.05 to 0.07 ms for 46 to 79 states.
+- **A loss of the size of rounding is lifted:** the negative eigenvalues go to the bound. On the two matrices above no variance changes by
+  more than 2e-9 of itself. Starting states anew instead would take one state in the first and two in the second, held integers all, for
+  an error of 7e-9 m2.
+- **A larger one, or any variance at or below zero, starts the states anew** that carry the negative direction, one by one until the matrix
+  is valid, and their holds are forgotten. Where the position is among them, the filter starts anew. The limit between the two answers: a
+  lift that would change a variance by more than 1e-6 of itself.
+- Both are events with the states' names, counters and a line at the run's end.
+- **No silent zero.** `sigma3dFromCovariance` (`src/core/realtime/ConsumerTrace.cpp`) takes `max(0, trace)`, and the resolver's gate on the
+  position's sigma does the same (`ArObserve.cpp`). A trace at or below zero has to read as "no stated error", and the epoch as without a
+  solution.
+- One key with three values: off, watch, act.
+
+**Not proposed.** *A smaller initial sigma for every receiver:* it would do (section 2) and is a setting, but it moves every run of the
+record in the last digits and leaves the mechanism in place. It is the way out where A cannot be had. *A square-root filter:* it would hold
+the matrix valid by construction, but 16 source files write the covariance (resets, changes of the reference, prunes), and all would
+have to work on the factor. A removes the one known source, B says when there is another.
+
+The comment in `filter/CovarianceReReference.hpp` that the receiver runs without a guard because "handovers are rare" is refuted by this
+card and changes with B.
+
+## 4. The proof that is asked of A and B
+
+1. **Unit cases:** eight pairs that share 1e6 m2 with held differences of 1e-8 (the loss in double, seen by the guard, lifted); a variance
+   below zero (its state starts anew, one event); the election with a fresh satellite above and a good one below 45 degrees.
+2. **The case itself** with the parked rule on both builds: valid at every epoch's end, under 5 cm in the last hour.
+3. **HPC's 434 starts without L2W** and the two hourly sets with the audit on: no epoch ends invalid with A; the guard is silent beside it.
+4. **The record:** B silent and every table the same bytes at 868 of 868 starts and in the 18 networks. A moves only starts at which a
+   fresh satellite was made the reference, named beforehand from the finished tables.
+
+## 5. Not known
+
+- Whether a receiver of today ever ends an epoch with an invalid matrix that no variance shows. Asked of the HPC session for the 57 starts
+  with the longest back and forth.
+- Why the start with L2W stays valid. Its smallest scaled eigenvalue at an epoch's end is 7e-9, as small as here, so it may be luck.
+- Other ways into a shared large variance: the resets of a whole constellation (a change of the network's datum) while pairs of another are
+  held have not been looked at.
