@@ -99,3 +99,31 @@ Built-in user, median of each hour in mm:
 **The options off, on slips.** A second reader ran the simulator before and after on three sets with cycle slips (4, 3 and 7 slips; one with third bands and coloured phase): all 34 files are equal to the byte (`gates/merge_r52/sim_slips/result.txt`).
 
 **Second reading** (another session, own script on the raw traces, written before it opened these numbers): every count and every hour of the built-in user of the two six-hour rows is the same on both sets, and the arms differ in the paths and the five settings only (`gates/full_network_1227/beidou/newbed/SECOND_READING_newbed.md`). It counted the engine's own audit. The true integers were worked out again only by the count free of frames above.
+
+## 8. The switch, 2026-12-27
+
+By the managing session's word of that day, on the author's rule to adopt what helps. `golden_sim_refound` and through it `golden_sim_gps_refound` read `D:/GnssProcessorSupport/sim_sets/simnet60_field_24h`, with the five conventions on and without `network.start_offset_hours`. Their five exceptions are gone. The two generated files are the files of the runs below but for the output path and the thread counts.
+
+- **The generator** has a key for it, `repoint`: every input path of the base below one folder is read below another. A path left behind fails the check.
+- **The run tool** `scripts/rapid_arm.py` refused every simulator network that starts in the first 30 minutes, so it would have refused the new reference file. It now asks the set: one whose own recipe dates its files exactly and reads the days before and after starts clean. The earlier set is refused as before.
+- **One exception has a new reason.** `estimation.cycle_slip.pair_step_cyc` compares L2W with L2C. The earlier set had no L2C, the new one has it, but no run on it has read the key.
+- **Saved states** of the earlier set are refused: the corrected Sun and the turns are part of the fingerprint. A user replayed on products of the earlier set needs the earlier settings.
+- **The built-in user's first hour** came out 35 mm worse with two systems and 55 mm better with GPS alone (section 7).
+
+**What names the earlier set.** It stays on disk, unchanged. None of these files changes with the switch.
+
+| File | Verdict | Why |
+|---|---|---|
+| `config/golden/golden_sim_rf0hv18.json` and its base files `config/refound/sim_gps_dual_rf0hv.json`, `sim_gps_dual_rf0hv_golden_2026-10-01.json` | stay | the frozen lineage; the reference files take the new folder on top of it |
+| recipes `config/sim/arl/*` (7), `config/sim/simnet60_clk_col_24h.json` | stay | they name it in a comment, as the recipe they came from |
+| `scripts/scenario_matrix.py`, `scripts/smx/matrix.json`, `scripts/clock_level/scb_arms.py` | stay | their arms are defined on the frozen lineage |
+| `scripts/ird_make_arms.py`, `scripts/irdg_grade.py`, `scripts/clock_level/scl2_codepred.py` | stay | arms and readings of closed cards |
+| `scripts/gcb_bds_fixture.py` | stays | it makes the earlier set's BeiDou sibling, which the new set replaces |
+| `scripts/e1_code_ref_bed.py`, `e1_event_bed.py`, `nrf_code_bias_bed.py`, `nrf_mode_bed.py`, `ztl_zwd_grade.py` | stay | the set is an argument; the earlier one is only their example |
+| `tests/network/test_ring_fix_windup_parse.cpp` | stays | a comment on where its sample lines come from |
+| `scripts/ztl_colour_grade.py`, `scripts/clock_level/lgm_grade.py`, `scripts/e1_reach.py` | **move** | their default folder is the earlier set; until then `--fixture` must be given for a run on the new one |
+| `gates/ge_port_2026-12-06/ge_truth.py`, `ge_dose.py` | **move, before the next record is read** | they read the true integers, the wind-up and the wet delay from the fixed folder, and the wind-up differs on the new set |
+
+The five that move should read the folder from the run's own `network.ring_fix.truth_root`, as `gates/manager_tools/audit_free_of_frames.py` does. `scripts/event_leg.py` and `scripts/cost_attrib/abba.sh` name the reference file with the late start of the earlier set. Both work on the new one, 31 minutes in.
+
+**Three systems on the set** (session regional-loss, 2026-12-27, run `runs_gec/_rap_D2_newbed_2`, the engine of the BeiDou port, two hours from 00:00:30 with the settings of the clean start): 158,853 held link-epochs right (GPS 58,480, Galileo 45,948, BeiDou 54,425), 0 wrong, 0 wrong decisions, by the engine's audit. BeiDou-3 on B1I and B3I; the BeiDou-2 satellites were left out by name; B2a and B1C were not used. None of the 94,938 GPS and Galileo integers shared with the two-system run differs.
