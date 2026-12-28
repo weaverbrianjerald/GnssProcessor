@@ -108,3 +108,13 @@ The reader agrees with the design. What it asked for is built (83a78ee, on round
 | GPS and Galileo, day 146 | 3, 3 | 0.000 % | 640, 640 |
 
 **To be done once more when it lands:** netstop-next's mend of the jump test for round 55 (`net/gf-jump-own-scale-2026-12-28`, key off) keeps no memory of its own. The comparison is run again on the merged code with its key on.
+
+## 2026-12-28, 07:40: the reader's second look, and one limit left open
+
+netstop-next has read the restore of the detector in 83a78ee: right and complete, nothing against the offer. It names one case, without making it a condition.
+
+**The case.** `IE` carries the shortest step between two epochs, by which the wet delay's rule knows a missed epoch (more than one and a half times that step). A state written at 1 s and read at 30 s brings 1 s with it. Every ordinary step then counts as a gap, and the change of the wet delay is taken out at every epoch, which round 54's form avoids on purpose. The other way round is harmless: the shortest step falls at the first epoch.
+
+**Not mended, and why.** Only `network.cycle_slip.if_phase_td_wet_delay` reads the value, and no reference file sets it. The reader's mend, the interval in the line `IM`, does not work as it stands: `IM` is compared with the reading run's settings, and an archive network run learns its interval from its second epoch, not from a setting. Another number in that line would have nothing to be compared with.
+
+**When it must be closed:** before a run with that key takes a state from a process of a shorter interval. Then the detector should take the resumed run's own step once it has seen it, with a unit case for 1 s to 30 s. Until then the rule of use stands in `docs/onboarding/warm_start.md`: a state goes to a run with the same interval.
