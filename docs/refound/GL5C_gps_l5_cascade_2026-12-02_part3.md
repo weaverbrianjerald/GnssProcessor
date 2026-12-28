@@ -386,7 +386,10 @@ the 1,560 starts that ended the handovers without states (2 to 0; largest error 
 441 of the 541 requests (381 later, 60 never) and the error after an hour by more than 1 mm in 19 runs, 13 worse and 6
 better, WTZZ on day 155 by 5 mm at all five start times. The threshold is no part of the defect and is out since 0099390.
 
-The 1,560 starts on this final form are asked for and open.
+**The final form over the 1,560 starts** (code of 0aafadc on b370dc0, engine e76b2d4644162f38; read by the cluster session):
+no satellite without states taken, largest error after an hour 75 mm. Against no mend SCRZ on day 145, begun six epochs
+early, goes from 5,342 to 40 mm and its first lasting fix from minute 169 to 132.5; one other start moves by more than 1 mm
+(SCRZ on day 153, four epochs early, 43.7 to 45.5) and no other first fix by over 5 minutes. 541 requests, as without a mend.
 
 **The setting is not worth arming.** Made at once, 367 of the 541 requests change none of six figures against a run without
 the handover, and 6 move the error by more than 1 mm (count of the second reader). Made later it does what it is for, and that
