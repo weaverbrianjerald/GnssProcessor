@@ -41,6 +41,8 @@
 #include <sstream>
 #include <string>
 #include <system_error>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
