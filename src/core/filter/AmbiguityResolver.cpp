@@ -2806,6 +2806,7 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchWithFallback_(
         // Refused, and the rounding form let lanes in: the rule's own lanes, at the same epoch.
         WlcSearch second = searchAndAccept_(ep, *by_rule, pairs, x, P, observations);
         noteSecondSearch_(ep, all, search, *by_rule, second, pairs);
+        second.refused_first = search.result.ending;
         search = std::move(second);
     }
     return search;
@@ -2863,13 +2864,22 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
         ++endings[sys].n_candidates;
     }
     const auto judged = [&](const std::set<char>& set, const WlcSearch& s) {
+        // The lanes in the accepted set.  A second search is over some of them only, and they can all be of other
+        // constellations: such a one stays float, refused as the first search was.
+        std::set<int> rows;
+        for (const auto& row : s.result.fixed_dd_rows) rows.insert(row.state_idx_i);
+        std::map<char, int> taken;
+        for (const NlCandidate& c : all.candidates)
+            if (rows.count(pairs[c.dd_idx_1].state_idx_i) > 0) ++taken[letterOfSat(pairs[c.dd_idx_1].sat_i)];
         int n = 0;
         for (const char sys : set) {
             ConstellationEnding& e = endings.at(sys);
             n += e.n_candidates;
-            e.ending = s.result.ending;
+            e.n_fixed           = s.result.success ? taken[sys] : 0;
+            const bool left_out = s.result.success && e.n_fixed == 0;
+            e.ending = left_out ? s.refused_first : s.result.ending;
             e.ratio  = s.result.search_ratio;
-            e.p_s    = s.result.success ? s.result.p_succ : 0.0;
+            e.p_s    = s.result.success && !left_out ? s.result.p_succ : 0.0;
         }
         return n;
     };
@@ -2887,7 +2897,7 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
             if (e.ending == ArEnding::Fixed) {
                 ++c.fixed;
                 c.fixed_apart += apart ? 1 : 0;
-                c.candidates_fixed += e.n_candidates;
+                c.candidates_fixed += e.n_fixed;
             }
             s.result.split_endings.push_back(e);
         }
@@ -2899,8 +2909,11 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
     WlcSearch whole = search({ letters.begin(), letters.end() }, all, by_rule);
 
     // Refused: the largest set of fewer constellations that passes.  It is the last: those left over were searched on
-    // the same float, so their integers could contradict the position the set has given, and nothing would tell.
-    for (std::size_t size = letters.size() - 1; !whole.result.success && size > 0; --size) {
+    // the same float, so their integers could contradict the position the set has given, and nothing would tell.  One
+    // constellation alone is not tried: its few pairs pass the tests on a position that is still decimeters off, and
+    // the refusal by the other constellation is then the only sign of it.
+    constexpr std::size_t kFewestTogether = 2;
+    for (std::size_t size = letters.size() - 1; !whole.result.success && size >= kFewestTogether; --size) {
         std::optional<WlcSearch> best;
         std::set<char> best_set;
         int n_best = 0;
@@ -2922,8 +2935,9 @@ AmbiguityResolver::WlcSearch AmbiguityResolver::searchBySystem_(
         if (!best) continue;
         for (auto& [sys, e] : endings)   // a set that passed and was not taken leaves its constellations float
             if (best_set.count(sys) == 0 && e.ending == ArEnding::Fixed) {
-                e.ending = ArEnding::None;
-                e.p_s    = 0.0;
+                e.ending  = ArEnding::None;
+                e.n_fixed = 0;
+                e.p_s     = 0.0;
             }
         judged(best_set, *best);
         best->result.ending = ArEnding::FixedSplit;

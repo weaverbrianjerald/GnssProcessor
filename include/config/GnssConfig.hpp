@@ -11193,9 +11193,9 @@ namespace GnssProcessor {
          * See AmbiguityResolverConfig::fix_by_constellation.  The loader refuses it
          * together with @c search_unheld_only or @c enable_partial_ar.
          *
-         * @return True when a refused set is followed by the largest set of whole
-         *         constellations that passes; false (default) searches every
-         *         constellation's candidates as one set.
+         * @return True when a refused set is followed by the largest set of two or
+         *         more whole constellations that passes; false (default) searches
+         *         every constellation's candidates as one set.
          */
         bool getArFixByConstellation() const { return ar_fix_by_constellation_; }
 
