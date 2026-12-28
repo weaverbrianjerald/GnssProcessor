@@ -495,3 +495,39 @@ SYOG00ATA E09 on day 153 is the same. About 2 per cent of all values are nothing
 **Second reading** (slipmove-r50b, `gates/stop_form_d_1227/SECOND_READING_slipmove_GFI2_own_scale.md`): agree. The term's stated chance was wrong in general and not in the eight arcs alone: readings beyond its own bar at 0.001 were 2.31, 2.44 and 1.85 per thousand (days 143 and 155, simulator) and are 1.22, 1.32 and 1.05 with the check. Two limits: the others' scale is an estimate, so about two sound own scales in a thousand are refused in place of one; and where it is nothing itself, the own scale stands unchecked (25, 11 and 0 of about 600,000 readings with both constellations, about 1 in 1,000 with one). At the readings where the check acts the term speaks more softly, against a slip as well as for one: flags gained are read as well as flags lost.
 
 **To be read:** the record's networks at six hours, two systems and GPS alone (the eight flags gone, every other flag lost or gained), slips planted on the simulator, a run at 1 s.
+
+## 2026-12-28, later: the first form of the mend is refuted, the second stands to be proven
+
+**The cluster's 18 networks with the key on** (4ef0aa5; `gates/hpc_1227/results/gf_flags.txt`): off equal to the byte 18 of 18, no integer unlike, but 180 of 1,056 flags gone with two systems and 65 of 661 with GPS alone, where the forecast had said about twelve. Every one rebuilt from the traces of rerun G (`gates/stop_form_d_1227/WHAT_THE_180_ARE.md`, list `out/gone4_all.csv`).
+
+| flags gone | two systems | GPS alone | own scale | the link's own noise over the half hour around | the station's others |
+|---|---|---|---|---|---|
+| the fault | 169 | 30 | 0.3 mm | 4 mm | 5 mm |
+| an honest own scale, the others wild | 11 | 35 | 5 mm | 7 mm | 76 mm |
+
+- **The fault is about nineteen false flags a network in six hours, not one.** A flagged value does not enter the memory, so a scale of nothing flags the link again, epoch after epoch (half of the 199). None of these links is a quiet one. The slip that the flag names is excluded by the wide lane at three standard errors in 195 of 196 (ten epochs a side), in the last by the geometry-free phase. The post-fit phase with the key on keeps no step in 187 of 194; in the other seven it keeps 3 to 8 mm, and the wide lane is 4 to 18 standard errors from the named pair. Cost: 61 held integers in nine networks, back after 15 minutes in the middle. No wrong integer.
+- **The honest ones refute the first form.** URUM00CHN's receiver loses track of GPS on day 155 at 03:12 to 03:15. The steps of 10 to 15 cm on G06 and G25 at 03:14:30 were flagged only without the key: beside links thrown about by 6 cm and more a sound scale of 5 mm looked impossible.
+- **Second fault, from a unit case that failed under GCC:** the bound took the others' scale for known.
+
+**The form now** (7b9129c): an own ionosphere-free scale is refused only where it is impossible beside the station's others and beside the network's typical station of the epoch. Impossible: the ratio of the variances under the lower quantile, at the test's own level 0.001, of the F law with m and nu degrees of freedom, nu from the epoch's own fit. The least share of theirs follows from the level and is not tuned:
+
+| m | 2 | 3 | **4** | 6 | 8 | 20 |
+|---|---|---|---|---|---|---|
+| nu = 3 | 0.032 | 0.084 | **0.133** | 0.205 | 0.251 | 0.351 |
+| scale known | 0.032 | 0.090 | **0.151** | 0.252 | 0.327 | 0.543 |
+
+**Why this form and not the satellite's step from the other stations only** (asked by the managing session: it would take the cause away and leave every scale alone). Both replayed over six networks, two hours around the known cases, 1.7 million tests, the whole decision (`two3.py`, `t2_read.py`; the replay finds nine in ten of the run's own flags):
+
+| | as armed | this form | satellite's step from the others |
+|---|---|---|---|
+| flags | 313 | 271 | 287 |
+| flags of the fault cleared, of 63 in the windows | | 39 | 33 |
+| flags with T over 10,000 and a step under 2 cm | 13 | 1 | 1 |
+| readings beyond the term's own bar of 1 in 1,000 | 2.27 | 1.61 | 1.36 |
+| planted (1, 1) found, of 9,000: GPS, Galileo | 8,778, 8,859 | 8,778, 8,859 | 8,761, 8,844 |
+| the eight other kinds planted | | no difference | 6 fewer of 72,000 |
+| readings changed | | none (0.2 % of the scales) | 73 %, by 0.19 mm in the middle, 1.7 mm at 95 % |
+
+A link that really lay in the middle keeps a tenth or two of a millimetre also with itself left out, so the small scales stay: of 51 first flags of the fault in four networks 26 still pass the bar. The other form is the better one for the term's stated chance; it would move nearly every reading of every network, and the record with it, for less of the fault. It stays open for a day when the readings are changed anyway.
+
+**To be read, forecast frozen 05:21:19:** the unit cases under GCC, the 18 networks, 120 planted slips at 1 s.
