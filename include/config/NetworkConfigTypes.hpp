@@ -440,7 +440,11 @@ namespace GnssProcessor {
          * of a network run, the replay user, the live user, and the still user that proves a station's return (all
          * through @c GnssConfig::deriveClosedLoopConsumerConfig).  Their signal lists
          * (@c processing.signal_priorities) are cut to those bands, and the wide-lane slip test follows
-         * (@c processing.mw_frequency_mode mirror).  Unset (empty, the default) the user has the file's bands,
+         * (@c processing.mw_frequency_mode mirror).  The two bands are those of the value "dual" of
+         * @c processing.frequency_mode (GPS L1/L2, Galileo E1/E5a, BeiDou B1I/B3I), not
+         * @c estimation.ambiguity_resolution.primary_bands.  The key holds the user's settings on two bands, not the
+         * network's product, which still carries the biases and counters of the other bands; a user reacts to the
+         * counters of the signals it models only.  Unset (empty, the default) the user has the file's bands,
          * byte-identical.  No other value is accepted.  Never read by the producer's solve or its resume fingerprint.
          */
         std::string   frequency_mode{};

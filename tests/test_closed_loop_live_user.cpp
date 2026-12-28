@@ -235,6 +235,81 @@ TEST(ClosedLoopLiveUser, TheUsersOwnBands) {
     }
 }
 
+// What of a network file with GPS L5 still reaches a receiver on "dual"?  Every getter of the receiver of the field
+// reference file with L5 in the network, beside that of the same file on two bands.  A setting that comes to differ here
+// reaches such a receiver: it is cut off in deriveClosedLoopConsumerConfig, or named below with the reason why it does nothing.
+TEST(ClosedLoopLiveUser, OnTwoBandsTheReceiverIsThatOfATwoBandFile) {
+    const fs::path src = fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_field_refound.json";
+    if (!fs::exists(src)) GTEST_SKIP() << "no " << src.string();
+    const std::map<std::string, nlohmann::json> l5 = {
+        { "estimation.receiver_code_bias_stand_in", true },
+        { "network.estimate_rx_extra_band_code_delay", true },
+        { "network.extra_band_phase_sigma_scale", 3.0 },
+        { "network.sat_gf_extra_band_free", true },
+        { "network.sat_phase_bias_drift.enable", true },
+        { "network.phase_datum_eq34_family_pairs", nlohmann::json::array({ "G:L1C/L2W" }) },
+        { "network.phase_families", nlohmann::json::array({ "E:L1X>L1C", "E:L5X>L5Q", "G:L5X>L5Q" }) },
+        { "network.ring_fix.cascade", nlohmann::json::array({ "G:L1C/L2W>L5Q" }) },
+        { "network.ring_fix.cascade_gate", "odds" },
+        { "network.ring_fix.cascade_consistency_alpha", 0.001 },
+        { "network.ring_fix.cascade_postfit_monitor", true },
+        { "network.ring_fix.cascade_settle_test", true },
+        { "network.ring_fix.cascade_tree", true },
+        { "network.ring_fix.cascade_rehost_keep", true },
+        { "network.ring_fix.cascade_cut_certify", true },
+    };
+    const auto pointer = [](std::string key) {
+        for (char& c : key) if (c == '.') c = '/';
+        return nlohmann::json::json_pointer("/" + key);
+    };
+    // The file on two bands, whether or not the reference file has L5 by now.
+    nlohmann::json two = gnss_test::referenceConfigWithRosterStationInfo("golden/golden_field_refound.json");
+    nlohmann::json gps = nlohmann::json::array();
+    for (const auto& s : two["processing"]["signal_priorities"]["GPS"])
+        if (s.get<std::string>()[1] != '5') gps.push_back(s);
+    two["processing"]["signal_priorities"]["GPS"] = gps;
+    two["processing"]["frequency_mode"] = "dual";
+    two["network"]["closed_loop"].erase("frequency_mode");
+    for (const auto& [key, value] : l5) {
+        const auto p = pointer(key);
+        if (two.contains(p.parent_pointer())) two[p.parent_pointer()].erase(p.back());
+    }
+    two["network"]["phase_families"] = nlohmann::json::array({ "E:L1X>L1C", "E:L5X>L5Q" });
+
+    nlohmann::json three = two;
+    three["processing"]["frequency_mode"] = "triple";
+    for (const char* s : { "C5Q", "C5X", "L5Q", "L5X" }) three["processing"]["signal_priorities"]["GPS"].push_back(s);
+    three["network"]["closed_loop"]["frequency_mode"] = "dual";
+    for (const auto& [key, value] : l5) three[pointer(key)] = value;
+
+    GnssConfig two_file, three_file;
+    ASSERT_TRUE(loadJson(two, "bands_two", two_file));
+    ASSERT_TRUE(loadJson(three, "bands_three", three_file));
+    ASSERT_EQ(three_file.getFrequencyMode(), FrequencyMode::Triple);
+
+    // The stand-in asks for the pair of a product clock and returns no column for a band of the pair; the network's own
+    // settings are read by the network alone.
+    const std::set<std::string> allowed = {
+        "getReceiverCodeBiasStandIn", "getNetworkConfig.closed_loop.frequency_mode",
+        "getNetworkConfig.estimate_rx_extra_band_code_delay", "getNetworkConfig.sat_gf_extra_band_free",
+        "getNetworkConfig.sat_phase_bias_drift.enable", "getNetworkConfig.phase_families",
+        "getNetworkConfig.ring_fix.cascade", "getNetworkConfig.ring_fix.cascade_gate",
+        "getNetworkConfig.ring_fix.cascade_consistency_alpha", "getNetworkConfig.ring_fix.cascade_postfit_monitor",
+        "getNetworkConfig.ring_fix.cascade_settle_test", "getNetworkConfig.ring_fix.cascade_tree",
+        "getNetworkConfig.ring_fix.cascade_rehost_keep", "getNetworkConfig.ring_fix.cascade_cut_certify",
+    };
+    const auto a = dumpByName(gnss_test::configMemberDump(closedLoopUserConfig(two_file)));
+    const auto b = dumpByName(gnss_test::configMemberDump(closedLoopUserConfig(three_file)));
+    ASSERT_EQ(a.size(), b.size());
+    std::set<std::string> differ;
+    for (const auto& [name, value] : a)
+        if (b.at(name) != value) {
+            differ.insert(name);
+            EXPECT_EQ(allowed.count(name), 1u) << name << " reaches a receiver on two bands: " << value << " -> " << b.at(name);
+        }
+    EXPECT_EQ(differ, allowed);
+}
+
 // The rule of the 30 s files decimated from 1 s ones (os_decimate.py): the loss-of-lock flags of a skipped epoch are
 // OR-ed into the same satellite's same observable at the next epoch that runs where it holds a value.
 TEST(ClosedLoopLiveUser, LossOfLockFlagsOfSkippedEpochsReachTheNextEpochThatRuns) {
