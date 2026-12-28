@@ -4,14 +4,14 @@
 
 - **id:** TEP
 - **topic:** network-vehicle
-- **status:** open
+- **status:** closed
 - **summary:** Found 2026-12-28 while looking for the receiver error of card HFT (day 145, GPS alone). A tree edge's target was each band's carried float rounded by itself. For a link that was decided one epoch earlier and is not pulled yet, that can miss the decided pair, and the side of the tree behind the edge is renumbered by whole cycles. Mended without a setting.
 - **dates:** 2026-12-28.
-- **code:** `src/core/network/solve/ChainDatum.cpp` (`draftPinTarget`, `chainHeldLink`), counter `eq34_pin_decided`, unit case `NetworkArcGraphOracle.ALinkThatEntersTheTreeAsItWasDecidedTakesTheDecidedPair`; branch `fix/tree-entry-decided-pair-2026-12-28` on int 95f6162, db3b8e7 and the commit after the second reading.
+- **code:** `src/core/network/solve/ChainDatum.cpp` (`draftPinTarget`, `chainHeldLink`), counter `eq34_pin_decided`, unit case `NetworkArcGraphOracle.ALinkThatEntersTheTreeAsItWasDecidedTakesTheDecidedPair`; db3b8e7 and 2ca0add, merged with round 55 (10941e0).
 - **run dirs:** `D:/GnssProcessorSupport/gates/full_network_1227/beidou/tree_entry/` (frozen forecast, build), `.../beidou/hightree/maju/` (page of the defect, `fresh.py`, `fresh24.py`, `pbmark.py`).
 - **source:** the managing session's order of 2026-12-28.
 
-**Outcome.** Open: built into the branch, its proof runs asked. Over eight whole days of two systems 13 of 48 just-decided links entered the tree on another pair than the decided one, and 349 links were renumbered by a cycle. No integer became wrong by it. All 10,918 entries of links already held kept their integers, so the mend can change just-decided links only. It saves the renumbering inside the network. The product's marks at such an epoch come from the release of the branch and stay.
+**Outcome.** Closed: merged in round 55 (int and main 10941e0, 2026-12-28), without a setting. Over eight whole days of two systems 13 of 48 just-decided links entered the tree on another pair than the decided one, and 349 links were renumbered by a cycle; no integer became wrong by it. With the mend all 13 enter on the decided pair and none is renumbered. Receivers are neither better nor worse (1,781 hourly starts). Two forecast lines were missed: 16 of 18 networks equal for 17, and on day 153 a station returns 5.5 minutes later, with 0.019 % more held link-epochs. The product's marks at such an epoch come from the release of the branch and stay.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -102,3 +102,7 @@ Same two engines, on the cluster (`.../hpc_1227/tree_entry/partB/`; page `RESULT
 ## Results, 2026-12-28: receivers
 
 Two-system hourly starts of three hours on the five days that differ, one receiver engine, 1,781 starts (`starts.py`, counted by two sessions): the middle of the last hour 14.00 mm on both sides, 0 starts over 5 mm worse and 1 better, 9 and 10 over 1 mm, 6 over 100 mm on both, 1,757 and 1,758 fixed within an hour. The forecast is met (within 0.1 mm, at most 3 over 5 mm worse and as many better). The 357 starts that end before their day's first case are equal. Receivers are neither better nor worse for the mend.
+
+## Results, 2026-12-28: round 55
+
+Merged as e5bbc14. The round compared 71 runs (its equality set and the record). The five rows named above move, each from its first case on, and no other row moves by this mend; no integer is wrong on the simulator. 780 receiver starts on the products that move: none over 5 mm, no lasting fix lost or gained (`D:/GnssProcessorSupport/gates/merge_r55/README.md`, read by integ-r50). The card is closed.

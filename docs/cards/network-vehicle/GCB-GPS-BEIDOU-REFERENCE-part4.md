@@ -100,3 +100,18 @@ Page `THREE_ANSWERS.md` in the gate folder. No new run.
 Three systems are better in the mean on eight days of eight (0.1 to 1.9 mm). BeiDou satellites are held over 1.5 stated sigmas off in 42 of 24,846 held spans. For 39 of the 42 another receiver held the same satellite within the hour, and it fits there every time (0.9 sigma at the most): these holds are the receivers' own and not the network's.
 
 **A limit of this card:** two networks compared do not show a whole station shifted together. Where the text above says that no integer differs or that none is shown wrong, it excludes single links. What rests on more is the simulator's truth (0 wrong of 641,868 and of 2,809,929) and the receivers.
+
+## Correction and results, 2026-12-28: SOLO00SLB after its return, and the test of the wet delay
+
+**Five wrong decisions at SOLO00SLB on day 145, not three.** Beside E07, G28 and G31 of the section above, BeiDou C23 (17:14) and C07 (18:02) were one cycle off as well: the later number of the same arc shows it. They stood under 5 mm off their phase in their first half, so the count by length and phase took them for right at first. With the later number as a second sign the wrong decisions of the table above are 36 for BeiDou (34) and 35 for GPS and Galileo (33). Each of these counts is a lower one.
+
+**All five lie in the hours in which the station's wet delay was wrong after its return.** At the return the network starts the wet delay from nothing (1,366 mm, sigma 645). Ten minutes later it stands at 339 mm, where the station alone has 383, and it needs three hours to recover. The place is handed over at a return, the wet delay is not. Whether it should be is a question of the station test (card [SVD4](../raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md)).
+
+**A wrong wet delay is not shown to be the main cause of the wrong decisions near the equator.** Test with two bars frozen before the runs (`FORECAST_fair.md`, sha256 01306f40832231db), on 18 wrong decisions not looked at before, with 26 runs of single receivers:
+
+| | bar | found |
+|---|---|---|
+| error of the wet delay of 20 mm or more along the line of sight, against the other decisions at the same elevation | three times as often | 8 of 18 (44 %) against 22 %: 2.0 times, **missed** |
+| the later float lies where the error asks for | 13 of 18 | 11 of 18, **missed** |
+
+A part of the effect is not excluded: 44 for 22 % comes up by chance in about 3 of 100 draws. No mend follows from it. Counted twice, with two readers. Pages `RESULT_fair.md` (`full_network_1227/signals/reader_regional/wetlat/`) and `READING.md` (`returned/` beside it).
