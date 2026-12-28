@@ -9,7 +9,7 @@
   loader default off. The walk (`network.stop_windup_walk`) carries the phase wind-up through the stop from the orbits: every proof asked for
   is read and passed, and it is armed since 2026-12-22 in the 14 reference files (heading "the walk armed"). The joint test (`network.ring_fix.network_stop_test_level`) keeps the held
   integers and tests them at the first epoch back: it had a gap where several arcs of one station slipped, and the remedy (round 50e)
-  closes it on the day that showed it, at four links released beyond need or not to be told on four days. It is not to be armed alone: with an earthquake inside the stop it keeps up to 16 times today's wrong links and opens no station (2026-12-27). The second question in the same test, whether a station has moved (`network.ring_fix.network_stop_test_stations`), is built and run: with an earthquake of 52 cm inside the stop no wrong integer is held in the hour after it, and more moved and fewer unmoved stations are opened than with today's files. It is offered for arming as one unit with the two mends of the response and route C's scale (2026-12-27, last heading).
+  closes it on the day that showed it, at four links released beyond need or not to be told on four days. It is not to be armed alone: with an earthquake inside the stop it keeps up to 16 times today's wrong links and opens no station (2026-12-27). The second question in the same test, whether a station has moved (`network.ring_fix.network_stop_test_stations`), is built and run: with an earthquake of 52 cm inside the stop no wrong integer is held in the hour after it, and more moved and fewer unmoved stations are opened than with today's files. It is not to be armed yet: where a region moves as one block it opens the stations at rest, because the test takes away the values route D reads (2026-12-27, last heading).
 - **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs, the arming of the walk, the counts read again, a stop on the files as armed, the joint test beside the earthquake response); 2026-12-23 (the last networks); 2026-12-27 (Oregon; four stops and an earthquake inside a stop on round 51; the question to the stations built and run)
 - **knobs / posture:** `network.stop_windup_walk` true in the 14 reference files since 2026-12-22 (loader default false);
   `network.ring_fix.network_stop_test_level` 0, UNVALIDATED, armed in no reference file. The clock rule and the remedy have no key: both act only with the test's level above 0.
@@ -282,10 +282,12 @@ The unit is `net/stop-unit-2026-12-27` (code 31ac154, int 47879cf in it): slipmo
 | up to 2.5 cm | 0, not run, 0 | 3, 0 | 2, 0 | 61.1, 82.0 | - |
 | nothing moved | 0, 0, 0 | 0, 0 | | 62.4, 82.4 | 216, 57 |
 | Oregon, 30 of 45 moved, up to 50 cm | no truth | 10, 5 | 22, 27 | 20.9, 46.5 | - |
-| 2026 day 146, nothing moved | no truth | 16, 0 | | 58.8, 80.0 | 39, 31 |
-| day 147 | no truth | 15, 0 | | 48.8, 78.2 | 121, 53 |
-| day 154 | no truth | 14, 2 | | 56.7, 77.3 | 97, 34 |
-| day 155 | no truth | 18, 0 | | 51.9, 77.1 | 82, 13 |
+| 2026 day 146, nothing moved | no truth | 16, 0 | | 58.5, 80.0 | 39, 31 |
+| day 147 | no truth | 15, 0 | | 48.5, 78.2 | 121, 53 |
+| day 154 | no truth | 14, 2 | | 56.4, 77.3 | 97, 34 |
+| day 155 | no truth | 18, 0 | | 51.6, 77.1 | 82, 13 |
+
+Both sides of a line are read over the same epochs: on the simulator 03:00:00 to 04:00:00, on the observed days to 03:59:30.
 
 The zeros on the simulator stand in the independent audit too (`manager_tools/audit_free_of_frames.py`). Of day 154's 83,762 held link-epochs one is unlike the uncut day, at 03:00:00.
 
@@ -297,5 +299,9 @@ The zeros on the simulator stand in the independent audit too (`manager_tools/au
 **What that costs.** A station that lost its arcs in the stop is opened and gives up its integers. In the hour after it S390, S130 and S030 of the simulator hold 38, 21 and 96 link-epochs against 656, 601 and 728 with today's files, URUM00CHN 0 against 736, with no wrong integer on either side. The network holds more in each of these runs (80.8, 80.6 and 80.9 per cent against 61.8, 71.4 and 70.2). S030 is taken out at 04:20 by the pull after its rejoin, a fault of its own that slipmove-r50b mends apart. The managing session counts this as a known cost (2026-12-27).
 
 **A mend for it was tried on paper and withdrawn (0c0ff79, not merged):** to open nobody when the named arcs explain every displacement. With three stations moved and every arc of each slipped it opens none of them, where the form opens 2.75 of 3 (slipmove-r50b, `gates/earthquake_r46/need_question/READING.md`). The phases of such a station do not say whether it moved.
+
+**A region that moves as one block: the bar is missed, by the test's own doing.** Oregon, an hour's stop, 30 of 45 stations moved together by 50 cm (`runs_fr/_rap_FN_ORH_block`, the unit's engine). Opened with the unit: 1 moved and all 15 at rest; with today's files 28 and 12; with the position test in place of this one 30 and 2, 22 of them by route D of the response. Route D measures each station's own displacement over the stop from the values of the ionosphere-free slip test, so it knows which side moved. With `network_stop_test_level` above 0 those detectors' memory is cleared at the first epoch back (`networkStopReturn`), and route D reads nothing (0 moves in the run, 26 without the test). What the section above calls a known limit is therefore one of this form only. Oregon with a stop of 20 minutes and nothing moved: nobody opened, 89.6 per cent held.
+
+**The mend in work:** at the first epoch back route D reads before the memory goes, and the test takes the stations it opened as moved.
 
 **The keys off, and the last check:** rerun G's nine rows on the unit's engine (`gnss_processor_stopunit1227a.exe`, efacea263fe1acd9) and three stops for six hours are in work on this day; the results follow below.
