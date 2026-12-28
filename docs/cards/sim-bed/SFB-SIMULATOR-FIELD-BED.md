@@ -6,13 +6,13 @@
 - **topic:** sim-bed
 - **status:** open
 - **summary:** Registered 2026-12-27. The reference set of the simulator (`simnet60_quiet_col_24h`, made 2026-10-01) carries conventions the field files have left, dates its orbit file up to 18 microseconds off and cannot be used before 00:31. A new set, `simnet60_field_24h`, dates the files exactly, reads the days before and after, and takes the corrected Sun, the satellites' turns, the antennas' azimuth and the tide's sign of the field files. It adds BeiDou and four signals. A start at midnight on it is clean, and the two rows of record at six hours hold no wrong integer on it. The two simulator reference files read it since the switch of 2026-12-27; the frozen lineage keeps the earlier set.
-- **dates in the text:** 2026-12-27
-- **knobs / posture:** recipe keys, all off by default: `products.exact_epoch_time`, `products.adjacent_days`, `corrections.sun_frame_correction`, `noise.code_tau_s`, `signals.beidou`, `signals.extra`. No key of the engine is new. A run on the set turns on `estimation.enable_sun_frame_correction`, `processing.enable_noon_turn_attitude`, `processing.enable_eclipse_attitude`, `model_corrections.satellite_pcv_azimuth_from_y` and `model_corrections.solid_tide_iers_2007_sign`.
-- **code:** `src/sim/main.cpp`, `src/sim/SimConfig.cpp`, `src/sim/EphemerisProvider.cpp` (`TruthConventions`), `include/sim/ExtraSignals.hpp`; tests `tests/sim/test_sim_selfconsistency.cpp`, `test_sim_beidou.cpp`, `test_sim_extra_signals.cpp`; recipes `config/sim/simnet60_field_24h.json`, `simnet60_field_1s.json`.
+- **dates in the text:** 2026-12-27, 2026-12-28
+- **knobs / posture:** recipe keys, all off by default: `products.exact_epoch_time`, `products.adjacent_days`, `corrections.sun_frame_correction`, `noise.code_tau_s`, `signals.beidou`, `signals.extra`, `sat_clock.by_satellite`. No key of the engine is new. A run on the set turns on `estimation.enable_sun_frame_correction`, `processing.enable_noon_turn_attitude`, `processing.enable_eclipse_attitude`, `model_corrections.satellite_pcv_azimuth_from_y` and `model_corrections.solid_tide_iers_2007_sign`.
+- **code:** `src/sim/main.cpp`, `src/sim/SimConfig.cpp`, `src/sim/EphemerisProvider.cpp` (`TruthConventions`), `include/sim/ExtraSignals.hpp`, `src/sim/SatClockError.cpp`; tests `tests/sim/test_sim_selfconsistency.cpp`, `test_sim_beidou.cpp`, `test_sim_extra_signals.cpp`, `test_sim_network_fixture.cpp`; recipes `config/sim/simnet60_field_24h.json`, `simnet60_field_1s.json`, `simnet60_field_1s_clk.json`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_newbed`; the reference set `C:/GnssProcessor/runs/simnet60_field_24h`, its source and the other sets under `D:/GnssProcessorSupport/sim_sets/`.
 - **source:** card [CTU2](../../record/refound/CTU2_level_recursion_followup_2026-09-29.md) section 13, card [SPA](../network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md) section 8, page `gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`; order `gates/week_1221/orders/adopt_1227.md`.
 
-**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). Open: the 1 s set, and three graders that need `--fixture` for a run on the new set.
+**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). A set at 1 s is made, 75 minutes of all 61 stations (section 11). Open: the same minutes with satellite clocks that move within 30 s, and three graders that need `--fixture` for a run on the new set.
 
 ## 1. What differs from the reference set
 
@@ -155,3 +155,34 @@ By the managing session's decision: folders that a configuration reads stay on C
 - **The copy:** 1,892 files, 2,940,785,564 bytes, every sha256 equal (`gates/orbit_design_1221/toc/hashes.tsv`). After that comparison one file was changed on purpose: `network_fixture.json` of the copy names its own folder, 122 times. The other 1,891 stay equal.
 - **The control:** two hours from 00:00:30 with GPS and Galileo, read from C:, engine m1227r51. The products are the bytes of the run from D: (sha256 bdb2c130...), and so are the traces of the ring fix, of the post-fit residuals and of the built-in user. 99,863 held right, 0 wrong.
 - **The fingerprint of a saved state holds no path** (`src/core/network/state/SnapshotFingerprint.cpp`), so the pin stays 4c86e1a51e746668, and a state saved on one copy can be resumed on the other.
+
+## 11. A set at 1 s, and satellite clocks that move within 30 s, 2026-12-28
+
+**The set** `D:/GnssProcessorSupport/sim_sets/simnet60_field_1s` (recipe `config/sim/simnet60_field_1s.json`, `trajectory.n_epochs` 4,500) holds all 61 stations from 00:00:30 to 01:15:29, 5.9 GB. The bar was fixed before a station was made (`gates/orbit_design_1221/one_s/check.py`), the result is in `check_simnet60_field_1s.txt` beside it.
+
+| | Bar | S01 and S30, GPS and Galileo |
+|---|---|---|
+| stations whole | 61 | 61, every epoch present |
+| correlation of the code noise after 1, 10, 30 s | 0.85 to 0.95, 0.30 to 0.45, -0.05 to 0.12 | 0.90 to 0.91, 0.33 to 0.38, 0.00 to 0.07 |
+| independent values in 30 s | 1.9 to 2.6 | 2.1 to 2.3 |
+
+The noise values are drawn anew, so its fair companion at 30 s is the set itself with every 30th epoch, not the 24 h set.
+
+**What it cannot show.** The clocks of the simulator, of the network and of the user come from one file with a record every 30 s, and between the records each of them takes a straight line. A satellite clock sent every second can therefore gain nothing on this set.
+
+**A form of its own for a satellite's clock.** The recipe key `sat_clock.by_satellite` gives a named satellite a random walk and a bounded second-order process with the covariance sigma^2 (1 + |t| / tau) exp(-|t| / tau), on top of the file's clock. The process has a stream of random numbers of its own.
+
+- **Why not a random walk alone.** In the 30 s final clocks of 2024 day 129, 15 GPS clocks have second differences over 5 mm at 30 s (robust sigma, divided by the root of 2). In the median they grow by a factor of 1.80 at 60 s, where a walk gives 1.41, and hardly at all after 300 s (3.21, then 3.39 at 1,800 s, where a walk gives 3.16 and 7.75). Galileo E19 and the noisy BeiDou clocks do walk.
+- **The fit.** Of 95 satellites the form meets these differences within 7 %, C11 within 18 %. The 15 GPS clocks but G01 have a sigma of 26 to 54 mm and a time constant of 27 to 60 s, beside a walk of 0 to 14 mm in 30 s. G01 has 96 mm and 162 s.
+- **Within 30 s the form is an extrapolation.** It was compared once with six hours of 1 s phases of one receiver (2026 day 315, the form fitted to day 146), for all eight noisy GPS clocks in view, by fourth differences. Only their growth from 1 s on counts, less that of the quiet satellites, so that a satellite's own phase noise drops out (`gates/orbit_design_1221/one_s/clock_growth.txt`).
+
+| Lag | 3 s | 5 s | 10 s | 15 s | 25 s |
+|---|---|---|---|---|---|
+| measured over form, median | 1.12 | 1.10 | 1.33 | 1.38 | 1.49 |
+| lowest and highest satellite | 0.51, 2.57 | 0.66, 1.99 | 0.92, 1.50 | 1.07, 1.74 | 1.15, 2.07 |
+
+So the form is about right at 3 and 5 s in the median, with single satellites from half to 2.6 times it, and too smooth from 10 s on. A walk with the same change in 30 s is too rough at 3 and 5 s for each of the eight, twice in the median at 3 s. Fourth differences do not see a clock's rate. The error of a clock that is held from one message to the next therefore needs a check of its own.
+
+**Proof.** Without the key the simulator writes the files it wrote before, to the byte (S30 of the 1 s set, 14 files, `gates/orbit_design_1221/clk/same.txt`). The self-test passes, 112 of 112, three of them new: the process keeps its sigma and is smooth at short times, a form changes its own satellite only, and the loader refuses what cannot be made.
+
+**The second set**, `simnet60_field_1s_clk`, is the same 75 minutes with a form for each of the 95 satellites (recipe `config/sim/simnet60_field_1s_clk.json`). It is being made.
