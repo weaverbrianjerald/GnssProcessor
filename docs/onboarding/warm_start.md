@@ -27,7 +27,7 @@ What it does, in order:
 | C1 | the leg exited 0 and resumed warm (a "warm resume restored" line, no refusal, no cold start) |
 | C2 | every saved section the leg arms was restored and none refused or absent: the chain memory, the station memory, the built-in user's filter where the leg arms it |
 | C3 | at the leg's first epoch the held links equal the seed's at the same epoch, with the same integers |
-| C4 | at the leg's first epoch no topology event that the seed does not have: a station or satellite seen before the seam reads as present, never as a first sighting. The note a resume writes about itself (`verdict_windows_restarted`) is left out |
+| C4 | at the leg's first epoch no topology event that the seed does not have: a station or satellite seen before the seam reads as present, never as a first sighting. The notes a resume writes about itself are left out: `verdict_windows_restarted`, and `sta_user_started` of a station that was out before the start, whose proof of return begins again |
 | C5 | reported: over the seed's margin, the between-satellite differences of clocks, code biases and phase biases (wrapped to the wavelength) against the seed, median and largest |
 
 ## What crosses the seam
