@@ -340,6 +340,10 @@ zero until a slip $(n_1, n_2)$ of satellite $\sat$ moves it by
 c_1\lambda_1\,n_1 - c_2\lambda_2\,n_2 .
 \label{eq:if-step}
 \end{equation}
+Over missed epochs the wet delay can change by decimeters. With \texttt{if\_phase\_td\_wet\_delay} the network then takes the
+change out of $d$, as the carried zenith wet delay of the station times the change of its mapping function. The step
+counts as one over missed epochs when it is more than one and a half times the shortest step so far.
+
 On GPS L1/L2, one cycle on L1 alone changes $d$ by \SI{0.484}{m} and one cycle on L2 alone by \SI{0.377}{m}. An equal
 slip gives the narrow-lane wavelength $\lamnl = \SI{0.107}{m}$ per cycle. Some unequal slips almost cancel, such as
 $(7,9)$ with \SI{6}{mm}.
@@ -489,6 +493,7 @@ Setting                                                & Default & Reference & S
 \texttt{if\_phase\_td\_sat\_clock\_coherence}          & 0.25    &           &                      & largest relative spread of the residuals \\
 \addlinespace
 \texttt{if\_phase\_td\_reseed\_on\_flag}               & off     & on        &                      & tests the epoch after a flag \\
+\texttt{if\_phase\_td\_wet\_delay}                    & off     & on        &                      & wet delay over missed epochs \\
 \bottomrule
 \end{tabular}
 \caption{Settings of the ionosphere-free phase test, all under \texttt{network.cycle\_slip}.}

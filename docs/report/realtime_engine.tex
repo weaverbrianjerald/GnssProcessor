@@ -79,7 +79,8 @@ The user therefore receives what a live reader of the file would have received.
 \paragraph{Live user.}
 The live user joins the messages of its receiver into epochs (\Cref{sec:rt-epochs}) and reads the product file while the
 network writes it. An epoch can arrive before the network's record of the same time. With
-\texttt{network.closed\_loop.epoch\_wait\_s} above zero (default 0) the user holds the epoch until the record arrives. This
+\texttt{network.closed\_loop.epoch\_wait\_s} above zero (default 0, \SI{90}{s} in the reference and GPS-only
+configurations) the user holds the epoch until the record arrives. This
 wait counts in observation time, so a replay reproduces it. The user skips the epoch in three cases:
 \begin{itemize}[leftmargin=*, itemsep=0pt]
 \item The wait ends without a record of the epoch, or a later record arrives first.

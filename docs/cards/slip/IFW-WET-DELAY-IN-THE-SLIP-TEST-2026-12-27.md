@@ -5,14 +5,14 @@
 - **id:** IFW
 - **topic:** slip
 - **status:** open
-- **summary:** The IF-phase slip test compares a station's phases at two epochs after the model is taken out; the model holds no wet delay. Over 30 s its change is some millimetres, over an hour without data decimetres. After a stop of an hour a third of the arcs pass their bars without a slip, and route D of the earthquake response reads a westward displacement common to all stations. The key `network.cycle_slip.if_phase_td_wet_delay` (off) takes the change out of differences that span missed epochs, with the zenith wet delay the network carries.
+- **summary:** The IF-phase slip test compares a station's phases at two epochs after the model is taken out; the model holds no wet delay. Over 30 s its change is some millimetres, over an hour without data decimetres. After a stop of an hour a third of the arcs pass their bars without a slip, and route D of the earthquake response reads a westward displacement common to all stations. The key `network.cycle_slip.if_phase_td_wet_delay` (on in the seven two-system reference files since 2026-12-28) takes the change out of differences that span missed epochs, with the zenith wet delay the network carries.
 - **dates in the text:** 2026-12-27, 2026-12-28
-- **knobs / posture:** `network.cycle_slip.if_phase_td_wet_delay`, default off, nothing armed.
+- **knobs / posture:** `network.cycle_slip.if_phase_td_wet_delay`, default off; true in the seven two-system reference files since 2026-12-28, with the stop unit.
 - **code:** branch `net/slip-test-wet-delay-2026-12-27`, on the stop unit's bdc7042.
 - **run dirs:** `D:/GnssProcessorSupport/runs_fr/_rap_FZ_*` (pairs `_n`, `_w`), `_rap_FW_*`; desk scripts `D:/GnssProcessorSupport/gates/stop_form_d_1227/wet_desk.py`, `wet_block.py`.
 - **source:** a common westward displacement at every stop, measured by the session slipmove-r50b on 2026-12-27 (`gates/earthquake_r46/which_side/NOTE.md`) and explained by the session netstop-next.
 
-**Outcome.** Open. The missing term is the network's own wet delay: fitted 12.3 to 14.1 cm where 12.4 to 14.1 are carried; with it out, 32 to 49 arcs of about 570 pass the bar after an hour's stop in place of 178 to 193. Taken out at every epoch it gained nothing on ordinary data and cost stations (25 out for 19 over eight days), so it now acts over missed epochs only; there the stop unit's six settings change no integer and lose no station. Alone it harms where stations moved inside a stop: armed with the unit or not at all.
+**Outcome.** Open. The missing term is the network's own wet delay: fitted 12.3 to 14.1 cm where 12.4 to 14.1 are carried; with it out, 32 to 49 arcs of about 570 pass the bar after an hour's stop in place of 178 to 193. Taken out at every epoch it gained nothing on ordinary data and cost stations (25 out for 19 over eight days), so it now acts over missed epochs only; there the stop unit's six settings change no integer and lose no station. Alone it harms where stations moved inside a stop: armed with the unit, on 2026-12-28.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -119,3 +119,11 @@ To be read: the unit's stops on this form (slipmove-r50b).
 | day 154, two systems and GPS alone | 02:53:00 | KIT300UZB G21 | 0.1084 and 0.1085, 0.1070 | 0.1062, 0.1070 |
 
 Every one lies 30 s after the station's epoch before. At CHUR00CAN and YKRO00CIV it is the bar that came down, with the scale of the station's values; at KIT300UZB the value went up by 2 mm over a bar that stands at its floor. In return three flags are gone at CHUR00CAN in each network of day 145 (G03 at 02:47:30 and 03:10:30, G25 at 03:11:00). In the form over missed epochs the products of days 145, 146 and 154 with two systems equal everything off to the byte over the same six hours; GPS alone was not run in that form.
+
+## 2026-12-28: armed with the stop unit
+
+True in the seven two-system reference files, one of six settings in one commit (card [ESU2](../network-vehicle/ESU2-NETWORK-STOP-SECOND-FORM.md), last heading, with the limits). The unit's stops on this form are read there. The files with GPS alone do not take it.
+
+**Saved states, a limit to come.** Today a resumed run starts this test anew. Once its memory is part of a saved state (card SVM), such a state goes only to a run with the same epoch interval. The setting takes a step of more than one and a half times the shortest one so far for one over missed epochs. A state saved by a run at 1 s would bring 1 s with it, and in a run at 30 s every ordinary step would then count as one (netstop-next, from buildtime's work on the saved state).
+
+**On the record** 60 readings of the slip test span missed epochs in the nine networks with two systems. From the first of them on the pooled scale and the bars of the table `network_if_slip.csv` move at other stations too, by 1 part in 10,000 in the middle; products are forecast to move on days 147 and 155 alone.
