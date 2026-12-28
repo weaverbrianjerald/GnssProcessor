@@ -85,3 +85,16 @@ Networks of the session regional-loss with BeiDou's integers on eight observed d
 - **The key's own price:** 11 starts with a flagged GPS or Galileo satellite that the key off does not have; 4 of them have it with two systems as well. Where the key off gives no fix, the key gives one, and sometimes a wrong one.
 
 **What it decides.** The key stays off. BeiDou at a receiver is a gain on the whole and doubles the starts that hold a satellite against its phase. The next step is a test of held satellites in the receiver; then K is run again on the same starts and judged by the same lines.
+
+## 2026-12-28: the mend on round 54's sources
+
+The rule that a smaller set's second search needs lanes of two constellations (914d03e), built on int 95f6162 (engine
+`gnss_processor_user55_eq.exe`, 7022b5302d58dc54, Windows). Forecast `gates/userside_1221/fbc/build55/FORECAST_build55.md`, met in every line:
+
+- 155 of 155 named unit cases pass.
+- With the resolver as before the mend the new case
+  `ArWlFallback.ASmallerSetWithRuleLanesOfOneConstellationGetsNoSecondSearch` fails and the other 19 of its suite pass.
+- Key off: six receiver starts against round 54's engine, every table the same bytes in six of six.
+
+Second reader regional-loss: agree (`fbc/READER_rule_lanes_regional.md`). A single lane of a second constellation is enough to count as
+two, in the first search as in the second; no start of the sets shows harm from it. The key stays off.
