@@ -529,3 +529,34 @@ comes in here with its full weight. Neither half hour of the proofs has such a c
 3. **A covariance that is not positive definite** is not noticed when the held values are whitened; one that is not a number is.
 4. **Runs on files solve twice at each network epoch:** the hand-over of the epoch itself is there, taken for the comparison, and also creates receiver phase biases that a live process would not have yet. The time an epoch holds both solves there.
 5. **After a flicker the slow engine weighs a phase down until its arc has settled** (`networkSignalIntegrity`); the fast process has no carried arcs and exempts nearly all (day 146: 3,943 of 4,018).
+
+## 2026-12-27, 23:22: the first runs on 1 s data read. The clocks hold the bar at 1 s and at 5 s; at 1 s the wide-lane test cuts falsely
+
+Engine `gnss_processor_fast7.exe` (6be9ffb), runs `runs_fast/evleg_1s_{slow,fast1s_age30,fast5s_age30}`, every run exit 0, table `gates/full_network_1227/fast/one/RESULT.txt`. The network's own run held 40,106 link-epochs right and none wrong. Read over the last ten minutes, solves 30 to 59 s old.
+
+| reading | bar | at 1 s | forecast | at 5 s | forecast |
+|---|---|---:|---|---:|---|
+| 1. at the network's epochs, between satellites, rms | 5 mm | 3.30 mm | 2.4 (1.7 to 4) | 3.17 mm | within 0.2 of the 1 s run |
+| 2. between them, against the straight line | 5 mm | 3.82 mm | 2.5 (1.8 to 4.2) | 3.65 mm | 2.5 (1.8 to 4.2) |
+| 3. arcs cut by the fast process alone | under 17 | **464** | 20 (0 to 200) | 2 | 5 (0 to 60) |
+| 4. time an epoch, 4 threads, shared machine | under 1 s | 0.20 s | 0.15 (0.08 to 0.35) | 0.19 s | the same |
+| 5. data rows left out, the whole run | | **7.7 %** | 1.5 (0.2 to 6) | 2.1 % | 1 (0.2 to 5) |
+
+- **The clocks are less good than on the earlier set** (1.9 mm at 30 s), inside the forecast: this network is one hour old. E24, in view for less than half an hour, is 8 mm off and gives 11 % of the sum of squares.
+- **In its first 30 to 60 s the fast process has clocks from code alone** (up to 1 m off): a held phase needs a solve from after its start. Such a clock says 0 stations; a writer has to leave it out, as the one product does.
+- **The way in for slips is not needed at 5 s.** At 1 s the count is far over its bar, and every cut is false: the set has no slips.
+
+**Why the wide-lane test cuts falsely at 1 s.** It compares the deviation from the running mean with 8 times the spread of neighbouring samples (`estimation.cycle_slip.mw_detect_reference`, `hatch_mean`). For independent samples that spread is 1.41 times the level's, and the bar stands at 11 sigma. When the code noise lasts 10 s, neighbours at
+1 s are nearly equal and the bar falls to 3.5 sigma of what is tested. Counted against this law (`fast/mw_law.py`):
+
+| | law, noise of 10 s | measured |
+|---|---:|---:|
+| spread of neighbours over spread of the level, 1 s | 0.436 | 0.445 |
+| the same, 5 s | 0.887 | 0.897 |
+| lines of sight cut falsely in ten minutes, 1 s | 246 | 232 |
+| the same, 5 s | 0 | 1 |
+
+The roof receiver's code lasts longer than 10 s on some signals, so observed 1 s data will be worse. **The law holds for every user of this test at a short interval,** the receivers in real time included.
+
+**The mend to try, frozen before its run:** `mw_detect_reference` `time_difference`, which is in the code: the step from one sample to the next against its own spread. Forecast at 1 s: arcs cut alone in the last ten minutes 0 (0 to 16); data rows left out 2.1 % (1.5 to 3); reading 1 3.17 mm (3.0 to 3.35). The bar in metres stays the
+same, 8 times the same spread, but a slip is met once, at its own epoch, and not again at each later one; what that costs has to be read on data with slips.
