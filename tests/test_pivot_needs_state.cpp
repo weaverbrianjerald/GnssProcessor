@@ -415,6 +415,17 @@ TEST_F(PivotNeedsState, TheRequestTakesTheSatelliteWithStatesNotTheOneThatCameBa
     expectCounts(0, 1);
 }
 
+TEST_F(PivotNeedsState, ASatelliteBarredByAPendingRequestIsNoPlaceToLand) {
+    loadKey(true);
+    build();
+    addStates("G05", 10.0, 12.0, 4.0);
+    const std::vector<PppObservation> obs = { sat("G01", 60.0), sat("G02", 50.0), sat("G03", 40.0),
+                                              sat("G05", 70.0, true) };
+    ASSERT_TRUE(pivots->forcedHandoverCanLand("GPS", obs, *states, kWithoutL5));
+    pivots->requestForcedHandover("GPS", "left over from the post-fit test", { "G05" });
+    EXPECT_FALSE(pivots->forcedHandoverCanLand("GPS", obs, *states, kWithoutL5));
+}
+
 TEST_F(PivotNeedsState, ARequestDoesNotLandBelowTheElevationThreshold) {   // 45 degrees
     loadKey(true);
     build();

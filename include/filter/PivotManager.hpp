@@ -154,8 +154,9 @@ public:
     /**
      * @brief Whether a forced handover of @p constellation that bars @p exclude_sats has a satellite to land on.
      *
-     * True when a satellite not barred stands at or above the pivot elevation threshold, with an ephemeris that is
-     * not outlier-stale and states of its own (@ref markStateHolders): the test of the election itself.  A request
+     * True when a satellite that neither this request nor one still pending bars stands at or above the pivot elevation
+     * threshold, with an ephemeris that is not outlier-stale and states of its own (@ref markStateHolders): the test of
+     * the election itself (@c estimation.between_satellite_sd.pivot_needs_state on).  A request
      * that bars the present pivot together with most of its constellation
      * (@c estimation.ambiguity_resolution.ewl_pivot_handover bars every satellite without the third carrier) is made
      * only then.  Where the one satellite left has just come back, it has no states, and the election has nothing

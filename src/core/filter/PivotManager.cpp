@@ -800,7 +800,11 @@ bool PivotManager::forcedHandoverCanLand(const std::string& constellation,
     std::map<std::string, ConstellationInfo> cons_info;
     buildEpochMaps(observations, state_manager, sat_info, cons_info);
     markStateHolders(observations, state_manager, sat_info);
-    return !bestCandidate(constellation, sat_info, exclude_sats, true, true).empty();
+    // The election adds what a request still pending bars (handlePivotHandover).
+    std::set<std::string> barred = exclude_sats;
+    const auto pending = forced_handover_exclude_.find(constellation);
+    if (pending != forced_handover_exclude_.end()) barred.insert(pending->second.begin(), pending->second.end());
+    return !bestCandidate(constellation, sat_info, barred, true, true).empty();
 }
 
 void PivotManager::handlePivotHandover(
