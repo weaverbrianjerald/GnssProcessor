@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-27: **ready 1 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 18 (oldest 71 days), in hand 11 (oldest 5 days), found and not mended 8 (oldest 50 days).** Waiting too long: 5 in hand for over 3 days.
+As of 2026-12-27: **ready 1 (oldest 0 days), with the author 1 (oldest 0 days), one run missing 17 (oldest 71 days), in hand 11 (oldest 5 days), found and not mended 8 (oldest 50 days).** Waiting too long: 5 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -18,7 +18,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/new-user-first-faults-2026-12-27 (61fa12a)` | repair | fixed size | 2026-12-27 | 0 | Merge this branch into main? Six faults of a new user, the false tide grid in the four starting files among them (it replaces fix/starting-configs-ocean-loading-2026-12-07): ready, read twice, whole suite passed (page newuser_fixes_1222/FOR_THE_AUTHOR.md). No word of his on the merge yet. | twice |  |
 
-## One run missing (18)
+## One run missing (17)
 
 | what | kind | its test | since | days | the run: days, base, bar | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -30,8 +30,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.ring_fix.nn_guard_release` | new check | fixed size | 2026-12-22 | 5 | The simulator day with real code errors, both keys, against runs_bed/_rap_BEDref_day (27 min). Bar: the 11 wrong holds it names come back right, no new wrong hold. If met: a small build (limits in the spread of the epoch's other links), day 146, then the adoption rule. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part17.md) |
 | branch `fix/ppp-week-roll-and-event-records-2026-12-18 (c12a6f6)` | repair | none | 2026-12-27 | 0 | Nobody has it. The kept run past midnight with the day's last bias value held, in place of 0 with a warning (built). Bar: 00:00:30 within 1 cm of 23:59:30; today 3.8 cm becomes 50.7. If missed: read the next day's file (a build). Asked of the author on 12-18 and 12-21, now under the rule. | twice |  |
 | branch `net/whole-solve-resume-2026-11-23` | repair | none | 2026-12-27 | 0 | Nobody has it. One restart on 2026 day 144 with today's files, then the merge with its keys off. Bar: clocks within 0.2 mm at 95 % of the run that never stopped, no integer different. A saved state grows to 47 to 56 MB. Only a live network gains. | twice |  |
-| branch `user/fix-by-constellation-2026-11-23` | feature | fixed size | 2026-12-27 | 0 | Nobody has it; userside knows the code. Bring it and its tests to int, then the 17 receivers on two days, on against off; bar the adoption rule. On the files of 2026-11-23: hour 3 at 9.4 mm for 26.0 (field), 19.5 for 33.1 (simulator), no wrong hold, one hour 2 mm worse. | twice |  |
-| `estimation.ambiguity_resolution.fix_by_constellation` | feature | none | 2026-12-27 | 0 | The record's 434 two-system starts once. Read: twelve of them (no cost), a planted BeiDou satellite 0.3 cycle off (holds where today one never does), day 146 with real BeiDou at six receivers (ASCG 25.8 to 14.9 mm, the others equal, 0 integers different). |  | [FBC-FIX-BY-CONSTELLATION](cards/user-ar/FBC-FIX-BY-CONSTELLATION.md) |
+| `estimation.ambiguity_resolution.fix_by_constellation` | feature | none | 2026-12-27 | 0 | userside: the record's 434 two-system starts once, for the arming. Read: twelve (no cost), a planted BeiDou satellite 0.3 cycle off (holds where today one never does), day 146 with real BeiDou at six receivers (ASCG 25.8 to 14.9 mm, the others equal, 0 integers different). |  | [FBC-FIX-BY-CONSTELLATION](cards/user-ar/FBC-FIX-BY-CONSTELLATION.md) |
 | `network.closed_loop.cadence` | feature | fixed size | 2026-12-27 | 0 | userside: one receiver of the record with the key (products equal: none of 292 lies off the 30 s grid), then COVL at 1 s on today's files, on against off; bar the adoption rule. Known (card U1S): run at every second, a receiver passes three stated sigmas for 238 minutes in 14 h. | twice | [U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY](cards/user-ar/U1S-USER-AT-ONE-SECOND-CADENCE-AND-CARRY.md) |
 | `network.closed_loop.elevation_mask_deg` | feature | none | 2026-12-27 | 0 | The built-in users of the record's other twelve networks once at 10 degrees, and a second reader. Six networks: first lasting hold sooner in all, no integer different, hours 2 to 6 at most 0.6 mm worse. |  | [UOS-USER-OWN-SETTINGS](cards/user-ar/UOS-USER-OWN-SETTINGS.md) |
 | `network.closed_loop.epoch_wait_s` | repair | none | 2026-12-27 | 0 | The full receiver set once at 90 s against 0 (twelve starts: same bytes), a second reader, the code of fix/user-rulings-2026-12-27 in int. Where an epoch is missing it keeps a receiver within 5 mm, not 0.5 to 2.9 m off. To tell the author: it changes two of his armings (2026-11-23, 2026-12-17). | twice | [RGW-REGIONAL-PAIR-ON-THE-WIRE](cards/user-ar/RGW-REGIONAL-PAIR-ON-THE-WIRE.md) |
@@ -75,7 +74,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | state | entries | |
 | --- | --- | --- |
 | leave_off | 151 | right to be off, for the reason named |
-| remove | 65 | to be deleted, since the card named replaces it |
+| remove | 66 | to be deleted, since the card named replaces it |
 | not_a_mend | 93 | a value, an instrument or a retired setup |
 
 `python scripts/ledger_render.py --list <state>` prints the entries of a state.
