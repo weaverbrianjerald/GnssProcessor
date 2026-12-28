@@ -371,8 +371,9 @@ CommonBandVerdict networkCommonBandVerdict(const std::set<std::string>& live_ban
  * loss-of-lock bit is implicated regardless).
  *
  * @param live_bands    The arc's tracked phase bands.
- * @param ev            This epoch's evidence; only
- *                      @ref GnssProcessor::CommonBandEvidence::lli_signals "CommonBandEvidence::lli_signals" is read.
+ * @param ev            This epoch's evidence: the receiver's bits (@c lli_signals), the bands that stepped by themselves
+ *                      (@c own_step) and the pairs the phase-only test flagged (@c iftd_flagged).  A flagged pair of
+ *                      two bands the receiver did not name implicates both; one that contains a named band adds nothing.
  * @param station_anchors_satellite  True when the station currently anchors any
  *        phase-bias family of this satellite. The anchor clause applies here as
  *        on the normal path, for the same reason (see
