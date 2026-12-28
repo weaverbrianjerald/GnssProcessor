@@ -37,25 +37,27 @@ NetworkProducerStatus withheldStatus(const GnssTime& now) {
     return s;
 }
 
-/// Joins the marks of the solve taken up, and of those finished since the last one and never used, with what still waits.
-void noteTakenUp(NetworkFastProduct& product, const FastSolveInUse& in_use, FastProductCounters& c) {
-    const long long taken = secondOf(in_use.t_s);
+/// Joins the marks of the solve taken up, and of every epoch the slow product has between the one before and it, with what still
+/// waits.  Which these are goes by the product's own memory: an epoch of this process may have ended before it wrote, and a solve
+/// whose hand-over never came still said what it said.
+void noteTakenUp(NetworkFastProduct& product, long long taken, FastProductCounters& c) {
     const bool first = !product.out && !product.marks;
     if (!product.marks) product.marks.emplace();
     if (first) {   // the file begins here: what stood before it stands, what happened before it does not matter
         for (const auto& [t, solve] : product.solves)
             if (t < taken) product.marks->add(solve);
         product.marks->onlyStanding();
-    }
-    for (const double t_s : in_use.passed_s)
-        if (const auto it = product.solves.find(secondOf(t_s)); it != product.solves.end()) {
+    } else {
+        for (auto it = product.solves.upper_bound(product.taken); it != product.solves.end() && it->first < taken; ++it) {
             product.marks->add(it->second);
             ++c.fp_joined;
         }
+    }
     if (const auto it = product.solves.find(taken); it != product.solves.end()) {
         product.marks->add(it->second);
         ++c.fp_taken;
     }
+    product.taken = taken;
     product.solves.erase(product.solves.begin(), product.solves.lower_bound(taken));   // an older one is never asked for again
 }
 
@@ -180,7 +182,7 @@ void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const Fast
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
     if (product == nullptr) return;
-    if (in_use.use == FastSolveUse::TakenUp) noteTakenUp(*product, in_use, c);
+    if (in_use.usable() && secondOf(in_use.t_s) != product->taken) noteTakenUp(*product, secondOf(in_use.t_s), c);
     const auto solve = in_use.usable() ? product->solves.find(secondOf(in_use.t_s)) : product->solves.end();
     if (in_use.usable() && solve == product->solves.end()) ++c.fp_no_epoch;
 
