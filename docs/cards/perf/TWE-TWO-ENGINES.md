@@ -407,3 +407,29 @@ Runs `runs_fast/evleg_p3_fast{120,180,300}_GE_{sim,n146}` (engine 7d11b5a, exit 
 - **Data rows left out at 300 s:** 5.1 % and 10.0 % (forecast 2 % (0.5 to 8) and 3 % (0.5 to 10)); most are findings 1 and 2.
 
 **For the limit of a missing solve** (piece 4): 300 s keeps the rms under 5 mm on both beds. A satellite in view for less than ten minutes at the solve needs a shorter one.
+
+## 2026-12-27, 19:40: rulings, and the first run on 1 s data: readings and forecast (before the runs)
+
+**Rulings of the managing session** (on report 08): the second codes are run first, then the slip across a gap, then the false cuts at the start; no 1 s run is judged before the slip across a gap is mended. **The working rate of the proofs is 5 s,** a setting and not a form; the 1 s run goes ahead and measures what the end rate
+costs and gains. The engine is offered switched off in round 54.
+
+**The data:** `sim_sets/simnet60_field_1s` (session `orbit-design`): 61 stations, 00:00:30 to 01:15:29, GPS, Galileo and BeiDou, code noise that lasts 10 s, no slips. Its 30 s and 5 s twins are every 30th and every 5th second of the same files (`fast/thin.py`). The saved states do not fit it: the wind-up counts from a
+file's first epoch and the wet delay is drawn anew.
+
+**The runs** (`fast/one_s.py`, engine 5de3cd8, GPS and Galileo as in the reference file):
+
+1. The network's own run, cold, on the 30 s twin, 75 minutes, with its hand-overs. On the 30 s set of the same recipe it held 617 of 720 links after an hour.
+2. The fast process on the 1 s files and on the 5 s twin, `age_s` 30, from 01:02:00; read over the last ten minutes, 01:05:30 to 01:15:29.
+
+**Set for these runs:** `network.epoch_sync_tolerance_s` 0.4. The reference file's 1.0 s cannot keep epochs of 1 s apart.
+
+| reading, last ten minutes | bar | forecast at 1 s | forecast at 5 s |
+|---|---|---|---|
+| 1. at the network's own epochs, between satellites, rms | 5 mm | 2.4 mm (1.7 to 4) | within 0.2 mm of the 1 s run |
+| 2. between them, against the straight line of the network's clocks | 5 mm | 2.5 mm (1.8 to 4.2) | 2.5 mm (1.8 to 4.2) |
+| 3. arcs cut by the fast process alone, every one false | | 20 (0 to 200) of about 1,700 | 5 (0 to 60) |
+| 4. time an epoch, 4 threads | under 1 s | 0.15 s (0.08 to 0.35) | the same |
+| 5. data rows left out | | 1.5 % (0.2 to 6) | 1 % (0.2 to 5) |
+
+- **Why a straight line:** this set's satellite clocks are the 30 s file interpolated. A fast clock that leaves the line is the light solve's own error. For the same reason this set **cannot show what a higher rate gains;** that needs clocks that move between the records, which `orbit-design` is building.
+- **Reading 3 decides about the way in** for the fast process's slips to the slow engine. Under 17 arcs in ten minutes (1 %) it can wait. Above that the first question is why the test cuts falsely at a short interval, and not how to pass the cuts on: a false cut passed on would let go of a held integer.
