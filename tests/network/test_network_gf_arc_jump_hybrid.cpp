@@ -271,6 +271,17 @@ TEST(GfArcJumpOwnScale, TheLeastShareIsTheVarianceRatiosQuantile) {
     EXPECT_EQ(gfArcJumpLeastOwnShare(4, std::numeric_limits<double>::quiet_NaN()), 0.0);
 }
 
+// A scale of nothing is impossible beside any noise.  An ordinary one of 5 mm stands at a station whose receiver loses track
+// and throws its other lines of sight about by 6 cm, as long as the network lies at some millimetres; and at a station
+// quieter than the network its own links are the measure.
+TEST(GfArcJumpOwnScale, OnlyAScaleImpossibleBesideStationAndNetworkIsRefused) {
+    const double least = gfArcJumpLeastOwnShare(4, 4.0);
+    EXPECT_FALSE(gfArcJumpOwnScaleBelieved(2.0e-6, 0.004, 0.004, least));
+    EXPECT_FALSE(gfArcJumpOwnScaleBelieved(2.0e-6, 0.061, 0.004, least));
+    EXPECT_TRUE(gfArcJumpOwnScaleBelieved(0.0054, 0.061, 0.004, least));
+    EXPECT_TRUE(gfArcJumpOwnScaleBelieved(0.0004, 0.001, 0.004, least));
+}
+
 // The fault and its mend: an ordinary step of 4.9 mm after four nothings frees a healthy arc; with the check it does not.
 TEST(GfArcJumpOwnScale, AnOrdinaryStepAfterFourNothingsFreesNothing) {
     for (const bool check : {false, true}) {

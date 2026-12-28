@@ -360,6 +360,10 @@ double gfArcJumpLeastOwnShare(int m, double nu) {
     return std::sqrt(nu * y / (d1 * (1.0 - y)));
 }
 
+bool gfArcJumpOwnScaleBelieved(double own, double station, double network, double least) {
+    return !(own < least * std::min(station, network));
+}
+
 GfArcJumpVerdict gfArcJumpStep(GfArcJumpArc& arc, long long epoch_idx, double t_s,
                                const std::string& sig1, const std::string& sig2,
                                double gf_m, const GfArcJumpParams& p, double mw_m) {
@@ -600,7 +604,8 @@ struct GfHybridLink {
 struct GfHybridFit {
     double nu[3] = {kGfHybNaN, kGfHybNaN, kGfHybNaN};
     double k[3]  = {kGfHybNaN, kGfHybNaN, kGfHybNaN};
-    double least_own{0.0};   ///< An own ionosphere-free scale under this share of the cold one is not believed; 0: every one is.
+    double least_own{0.0};      ///< The least share of an own ionosphere-free scale (gfArcJumpOwnScaleBelieved); 0: every one is believed.
+    double network_if{kGfHybNaN};   ///< The network's typical scale of the ionosphere-free term: the median of its lines of sight's s_cs.
 };
 
 /// The joint or hybrid form's decision per stepped line of sight of one station, parallel to GfStationStep::stepped.
@@ -654,7 +659,7 @@ std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vec
     const GfArcJumpParams& p = qc.params.gf_jump;
     GfArcJumpCounters& C = qc.counters.gf_jump;
     std::vector<std::vector<GfHybridLink>> hyb(steps.size());
-    std::vector<double> pool[3];
+    std::vector<double> pool[3], station_if;   // station_if: the ionosphere-free term's s_cs of every line of sight
     for (std::size_t i = 0; i < steps.size(); ++i) {
         GfStationStep& S = steps[i];
         if (!S.live) continue;
@@ -692,6 +697,7 @@ std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vec
                 if (std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0)
                     pool[t].push_back(std::abs(val[t][k] - L.med[t]) / L.s_cs[t]);
             }
+            if (p.own_scale_check && L.s_cs[2] > 0.0) station_if.push_back(L.s_cs[2]);
         }
     }
     for (int t = 0; t < 3; ++t) {
@@ -699,7 +705,10 @@ std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vec
         if (!tail.formed) continue;
         fit.nu[t] = std::max(tail.nu, StudentT::kStudentTMinNu);
         fit.k[t]  = gfArcJumpMedian(pool[t]) / StudentT::twoSidedQuantile(0.5, fit.nu[t]);
-        if (t == 2 && p.own_scale_check) fit.least_own = gfArcJumpLeastOwnShare(p.hybrid_m, fit.nu[t]);
+        if (t == 2 && p.own_scale_check) {
+            fit.least_own  = gfArcJumpLeastOwnShare(p.hybrid_m, fit.nu[t]);
+            fit.network_if = gfArcJumpMedian(station_if);
+        }
         ++C.hybrid_fits;
         if (tail.cold) ++C.hybrid_fits_cold_nu;
         C.hybrid_nu_sum += fit.nu[t];
@@ -724,7 +733,9 @@ void gfHybridDecide(SlipQcChannel& qc, GfStationStep& S, const std::vector<GfHyb
             const bool has_own  = std::isfinite(L.s_own[t]) && L.s_own[t] > 0.0;
             const bool has_cold = std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0 && std::isfinite(fit.nu[t]);
             // The ionosphere-free value is what a fit by medians left: m nothings in a row are no noise.
-            const bool refused  = t == 2 && has_own && has_cold && L.s_own[t] < fit.least_own * L.unit[t] * L.s_cs[t] * fit.k[t];
+            const bool refused  = t == 2 && fit.least_own > 0.0 && has_own && has_cold
+                               && !gfArcJumpOwnScaleBelieved(L.s_own[t], L.unit[t] * L.s_cs[t] * fit.k[t],
+                                                             L.unit[t] * fit.network_if * fit.k[t], fit.least_own);
             if (refused) ++C.hybrid_own_refused;
             if (has_own && !refused) {
                 y[t] = L.raw[t]; sc[t] = L.s_own[t]; nu[t] = static_cast<double>(p.hybrid_m);
@@ -1068,7 +1079,7 @@ int networkGfArcJumpRunEnd(const NetworkRunEndView& v) {
                     C.joint_max_t_id.empty() ? std::string("none") : C.joint_max_t_id);
     if (p.hybrid_m > 0 && p.own_scale_check)
         v.log->info("Network (GF arc jump): own ionosphere-free scale not believed beside the station's other lines of sight "
-                    "(the ratio of the variances under its quantile at {:g}) at {} of {} term(s); theirs stood in.",
+                    "and the network's (the ratio of the variances under its quantile at {:g}) at {} of {} term(s); theirs stood in.",
                     kGfArcJumpHybridAlpha, C.hybrid_own_refused, C.joint_tests_if);
 
     if (C.tests == 0)

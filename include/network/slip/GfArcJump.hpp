@@ -120,11 +120,13 @@
  * line of sight keeps after its satellite's and its station's common steps are taken out by medians, and the one in the
  * middle keeps nothing.  Where that happens m epochs running the own scale is some micrometres, and the next ordinary step
  * stands thousands of scales out, on a pair such as (7, 9) that hardly moves this term.  The flagged value does not enter
- * the memory, so the same scale flags the line of sight again, epoch after epoch.  With the key an own scale that the
- * station's other lines of sight call impossible is not believed, and the cold scale stands in: the ratio of the two
- * variances lies under the lower quantile, at alpha, of the F law with m and nu degrees of freedom, nu being the cold
- * term's (@ref gfArcJumpLeastOwnShare).  The other two terms are no remainders of a fit.  Where the others' scale is
- * nothing the own one stands unchecked (about one reading in a thousand at a station with one constellation).
+ * the memory, so the same scale flags the line of sight again, epoch after epoch.  With the key an own scale that is
+ * impossible beside the station's other lines of sight and beside the network's typical station is not believed, and the
+ * cold scale stands in (@ref gfArcJumpOwnScaleBelieved): the ratio of the variances lies under the lower quantile, at
+ * alpha, of the F law with m and nu degrees of freedom, nu being the cold term's (@ref gfArcJumpLeastOwnShare).  Both,
+ * because a receiver that loses track throws all its lines of sight about: beside those a sound own scale looks
+ * impossible, and it is the one that finds the slip.  The other two terms are no remainders of a fit.  Where the others'
+ * scale is nothing the own one stands unchecked (about one reading in a thousand at a station with one constellation).
  *
  * The cold
  * fit needs every station's values, so the drain steps every station first
@@ -462,6 +464,16 @@ std::size_t gfArcJumpLooCentreScale(const std::vector<double>& x, std::size_t k,
  * @return The share, in (0, 1); 0 (every own scale is believed) for an @p nu that is not a number.
  */
 double gfArcJumpLeastOwnShare(int m, double nu);
+
+/**
+ * @brief Whether an own scale is believed: it is not when it is under the least share of both comparisons.
+ * @param own       The own scale (any unit common to the three).
+ * @param station   The scale of the station's other lines of sight.
+ * @param network   The network's typical one: the median of @p station over the lines of sight of the epoch.
+ * @param least     The least share (@ref gfArcJumpLeastOwnShare).
+ * @return False when @p own is under @p least times the smaller of the two.
+ */
+bool gfArcJumpOwnScaleBelieved(double own, double station, double network, double least);
 
 /**
  * @brief The first half of @ref gfArcJumpStep: continuity, the step, the per-arc evidence and the present test's
