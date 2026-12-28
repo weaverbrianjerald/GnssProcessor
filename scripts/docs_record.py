@@ -99,6 +99,11 @@ STAY_FILES = {
 #: The program's card lists.  On the first apply both move to the record holding their
 #: closed entries, and a new docs/refound/CARDS.md holds the open and parked entries.
 ACTIVE_LIST = 'docs/refound/CARDS.md'
+#: The list's second page, and the folders of docs/cards/ whose cards stand on it.  Every other card (docs/refound/ and
+#: the network's folders of docs/cards/) stands on the first.  Both pages lie in one folder, so an entry's link is the
+#: same on either.
+SECOND_PAGE = 'docs/refound/CARDS_users_tools.md'
+SECOND_PAGE_TOPICS = ('filter', 'harness', 'perf', 'realtime', 'slip', 'tooling', 'tools', 'user-ar')
 OLD_LISTS = ('docs/refound/CARDS.md', 'docs/refound/CARDS_part2.md')
 RECORD_LIST_TAIL = 'docs/record/refound/CARDS_part2.md'
 
@@ -427,6 +432,9 @@ def classify(only=None):
                 it.reason = 'card list: moves with its closed entries; open entries go to ' \
                             'a new refound/CARDS.md'
             continue
+        if p == SECOND_PAGE:
+            it.action, it.reason = 'stay', 'the second page of the list of open and parked cards'
+            continue
         if p in STAY_FILES:
             it.action, it.reason = 'stay', STAY_FILES[p]
             continue
@@ -623,6 +631,33 @@ def card_list():
     return module
 
 
+def list_page_of(card):
+    """The page of the list of open cards on which the card at this path has its entry."""
+    m = re.match(r'docs/cards/([^/]+)/', card or '')
+    return SECOND_PAGE if m and m.group(1) in SECOND_PAGE_TOPICS else ACTIVE_LIST
+
+
+def active_pages(texts=None):
+    """The pages of the list of open cards that exist: the first, and the second once the list is split."""
+    there = (lambda p: p in texts) if texts is not None else (lambda p: os.path.exists(os.path.join(ROOT, p)))
+    return [ACTIVE_LIST] + ([SECOND_PAGE] if there(SECOND_PAGE) else [])
+
+
+def list_problems(entries_of):
+    """An entry on the wrong page, or a card with two entries; nothing while the list is one page.
+    @p entries_of: page -> its entry blocks."""
+    bad, seen = [], {}
+    for page, entries in entries_of.items():
+        for e in entries:
+            card = entry_card(page, e)
+            if card in seen:
+                bad.append(f'{card} has two entries ({seen[card]}, {page})')
+            seen[card] = page
+            if len(entries_of) > 1 and list_page_of(card) != page:
+                bad.append(f'{card} belongs on {list_page_of(card)}, its entry is on {page}')
+    return bad
+
+
 def list_is_generated(text):
     return text.startswith(card_list().GENERATED)
 
@@ -631,7 +666,7 @@ def split_lists(items, texts, rec_pmap, dmap, exists):
     """The card lists.  First apply: each old list moves to the record keeping its closed
     entries (links re-pointed), and the open and parked entries of both, verbatim and in
     order, form the new docs/refound/CARDS.md.  Later runs: the entries of cards that move
-    leave docs/refound/CARDS.md for the end of the record's part 2.  -> {path: text}"""
+    leave their page of the list (list_page_of) for the end of the record's part 2.  -> {path: text}"""
     writes = {}
     if not os.path.isdir(os.path.join(ROOT, REC)):
         active = []
@@ -652,20 +687,21 @@ def split_lists(items, texts, rec_pmap, dmap, exists):
         writes[ACTIVE_LIST] = ACTIVE_CARDS_HEAD + ''.join(active)
     else:
         generated = list_is_generated(texts[ACTIVE_LIST])
-        pre, entries = parse_entries(texts[ACTIVE_LIST])
-        stay_e, move_e = [], []
-        for e in entries:
-            card = entry_card(ACTIVE_LIST, e)
-            if card in rec_pmap:
+        move_e = []
+        for page in active_pages(texts):
+            pre, entries = parse_entries(texts[page])
+            stay_e = []
+            for e in entries:
+                card = entry_card(page, e)
+                if card not in rec_pmap:
+                    stay_e.append(e)
+                    continue
                 if generated:                  # the card's own line, with the status it closes with
                     e = card_list().line_of(card, header_of(texts[card].replace('\r\n', '\n'))) + '\n'
-                move_e.append(rewrite(ACTIVE_LIST, RECORD_LIST_TAIL, e, rec_pmap, dmap,
-                                      exists, False)[0])
-            else:
-                stay_e.append(e)
+                move_e.append(rewrite(page, RECORD_LIST_TAIL, e, rec_pmap, dmap, exists, False)[0])
+            if len(stay_e) < len(entries) and not generated:   # else do_apply writes it from the headers after the move
+                writes[page] = ''.join(pre) + ''.join(stay_e)
         if move_e:
-            if not generated:                  # else do_apply writes it from the headers after the move
-                writes[ACTIVE_LIST] = ''.join(pre) + ''.join(stay_e)
             tail = read(RECORD_LIST_TAIL)
             nl = '\r\n' if '\r\n' in tail else '\n'
             if not tail.endswith('\n'):
@@ -867,7 +903,7 @@ def do_apply(only=None, code=True, date=None):
     for f, t in texts.items():
         if f in SELF_FILES or f.startswith('scripts/docs_map/') or f.startswith(COUNT_ONLY_DIRS):
             continue
-        if f in OLD_LISTS and (first or f == ACTIVE_LIST):
+        if f == SECOND_PAGE or (f in OLD_LISTS and (first or f == ACTIVE_LIST)):
             continue                           # the lists are split in step 2
         if f == 'docs/INDEX.md' and first:
             continue                           # replaced in step 2
@@ -1010,11 +1046,13 @@ def cmd_verify(a):
         if list_is_generated(read(ACTIVE_LIST)):
             bad += ['CARDS     ' + p for p in card_list().problems()]
         # an open or parked program card is listed in the active card list
-        listed = {entry_card(ACTIVE_LIST, e) for e in parse_entries(read(ACTIVE_LIST))[1]}
+        entries_of = {page: parse_entries(read(page))[1] for page in active_pages()}
+        bad += ['CARDS     ' + p for p in list_problems(entries_of)]
+        listed = {entry_card(page, e) for page, entries in entries_of.items() for e in entries}
         for p, it in sorted(items.items()):
             if (p.startswith('docs/refound/') and it.status in ('open', 'parked')
                     and not re.search(r'_part\d+\.md$', p) and p not in listed):
-                print(f'  WARN      {p} is {it.status} but has no entry in {ACTIVE_LIST}')
+                print(f'  WARN      {p} is {it.status} but has no entry in {list_page_of(p)}')
     for cmd in (['docs_index_check.py'], ['docs_split.py', '--verify'],
                 ['ledger_render.py', '--check'], ['make_golden_config.py', '--verify']):
         r = run([sys.executable, os.path.join(HERE, cmd[0])] + cmd[1:], check=False)

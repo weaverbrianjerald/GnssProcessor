@@ -145,6 +145,25 @@ class HowCloseFindsACard(ARepository):
             self.found("GL")
 
 
+class WhichPageHasTheEntry(unittest.TestCase):
+    def test_the_folder_decides(self):
+        for card, page in (("docs/refound/NRF_x_2026-11-14.md", dr.ACTIVE_LIST), ("docs/cards/network-vehicle/HLA-X.md", dr.ACTIVE_LIST),
+                           ("docs/cards/raim-qc/SVD-X.md", dr.ACTIVE_LIST), ("docs/cards/user-ar/DHH-X.md", dr.SECOND_PAGE),
+                           ("docs/cards/slip/LLN-X.md", dr.SECOND_PAGE), (None, dr.ACTIVE_LIST)):
+            self.assertEqual(dr.list_page_of(card), page, card)
+
+    def test_a_wrong_page_and_a_second_entry_are_named(self):
+        user, net = "- [DHH](../cards/user-ar/DHH-X.md): open.\n", "- [NRF](NRF_x.md): open.\n"
+        self.assertEqual(dr.list_problems({dr.ACTIVE_LIST: [net, user]}), [])            # one page: every card on it
+        self.assertEqual(dr.list_problems({dr.ACTIVE_LIST: [net], dr.SECOND_PAGE: [user]}), [])
+        wrong = dr.list_problems({dr.ACTIVE_LIST: [net, user], dr.SECOND_PAGE: []})
+        self.assertEqual(len(wrong), 1)
+        self.assertIn(dr.SECOND_PAGE, wrong[0])
+        twice = dr.list_problems({dr.ACTIVE_LIST: [net], dr.SECOND_PAGE: [user, user]})
+        self.assertEqual([x for x in twice if "two entries" in x], twice)
+        self.assertEqual(len(twice), 1)
+
+
 class WhatACloseMoves(ARepository):
     def test_the_file_its_entry_its_links_and_its_path_in_the_ledger(self):
         self.set_closed("docs/refound/GLM_gross_marks_2026-11-22.md")
@@ -166,6 +185,19 @@ class WhatACloseMoves(ARepository):
         self.set_closed("docs/refound/GLM_gross_marks_2026-11-22.md")
         self.close("GLM")
         self.assertEqual([x[:6] for x in self.get("docs/refound/CARDS.md").split("\n") if x.startswith("- [")], ["- [SEN", "- [GL5"])
+
+    def test_an_entry_leaves_the_second_page(self):
+        self.put("docs/cards/user-ar/DHH-HOLDS.md", CARD.format(id="DHH", status="open", text="."))
+        second = "# The second page\n\n- [DHH](../cards/user-ar/DHH-HOLDS.md): open, 2026-12-01: the holds.\n"
+        self.put(dr.SECOND_PAGE, second)
+        self.git("add", "-A")
+        self.set_closed("docs/cards/user-ar/DHH-HOLDS.md")
+        self.close("DHH")
+        self.assertEqual(self.rc, 0)
+        self.assertEqual(self.get(dr.SECOND_PAGE), "# The second page\n\n")
+        self.assertEqual(self.get("docs/refound/CARDS.md"), LIST)                     # the first page is not touched
+        self.assertIn("- [DHH](../cards/user-ar/DHH-HOLDS.md)", self.get("docs/record/refound/CARDS_part2.md"))
+        self.assertTrue(self.there("docs/record/cards/user-ar/DHH-HOLDS.md"))
 
     def test_an_open_card_stays(self):
         with self.assertRaises(SystemExit):
