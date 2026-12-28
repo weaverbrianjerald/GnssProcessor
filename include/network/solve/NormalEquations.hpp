@@ -71,11 +71,14 @@
 
 #include <Eigen/Dense>
 
+#include "network/solve/OrderedProduct.hpp"   // OrderedRows (a station's rows, prepared for the shared block)
+
 #include <cmath>      // std::isfinite (the carry-aware readback's refuse-never-clamp screen)
 #include <cstddef>
 #include <exception>  // std::exception_ptr (a formed station's failure, rethrown at its commit)
 #include <limits>     // the pivot-rounding ratio's infinite and NaN defaults
 #include <memory>     // std::shared_ptr (the detached fold's opaque factor)
+#include <stdexcept>  // std::logic_error (sharedNormals)
 #include <utility>
 #include <vector>
 
@@ -441,13 +444,27 @@ public:
     void formStations(const std::vector<StationObservations>& in, int n_threads);
 
     /**
+     * @brief Add the shared blocks that committed stations still owe the border.
+     *
+     * Where the build allows it (@ref orderedRowsPrepare), @ref formStations leaves a station's @f$N_{ss}@f$ out
+     * and @ref commitStation notes the slot.  This call forms the owed blocks and adds them, in the order of the
+     * commits, by blocks of columns over the threads of the last @ref formStations.  Every element is the sum the
+     * serial add makes, so the result is byte-identical.  No station's block is ever stored whole.
+     *
+     * Everything in this class that changes the border calls it first.  A caller that changes the rows it gave to
+     * @ref formStations calls it before that: they are read here.
+     */
+    void addDueBorders();
+
+    /**
      * @brief Commit slot @p k of the last @c formStations: the second half of
      *        @ref addStationObservations.
      *
      * A slot that holds a failure records a positive-definiteness rejection (when that was the
      * failure) as the serial add does, rethrows the failure and commits nothing.  Otherwise the
      * slot's local block becomes the next active station and its @f$N_{ss}@f$ and @f$u_s@f$ are added
-     * to the shared border entry by entry, as @ref addStationObservations adds them.
+     * to the shared border entry by entry, as @ref addStationObservations adds them.  The @f$N_{ss}@f$ of a
+     * slot formed without it follows with @ref addDueBorders.
      *
      * @param k Slot index (the position of the station in the @p in of @ref formStations).
      * @return The 0-based station index, as @ref addStationObservations returns it.
@@ -1506,7 +1523,12 @@ public:
     /// @brief Shared normals before the Schur reduction: the border accumulated so far.
     /// @return The accumulated (pre-reduction) shared normals @f$N_{ss}=\sum_r N_{ss}^r + \text{priors}@f$.
     ///         Square, @c n_shared × @c n_shared, symmetric.
-    const Eigen::MatrixXd& sharedNormals() const { return N_ss_; }
+    /// @throws std::logic_error while committed stations owe their block (@ref addDueBorders).
+    const Eigen::MatrixXd& sharedNormals() const {
+        if (!border_due_.empty())
+            throw std::logic_error("NetworkNormalEquations::sharedNormals: addDueBorders comes first");
+        return N_ss_;
+    }
     /// @brief Shared right-hand side before the Schur reduction, the companion of @ref sharedNormals.
     /// @return The accumulated (pre-reduction) shared RHS @f$u_s@f$, length @c n_shared.
     const Eigen::VectorXd& sharedRhs() const { return u_s_; }
@@ -1662,6 +1684,7 @@ public:
         long long forms_parallel{0};   ///< stations formed inside a parallel region of @ref formStations
         long long forms_serial{0};     ///< stations formed serially by @ref formStations (a region was not possible)
         long long commits{0};          ///< @ref commitStation calls
+        long long by_columns{0};       ///< committed stations whose shared block @ref addDueBorders formed and added
         long long schur_split{0};      ///< reduces taken by the column split
         long long schur_declined{0};   ///< reduces the armed split declined (the serial loop ran)
     };
@@ -1886,11 +1909,26 @@ private:
         StationPdFailure pd_record;          ///< its spectral record (copied to last_pd_failure_ at the commit)
         std::exception_ptr error;            ///< the exception the serial add would have thrown, or null
         bool committed{false};               ///< @ref commitStation has consumed this slot
+        bool owes_border{false};             ///< N_ss is not formed: @ref addDueBorders forms it from the rows below
+        OrderedRows ordered;                 ///< then: the station's shared rows, prepared
+        const Eigen::MatrixXd* A_s{nullptr}; ///< then: the caller's rows
+        const Eigen::VectorXd* w{nullptr};   ///< then: their weights
     };
+
+    /// The cut of the shared columns into blocks for @ref addDueBorders: every block starts at a multiple of 4.
+    struct ColumnCut {
+        Eigen::Index width{0};    ///< columns of every block but the last
+        Eigen::Index blocks{0};   ///< number of blocks
+        Eigen::Index last{0};     ///< columns of the last block
+    };
+    /// @brief The cut for @p n shared columns on @p n_threads threads: about one block per thread, none wider than
+    ///        128 columns (a block, its station's prepared rows and the border under it then fit a thread's own cache).
+    static ColumnCut columnCut_(Eigen::Index n, int n_threads);
 
     /// Form slot @p f from one station's inputs: the first half of the diagonal-weight
     /// @ref addStationObservations.  Writes only @p f (and the calling thread's own sparse scratch).
-    void formStation_(const StationObservations& in, StationForm& f) const;
+    /// With @p by_columns the shared block may be left to @ref addDueBorders (@c StationForm::owes_border).
+    void formStation_(const StationObservations& in, StationForm& f, bool by_columns) const;
 
     Eigen::Index n_shared_;       ///< shared-block dimension
     Eigen::MatrixXd N_ss_;        ///< Σ_r N_ss^r + priors (pre-reduction)
@@ -2024,6 +2062,9 @@ private:
     /// runs the serial loop.
     bool reduceByColumns_();
     std::size_t n_forms_{0};                ///< slots formed by the last @ref formStations
+    int form_threads_{1};                   ///< threads of the last @ref formStations, for @ref addDueBorders
+    ColumnCut border_cut_;                  ///< the column blocks its slots were prepared for
+    std::vector<std::size_t> border_due_;   ///< committed slots that owe their shared block, in commit order
     bool station_pd_median_scale_{false};   ///< pin-aware addStation PD test (median-|pivot| reference scale); survives reset()
     bool station_pd_null_trace_{false};     ///< eigen-read the rejected local block's null direction; survives reset()
     StationPdFailure last_pd_failure_;      ///< the last PD rejection's spectral record (see @ref lastStationPdFailure)

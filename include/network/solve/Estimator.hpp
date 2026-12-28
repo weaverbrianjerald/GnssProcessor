@@ -405,6 +405,14 @@ public:
     std::size_t commitStation(std::size_t k);
 
     /**
+     * @brief Add the shared blocks that the committed stations still owe the border
+     *        (@ref NetworkNormalEquations::addDueBorders).  Called once behind the commits, while the rows given to
+     *        @ref formStations are unchanged.
+     * @throws std::logic_error if called before @ref beginEpoch or after @ref solve.
+     */
+    void addDueBorders();
+
+    /**
      * @brief Set the thread budget for the deterministic-parallel DD carry-fold
      *        (@c network.parallel_seam): the per-block fan-out of
      *        @ref NetworkNormalEquations::foldReducedDdPriors.

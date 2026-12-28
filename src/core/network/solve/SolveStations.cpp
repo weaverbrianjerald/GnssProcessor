@@ -348,6 +348,9 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
         }
     }
 
+    // The committed stations' shared blocks, formed and added together while their rows stand as they were formed from.
+    est.addDueBorders();
+
     // Roll this epoch's PD-drop count up.  The denominator is every epoch
     // that reached the consume loop, so "0 dropped" is distinguishable from "the loop
     // never ran".

@@ -328,6 +328,20 @@ bool weightRows(const RowLists& f, const Eigen::VectorXd& w, RowLists& out) {
     return true;
 }
 
+/// Whether the elements of A_sᵀ(WA_s) and A_sᵀ(WA_r) are sums of finite terms that cannot overflow, under weights
+/// that are not negative.  N_ss then passes @ref requireSymmetric without being looked at: an element and its mirror
+/// are two roundings of one sum, each within (m + 1) units in the last place of the sum of its terms' magnitudes, and
+/// that sum is at most the largest diagonal element (Cauchy and Schwarz).  For 1,000 rows the two differ by less than
+/// 1e-12 of it; the check allows 1e-8.
+bool plainRows(const Eigen::MatrixXd& A_s, const Eigen::VectorXd& w, const Eigen::MatrixXd& WA_s,
+               const Eigen::MatrixXd& WA_r) {
+    if (A_s.rows() == 0 || A_s.rows() > 100000 || !(w.minCoeff() >= 0.0)) return false;
+    if (!WA_s.allFinite() || !WA_r.allFinite()) return false;
+    const double a = A_s.cwiseAbs().maxCoeff();
+    const double x = std::max(WA_s.cwiseAbs().maxCoeff(), WA_r.size() ? WA_r.cwiseAbs().maxCoeff() : 0.0);
+    return a < 1e100 && x < 1e100;
+}
+
 /// Verify that an LDLᵀ factorization is positive-definite.  Eigen's @c info() does not
 /// reject a singular or indefinite matrix: LDLᵀ factorizes it, and a later solve goes
 /// through a pseudo-inverse.  A non-positive pivot, or a pivot below 1e-12 of the
@@ -606,6 +620,7 @@ void NetworkNormalEquations::reset(Eigen::Index n_shared) {
     // is no per-epoch allocate/free churn.
     n_active_ = 0;
     n_forms_ = 0;      // the form pool keeps its buffers; no slot is committable after a reset
+    border_due_.clear();   // what the last epoch's stations still owed goes with its border
     reduced_ = false;
     reduce_recompute_count_ = 0;
     dd_priors_.clear();
@@ -620,6 +635,7 @@ void NetworkNormalEquations::addSharedInfo(const Eigen::MatrixXd& delta_info,
     if (delta_rhs.size() != n_shared_) {
         fail("addSharedInfo: delta_rhs size mismatch");
     }
+    addDueBorders();
     N_ss_ += delta_info;
     u_s_ += delta_rhs;
     // Reduction-preserving fast path.  A shared-border increment passes through the
@@ -678,6 +694,7 @@ std::size_t NetworkNormalEquations::addStationImpl_(const Eigen::MatrixXd* N_ss_
     // A station that throws below leaves n_active_ unadvanced and N_ss_/u_s_
     // untouched, so its partially written slot is overwritten by the next addStation
     // and the singular station leaves no trace.
+    addDueBorders();
     dropHeldStationSolutions_();   // stations_ (a new slot) and n_active_ change below
     if (n_active_ >= stations_.size()) {
         stations_.emplace_back();
@@ -992,6 +1009,15 @@ std::size_t NetworkNormalEquations::addStationObservations(
 
 namespace {
 
+/// One Eigen thread for the life of the object.
+struct OneEigenThread {
+    const int before{Eigen::nbThreads()};
+    OneEigenThread() { if (before != 1) Eigen::setNbThreads(1); }
+    ~OneEigenThread() { if (before != 1) Eigen::setNbThreads(before); }
+    OneEigenThread(const OneEigenThread&) = delete;
+    OneEigenThread& operator=(const OneEigenThread&) = delete;
+};
+
 /// The calling thread's own scratch for the sparse formation inside formStations: n x n and all
 /// zero on entry and on exit (formStation_ zeroes the square it wrote as it moves it out).
 Eigen::MatrixXd& threadSparseScratch(Eigen::Index n) {
@@ -1002,12 +1028,13 @@ Eigen::MatrixXd& threadSparseScratch(Eigen::Index n) {
 
 } // namespace
 
-void NetworkNormalEquations::formStation_(const StationObservations& in, StationForm& f) const {
+void NetworkNormalEquations::formStation_(const StationObservations& in, StationForm& f, bool by_columns) const {
     f.formation = StationFormation::none;
     f.sparse = false;
     f.pd_rejected = false;
     f.error = nullptr;
     f.committed = false;
+    f.owes_border = false;
     f.active.clear();
     f.nss_active.clear();
     try {
@@ -1066,12 +1093,25 @@ void NetworkNormalEquations::formStation_(const StationObservations& in, Station
             }
         }
 
-        f.N_ss.noalias() = A_s.transpose() * WA_s;
-        const Eigen::MatrixXd N_sr_r = A_s.transpose() * WA_r;
+        // The dense products.  Where Eigen's kernel sums as OrderedProduct.hpp describes, N_sr is formed without the
+        // zero terms and N_ss is left to addDueBorders: the same sums, bit for bit.
+        f.owes_border = by_columns && plainRows(A_s, w_diag, WA_s, WA_r)
+                        && orderedRowsPrepare(A_s, {border_cut_.width, border_cut_.last, A_r.cols()}, f.ordered);
+        Eigen::MatrixXd N_sr_r;
+        if (f.owes_border) {
+            f.A_s = in.A_s;
+            f.w = in.w;
+            N_sr_r.setZero(n_shared_, A_r.cols());
+            orderedProductAdd(f.ordered, A_s, WA_r, N_sr_r.data(), n_shared_);
+        } else {
+            f.N_ss.noalias() = A_s.transpose() * WA_s;
+            N_sr_r.noalias() = A_s.transpose() * WA_r;
+        }
         const Eigen::MatrixXd N_rr_r = A_r.transpose() * WA_r;
         const Eigen::VectorXd u_s_r = WA_s.transpose() * y;
         const Eigen::VectorXd u_r_r = WA_r.transpose() * y;
-        checkStationBlocks_(&f.N_ss, nullptr, N_sr_r, N_rr_r, u_s_r, u_r_r, prior);
+        const SparseBorder symmetric;   // by plainRows: nothing to compare
+        checkStationBlocks_(f.owes_border ? nullptr : &f.N_ss, &symmetric, N_sr_r, N_rr_r, u_s_r, u_r_r, prior);
         buildStationLocal_(f.st, N_sr_r, N_rr_r, u_r_r, prior, f.pd_record, f.pd_rejected);
         f.u_s = u_s_r;
     } catch (...) {
@@ -1082,6 +1122,7 @@ void NetworkNormalEquations::formStation_(const StationObservations& in, Station
 }
 
 void NetworkNormalEquations::formStations(const std::vector<StationObservations>& in, int n_threads) {
+    addDueBorders();   // the slots are written anew below
     ScopedAccum _perf(perf_timing_, &timers_.add_station_ms);  // part of the station-add time (D0)
     const std::size_t n = in.size();
     if (forms_.size() < n) forms_.resize(n);
@@ -1093,19 +1134,64 @@ void NetworkNormalEquations::formStations(const std::vector<StationObservations>
     // one thread: the sparse formation and the dense products then take the path the serial add
     // takes, and no Eigen kernel nests threads inside the region.
     if (n_threads > 1 && n > 1 && Eigen::nbThreads() == 1 && !omp_in_parallel()) {
+        form_threads_ = n_threads;
+        border_cut_ = columnCut_(n_shared_, n_threads);
         #pragma omp parallel for schedule(dynamic) num_threads(n_threads)   // the epoch's one team size (reduceByColumns_)
         for (long long k = 0; k < static_cast<long long>(n); ++k) {
             const std::size_t kk = static_cast<std::size_t>(k);
-            formStation_(in[kk], forms_[kk]);
+            formStation_(in[kk], forms_[kk], /*by_columns=*/true);
         }
         formed = true;
         par_counts_.forms_parallel += static_cast<long long>(n);
     }
 #endif
     if (!formed) {
-        for (std::size_t k = 0; k < n; ++k) formStation_(in[k], forms_[k]);
+        for (std::size_t k = 0; k < n; ++k) formStation_(in[k], forms_[k], /*by_columns=*/false);
         par_counts_.forms_serial += static_cast<long long>(n);
     }
+}
+
+NetworkNormalEquations::ColumnCut NetworkNormalEquations::columnCut_(Eigen::Index n, int n_threads) {
+    ColumnCut c;
+    const Eigen::Index each = (n + std::max(1, n_threads) - 1) / std::max(1, n_threads);
+    c.width = std::clamp<Eigen::Index>((each + 3) & ~Eigen::Index(3), 8, 128);
+    c.blocks = (n + c.width - 1) / c.width;
+    c.last = n - (c.blocks - 1) * c.width;
+    if (c.last < 8 && c.blocks > 1) {   // a narrow rest joins the block before it
+        --c.blocks;
+        c.last += c.width;
+    }
+    return c;
+}
+
+void NetworkNormalEquations::addDueBorders() {
+    if (border_due_.empty()) return;
+    ScopedAccum _perf(perf_timing_, &timers_.add_station_ms);  // part of the station-add time (D0)
+    const OneEigenThread pin;   // the products of the forming were cut for one thread
+    const std::vector<std::size_t> due = std::move(border_due_);
+    border_due_.clear();
+    std::exception_ptr error;   // out of memory only: the border is then half written, and the caller learns it
+    // One block of columns per iteration: every station's part of it is formed in the thread's own cache and added, in
+    // the order of the commits.  Each element of the border takes the additions of the serial commits in their order.
+    #pragma omp parallel for schedule(static) num_threads(form_threads_)
+    for (long long b = 0; b < static_cast<long long>(border_cut_.blocks); ++b) {
+        try {
+            const Eigen::Index c0 = static_cast<Eigen::Index>(b) * border_cut_.width;
+            const bool last = b + 1 == static_cast<long long>(border_cut_.blocks);
+            const Eigen::Index n = last ? border_cut_.last : border_cut_.width;
+            Eigen::MatrixXd WA;
+            for (const std::size_t k : due) {
+                const StationForm& f = forms_[k];
+                WA.noalias() = f.w->asDiagonal() * f.A_s->middleCols(c0, n);
+                orderedProductAdd(f.ordered, *f.A_s, WA, N_ss_.data() + c0 * n_shared_, n_shared_);
+            }
+        } catch (...) {
+            #pragma omp critical(gnss_due_borders)
+            error = std::current_exception();
+        }
+    }
+    if (error) std::rethrow_exception(error);
+    par_counts_.by_columns += static_cast<long long>(due.size());
 }
 
 std::size_t NetworkNormalEquations::commitStation(std::size_t k) {
@@ -1144,8 +1230,12 @@ std::size_t NetworkNormalEquations::commitStation(std::size_t k) {
     std::swap(stations_[n_active_], f.st);
 
     // The border additions of addStationImpl_: the dense block whole, or the touched square of the
-    // sparse formation (every entry outside it is exactly zero).
-    if (f.sparse) {
+    // sparse formation (every entry outside it is exactly zero).  A slot formed without its block owes it; a slot
+    // that has one is added after what is owed, so that the additions keep the order of the commits.
+    if (!f.owes_border) addDueBorders();
+    if (f.owes_border) {
+        border_due_.push_back(k);
+    } else if (f.sparse) {
         const Eigen::Index ld = n_shared_;
         const std::size_t na = f.active.size();
         for (std::size_t tj = 0; tj < na; ++tj) {
@@ -1499,6 +1589,7 @@ void NetworkNormalEquations::reduce(int n_threads) {
     if (reduced_) {
         return;
     }
+    addDueBorders();
 
     // Time only a real recompute; the no-op above has already returned (D0).
     ScopedAccum _perf(perf_timing_, &timers_.reduce_ms);

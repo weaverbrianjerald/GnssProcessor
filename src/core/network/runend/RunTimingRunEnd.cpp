@@ -73,7 +73,8 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
         const auto& pc = est.normals().parallelStageCounts();
         if (pnc.parallel_station_normals)
             log->info("Network (PES) station normals: {} formed in parallel, {} formed serially, "
-                      "{} committed", pc.forms_parallel, pc.forms_serial, pc.commits);
+                      "{} committed; the shared blocks of {} added by columns",
+                      pc.forms_parallel, pc.forms_serial, pc.commits, pc.by_columns);
         if (pnc.parallel_schur_columns)
             log->info("Network (PES) Schur reduce by columns: {} reduce(s) split, {} declined "
                       "(serial loop)", pc.schur_split, pc.schur_declined);
