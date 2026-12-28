@@ -218,3 +218,15 @@ Of the 41 trace tables of each run three more differ, in their columns of comput
 - **What it means for the key:** where the test decides, between 2 and 4 cm, a false "moved" does what the armed files do today without it. The key can take away some wrong moves and cannot add one. It is no full protection.
 
 **What this does not show:** the key at work. No row of the record holds an adoption. The base is round 54; the arming commit stands on a later one and has its own rerun.
+
+**What the 0.1 % holds for (second reader, cards-census, the same day; its yes to arming stands).** It holds for noise and not for disturbed air. Air that pushes the still receiver's place pushes the single epoch's in the same direction, and a station comes back from the test after a disturbance more often than not: MAJU00MHL's phases were
+disturbed from about 03:20 to 05:00 (card SVD4, section 1). On the desk's eleven station days at rest (`gates/full_network_1227/signals/place_reading/cond.py`, `direct.py`, both repeated here):
+
+| place of the hour before | hours | first reading under 0.1 % | one of five readings |
+|---|---|---|---|
+| 0 to 5 mm off | 1,532 | 0.13 % | 0.6 % |
+| 5 to 10 mm | 646 | 0.5 % | 2.4 % |
+| 10 to 15 mm | 226 | 1.0 % (2 readings, SOLO00SLB) | 3.3 % |
+| over 15 mm | 76 | 0 of 45 | 1.7 % |
+
+Asked only whether it confirms the side on which the proof stands, the epoch says so wrongly in 0.74 % of the cases; the test as built, for any side, in 0.27 %. So the eleven readings are no draws from one rate, and the "3 of 100" above makes the find look rarer than it is. **0.28 % and 1.1 % are averages over mostly quiet hours and not the chance of a wrong move.**
