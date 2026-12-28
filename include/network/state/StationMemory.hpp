@@ -9,7 +9,8 @@
  * began, alike on every signal of the satellite, and the carries and held integers the resume
  * restores in the writer's frame sit a whole turn off in the resumed run's frame.  With
  * @c network.state_snapshot_station_memory_capture the snapshot carries that memory as one
- * section of its own, from its header line @c STMEM,v4,<fingerprint> through @c SMEND:
+ * section of its own, from its header line @c STMEM,v5,<fingerprint> through @c SMEND (a section of v4, without the
+ * lines @c GH, @c IM, @c IE, @c IC, @c BI and @c CS, is read too):
  *  - the wind-up accumulator of every satellite each station has seen, one line
  *    @c WU,<station>,<satellite>,<angle_rad>,<epoch_s>,<start_epoch_s> per entry, in station
  *    order and then satellite order.  The angle is in radians (never cycles: the conversion does
@@ -21,7 +22,16 @@
  *    @c GA,<station>,<satellite>,<last_epoch>,<last_t_s>,<sig1>,<sig2>,<gf_m>,<has_ref>,<ref_step_m>,
  *    <ref_span_s>,<flag_run>,<n>,<r_1>,...,<r_n> per arc: without them every arc restarts at the seam and
  *    flags without its robust scale for about 20 epochs (461 flags against 97 in the first 30 minutes of a
- *    resumed DOY 129 leg);
+ *    resumed DOY 129 leg).  One line @c GH,<station>,<satellite>,<has_prev_step>,<prev_step_m>,<last_mw_m>,<last_mw_epoch>
+ *    and six lists (each its length and its values: the recent steps, the two wide-lane windows, and the arc's own values of the
+ *    test's three terms) follows it: without them the test judges the first epochs in the network's scale and not in the arc's own;
+ *  - the settings those slip tests' lines depend on, one line @c IM before them, with the run's epoch interval (s) as the last value:
+ *    written under others or at another interval, @c GH, @c IE and @c IC are not taken and those parts begin anew;
+ *  - the ionosphere-free slip detector of every station that has one: one line @c IE,<station>,<detect() calls>,<last epoch>,
+ *    <shortest step>,<wet delay given>,<its value, variance, epoch and growth> and one line
+ *    @c IC,<station>,<chain>,... per gradient chain, with the epoch, the reference and its gate, and every satellite's last
+ *    gradient and wet mapping function (chains without their detector's line are not taken): without them no satellite has a double difference in the first epoch, so the jump test lacks the term that tells
+ *    a slip of many cycles from the ionosphere;
  *  - the raw slip history of every station: one line @c RH (the step scales and the LLI credibility),
  *    one line @c RP per satellite (its previous raw row and the epoch it came from) and one line @c RS per
  *    satellite and signal (the per-signal continuity record): without them a satellite whose gap spans the
@@ -30,6 +40,12 @@
  *    and the cold-bound flag) and one line @c GT per station (the station tier): without them a line of
  *    sight or station declared before the seam folds at full weight in the resumed run until the evidence
  *    is re-earned;
+ *  - the sizes of each satellite's last steps (@c network.clock_anchor_step_release): one line @c CS,<satellite>,<n>,<sizes>: without
+ *    them the release of a held clock takes its floor alone for ten epochs;
+ *  - the band identity check (@c network.band_identity): one line
+ *    @c BI,<station>,<constellation>,<failing since>,<failing epochs>,<clean since>,<parked since>,<third band firing>,<n>,<satellites>
+ *    per constellation with a memory at a station: without them a constellation parked for a wrong second band is back in the
+ *    network until the check has parked it again;
  *  - the station verdict (@c network.station_verdict): one line @c SV per station with a record: its state, the
  *    evidence of its last edge, with @c station_verdict_return the return's five fields (out edges, adoptions, the
  *    final out, the pending cold entry, the return time) and with @c station_verdict_fraction, @c _pull or @c _variance
@@ -67,6 +83,7 @@ namespace GnssProcessor {
 class GnssConfig;
 struct NetworkEpoch;
 struct NetworkRun;
+struct SyncedEpoch;
 
 /**
  * @brief The tokens of the station memory section's fingerprint: the configuration keys that
@@ -133,6 +150,24 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
  *                    counter and histories, the gross and verdict states, the last command and the counters.
  */
 void networkStationMemoryRestore(NetworkRun& run);
+
+/**
+ * @brief The interval between two processed epochs of a run over files: the middle one of the steps between its epochs, so that
+ *        gaps and single short steps do not count.
+ * @param epochs  The run's synchronized epochs, in time order.
+ * @param every_n Every how many of them one is processed (network.epoch_decimation_n).
+ * @return Seconds; 0 with fewer than two epochs.
+ */
+double networkEpochStepS(const std::vector<SyncedEpoch>& epochs, std::size_t every_n);
+
+/**
+ * @brief Whether the slip tests' lines of a section mean in this run what they meant in the writer's.
+ * @param saved    What the section's line @c IM holds behind its name: the writer's settings and, last, its epoch interval.
+ * @param settings This run's settings, in the same form.
+ * @param step_s   This run's epoch interval (s); 0: not known.
+ * @return The settings are equal, and the intervals are equal or one of them is not known.
+ */
+bool networkSlipMemoryFits(const std::string& saved, const std::string& settings, double step_s);
 
 /**
  * @brief Why a station memory section cannot be restored, or empty when it can: its header must carry this build's

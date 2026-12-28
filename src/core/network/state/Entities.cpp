@@ -561,7 +561,7 @@ const std::vector<FieldDecl> kSatelliteFields = {
      &satRows<&A::apriori_track_m>},
     {"apriori_track_paused", "", Persist::ColdStart, "", "network.apriori_clock_track", nullptr,
      nullptr, &satRows<&A::apriori_track_paused>},
-    {"clock_step_sizes", "", Persist::ColdStart, "", "network.clock_anchor_step_release", nullptr,
+    {"clock_step_sizes", "", Persist::ColdStart, "", "network.clock_anchor_step_release", nullptr,   // carried in the station memory section (CS)
      nullptr, &satRows<&A::clock_step_sizes>},
     {"clock_stepped_m", "", Persist::ColdStart, "", "", nullptr,
      nullptr, &satRows<&A::clock_stepped_m>},
@@ -919,7 +919,7 @@ const std::vector<FieldDecl> kStationFields = {
      nullptr, nullptr, &stationCells<&S::adm_event_last>},
     {"sba_since", "", Persist::ColdStart, "", "",   // no former member: new with the second-band admission
      nullptr, nullptr, &stationCells<&S::sba_since>},
-    {"band_identity", "", Persist::ColdStart, "", "",   // no former member: new with network.band_identity
+    {"band_identity", "", Persist::ColdStart, "", "",   // no former member: new with network.band_identity; carried in the station memory section (BI)
      nullptr, nullptr, &stationCells<&S::band_identity>},
     {"level_hold", "", Persist::ColdStart, "", "",   // no former member: new with the anchor-level hold
      nullptr, nullptr, &stationCells<&S::level_hold>},
