@@ -60,12 +60,12 @@ static int networkResumeRestoreRunEnd(const NetworkRunEndView& v) {
     if (config_.networkResumeFrameRestore() || config_.networkResumeSlipWarmupEp() > 0)
         log->info("Network (resume frame restore): {} phase-anchor incumbent(s), {} sticky "
                   "pin target(s), {} clock-anchor sat state(s) ({} anchored), {} CLK-R "
-                  "held-frame key(s), {} ledger entr(ies) primed, restored at the seam; MW/LLI drain diagnostic-only "
-                  "for {} post-resume epoch(s) (knob {}).{}",
+                  "held-frame key(s), {} ledger entr(ies) primed, restored at the seam; wide-lane drain diagnostic-only "
+                  "for {} post-resume epoch(s) (knob {}); {} arc(s) lent to the first epoch's slip tests.{}",
                   C.n_resume_frame_anchors, C.n_resume_frame_targets,
                   C.n_resume_frame_cta, C.n_resume_frame_cta_anchored,
                   C.n_resume_frame_clk_keys, C.n_resume_frame_ledger, C.n_resume_slip_warmup_epochs,
-                  config_.networkResumeSlipWarmupEp(),
+                  config_.networkResumeSlipWarmupEp(), C.n_resume_slip_arcs,
                   (config_.networkResumeFrameRestore() && C.n_resume_frame_anchors == 0)
                       ? "  ⚠ 0 anchors under an ARMED frame restore — the snapshot "
                         "carried no frame rows (pre-v2 writer?) or no warm resume "

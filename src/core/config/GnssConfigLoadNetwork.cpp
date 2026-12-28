@@ -717,9 +717,12 @@ namespace GnssProcessor {
         const std::string c_form =
             jval<std::string>(json, "network.station_open_route_c_form", "station_open_route_c_form", "restart");
         p->route_c_since_event = c_form == "since_event";
+        p->route_c_scale =
+            jval<bool>(json, "network.station_open_route_c_scale", "station_open_route_c_scale", false);
         p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
         p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
                                              "station_open_move_false_per_day", 0.0288);
+        p->misfit_test = jval<bool>(json, "network.station_misfit_test", "station_misfit_test", false);
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
         };
@@ -734,6 +737,11 @@ namespace GnssProcessor {
         need(c_form == "restart" || c_form == "since_event",
              "route_c_form must be \"restart\" or \"since_event\" (got \"" + c_form + "\")");
         need(!p->move || p->response, "move requires network.station_open_response: it opens the station");
+        need(!p->route_c_scale || p->response,
+             "route_c_scale requires network.station_open_response: it reads that response's route C");
+        need(!p->route_c_scale || p->move,
+             "route_c_scale requires network.station_open_move: where most stations move, route C with the scale stays "
+             "quiet and only route D opens them");
         need(std::isfinite(p->move_false_per_day) && p->move_false_per_day > 0.0,
              "move_false_per_day must be above 0 (false openings a day over the network)");
         return p;
@@ -2287,6 +2295,8 @@ namespace GnssProcessor {
                                          "\"revalidate\".");
             rf.network_stop_test_level = jval<double>(json, "network.ring_fix.network_stop_test_level",
                                                       "network_ring_fix_network_stop_test_level", 0.0);
+            rf.network_stop_test_stations = jval<bool>(json, "network.ring_fix.network_stop_test_stations",
+                                                       "network_ring_fix_network_stop_test_stations", false);
             if (rf.network_stop_test_level != 0.0
                 && !(rf.network_stop_test_level > 0.0 && rf.network_stop_test_level <= 0.1))
                 throw std::runtime_error("network.ring_fix.network_stop_test_level must be 0 (off) or in (0, 0.1].");
@@ -9363,6 +9373,9 @@ namespace GnssProcessor {
                     vnc.station_verdict_plant.push_back(e);
                 }
             }
+            // The earthquake response's settings, whose accepted rate is the level of rule F's noise test; what the
+            // response itself needs is checked below, after the keys it reads.
+            vnc.station_open = loadNetworkStationOpenConfig(json);
             if (vnc.station_verdict) {
                 if (!(network_raim_ && network_raim_attribution_ && vnc.congruence_screen))
                     throw std::runtime_error(
@@ -9497,7 +9510,6 @@ namespace GnssProcessor {
             }
             // The earthquake response (network/qc/StationOpen.hpp): it opens positions the prior carries, re-solves in
             // the in-epoch step and reads the congruence screen, so it is refused without any of the three.
-            vnc.station_open = loadNetworkStationOpenConfig(json);
             if (vnc.station_open->armed()) {
                 const NetworkStationOpenConfig& so = *vnc.station_open;
                 if (!vnc.station_position_prior || !network_raim_within_epoch_ || !vnc.congruence_screen)
@@ -9513,15 +9525,22 @@ namespace GnssProcessor {
                           "RAIM's prominence of {:g} in one epoch are opened to {:g} m (up {:g} m) and the epoch solved "
                           "again (route A); the screen run at that epoch and the next {} names more at {:g} (route B, "
                           "from the next epoch); {} or more named by one regular sweep at {:g} are opened from the "
-                          "next epoch, every arc of the station then into the free-epoch latch (route C), a member "
+                          "next epoch, {} then into the free-epoch latch (route C), a member "
                           "of that group counted only with its offset over 2 cm across and the others at the bar "
                           "opened with it, not restarted; a station in its first 600 s neither counts nor opens; at "
                           "least {:g} of the frame's "
                           "stations stay in it; an opened station rejoins on the 30-minute stability test, or is "
-                          "closed after 2 hours; while open and for the hour after, the station verdict reads it "
-                          "but takes it out on no rule (a plant does, and closes the opening).",
+                          "closed after 2 hours; for an hour from its opening the station verdict reads it but takes it "
+                          "out on no rule (a plant does, and closes the opening).",
                           so.group_min, so.prominence_bar, so.sigma_h_m, so.sigma_u_m, so.route_b_epochs - 1,
-                          so.screen_bar, so.group_min, so.screen_bar, so.frame_floor);
+                          so.screen_bar, so.group_min, so.screen_bar,
+                          so.route_c_since_event ? "the station's arcs born since the event" : "every arc of the station",
+                          so.frame_floor);
+                if (so.route_c_scale)
+                    log->info("Network: network.station_open_route_c_scale ON: a group of route C stands only when {} or "
+                              "more of its members are at {:g} times the sweep's own scale, the median statistic of the "
+                              "stations that do not stand out over the one chi-square gives.",
+                              so.group_min, so.screen_bar);
                 if (so.move) {
                     if (!networkCycleSlipIfPhaseTd())
                         throw std::runtime_error("network.station_open_move requires network.cycle_slip.if_phase_td: it "
@@ -9535,6 +9554,22 @@ namespace GnssProcessor {
                               "unless they slipped as well; {:g} false opening(s) a day allowed for over the network.",
                               so.move_false_per_day);
                 }
+            }
+            // The misfit test of a station's phases (stationMisfitStands, network/qc/Raim.hpp).
+            if (vnc.station_open->misfit_test) {
+                if (!vnc.station_open->armed() && !vnc.station_verdict)
+                    throw std::runtime_error("network.station_misfit_test needs network.station_open_response or "
+                                             "network.station_verdict: it is a question they ask.");
+                log->info("Network: network.station_misfit_test ON: a station that RAIM's ratio names is opened (route A) or "
+                          "suspected (the station verdict) only if its phase residuals are larger than their own stated "
+                          "noise allows, at {:g} false naming(s) a day over the network "
+                          "(network.station_open_move_false_per_day).", vnc.station_open->move_false_per_day);
+                // Whole cycles of wind-up lost in a stop of the network are no noise.
+                if (accumulate_phase_windup_ && !vnc.stop_windup_walk)
+                    log->warn("Network: network.station_misfit_test without network.stop_windup_walk: a stop of the whole "
+                              "network longer than {:g} s (estimation.phase_windup_max_gap_s) loses whole cycles of the "
+                              "accumulated wind-up, and the test can take them for a move or a fault.",
+                              phase_windup_max_gap_s_);
             }
         }
 
@@ -13004,7 +13039,26 @@ namespace GnssProcessor {
             log->warn("Network: network.trace_chain_datum / network.trace_rpb_states are INERT "
                       "without network.phase_datum_eq34 (there is no chain to observe); "
                       "nothing is written.");
+        // What closes the false openings after a stop of the network also loses an earthquake inside it.
+        if (network_config_->station_open && network_config_->station_open->armed()
+            && (network_config_->station_open->misfit_test || network_config_->station_open->route_c_scale)
+            && !network_config_->ring_fix.network_stop_test_stations)
+            log->warn("Network: network.{} without network.ring_fix.network_stop_test_stations: when stations move inside a stop "
+                      "of the whole network fewer of them are opened, or none, and wrong integers stay held.",
+                      network_config_->station_open->misfit_test ? "station_misfit_test" : "station_open_route_c_scale");
         // The joint test of the held integers after a stop of the network: what it cannot do without.
+        if (network_config_->ring_fix.network_stop_test_stations) {
+            if (!(network_config_->ring_fix.network_stop_test_level > 0.0))
+                throw std::runtime_error("network.ring_fix.network_stop_test_stations is a question of the test of the held "
+                                         "integers after a stop: it needs network.ring_fix.network_stop_test_level above 0.");
+            if (!network_config_->station_open || !network_config_->station_open->response)
+                throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.station_open_response: that "
+                                         "response opens the station the test names as moved.");
+            if (!(network_config_->station_open->sigma_u_m > 0.0))
+                throw std::runtime_error("network.ring_fix.network_stop_test_stations needs network.station_open_sigma_u_m above "
+                                         "0: it reads the displacement in every direction, and a station with its up held could "
+                                         "not take up what is read there.");
+        }
         if (network_config_->ring_fix.network_stop_test_level > 0.0) {
             if (!network_config_->stop_windup_walk || !accumulate_phase_windup_)
                 throw std::runtime_error(
@@ -13090,6 +13144,7 @@ namespace GnssProcessor {
             note(rx.resume_response != "off", "resume_response");
             note(rx.network_stop_s > 0.0, "network_stop_s");
             note(rx.network_stop_test_level > 0.0, "network_stop_test_level");
+            note(rx.network_stop_test_stations, "network_stop_test_stations");
             note(rx.window_monitor, "window_monitor");
             note(rx.lock_alarm, "lock_alarm");
             note(rx.link_iono_screen, "link_iono_screen");
