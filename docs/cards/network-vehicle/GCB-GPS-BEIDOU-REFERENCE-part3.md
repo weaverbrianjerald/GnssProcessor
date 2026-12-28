@@ -6,12 +6,12 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Card GCB continued from [part 2](GCB-GPS-BEIDOU-REFERENCE-part2.md) (split by rule 4 as part 2 approached 60 KB). [Part 1](GCB-GPS-BEIDOU-REFERENCE.md) holds the question, step 0, the plan and stages 1 to 3 and 5. Part 2 holds stage 4, the user's coverage rule and fixing limit, the second fixture seed, stage 6 with its census, and day 129 with BDS-3 only. This part holds the BDS-3-only setup (its keys, its readings on days 130 and 132 and its census) and the BeiDou readings of the stochastic table's code rows (order step 3, registered 2026-11-23).
-- **dates:** 2026-11-23; 2026-12-27 (the port; steps A and D on the simulator, steps A and E on 2026 day 146; step D again on the new simulator set; step E on days 143 and 144).
+- **dates:** 2026-11-23; 2026-12-27 (the port; steps A and D on the simulator, steps A and E on 2026 day 146; step D again on the new simulator set; step E on days 143, 144, 145 and 147).
 - **code:** branch `net/gps-beidou-2026-11-22`; no code in this part (existing keys only).
 - **run dirs:** `D:/GnssProcessorSupport/runs_bds/` (`RAPID_RUNS_ROOT`): `_rap_gcb6_f<day>_gc3_6`, census `_rap_c6b<day>_*`, `_rap_c6bg<day>_*`; from 2026-12-27 `D:/GnssProcessorSupport/runs_gec/`. Tools and grades: `D:/GnssProcessorSupport/gates/gps_beidou/`.
 - **source:** [part 2](GCB-GPS-BEIDOU-REFERENCE-part2.md); the managing session's order of 2026-11-23 after day 129 with BDS-3 only.
 
-**Outcome.** Open; taken up again on 2026-12-27 for the network of all three systems: ported with every key off; on the simulator BeiDou-3 floats beside GPS and Galileo without moving one of their integers, and with its own integers it is held at 93 % in hour 2, 0 wrong of 182,256 link-epochs of the three systems (last sections). On 2026 day 146 floating BeiDou changes no GPS or Galileo integer of 178,945 compared, but one station leaves for 76 minutes on a decision at the edge of its test. With BeiDou's integers on the same day the bar is missed: one station holds GPS and Galileo links one cycle off for up to an hour, because a young station's drifting floats are decided too early; the drift is its wet delay, wrong where a flickering ionosphere cut its arcs, and the jump-test key adopted the same day removes it: repeated on the settings adopted that day, no GPS or Galileo integer of 164,967 differs and BeiDou is held at 74 % in hour 3. The same on days 143 and 144 (0 of 373,362 differ, BeiDou at 82 and 80 %); the built-in receiver loses its fix on day 143. Open: rule K of the station test reads nothing with BeiDou's links in its count. G + BDS-3 (every BDS-2 satellite left out at the network and the user) holds BDS-3 at 70 to 80 % on all three observed days of 2024, which passes R6.2 on days 129 and 130 and misses day 132 by 0.2 point at hour 3. The built-in user meets R6.3 on day 129 only. The census misses R6.4 on every day (QUIN, STPM, HARB, one receiver each day) and R6.5 by 2 to 3 mm. Open: on day 130 the BDS-3-only network holds GPS at about 50 % (80 % with BDS-2 in), through a network-wide narrow-lane offset on GPS that is not traced.
+**Outcome.** Open; taken up again on 2026-12-27 for the network of all three systems: ported with every key off; on the simulator BeiDou-3 floats beside GPS and Galileo without moving one of their integers, and with its own integers it is held at 93 % in hour 2, 0 wrong of 182,256 link-epochs of the three systems (last sections). On 2026 day 146 floating BeiDou changes no GPS or Galileo integer of 178,945 compared, but one station leaves for 76 minutes on a decision at the edge of its test. With BeiDou's integers on the same day the bar is missed: one station holds GPS and Galileo links one cycle off for up to an hour, because a young station's drifting floats are decided too early; the drift is its wet delay, wrong where a flickering ionosphere cut its arcs, and the jump-test key adopted the same day removes it: repeated on the settings adopted that day, no GPS or Galileo integer of 164,967 differs and BeiDou is held at 74 % in hour 3. The same on days 143, 144, 145 and 147 (0 of 742,825 differ, BeiDou at 80 to 83 %); the built-in receiver loses its fix on day 143. On four of the five days one or two BeiDou satellites are off for every station and make up about a third of BeiDou's missing links (last section). Open: rule K of the station test reads nothing with BeiDou's links in its count. G + BDS-3 (every BDS-2 satellite left out at the network and the user) holds BDS-3 at 70 to 80 % on all three observed days of 2024, which passes R6.2 on days 129 and 130 and misses day 132 by 0.2 point at hour 3. The built-in user meets R6.3 on day 129 only. The census misses R6.4 on every day (QUIN, STPM, HARB, one receiver each day) and R6.5 by 2 to 3 mm. Open: on day 130 the BDS-3-only network holds GPS at about 50 % (80 % with BDS-2 in), through a network-wide narrow-lane offset on GPS that is not traced.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -577,3 +577,35 @@ The settings of day 146's second run, 00:00 to 03:15, against rerun G's two-syst
 ### Added the same day: the settle test does not mend step E's first run
 
 `network.ring_fix.settle_test` (card PSF2) alone on step E's first settings (`runs_gec/_rap_S1_n146_3`): at SYOG00ATA the same links are decided at the same epochs with the same integers, and the same 276 link-epochs differ from two systems. The test compares a float's movement over 5 minutes with the other candidates'; this station's floats drift over 30 minutes and more. It held back 19 links in the network. Two of them, at SYOG, were right and were not decided again in the run. Page `RESULT_S1.md`.
+
+## Results, 2026-12-27: step E on days 145 and 147 of 2026: bar held
+
+As on days 143 and 144, same forecast (`gates/full_network_1227/beidou/RESULT_days_145_147.md`). With day 146 the bar is held on all five days: 0 of 907,792 GPS and Galileo integers differ.
+
+| | day 145 | day 147 | forecast |
+|---|---|---|---|
+| GPS and Galileo integers that differ, free of frames | 0 of 184,212 | 0 of 185,251 | met |
+| BeiDou held, hours 1, 2, 3 | 35.6, 78.8, 81.7 % | 35.0, 85.6, 83.1 % | met (70 to 85 in hour 3) |
+| held share in hour 3 against two systems | GPS +0.19, Galileo +0.24 points | +0.42, -0.08 | met (within 1) |
+| built-in receiver, hours 2 and 3 | -5.2, -0.1 mm | -13.7, +1.4 mm | day 147 missed (within 10), to the good side |
+| stations out | none | none | met |
+| windows rule K of the station test read | 0 of 19 | 13 of 19 | met; missed, to the good side |
+
+- **For the station test:** GUAM00GUM has 9 sign releases in 90 minutes on day 147. SGOC00LKA C08 is held for about half an hour at a middle residual of 9 to 14 mm on days 144, 145 and 147, always to the same side.
+- **A start from a state saved with BeiDou's integers** holds every link of the cold run with the same integers on all four days.
+
+## Results, 2026-12-27: BeiDou satellites that are off for every station
+
+Desk work on the five days, no run (`gates/full_network_1227/beidou/locked/LOCKED_SATELLITES.md`).
+
+| Day | Satellite, common fraction (cycle) | Share of the BeiDou links not held after hour 1 | First tree link |
+|---|---|---|---|
+| 143 | C37, +0.30 to +0.22 | 30 % | NYA200NOR at 30 degrees |
+| 144 | C23, +0.49 to +0.37 | 30 % | NYA200NOR at 25 |
+| 145 | C25, +0.39 to +0.38 | 33 % | NYA200NOR at 18 |
+| 146 | C24, +0.46 to +0.42; C25, +0.42 to +0.48 | 42 % | NYA200NOR at 17; PALM00ATA at 29 |
+| 147 | none | | |
+
+- **Likely cause:** the first tree link is a low one, while other stations see the satellite at 65 to 75 degrees, and its first error stays in the satellite's level as long as the link is kept. The evidence is thin: 5 of 37 low BeiDou links kept 90 minutes went wrong, 1 of 34 higher ones. GPS has one such case, G04 on day 146.
+- **The receiver on day 143** loses its fix by C37 alone (userside's replays): C37 is its BeiDou reference satellite, and one held link is enough to flag it as integer while 17 of 18 stations refuse it.
+- **Two keys exist, both off:** `network.phase_datum_eq34_highest_first` (card HFT), which would hang a satellite on its highest link, in test with BeiDou; and `network.ring_fix.reattach`, parked by the author, which by replay would move C23, C24 and C25, but not C37.
