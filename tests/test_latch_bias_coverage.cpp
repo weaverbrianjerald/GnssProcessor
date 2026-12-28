@@ -25,8 +25,12 @@
  *   (f) never handed a set (the key off): the counters stay unarmed and the latch is today's;
  *   (g) the loader: the key defaults to false and parses true;
  *   (h) the phase: the SCRZ epoch latches L2W, a stream without phase biases leaves the phase to
- *       today's counts, a phase bias alone does not rule the band's code, and under the rule of
- *       preference the code follows the phase the stream corrects.
+ *       its band's ruled code or, without one, to today's counts, a phase bias alone does not rule
+ *       the band's code, and under the rule of preference the code follows the phase the stream corrects;
+ *   (i) where a satellite without a phase bias is left out: a constellation without any phase bias
+ *       on the stream is chosen epoch by epoch until it has one, and only then locked and counted;
+ *       a band the stream corrects on phases the receiver does not have carries no phase, but
+ *       never the last one; without that rule neither happens.
  */
 #include <gtest/gtest.h>
 
@@ -327,9 +331,9 @@ TEST(LatchBiasCoverage, OneMissingPhaseDoesNotLatchAPhaseTheStreamDoesNotCorrect
     EXPECT_EQ(c.moved, 0);
 }
 
-/// A stream with code biases alone (no phase biases yet, or a float product) says nothing about
-/// the phases: they keep today's counts, and the codes are still ruled.
-TEST(LatchBiasCoverage, AStreamWithoutPhaseBiasesLeavesThePhasesToTheCounts) {
+/// A stream with code biases alone (no phase biases yet, or a float product): the codes are ruled, and each band's
+/// phase follows its code, L2W beside C2W although one satellite more has L2S.
+TEST(LatchBiasCoverage, WithoutPhaseBiasesOnTheStreamAPhaseFollowsItsBandsRuledCode) {
     ModelUnderTest t;
     ASSERT_TRUE(t.load(twoPhaseText()));
     std::set<std::pair<std::string, std::string>> codes;
@@ -337,12 +341,33 @@ TEST(LatchBiasCoverage, AStreamWithoutPhaseBiasesLeavesThePhasesToTheCounts) {
         if (p.second[0] == 'C') codes.insert(p);
     t.model->setLatchBiasCoverage(codes);
     runEpoch(*t.model, scrzEpoch());
-    EXPECT_EQ(latch(*t.model).at("L2/L"), "L2S");
+    EXPECT_EQ(latch(*t.model).at("L2/L"), "L2W");
     EXPECT_EQ(latch(*t.model).at("L2/C"), "C2W");
+    EXPECT_EQ(latch(*t.model).at("L1/L"), "L1C");
+    EXPECT_TRUE(t.model->canonicalDecided("GPS"));   // no rule leaves satellites out here: locked at once
     const auto& c = t.model->latchBiasCoverageCounters();
     EXPECT_EQ(c.phase_ruled, 0);
     EXPECT_EQ(c.phase_fallback, 2);
+    EXPECT_EQ(c.phase_followed, 1);   // L1C stood already
     EXPECT_EQ(c.ruled, 2);
+}
+
+/// A phase follows only a code that the stream has ruled, and only to a phase that some satellite has.
+TEST(LatchBiasCoverage, APhaseDoesNotFollowAnUnruledCodeNorToAPhaseNobodyHas) {
+    ModelUnderTest unruled, absent;
+    ASSERT_TRUE(unruled.load(twoPhaseText()));
+    ASSERT_TRUE(absent.load(twoPhaseText()));
+    unruled.model->setLatchBiasCoverage({});   // no bias of any kind
+    runEpoch(*unruled.model, scrzEpoch());
+    EXPECT_EQ(latch(*unruled.model).at("L2/L"), "L2S");
+    EXPECT_EQ(unruled.model->latchBiasCoverageCounters().phase_followed, 0);
+
+    const std::vector<std::string> noL2w{ "C1C", "C2W", "L1C", "L2S" };
+    absent.model->setLatchBiasCoverage({ { "G16", "C2W" }, { "G26", "C2W" } });
+    runEpoch(*absent.model, { sat("G16", noL2w), sat("G26", noL2w) });
+    EXPECT_EQ(latch(*absent.model).at("L2/C"), "C2W");
+    EXPECT_EQ(latch(*absent.model).at("L2/L"), "L2S");
+    EXPECT_EQ(absent.model->latchBiasCoverageCounters().phase_followed, 0);
 }
 
 /// A band's code and phase are judged apart: a phase bias does not rule the code.
@@ -388,6 +413,118 @@ TEST(LatchBiasCoverage, UnderThePreferenceRuleTheCodeFollowsThePhaseTheStreamCor
     const auto& c = on.model->latchBiasCoverageCounters();
     EXPECT_EQ(c.phase_moved, 1);
     EXPECT_EQ(c.moved, 1);   // C2S has its biases; it moved with the phase
+}
+
+// --------------------------------------------------------------------------
+// (i) where a satellite without a phase bias is left out
+// --------------------------------------------------------------------------
+
+namespace {
+
+using Phases = std::set<std::pair<std::string, std::string>>;
+
+/// The phases the stream of the record corrects.
+const Phases kStreamPhases{ { "GPS", "L1C" }, { "GPS", "L2W" } };
+
+}  // namespace
+
+/// A live receiver that hears its satellites before the first correction: nothing is locked on the empty stream, and the
+/// first epoch with phase biases decides as if it were the receiver's first.
+TEST(LatchBiasCoverage, AnEmptyStreamKeepsTheChoiceOpenUntilItsFirstPhaseBias) {
+    ModelUnderTest t, fresh;
+    ASSERT_TRUE(t.load(twoPhaseText()));
+    ASSERT_TRUE(fresh.load(twoPhaseText()));
+    for (int k = 0; k < 3; ++k) {
+        t.model->setLatchBiasCoverage({}, Phases{});
+        runEpoch(*t.model, scrzEpoch());
+        EXPECT_FALSE(t.model->canonicalDecided("GPS"));
+        EXPECT_EQ(latch(*t.model).at("L2/L"), "L2S");   // this epoch's choice, by today's counts
+    }
+    EXPECT_EQ(t.model->latchesOpen().at("GPS"), 3);
+
+    for (ModelUnderTest* m : { &t, &fresh }) {
+        m->model->setLatchBiasCoverage(scrzCoverage(), kStreamPhases);
+        runEpoch(*m->model, scrzEpoch());
+        EXPECT_TRUE(m->model->canonicalDecided("GPS"));
+        EXPECT_EQ(latch(*m->model).at("L2/L"), "L2W");
+    }
+    EXPECT_EQ(latch(*t.model), latch(*fresh.model));
+    EXPECT_TRUE(t.model->latchesOpen().empty());
+    const auto& c = t.model->latchBiasCoverageCounters();
+    const auto& f = fresh.model->latchBiasCoverageCounters();
+    EXPECT_EQ(c.open_epochs, 3);
+    EXPECT_EQ(c.decided_late, 1);
+    EXPECT_EQ(f.open_epochs + f.decided_late, 0);
+    // The open epochs leave no other count behind.
+    EXPECT_EQ(c.ruled, f.ruled);
+    EXPECT_EQ(c.fallback, f.fallback);
+    EXPECT_EQ(c.phase_ruled, f.phase_ruled);
+    EXPECT_EQ(c.phase_moved, f.phase_moved);
+    EXPECT_EQ(c.phase_fallback, f.phase_fallback);
+
+    // Decided is decided: a stream that loses its biases later opens nothing.
+    t.model->setLatchBiasCoverage({}, Phases{});
+    runEpoch(*t.model, scrzEpoch());
+    EXPECT_TRUE(t.model->canonicalDecided("GPS"));
+    EXPECT_EQ(latch(*t.model).at("L2/L"), "L2W");
+}
+
+/// A choice that an open epoch made and the deciding one does not make leaves nothing behind.
+TEST(LatchBiasCoverage, TheDecidingEpochReplacesTheOpenChoiceWhole) {
+    ModelUnderTest t;
+    ASSERT_TRUE(t.load(twoPhaseText()));
+    t.model->setLatchBiasCoverage({}, Phases{});
+    runEpoch(*t.model, scrzEpoch());
+    ASSERT_EQ(latch(*t.model).count("L2/C"), 1u);
+    const std::vector<std::string> l1{ "C1C", "L1C" };
+    t.model->setLatchBiasCoverage({ { "G16", "C1C" }, { "G16", "L1C" } }, kStreamPhases);
+    runEpoch(*t.model, { sat("G16", l1), sat("G26", l1) });
+    EXPECT_EQ(latch(*t.model), (std::map<std::string, std::string>{ { "L1/C", "C1C" }, { "L1/L", "L1C" } }));
+}
+
+/// Satellites without any phase are not left out by the rule, so there the choice is locked at once.
+TEST(LatchBiasCoverage, AReceiverWithCodeAloneIsDecidedAtOnce) {
+    ModelUnderTest t;
+    ASSERT_TRUE(t.load(twoPhaseText()));
+    t.model->setLatchBiasCoverage({}, Phases{});
+    runEpoch(*t.model, { sat("G16", { "C1C", "C2W" }), sat("G26", { "C1C", "C2S" }) });
+    EXPECT_TRUE(t.model->canonicalDecided("GPS"));
+    EXPECT_EQ(t.model->latchBiasCoverageCounters().open_epochs, 0);
+}
+
+/// A receiver without L2W: band 2 carries no phase, and the satellites keep L1C, which the stream corrects.
+TEST(LatchBiasCoverage, ABandCorrectedOnlyOnPhasesTheReceiverLacksGivesUpItsPhase) {
+    ModelUnderTest t, off;
+    ASSERT_TRUE(t.load(twoPhaseText()));
+    ASSERT_TRUE(off.load(twoPhaseText()));
+    const std::vector<std::string> l2s{ "C1C", "C2S", "L1C", "L2S" };
+    const std::vector<RinexObservation> epoch{ sat("G16", l2s), sat("G26", l2s) };
+    const Phases have{ { "G16", "C1C" }, { "G16", "L1C" }, { "G26", "C1C" }, { "G26", "L1C" } };
+    t.model->setLatchBiasCoverage(have, kStreamPhases);
+    off.model->setLatchBiasCoverage(have);
+    runEpoch(*t.model, epoch);
+    runEpoch(*off.model, epoch);
+    EXPECT_TRUE(t.model->canonicalDecided("GPS"));
+    EXPECT_EQ(latch(*t.model).count("L2/L"), 0u);
+    EXPECT_EQ(latch(*t.model).at("L1/L"), "L1C");
+    EXPECT_EQ(latch(*t.model).at("L2/C"), "C2S");
+    EXPECT_EQ(t.model->latchBiasCoverageCounters().phase_given_up, 1);
+    EXPECT_EQ(latch(*off.model).at("L2/L"), "L2S");   // a float ambiguity takes the missing bias up: the phase stays
+    EXPECT_EQ(off.model->latchBiasCoverageCounters().phase_given_up, 0);
+}
+
+/// The bands beyond reach: never one with a corrected phase here, never one the stream says nothing of, and never the
+/// last phase of the constellation.
+TEST(LatchBiasCoverage, WhichBandsAreBeyondReach) {
+    using Names = std::set<std::string>;
+    const std::map<std::string, std::set<std::string>> stream{ { "L1", { "L1C" } }, { "L2", { "L2W" } } };
+    const Cand l1c{ "L1C", "L1", 'L', 9 }, l1w{ "L1W", "L1", 'L', 9 }, l2w{ "L2W", "L2", 'L', 1 },
+        l2s{ "L2S", "L2", 'L', 9 }, l5q{ "L5Q", "L5", 'L', 5 }, c2w{ "C2W", "L2", 'C', 9 };
+    EXPECT_EQ(PppModel::phaseBandsBeyondReach({ l1c, c2w, l2s }, stream), (Names{ "L2" }));
+    EXPECT_EQ(PppModel::phaseBandsBeyondReach({ l1c, l2w, l2s }, stream), Names{});   // one satellite has L2W
+    EXPECT_EQ(PppModel::phaseBandsBeyondReach({ l1c, l2w, l5q }, stream), Names{});   // nothing known of band 5
+    EXPECT_EQ(PppModel::phaseBandsBeyondReach({ l1w, l2s }, stream), Names{});        // no band would be left
+    EXPECT_EQ(PppModel::phaseBandsBeyondReach({ l1c, l2s }, {}), Names{});            // no phase bias on the stream
 }
 
 // --------------------------------------------------------------------------

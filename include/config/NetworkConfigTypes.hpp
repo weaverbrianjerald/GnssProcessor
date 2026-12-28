@@ -366,10 +366,14 @@ namespace GnssProcessor {
          * count (@c PppModel::decideConstellationCanonicals).  With this key, a candidate counts only
          * the satellites whose bias for that signal is on the stream at that epoch, so a band
          * whose most-tracked signal the stream does not correct (C2L or L2S where the stream carries
-         * C2W and L2W) latches the corrected one; a band's code, or its phase, for which no candidate has
-         * a stream bias keeps today's counts.  The phase matters as much as the code: with
+         * C2W and L2W) latches the corrected one; a band's code for which no candidate has a stream
+         * bias keeps today's counts, and so does its phase, unless the band's code was ruled: the phase
+         * then takes the code's attribute.  The phase matters as much as the code: with
          * @c drop_unrecorded_phase_bias every satellite of a constellation that latched a phase
-         * without a stream bias is left out for the whole run.  Read by the consumer engine from this struct
+         * without a stream bias is left out for the whole run.  Under that rule, too, a constellation is
+         * not decided before the stream has a phase bias for it, and a band that the stream corrects only
+         * on phases this receiver does not have carries no phase, where another band keeps one.
+         * Read by the consumer engine from this struct
          * (@c RealTimeEngine::refreshLatchBiasCoverage_); it never reaches the producer's solve or
          * its resume fingerprint.
          */
