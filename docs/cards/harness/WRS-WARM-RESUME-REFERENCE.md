@@ -206,3 +206,11 @@ waits as before, the receiver's flag is answered from the first epoch (`lli_carr
 
 Added to the forecast: **day 145, two systems, from 02:59:30: LEIJ G25, G29 and G32 released at 03:00:00 as in the uninterrupted run.** Two more jumps flagged there without the ionosphere-free part (CAS100ATA E09, CHUR00CAN E10) are not in the
 uninterrupted run and will be freed too. So of five such flags in four starts one is right. In a restarted run the jump test frees about one or two good arcs in its first epoch, of about 1,750.
+
+**The forecast completed for epochs 2 to 5** (17:57, before any run; read from the uninterrupted runs with `gates/restart_slip_1227/ahead.py`). The second mend lets the receiver's flag act in those epochs too:
+
+- **Days 143, 145, 146 and the simulator, from 02:59:30:** the uninterrupted runs let no held link go for a slip in epochs 2 to 5, so no further link than those named above is let go there.
+- **Day 146 with the stop of 10 minutes:** one, CUSV00THA G19 at 03:12:00. The start with the mend lets it go in that epoch as well.
+- **What stays different from the uninterrupted run, with the mend or without it:** a start decides new links later, since the windows of the ring fix begin again. On day 143 it misses 4 links after one minute and 12 after three.
+
+The runs use int 80f3eb2 (engine `gnss_processor_m1227r52_eq` before, `gnss_processor_restartslip1227` with the mend; the latter also holds the writing thread of card WTH, which leaves every byte as it is).
