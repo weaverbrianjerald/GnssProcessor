@@ -145,3 +145,16 @@ netstop-next has read the restore of the detector in 83a78ee: right and complete
 **Seen** in the stop-and-start proof of card CFS (day 146, a clock file that does not know the clocks): over 20 minutes all 34,436 rows of the test agree in what was measured, and all of them differ in the count. At one the bar matters: a clock step of 117 mm at GOP600CZE stands under a bar of 141 mm without the stop and over one of 116 mm after it, and the start lets a good link go. With precise clocks such steps do not occur, which is why the four comparisons above showed nothing.
 
 **Mended** (a1b1268, on `net/clock-follow-saved-state-2026-12-28`): one line `IP,<station>,<pair>,<samples>,<scale>` per pair, under the same settings and epoch interval as the other lines of the slip tests. **Not in round 55:** its saved state is without this line, as every state before it. A build of round 55 that reads a newer state counts these lines as malformed, warns, and leaves them.
+
+## 2026-12-28, 11:10: the mend proven, and what a start still does otherwise
+
+**With the station's noise scale in the state** (engine of a4d18e4, day 146, the case above): all 34,436 rows of the ionosphere-free test are the same in every field over 20 minutes, flags included.
+
+**Not mended, true of every start: no new link is fixed for about six minutes.** Seen on days 154 and 155 with round 55's code and in both proofs of card CFS: a link that was not yet fixed when the state was written is refused for its odds until its float has settled again, then for its persistence. At FFMJ00DEU G25 the float's sigma after the start is 0.97 m, where the run without the stop has 3 mm and holds the link.
+
+| new links fixed, by epoch after the start | first 12 epochs | epochs 13 to 16 |
+|---|---:|---:|
+| day 154, without the stop; in the start | 11; **0** | 4; 13 |
+| day 155, without the stop; in the start | 12; **0** | 1; 11 |
+
+In a settled network that is some 10 links for some minutes. In a network of one hour it is more: on the simulator the start holds up to 80 links fewer of 591 for five minutes. No integer differs in any of these runs. The accuracy of the floats not yet fixed lies in the per-station covariance, which the state does not hold (`docs/onboarding/warm_start.md`). A card of its own if it is wanted; nothing is built.

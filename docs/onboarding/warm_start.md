@@ -39,6 +39,7 @@ Since 2026-11-22 (the author's adoption of the warm start) `scripts/event_leg.py
 | state | write key | read key |
 |---|---|---|
 | shared carries, satellite records | always | always |
+| the values the reference clocks are pinned at, each clock's last steps (`network/state/ClockStepMemory.hpp`) | always, where measured clock steps are applied | always, there; a run that applies none refuses a state whose reference clock has moved |
 | clock and phase-anchor frame | `state_snapshot_frame_capture` | `resume_frame_restore` |
 | coupling and dense border | `state_snapshot_coupling_capture` | `resume_coupling_restore` |
 | eq34 tree, code-bias datum | `state_snapshot_datum_capture` | `resume_datum_restore` |

@@ -427,3 +427,18 @@ So the miss is a slower start, for quiet satellites as much as for restless ones
 **The miss is not the clocks' memory.** The start called one step a slip that the run without the stop did not, because the state lacked each station's noise scale of the slip test (card SVM, last section; mended). **A second line is missed as worded:** a run without the key refused the state, but by the older check of the settings, which tells the two apart already. The proof is repeated with the mend, and with a run that passes the older check.
 
 The engine's truth audit counts 2,292 links wrong in the start on the simulator. It cannot judge a start (`docs/onboarding/warm_start.md`); the same links are right in the run without the stop, with the same integers.
+
+## 22. 2026-12-28: the second proof of a start with the key (engine of a4d18e4)
+
+| | simulator, clocks move | day 146 |
+|---|---|---|
+| the clocks' readings over the start | 1,197, every field the same | **2,499, every field the same** |
+| rows of the ionosphere-free slip test | | 34,436, every field the same |
+| other integers in links held by both | 0 of 11,386 | 0 of 22,959 |
+| links held at the end, without the stop; in the start | 616; 601 | 565; 566 |
+
+**Forecast met on both beds.** The 15 links on the simulator are those that every start fixes later (card SVM, last section), key or no key.
+
+**The refusal by a run without the key** was not tried: my run had a wrong value in its file and did not load. It is repeated on the next engine.
+
+**The clocks have a section of their own in the state now** (59527b6), because the repair for runs without the key needs it (`gates/clock_follow_1228/FORECAST_repair.md`): the station section is written only with its key. Version 6 of that section was never in use and is gone.
