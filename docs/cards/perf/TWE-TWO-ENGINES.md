@@ -494,3 +494,17 @@ By the managing session's word the 18 rows at six hours are the round's own chec
 data set, on which the state was saved) and 2026 day 146 with two systems, 2026 day 143 with GPS alone.
 
 **Bar:** in three of three `products.txt` the same bytes, every other file the same but for measured times, no log line on one side only; every unit case passed. One that differs stops the offer. Runs `runs_fast/evleg_t0_{r53,tip}_*`, table `gates/full_network_1227/fast/t0/RESULT.txt`.
+
+## 2026-12-27, 22:48: the short check read: with the keys off nothing moves
+
+Engine `gnss_processor_fast7.exe` (6be9ffb, sha256[:16] ffb471046195aa18), 284 of 284 unit cases, against `gnss_processor_m1227r53_eq.exe` (93f25f780cd371ff), 61 epochs each, every run exit 0. Tables `gates/full_network_1227/fast/t0/RESULT.txt` and `REST.txt`.
+
+| | simulator | day 146, two systems | day 143, GPS alone |
+|---|---|---|---|
+| `products.txt` | the same bytes | the same bytes | the same bytes |
+| files the same to the byte | 43 | 43 | 40 |
+| files that differ in measured times only | 7 | 7 | 7 |
+| log lines on one side only | the two that end in a measured time | the same two | the same two |
+
+**The comparison tool counts two more files as different,** so its own verdict reads "not met" three times. They were read in full: of the start record's 4,599, 4,735 and 4,178 fields only the build's date, the time of writing, the measured time of an epoch and the hash of the settings file differ, and that hash differs by the run
+folder's name in the file; of the saved state one line of 27,186, 32,327 and 17,091, the one with the time of writing. The bar is met.
