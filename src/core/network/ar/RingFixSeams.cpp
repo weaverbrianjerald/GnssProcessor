@@ -899,6 +899,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (c == RingFixRefuse::Settle && !rf.settle_test) continue;
         if (c == RingFixRefuse::Neighbours && !rf.link_iono_screen) continue;
         if (c == RingFixRefuse::WlWindow && rf.wl_window.mode != RingFixWlWindowMode::Refuse) continue;
+        if (c == RingFixRefuse::Asked && C.refused[k] == 0) continue;   // named only when a question refused a link
         refused += fmt::format("{}{} {}", k ? ", " : "", ringFixRefuseName(c), C.refused[k]);
     }
     long long rel_total = 0;
@@ -1216,6 +1217,9 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                       CC.monitor_trips_gross, CC.monitor_trips_level, CC.monitor_trips_fixed,
                       rf.cascade_postfit.link_epochs, rf.cascade_postfit.no_cross, CC.refused_consistency,
                       rf.cascade_consistency_crit);
+        if (CC.refused_asked > 0)
+            log->info("Network (ring fix, cascade {}): {} link-epoch(s) refused because a question stood at the station "
+                      "(network.station_verdict_ask).", c.name, CC.refused_asked);
         if (rf.cascade_cut_certify)
             log->warn("Network (ring fix, cascade {} cut certification): {} cut(s) with crossing held links tested; {} "
                       "certified, {} link(s) held again at their integers; not certified: {} with fewer than two links "

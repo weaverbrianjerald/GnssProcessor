@@ -57,6 +57,7 @@
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
+#include "network/qc/StationAsk.hpp"      // stationAskFormOf
 #include "network/carry/CarryVce.hpp"       // parseComponents (prior-residual census family list)
 #include "network/carry/CarryVceApply.hpp"  // familySlot (M2 v2 apply-family validation)
 #include "network/slip/OraclePinScope.hpp" // oraclePinParseScope (the one grammar for the oracle_pin scope)
@@ -9528,6 +9529,22 @@ namespace GnssProcessor {
                           "while network.station_verdict_retry leaves it one; its reference starts again after an "
                           "adoption.");
             }
+            vnc.station_verdict_ask = jval<std::string>(json, "network.station_verdict_ask", "station_verdict_ask", "off");
+            if (!stationAskFormOf(vnc.station_verdict_ask))
+                throw std::runtime_error("network.station_verdict_ask must be \"off\", \"links\" or \"by_system\", got \""
+                                         + vnc.station_verdict_ask + "\".");
+            if (vnc.station_verdict_ask != "off") {
+                if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_verdict_fraction)
+                    throw std::runtime_error("network.station_verdict_ask requires network.station_verdict, "
+                                             "network.station_verdict_return and network.station_verdict_fraction: it reads "
+                                             "rule K's rows in the verdict's windows, and a station out is proven by the "
+                                             "return.");
+                log->info("Network: network.station_verdict_ask \"{}\": rule K takes nobody out.  A station with more "
+                          "refused links than the other stations' rate explains is asked: it stays in, with no new integer "
+                          "and no datum role, while its own receiver answers with a new position at every epoch; out when "
+                          "the position contradicts the held coordinate, or without an answer in 3 hours.",
+                          vnc.station_verdict_ask);
+            }
             // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
             vnc.station_way_back = loadNetworkStationWayBackConfig(json);
             if (vnc.station_way_back->armed()) {
@@ -16169,10 +16186,11 @@ namespace GnssProcessor {
         return c;
     }
 
-    GnssConfig GnssConfig::deriveStationUserConfig(const std::filesystem::path& rinex_path) const {
+    GnssConfig GnssConfig::deriveStationUserConfig(const std::filesystem::path& rinex_path, bool still) const {
         GnssConfig c = deriveClosedLoopConsumerConfig();
         c.observation_path_ = rinex_path;    // the station's header seeds its antenna and approximate position
-        c.process_noise_.position = 0.0;     // a still user: one position for the whole proof
+        // A still user has one position for the whole proof; the question's receiver a new one at every epoch.
+        if (still) c.process_noise_.position = 0.0;
         // The proof is about the network's own observations of the station, so the network's mask holds here whatever the
         // user's own is (network.closed_loop.elevation_mask_deg).
         c.elevation_mask_deg_ = elevation_mask_deg_;

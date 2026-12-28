@@ -68,6 +68,7 @@
 #include "network/ar/ArcLife.hpp"        // ArcLifeStamp (the pinned life of an eq34 tree edge)
 #include "network/ar/ArCycleBasis.hpp"   // ArFamilyKey, ArBasisMemory
 #include "network/qc/GrossLos.hpp"       // GrossLosState
+#include "network/qc/StationAskState.hpp"   // StationAskState (a question to a station that stays in)
 #include "network/emit/PbHoldClone.hpp"    // PbHoldClone
 #include "network/emit/PhaseFrameHold.hpp" // PhaseFrameSample
 #include "network/solve/Sbasis.hpp"         // NetworkSbasis::PinPairHold
@@ -906,6 +907,7 @@ struct StationVerdictRecord {
     double v_max_signal{0.0};        ///< The largest reading of a read window, min(phase ratio / 4, code ratio / 5).
     double v_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
     StationWayBack way;              ///< The way back from a final edge (network.station_verdict_retry).
+    StationAskState ask;             ///< The question that stands at the station (network.station_verdict_ask); not in the snapshot.
 };
 
 /// A station's entry bookkeeping (network.station_single_band_park, network.station_entry_cold):

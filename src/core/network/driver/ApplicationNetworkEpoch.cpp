@@ -87,6 +87,7 @@
 #include "network/ar/FixedCycles.hpp" // the fixed-cycle fold and its ledger of fixed cycles: a detached held solve only the emission reads
 #include "network/carry/Inject.hpp"
 #include "network/qc/StationVerdict.hpp"   // networkStationVerdict, networkStationVerdictWithhold
+#include "network/qc/StationAsk.hpp"      // networkStationAsk
 #include "network/qc/StationReturn.hpp"    // networkStationReturn, networkStationVerdictColdReturn
 #include "network/qc/StationWayBack.hpp"   // networkStationWayBackOpen, networkStationWayBackClose
 #include "network/qc/StationCommands.hpp"  // networkStationCommands
@@ -683,6 +684,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // The station-users of the stations out, on this epoch's products; a settled one returns from the next epoch.
     networkStationReturn(run, ep, verdict_withheld);
     networkStationVerdict(run, ep);   // RAIM's naming and the congruence sweep of this epoch; acts from the next
+    networkStationAsk(run, ep);       // the questions that stand: a station's own receiver answers while it stays in
     networkStationWayBackClose(run, ep);   // this epoch's final edges, from the two steps above: the next wait
     networkSubBegin(run, SB_STASH_STATUS); // carry re-stash + VCE fold + epoch-status QC
     networkStashStatus(run, ep, ep.events);
