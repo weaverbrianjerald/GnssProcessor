@@ -213,3 +213,22 @@ In a settled network that is some 10 links for some minutes. In a network of one
 - **Without the warm-up the stop unit makes the solves after a stop worse, not better:** 2.7 to 3.7 mm with it, 1.5 to 1.9 without, at 510 s. What it was seen to mend, the first solves of a restart, was the warm-up. What it does for the integers through a stop is not touched by this.
   **Corrected by netstop-next the same day: that is one satellite, E14,** which had no held integer at any station and stands 16 to 26 mm off. The unit leaves out carried phase biases and old floats at a stop, for the held integers bring the levels back; for a satellite without one nothing does. Without E14 the unit is the better of the two: 1.7 falling to 1.2 mm against 1.8 to 1.5.
 - One line of the forecast is missed: with the unit after 330 s the first solve is 4.0 mm, 2 to 3.5 was expected.
+
+### Second reading of the table, 2026-12-28: the station positions come first
+
+Reader slipmove-r50b (`D:/GnssProcessorSupport/gates/clock_follow_1228/SECOND_READING_slipmove_state_table.md`, runs `second_reading/quake_restart/`). The table now has 284 values: 97 held, 9 anew, 39 for traces only, 95 off or empty, 6 in part, 13 cold with a reason, 25 holes.
+
+**The size given above for the station positions, 0.3 mm, is wrong after an earthquake.** Simulator, 20 stations moved at 02:30, stopped and resumed at 03:52, after they had settled:
+
+| | not stopped | stopped and resumed |
+|---|---:|---:|
+| east offset of S48000SIM, solve 10 | 44.2 cm | 0.5 cm, stated to 1 mm |
+| links held at solves 4, 5, 41 | 654, 655, 665 | 647, 592, 615 |
+| right links let go at solve 5, stations moved by over 6 cm | 0 | 54 |
+| what a receiver applies, off at solves 3, 5, 10, 40 | | 1.0, 8.5, 11.6, 17.4 mm rms |
+
+- All integers come back right. The ring fix then lets them go, for their phase contradicts the wrong position. No station is opened again.
+- Offset, variance, opening and re-birth stand in no part of the state. They become the first mend.
+- Links held and the millimeters to solve 10 were read again from the products by a script of this card (`quake_check.py`): the same.
+- **The bar gets three cases with an event:** a pair of quiet runs has nothing in the values that only an event fills.
+- The admission screen's flag of the epoch before, the phase biases' level for the S-basis completion and the contract's datum receiver act on the solve or the product. They stood as "traces only".
