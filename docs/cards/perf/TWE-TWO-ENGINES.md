@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
 
-**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time; its own answer to slips and second codes leaves 0.2 % of the data rows out. On 1 s and 5 s data of the simulator they differ by 3.2 mm one hour after a cold start. At 1 s the wide-lane slip test cuts falsely; kept silent (`mw_wait_s` longer than the run) nothing is cut falsely and 120 of 120 planted slips are found at once. Open: whether the slow engine finds the same slips at 30 s, and observed data at 1 s. Piece 4, the one product, is card TWP.
+**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time; its own answer to slips and second codes leaves 0.2 % of the data rows out. On 1 s and 5 s data of the simulator they differ by 3.2 mm one hour after a cold start. At 1 s the wide-lane slip test cuts falsely; kept silent (`mw_wait_s` longer than the run) nothing is cut falsely and 120 of 120 planted slips are found at once. The slow engine finds the same slips at its own next epoch, so no way in is built. Open: observed data at 1 s. Piece 4, the one product, is card TWP.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -617,3 +617,7 @@ Run `runs_fast/evleg_1s_slips_silent`, `mw_wait_s` 100000, everything else as to
 
 **Does the slow engine meet these slips itself?** A slip stays in the data, so its next epoch, at most 30 s later, holds it. Whether its tests at 30 s find all that the tests at 1 s find decides what a way in for the fast process's slips would be worth. To be read: the network's own run on the 30 s copy of the same files (`slips_1s.py slow`).
 **Forecast, frozen before the run:** 118 of 120 (110 to 120) cut at the next epoch of 30 s; those missed, if any, of the kind "both". Bar: a kind of which more than 2 of 30 are missed asks for the way in.
+
+## 2026-12-28, 00:01: the slow engine finds the same slips itself: no way in is needed
+
+Run `runs_fast/evleg_1s_slips_slow` (30 s, cold, exit 0), table `gates/full_network_1227/fast/one/RESULT_slipslow.txt`: **120 of 120 flagged and answered at the next epoch of 30 s,** no flag on another line, 38,831 held link-epochs right and none wrong. In a quiet ionosphere. Results from here on go to a card of their own: this file is near its size limit.
