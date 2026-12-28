@@ -6,7 +6,7 @@
 - **topic:** slip
 - **status:** open
 - **summary:** Continuation of card [GFI](GFI-GF-IONO-RESIDUAL.md) at the 60 KB bar. Stage 3, by replay (no engine code, no ticket, no new run): the joint test of card GFI with every location, scale and tail parameter taken from the epoch's cross-section (the author's ruling of 2026-12-01: new stations and real time, nothing learned from past days; a statistical, robust method). Form F2 (the station's other links, Student t fitted on the network's pool at the epoch) holds alpha 1e-3 on every quiet day and in the day-146 burst but flags 7 of the 9 ladder slips and detects (1,1) at 0.12 in the burst: not built. The variance the cross-section lacks is each link's own current variance; the hybrid H_m (the link's own last m squares, F2 before) restores detection and robustness, with high-latitude false trips 2 to 5 times alpha. 2026-12-02: the hybrid built behind `network.cycle_slip.gf_arc_jump_hybrid_m` (default off), m = 4 derived (the smallest m flagging the nine ladder slips and detecting (1,1) at power 0.8), a flag only where a slip explains the step better than no slip (T > 0); the network's slant-ionosphere change as an activity term does not reach the stated rate. Short checks S1 to S4 met on engine gfi1202j: identity, the ladder 9 of 9 with the audit equal to the control, the day-146 burst 1.44 per 1,000 [0.80, 2.58] against the present trigger's 444 flags at the five stations, MBAR00UGA's step flagged with the ionosphere-free term. The reference satellite without an IF-TD sample stays weak ((1,1) 0.07 to 0.41).
-- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks); 2026-12-22 (two faults mended, the third reading in its final form); 2026-12-23 and 12-26 (its runs); 2026-12-27 (on the armed record; a wrong integer on day 146; armed; rerun G and a station it takes out)
+- **dates in the text:** 2026-12-01 (night); 2026-12-02 (the build, the derivation of m, the short checks); 2026-12-22 (two faults mended, the third reading in its final form); 2026-12-23 and 12-26 (its runs); 2026-12-27 (on the armed record; a wrong integer on day 146; armed; rerun G and a station it takes out); 2026-12-28 (an own scale of nothing)
 - **knobs / posture:** `network.cycle_slip.gf_arc_jump_hybrid_m` (default 0), ARMED at 4 since 2026-12-27 in the 14 GPS and Galileo and GPS-only reference files, only beside `network.amb_float_drop_jump_by_signal`; `network.cycle_slip.gf_arc_jump_joint_bar` (card GFI) untouched.
 - **code:** 2026-12-22: 34847ee, 627fc0c and 18246f7 on branch `net/gf-steps-by-pair-2026-12-22`. 2026-12-02: `69c32d5`, `9d25e55`, `ea1cdfb` on branch `qc/gf-iono-2026-12-01` (worktree `D:/GnssProcessorSupport/worktrees/gf_iono`), engine `gnss_processor_gfi1202j.exe` (sha256[:16] 22dd0f621ae25fab).
 - **run dirs:** no new run. Read: `D:/GnssProcessorSupport/runs_gps/_rap_usd_n14{3..7}_6`, `_rap_usd_s_6`, `_rap_usd_lad_s_6`; `D:/GnssProcessorSupport/runs_nom/_rap_net305_n145_6`. Scripts and outputs: `D:/GnssProcessorSupport/gates/gf_iono/` (`s16_*`, `s17_*`, `s18_*` to `s21_*`, `grade_hyb.*`). 2026-12-02: `D:/GnssProcessorSupport/runs_gps/_rap_gfi5_*` (short checks; `_rap_gfi3_*` and `_rap_gfi4_*` are the void and superseded engines' runs).
@@ -469,3 +469,27 @@ Read on reruns F and G while tracing a wrong integer in the run with BeiDou (car
 | first held link | 00:47 | 00:23 |
 
 GPS alone: 574, 318, 228 mm against 24, 11, -4. The ionosphere flickered (steps of 5 to 50 cm in 30 s on many satellites); no slip was there. With its arcs cut the station's wet delay followed its GPS code, which is off by 0.3 m per unit of mapping. The floats drifted by up to a cycle in 25 minutes, and with BeiDou's integers in the network five GPS and Galileo links were fixed one cycle off. Rerun G changes five keys at once; that this one does it is read from the cuts, not from a run of its own.
+
+## 2026-12-28: an own scale of nothing frees a healthy arc; mend built behind its own key
+
+Found by the session newuser-fixes (`gates/full_network_1227/fast/clk/JUMP_SCALE.md`): in rerun G eight arcs of the nine networks with two systems are freed with T between 10,719 and 5,006,827 at steps of 0.3 to 20 mm, on pairs such as (3, 4) and (7, 9). The one on the simulator, S09000SIM G29 at second 276420, is proven false: the data set holds no slip.
+
+**Cause.** The ionosphere-free value is the link's own step, what is left after the satellite's and the station's common steps are taken out by medians (`SatelliteStep.cpp`). The link in the middle keeps nothing. Rebuilt from `network_if_slip.csv` (`gates/stop_form_d_1227/own_zero.py`), micrometres:
+
+| arc | its last four values | the next | own scale | in own scales |
+|---|---|---|---|---|
+| simulator, S09000SIM G29 | -4, 0, 0, 0 | -4,935 | 2 | 2,449 |
+| day 143, GCGO00USA E15 | -13, 0, 0, 0 | 3,888 | 7 | 588 |
+| day 144, JPLM00USA E36 | -6, 0, 0, 0 | 4,760 | 3 | 1,591 |
+| day 145, COCO00AUS E05 | 0, -68, 0, -7 | 10,043 | 34 | 294 |
+| day 145, CHUR00CAN G31 | 0, 117, -121, 0 | -13,847 | 83 | 166 |
+| day 153, PTBB00DEU E10 | 0, 21, 0, 0 | 5,949 | 11 | 567 |
+| day 155, CHUR00CAN G03 | 0, 0, 0, 91 | -5,966 | 45 | 132 |
+
+SYOG00ATA E09 on day 153 is the same. About 2 per cent of all values are nothing; four in a row come about once in 300,000. With an own scale of micrometres the ionosphere-free term outweighs every other, and a pair that hardly moves it, (7, 9) by 6 mm, explains the step.
+
+**Cost.** Six of the eight held an integer and lost it; all eight links hold again after 15 to 20 minutes. No wrong integer. At 1 s the case is more frequent (newuser-fixes: one arc in ten minutes).
+
+**Mend** (`network.cycle_slip.gf_arc_jump_own_scale_check`, default off, byte-identical): an own ionosphere-free scale that the station's other lines of sight call impossible is not believed, and theirs stands in. Impossible: m times its variance over theirs is under the chi-square quantile of m degrees at the test's own level 0.001, for m = 4 a share under 0.151. Only this term is the remainder of a fit; the geometry-free and the wide-lane term keep their own scales. On the desk (`own_rule.py`, simulator, GPS pair) it acts at 0.58 per cent of the readings; readings beyond 100 scales fall from 1 to 0, beyond 20 from 37 to 9. No value changes, so nothing else moves at ordinary epochs.
+
+**To be read:** the nine networks at six hours (the eight flags gone, no other lost), slips planted on the simulator, a run at 1 s.

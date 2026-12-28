@@ -13,6 +13,7 @@
 #include "network/driver/SetupResult.hpp"   // NetworkSetupResult::stations (run-end names)
 #include "common/GnssIdentity.hpp"       // LosId (RawSlipEpoch::gf_jump_flagged)
 #include "config/GnssConfig.hpp"
+#include "filter/InnovationIdentification.hpp"   // chiSquareUpperQuantile
 #include "network/runend/RunEnd.hpp"      // NetworkRunEndView
 #include "network/driver/RunGroups.hpp"   // NetworkRunEndInputs::engines.slip_qc
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguities of the pair
@@ -343,6 +344,11 @@ std::size_t gfArcJumpLooCentreScale(const std::vector<double>& x, std::size_t k,
     return o.size();
 }
 
+double gfArcJumpLeastOwnShare(int m) {
+    const int dof = std::max(m, 1);
+    return std::sqrt(chiSquareUpperQuantile(1.0 - kGfArcJumpHybridAlpha, dof) / static_cast<double>(dof));
+}
+
 GfArcJumpVerdict gfArcJumpStep(GfArcJumpArc& arc, long long epoch_idx, double t_s,
                                const std::string& sig1, const std::string& sig2,
                                double gf_m, const GfArcJumpParams& p, double mw_m) {
@@ -583,6 +589,7 @@ struct GfHybridLink {
 struct GfHybridFit {
     double nu[3] = {kGfHybNaN, kGfHybNaN, kGfHybNaN};
     double k[3]  = {kGfHybNaN, kGfHybNaN, kGfHybNaN};
+    double least_own{0.0};   ///< An own ionosphere-free scale under this share of the cold one is not believed; 0: every one is.
 };
 
 /// The joint or hybrid form's decision per stepped line of sight of one station, parallel to GfStationStep::stepped.
@@ -676,6 +683,7 @@ std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vec
             }
         }
     }
+    if (p.own_scale_check) fit.least_own = gfArcJumpLeastOwnShare(p.hybrid_m);
     for (int t = 0; t < 3; ++t) {
         const CrossSectionTail tail = crossSectionTail(pool[t], kGfArcJumpHybridFitP2, kGfArcJumpHybridAlpha);
         if (!tail.formed) continue;
@@ -702,10 +710,15 @@ void gfHybridDecide(SlipQcChannel& qc, GfStationStep& S, const std::vector<GfHyb
         for (int t = 0; t < 3; ++t) {
             y[t] = sc[t] = nu[t] = kGfHybNaN;
             if (!std::isfinite(L.raw[t])) { ++C.hybrid_terms_none; continue; }
-            if (std::isfinite(L.s_own[t]) && L.s_own[t] > 0.0) {
+            const bool has_own  = std::isfinite(L.s_own[t]) && L.s_own[t] > 0.0;
+            const bool has_cold = std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0 && std::isfinite(fit.nu[t]);
+            // The ionosphere-free value is what a fit by medians left: m nothings in a row are no noise.
+            const bool refused  = t == 2 && has_own && has_cold && L.s_own[t] < fit.least_own * L.unit[t] * L.s_cs[t] * fit.k[t];
+            if (refused) ++C.hybrid_own_refused;
+            if (has_own && !refused) {
                 y[t] = L.raw[t]; sc[t] = L.s_own[t]; nu[t] = static_cast<double>(p.hybrid_m);
                 ++C.hybrid_terms_warm;
-            } else if (std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0 && std::isfinite(fit.nu[t])) {
+            } else if (has_cold) {
                 y[t]  = L.unit[t] * (L.raw[t] / L.unit[t] - L.med[t]);
                 sc[t] = L.unit[t] * L.s_cs[t] * fit.k[t];
                 nu[t] = fit.nu[t];
@@ -1042,6 +1055,10 @@ int networkGfArcJumpRunEnd(const NetworkRunEndView& v) {
                     C.hybrid_fits > 0 ? C.hybrid_nu_sum / static_cast<double>(C.hybrid_fits) : 0.0,
                     C.joint_present_flag, C.joint_both, C.joint_only, C.joint_max_t,
                     C.joint_max_t_id.empty() ? std::string("none") : C.joint_max_t_id);
+    if (p.hybrid_m > 0 && p.own_scale_check)
+        v.log->info("Network (GF arc jump): own ionosphere-free scale not believed beside the station's other lines of sight "
+                    "(under {:.3f} of theirs) at {} of {} term(s); theirs stood in.",
+                    gfArcJumpLeastOwnShare(p.hybrid_m), C.hybrid_own_refused, C.joint_tests_if);
 
     if (C.tests == 0)
         v.log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump is armed "

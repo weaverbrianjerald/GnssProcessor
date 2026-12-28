@@ -114,7 +114,16 @@
  * weights in the direction of the pair (sum a_i^2 = 1), z = (T + d_n^2) / (2 d_n); its tail is the larger of
  * Student t with Welch-Satterthwaite degrees of freedom and the single-big-jump sum of the terms' tails.
  * A flag is p < alpha with T > 0 (the likelihood ratio's decision point: a slip explains the step better than no
- * slip); a step that rejects no slip but fits no integer pair better is not a slip (counted, not flagged).  The cold
+ * slip); a step that rejects no slip but fits no integer pair better is not a slip (counted, not flagged).
+ *
+ * The ionosphere-free term's own scale can fail (@c network.cycle_slip.gf_arc_jump_own_scale_check).  Its value is what a
+ * line of sight keeps after its satellite's and its station's common steps are taken out by medians, and the one in the
+ * middle keeps nothing.  Where that happens m epochs running the own scale is some micrometres, and the next ordinary step
+ * stands thousands of scales out, on a pair such as (7, 9) that hardly moves this term.  With the key an own scale that
+ * the station's other lines of sight call impossible (m s^2 over the square of theirs under the chi-square quantile of m
+ * degrees at alpha) is not believed, and the cold scale stands in.  The other two terms are no remainders of a fit.
+ *
+ * The cold
  * fit needs every station's values, so the drain steps every station first
  * and decides after.  Off (0, the default) the trigger is unchanged, byte-identical.
  *
@@ -222,6 +231,9 @@ struct GfArcJumpParams {
     /// The hybrid form (gf_arc_jump_hybrid_m; file banner, "The hybrid form"): 0 off; m > 0 the values of a
     /// line of sight's own variance, and every flag a p-value at kGfArcJumpHybridAlpha.
     int    hybrid_m{0};
+    /// The hybrid form's ionosphere-free term takes the station's scale where its own is impossible beside it
+    /// (gf_arc_jump_own_scale_check; file banner, "The hybrid form").
+    bool   own_scale_check{false};
     /// The joint form or the hybrid form is armed (both form the three residuals).
     bool jointArmed() const { return joint_bar > 0.0 || hybrid_m > 0; }
 };
@@ -436,6 +448,16 @@ double gfArcJumpExactPValue(const GfSlipSteps& steps, const double y[3], const d
 std::size_t gfArcJumpLooCentreScale(const std::vector<double>& x, std::size_t k, double& med, double& s);
 
 /**
+ * @brief The least own scale that can stand beside the others' scale, as a share of theirs.
+ *
+ * m times the own variance over the others' is chi-square with m degrees of freedom when both are of one noise: the share is
+ * the square root of its lower quantile at @ref kGfArcJumpHybridAlpha over m (0.151 for m = 4).
+ * @param m The values of an own scale (at least 1).
+ * @return The share, in (0, 1).
+ */
+double gfArcJumpLeastOwnShare(int m);
+
+/**
  * @brief The first half of @ref gfArcJumpStep: continuity, the step, the per-arc evidence and the present test's
  *        verdict, without moving a standing reference.  @ref gfArcJumpSettle completes it.
  * @param arc        The arc's state; updated in place (levels, evidence, and the reference where a step seeds it).
@@ -512,6 +534,7 @@ struct GfArcJumpCounters {
     long long hybrid_terms_warm{0};  ///< The hybrid form: terms scaled by the line of sight's own variance.
     long long hybrid_terms_cold{0};  ///< The hybrid form: terms scaled by the station's same-epoch cross-section.
     long long hybrid_terms_none{0};  ///< The hybrid form: terms absent (no value, or neither scale formed).
+    long long hybrid_own_refused{0}; ///< Of @ref hybrid_terms_cold, the ionosphere-free terms whose own scale was not believed.
     long long hybrid_fits{0};        ///< The hybrid form: cold-term fits on the network's pool (term-epochs).
     long long hybrid_rejects_no_pair{0}; ///< The hybrid form: steps with p below alpha that no integer pair fits better than no slip (T <= 0): not flagged.
     long long hybrid_fits_cold_nu{0};///< Of @ref hybrid_fits, those with nu fixed (below kCrossSectionNuMin values).

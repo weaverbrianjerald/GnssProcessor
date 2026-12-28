@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-28: **ready 2 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 16 (oldest 72 days), in hand 17 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 4 in hand for over 3 days.
+As of 2026-12-28: **ready 2 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 16 (oldest 72 days), in hand 18 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 4 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -40,7 +40,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.sat_health` | new check | none | 2026-12-27 | 1 | Nobody has it. 2026 day 155, two systems, 09:00 to 15:00, exclude against the armed file, 17 receivers from 10:00; bar the adoption rule. It shows what leaving out E14, E18, E32 and G13 costs, and G17's change at 12:00. No harm from keeping them is known, so its first line is open too. | twice | [HLT](record/refound/HLT_broadcast_health_2026-09-25.md) |
 | `network.station_verdict_up_check` | new check | fixed size | 2026-12-27 | 1 | verdict-up: the two-system simulator and 2026 day 147 with the key on, against rerun F. Bar: products equal (the record's one settled proof, +1.6 cm, is under the 5 cm). Proven on its case: a height 8 cm too high is refused. 5 cm is a level of 1 % (card SVD3). Of use once operator commands are used. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 
-## In hand (17)
+## In hand (18)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -61,6 +61,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.ring_fix.settle_test` | new check | statistical | 2026-12-27 | 1 | netstop-next: read only together with network.ring_fix.postfit_monitor and never alone; its next step is that key's. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
 | `network.sat_gf_bds_tgd1` | feature |  | 2026-12-27 | 1 | regional-loss: judged with BeiDou's integers (steps D and E of the BeiDou plan). It matters for a receiver that takes the broadcast group delay, not for ours. | once | [GCB-GPS-BEIDOU-REFERENCE](cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE.md) |
 | `network.station_misfit_test` | repair | statistical | 2026-12-27 | 1 | slipmove-r50b and netstop-next: one unit of five with the test after a stop that asks the stations, never alone. The final engine's stops with everything off and the record's nine rows with all five on, then the adoption rule. | twice | [SPC3-MISFIT-TEST-2026-12-22](cards/network-vehicle/SPC3-MISFIT-TEST-2026-12-22.md) |
+| `network.cycle_slip.gf_arc_jump_own_scale_check` | defect | statistical | 2026-12-28 | 0 | netstop-next: the nine networks with two systems at six hours (the eight flags gone, no other lost), planted slips on the simulator, a run at 1 s. | once | [GFI2-GF-CROSS-SECTION-TEST](cards/slip/GFI2-GF-CROSS-SECTION-TEST.md) |
 
 ## Found and not mended (9)
 
