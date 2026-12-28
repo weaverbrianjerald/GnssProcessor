@@ -6,13 +6,13 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Pre-registered 2026-12-27 on the managing session's order (section 4 of `orders/rapid_1227.md`, the author's aim: the full network at speed). Step 1, first built: a station's carried rows updated together and kept as one matrix, equal to the bit. Then the census, one leverage matrix per station. A third rebuild, the station's unknowns relative to the shared ones, is judged on its own gain and not started
-- **dates:** 2026-12-27 (pre-registered; step 1 written)
+- **dates:** 2026-12-27 (pre-registered; step 1 written, measured and offered to round 53)
 - **knobs / posture:** none. Step 1 moves no output, so it has no key.
 - **code:** step 1 on branch `perf/carried-rows-matrix-2026-12-27`, from round 52 (`fd9a955`): `couplingExactRows` (`network/carry/CouplingExact`), `blockRows` and `PendCplBlock` (`network/carry/Coupling`), `PlBlockRaw::shared` (`network/driver/RunTypes.hpp`); unit file `tests/network/test_coupling_exact_rows_together.cpp`
 - **run dirs:** design, forecasts, commands and readings in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/rows/`; timing programs in `speed/` beside it; runs `D:/GnssProcessorSupport/runs_rows`
 - **source:** `D:/GnssProcessorSupport/gates/full_network_1227/STRUCTURES.md` (the proposal and its corrections); the sampled profile of card [SSP](SSP-SERIAL-SPLIT.md); card [PES](../../record/refound/PES_parallel_epoch_stages_2026-10-29.md), for the rule of identical output
 
-**Outcome.** Open. Step 1 is built and moves nothing: starts from saved states on the simulator and on 2026 day 146 give products, tables and saved states equal to the byte. A start of 30 minutes on day 146 takes 13 % less processor time. The gain in an epoch's wall time is not measured yet: it needs a quiet machine.
+**Outcome.** Open. Step 1, the carried rows as one matrix, is offered to round 53 without a key: no output moves (three record rows of 6 h, a simulator run with events, an earthquake run and seven short starts, all equal to the byte). On a quiet machine at 4 threads the median epoch falls from 447 to 421 ms with two systems and from 847 to 743 ms with three. Next: the census, one leverage matrix per station.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -66,3 +66,32 @@ Engine `gnss_processor_mnr1227u.exe` (da78734, sha256[:16] 734c143676fba8e0) aga
 
   The tiles give every one of 897,000 values equal to the bit. The matrix product, which rounds once where the update rounds twice, changes 92 % of them and is slower.
 - **Not judged:** wall time. Two runs of one engine read 320 and 215 ms for the same stage on the shared machine.
+
+## 2026-12-27: step 1 on a quiet machine, and its last check
+
+**Time.** Six starts of 30 minutes from saved states of 03:00, one at a time, all six slots of the run gate held; other processes used 0.8 to 1.5 of the 20 threads (`rows/quiet.txt`, `rows/cmds_quiet.txt.load.txt`). Engine of da78734 against fd9a955, 4 threads, 58 epochs a start.
+
+| ms an epoch | before | after | less |
+|---|---:|---:|---:|
+| two systems (342 shared columns), station build (`assembly-wall`), mean of two starts | 104.7 | 75.3 | 29.4 |
+| two systems, whole epoch, median (mean) | 447 (473.5) | 421 (453) | 26 (20.5) |
+| three systems (420), station build, one start | 282.0 | 197.4 | 84.6 |
+| three systems, whole epoch, median (mean) | 847 (934) | 743 (831) | 104 (103) |
+
+- The bar was 18 ms an epoch. The forecasts were 25 to 45 ms and 60 to 120 ms: met by the stage and the median epoch, missed by the mean epoch of two systems (one of its two starts ran beside more other work).
+- Processor time of a start: 71.3 to 65.1 s, and 152.7 to 130.7 s. The 13 % read before on the shared machine is 9 % here for two systems.
+
+**The last check** (engine of ce1cffd, sha256[:16] 7437a1dcd54a33b4, against round 52's engine; `rows/last.txt`). Products equal to the byte in all five; every table equal but for columns of wall time; every log line but for times; every count equal.
+
+| run | what it holds | processor time |
+|---|---|---:|
+| two systems, simulator, 6 h | 43 departed columns | -11 % |
+| two systems, 2026 day 155, 6 h | 36 absent station epochs, 356 rows harvested earlier | -9 % |
+| GPS alone, 2026 day 153, 6 h | 32 absent station epochs, 269 rows harvested earlier | -9 % |
+| simulator with events, 6.5 h | 48 departed columns, 30 absent station epochs | -13 % |
+| Oregon, a planted earthquake | 5 station blocks whitened again after an opening; no record row does this | -6 % |
+
+**Second reader** (from the code alone, asked to refute "no bit on any configuration"): agree with remarks. Mended in ce1cffd: a unit case with sums written out in the test; the growth of the per-thread lists; one block per builder stated and asserted; comments.
+Left as it is: `network.trace_covariance_identity` summed two terms of a time-update row on one column where the matrix keeps the last. The harvest writes one term per column, so no run meets it.
+
+**Not shown:** no run takes the re-whitening with columns left out, after an outlier within the epoch (0 in every run of the record and of the last check). A unit case compares it with the form before, to the bit. Three systems were timed with one pair of starts. A tree without AVX2 was not built.

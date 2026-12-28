@@ -13,7 +13,9 @@
  *     whitening equals the row the scalar path builds of the same column, on either route, a refused column between
  *     them left out;
  *   - the same rows equal a reference written out here: the terms gathered into an ordered map, column by column in
- *     the order they are met, with the right-hand side and the variance.
+ *     the order they are met, with the right-hand side and the variance;
+ *   - the whitening (@ref GnssProcessor::whitenLocalBlock "whitenLocalBlock") with columns left out, as after an
+ *     outlier within the epoch: equal to the form that set each row from a list of its terms.
  *
  * Suite name @c CouplingExactRowsTogether is owned solely by this file.
  */
@@ -36,6 +38,7 @@
 #include <limits>
 #include <map>
 #include <random>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -381,4 +384,69 @@ TEST(CouplingExactRowsTogether, TheEmittedSumsEqualAnOrderedMapToTheBit) {
         EXPECT_EQ(bitsOf(blk.rows[i].rhs), bitsOf(rhs)) << "row " << i;
         EXPECT_EQ(bitsOf(blk.rows[i].var_eff), bitsOf(kVar + 0.0 + walked + up.var_add)) << "row " << i;
     }
+}
+
+TEST(CouplingExactRowsTogether, TheWhiteningWithColumnsLeftOutEqualsTheListForm) {
+    std::mt19937_64 rng(31);
+    std::normal_distribution<double> d(0.0, 1.0);
+    constexpr Eigen::Index kRows = 7, kShared = 30, kLocal = 12;
+    PlBlockRaw blk;
+    Eigen::MatrixXd A(kRows, kRows + 2);
+    for (Eigen::Index j = 0; j < A.cols(); ++j)
+        for (Eigen::Index i = 0; i < A.rows(); ++i) A(i, j) = 0.1 * d(rng);
+    blk.Sigma = A * A.transpose() + 1e-3 * Eigen::MatrixXd::Identity(kRows, kRows);
+    blk.shared = Eigen::MatrixXd::Zero(kShared, kRows);
+    std::vector<std::vector<std::pair<Eigen::Index, double>>> lists(static_cast<std::size_t>(kRows));
+    for (Eigen::Index k = 0; k < kRows; ++k) {
+        CplRowRaw r;
+        r.local_col = (5 * k + 1) % kLocal;
+        r.rhs = d(rng);
+        blk.rows.push_back(r);
+        for (Eigen::Index c = 0; c < kShared; ++c) {
+            if (rng() % 4 == 0) continue;   // no term here
+            const double m = 0.2 * d(rng);
+            blk.shared(c, k) = m;
+            lists[static_cast<std::size_t>(k)].emplace_back(c, m);
+        }
+    }
+    const std::vector<std::set<Eigen::Index>> left_out = {
+        {}, {blk.rows[2].local_col}, {blk.rows[0].local_col, blk.rows[6].local_col, 0}};
+    for (const std::set<Eigen::Index>& skip : left_out)
+        for (const Eigen::Index n_shared : {kShared, kShared + 4}) {
+            Eigen::MatrixXd Hr, Hs;
+            Eigen::VectorXd z;
+            std::vector<Eigen::Index> kept;
+            ASSERT_TRUE(whitenLocalBlock(blk, skip, kLocal, n_shared, Hr, Hs, z, kept));
+            // The rows from their lists, whitened by the factor of the rows that stay.
+            std::vector<Eigen::Index> stay;
+            for (Eigen::Index k = 0; k < kRows; ++k)
+                if (skip.count(blk.rows[static_cast<std::size_t>(k)].local_col) == 0) stay.push_back(k);
+            ASSERT_EQ(kept, stay);
+            const Eigen::Index m = static_cast<Eigen::Index>(stay.size());
+            Eigen::MatrixXd S(m, m), Lr = Eigen::MatrixXd::Zero(m, kLocal), Ls = Eigen::MatrixXd::Zero(m, n_shared);
+            Eigen::VectorXd y(m);
+            for (Eigen::Index a = 0; a < m; ++a) {
+                const Eigen::Index k = stay[static_cast<std::size_t>(a)];
+                for (Eigen::Index b = 0; b < m; ++b) S(a, b) = blk.Sigma(k, stay[static_cast<std::size_t>(b)]);
+                Lr(a, blk.rows[static_cast<std::size_t>(k)].local_col) = 1.0;
+                for (const auto& [c, v] : lists[static_cast<std::size_t>(k)]) Ls(a, c) = v;
+                y(a) = blk.rows[static_cast<std::size_t>(k)].rhs;
+            }
+            S = (0.5 * (S + S.transpose())).eval();
+            const Eigen::LLT<Eigen::MatrixXd> f(S);
+            Lr = f.matrixL().solve(Lr);
+            Ls = f.matrixL().solve(Ls);
+            y = f.matrixL().solve(y);
+            ASSERT_EQ(Hs.rows(), m);
+            ASSERT_EQ(Hs.cols(), n_shared);
+            for (Eigen::Index c = 0; c < n_shared; ++c) EXPECT_EQ(bitsApart(Hs.col(c), Ls.col(c)), 0) << c;
+            for (Eigen::Index c = 0; c < kLocal; ++c) EXPECT_EQ(bitsApart(Hr.col(c), Lr.col(c)), 0) << c;
+            EXPECT_EQ(bitsApart(z, y), 0);
+        }
+    PlBlockRaw short_one = blk;   // a matrix that does not hold one column per row is refused
+    short_one.shared.conservativeResize(Eigen::NoChange, kRows - 1);
+    Eigen::MatrixXd Hr, Hs;
+    Eigen::VectorXd z;
+    std::vector<Eigen::Index> kept;
+    EXPECT_FALSE(whitenLocalBlock(short_one, {}, kLocal, kShared, Hr, Hs, z, kept));
 }
