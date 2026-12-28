@@ -128,6 +128,7 @@
 
 namespace GnssProcessor {
 
+struct GnssTime;            // math/TimeUtils.hpp
 struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
