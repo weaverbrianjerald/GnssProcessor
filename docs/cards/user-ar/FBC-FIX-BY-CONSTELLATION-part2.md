@@ -8,11 +8,11 @@
 - **summary:** Card FBC continued from [part 1](FBC-FIX-BY-CONSTELLATION.md) (split by rule 4 as part 1 approached 60 KB). Part 1 holds the first two forms of `estimation.ambiguity_resolution.fix_by_constellation` and the 434 two-system starts that refuted the second for an arming: one system alone, fixed against the refusal of both, was wrong at 2 of 16 first fixes. This part holds the third form, in which a smaller set holds at least two whole systems, its registration, the second reader's points and its results.
 - **dates:** 2026-12-27 (built on its branch; twelve starts registered and read).
 - **knobs / posture:** `estimation.ambiguity_resolution.fix_by_constellation`, default false, armed nowhere.
-- **code:** branch `user/fix-by-system-two-2026-12-27`: 4f62f85 (the bound in `AmbiguityResolver::searchBySystem_`), 23b0378 (the endings per constellation); unit tests `tests/test_ar_fix_by_constellation.cpp`, `tests/test_ar_wl_fallback.cpp`.
+- **code:** branch `user/fix-by-system-two-2026-12-27`: 4f62f85 (the bound in `AmbiguityResolver::searchBySystem_`), 23b0378 (the endings per constellation); branch `user/fix-by-system-rule-lanes-2026-12-28`: 914d03e (a smaller set's second search needs two constellations); unit tests `tests/test_ar_fix_by_constellation.cpp`, `tests/test_ar_wl_fallback.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_uszs/_rap_FT_*`; tools, forecasts and readings `D:/GnssProcessorSupport/gates/userside_1221/fbc/`.
 - **source:** [part 1](FBC-FIX-BY-CONSTELLATION.md), its last section before the split; the managing session's ruling of 2026-12-27, 21:45.
 
-**Outcome.** Open. The third form tries the whole set first and then only sets of two or more whole systems. A receiver with two systems therefore has the integers of the key switched off, by construction. A receiver with three keeps the key's purpose: GPS and Galileo are fixed although a bad BeiDou satellite refuses the common set. The second reader agrees to the merge with the key off. Twelve starts meet every line of the forecast: with two systems the record's digits, with three the gain of the second form and no fix by one system alone. Offered for round 54 with the key off. An arming needs a full set on networks with BeiDou.
+**Outcome.** Open, not ready to be armed. The third form tries the whole set first and then only sets of two or more whole systems. A receiver with two systems has the integers of the key switched off, by construction. On eight days of networks with BeiDou the key gives a receiver with three systems back what a bad BeiDou satellite takes away (WTZZ fixed at 4,796 of 4,800 epochs, 3,032 without), and three systems are ahead of two in fixes and in errors. Two frozen conditions of harm were met. First fixes by one system alone came from a hole in the second search and are mended (914d03e). A wrong GPS or Galileo integer stands at 4 of 3,276 starts, the bar was 3. Starts that hold a satellite against its phase double, most of them through BeiDou, with the key and without it.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -58,3 +58,30 @@ Engine `gnss_processor_user54_eq.exe` (1916b8bd6b8686c4, sources of 23b0378 on r
 **Not seen in these twelve:** a second search over the rule's own lanes that fixes one system alone; the unit case has it.
 
 **Proven: does nothing with two systems, keeps its gain with three. Missing before an arming:** the full set on networks with BeiDou with the second reader's two counts, and the known cost of day 143 beside them (part 1's last section: 18 mm for 9 in the last half hour, because BeiDou stays out).
+
+## 2026-12-28: the full set on networks with BeiDou, and a hole in the third form
+
+Networks of the session regional-loss with BeiDou's integers on eight observed days and the simulator. Three sides on one engine, the same products and begins: T two systems, O three with the key off, K three with it on. Forecasts frozen before the runs: `fbc/hourly/FORECAST_bds.md`, `FORECAST_bds_added.md`, `fbc/FORECAST_rule_lanes.md`. Runs and first reading by the HPC session (OSU cluster, Linux), counted again (`fbc/hourly/count_*.py`).
+
+**Set A,** 443 starts on the 6 h networks, code of 6f2b67f. The network's own receiver, WTZZ, is fixed at 4,796 of 4,800 epochs from 01:00 on (T 4,783, O 3,032). At 122 starts on the simulator no integer is unlike T's. **Missed: first fixes of all by one system alone,** at four starts, three of them the key's.
+
+**The hole.** When a smaller set was refused, it was searched again over the lanes of the rule in force (`wl_rounding_adds`), and those can all be of one system. 914d03e: such a set gets a second search only where these lanes are of two systems or more. The whole set keeps its own, as with the key off. Two new unit cases; 155 of 155 named cases pass.
+
+**Set B,** the hourly starts of three hours on the whole days, first with 6f2b67f, then K again with 914d03e. The hole is closed and the frozen bar for harm is still met: the key is not ready to be armed.
+
+| set B, 3,276 hourly starts | two systems | three, key off | three, key on (mended) |
+|---|---|---|---|
+| lasting fix within an hour | 97.1 % | 96.9 % | 98.0 % |
+| over 10 min sooner, later than two systems | | 145, 54 | 172, 17 |
+| last hour over 50 mm, over 100 mm | 93, 19 | 83, 13 | 80, 15 |
+| starts with a held satellite over 1.5 of its stated sigma | 24 | 39 | **49** |
+| of GPS or Galileo | 24 | 16 | 27 |
+| of BeiDou | | 29 | 30 |
+
+- **First fixes by one system alone:** 15 before the mend, one now (BADG day 145), and that one two systems and the key off make at the same epoch too. No start has more such epochs than with the key off.
+- **Harm, a wrong GPS or Galileo integer: 4 starts, bar 3,** the same as before (TONG 145 18:00, CIBG 153 13:00 and 14:00, POHN 155 03:00). The count added beside the bar: 3 starts with a wrong one in two systems and not in three.
+- **Who is left out of a first fix by two does not matter:** BeiDou 262 starts, none wrong; Galileo 163, one; GPS 169, none.
+- **New: BeiDou satellites held against their phase,** at 30 starts, with the key off at 29. So the key does not make them. In 22 starts BeiDou alone is flagged: 9 of them end over 50 mm and 3 over 100; against two systems 8 are over 10 mm worse and 2 over 10 mm better. 9 of the 22 are at WUH2, 6 at CIBG.
+- **The key's own price:** 11 starts with a flagged GPS or Galileo satellite that the key off does not have; 4 of them have it with two systems as well. Where the key off gives no fix, the key gives one, and sometimes a wrong one.
+
+**What it decides.** The key stays off. BeiDou at a receiver is a gain on the whole and doubles the starts that hold a satellite against its phase. The next step is a test of held satellites in the receiver; then K is run again on the same starts and judged by the same lines.
