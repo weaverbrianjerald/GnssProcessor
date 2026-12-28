@@ -1832,6 +1832,15 @@ namespace GnssProcessor {
      * event, every quiet-day trip a @c phi trip, and a generation on every trip degraded the
      * DOY 132 census (one site +50 mm).
      */
+    /// How a held satellite clock answers the step that the network reads from its phases (@c network.clock_anchor_follow,
+    /// network/solve/ClockFollow.hpp).
+    enum class ClockFollowForm {
+        Off,    ///< (default) Not at all: every clock keeps the anchor's one rate.
+        Read,   ///< Formed, counted and traced; the solve is unchanged.
+        Own,    ///< A restless clock's tie takes the noise of the clock's own motion; its value stays.
+        Step    ///< A restless clock's value moves by its step, weighted by own motion and reading noise; its tie takes what is left.
+    };
+
     enum class NetworkPbHoldTripTrigger {
         AnyTrip,    ///< (default) every satellite the guard declared moved: a test trip or a satellite clock event.  The original rule, byte-identical.
         ClockEvent  ///< Only a satellite clock event of the IF-TD pools (slip_clk, slip_clk_late); a test trip opens no generation.
@@ -3170,6 +3179,14 @@ namespace GnssProcessor {
         /// @c network.clock_anchor_step_release_k: the bar in ordinary steps of the satellite (1.4826 times the median
         /// size of its last 60, read once there are 10; the floor alone before); above 0.
         double clock_anchor_step_release_k{4.0};
+        /// @c network.clock_anchor_follow (@c off, @c read, @c own, @c step): the held satellite clocks that move by more than the
+        /// readings' own noise get a tie of their own size, and in the form @c step the value follows the step that the network reads
+        /// from its phases at every epoch (network/solve/ClockFollow.hpp).  Quiet clocks keep the anchor's rate.  For a run whose
+        /// a priori clock product does not hold the clocks' motion.  Needs what a measured step needs to move a clock
+        /// (clockStepMoveOffReason) and network.shared_carry_full_cov; refused with network.clock_anchor_step_release, which answers
+        /// the same step.  Not with a state snapshot, which has no place for a moved reference clock: such a run is refused.  Default off:
+        /// byte-identical.
+        ClockFollowForm clock_anchor_follow{ClockFollowForm::Off};
         /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
         /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
         /// first epochs, an erased carry, a gap past network.phase_leveling_max_gap_s) gets one row on its wet

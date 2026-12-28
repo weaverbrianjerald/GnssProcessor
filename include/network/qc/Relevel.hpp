@@ -28,6 +28,7 @@
 #include "rinex/MultiRinexSync.hpp"   // SyncedEpoch
 #include "network/state/CarrySites.hpp" // CarrySiteCounts
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -70,6 +71,21 @@ long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& e
                                const std::string& sat, double d,
                                bool cpl_cond, CarrySiteCounts* counts = nullptr,
                                bool complete = false);
+
+/**
+ * @brief Move several satellites' clocks at once: @ref ephCutoverShiftCarry for each, in one walk over the carried references.
+ *
+ * A walk reads every carried value of the network, some 20 ms with 60 stations, whatever it moves.  Each reference belongs to one
+ * satellite, so the values are those of one walk after the other, bit for bit.
+ * @param[in,out] carry    The run's carry.
+ * @param[in,out] entities The run's entity tables.
+ * @param shift    Satellite to the amount its references are lowered by (m).
+ * @param cpl_cond The coupling stash moves as well.
+ * @param complete The owed sites move as well (network.carry_rebase_complete).
+ * @return Satellite to the number of references moved, for each of @p shift.
+ */
+std::map<std::string, long long> shiftCarriedClocks(NetworkCarryState& carry, net::NetworkEntities& entities,
+                                                    const std::map<std::string, double>& shift, bool cpl_cond, bool complete);
 
 /**
  * @brief Apply the ephemeris-cutover re-level for this epoch.

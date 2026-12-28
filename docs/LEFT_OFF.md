@@ -78,7 +78,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 
 | state | entries | |
 | --- | --- | --- |
-| leave_off | 150 | right to be off, for the reason named |
+| leave_off | 151 | right to be off, for the reason named |
 | remove | 66 | to be deleted, since the card named replaces it |
 | not_a_mend | 92 | a value, an instrument or a retired setup |
 

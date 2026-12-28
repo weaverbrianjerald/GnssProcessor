@@ -929,6 +929,11 @@ namespace GnssProcessor {
         /// variance, @c nis = nu^2 / (P + R).)
         std::ofstream anchor_guard_trace;
         const std::filesystem::path anchor_guard_trace_path;   ///< path of network_anchor_guard.csv
+        /// The clocks that follow their measured steps (@c network.clock_anchor_follow, with @c network.trace_events): one row a reading, the
+        /// step about the constellation's quiet clocks (in the sense of the measured range), its standard error, the center taken off,
+        /// the clock's own motion an epoch, the tail of its test, and the answer: the value's move and the tie's noise.
+        std::ofstream clock_follow_trace;
+        const std::filesystem::path clock_follow_trace_path;   ///< path of network_clock_follow.csv
         std::ofstream level_innov_trace;                       ///< the level innovation instrument: one row per satellite per epoch
         const std::filesystem::path level_innov_trace_path;    ///< path of network_level_innov.csv
         /// The instrument's window rows: per satellite @c nubar_m (mean innovation), the two

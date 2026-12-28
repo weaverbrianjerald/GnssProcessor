@@ -236,6 +236,14 @@ struct ChannelState {
     std::optional<std::string> last_cb_family_partner;
 };
 
+/// One earlier reading of a satellite's step, for its clock's own motion (network/solve/ClockFollow.hpp).
+struct ClockFollowPast {
+    double step_m{0.0};    ///< The step about its constellation's quiet clocks (m, in the sense of the measured range).
+    double se_m{0.0};      ///< Its standard error (m).
+    double se_free{0.0};   ///< The degrees of freedom behind that error.
+    double epochs{1.0};    ///< The epochs it ran over.
+};
+
 /// Where a clock pivot's own clock stands by its measured steps (network/solve/ClockStepMove.hpp).
 struct PivotLevel {
     std::string         sat;               ///< The pivot.
@@ -281,6 +289,9 @@ struct ConstellationState {
     /// (network/solve/ClockStepMove.hpp).  Empty where measured steps are not applied to the clocks, a run with a
     /// snapshot among them.  ColdStart.
     std::optional<PivotLevel> pivot_level;
+    /// What is left of the pinned clock's own motion in this epoch (m^2; network.clock_anchor_follow, network/solve/ClockFollow.hpp):
+    /// all the other clocks take it together.  Written anew at every epoch; empty for a quiet pivot and with the key off.  ColdStart.
+    std::optional<double> clock_follow_pivot_m2;
     /// The clock pivot the stashed posterior was pinned on (the frame the carried
     /// clocks are in).  Recorded at every stash and restored from the snapshot's pivots, both only with
     /// network.clock_pivot_frame_q on (absent otherwise).  Was @c NetworkCarryState::pfq_pivot.
@@ -434,6 +445,17 @@ struct SatelliteState {
     /// network/solve/ClockStepMove.hpp): the next one is read from there.  Empty where steps are not applied to the
     /// clocks.  ColdStart.
     std::optional<double> clock_read_s;
+    /// The satellite's last readings, for its clock's own motion (network.clock_anchor_follow, network/solve/ClockFollow.hpp), oldest
+    /// first, at most 60.  Empty with the key off.  ColdStart: every clock counts as quiet until its readings say otherwise.
+    std::optional<std::vector<ClockFollowPast>> clock_follow_past;
+    /// Whether the satellite's clock counted as restless at its last reading (its edges are events).  ColdStart.
+    std::optional<bool> clock_follow_restless;
+    /// The noise of this epoch's tie of a restless clock (m^2), read through clockTieNoise.  Written anew at every epoch; empty for a
+    /// quiet clock, the pivot and with the key off.  ColdStart.
+    std::optional<double> clock_follow_tie_m2;
+    /// This epoch's step has moved the satellite's held clock by the rule of network.clock_anchor_follow, so the single moves
+    /// (network/solve/ClockStepMove.hpp) leave it.  Written anew at every epoch; empty for every other clock.  ColdStart.
+    std::optional<bool> clock_follow_moved;
     /// The phase-visible frame hold: the satellite's phase-visible correction at the previous emitted epoch (against
     /// the raw a priori, or in the hold's level when the frame votes in it), only that epoch's satellites.  ColdStart.
     std::optional<PhaseFrameSample> phase_frame_prev;

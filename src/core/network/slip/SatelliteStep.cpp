@@ -201,7 +201,7 @@ std::vector<double> satelliteStepLinkOwn(const SatelliteStepFit& f, const std::v
 SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
                                       const std::vector<bool>& present, int i_lo, int n_sta_total,
                                       bool all_pairs, const std::set<int>& left_out,
-                                      std::optional<double> since_s) {
+                                      std::optional<double> since_s, const std::set<std::pair<int, std::string>>& flagged) {
     const auto forEachJump = [all_pairs](const IfPhaseSlipDetector& det, const auto& take) {
         if (all_pairs)
             for (const auto& [key, jp] : det.getLastIfJumpsAllPairs()) take(key.first, jp);
@@ -221,6 +221,7 @@ SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
         const IfPhaseSlipDetector& det = *stations[k].if_slip;
         forEachJump(det, [&](const std::string& sat, const IfPhaseSlipDetector::IfJumpInfo& jp) {
             if (for_clocks && jp.since_s != *since_s) return;   // over another span
+            if (!flagged.empty() && flagged.count({ i, sat })) return;
             const bool bare_reference = for_clocks && jp.is_reference && !jp.sig1.empty() && !jp.sig2.empty();
             if (!hasValue(jp) && !bare_reference) return;
             const std::string pair = jp.sig1 + "_" + jp.sig2;

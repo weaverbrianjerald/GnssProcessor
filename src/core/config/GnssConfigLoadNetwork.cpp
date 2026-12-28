@@ -11450,6 +11450,34 @@ namespace GnssProcessor {
                       network_config_->clock_anchor_step_release_floor_m,
                       network_config_->clock_anchor_step_release_k);
         }
+        // The held clocks that follow their own measured steps.
+        {
+            const std::string form = jval<std::string>(json, "network.clock_anchor_follow", "", "off");
+            if (form == "off") network_config_->clock_anchor_follow = ClockFollowForm::Off;
+            else if (form == "read") network_config_->clock_anchor_follow = ClockFollowForm::Read;
+            else if (form == "own") network_config_->clock_anchor_follow = ClockFollowForm::Own;
+            else if (form == "step") network_config_->clock_anchor_follow = ClockFollowForm::Step;
+            else {
+                log->error("Network: network.clock_anchor_follow = '{}' is not one of off, read, own, step.", form);
+                return false;
+            }
+            if (network_config_->clock_anchor_follow != ClockFollowForm::Off) {
+                if (network_config_->clock_anchor_step_release) {
+                    log->error("Network: network.clock_anchor_follow and network.clock_anchor_step_release answer the same step: "
+                               "one of them has to be off.");
+                    return false;
+                }
+                if (!network_shared_carry_full_cov_) {
+                    log->error("Network: network.clock_anchor_follow needs network.shared_carry_full_cov: what is left of the "
+                               "reference clock's motion is common to all the others.");
+                    return false;
+                }
+                log->info("Network (clocks that follow their measured step): network.clock_anchor_follow = '{}'.  A held satellite clock whose "
+                          "steps, read from the network's phases, are beyond the readings' own noise gets a tie of its own size{}.  Quiet "
+                          "clocks keep the anchor's rate.",
+                          form, form == "step" ? " and moves by its step" : form == "read" ? " in the trace alone" : "");
+            }
+        }
         network_clock_anchor_gauge_free_ =
             jval<bool>(json, "network.clock_anchor_gauge_free",
                        "network_clock_anchor_gauge_free", false);
