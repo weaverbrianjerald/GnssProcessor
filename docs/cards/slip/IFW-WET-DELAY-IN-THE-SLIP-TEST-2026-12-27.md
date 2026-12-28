@@ -5,14 +5,14 @@
 - **id:** IFW
 - **topic:** slip
 - **status:** open
-- **summary:** The IF-phase slip test compares a station's phases at two epochs after the model is taken out; the model holds no wet delay. Over 30 s its change is some millimetres, over an hour without data decimetres. After a stop of an hour a third of the arcs pass their bars without a slip, and route D of the earthquake response reads a westward displacement common to all stations. The key `network.cycle_slip.if_phase_td_wet_delay` (off) takes the change out with the zenith wet delay the network carries.
+- **summary:** The IF-phase slip test compares a station's phases at two epochs after the model is taken out; the model holds no wet delay. Over 30 s its change is some millimetres, over an hour without data decimetres. After a stop of an hour a third of the arcs pass their bars without a slip, and route D of the earthquake response reads a westward displacement common to all stations. The key `network.cycle_slip.if_phase_td_wet_delay` (off) takes the change out of differences that span missed epochs, with the zenith wet delay the network carries.
 - **dates in the text:** 2026-12-27, 2026-12-28
 - **knobs / posture:** `network.cycle_slip.if_phase_td_wet_delay`, default off, nothing armed.
 - **code:** branch `net/slip-test-wet-delay-2026-12-27`, on the stop unit's bdc7042.
 - **run dirs:** `D:/GnssProcessorSupport/runs_fr/_rap_FZ_*` (pairs `_n`, `_w`), `_rap_FW_*`; desk scripts `D:/GnssProcessorSupport/gates/stop_form_d_1227/wet_desk.py`, `wet_block.py`.
 - **source:** a common westward displacement at every stop, measured by the session slipmove-r50b on 2026-12-27 (`gates/earthquake_r46/which_side/NOTE.md`) and explained by the session netstop-next.
 
-**Outcome.** Open. On the values of kept runs the missing term is the network's own wet delay: fitted 12.3 to 14.1 cm where 12.4 to 14.1 are carried. With it taken out the common displacement of 3 to 8 cm is gone, and 32 to 49 arcs of about 570 pass the bar in place of 178 to 193. Run 2026-12-28: at ordinary epochs the correction gains nothing and moves decisions at their bar (25 stations out for 19 over eight days), so it now acts over missed epochs only. Alone it harms where stations moved inside a stop. It is armed with the stop unit or not at all (the managing session).
+**Outcome.** Open. The missing term is the network's own wet delay: fitted 12.3 to 14.1 cm where 12.4 to 14.1 are carried; with it out, 32 to 49 arcs of about 570 pass the bar after an hour's stop in place of 178 to 193. Taken out at every epoch it gained nothing on ordinary data and cost stations (25 out for 19 over eight days), so it now acts over missed epochs only; there the stop unit's six settings change no integer and lose no station. Alone it harms where stations moved inside a stop: armed with the unit or not at all.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -95,4 +95,16 @@ The false flags after a stop are gone (183 of 680 arcs to 16 on day 154; 112 of 
 
 **The group of six settings in this form, nine networks with two systems, six hours, against everything off** (HPC session, engine 6c71aa10c03a828f, forecast `FORECAST_six_gap.md` met): products equal to the byte in 7 of 9 (simulator, days 143, 144, 145, 146, 153, 154). Days 147 and 155 part at 05:51:30 and 03:11:30, where MAJU00MHL and LCK400IND are readmitted by the station verdict. No integer unlike, the same stations out, the built-in receiver the same to 0.1 mm. Taken out in 56 of 60 readings that spanned missed epochs.
 
-To be read: the group over whole days, and the unit's stops on this form.
+**The same over whole days, eight days with two systems** (`gates/hpc_1227/results/nets_xZ24.txt`, `first_xZ24.txt`, `share_xZ24.txt`, `wet_xZ24.txt`; every line of the forecast met):
+
+| | everything off | the six settings |
+|---|---|---|
+| stations taken out | 19 | the same 19 at the same times (the old form: 25) |
+| links with unlike integers | | 0 (the old form: 7 in sixteen networks) |
+| held share by day and constellation | | within 0.04 point in 16 of 16 |
+| built-in receiver by hour | | within 0.1 mm but for two hours of day 144, +0.3 and +0.2 mm |
+| first difference | | on each of the eight days at the return of a station after missed epochs, in the flags as in the products |
+
+Taken out in 251 of 275 readings that spanned missed epochs, the largest change 0.98 m (MAJU00MHL, day 147, after 92 minutes). No day holds a stop of the whole network: this says that the group does no harm on ordinary days, and nothing about the stop.
+
+To be read: the unit's stops on this form (slipmove-r50b).
