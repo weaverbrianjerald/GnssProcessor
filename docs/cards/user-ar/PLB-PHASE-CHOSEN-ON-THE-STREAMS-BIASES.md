@@ -134,3 +134,12 @@ The integrating session found it. The collection now asks `SsrCorrectionStore::h
 section 3 again, on Windows: every table the same bytes as before this change, the line gone at all six. Against the engine without the
 mend the whole log of the four starts whose phase does not move differs in three lines a run, those that now name the phase cells. 161
 of 161 unit cases. The cluster's 10,884 pairs were not run again.
+
+## 2026-12-28, after round 54: together with the wait of 90 s
+
+The wait (`network.closed_loop.epoch_wait_s`, card [RGW](RGW-REGIONAL-PAIR-ON-THE-WIRE.md)) was proven on round 53's engine, which has no
+mend; the mend was proven on files without the wait. The six starts of section 3 on round 54's engine (`gnss_processor_m1228r54.exe`,
+f4c0b2411e826792, Windows), at a wait of 0 and of 90 s: every table the same bytes in six of six, and the phase moved at the same two
+starts. The forecast was frozen before (`D:/GnssProcessorSupport/gates/userside_1221/latch/FORECAST_wait_and_latch.md`) and is met. The
+reason: the satellites' biases reach the receiver at the handover of each network epoch, before it computes that epoch, with the wait and
+without it.
