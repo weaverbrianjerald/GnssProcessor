@@ -22,6 +22,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -273,7 +274,7 @@ TEST_F(CovarianceGuard, ALargerLossStartsItsSatelliteAnewAndLeavesTheOthers) {
     EXPECT_TRUE(covarianceIsValid(Q));
     EXPECT_DOUBLE_EQ(Q(at("E11", "L1C"), at("E11", "L1C")), kFreshVariance);
     EXPECT_DOUBLE_EQ(Q(at("E11", "L5Q"), at("E11", "L5Q")), kFreshVariance);
-    EXPECT_DOUBLE_EQ(Q(at("E18", "L1C"), at("E18", "L1C")), 0.01);
+    EXPECT_NEAR(Q(at("E18", "L1C"), at("E18", "L1C")), 0.01, 1.0e-12);   // but for the rounding's size, tried first
     EXPECT_EQ(counters().restarted, 1);
     EXPECT_EQ(counters().satellites_restarted, 1);
     EXPECT_EQ(counters().widened + counters().restarted_whole, 0);
@@ -293,11 +294,9 @@ TEST_F(CovarianceGuard, ALossAtThePositionStartsTheWholeCovarianceAnew) {
     EXPECT_EQ(counters().restarted_whole, 1);
 }
 
-TEST_F(CovarianceGuard, ANonNumberStartsTheWholeCovarianceAnew) {
+/// Such a matrix never reaches the guard: the state manager does not take it.
+TEST_F(CovarianceGuard, ANonNumberIsNotStored) {
     Eigen::MatrixXd P = states().getCovariance();
     P(1, 0) = P(0, 1) = std::numeric_limits<double>::quiet_NaN();
-    states().setCovariance(P);
-    guard();
-    EXPECT_TRUE(covarianceIsValid(states().getCovariance()));
-    EXPECT_EQ(counters().restarted_whole, 1);
+    EXPECT_THROW(states().setCovariance(P), std::invalid_argument);
 }

@@ -69,26 +69,24 @@ void RealTimeEngine::guardCovariance_(const RtEpochContext& ctx) {
         return i >= 0 && static_cast<std::size_t>(i) < labels.size() ? labels[static_cast<std::size_t>(i)] : std::string("?");
     };
 
-    if (P.allFinite()) {
-        std::vector<Eigen::Index> ambiguities;
-        for (const auto& [key, index] : state_manager_->getAmbiguities())
-            ambiguities.push_back(static_cast<Eigen::Index>(index));
-        const double size = updateRounding(largest_read);
-        Eigen::MatrixXd widened = P;
-        addVariance(widened, ambiguities, size);
+    std::vector<Eigen::Index> ambiguities;
+    for (const auto& [key, index] : state_manager_->getAmbiguities())
+        ambiguities.push_back(static_cast<Eigen::Index>(index));
+    const double size = updateRounding(largest_read);
+    Eigen::MatrixXd widened = P;
+    addVariance(widened, ambiguities, size);
+    if (covarianceIsValid(widened)) {
+        state_manager_->setCovariance(widened);
+        ++c.widened;
+        c.longest_run = std::max(c.longest_run, ++c.in_a_row);
         const Eigen::Index weakest = weakestState(P);
-        if (covarianceIsValid(widened)) {
-            state_manager_->setCovariance(widened);
-            ++c.widened;
-            c.longest_run = std::max(c.longest_run, ++c.in_a_row);
-            if (const std::string key = guardEventKey_(weakest); !key.empty()) noteConsumerSatEvent_(key, "cov_rounding");
-            log->warn("{}Covariance not valid, by rounding ({} carries most of it): {:.1e} m2 added to every ambiguity's "
-                      "variance (largest variance read this epoch {:.1e} m2)",
-                      ctx.epoch_prefix, labelOf(weakest), size, largest_read);
-            return;
-        }
-        if (restartWeakSatellites_(ctx, widened, labels)) return;
+        if (const std::string key = guardEventKey_(weakest); !key.empty()) noteConsumerSatEvent_(key, "cov_rounding");
+        log->warn("{}Covariance not valid, by rounding ({} carries most of it): {:.1e} m2 added to every ambiguity's "
+                  "variance (largest variance read this epoch {:.1e} m2)",
+                  ctx.epoch_prefix, labelOf(weakest), size, largest_read);
+        return;
     }
+    if (restartWeakSatellites_(ctx, widened, labels)) return;
 
     ++c.restarted_whole;
     c.in_a_row = 0;

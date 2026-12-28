@@ -115,8 +115,9 @@ protected:
     void build(double variance, double e25) {
         epoch({ sat("E18", 60.0), sat("E02", 34.0), sat("E36", 39.0), sat("E25", 50.0) });
         for (const char* id : { "E18", "E02", "E36", "E25" }) {
-            for (const char* sig : { "L1C", "L5Q" }) states->addAmbiguity(StateKeys::makeAmbiguityKey(id, sig), 1.0);
-            states->addIonosphereState(id, 0.5);
+            const double value = std::string(id) == "E18" ? 0.0 : 1.0;   // the reference stands at zero
+            for (const char* sig : { "L1C", "L5Q" }) states->addAmbiguity(StateKeys::makeAmbiguityKey(id, sig), value);
+            states->addIonosphereState(id, value);
         }
         pivots->freezePivotAmbiguityCovariance(*states);
         pivots->freezePivotIonoAndBiasCovariance(*states);
