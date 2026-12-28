@@ -286,7 +286,7 @@ Order of the managing session; code ded287e (`network/state/StationPositionMemor
 | simulator and day 146, restart against the network that did not stop | what a receiver applies, mm rms, solves 1, 5, 40 | other integers | places |
 |---|---|---:|---|
 | 20 stations moved, all settled, 82 minutes later | 0.13, 0.27, 0.22 (**before the mend 0.4, 8.5, 17.4**) | 0 (61) | S48 441.4 mm east for 441.7 (5) |
-| the same, 20 minutes later, 14 still open | 0.18, 0.26, 0.14 | 0 (53) | S48 441.6 for 441.2; heights jump by 2.3 mm rms |
+| the same, restarted 20 minutes after the earthquake, 18 still open | 0.18, 0.26, 0.14 | 0 (53) | S48 441.6 for 441.2; heights jump by 2.3 mm rms |
 | one station moved alone, opened, settled | 0.15, 0.33, 0.26 | 0 | S48 203.3 for 203.0 |
 | quiet, simulator (21 solves) | 0.57, 0.77, 0.57 | 0 | as before the mend |
 | quiet, day 146 | 0.59, 0.72, 0.67 | 0 | as before the mend |
