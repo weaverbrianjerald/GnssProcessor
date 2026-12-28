@@ -26,6 +26,9 @@
 18 of 18 runs without a stop are identical to the runs of record, and a stop of every station under the armed schedule comes out as on the older one. The
 joint test finds the receivers' real slips and gains for the users. It kept a wrong integer at URUM00CHN on 2026 day 154; the remedy releases it, and the four
 observed days stand at 80 link-epochs unlike the uncut days (415 before, bar 203). The clock rule changes the clocks and hardly anything else, and does no harm.
+**Since 2026-12-28** the joint test with its question to the stations, the misfit test, route C's scale and the wet delay key are one unit of six settings, off, ready for the
+managing session's decision: at seven stops no more stations at rest opened than with today's files, no wrong link-epoch (493 today), an earthquake without a stop unchanged to the byte
+(last heading). Its cost is a good station whose receiver loses its satellites inside the stop.
 
 The first runs, the sixteen users and the four observed days are on card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) (headings of 2026-12-22).
 
@@ -346,3 +349,28 @@ Ordered by the managing session: "'The larger side is at rest' is an assumption,
 - **Two places of the same kind stay** (found by slipmove-r50b): a station named after the one taken back keeps the directions it was given beside it, and names given in the second reading are not looked at again. No difference in 480 draws, 253 of them with a name taken back (`gates/earthquake_r46/which_side/second_pass/`).
 - **What taking names back does** (`gates/stop_form_d_1227/take_back6.py`, one station of 8, 40 draws): moves alone never need it. Six arcs, two slipped, moved by 50 cm: named 33 for 34 without the step, at rest 0 for 4. All six slipped, a restarted receiver: at rest 24 for 33, moved by 50 cm 16 for 27. Whether such a receiver moved cannot be told from its phases, with or without the step.
 - **Armed with the wet delay key as one group** (managing session): six settings. On ordinary data the group does no harm: over eight whole days with two systems the same 19 stations out at the same times, 0 integers unlike (card IFW). The runs of the unit at stops on this form are slipmove-r50b's.
+
+## 2026-12-28: the unit at seven stops on the files of int fef870c: the bar is kept in all
+
+Six settings (the unit's five and `network.cycle_slip.if_phase_td_wet_delay`) against today's files, both on 1bd2694's reference files, engine of fdd1aa8. Forecast frozen before the engine existed (`gates/earthquake_r46/stop_quake/FORECAST_unit_zero.md`). The hour after a stop of one hour:
+
+| case | at rest opened: today, unit | moved opened: today, unit | wrong link-epochs, free of frames | links held |
+|---|---|---|---|---|
+| simulator, 20 of 60 moved by 2 to 52 cm | 1, 1 | 8, 12 | 493, 0 | 42,270, 62,029 |
+| Oregon, 30 of 45 moved together by 50 cm | 12, 0 | 28, 30 | no truth | 15,105, 46,197 |
+| the same by 20 cm | 3, 0 | 26, 30 | no truth | 12,289, 46,145 |
+| 2026 day 146, nothing moved | 16, 0 | | no truth | 50,699, 70,358 |
+| day 147 | 18, 0 | | no truth | 45,594, 68,422 |
+| day 154, links to 06:00 | 15, 2 | | no truth | 191,843, 207,648 |
+| day 155 | 20, 0 | | no truth | 37,322, 63,954 |
+
+- **The cost stands:** URUM00CHN on day 154, opened at 03:00, out by rule K at 04:20, 0 link-epochs to 06:00 for 3,173. HKSL00HKG is the other one; today's files lose it too.
+- **The simulator's eight stations that stay closed** moved by 2.1 to 4.1 cm; every one that moved by 5 cm or more is opened. S550, at rest, is opened by route B on both sides, which the question which side is at rest does not reach.
+- **The built-in user,** middle of the 3D error in the first half hour: 39 to 74 cm with today's files, 3 to 17 with the unit. Day 147's second half hour is 1.5 cm worse with it.
+- **With the pull mend of card SPC3, section 16,** the simulator's case to 05:00: 0 wrong link-epochs for 1,038 with today's files; the unit alone 0 too. The mend keeps S320 and S550, which the pull takes out of the unit alone.
+- **Two compilers** (Windows, GCC 14.3) give the same decisions and events, 3 of 1.4 million rows apart; so does today's engine with the keys off against int's own code.
+- **Forecast missed for today's side:** Oregon at 20 cm, 3 at rest where 11 to 17 was written.
+- **An earthquake without a stop** (two of the settings act there too): products and ring-fix table equal to the byte with and without the unit, on the simulator (18 of 20 moved opened, 0 at rest, 0 wrong) and in Oregon (28 of 30, 0 at rest), `runs_fr/_rap_FQ_*quake_*`.
+- **Not claimed:** a block smaller than 20 cm (at 10 cm 25 of 30 and 8 at rest on the files of 2026-12-27); stops of other lengths, GPS L5 in the files.
+
+Runs: `runs_hpc_uz/_rap_*` (cluster), `runs_bf/_rap_UZ_*`, `_rap_UP_simstop`, today's side `runs_fr/_rap_FZ_*_n`. Page: `gates/earthquake_r46/stop_d/final/ARM_READY_stop_unit.md`; second reading by netstop-next beside it.
