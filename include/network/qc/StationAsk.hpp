@@ -36,7 +36,7 @@
  * - *not moved*: integers held at each of the last @ref StationAskRule::kHeldEpochs epochs, and at each of the last
  *   @ref StationAskRule::kAnswerEpochs T within the level and the stated sigma small enough to have seen a move of
  *   @ref StationAskRule::kSeenM at that level.  The question closes; for @ref StationAskRule::kAgainS a new one opens only
- *   when the count is less probable than the one that asked;
+ *   when the count is less probable than the one that asked and no common shift explains it (below);
  * - *no answer* @ref StationAskRule::kLimitS after the question: the station goes out.
  *
  * **One actor at a time.**  A question stands only at a station that is in.  Any out edge (rule F, the pull, rule V, a

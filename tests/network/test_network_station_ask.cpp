@@ -396,6 +396,19 @@ TEST(StationAskFirstLink, TheCommonShiftOfOneConstellation) {
     EXPECT_EQ(stationAskCommonShift(one).system, 'G');
 }
 
+TEST(StationAskFirstLink, TheRestartStandsWhenTheWindowClosesAtTheSameEpoch) {
+    AskRun r("first_link_edge");
+    r.run(7 * 20 + 1, 0);
+    for (int i = 0; i < 18; ++i) r.stepShift(0.30);   // to the first epoch of a window that is refused throughout
+    r.rec().ask = net::StationAskState{};
+    r.rec().ask.p_ask = 1.0;
+    r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;
+    for (int i = 0; i < A::kAnswerEpochs; ++i) r.stepShift(0.30);   // the twentieth closes that window
+    EXPECT_EQ(r.n().first_links, 1);
+    EXPECT_EQ(r.n().opened, 0);
+    EXPECT_EQ(r.rec().ask.restart_system, 'G');
+}
+
 TEST(StationAskFirstLink, NotWhileTheEarthquakeResponseHasTheStationOpen) {
     AskRun r("first_link_opened");
     r.run(7 * 20 + 1, 0);
@@ -414,18 +427,20 @@ TEST(StationAskFirstLink, NotWhileTheEarthquakeResponseHasTheStationOpen) {
 TEST(StationAskFirstLink, OpenedOnceAfterNotMoved) {
     AskRun r("first_link");
     r.run(7 * 20 + 1, 0);
-    for (int i = 0; i < 25; ++i) r.stepShift(0.30);   // the refused links ask; no answer yet: nothing is opened
-    EXPECT_TRUE(r.rec().ask.open());
+    for (int i = 0; i < 25; ++i) r.stepShift(0.30);   // no answer yet: nothing is opened
     EXPECT_EQ(r.n().first_links, 0);
-    r.rec().ask = net::StationAskState{};   // answered "not moved"
-    r.rec().ask.p_ask = 1e-12;
+    r.rec().ask = net::StationAskState{};   // answered "not moved", by a question that any later count undercuts
+    r.rec().ask.p_ask = 1.0;
     r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;
     for (int i = 0; i < A::kAnswerEpochs - 1; ++i) r.stepShift(0.30);
     EXPECT_EQ(r.rec().ask.restart_system, 0);
     r.stepShift(0.30);
     EXPECT_EQ(r.rec().ask.restart_system, 'G');
     EXPECT_EQ(r.n().first_links, 1);
+    EXPECT_EQ(r.n().opened, 0);     // a window closed in these twenty epochs: the shift explains it, no new question
+    EXPECT_EQ(r.n().repeated, 1);   // and its count was one that asks
     r.rec().ask.restart_system = 0;   // PASS A took it
+    r.rec().ask.p_ask = 1e-12;
     for (int i = 0; i < 40; ++i) r.stepShift(0.30);
     EXPECT_EQ(r.n().first_links, 1);   // once an answer
 }

@@ -277,6 +277,35 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
         return (pc != nullptr && pc->opening && pc->opening->standsAt(pl_now_s))
                || (static_cast<std::size_t>(station) < shielded.size() && shielded[static_cast<std::size_t>(station)]);
     };
+    // A station answered "not moved" whose links go on being refused by one shift: its first link is a wrong one.
+    std::map<int, std::vector<StationAskTally::Row>> answered;
+    for (const StationAskTally::Row& r : tally.epoch) {
+        const net::StationVerdictRecord* rec = net::get(sta_rows, StationId{r.station}, &net::StationState::verdict);
+        if (rec != nullptr && !rec->ask.open() && now_s < rec->ask.again_s && !rec->ask.opened_first
+            && rec->state != net::StationVerdictState::Out && rec->final_out == net::StationVerdictFinal::None
+            && !openedByResponse(r.station))
+            answered[r.station].push_back(r);
+    }
+    for (const auto& [station, rows] : answered) {
+        net::StationAskState& q = net::put(sta_rows, StationId{station}, &net::StationState::verdict).ask;
+        const StationAskShift s = stationAskCommonShift(rows);
+        q.shift_run = s.system != 0 && (q.shift_run == 0 || s.system == q.shift_system) ? q.shift_run + 1 : s.system != 0 ? 1 : 0;
+        q.shift_system = s.system;
+        if (q.shift_run < R::kAnswerEpochs) continue;
+        q.shift_run = 0;
+        q.opened_first = true;
+        q.restart_system = s.system;
+        tally.window.erase(station);   // its refusals so far belong to the arcs that end here: they ask nothing
+        ++n.first_links;
+        const std::string& name = stations[static_cast<std::size_t>(station)].name;
+        ctx.counters.sv_report.push_back(fmt::format("FIRST LINK {} at tow {:.1f}: not moved, yet {} free link(s) of {} share "
+                                                     "a shift of {:.3f} cycle (chi-square {:.1f}) for {} epochs in a row; its "
+                                                     "arcs of that constellation start anew", name, time.tow, s.links, s.system,
+                                                     s.shift, s.misfit, R::kAnswerEpochs));
+        if (topo)
+            run.traces.emitEvent(time, "TOPOLOGY", "sta_first_link", "", name, s.shift, std::nullopt, "restart",
+                                 fmt::format("system={};links={};misfit={:.2f}", s.system, s.links, s.misfit));
+    }
     if (tally.open >= 0 && now_window > tally.open && tally.epochs > 0) {
         ++n.windows;
         std::map<int, StationAskLinks> links;
@@ -310,7 +339,9 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             if (p > R::kAskLevel) continue;
             ++n.under;
             const bool waiting = now_s < seen->ask.again_s;
-            if (seen->ask.open() || (waiting && p >= seen->ask.p_ask)) {
+            // Within the wait only a less probable count asks again, and none while one shift explains the refused links:
+            // a new question would end the first link's test every time.
+            if (seen->ask.open() || (waiting && (p >= seen->ask.p_ask || seen->ask.shift_run > 0))) {
                 ++n.repeated;
                 continue;
             }
@@ -357,34 +388,6 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
         StationAskTally::Link& l = tally.window[r.station][r.sat];
         ++l.rows;
         if (r.refused) ++l.refused;
-    }
-    // A station answered "not moved" whose links go on being refused by one shift: its first link is a wrong one.
-    std::map<int, std::vector<StationAskTally::Row>> waiting;
-    for (const StationAskTally::Row& r : tally.epoch) {
-        const net::StationVerdictRecord* rec = net::get(sta_rows, StationId{r.station}, &net::StationState::verdict);
-        if (rec != nullptr && !rec->ask.open() && now_s < rec->ask.again_s && !rec->ask.opened_first
-            && rec->state != net::StationVerdictState::Out && rec->final_out == net::StationVerdictFinal::None
-            && !openedByResponse(r.station))
-            waiting[r.station].push_back(r);
-    }
-    for (const auto& [station, rows] : waiting) {
-        net::StationAskState& q = net::put(sta_rows, StationId{station}, &net::StationState::verdict).ask;
-        const StationAskShift s = stationAskCommonShift(rows);
-        q.shift_run = s.system != 0 && (q.shift_run == 0 || s.system == q.shift_system) ? q.shift_run + 1 : s.system != 0 ? 1 : 0;
-        q.shift_system = s.system;
-        if (q.shift_run < R::kAnswerEpochs) continue;
-        q.shift_run = 0;
-        q.opened_first = true;
-        q.restart_system = s.system;
-        ++n.first_links;
-        const std::string& name = stations[static_cast<std::size_t>(station)].name;
-        ctx.counters.sv_report.push_back(fmt::format("FIRST LINK {} at tow {:.1f}: not moved, yet {} free link(s) of {} share "
-                                                     "a shift of {:.3f} cycle (chi-square {:.1f}) for {} epochs in a row; its "
-                                                     "arcs of that constellation start anew", name, time.tow, s.links, s.system,
-                                                     s.shift, s.misfit, R::kAnswerEpochs));
-        if (topo)
-            run.traces.emitEvent(time, "TOPOLOGY", "sta_first_link", "", name, s.shift, std::nullopt, "restart",
-                                 fmt::format("system={};links={};misfit={:.2f}", s.system, s.links, s.misfit));
     }
     tally.epoch.clear();
 }
