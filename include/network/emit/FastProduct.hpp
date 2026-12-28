@@ -148,6 +148,7 @@ struct NetworkFastProduct {
     std::unique_ptr<NetworkProductTail>        slow;      ///< Follows the slow run's product.
     std::map<long long, NetworkProductRecord>  solves;    ///< Its epochs from the solve in use on, by whole continuous GPS seconds.
     long long                                  newest{-1};   ///< The newest epoch read.
+    long long                                  taken{-1};    ///< The solve whose marks were taken up last.
     std::unique_ptr<NetworkProductWriter>      out;       ///< The product; opened with the contract of the first solve used.
     std::optional<FastProductMarks>            marks;     ///< Said by the solves taken up and not written yet.
     bool                                       status{false};   ///< The slow product carries H lines, so this one does.

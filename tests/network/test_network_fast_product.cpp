@@ -338,6 +338,40 @@ TEST_F(FastProductTest, TheMarkOfASolveNeverUsedIsNotLost) {
     EXPECT_EQ(fx.ctx().counters.fp_joined, 1);
 }
 
+TEST_F(FastProductTest, TheMarkOfASolveWithoutItsHandOverIsNotLost) {
+    slowSolve(solveAt(1000.0));
+    epoch(1030.0);
+    NetworkProductRecord alone = solveAt(1030.0);   // the network sent its product; its hand-over could not be written
+    alone.retro_sats = {"G12"};
+    slow->write(alone.epoch, false, {}, alone.retro_sats, nullptr, &alone.serialized_disc);
+    slow->writeEpochEnd(2419, 1030.0);
+    slowSolve(solveAt(1060.0));
+    EXPECT_TRUE(epoch(1090.0).passed_s.empty());
+    const std::vector<NetworkProductRecord> r = written();
+    ASSERT_EQ(r.size(), 2u);
+    EXPECT_EQ(r[1].retro_sats, (std::set<std::string>{"G12"}));
+    EXPECT_EQ(fx.ctx().counters.fp_joined, 1);
+}
+
+TEST_F(FastProductTest, AMarkSurvivesAnEpochThatEndedBeforeItsProduct) {
+    slowSolve(solveAt(1000.0));
+    epoch(1030.0);
+    NetworkProductRecord marked = solveAt(1030.0);
+    marked.retro_sats = {"G05"};
+    slowSolve(marked);
+    NetworkEpoch& ep = fx.newEpoch(GnssTime{2419, 1060.0});   // the solve is taken up, and the epoch goes no further
+    ep.clock = EpochClock{1.0, at(1060.0), true, 1.0};
+    ep.pass_a.present = {true, true};
+    networkFastProductRead(fx.run());
+    EXPECT_EQ(networkFastEngineTake(fx.run(), ep).use, FastSolveUse::TakenUp);
+    EXPECT_EQ(epoch(1061.0).use, FastSolveUse::GoesOn);
+    epoch(1062.0);
+    const std::vector<NetworkProductRecord> r = written();
+    ASSERT_EQ(r.size(), 3u);
+    EXPECT_EQ(r[1].retro_sats, (std::set<std::string>{"G05"}));
+    EXPECT_TRUE(r[2].retro_sats.empty());
+}
+
 TEST_F(FastProductTest, AMarkWaitsForAnEpochWithClocks) {
     slowSolve(solveAt(1000.0));
     epoch(1030.0);
