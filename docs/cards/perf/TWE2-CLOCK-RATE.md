@@ -175,7 +175,7 @@ Four runs, exit 0 each, engine fast8. Tables: `fast/tie/RESULT.txt`, `ONE_BY_ONE
 | noisy GPS | 0 % | 8 % | 20 % | 33 % |
 | other GPS | 0 % | 6 % | 1 % | 0 % |
 
-C2P writes no clock mark, but its biases still step and are declared. With either setting a receiver on this stream would lose hold of the noisy satellites often. What that costs a receiver has not been run.
+C2P writes no clock mark, but its biases still step and are declared. The receiver of the reference files keeps an integer at a mark whose products did not step (`network.closed_loop.mark_keep_unstepped`); how many it keeps on this stream, and what the rest costs, has not been run.
 
 **Limits.** Ten minutes of one simulated hour. The list of C2P comes from the model that made the clocks, which no live network has.
 
