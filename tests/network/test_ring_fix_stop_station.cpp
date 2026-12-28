@@ -275,8 +275,9 @@ TEST(RingFixStopStation, ThreeMovesAreFoundOneAfterTheOther) {
     EXPECT_EQ(kept(r), 49);
 }
 
-// Three to four of ten stations moved, each its own way, under one sky: while they are still held they push others over the bar.
-// Whatever was named on the way, no station at rest is left named at the end, and every displacement is the planted one.
+// Three to four of ten stations moved, each its own way, under one sky.  No station at rest is named, no name is taken back, and
+// where everyone who moved is named every displacement is the planted one.  A move of about 10 cm or less can stay under the
+// bar: what the station moved then goes into the satellites' clocks and into the others' displacements.
 TEST(RingFixStopStation, NoStationAtRestKeepsAName) {
     unsigned long long state = 1227;
     const auto next = [&state] { state = (state * 6364136223846793005ULL + 1442695040888963407ULL); return static_cast<double>(state >> 40) / static_cast<double>(1ULL << 24); };
@@ -293,10 +294,15 @@ TEST(RingFixStopStation, NoStationAtRestKeepsAName) {
         taken_back += r.taken_back.size();
         for (const RingFixStopMoved& e : r.moved) {
             ASSERT_EQ(planted.count(e.station), 1u) << "trial " << trial << ", station " << e.station << " is at rest";
-            if (r.named.empty()) EXPECT_LT((e.joint_enu - planted.at(e.station)).norm(), 1e-6) << trial;
+            if (r.named.empty() && r.moved.size() == planted.size())
+                EXPECT_LT((e.joint_enu - planted.at(e.station)).norm(), 1e-6) << trial;
         }
+        for (const auto& [s, d] : planted)
+            if (d.head<2>().norm() > 0.20)
+                EXPECT_EQ(std::count_if(r.moved.begin(), r.moved.end(), [s = s](const RingFixStopMoved& e) { return e.station == s; }), 1)
+                    << "trial " << trial << ", station " << s;
     }
-    EXPECT_GT(taken_back, 0u) << "no trial named a station at rest on the way: the cases do not reach the step";
+    EXPECT_EQ(taken_back, 0u) << "a displacement that is there was taken back";
 }
 
 // Slips are arcs still: a station is not named for one, nor for four at one station that no move explains.
@@ -350,8 +356,12 @@ TEST(RingFixStopStation, AStationOfFourArcsKeepsNoInteger) {
     const std::map<int, std::vector<int>> seen{{7, {0, 1, 2, 3}}};
     Net slipped(8, 9, seen);
     slipped.slip(7, 0, 2, 1).slip(7, 1, -1, 3).slip(7, 2, 3, -2).slip(7, 3, 1, 1);
+    // It is named as moved first, for the largest part of the four slips; with two of its arcs named as well nothing speaks for a
+    // displacement any more, and the name is taken back.
     const RingFixStopTestResult r = slipped.test();
-    EXPECT_EQ(movedStations(r), std::vector<int>{7});
+    EXPECT_TRUE(r.moved.empty());
+    EXPECT_EQ(r.taken_back, std::vector<int>{7});
+    EXPECT_EQ(slipped.named(r), (Arcs{{7, 2}, {7, 1}}));
     EXPECT_EQ(slipped.keptAt(r, 7), 0);
     EXPECT_EQ(kept(r), 48);
 
