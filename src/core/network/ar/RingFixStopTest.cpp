@@ -321,6 +321,21 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
         for (int k = 1; k <= 3; ++k) bar[static_cast<std::size_t>(k)] = chiSquareUpperQuantile(in.station_level, k);
     else
         stations.clear();
+    // The stations that are known to have moved: their displacement is made unknown before anything is named.
+    for (const int s : std::set<int>(in.opened.begin(), in.opened.end())) {
+        const MoveColumns c = moveColumns(in, s, m);
+        // Every direction with any information: the position of an opened station is loose in the covariance already.
+        const StationStatistic st = stationStatistic(c, P, Pw, kRingFixStopPinSigmaM);
+        if (st.dof == 0) continue;
+        RingFixStopMoved e;
+        e.station = s;
+        e.T = st.T;
+        e.dof = st.dof;
+        e.offset_enu = st.offset;
+        e.known = true;
+        out.moved.push_back(e);
+        projectOut(c, st, P, Pw);
+    }
     const std::size_t rounds = n_arcs + stations.size();
     for (std::size_t round = 0; round <= rounds; ++round) {
         constexpr double kTie = 1e-9;   // relative: two arcs in the same loops differ by rounding alone
@@ -729,6 +744,8 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     // The stations named as moved: opened in the last solve below, each keeping the integers the test left it.  One the frame's
     // floor refuses stays where it is held, so its links cannot take the move up: they are released.
     const StationOpenDecision opening = ringFixStopOpenings(ask, res.moved, knobs.open_frame_floor);
+    const std::size_t route_d = static_cast<std::size_t>(
+        std::count_if(res.moved.begin(), res.moved.end(), [](const RingFixStopMoved& s) { return s.known; }));
     std::set<int> refused_stations;
     for (const auto& [station, why_not] : opening.refused) refused_stations.insert(station);
     std::map<std::size_t, const char*> of_moved;   // link -> why it goes with its station
@@ -840,8 +857,9 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         const long long left = std::count_if(under.ids.begin(), under.ids.end(), [&](const RingFixLinkId& id) {
             return id.station == s.station && std::binary_search(rejected.begin(), rejected.end(), id) == false;
         });
-        traces.emitEvent(t, "RINGFIX", "stop_station_moved", std::string(), ringFixStationName(stations, s.station), s.T, s.bar,
-                         refused_stations.count(s.station) != 0 ? "refused" : "open",
+        traces.emitEvent(t, "RINGFIX", "stop_station_moved", std::string(), ringFixStationName(stations, s.station), s.T,
+                         s.known ? std::nullopt : std::optional<double>(s.bar),
+                         s.known ? "route_d" : refused_stations.count(s.station) != 0 ? "refused" : "open",
                          fmt::format("dof={} offset_enu_m={:.3f},{:.3f},{:.3f} arc_named={} links_kept={} links_released={}", s.dof,
                                      s.offset_enu.x(), s.offset_enu.y(), s.offset_enu.z(), s.slipped ? 1 : 0, left, out_with));
     }
@@ -894,9 +912,10 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
     networkRingFixStopRelease(run, ep, doubted, RingFixResumeClass::Unmeasured);
     networkRingFixStopRelease(run, ep, gone_with_station, RingFixResumeClass::Unmeasured);
     // The openings, as route A's: written at the epoch's time, since the solve above holds the step.
-    if (!res.moved.empty()) {
+    if (!opening.open.empty() || !opening.refused.empty()) {
         std::map<int, double> stat, needed;
         for (const RingFixStopMoved& s : res.moved) {
+            if (s.known) continue;
             stat[s.station] = s.T;
             needed[s.station] = s.bar;
         }
@@ -914,7 +933,8 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         S.unproven_links += unproven_links;
         S.unproven_edges += unproven_edges;
         S.station_readings += static_cast<long long>(in.asked.size());
-        S.stations_moved += static_cast<long long>(res.moved.size());
+        S.stations_moved += static_cast<long long>(res.moved.size() - route_d);
+        S.stations_route_d += static_cast<long long>(route_d);
         S.stations_slipped += std::count_if(res.moved.begin(), res.moved.end(), [](const RingFixStopMoved& s) { return s.slipped; });
         S.stations_opened += static_cast<long long>(opening.open.size());
         S.stations_refused += static_cast<long long>(refused_stations.size());
@@ -932,9 +952,10 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
                                  "unproven_links={} unproven_edges={} doubted={} waiting={}{}", n, accepted, n_out, edges, refused,
                                  broken.size(), unproven_links, unproven_edges, doubted.size(), rf.stop_pending.size(),
                                  tested ? std::string() : " why=" + why)
-                         + (in.asked.empty() ? std::string()
-                                             : fmt::format(" stations_asked={} of {} moved={} opened={} max_station={:.2f} station_level={:.3g}",
-                                                           in.asked.size(), ask.share, res.moved.size(), opening.open.size(), res.max_station,
+                         + (in.asked.empty() && in.opened.empty() ? std::string()
+                                             : fmt::format(" stations_asked={} of {} moved={} opened={} route_d={} max_station={:.2f} station_level={:.3g}",
+                                                           in.asked.size(), ask.share, res.moved.size() - route_d,
+                                                           opening.open.size(), route_d, res.max_station,
                                                            in.station_level)));
     if (tested)
         log->warn("Network (ring fix): TOW {:.1f} {} held link(s) tested together after the stop at the level {:g}: {} "

@@ -318,6 +318,8 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     bool mw_carry_warm = carry_warm;
     passAResumeSlipWarmup(v, mw_carry_warm);
     passAThreeCarrierTestStage(v);  // the three-carrier test: read by the verdict's code-outlier rule
+    // The first epoch after a stop whose held integers are tested: the moves over the stop.
+    passAStopMoveStage(v);
     // The stations' own moves since the epoch before (network.station_open_move), read first: a moved
     // station is left out of the satellites' steps.
     StationMoveEpoch moves = passAStationMoveReadStage(v);

@@ -39,6 +39,10 @@ RingFixStopAsk networkRingFixStopStationsToAsk(const NetworkRun& run, const Netw
     std::set<int> here;
     for (const auto& [station, sat] : arcs) here.insert(station);
     for (const StationOpenCandidate& c : stationOpenCandidates(ctx, stations, held, 0.0, now_s, out.frame_stations)) {
+        if (c.open && here.count(c.station) != 0) {
+            const net::StationPositionCarry* pc = net::get(ctx.entities.stations, StationId{c.station}, &net::StationState::pos);
+            if (pc != nullptr && pc->opening && std::abs(pc->opening->open_s - now_s) <= 1e-6) out.opened.insert(c.station);
+        }
         if (c.guarded || c.open) continue;
         ++out.share;
         if (here.count(c.station) != 0 && S.stations_asked.count(c.station) == 0) out.facts[c.station] = c;
@@ -51,7 +55,7 @@ RingFixStopAsk networkRingFixStopStationsToAsk(const NetworkRun& run, const Netw
 
 void networkRingFixStopAskStations(const NetworkRun& run, const NetworkEpoch& ep, const RingFixStopAsk& ask,
                                    const std::vector<std::pair<int, std::string>>& arcs, RingFixStopTestInput& in) {
-    if (ask.facts.empty()) return;
+    if (ask.facts.empty() && ask.opened.empty()) return;
     // ---- From the run and the epoch ----
     const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
     // ---- End of the bindings ----
@@ -60,7 +64,7 @@ void networkRingFixStopAskStations(const NetworkRun& run, const NetworkEpoch& ep
     in.move = Eigen::MatrixXd::Constant(static_cast<Eigen::Index>(arcs.size()), 3, std::numeric_limits<double>::quiet_NaN());
     for (std::size_t a = 0; a < arcs.size(); ++a) {
         const auto& [station, sat] = arcs[a];
-        if (ask.facts.count(station) == 0 || static_cast<std::size_t>(station) >= asm_res.size()) continue;
+        if ((ask.facts.count(station) == 0 && ask.opened.count(station) == 0) || static_cast<std::size_t>(station) >= asm_res.size()) continue;
         const StationAssembly& R = asm_res[static_cast<std::size_t>(station)];
         if (R.row_pos_enu.cols() != 3) continue;
         for (Eigen::Index row = 0; row < R.row_pos_enu.rows(); ++row) {
@@ -75,6 +79,8 @@ void networkRingFixStopAskStations(const NetworkRun& run, const NetworkEpoch& ep
         if (!in.move.row(static_cast<Eigen::Index>(a)).allFinite()) blind.insert(arcs[a].first);
     for (const auto& [station, facts] : ask.facts)
         if (blind.count(station) == 0) in.asked.push_back(station);
+    for (const int station : ask.opened)
+        if (blind.count(station) == 0) in.opened.push_back(station);
 }
 
 StationOpenDecision ringFixStopOpenings(const RingFixStopAsk& ask, const std::vector<RingFixStopMoved>& moved, double frame_floor) {

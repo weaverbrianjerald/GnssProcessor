@@ -30,7 +30,10 @@
  * released and its tree edges are asked to leave the tree.
  *
  * Route A does not ask at an epoch at which this test asked a station (@ref networkRingFixStopAskedStations): one of them asks,
- * or the stated rate would not hold.  Route D asks at the same epoch with its own share of the rate.
+ * or the stated rate would not hold.  Route D reads the moves over the stop before the solve, with its own share of the rate
+ * (@ref passAStopMoveStage).  The stations it opened are taken as moved from the start and are not asked: their displacement is
+ * unknown in the test, and their integers follow the same two rules.  Route D measures each station by itself, so it knows which
+ * side of a region moved as one block; the rest of the block is then the minority that the test can name.
  *
  * Not seen: a move under about four stated sigmas of the displacement (6 to 8 cm after an hour's stop); a region of which more
  * than half moves as one block, where the stations at rest are named in place of the others, since the satellites' clocks take
@@ -41,6 +44,7 @@
 #include "network/qc/StationOpen.hpp"       // StationOpenDecision
 
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,6 +57,7 @@ struct NetworkEpoch;   // network/driver/Epoch.hpp
 /// The stations the test may ask at one epoch, and what the guards know of them.
 struct RingFixStopAsk {
     std::map<int, StationOpenCandidate> facts;   ///< The stations asked: guards and frame membership.
+    std::set<int> opened;                        ///< The stations route D opened at this epoch, with an arc under test.
     int    frame_stations{0};                    ///< The stations in the frame set.
     int    share{0};                             ///< The stations that share the level.
     double level{0.0};                           ///< One station's level.
