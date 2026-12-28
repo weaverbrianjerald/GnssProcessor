@@ -542,3 +542,16 @@ C24 stands off by the same 0.41 to 0.45 cycle at about 20 stations at a time and
 | stations out; rule K; lock alarm | none; it began to read after an hour; no satellite named | met |
 
 On the simulator BeiDou's links are clean, and there rule K reads with them; on the observed day 146 it did not. The receiver is one start of one receiver: a sign, no proof of a gain.
+
+## Results, 2026-12-27: step B, twelve receivers of GPS and Galileo on the network with BeiDou's integers: bar held
+
+Rerun G's receivers of day 146, 01:00 to 03:00, once on rerun G's two-system products and once on step E's second run (`runs_gec/_rap_E2_n146_3`). The receivers do not use BeiDou. Forecast frozen before it (`gates/full_network_1227/beidou/FORECAST_B2.md`); runs `runs_gec/_rap_B2L_146_*`.
+
+| | read | bar or forecast |
+|---|---|---|
+| middle of the changes from 02:00 on | +0.10 mm | within 3 mm: held (forecast within 1: met) |
+| worst receiver | +0.7 mm (CIBG, CEDU, ARHT) | none over 1 cm: held |
+| best | POHN 74.1 to 48.5 mm, KOKB 24.9 to 17.1, WUH2 26.8 to 23.9 | |
+| first lasting hold | sooner by over 2 minutes at one (POHN, 25.5 to 20.5), later at none | met |
+
+One start each on one day: that nothing is lost is shown by all twelve, the gain at three Pacific and Chinese receivers is a sign only.
