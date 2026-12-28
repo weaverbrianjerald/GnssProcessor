@@ -29,7 +29,7 @@
 nobody and rule F names nobody, where the reference files opened 13 to 18 stations at the four stops of an hour and 13
 beside a half stop. The simulated earthquake keeps its group and two simulated stations at fault go out at the same
 epochs, all to the byte. One bar is missed: after the hour's stop of day 155 route C opens three stations (16 before),
-and one of them goes out for 82 minutes. Route C's own form is built behind a key, off (section 4). Alone they leave an earthquake inside a stop unanswered (section 3). The answer is the test after a stop that asks the stations whether they moved (card ESU2): with it 0 wrong link-epochs in the hour after a stop with a 52 cm earthquake, where the files as armed on 2026-12-27 have 247 (section 13). The two are one unit; its last check on the record is in line. On nine quiet runs 23 of 292,310 station-epochs are
+and one of them goes out for 82 minutes. Route C's own form is built behind a key, off (section 4). Alone they leave an earthquake inside a stop unanswered (section 3). The answer is the test after a stop that asks the stations whether they moved (card ESU2): with it 0 wrong link-epochs in the hour after a stop with a 52 cm earthquake, where the files as armed on 2026-12-27 have 247 (section 13). The two are one unit, off, being run again on the files of 2026-12-28. The pull after a rejoin is mended without a key (sections 15 and 16). On nine quiet runs 23 of 292,310 station-epochs are
 over the bar where the level states 222.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
@@ -493,3 +493,20 @@ The misfit test and the scale end the false openings, and the test after the sto
 - **The record:** none of the nine network rows of rerun G has an opening or a station taken out by the pull, so no byte should change. The rows are in line.
 
 **Second readings:** netstop-next and verdict-up, both agree; the commits go in together or not at all.
+
+## 16. 2026-12-28: the pull after a rejoin on the files of the zero rule
+
+The cases of section 15 again on the reference files of 1bd2694 (int fef870c), engine 4ccff9c042c06374 (2199cdc) against 93f25f780cd371ff, to 05:00. No setting differs; day 154 has the stop unit's five.
+
+| an hour's stop | out by the pull: before, now | link-epochs held: before, now | wrong free of frames: before, now |
+|---|---|---|---|
+| simulator, up to 52 cm, new data set | S270, S350, S400, S550; nobody | from 04:10: 53,688, 54,755 | **1,038, 1,072** |
+| 2026 day 147, nothing moved | CHUR00CAN; nobody | from 04:00: 71,418, 72,194 | no truth |
+| 2026 day 154, nothing moved, the stop unit | HKSL00HKG; nobody (rule K takes it at 04:20) | from 04:00: 71,475, 71,475 | no truth |
+
+- **What it saves:** CHUR00CAN and S550 never moved. CHUR00CAN stood 0.6 cm from its place when the old rule took it out, for the 10 cm its height had come back since the rejoin.
+- **What it costs:** S270 holds a wrong GPS link from 04:02 on both sides. The old rule took the station out at 04:10, rule K does at 04:30 (also S350 and S400). At 04:10 it stood 11.5 cm from the truth with 1.3 cm stated. The frozen forecast called such a link a refutation; the managing session ruled on 2026-12-28 that it does not forbid the mend. The built-in user moves by 1 mm.
+- **Why it is left in:** since the rejoin it had gone 4.2, 3.0 and 6.5 cm, with 2.2, 2.2 and 5.3 stated there: 2.6 against the bar of 5. **A sharper form is not better:** over the variance at the rejoin less the one now, S270 reads 3.4 and S560, whose place is right within its stated uncertainty, 4.4. No level takes the one and leaves the other (71 ended openings).
+- **The record:** 18 of 18 networks equal to the byte in products and tables (six hours, two systems and GPS alone, one compiler on the cluster); on this machine the five rows that were run (days 147, 153, 154, 155 and the simulator) are equal to rerun I.
+
+Files: `D:/GnssProcessorSupport/gates/earthquake_r46/pull_after_rejoin/` (`FORECAST_zero.md`, `READ_zero.md`, `way_back.py`), runs `runs_bf/_rap_PZ_*`, `_rap_PN_*`, `_rap_PR_*`.
