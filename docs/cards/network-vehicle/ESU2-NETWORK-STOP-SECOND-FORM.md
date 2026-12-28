@@ -443,3 +443,29 @@ None of them is a chance per stop that something at rest is touched. Three rules
 For route D the difference is large where many moved. In Oregon's block of 20 cm (26 of 30 moved stations read, 15 at rest) the chance that some station at rest is opened is 8.7 times the level (`gates/stop_form_d_1227/levels.py`, 40,000 simulated stops). The rule stays as armed: for an earthquake a bounded share of false openings is the aim. P39200USA is the example: at rest, read as moved (3.41 for a bar of 3.14), refused by the frame's floor alone.
 
 **Why P39200USA reads as moved** (`gates/stop_form_d_1227/p392c.py`, `zwd_growth.py`): the model, not its data. On the uncut and unmoved day the station's phases over the same hour give the reading back (1.48 cm west, 0.63 cm south, residual 1.0 mm) when the wet delay is left in, and none (a ratio of the variances of 1 in place of 58) when its 17 mm at zenith are taken out. The slip test leaves them in: a value is taken out only where it exceeds the root of two times its stated sigma, 20 mm after an hour.
+
+## 2026-12-28: route D keeps the row of a chain whose reference changed over the stop
+
+Route D of the earthquake response reads a station's move from the slip test's values over the stop. When a chain's reference satellite had changed, the detector had moved
+the chain by a median of its own, and route D left the chain's offset free, which costs the fit a row. Over an hour's stop that is 50 to 60 % of the chains of a global network.
+The amount is known where the new reference was tracked before the stop: it is that satellite's own value with its sign turned. It is now put back and the offset keeps its prior.
+No key; only over a stop. An epoch without a stop before it reads as it did.
+
+Branch `net/lost-row-over-stop-2026-12-28` (858d081), engine bb9f1e2f39d942bc against `int` 10941e0 (3da756bd564b645b), the same files on both sides. Forecast frozen before the code:
+`D:/GnssProcessorSupport/gates/earthquake_r46/lost_row/FORECAST.md` (reader of the form: netstop-next). Runs `runs_bf/_rap_LW_*`.
+
+| an hour's stop, common return | chains whose reference changed | read as moved, before and now | at rest read | products |
+|---|---:|---|---|---|
+| simulator, 20 of 60 moved by 2 to 52 cm | 65 of 120 | 2, **8** | none | equal to the byte before the stop; after it 0 wrong integers, held link-epochs 62,347 and 62,104 |
+| Oregon, 30 of 45 moved by 20 cm | 4 of 85 | 27, 27 | P39200USA, as before | equal to the byte |
+| Oregon, by 50 cm | 4 of 85 | 28, 28 | P39200USA, as before | equal to the byte |
+| days 146, 147, 154, 155, nothing moved | 48 to 63 of 104 to 108 | 0, 0 | none | equal to the byte |
+| the record's stop run (`runs_rK/_rap_GE20_simstop`) | | 2, **8** | none | equal to the byte before the stop; the same 13 stations opened; 0 wrong of 234,950 (235,205 before) |
+| the equality set's stop with GPS alone (`_rap_AR_gps146_stop`) | | the response is off | | equal to the byte |
+
+- **What it gives today is small.** At a common return route A opens the same 13 stations at the same epoch. The row matters where a station is judged by itself: at a late return and with
+  the shared scale (card RDS).
+- **Forecast, missed:** S43000SIM reads 6.0 for a forecast of 6.6, LKVW00USA 7.9 for 7.4 and 10.0 for 9.5. The five others are within 0.2.
+- **0.4 % fewer links held on the simulator, explained.** Four stations are opened by route D in place of route A. The test of the held integers then takes them as moved with the place free,
+  where route A's opening comes with a solved offset. S53000SIM, with six arcs, has four integers that cannot be proven in place of two and loses 236 link-epochs. A remedy would hand route D's
+  own displacement and its covariance to that test. Not built.
