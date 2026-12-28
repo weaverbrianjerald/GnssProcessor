@@ -1,7 +1,7 @@
 /**
  * @file test_latch_bias_coverage.cpp
  * @brief Contract tests for `network.closed_loop.code_latch_bias_coverage`: the consumer's
- *        first-epoch code latch counted on the stream's code biases.
+ *        first-epoch signal latch counted on the stream's code and phase biases.
  *
  * Under the count rule a band's code goes to the code more satellites track.  At four starts of
  * the Oregon regional bed C2L wins band 2 by one satellite while the stream carries C2W code
@@ -10,16 +10,22 @@
  * satellites whose code bias for it is on the stream at that epoch, and a band with no such
  * satellite on any code candidate keeps today's counts.
  *
+ * The phase of a band is counted the same way.  At two starts of SCRZ one missing L2W phase let
+ * L2S win band 2 (10 satellites to 9) while the stream carries L2W phase biases only; the rule for
+ * satellites without a phase bias then left every GPS satellite out for the whole run.
+ *
  * Covered here:
  *   (a) the pure re-count: a code without a stream bias leaves a ruled band, the others take
- *       their biased counts, phase candidates and the priority order are untouched;
+ *       their biased counts, the band's phase is judged apart and the priority order is kept;
  *   (b) a band with no biased code candidate falls back (today's counts), and is reported so;
  *   (c) the model: C2L 3 against C2W 2 with C2W biases only latches C2W, counted as moved, and
  *       a satellite tracking C2L without C2W is counted;
  *   (d) biases on both codes: the count rule's pick, nothing moved;
  *   (e) an empty coverage set: every band falls back, the latch equals the key off;
  *   (f) never handed a set (the key off): the counters stay unarmed and the latch is today's;
- *   (g) the loader: the key defaults to false and parses true.
+ *   (g) the loader: the key defaults to false and parses true;
+ *   (h) the phase: the SCRZ epoch latches L2W, a stream without phase biases leaves the phase to
+ *       today's counts, and a phase bias alone does not rule the band's code.
  */
 #include <gtest/gtest.h>
 
@@ -46,6 +52,7 @@ using namespace GnssProcessor;
 namespace {
 
 using Cand = PppModel::CanonicalCandidate;
+using Cell = PppModel::LatchCell;
 
 /// A PPP-RTK configuration with the GPS list of the census (C2W listed before C2L).
 std::string configText() {
@@ -158,29 +165,29 @@ std::set<std::pair<std::string, std::string>> censusCoverage() {
 TEST(LatchBiasCoverage, RecountDropsTheUncorrectedCodeOfARuledBand) {
     const std::vector<Cand> in{ { "C2W", "L2", 'C', 11 }, { "C2L", "L2", 'C', 12 },
                                 { "L2W", "L2", 'L', 11 } };
-    std::set<std::string> ruled, fallback;
+    std::set<Cell> ruled, fallback;
     const auto out = PppModel::biasCoveredCandidates(in, { { "C2W", 10 } }, &ruled, &fallback);
     ASSERT_EQ(out.size(), 2u);
     EXPECT_EQ(out[0].signal, "C2W");
     EXPECT_EQ(out[0].count, 10);
     EXPECT_EQ(out[1].signal, "L2W");
     EXPECT_EQ(out[1].count, 11);
-    EXPECT_EQ(ruled, (std::set<std::string>{ "L2" }));
-    EXPECT_TRUE(fallback.empty());
+    EXPECT_EQ(ruled, (std::set<Cell>{ { "L2", 'C' } }));
+    EXPECT_EQ(fallback, (std::set<Cell>{ { "L2", 'L' } }));   // no phase bias was counted
 }
 
 /// A band with no biased code candidate keeps today's counts, beside a ruled band.
 TEST(LatchBiasCoverage, RecountKeepsABandWithoutAnyStreamCodeBias) {
     const std::vector<Cand> in{ { "C1C", "L1", 'C', 12 }, { "C5Q", "L5", 'C', 7 },
                                 { "C5X", "L5", 'C', 3 } };
-    std::set<std::string> ruled, fallback;
+    std::set<Cell> ruled, fallback;
     const auto out = PppModel::biasCoveredCandidates(in, { { "C1C", 12 }, { "C5Q", 0 } },
                                                      &ruled, &fallback);
     ASSERT_EQ(out.size(), 3u);
     EXPECT_EQ(out[1].count, 7);
     EXPECT_EQ(out[2].count, 3);
-    EXPECT_EQ(ruled, (std::set<std::string>{ "L1" }));
-    EXPECT_EQ(fallback, (std::set<std::string>{ "L5" }));
+    EXPECT_EQ(ruled, (std::set<Cell>{ { "L1", 'C' } }));
+    EXPECT_EQ(fallback, (std::set<Cell>{ { "L5", 'C' } }));
 }
 
 /// The count rule on the re-counted candidates latches the corrected code.
@@ -201,7 +208,7 @@ TEST(LatchBiasCoverage, CountRuleOnTheRecountLatchesTheCorrectedCode) {
 TEST(LatchBiasCoverage, CensusCaseLatchesC2wAndCountsTheMove) {
     ModelUnderTest t;
     ASSERT_TRUE(t.load(configText()));
-    t.model->setLatchCodeBiasCoverage(censusCoverage());
+    t.model->setLatchBiasCoverage(censusCoverage());
     runEpoch(*t.model, censusEpoch());
     const auto got = latch(*t.model);
     EXPECT_EQ(got.at("L2/C"), "C2W");
@@ -221,7 +228,7 @@ TEST(LatchBiasCoverage, BothCodesCorrectedKeepsTheCountRulePick) {
     ASSERT_TRUE(t.load(configText()));
     auto cov = censusCoverage();
     for (const char* id : { "G05", "G11", "G12" }) cov.emplace(id, "C2L");
-    t.model->setLatchCodeBiasCoverage(cov);
+    t.model->setLatchBiasCoverage(cov);
     runEpoch(*t.model, censusEpoch());
     EXPECT_EQ(latch(*t.model).at("L2/C"), "C2L");
     EXPECT_EQ(t.model->latchBiasCoverageCounters().moved, 0);
@@ -233,7 +240,7 @@ TEST(LatchBiasCoverage, EmptyCoverageFallsBackOnEveryBand) {
     ModelUnderTest off, on;
     ASSERT_TRUE(off.load(configText()));
     ASSERT_TRUE(on.load(configText()));
-    on.model->setLatchCodeBiasCoverage({});
+    on.model->setLatchBiasCoverage({});
     runEpoch(*off.model, censusEpoch());
     runEpoch(*on.model, censusEpoch());
     EXPECT_EQ(latch(*on.model), latch(*off.model));
@@ -260,10 +267,95 @@ TEST(LatchBiasCoverage, LateCoverageNeverMovesADecidedLatch) {
     ASSERT_TRUE(t.load(configText()));
     runEpoch(*t.model, censusEpoch());
     ASSERT_TRUE(t.model->canonicalDecided("GPS"));
-    t.model->setLatchCodeBiasCoverage(censusCoverage());
+    t.model->setLatchBiasCoverage(censusCoverage());
     runEpoch(*t.model, censusEpoch());
     EXPECT_EQ(latch(*t.model).at("L2/C"), "C2L");
     EXPECT_EQ(t.model->latchBiasCoverageCounters().moved, 0);
+}
+
+// --------------------------------------------------------------------------
+// (h) the phase
+// --------------------------------------------------------------------------
+
+namespace {
+
+/// Band 2 as a receiver tracks it that reports two phases: L2W listed before L2S.
+std::string twoPhaseText() {
+    std::string s = configText();
+    const std::string from = R"("C2W", "C2L", "L1C", "L1W", "L2W", "L2L")";
+    const std::string to   = R"("C2W", "C2S", "L1C", "L1W", "L2W", "L2S")";
+    s.replace(s.find(from), from.size(), to);
+    return s;
+}
+
+/// SCRZ, 2026 day 145, 00:57:00, in miniature: three satellites with C2W, L2S on all three and
+/// L2W on two, because one L2W phase is missing in this epoch.
+std::vector<RinexObservation> scrzEpoch() {
+    const std::vector<std::string> full{ "C1C", "C2W", "L1C", "L2W", "L2S" };
+    return { sat("G16", full), sat("G26", full), sat("G31", { "C1C", "C2W", "L1C", "L2S" }) };
+}
+
+/// The stream of the record: C1C, C2W, L1C and L2W of every satellite, nothing for L2S.
+std::set<std::pair<std::string, std::string>> scrzCoverage() {
+    std::set<std::pair<std::string, std::string>> s;
+    for (const char* id : { "G16", "G26" })
+        for (const char* sig : { "C1C", "C2W", "L1C", "L2W" }) s.emplace(id, sig);
+    for (const char* sig : { "C1C", "C2W", "L1C" }) s.emplace("G31", sig);
+    return s;
+}
+
+}  // namespace
+
+/// Without the rule L2S wins by one satellite; with it the phase the stream corrects is latched.
+TEST(LatchBiasCoverage, OneMissingPhaseDoesNotLatchAPhaseTheStreamDoesNotCorrect) {
+    ModelUnderTest off, on;
+    ASSERT_TRUE(off.load(twoPhaseText()));
+    ASSERT_TRUE(on.load(twoPhaseText()));
+    on.model->setLatchBiasCoverage(scrzCoverage());
+    runEpoch(*off.model, scrzEpoch());
+    runEpoch(*on.model, scrzEpoch());
+    EXPECT_EQ(latch(*off.model).at("L2/L"), "L2S");
+    EXPECT_EQ(latch(*on.model).at("L2/L"), "L2W");
+    EXPECT_EQ(latch(*on.model).at("L2/C"), "C2W");
+    EXPECT_EQ(latch(*on.model).at("L1/L"), "L1C");
+    const auto& c = on.model->latchBiasCoverageCounters();
+    EXPECT_EQ(c.phase_ruled, 2);   // L1 and L2
+    EXPECT_EQ(c.phase_moved, 1);
+    EXPECT_EQ(c.phase_fallback, 0);
+    EXPECT_EQ(c.sats_without_phase, 1);   // G31 has no L2W this epoch
+    EXPECT_EQ(c.moved, 0);
+}
+
+/// A stream with code biases alone (no phase biases yet, or a float product) says nothing about
+/// the phases: they keep today's counts, and the codes are still ruled.
+TEST(LatchBiasCoverage, AStreamWithoutPhaseBiasesLeavesThePhasesToTheCounts) {
+    ModelUnderTest t;
+    ASSERT_TRUE(t.load(twoPhaseText()));
+    std::set<std::pair<std::string, std::string>> codes;
+    for (const auto& p : scrzCoverage())
+        if (p.second[0] == 'C') codes.insert(p);
+    t.model->setLatchBiasCoverage(codes);
+    runEpoch(*t.model, scrzEpoch());
+    EXPECT_EQ(latch(*t.model).at("L2/L"), "L2S");
+    EXPECT_EQ(latch(*t.model).at("L2/C"), "C2W");
+    const auto& c = t.model->latchBiasCoverageCounters();
+    EXPECT_EQ(c.phase_ruled, 0);
+    EXPECT_EQ(c.phase_fallback, 2);
+    EXPECT_EQ(c.ruled, 2);
+}
+
+/// A band's code and phase are judged apart: a phase bias does not rule the code.
+TEST(LatchBiasCoverage, RecountJudgesABandsCodeAndPhaseApart) {
+    const std::vector<Cand> in{ { "C2W", "L2", 'C', 9 }, { "C2S", "L2", 'C', 10 },
+                                { "L2W", "L2", 'L', 9 }, { "L2S", "L2", 'L', 10 } };
+    std::set<Cell> ruled, fallback;
+    const auto out = PppModel::biasCoveredCandidates(in, { { "L2W", 9 } }, &ruled, &fallback);
+    ASSERT_EQ(out.size(), 3u);
+    EXPECT_EQ(out[0].signal, "C2W");
+    EXPECT_EQ(out[1].signal, "C2S");
+    EXPECT_EQ(out[2].signal, "L2W");
+    EXPECT_EQ(ruled, (std::set<Cell>{ { "L2", 'L' } }));
+    EXPECT_EQ(fallback, (std::set<Cell>{ { "L2", 'C' } }));
 }
 
 // --------------------------------------------------------------------------

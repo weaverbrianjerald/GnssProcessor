@@ -1339,8 +1339,8 @@ private:
     // RealTimeEngineCodeBiasGap.cpp) ---
     /// Reads the producer's declared signal roster once per epoch, before computeModels, and hands it to the latch.
     void refreshDeclaredRoster_();
-    /// Before computeModels, while a constellation's signals are undecided: hands the latch the (satellite, code) pairs
-    /// whose code bias is on the stream.  No-op unless network.closed_loop.code_latch_bias_coverage.
+    /// Before computeModels, while a constellation's signals are undecided: hands the latch the (satellite, signal) pairs
+    /// whose code or phase bias is on the stream.  No-op unless network.closed_loop.code_latch_bias_coverage.
     void refreshLatchBiasCoverage_(const std::vector<RinexObservation>& obs);
 
     // --- Measurement-set conditioning (RealTimeEnginePrepare.cpp; the unrecorded satellites
