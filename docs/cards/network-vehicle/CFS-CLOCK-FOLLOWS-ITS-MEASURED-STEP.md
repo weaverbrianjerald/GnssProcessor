@@ -11,7 +11,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/clock_follow_1228/`; the finding that asks for it: `D:/GnssProcessorSupport/gates/full_network_1227/CLOCK_RATE.md`.
 - **source:** managing session, 2026-12-28 05:16, on reports 30 and 31 of session `buildtime`.
 
-**Outcome.** Open: designed, its forecast below, nothing run.
+**Outcome.** Open. Built and tested, off by default. On 75 simulated minutes whose clock file does not know the clocks, no link is wrong and the error a receiver sees on restless satellites falls from 26.8 to 2.4 mm; on an observed day from 51 to 8 mm, with 41,201 links held instead of 29,435. Beside a file that knows the clocks nothing changes. Six hours, on the simulator and on two observed days, come next. A run that saves its state cannot use it yet.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -119,3 +119,45 @@ Neither reaches the 36,444 that I had set for going on to six hours. The values 
 1. **The reference clock is still G01,** a restless one. What is left of its motion, 2.2 mm, is a doubt that all other GPS clocks share anew at every epoch. With a quiet reference (`network.pivot_election` coverage falls on G26 and E36 here) I expect 36.5 to 38 thousand for both forms (`own.E`, `step.E`).
 2. **The best earlier run also tied a clock again after one epoch instead of four** (`network.clock_anchor_recouple_epochs`), which brings the ties of all clocks in earlier after a cold start and has nothing to do with restless clocks. If so, `step.E.r1` holds 38 to 40 thousand, and today's setting beside the file that knows the clocks gains as well (`off.r1`: 40.5 to 42 thousand
    against 39,699).
+
+**Read, 06:24**
+
+| 75 minutes, simulator | links held right | wrong | noisy GPS at a receiver, rms | forecast |
+|---|---:|---:|---:|---|
+| `step.E` | 36,930 | 0 | 2.4 mm | met |
+| `own.E` | 37,251 | 0 | 3.2 | met |
+| `step.E.r1` | 37,692 | 0 | 2.4 | **missed** (38 to 40 thousand) |
+| today's tie, the file knows the clocks, `off.r1` | 40,730 (39,699 without r1) | 0 | 0.8 | met |
+
+- Both causes are real and each is worth a few percent of the links. **A restless reference clock costs 4 to 5 % of them,** not the values.
+- **Tying a clock again after one epoch** gives 2 to 3 % more links in any cold start, also beside today's file. It has nothing to do with this card and is noted for one of its own.
+
+**An observed day beside the ignorant clock file** (day 146, 75 minutes, `links.py`, `clocks_obs.py`; the control is the same day beside its own clock file):
+
+| | links held | with another integer than the control | error of what a receiver applies, restless GPS | quiet GPS | Galileo |
+|---|---:|---:|---:|---:|---:|
+| control, today's file and tie | 43,439 | | | | |
+| today's tie | 29,435 | 1,848 | 51.4 mm | 6.8 | 7.4 |
+| `own` | 40,021 | 2,459 | 12.1 | 3.0 | 2.8 |
+| **`step`** | **41,201** | **274** | **8.1** | 3.2 | 2.1 |
+| `step` beside today's file | 43,445 | 0 | 0.0 | 0.0 | 0.2 |
+
+- **`step`, the form that was ordered, is the better one on real data,** with a tenth of the differing integers of `own`. The doubt of section 3 (the phases counted twice) does not show here.
+- **Beside today's file it does no harm:** no integer differs and no clock by more than 0.2 mm, though 40 readings of one satellite counted as restless.
+- 274 link-epochs differ, most of them G29 and G26 at stations in and around Antarctica. Not looked into yet.
+
+## 7. Forecast of the six hours (frozen 06:24, before the runs; arms `clock_follow_1228/six`, for the cluster)
+
+| | today's tie | `step` | `step`, quiet reference | `own` |
+|---|---|---|---|---|
+| simulator, clocks move: wrong link-epochs | over 200 | **0** | **0** | 0 to 200 |
+| links held in hours 2 to 6, against the file that knows | 5 to 25 points fewer | within 2 | within 1.5 | within 2.5 |
+| noisy GPS at a receiver, rms over any ten minutes of hours 2 to 6 | 20 to 30 mm | 1.5 to 3 | 1.5 to 3 | 2.5 to 4 |
+| days 146 and 153, ignorant file: links with another integer than the record | 2 to 8 % | under 0.7 % | under 0.5 % | |
+| the same days with today's file: integers that differ, clocks | | 0; under 1 mm | | |
+
+**Bars:** wrong 0 on the simulator; not one integer that differs beside today's file; on the observed days beside the ignorant file fewer than a quarter of today's differing integers. A form that fails one of them stops here.
+
+## 8. What a live network still needs
+
+A run that saves its state cannot use the key: the saved state has no place for the value that a reference clock was moved to, nor for the readings of the last half hour, and a run with both is refused at its start. A live network saves its state. So before it may carry this key, both have to go into the saved state, beside what card SVM puts there.
