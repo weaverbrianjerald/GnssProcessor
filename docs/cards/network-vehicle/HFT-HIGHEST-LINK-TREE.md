@@ -6,7 +6,7 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Pre-registered 2026-12-08 on the author's order, after the desk study of how the chain's tree chooses its links (card TET, `TREE_CHOICE.md`). One new key, `network.phase_datum_eq34_highest_first`, default off: a new tree link is the one with the highest satellite on offer from the whole hung part, where the walk as built goes breadth first by satellite slot and station order. Question: does the GPS-only network settle sooner without a wrong integer. Beds: the simulator with its truth audit, then 2026 days 143 to 147 and 153 to 155. Run the same day: the simulator is clean and day 146 is mended (2 satellites unsettled at minute 60, 15 before), but by the lines it is not sooner (six of nine beds) and one wrong integer is the rule's own (MAJU00MHL to G30 on day 147, 43 minutes). The carry's cross key, run the same day with either tree, settles all nine beds sooner and is stopped by wrong integers at SGOC00LKA on day 154. The first floats are poor mainly by each station's wet delay, which starts with no value (no build). The network's elevation mask at 10 degrees is stopped by wrong integers at COCO00AUS on days 153 and 155 and stays at 15. Without the station BOR100POL, whose GPS phase is a quarter of a cycle off on a third of its passes, nothing stops the GPS-only network and by the lines it is not sooner; the two-system network is stopped by the letter, by one epoch of a wrong hold that both runs make, with no integer different and no cost to Galileo. Nothing armed.
-- **dates:** 2026-12-08; 2026-12-27 (section 12: with BeiDou's integers); 2026-12-28 (section 13: two more days, the full set registered; section 14: day 145; section 15: the record's full set and the ruling)
+- **dates:** 2026-12-08; 2026-12-27 (section 12: with BeiDou's integers); 2026-12-28 (section 13: two more days, the full set registered; section 14: day 145; section 15: the record's full set and the ruling; section 16: a correction, and hour 19 of day 153)
 - **knobs / posture:** new key `network.phase_datum_eq34_highest_first` (ledger UNVALIDATED); read beside it, `network.carry_coupling_exact_cross` (section 7), `processing.elevation_mask_deg` (section 9), and `network.stations` and `network.phase_datum_eq34_receiver` (sections 10 and 11); nothing armed.
 - **code:** branch `chain/highest-link-tree-2026-12-08` from `int/2026-12-01` (`3024eb3`): `arcgraph::growChainForest` (`src/core/network/ar/ArcGraph.cpp`), `src/core/network/solve/ChainDatum.cpp`; unit cases `tests/network/test_chain_forest_highest.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_hft`; tools, lines and outputs `D:/GnssProcessorSupport/gates/treehigh_2026-12-08/`; section 12: `D:/GnssProcessorSupport/runs_gec/_rap_H1_*`, `D:/GnssProcessorSupport/gates/full_network_1227/beidou/hightree/`.
@@ -491,3 +491,21 @@ the rest, keeps the key's gain on paper with 9 to 15 links to the far end in pla
 **What is left open, by the ruling:** with two systems the key may be tried again in one form only, as a pair with the station question (`network.station_verdict_ask`, counted by
 system), after that is armed. On day 147 the wrong hold may last no longer than 9 to 19 minutes, which is what the question gives on paper, and no other day may show a new one;
 read on the record's set with the whole days. Until then the key is off and no run is asked.
+
+## 16. A correction to section 15, and hour 19 of day 153 (2026-12-28)
+
+**Four of the five links "on other integers" are no different integers.** The accumulated wind-up of COCO00AUS to G27, MBAR00UGA to G17 (day 143), KRGG00ATF to G08 (day 145)
+and MAJU00MHL to G19 (day 147) differs by exactly one turn between the two runs, because the station came back at another time, and the integer takes up the cycle
+(read from `network_windup_arcs.csv`). Only REYK00ISL to E27 (day 153) is a real difference, and there today's integers are the wrong ones. So in eight whole days
+with two systems no link that both runs hold has a wrong integer with the key. (Holds of the key's run alone, as MAJU00MHL's on day 147, are not in that comparison.)
+
+**MAJU00MHL to G14 on day 147 with GPS alone stays wrong.** Its wind-up starts anew at 04:48 as well, in both runs, but runs on without a whole turn (0.080 cycle at 03:55, 0.150 at
+04:48). So its integer has to be the one of before the gap. The control holds that one again, the key's run the next.
+
+**Hour 19 of day 153 is explained: a refused entry, not a wrong integer.** At 18:29 the tree link STJO00CAN to E13 ends, two minutes after it was made. YKRO00CIV to E13 takes its place,
+held since 15:13 at a phase of 1 mm. The entry test refuses its integers all the same, for the near-null signature, which is read from the smoothed code (geometry-free -0.24 m,
+ionosphere-free -0.30 m). The branch below it is let go: 24 stations, 6 satellites, 122 Galileo links. They are held again by 18:55. The control holds the same link,
+with the same signature on and off, to its end at 19:17, and never needs it in the tree. So the loss is chance in which link the tree needs, and the case belongs to the entry test, not to the key.
+
+**The other traces of the six-hour set:** no finding on day 145 with GPS alone, day 155 (both kinds) and day 146 (two systems), on either side.
+The ruling of section 15 is not touched by any of this.
