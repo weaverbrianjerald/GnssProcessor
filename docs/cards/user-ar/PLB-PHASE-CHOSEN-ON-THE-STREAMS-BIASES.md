@@ -115,3 +115,15 @@ settles over 5 mm worse or holds over 5 minutes later):
 Over 5 mm or 5 minutes among the 28: after the first hour 14 better, 1 worse; last hour 15 better, 4 worse; first fix 26 sooner, 1 later.
 The three starts on either side settle at 11.8 to 21.3 mm at KOKB and fix at 13.5 to 38.5 minutes at IISC, with their GPS satellites
 all along. So both starts stand a little outside what the receiver does in the hours around them. Why is not looked into.
+
+**Ruling (the managing session, 2026-12-28 01:45): the mend rides round 54, without a key,** although the line on harm is met. Its
+reason: both starts are among the 60 the mend is for, each is compared with a run that had lost every GPS satellite, and each is better
+on the other measure. No start outside the 60 changes. The conditions:
+
+1. **The two starts stay named, cause not looked into:** KOKB, day 146, 15:00 (fix 43.5 to 39.0 minutes, after the first hour 18.4 to
+   27.0 mm) and IISC, day 145, 12:00 (fix 55.0 to 66.0 minutes, after the first hour 58.2 to 40.7 mm). One look at KOKB's 8.6 mm is
+   owed after the round.
+2. **Next step: the three gaps the mend leaves,** points 1 to 3 of section 4: no phase bias at all at the first epoch, a live receiver
+   that starts before its first correction, a receiver that does not track L2W.
+3. **The proof:** hourly starts and starts at five begins on the OSU cluster, both sides built and run on Linux. On Windows six starts
+   and 64 unit cases ran, not the whole suite.
