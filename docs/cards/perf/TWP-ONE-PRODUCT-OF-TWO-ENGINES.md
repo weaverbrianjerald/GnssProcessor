@@ -102,3 +102,19 @@ One engine with round 53, the fast engine, this product and the writing thread o
 - **Simulator:** the same product, to the byte.
 - **Day 146: not the same,** by up to 0.003 mm rms in any five minutes; every bias is still that of the solve named. The forecast had said "the same".
 - **The cause** is round 53's restart mend (card WRS): the wait after a start (`network.fast_engine.mw_wait_s`) now holds back the wide-lane test alone and no longer the receiver's own loss-of-lock flag. Without that wait both engines write the same product to the byte.
+
+## 6a. The second reading of 2026-12-27, and what it changed
+
+Read by the session that owns the fast engine. The arithmetic of clocks and marks, the field on the epoch line, the loader's refusals and the path without the key: nothing found. Mended after it, each with a unit case:
+
+| found | mended |
+|---|---|
+| the run called its own file a stale product of an earlier run and wrote a failed contract check | the one product's own report closes the file, reads it back, and writes the check |
+| the marks of a solve were lost when its hand-over never came, or when an epoch ended before the product was written | the product goes by its own memory of the solve it took up last and joins every product epoch in between |
+| a clock-level step stands on the clock record: a satellite without a clock in that epoch lost it | the step waits for the satellite's next clock |
+| nothing compared the a priori products of the two runs, and a clock record is a correction to it | the first contract is compared, and another product is refused |
+
+**Beside a running slow engine** its product needs `network.emit_epoch_end` and `network.product_flush_per_epoch`. Without them the reader knows an epoch as complete only when the next one is out, so a solve is taken up 30 s late and the last one before a stop never. The reference files have neither. The fast engine says so at its start. The runs of sections 4 and 5
+read finished files and do not show it.
+
+**The hand-over's folder** has to be empty at the start of a slow run: a file names its epoch and not its run. One solve is 0.55 MB, 1.6 GB a day, and nothing removes the old ones. Both wait for the next version of the file, with the lines of sight that the network's own tests left out within an epoch, which it does not name yet.

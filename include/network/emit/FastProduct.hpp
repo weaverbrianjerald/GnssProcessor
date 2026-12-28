@@ -131,10 +131,11 @@ struct FastProductEpoch {
  * @param now    This epoch.
  * @param age_s  The age of the solve (s).
  * @param marks  What has to be said once; null when nothing has.
+ * @param owed_level_m Per satellite: clock-level steps said earlier while it had no clock.  They go with a clock record.
  * @return The epoch.
  */
 FastProductEpoch fastProductEpoch(const NetworkProductRecord& solve, const std::map<SatId, FastClockMove>& clocks, const GnssTime& now,
-                                  double age_s, const FastProductMarks* marks);
+                                  double age_s, const FastProductMarks* marks, const std::map<std::string, double>& owed_level_m = {});
 
 /// @brief Whether the slow product has said anything about an epoch.
 enum class FastProductState {
@@ -151,6 +152,9 @@ struct NetworkFastProduct {
     long long                                  taken{-1};    ///< The solve whose marks were taken up last.
     std::unique_ptr<NetworkProductWriter>      out;       ///< The product; opened with the contract of the first solve used.
     std::optional<FastProductMarks>            marks;     ///< Said by the solves taken up and not written yet.
+    std::map<std::string, double>              owed_level_m;   ///< Per satellite: the clock-level step that waits for its next clock.
+    SbasisContract                             contract;  ///< The contract written last.
+    bool                                       compared{false};   ///< The slow run's contract was held against this run.
     bool                                       status{false};   ///< The slow product carries H lines, so this one does.
 };
 
@@ -162,7 +166,9 @@ void networkFastProductArm(NetworkRun& run);
 
 /**
  * @brief Seam: reads what the slow process has written since the last epoch.  Before @ref networkFastEngineTake, which asks for it.
+ *        With the first contract it refuses a slow run on another a priori product (a clock record is a correction to it).
  * @param run The run (written: the run state).
+ * @throws std::runtime_error When the two runs do not stand on one a priori product.
  */
 void networkFastProductRead(NetworkRun& run);
 
@@ -184,7 +190,8 @@ FastProductState fastProductState(const NetworkFastProduct& product, double t_s)
 void networkFastProductWrite(NetworkRun& run, const NetworkEpoch& ep, const FastSolveInUse& in_use, const std::vector<FastClock>& clocks);
 
 /**
- * @brief Run-end report of the one product (one row of kNetworkRunEndReports).
+ * @brief Run-end report of the one product (one row of kNetworkRunEndReports).  It closes the file, reads it back and writes
+ *        network_contract_check.csv, as the network's own report does for a run that solves the network.
  * @param v The run-end view.
  * @return 0.
  */

@@ -1087,6 +1087,8 @@ static int networkProductContractRunEnd(const NetworkRunEndView& v) {
     const auto& pending_contract = v.setup.pending_contract;
     const auto& contract_pending = v.setup.contract_pending;
     const double contract_rebroadcast_s = v.ctx.knobs.contract_rebroadcast_s;
+    // The fast process writes the one product with another run's contract and reads it back itself (network/emit/FastProduct.cpp).
+    if (v.ctx.carry.fast_engine != nullptr && v.ctx.carry.fast_engine->product != nullptr) return 0;
 
     // --- Serialized-contract round-trip self-check (B6, P1-1) --------------------
     // Close the writer (flush the header), read the file back, and cross-check the parsed
