@@ -418,6 +418,11 @@ void RealTimeEngine::initNetworkIonoFile_() {
     }
     iono_supply_.offsets = ionoFileOffsets(cl.station.position_ecef, positions);
     log->info("{}", from_wire ? source_line : iono_supply_.file->runStartLine());
+    if (!from_wire && !networkRanLinkIonoScreen(cl.iono_file_logs).value_or(false))
+        log->warn("Network iono file: the main log of {} does not say that this network ran the link ionosphere screen "
+                  "(network.ring_fix.link_iono_screen).  A network receiver with a wrong pair of whole numbers then "
+                  "gives an ionosphere that is wrong by half a meter, and users near it take it over.",
+                  cl.iono_file_logs);
     std::string offsets;
     for (const auto& [station, en] : iono_supply_.offsets)
         offsets += fmt::format("{}{} {:+.1f} E {:+.1f} N km", offsets.empty() ? "" : ", ", station, en[0], en[1]);

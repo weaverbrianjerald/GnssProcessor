@@ -2,7 +2,7 @@
  * @file test_virtual_station_rules.cpp
  * @brief The publication rule of a virtual station (realtime/VirtualStationRules.hpp).
  *
- * Suite names @c VirtualStationRules and @c VirtualStationConfig are owned solely by this file.
+ * Suite names @c VirtualStationRules, @c VirtualStationConfig and @c VirtualStationFile are owned solely by this file.
  */
 #include <gtest/gtest.h>
 
@@ -10,7 +10,9 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
+#include "realtime/NetworkIonoFile.hpp"
 #include "realtime/VirtualStationRules.hpp"
+#include "sim/RinexObsWriter.hpp"
 #include "support/TestTempDir.hpp"
 
 #include <nlohmann/json.hpp>
@@ -20,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -319,6 +322,40 @@ ClosedLoopConfig loadPlace(const std::string& tag, const nlohmann::json& keys) {
 }
 
 }  // namespace
+
+TEST(VirtualStationFile, TheNetworksLogSaysWhetherItLookedForWrongIonospheres) {
+    const std::filesystem::path dir = gnss_test::tempDir();
+    EXPECT_FALSE(networkRanLinkIonoScreen(dir.string()).has_value());   // no log: not known
+    const auto say = [&dir](const std::string& line) {
+        std::ofstream(dir / "main_log.log") << "[main_log] [info] Network: a first line\n" << line << "\n";
+        return networkRanLinkIonoScreen(dir.string());
+    };
+    EXPECT_EQ(say("[main_log] [info] Network (ring fix): armed"), std::optional<bool>(false));
+    EXPECT_EQ(say("[main_log] [warning] Network (ring fix): LINK IONOSPHERE SCREEN: every epoch, the slant ionosphere"),
+              std::optional<bool>(true));
+}
+
+TEST(VirtualStationFile, RemarksStandInTheHeaderAndNoneIsWrittenWithoutThem) {
+    const std::filesystem::path file = gnss_test::tempPath("station.26o");
+    const auto header = [&file](const std::vector<std::string>& remarks) {
+        sim::ObsHeaderSpec spec;
+        spec.comments = remarks;
+        spec.obs_types = { { 'G', { "C1C", "L1C" } } };
+        sim::RinexObsWriter writer;
+        EXPECT_TRUE(writer.open(file, spec));
+        writer.close();
+        std::vector<std::string> out;
+        std::ifstream in(file);
+        for (std::string line; std::getline(in, line);)
+            if (line.size() > 60 && line.substr(60) == "COMMENT") out.push_back(line.substr(0, 60));
+        return out;
+    };
+    EXPECT_TRUE(header({}).empty());
+    const std::vector<std::string> two = header({ "ONE", std::string(80, 'X') });
+    ASSERT_EQ(two.size(), 2u);
+    EXPECT_EQ(two[0], "ONE" + std::string(57, ' '));
+    EXPECT_EQ(two[1], std::string(60, 'X'));   // cut at the column where the label stands
+}
 
 TEST(VirtualStationConfig, APlaceNeedsNoObservationFileAndNoAntenna) {
     const ClosedLoopConfig place = loadPlace("place", { { "virtual_station", { { "output", "virtual.26o" } } } });

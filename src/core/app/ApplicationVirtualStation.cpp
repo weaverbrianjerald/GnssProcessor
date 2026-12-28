@@ -10,7 +10,8 @@
  * (@c RealTimeEngine::predictObservations), the publication rule decides what is written
  * (realtime/VirtualStationRules.hpp), and the RINEX writer writes it.
  *
- * The place needs no observation file: the station entry gives the position and the null antenna.
+ * The place needs no observation file: the station entry gives the position and the null antenna.  The file covers
+ * every epoch of the product file; the run's start offset and length are not read.
  */
 
 #include "app/Application.hpp"
@@ -19,6 +20,7 @@
 #include "common/PppUtils.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/NetworkProductIO.hpp"
+#include "realtime/NetworkIonoFile.hpp"
 #include "realtime/VirtualObservation.hpp"
 #include "realtime/VirtualStationRules.hpp"
 #include "sim/RinexObsWriter.hpp"
@@ -29,6 +31,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -74,6 +77,15 @@ std::vector<RinexObservation> wantedOf(const NetworkSolutionEpoch& epoch) {
     return out;
 }
 
+/// The remarks of the file's header: what it is, and whether its network looked for wrong ionospheres.
+std::vector<std::string> remarksOf(const std::string& network_logs) {
+    const std::optional<bool> screened = networkRanLinkIonoScreen(network_logs);
+    return { "COMPUTED FROM A NETWORK'S CORRECTIONS, NOT OBSERVED",
+             !screened  ? "NETWORK'S LINK IONOSPHERE SCREEN: NOT KNOWN"
+             : *screened ? "NETWORK'S LINK IONOSPHERE SCREEN: ON"
+                         : "NETWORK'S LINK IONOSPHERE SCREEN: OFF, ERRORS OF 0.5 M GET IN" };
+}
+
 /// Whether the prediction gives code and phase on both bands of the pair.
 bool complete(const PredictedSatellite& p, const WrittenPair& pair) {
     for (const char* code : pair.band)
@@ -117,6 +129,7 @@ int Application::runVirtualStation(const std::vector<NetworkProductRecord>& reco
     }
     header.pgm = "gnss_processor VRS";
     header.run_by = "network virtual sta";
+    header.comments = remarksOf(cl.iono_file_logs);
     header.marker_name = cl.station.name;
     header.marker_number = cl.station.name;
     header.marker_type = "GEODETIC";
