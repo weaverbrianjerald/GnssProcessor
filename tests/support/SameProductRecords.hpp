@@ -7,7 +7,7 @@
  */
 
 #include "products/ProductTypes.hpp"
-#include "support/SameBits.hpp"   // gnss_test::sameBits
+#include "SameBits.hpp"   // gnss_test::sameBits
 
 #include <cstddef>
 #include <cstring>

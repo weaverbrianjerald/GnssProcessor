@@ -16,7 +16,7 @@
 #include "common/Constants.hpp"
 #include "filter/AmbiguityResolver.hpp"
 #include "logging/LogManager.hpp"
-#include "support/TestTempDir.hpp"
+#include "TestTempDir.hpp"
 
 #include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
