@@ -473,3 +473,23 @@ The misfit test and the scale end the false openings, and the test after the sto
 **A station that rejoins is taken out for converging.** Found with a restarted receiver (S030): the pull reads the way back to the true place against a birth sigma of a millimetre. 16 cases in the kept runs, 15 after a rejoin and one after the limit of two hours. Its mend is a branch of its own, `net/pull-after-rejoin-2026-12-27`, not part of this unit.
 
 **State:** five settings, off, one unit: this key, `network.station_open_route_c_scale`, and card ESU2's `network.ring_fix.network_stop_s` 300, `network_stop_test_level` 0.001 and `network_stop_test_stations`. **Next:** the final engine (int 80f3eb2 in it) with everything off at three stops, and the record's nine network rows with all five on.
+
+## 15. 2026-12-27, night: the pull after a rejoin, mended and run
+
+**The fault** (end of section 14). After an earthquake opening ends, the pull divides a station's carried offset by a birth sigma of 1 to 2 mm, while the station is still on its way back from where the opening left it, known to some centimetres. **The mend** (35ab24c, 8bf7744, 702ab69; branch `net/pull-after-rejoin-2026-12-27`, no key): the offset is divided by the root of the squares of the birth sigma and of the sigma stated when the opening ended. The point it is measured from moves on once an axis, when five stated sigmas are within the rule's floor, and not while the pull is over its bar.
+
+| run, to 05:00 unless noted | out by the pull: before, now | link-epochs held: before, now | wrong free of frames: before, now |
+|---|---|---|---|
+| simulator, S030 restarted in the stop | S030, nobody | S030: 236, 913 | 0, 0 |
+| simulator, an hour's stop, 52 cm, the files as armed | S430, S550, S450, S560, S350; nobody | from 04:10: 55,358, 58,190 | 468, 468: S480 and S270, both sides alike |
+| the same, the stop unit | S550, S320; nobody | from 04:10: 61,006, 62,518 | 0, 0 |
+| 2026 day 155, an hour's stop, route A and rule F with the misfit test | BOGT00COL, nobody | from 04:20: 45,378, 46,303 | no truth; 424 of BOGT's 934 can be compared with the day without a stop, none differs |
+| 2026 day 154, an hour's stop, the stop unit, six hours | HKSL00HKG at 04:00, nobody | from 04:00: 139,135, 139,128 | no truth |
+
+- **Stations that belong out still go:** rule K takes S560 at 04:30 and HKSL00HKG at 04:20, which the pull had taken ten and twenty minutes before. URUM00CHN goes by rule K at 04:20 as before: the mend does not reach that rule.
+- **All forecast lines are met** (`D:/GnssProcessorSupport/gates/earthquake_r46/pull_after_rejoin/DESIGN.md`). One run was made again: its engine had the misfit test on without a key.
+- **What it costs:** a station that drifts by 2 cm an hour from its rejoin on is named after 110 to 130 minutes, for 80 before (desk).
+- **Not run:** the 52 cm cases after 05:00.
+- **The record:** none of the nine network rows of rerun G has an opening or a station taken out by the pull, so no byte should change. The rows are in line.
+
+**Second readings:** netstop-next and verdict-up, both agree; the commits go in together or not at all.
