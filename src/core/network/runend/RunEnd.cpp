@@ -50,6 +50,7 @@
 #include "network/solve/ChainFrame.hpp"
 #include "network/assembly/ChannelAll.hpp"
 #include "network/solve/ClockAnchor.hpp"
+#include "network/solve/ClockFollow.hpp"
 #include "network/solve/ClockLevel.hpp"
 #include "network/qc/ClockQc.hpp"
 #include "network/qc/Congruence.hpp"
@@ -282,6 +283,8 @@ const std::array<NetworkRunEndRow, kNetworkRunEndReportCount> kNetworkRunEndRepo
      "network/solve/HandoverStransform.cpp", networkHandoverStransformRunEnd},
     {"the Q3 guarded temporal anchor of the clock level",
      "network/solve/ClockAnchor.cpp", networkClockAnchorRunEnd},
+    {"the held clocks that follow their measured steps",
+     "network/solve/ClockFollow.cpp", networkClockFollowRunEnd},
     {"solution prep: the clock-runaway quarantine (RT0-5), the per-constellation sigma0 carve-out (RTA-10)"
      ", the per-signal wire fill",
      "network/emit/SolPrep.cpp", networkSolPrepRunEnd},

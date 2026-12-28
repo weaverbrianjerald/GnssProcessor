@@ -20,6 +20,7 @@
 #include "config/StationWayBackConfig.hpp"   // the way back's keys
 #include "config/StationReturnConfig.hpp"    // the return's two additions
 #include "network/carry/CarryVce.hpp"       // NetworkCarryVce::parseComponents (the prior-residual families)
+#include "network/solve/ClockFollow.hpp"    // clockFollowActs
 #include "network/solve/ClockStepMove.hpp"  // clockStepMoveOffReason
 
 #include <algorithm>
@@ -109,7 +110,10 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.carry_cpl_exact_cross = config_.networkCarryCouplingExactCross();   // loader guarantees exact
     k.coupling_absent = config_.getNetworkConfig().coupling_absent_update;   // loader guarantees exact
     k.trace_station_return = config_.getNetworkConfig().trace_station_return;
-    k.pfq_on = config_.networkClockPivotFrameQ();   // loader guarantees fullcov + the pin datum
+    // The loader guarantees fullcov and the pin datum.  Clocks that follow their steps use the same term for what is left of the
+    // reference clock's motion (network/solve/ClockFollow.hpp).
+    k.pfq_model = config_.networkClockPivotFrameQ();
+    k.pfq_on    = k.pfq_model || clockFollowActs(nc.clock_anchor_follow);
     k.carry_cpl_clone = config_.networkCarryCouplingClockClone();   // loader guarantees exact + fullcov
     k.carry_cpl_shx   = config_.networkCarryCouplingSharedHistory();       // loader guarantees carry_cpl_clone
     k.shx_rank        = config_.networkCarryCouplingSharedHistoryRank();   // loader guarantees [1, 8]
@@ -336,6 +340,9 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.cta_on             = config_.networkClockTemporalAnchor() && !k.clk_model_on;
     k.cta_datum_keep     = config_.networkClockAnchorDatumKeep() && k.cta_on;
     k.cta_step_move      = clockStepMoveOffReason(config_) == nullptr;
+    k.clock_follow       = nc.clock_anchor_follow;
+    if (k.clock_follow != ClockFollowForm::Off && !k.cta_step_move)
+        throw std::runtime_error(std::string("network.clock_anchor_follow cannot act in this run: ") + clockStepMoveOffReason(config_));
     k.cta_q              = config_.networkClockAnchorQ();
     if (k.cta_on) k.cta_q_classes = nc.clock_anchor_q_classes;
     k.cta_var_floor      = config_.networkClockAnchorVarFloorM2();

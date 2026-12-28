@@ -304,14 +304,13 @@ SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<in
                               nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All, left_out);
 }
 
-std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView& v, const SatelliteStepEpoch& steps,
-                                                                 const std::set<int>& left_out) {
+namespace {
+
+/// The satellites' steps over the span that each clock's value stands for (passAClockStepReadStage's text), without the arcs of @p flagged.
+std::map<std::string, SatelliteStepRead> clockStepsSinceRead(const PassAView& v, const std::set<int>& left_out,
+                                                             const std::set<std::pair<int, std::string>>& flagged) {
     const NetworkConfig& nc = v.config_.getNetworkConfig();
     std::map<std::string, SatelliteStepRead> out;
-    if (!v.ctx.knobs.cta_step_move) {
-        if (nc.clock_anchor_step_release) out = satelliteStepReads(steps);
-        return out;
-    }
     if (!v.ctx.carry.clock_steps_s) return out;   // the first epoch
     const double applied_s = *v.ctx.carry.clock_steps_s;
     const auto   readSince = [&](double since_s) {
@@ -320,7 +319,7 @@ std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView
         if (v.ctx.knobs.cta_max_gap_s > 0.0 && v.pl_now_s - since_s > v.ctx.knobs.cta_max_gap_s) return reads;
         reads = satelliteStepReads(satelliteStepEpoch(v.stations, v.present, v.i_lo, v.n_sta_total,
                                                       nc.cycle_slip_if_phase_td_pairs == NetworkIfPhaseTdPairs::All,
-                                                      left_out, since_s));
+                                                      left_out, since_s, flagged));
         for (auto& [sat, read] : reads) read.since_s = since_s;
         return reads;
     };
@@ -335,6 +334,23 @@ std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView
         if (it != reads->second.end()) out[it->first] = it->second;
     });
     return out;
+}
+
+}  // namespace
+
+std::map<std::string, SatelliteStepRead> passAClockStepReadStage(const PassAView& v, const SatelliteStepEpoch& steps,
+                                                                 const std::set<int>& left_out) {
+    if (v.ctx.knobs.cta_step_move) return clockStepsSinceRead(v, left_out, {});
+    return v.config_.getNetworkConfig().clock_anchor_step_release ? satelliteStepReads(steps) : std::map<std::string, SatelliteStepRead>{};
+}
+
+void passAClockFollowReadStage(const PassAView& v, const std::set<int>& left_out) {
+    if (v.ctx.knobs.clock_follow == ClockFollowForm::Off) return;
+    std::set<std::pair<int, std::string>> flagged;
+    for (const auto& [station, amb_key] : v.slip_ev.relevel.free_ambs)
+        if (const std::optional<ArcId> arc = net::arcKey(station, amb_key)) flagged.insert({station, net::satKey(arc->sat)});
+    v.ctx.counters.cfs_flagged_arcs += static_cast<long long>(flagged.size());
+    v.slip_ev.clock_follow_read = clockStepsSinceRead(v, left_out, flagged);
 }
 
 void passAClockStepReleaseStage(const PassAView& v, const std::map<std::string, SatelliteStepRead>& steps) {

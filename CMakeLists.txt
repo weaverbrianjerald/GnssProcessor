@@ -382,6 +382,7 @@ add_library(gnss_core STATIC
     src/core/network/solve/ClockAnchor.cpp
     src/core/network/solve/ClockAnchorQClass.cpp
     src/core/network/solve/ClockStepMove.cpp
+    src/core/network/solve/ClockFollow.cpp
     src/core/network/state/CarryDisposition.cpp
     src/core/network/state/CarrySites.cpp
     src/core/network/assembly/Responses.cpp
@@ -864,6 +865,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_week_roll.cpp
     tests/network/test_network_station_position_pull.cpp
     tests/network/test_clock_anchor_slip_clk.cpp
+    tests/network/test_clock_follow.cpp
     tests/network/test_clock_step_move.cpp
     tests/network/test_clock_step_reading.cpp
     tests/network/test_sbasis_targets.cpp

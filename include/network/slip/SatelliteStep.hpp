@@ -91,6 +91,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace GnssProcessor {
@@ -243,12 +244,14 @@ std::vector<double> satelliteStepLinkOwn(const SatelliteStepFit& f, const std::v
  * @param since_s     Set, the steps are read for the clocks themselves (see the head of this file): from the chains whose
  *                    differences run from this epoch (@c IfPhaseSlipDetector::IfJumpInfo::since_s) alone, every
  *                    reference counted.  Empty: from every chain, as the slip test pools them.
+ * @param flagged     Arcs (station, satellite) whose samples are not read: the slip tests have flagged them in this epoch.
  * @return The fits by signal pair.
  */
 SatelliteStepEpoch satelliteStepEpoch(const std::vector<NetStation>& stations,
                                       const std::vector<bool>& present, int i_lo, int n_sta_total,
                                       bool all_pairs, const std::set<int>& left_out = {},
-                                      std::optional<double> since_s = {});
+                                      std::optional<double> since_s = {},
+                                      const std::set<std::pair<int, std::string>>& flagged = {});
 
 /**
  * @brief One step per satellite: from the pair with the most readings (the first pair on a tie), about the median part of

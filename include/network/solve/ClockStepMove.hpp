@@ -90,6 +90,7 @@
 namespace GnssProcessor {
 
 class GnssConfig;
+struct NetworkCarryState;
 struct NetworkEpoch;
 struct NetworkRun;
 class NetworkEstimator;
@@ -111,6 +112,16 @@ inline constexpr std::size_t kPivotSettledEpochs = 10;
 const char* clockStepMoveOffReason(const GnssConfig& config);
 
 /**
+ * @brief Move every reference to one satellite's clock by minus a step.
+ * @param[in,out] carry    The run's carry.
+ * @param[in,out] entities The run's entity tables.
+ * @param sat  The satellite.
+ * @param step The step (m, in the sense of the measured range).
+ * @return The number of references moved; 0 when no clock of the satellite is kept yet.
+ */
+long long moveSatelliteClock(NetworkCarryState& carry, net::NetworkEntities& entities, const std::string& sat, double step);
+
+/**
  * @brief Apply this epoch's measured satellite clock steps to the clocks they belong to.
  *
  * Called once an epoch, after the slip scan has read the steps and before the fold decision, the
@@ -119,6 +130,8 @@ const char* clockStepMoveOffReason(const GnssConfig& config);
  * to the satellite's clock moves by minus the step: those of the carry's site list
  * (@ref GnssProcessor::ephCutoverShiftCarry "ephCutoverShiftCarry", one clock by a known amount), and the level
  * monitor's baseline, which that list does not hold.
+ *
+ * Where @c network.clock_anchor_follow answers every step (network/solve/ClockFollow.hpp) only the time of the reading is kept here.
  *
  * Gate: @c NetworkKnobs::cta_step_move (@ref clockStepMoveOffReason); off, nothing is touched.  On, only the pivots'
  * levels are kept until a satellite takes a large step.

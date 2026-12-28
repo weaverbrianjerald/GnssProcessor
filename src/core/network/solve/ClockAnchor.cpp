@@ -9,6 +9,7 @@
 #include "network/solve/ClockAnchor.hpp"
 #include "network/solve/ClockStepMove.hpp"   // clockStepMoveOffReason (the run-end line)
 #include "network/solve/ClockAnchorQClass.hpp"   // networkClockAnchorQ (the satellite's own rate)
+#include "network/solve/ClockFollow.hpp"         // clockTieNoise (a restless clock's own noise)
 
 #include "network/state/RunContext.hpp"
 #include "config/GnssConfig.hpp"
@@ -424,6 +425,12 @@ ClockAnchorFold clockAnchorFoldDecide(const NetworkRunContext& ctx, const std::s
         out.dt_s      = dt_sat;
         out.rate_m2ps = q_sat;
         out.anchored  = true;
+        // A restless clock's own noise of this epoch where it is larger (network.clock_anchor_follow).
+        const double inc = clockTieNoise(out.inc_m2, ctx.entities.sats, sat);
+        if (inc > out.inc_m2) {
+            out.inc_m2    = inc;
+            out.rate_m2ps = inc / dt_sat;
+        }
     }
     return clockAnchorFoldAt(ctx, out, prev_var);
 }

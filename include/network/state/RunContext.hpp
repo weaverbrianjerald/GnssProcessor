@@ -84,6 +84,7 @@
 #include "network/qc/StationReturnChecks.hpp"   // StationReturnCheckCounters
 #include "network/qc/StationCommands.hpp"   // StationCommandState (NetworkCarryState::station_commands)
 #include "network/solve/ClockAnchor.hpp"                     // ClockAnchorCounters
+#include "network/solve/ClockFollow.hpp"                     // ClockFollowCounters
 #include "network/solve/ClockDatum.hpp"                      // ClockDatumCounters
 #include "network/state/StateSnapshotCounters.hpp"           // StateSnapshotCounters
 #include "network/solve/HandoverStransformCounters.hpp"      // HandoverStransformCounters
@@ -349,6 +350,7 @@ namespace GnssProcessor {
         /// network.clock_pivot_frame_q: the carried clocks' process noise in the
         /// pivot frame (network/carry/PivotFrameQ.hpp).
         bool pfq_on{};
+        bool pfq_model{};   ///< network.clock_pivot_frame_q itself: the pinned pivot walks at the anchor's rate (pfq_on alone can come from network.clock_anchor_follow)
         /// network.carry_coupling_clock_clone: the previous epoch's satellite
         /// clocks as one-epoch clone columns in the shared border (network/carry/ClockClone.hpp).
         bool carry_cpl_clone{};
@@ -904,6 +906,8 @@ namespace GnssProcessor {
         /// A measured satellite clock step moves the value the clock is kept at, a pivot's pinned value
         /// included (network/solve/ClockStepMove.hpp): wherever clockStepMoveOffReason names nothing against it.
         bool cta_step_move{};
+        /// network.clock_anchor_follow, off where measured steps cannot move a clock (network/solve/ClockFollow.hpp).
+        ClockFollowForm clock_follow{ClockFollowForm::Off};
         /// network.clock_anchor_datum_keep: the Q3 guard keeps an anchored
         /// clock engaged at a handover the dense kernel re-expressed exactly.  Resolved with
         /// the anchor (cta_on); the loader forces it false without handover_stransform_dense.
@@ -2591,6 +2595,7 @@ namespace GnssProcessor {
     ///   StationReturnCheckCounters         network/qc/StationReturnChecks.hpp
     ///   RunTracesCounters                  network/diag/RunTraces.hpp
     ///   ClockAnchorCounters                network/solve/ClockAnchor.hpp
+    ///   ClockFollowCounters                network/solve/ClockFollow.hpp
     ///   ClockDatumCounters                 network/solve/ClockDatum.hpp
     ///   StateSnapshotCounters              network/state/StateSnapshotCounters.hpp
     ///   HandoverStransformCounters         network/solve/HandoverStransformCounters.hpp
@@ -2689,6 +2694,7 @@ namespace GnssProcessor {
           StationReturnCheckCounters,
           RunTracesCounters,
           ClockAnchorCounters,
+          ClockFollowCounters,
           ClockDatumCounters,
           StateSnapshotCounters,
           HandoverStransformCounters,

@@ -372,6 +372,7 @@ void Application::networkPassASlipScan_(NetworkRun& run, const NetworkEpoch& ep,
     passAInjectedFreeStage(v, relevel_ptr, relevel_pend);
     passAStationOpenRestartStage(v, relevel_ptr, relevel_pend);   // the earthquake response's restarts (routes B and C)
     passASlipMaskApplyStage(v, relevel_ptr, relevel_pend, slip_mask);
+    passAClockFollowReadStage(v, moves.displaced);   // the clocks' steps once more, without the arcs flagged above
     net::assignRelevelPend(entities, relevel_pend);
     // The clock events of an epoch that ended before the anchor's guard, for the fold and the guard.  After the slip
     // stages: the IF-TD driver keeps the arcs of a reference satellite that is in this map, a real slip included.
