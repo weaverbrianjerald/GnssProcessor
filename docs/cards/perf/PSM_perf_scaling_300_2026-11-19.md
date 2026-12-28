@@ -302,3 +302,10 @@ Two systems: the products of 75 minutes are the same bytes.
 
 **Processor time.** The run's end now prints it beside the wall time: over the epoch loop, over the assembly and over each sub-block (`network/driver/ProcessTime.hpp`). Two runs with different numbers of threads can be compared by it; the first table of BeiDou's cost, 4 threads against 20, could not. On Windows it counts in ticks of about 16 ms: a sum over some
 hundred epochs is good to a fraction of a second, a single epoch is not.
+
+### 2026-12-28, after the second reading (refactor-mnr, `gates/week_1221/reports/refactor-mnr_21.md`)
+
+- **Correction to the sentence on processor time above.** Two runs with different numbers of threads can be compared by it only roughly. The reader measured the same matrix products on this PC with other runs beside them: waiting threads cost nothing, but 20 threads take 14 to 19 % more processor time than 4. A difference under about 20 % between such runs does not show a difference in work. BeiDou's 2.12 has 8 threads on both sides and is not touched. Linux was not measured.
+- **The list of links has no default any more** (5d28d64): the last argument of `chainStationChordRows` was null where a caller left it out, which is how the trace came to ask for the wrong list. The compiler now asks every caller. The inherited holds (`networkRingFixHoldInherit`) take the pairs from `formedPairs` too.
+- **What else moves with the configured pairs on:** the run-end line of the re-hosts (46 with no row in the table became 18), and, where a BeiDou re-host is certified, its row in `network_chain_edges.csv` and its CHAIN event. In the pair of runs none was certified.
+- **The build of the pair** (`gnss_processor_cfs1228.exe`) also held the branch of card CFS, its key off; it declares four more fields, all empty.
