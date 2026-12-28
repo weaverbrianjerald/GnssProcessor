@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/solve_handover_1227/`, `D:/GnssProcessorSupport/gates/full_network_1227/fast/`.
 - **source:** the author's words of 2026-12-27 on what real time means (the network delivers at 1 s, the nearly constant parameters at a slower rate); the agreed page `gates/full_network_1227/ONE_FORM.md` and `LONG_SOLVE.md`; the managing session's word of 2026-12-27 on form 1. The other form, one engine at two rates (card TRD of the branch `net/two-rate-stage2-2026-12-27`), is set aside.
 
-**Outcome.** Pieces 1 and 2 stand (2026-12-27). With values held 30 and 60 s old the light solve's clocks differ from the network's by 4.2 and 3.8 mm rms on the simulator and by 1.8 and 1.8 mm on day 146, between satellites, against a bar of 5 mm; after the first five epochs of a warm start by 1.9 and 1.3 mm. A first reading missed the bar on day 146, because the hand-over let the pinned arcs of the tree go; that is mended. A light solve takes 7 ms on four threads. Piece 3, the fast process's epoch loop, is next.
+**Outcome.** Pieces 1 to 3 stand (2026-12-27). A second process solves every epoch's satellite clocks on the hand-over files of the network's own run. With values 30 and 60 s old they differ from the network's by 1.9 and 2.4 mm rms on the simulator and by 1.4 and 1.9 mm on day 146, between satellites, against a bar of 5 mm, in a fifth of the network's time. Open before 1 s data: false cuts in its first epochs, and a slip across a gap that it does not notice (one case, 50 mm for one epoch). Piece 4, the one product, is designed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -322,3 +322,34 @@ What the fast process can add to the numbers above is rows left out: with the ag
 5. Key off: the same bytes.
 
 **Forecast:** 2, 3 and 4 hold to the digit. The one thing that could break 3 is a station state that remembers the epoch before: births and linearization points do, and the values are absolute, so it should not reach the clocks' printed digits (odds 85 %). An epoch without a new solve costs 5 to 10 ms less, the reading of its file.
+
+## 2026-12-27, 18:50: piece 3 read. The bar is met on both beds; three findings
+
+Engine `gnss_processor_fast3.exe` (7d11b5a, sha256[:16] af928acfe5d4bf47), slow runs from the saved states, 30 minutes, runs `runs_fast/evleg_p3_{slow,fast30,fast60}_GE_{sim,n146}`, tables `gates/full_network_1227/fast/p3/RESULT.txt`. Read in the order fixed above.
+
+**The four fast runs ended with exit 1.** They went through every epoch. The code comes from one run-end line that judges a network solve (the float vehicle's "zero joint blocks"), and the fast process makes none. It is their only error. Mended in the code after these runs.
+
+| | bar or forecast | simulator | forecast | day 146 | forecast |
+|---|---|---:|---:|---:|---:|
+| **check 2:** residuals at the hand-over's own epoch, in sigma | piece 1 within 0.1 | 0.83, met | 0.82 | 0.39, met | 0.36 |
+| **check 3: rms at 30 s (mm)** | **at most 5** | **1.93, met** | 4.3 (3.5 to 6) | **1.43, met** | 2.0 (1.5 to 4) |
+| **rms at 60 s (mm)** | **at most 5** | **2.41, met** | 3.9 (3 to 6) | **1.89, met** | 2.0 (1.5 to 4) |
+| 30 s after the first five epochs | | 1.92 | 2.0 (1.6 to 3) | 1.37 | 1.5 (1.2 to 3) |
+| data rows left out at 30 s | | **3.4 %** | 0.5 % (0.1 to 3) | **8.5 %** | 1 % (0.2 to 5) |
+| time an epoch, 4 threads, shared machine | | 0.23 of the slow run's | 0.23 (0.18 to 0.30) | 0.17 | the same |
+| **check 4:** the network's own run against the engine before | same bytes | met | | met | |
+
+- **Check 4 in full:** products and traces equal to the byte (43 files; 4 more but for measured times or the driver's rows). What differs is the hand-over files themselves, the run's own configuration and manifest, and in the saved state the time it was written.
+- **Better than forecast at the start.** The 19 and 23 mm of piece 1's first two epochs are gone (2.2 mm here), with the same handed values. So they came from the resumed engine's own first rows and not from the hand-over.
+- **The rows left out missed the forecast on both beds.** The two causes are different, and both are faults of the fast process:
+
+**1. Day 146: every row of a band's second code was left out** (C1W beside C1C: 311.0 rows an epoch left out at the hand-over's own epoch, 311.0 second codes open on average; at 30 s 18,900 of 19,600 rows). Such rows carry a mark of their own, and neither the hand-over's list of used signals nor the reader's test knew it. Mended after these runs, with unit cases. It would have
+hit a network with every signal hardest.
+
+**2. Simulator: 63 lines of sight were cut by false breaks and never came back.** All 126 arcs broke in the first three epochs after the cold start, 61 of the 63 pairs in the second one, by the wide-lane test. The slow run raises the same 63 flags at the same epochs and only notes them, since its slip answers wait five epochs after a start. The fast process counts as warm
+from its first epoch and acts. The slow engine never began those arcs again, so they stayed out to the end. After the third epoch no arc was cut on the simulator in 28 minutes.
+
+**3. A line of sight that comes back after a gap with a slip is not noticed.** Day 146, DARW00AUS and G20: away at 185250, back at 185280 with loss of lock flagged on both bands and a step of 2.1 m. The slow run begins its arcs anew at the return. That answer works on the carried levels, which the fast process does not have, so with values 60 s old it went
+on with the old ambiguity: G20's clock is 50 mm off for that one epoch. With values 30 s old the solve in use no longer had the station, and nothing showed. This is the largest single difference of all four runs.
+
+**What follows.** Findings 2 and 3 are the step that was set for after piece 3, the way in for the fast engine's slips; they are its first two cases. On 1 s data a gap of a few seconds inside the 30 to 59 s of a solve's use is common, so finding 3 has to be answered before the first run at 1 s is judged.
