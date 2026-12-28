@@ -127,3 +127,13 @@ netstop-next has read the restore of the detector in 83a78ee: right and complete
 - **At another interval `GH`, `IE` and `IC` are left** with the same warning as under other settings, and those parts begin anew. Where one of the two intervals is not known, the lines are taken.
 - **Not covered: the lines `GA`,** which a state of version 4 has too. They are taken at any interval, and the arc's clean steps, from which the jump test forms its scale, are those of the writer's interval. The rule of use in `docs/onboarding/warm_start.md` stays for that reason: a state goes to a run with the same interval.
 - Two unit cases: the comparison with every kind of mismatch, and the middle step over a week's end, a gap and a short step.
+
+## 2026-12-28, 08:50: the joint build of round 55's four branches on round 54 (engine of 9a3c445; forecast `gates/restart_slip_1227/memory/FORECAST_joint.md`)
+
+| | result |
+|---|---|
+| day 154, two systems, without a stop, against round 54's engine | the same product bytes; the traces too, but for measured time |
+| day 154 and day 155 started again from their own state | every answer of the jump test (7 and 9) in the epoch and with the statistic of the run without a stop, 0.000 % |
+| day 154 from the same state, altered to say that it was written at 1 s | one warning; 1,656 lines of the slip tests left; two answers missing, as the forecast said they would differ; no integer differs in 20 minutes |
+
+**Second reader:** netstop-next has read 4981605 as well: nothing to change.
