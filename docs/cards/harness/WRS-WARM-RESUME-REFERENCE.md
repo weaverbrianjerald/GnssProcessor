@@ -214,3 +214,13 @@ uninterrupted run and will be freed too. So of five such flags in four starts on
 - **What stays different from the uninterrupted run, with the mend or without it:** a start decides new links later, since the windows of the ring fix begin again. On day 143 it misses 4 links after one minute and 12 after three.
 
 The runs use int 80f3eb2 (engine `gnss_processor_m1227r52_eq` before, `gnss_processor_restartslip1227` with the mend; the latter also holds the writing thread of card WTH, which leaves every byte as it is).
+
+**Four true slips planted in the first epoch** (frozen 18:12, before the runs). The four starts from field days turned out to hold no true slip (results below), so they cannot show what the fault does. A start of the simulator's saved state gets four slips at 03:00:00 on held links, once with
+each engine (`gates/restart_slip_1227/plant.py`):
+
+| link | slip, cycles | right integers after it | forecast, engine before | forecast, with the mend |
+|---|---|---|---|---|
+| S09000SIM G05 | +1 on L1 | (-123, 68) | holds (-124, 68), wrong, in the first epoch; let go later by the residual tests | not held in the first epoch, held again after about 15 minutes with the right integers |
+| S05000SIM E27 | +1 on L5 | (-52, -23) | holds (-52, -24), wrong, the same | the same |
+| S04000SIM G29 | -4 on L1, -5 on L2: only 5 cm in the ionosphere-free phase | (-13, 71) | holds (-9, 76), wrong, **to the end** (80 %) | the same |
+| S03000SIM G01 | +3 on L1, reported by the receiver | (-8, -55) | holds (-11, -55), wrong, in the first epoch; let go later | the same |
