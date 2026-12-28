@@ -98,3 +98,7 @@ Same two engines, on the cluster (`.../hpc_1227/tree_entry/partB/`; page `RESULT
 - **Not foreseen: a station's return moves.** On day 153 KIT300UZB is out when MRO100AUS E05 enters the tree (08:40:30). The receiver that proves the station runs on the network's product, whose L5 phase biases of four satellites now step by a whole cycle less. Its proof is complete at 09:08:30 for 09:03:00, 4.8 mm from the held place for 7.7. From there on other links are held on the two sides: 320 link-epochs more, 0.019 % (**missed:** 0.01 % on every day), and satellite clocks move by up to 1.9 mm, against 4 micrometers or less on the other four days that differ. On the other seven days the held link-epochs are the same.
 - Read twice (sessions regional-loss and HPC, programs of their own).
 - So the mend does reach receivers, a little. Whether for better or worse, one return cannot say.
+
+## Results, 2026-12-28: receivers
+
+Two-system hourly starts of three hours on the five days that differ, one receiver engine, 1,781 starts (`starts.py`, counted by two sessions): the middle of the last hour 14.00 mm on both sides, 0 starts over 5 mm worse and 1 better, 9 and 10 over 1 mm, 6 over 100 mm on both, 1,757 and 1,758 fixed within an hour. The forecast is met (within 0.1 mm, at most 3 over 5 mm worse and as many better). The 357 starts that end before their day's first case are equal. Receivers are neither better nor worse for the mend.
