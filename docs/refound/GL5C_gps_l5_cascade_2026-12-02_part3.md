@@ -496,3 +496,36 @@ surplus stays.
 
 **Decided by the managing session (2026-12-28, 07:30):** the station test is mended first. Then L5 and BeiDou are measured again,
 each by the minutes with the station in on both sides, with the bound frozen before the runs. Galileo E5b waits behind L5.
+
+## 2026-12-28: Galileo E5b with whole numbers on top of L5, six hours; not armed
+
+**The form:** four values on top of L5's 18 settings (`gates/full_network_1227/signals/arm_settings_e5b.json`): the band-7 types in
+`processing.signal_priorities.Galileo`, `E:L1C/L5Q` in `network.phase_datum_eq34_family_pairs`, `E:L7X>L7Q` in
+`network.phase_families`, `E:L1C/L5Q>L7Q` in `network.ring_fix.cascade`. Receivers on two bands. Never without
+`network.closed_loop.frequency_mode` "dual".
+
+**Read against the network with L5** (engine `gnss_processor_m1227r51.exe`; `FORECAST_e5b6.md` and `FORECAST_e5b_cluster.md`, frozen before
+the runs):
+
+| | simulator | 2026 day 144 | 2026 day 146 |
+|---|---|---|---|
+| wrong whole numbers held: pairs, L5, E5b | 0 of 415,460, 219,509, 179,233 | no truth | no truth |
+| whole numbers different, GPS, L5, Galileo | 0, 0, 0 | 0, 0, 0 | 0, 0, 515 link-epochs, all REYK00ISL E08 |
+| E5b held, hours 2 to 6 | 97.1 to 97.8 % | 97.3 to 98.4 % | 97.5 to 98.4 % |
+| Galileo's pair held, points | +1.5 to +2.2 | +1.0 to +2.1 | +1.4 to +2.1 |
+
+- Nine networks on the author's cluster: 0 wrong on the simulator, 0 different in eight, REYK00ISL E08 alone on day 146.
+- 1,560 observed receiver starts: 0.00 mm at the middle, one worse and one better by over 5 mm, no lasting fix lost.
+- Processor time 1.24 and 1.35 times that of the network with L5.
+
+**Two holds that stay open:**
+
+| link | span | held by | what speaks against it |
+|---|---|---|---|
+| GAMB00PYF E09, day 155 | 01:02 to 02:04 | the network with E5b alone | decided 0.19 cycle off at a stated sigma of 0.12; phase 8 mm off for an hour; the free float afterwards 0.43 to 0.47 cycle from any whole number; link at 17 to 20 degrees. The network with L5 alone never holds it. Found by the session regional-loss |
+| REYK00ISL E08, day 146 | six-hour run, 515 link-epochs | today's network, on another number than with E5b | E5b's own fraction, and the codes over 276 minutes: they need 0.04 m of code error at E5b's number and 1.13 m at today's |
+
+The receivers feel neither.
+
+**Not armed.** Six hours are not enough since L5's whole days: E5b shares the first of the two defects mended in the section above. It
+waits behind L5 and gets whole days of its own with the mends.
