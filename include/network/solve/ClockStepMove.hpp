@@ -142,7 +142,8 @@ std::map<std::string, long long> moveSatelliteClocks(NetworkCarryState& carry, n
  * (@ref GnssProcessor::ephCutoverShiftCarry "ephCutoverShiftCarry", one clock by a known amount), and the level
  * monitor's baseline, which that list does not hold.
  *
- * Where @c network.clock_anchor_follow answers every step (network/solve/ClockFollow.hpp) only the time of the reading is kept here.
+ * A satellite whose clock @c network.clock_anchor_follow has moved in this epoch (network/solve/ClockFollow.hpp) is left alone here, and
+ * a pivot's level begins anew after it.
  *
  * Gate: @c NetworkKnobs::cta_step_move (@ref clockStepMoveOffReason); off, nothing is touched.  On, only the pivots'
  * levels are kept until a satellite takes a large step.

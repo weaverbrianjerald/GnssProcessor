@@ -453,6 +453,9 @@ struct SatelliteState {
     /// The noise of this epoch's tie of a restless clock (m^2), read through clockTieNoise.  Written anew at every epoch; empty for a
     /// quiet clock, the pivot and with the key off.  ColdStart.
     std::optional<double> clock_follow_tie_m2;
+    /// This epoch's step has moved the satellite's held clock by the rule of network.clock_anchor_follow, so the single moves
+    /// (network/solve/ClockStepMove.hpp) leave it.  Written anew at every epoch; empty for every other clock.  ColdStart.
+    std::optional<bool> clock_follow_moved;
     /// The phase-visible frame hold: the satellite's phase-visible correction at the previous emitted epoch (against
     /// the raw a priori, or in the hold's level when the frame votes in it), only that epoch's satellites.  ColdStart.
     std::optional<PhaseFrameSample> phase_frame_prev;

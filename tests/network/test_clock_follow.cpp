@@ -181,7 +181,9 @@ struct Bed {
     }
     double pinnedAt() { return net::get(fx.ctx().entities.constellations, System::GPS, &net::ConstellationState::cxu_pivot)->second; }
 
-    void epoch(const std::string& unread = "") {
+    /// One epoch.  @p unread: a satellite that too few unflagged stations read; @p jump: single steps on top, seen as large and named
+    /// by the slip layer; @p split: a satellite whose stations do not share its step.
+    void epoch(const std::string& unread = "", const std::map<std::string, double>& jump = {}, const std::string& split = "") {
         std::normal_distribution<double> unit;
         tag.tow += 30.0;
         NetworkEpoch& e = fx.newEpoch(tag);
@@ -189,6 +191,10 @@ struct Bed {
         for (const auto& s : sats) {
             const auto w = walk.find(s);
             last[s] = (w != walk.end() ? w->second * unit(rng) : 0.0) + kSe * unit(rng);
+            const auto j = jump.find(s);
+            if (j != jump.end()) last[s] += j->second;
+            e.events.slip.sat_step_seen[s] = {last[s], j != jump.end() && s != split, s == split, now() - 30.0, ClockStepNoise{kSe, 20.0}};
+            if (j != jump.end()) e.events.slip.sat_clock_step[s] = last[s];
             if (s == unread) continue;
             SatelliteStepRead r;
             r.step_m  = last[s];
@@ -250,13 +256,74 @@ TEST(ClockFollow, ARestlessReferenceClockGoesIntoAllTheOthersTogether) {
     }
 }
 
-TEST(ClockFollow, ASatelliteWithoutAReadingKeepsTodaysTie) {
-    Bed b("few", "own", kWalk);
+// A large step can flag most of a clock's own arcs.  What the clock did is not known then, but that today's tie is wrong for it is.
+TEST(ClockFollow, WithoutAReadingARestlessClockIsTiedByItsOwnMotionAndAQuietOneAsToday) {
+    for (const char* form : {"own", "step"}) {
+        Bed b(std::string("few_") + form, form, kWalk);
+        for (int k = 0; k < 40; ++k) b.epoch();
+        const double before = b.carried("G03").value;
+        b.epoch("G03");
+        EXPECT_NEAR(std::sqrt(b.carried("G03").fold.q_applied_m2), 0.020, 0.006) << form;
+        EXPECT_DOUBLE_EQ(b.carried("G03").value, before) << form;
+        EXPECT_DOUBLE_EQ(b.carried("G05").fold.q_applied_m2, kToday) << form;
+        b.epoch("G05");
+        EXPECT_DOUBLE_EQ(b.carried("G05").fold.q_applied_m2, kToday) << form;
+        EXPECT_EQ(b.fx.ctx().counters.cfs_few, 2) << form;
+        EXPECT_EQ(b.fx.ctx().counters.cfs_few_restless, 1) << form;
+    }
+}
+
+TEST(ClockFollow, ARestlessReferenceClockWithoutAReadingGivesItsOwnMotionToTheOthers) {
+    for (const char* form : {"own", "step"}) {
+        Bed b(std::string("few_pivot_") + form, form, {{"G01", 0.020}});
+        for (int k = 0; k < 40; ++k) b.epoch();
+        const double before = b.pinnedAt();
+        b.epoch("G01");
+        EXPECT_NEAR(std::sqrt(b.carried("G05").fold.pfq_add_m2), 0.020, 0.006) << form;
+        EXPECT_DOUBLE_EQ(b.pinnedAt(), before) << form;
+    }
+}
+
+// One jump makes no clock restless, so the single moves answer it as they do with the key off.
+TEST(ClockFollow, ASingleJumpOfAQuietClockIsAnsweredAsWithTheKeyOff) {
+    double pinned[3], carried[3];
+    int    at = 0;
+    for (const char* form : {"off", "own", "step"}) {
+        Bed b(std::string("jump_") + form, form, kWalk);
+        for (int k = 0; k < 40; ++k) b.epoch();
+        EXPECT_DOUBLE_EQ(b.pinnedAt(), 0.0) << form;
+        b.epoch("", {{"G01", 0.30}});
+        EXPECT_NEAR(b.pinnedAt(), -0.30, 0.01) << form;
+        EXPECT_DOUBLE_EQ(b.carried("G05").value, 0.0) << form;
+        b.epoch("", {{"G05", 0.30}});
+        EXPECT_NEAR(b.carried("G05").value, -0.30, 0.01) << form;
+        pinned[at]    = b.pinnedAt();
+        carried[at++] = b.carried("G05").value;
+    }
+    for (const int k : {1, 2}) {
+        EXPECT_DOUBLE_EQ(pinned[k], pinned[0]);
+        EXPECT_DOUBLE_EQ(carried[k], carried[0]);
+    }
+}
+
+// A large step of a restless clock is both read here and named by the slip layer: the value moves by it once.
+TEST(ClockFollow, ALargeStepOfARestlessClockMovesItsValueOnce) {
+    Bed b("once", "step", {{"G01", 0.020}, {"G03", 0.020}});
     for (int k = 0; k < 40; ++k) b.epoch();
-    b.epoch("G03");
-    EXPECT_DOUBLE_EQ(b.carried("G03").fold.q_applied_m2, kToday);
-    EXPECT_EQ(b.fx.ctx().counters.cfs_few, 1);
-    EXPECT_EQ(b.fx.ctx().counters.cfs_few_restless, 1);
+    const double carried = b.carried("G03").value, pinned = b.pinnedAt();
+    b.epoch("", {{"G01", 0.12}, {"G03", 0.12}});
+    EXPECT_NEAR(b.carried("G03").value - carried, -b.last["G03"], 0.010);
+    EXPECT_NEAR(b.pinnedAt() - pinned, -b.last["G01"], 0.010);
+}
+
+TEST(ClockFollow, AStepThatItsStationsDoNotShareMovesNoValue) {
+    Bed b("split", "step", {{"G01", 0.020}, {"G03", 0.020}});
+    for (int k = 0; k < 40; ++k) b.epoch();
+    const double carried = b.carried("G03").value;
+    b.epoch("", {{"G03", 0.12}}, "G03");
+    EXPECT_DOUBLE_EQ(b.carried("G03").value, carried);
+    EXPECT_GT(std::sqrt(b.carried("G03").fold.q_applied_m2 - b.carried("G03").fold.pfq_add_m2), 0.012);
+    EXPECT_EQ(b.fx.ctx().counters.cfs_split, 1);
 }
 
 TEST(ClockFollow, ReadChangesNothingAndOffReadsNothing) {

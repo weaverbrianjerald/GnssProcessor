@@ -16,10 +16,13 @@
  *    move: the weighted median of the readings, each weighted by one over the size it may have.
  * 3. **Own motion** (@ref clockOwnMotion).  The mean square of the satellite's last readings less the mean of their s^2, m^2.  It
  *    counts only where the ratio of the two is beyond the F distribution at @ref kClockFollowLevel.  Otherwise the satellite is
- *    quiet and nothing changes for it.
+ *    quiet and nothing changes for it: today's tie, and today's answer to a single large step (network/solve/ClockStepMove.hpp).
  * 4. **Answer** (@ref clockFollowAnswer), for a restless one:
  *    - form @c own: the value stays, the tie's noise is m^2;
  *    - form @c step: the value moves by g times the reading, g = m^2 / (m^2 + s^2), and the tie's noise is what is left, g s^2.
+ * 5. **No reading** (too few stations without a flagged arc; a large step of a clock can flag most of its arcs).  A quiet clock keeps
+ *    today's tie.  A restless one gets a tie of its own motion for that epoch in both forms, for today's is known to be too tight
+ *    for it.  So does one whose step its stations do not share (@ref kSatelliteStepShare).  All are counted for the run's end.
  *
  * The reference clock (the pivot) is pinned.  In the form @c step its pinned value moves the same way, and what is left of its
  * motion in either form goes into all the others together (networkCarryPivotFrame, network/state/CarryDisposition.hpp).
@@ -28,10 +31,9 @@
  * those of this epoch again, so the noise that @c step claims is not independent of the data it meets.  @c own claims only the
  * freedom the clock has shown to need.
  *
- * A satellite read by too few stations keeps today's tie in that epoch.  Both are counted for the run's end.
- *
- * It takes the place of the single moves of network/solve/ClockStepMove.hpp, with whose machinery the values move, and it needs what
- * that needs (@ref GnssProcessor::clockStepMoveOffReason "clockStepMoveOffReason").  Card CFS.
+ * The single moves of network/solve/ClockStepMove.hpp stay in force for every clock that this rule has not moved in the epoch.  The
+ * values move by the same machinery, and the rule needs what that needs
+ * (@ref GnssProcessor::clockStepMoveOffReason "clockStepMoveOffReason").  Card CFS.
  */
 
 #include "config/NetworkConfigTypes.hpp"   // ClockFollowForm
@@ -124,7 +126,7 @@ inline bool clockFollowActs(ClockFollowForm form) { return form == ClockFollowFo
  * fold decision, the coupling rows' inputs and the station rows read the carry.
  *
  * Gate: @c NetworkKnobs::clock_follow; off, it returns at once.  With @c read it writes its own history, counters and trace alone.
- * @param run The run (written: the satellites' @c clock_follow_*, @c clock_stepped_m and @c clock_read_s, the constellations'
+ * @param run The run (written: the satellites' @c clock_follow_* and @c clock_stepped_m, the constellations'
  *            @c clock_follow_pivot_m2, in the form step every reference to a moved clock, the counters, the traces).
  * @param ep  The epoch (read: its time and clock, @c events.slip.clock_follow_read).
  */
@@ -137,8 +139,9 @@ struct ClockFollowCounters {
     long long cfs_restless{0};        ///< Of them, of satellites counted as restless.
     long long cfs_moved{0};           ///< Held values moved.
     long long cfs_pivot_moved{0};     ///< Of them, of a pinned reference clock.
-    long long cfs_few{0};             ///< Held clocks without a reading in an epoch (too few stations): today's tie.
-    long long cfs_few_restless{0};    ///< Of them, of satellites counted as restless.
+    long long cfs_few{0};             ///< Held clocks and reference clocks without a reading in an epoch (too few stations).
+    long long cfs_few_restless{0};    ///< Of them, of satellites counted as restless: a tie of their own motion, a quiet one keeps today's.
+    long long cfs_split{0};           ///< Steps of a restless clock that its stations did not share: not followed.
     long long cfs_flagged_arcs{0};    ///< Arcs left out of the readings for a slip flag.
     long long cfs_edges{0};           ///< Satellites that began or ceased to count as restless.
     double    cfs_max_move_m{0.0};    ///< The largest move (m).

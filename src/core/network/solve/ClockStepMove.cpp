@@ -15,7 +15,6 @@
 #include "network/driver/RunTypes.hpp"        // LocalCarry, CoupledShared
 #include "network/qc/Relevel.hpp"             // ephCutoverShiftCarry
 #include "network/qc/RobustStats.hpp"         // medianMidMean
-#include "network/solve/ClockFollow.hpp"      // clockFollowActs
 #include "network/solve/Estimator.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
@@ -130,7 +129,10 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     const std::optional<double> before_s = ctx.carry.clock_steps_s;
     ctx.carry.clock_steps_s    = now_s;   // the next steps run from here, whatever becomes of the epoch
     ctx.carry.clock_steps_dt_s = dt;
-    if (clockFollowActs(ctx.knobs.clock_follow)) return;   // every step has been answered (network/solve/ClockFollow.hpp)
+    const auto followed = [&](const std::string& sat) {   // answered in this epoch by network/solve/ClockFollow.hpp
+        const bool* const moved = net::getSat(entities.sats, sat, &net::SatelliteState::clock_follow_moved);
+        return moved != nullptr && *moved;
+    };
 
     const auto row = [&](const std::string& sat, double step, const EpochEvents::Slip::SatelliteStepSeen& seen, const char* action,
                          const std::string& detail) {   // the statistic beside the reading's own noise
@@ -186,6 +188,13 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
             level.sat = pivot;
         }
         level.loose_s = othersLoose(sys, pivot) ? now_s : loose_s;
+        if (followed(pivot)) {
+            const double last_loose_s = level.loose_s;
+            level         = net::PivotLevel{};   // its readings so far are in the value
+            level.sat     = pivot;
+            level.loose_s = last_loose_s;
+            continue;
+        }
         const bool named = sat_clock_step.count(pivot) > 0;
         const auto it    = sat_step_seen.find(pivot);
         if (it == sat_step_seen.end()) {
@@ -240,7 +249,7 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     for (const auto& [sat, named] : sat_clock_step) {
         (void)named;   // the size read by all its stations counts, not the pool's
         const auto it = sat_step_seen.find(sat);
-        if (is_pivot.count(sat) > 0 || it == sat_step_seen.end()) continue;
+        if (is_pivot.count(sat) > 0 || it == sat_step_seen.end() || followed(sat)) continue;
         const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;
         if (seen.split) leaveSplit(sat, seen);
         if (!seen.large) continue;

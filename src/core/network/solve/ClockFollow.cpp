@@ -104,11 +104,13 @@ void networkClockFollow(NetworkRun& run, const NetworkEpoch& ep) {
     const double now_s = ep.clock.pl_now_s;
     const double dt = ep.clock.dt;
     const std::map<std::string, SatelliteStepRead>& read = ep.events.slip.clock_follow_read;
+    const std::map<std::string, EpochEvents::Slip::SatelliteStepSeen>& seen = ep.events.slip.sat_step_seen;
     // ---- End of the bindings ----
     const ClockFollowForm form = ctx.knobs.clock_follow;
     if (form == ClockFollowForm::Off) return;
     const bool acts = clockFollowActs(form);
     net::dropAll(entities.sats, &net::SatelliteState::clock_follow_tie_m2);   // last epoch's
+    net::dropAll(entities.sats, &net::SatelliteState::clock_follow_moved);
     net::dropAll(entities.constellations, &net::ConstellationState::clock_follow_pivot_m2);
     const std::optional<double> before_s = ctx.carry.clock_steps_s;
     const double before_dt  = ctx.carry.clock_steps_dt_s;
@@ -135,6 +137,11 @@ void networkClockFollow(NetworkRun& run, const NetworkEpoch& ep) {
 
     std::map<std::string, double> move;           // the steps the held values move by, all in one walk below
     std::set<std::string>         late, moved_pivots;
+    const auto tie = [&](System sys, const std::string& sat, double tie_m2) {   // the reference clock's goes into all the others
+        const auto pit = pivot_of.find(sys);
+        if (pit != pivot_of.end() && pit->second == sat) net::put(entities.constellations, sys, &net::ConstellationState::clock_follow_pivot_m2) = tie_m2;
+        else                                             net::putSat(entities, sat, &net::SatelliteState::clock_follow_tie_m2) = tie_m2;
+    };
     for (auto& [sys, readings] : by_system) {
         const double center = clockFollowCenter(readings);
         const auto   pit    = pivot_of.find(sys);
@@ -150,18 +157,19 @@ void networkClockFollow(NetworkRun& run, const NetworkEpoch& ep) {
             }
             net::putSat(entities, r.sat, &net::SatelliteState::clock_follow_restless) = r.own.restless;
 
-            const ClockFollowAnswer a        = clockFollowAnswer(r, form);
+            // A step that its stations do not share is theirs, not the clock's: no value moves by it.
+            const auto              at       = seen.find(r.sat);
+            const bool              split    = r.own.restless && at != seen.end() && at->second.split;
+            const ClockFollowAnswer a        = clockFollowAnswer(r, split && acts ? ClockFollowForm::Own : form);
             const bool              is_pivot = pit != pivot_of.end() && pit->second == r.sat;
-            if (a.tie_m2 > 0.0) {
-                if (is_pivot) net::put(entities.constellations, sys, &net::ConstellationState::clock_follow_pivot_m2) = a.tie_m2;
-                else          net::putSat(entities, r.sat, &net::SatelliteState::clock_follow_tie_m2) = a.tie_m2;
-            }
+            if (split) ++cnt.cfs_split;
+            if (a.tie_m2 > 0.0) tie(sys, r.sat, a.tie_m2);
             if (a.move_m != 0.0) {
                 move[r.sat] = a.move_m;
+                net::putSat(entities, r.sat, &net::SatelliteState::clock_follow_moved) = true;
                 if (before_s && r.since_s < *before_s) late.insert(r.sat);
                 if (is_pivot) moved_pivots.insert(r.sat);
             }
-            if (acts) net::putSat(entities, r.sat, &net::SatelliteState::clock_read_s) = now_s;   // read on from here
             if (traces.clock_follow_trace.is_open())
                 traces.clock_follow_trace << fmt::format("{},{:.3f},{},{},{},{:.6f},{:.6f},{:.2f},{:.6f},{:.6f},{:.3e},{},{:.6f},{:.6f},{:.1f}\n", t.week, t.tow,
                                                          r.sat, is_pivot ? "pivot" : "carried", r.stations, r.step_m, r.se_m, r.se_free, center,
@@ -182,13 +190,25 @@ void networkClockFollow(NetworkRun& run, const NetworkEpoch& ep) {
         if (moved_pivots.count(sat) > 0) ++cnt.cfs_pivot_moved;
         cnt.cfs_max_move_m = std::max(cnt.cfs_max_move_m, std::abs(move.at(sat)));
     }
-    // Held clocks that were not read keep today's tie.
-    for (const auto& [sat, st] : ctx.carry.clk_anchor.sat) {
-        if (!st.anchored || read.count(sat) > 0 || (ctx.knobs.cta_max_gap_s > 0.0 && now_s - st.t_last > ctx.knobs.cta_max_gap_s)) continue;
+    // Held clocks that were not read.  A quiet one keeps today's tie.  What a restless one did is not known, only how much it moves in
+    // an epoch: its tie takes that.
+    const double span = before_s && regular_dt > 0.0 ? std::max(1.0, (now_s - *before_s) / regular_dt) : 1.0;
+    const auto unread = [&](const std::string& sat) {
         ++cnt.cfs_few;
-        const bool* const restless = net::getSat(entities.sats, sat, &net::SatelliteState::clock_follow_restless);
-        if (restless != nullptr && *restless) ++cnt.cfs_few_restless;
+        const auto* const past = net::getSat(entities.sats, sat, &net::SatelliteState::clock_follow_past);
+        const ClockOwnMotion own = past != nullptr ? clockOwnMotion(*past, kClockFollowLevel) : ClockOwnMotion{};
+        if (!own.restless) return;
+        ++cnt.cfs_few_restless;
+        if (acts) tie(systemOfSat(sat), sat, own.var_m2 * span);
+    };
+    for (const auto& [sat, st] : ctx.carry.clk_anchor.sat) {
+        const auto pit = pivot_of.find(systemOfSat(sat));
+        if (!st.anchored || read.count(sat) > 0 || (pit != pivot_of.end() && pit->second == sat)
+            || (ctx.knobs.cta_max_gap_s > 0.0 && now_s - st.t_last > ctx.knobs.cta_max_gap_s)) continue;
+        unread(sat);
     }
+    for (const auto& [sys, pivot] : pivot_of)
+        if (read.count(pivot) == 0) unread(pivot);
 }
 
 int networkClockFollowRunEnd(const NetworkRunEndView& v) {
@@ -199,10 +219,11 @@ int networkClockFollowRunEnd(const NetworkRunEndView& v) {
     const char* const name = form == ClockFollowForm::Read ? "read" : form == ClockFollowForm::Own ? "own" : "step";
     log.log(c.cfs_read > 0 ? spdlog::level::info : spdlog::level::warn,
             "Network (clocks that follow their measured step): form '{}'; {} epoch(s) with {} reading(s), {} of them of restless clocks; {} held value(s) "
-            "moved, {} of them a reference clock's, the largest by {:.4f} m; {} held clock-epoch(s) without a reading kept today's tie, {} of them of "
-            "restless clocks; {} arc-epoch(s) left out for a slip flag; {} time(s) a clock began or ceased to count as restless{}",
+            "moved, {} of them a reference clock's, the largest by {:.4f} m; {} clock-epoch(s) without a reading, {} of them of restless clocks, tied by "
+            "their own motion; {} step(s) of a restless clock that its stations did not share, not followed; {} arc-epoch(s) left out for a slip flag; "
+            "{} time(s) a clock began or ceased to count as restless{}",
             name, c.cfs_epochs, c.cfs_read, c.cfs_restless, c.cfs_moved, c.cfs_pivot_moved, c.cfs_max_move_m, c.cfs_few, c.cfs_few_restless,
-            c.cfs_flagged_arcs, c.cfs_edges, c.cfs_read > 0 ? "." : ": INERT, no step was ever read.");
+            c.cfs_split, c.cfs_flagged_arcs, c.cfs_edges, c.cfs_read > 0 ? "." : ": INERT, no step was ever read.");
     // The clocks as they stand at the end, the restless ones by size.
     std::vector<std::pair<double, std::string>> restless;
     int quiet = 0;
