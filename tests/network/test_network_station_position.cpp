@@ -65,6 +65,7 @@
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/state/StationParams.hpp"
+#include "../support/PendingCouplingRows.hpp"
 
 #include <Eigen/Dense>
 
@@ -798,11 +799,11 @@ TEST(StationPositionBlock, APositionColumnJoinsTheWhitenedBlockWithItsCrossTerms
         positionCol(2, &pe, cdiag[2]), positionCol(3, &pn, cdiag[3]), positionCol(4, &pu, cdiag[4])};
     auto cb = f.make();
     ASSERT_TRUE(cb.buildLocalBlock(bc));
-    ASSERT_EQ(cb.crows.size(), 5u);
+    ASSERT_EQ(pendingRows(cb).size(), 5u);
     EXPECT_EQ(f.R.pl_blk_pos_cols, 3);
     EXPECT_TRUE(f.R.pos_refused.empty());
     for (std::size_t k = 0; k < 5; ++k)
-        EXPECT_EQ(cb.crows[k].tag.kind, k < 2 ? CK::BlockAmbiguityCarry : CK::BlockRxPositionCarry) << k;
+        EXPECT_EQ(pendingRows(cb)[k].tag.kind, k < 2 ? CK::BlockAmbiguityCarry : CK::BlockRxPositionCarry) << k;
     // Sigma carries the harvested cross terms between the offsets and the ambiguities.
     const Eigen::MatrixXd& S = f.R.pl_blk.Sigma;
     ASSERT_EQ(S.rows(), 5);
@@ -817,10 +818,11 @@ TEST(StationPositionBlock, APositionColumnJoinsTheWhitenedBlockWithItsCrossTerms
     Eigen::MatrixXd Hr = Eigen::MatrixXd::Zero(5, f.R.A_r.cols());
     Eigen::MatrixXd Hs = Eigen::MatrixXd::Zero(5, f.R.A_s.cols());
     Eigen::VectorXd z(5);
+    const std::vector<PendingRow> pending = pendingRows(cb);
     for (int k = 0; k < 5; ++k) {
-        for (const auto& lc : cb.crows[static_cast<std::size_t>(k)].local) Hr(k, lc.first) = lc.second;
-        for (const auto& sc : cb.crows[static_cast<std::size_t>(k)].shared) Hs(k, sc.first) = sc.second;
-        z(k) = cb.crows[static_cast<std::size_t>(k)].y;
+        for (const auto& lc : pending[static_cast<std::size_t>(k)].local) Hr(k, lc.first) = lc.second;
+        for (const auto& sc : pending[static_cast<std::size_t>(k)].shared) Hs(k, sc.first) = sc.second;
+        z(k) = pending[static_cast<std::size_t>(k)].y;
     }
     Eigen::MatrixXd Hr_raw = Eigen::MatrixXd::Zero(5, f.R.A_r.cols());
     Eigen::MatrixXd Hs_raw = Eigen::MatrixXd::Zero(5, f.R.A_s.cols());
@@ -850,7 +852,7 @@ TEST(StationPositionBlock, ARefusedColumnIsRecordedForTheBackstop) {
     ASSERT_EQ(f.R.pos_refused.size(), 1u);
     EXPECT_EQ(f.R.pos_refused[0], 2);
     EXPECT_EQ(f.R.pl_blk_pos_cols, 0);
-    EXPECT_EQ(cb.crows.size(), 2u);   // the ambiguities' rows only
+    EXPECT_EQ(pendingRows(cb).size(), 2u);   // the ambiguities' rows only
 }
 
 // ===========================================================================================

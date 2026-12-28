@@ -44,6 +44,7 @@
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 #include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
+#include "../support/PendingCouplingRows.hpp"
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -277,8 +278,8 @@ TEST(ZwdTimeLinkFloatVehicleTest, BlockGainsTheWetDelayColumnAtTheDriversVarianc
     EXPECT_DOUBLE_EQ(S(2, 1), cross);
     EXPECT_EQ(f.R.pl_blk_zwd_cols, 1);
     EXPECT_EQ(f.R.pl_blk_zwd_missing_cross, 0);
-    ASSERT_EQ(cb.crows.size(), 3u);
-    EXPECT_EQ(cb.crows[2].local_col, 2);   // the wet delay's whitened row
+    ASSERT_EQ(pendingRows(cb).size(), 3u);
+    EXPECT_EQ(pendingRows(cb)[2].local_col, 2);   // the wet delay's whitened row
 }
 
 // =============================================================================

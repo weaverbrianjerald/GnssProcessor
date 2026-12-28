@@ -918,6 +918,7 @@ void networkEmitStore(NetworkRun& run, const NetworkEpoch& ep, NetworkSolutionEp
                 row.sig_enu_m = enuSigmaFromEcefCovariance(pos_cov, cl_truth_llh);
                 row.sig_3d_m  = sigma3dFromCovariance(pos_cov);
                 fillConsumerTraceAr(row, ar_ran, ar);
+                row.by_constellation = config_.getArFixByConstellation();   // the derived consumer's value
                 // An epoch the rule for satellites without their stream records left without a corrected
                 // solution (below the solvable floor) is marked; never set unless that rule is armed.
                 if (consumer->lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";

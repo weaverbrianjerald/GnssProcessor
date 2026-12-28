@@ -1039,6 +1039,7 @@ add_executable(gnss_tests
     tests/test_ar_stage_held_pairs_wide_lane.cpp
     tests/test_ar_fix_quality.cpp
     tests/test_ar_unheld_search.cpp
+    tests/test_ar_fix_by_constellation.cpp
     tests/test_fixing_readout.cpp
     tests/test_float_phase_scale.cpp
     tests/test_network_iono_file.cpp
@@ -1143,6 +1144,7 @@ add_executable(gnss_tests
     tests/network/test_service_mode_clock_refusals.cpp
     tests/network/test_loader_message_conditions.cpp
     tests/network/test_posture_user_colour_state.cpp
+    tests/network/test_posture_phase_families.cpp
     tests/network/test_config_asked_vs_in_effect_network.cpp
     tests/network/test_config_asked_vs_in_effect_derived.cpp
     tests/network/test_run_manifest_toggles.cpp
@@ -1221,6 +1223,7 @@ add_executable(gnss_tests
     tests/network/test_network_run_end.cpp
     tests/network/test_network_entities_records.cpp
     tests/network/test_network_epoch_observers.cpp
+    tests/network/test_slip_after_restart.cpp
     tests/network/test_network_live_record.cpp
     tests/network/test_network_sat_clock_event.cpp
     tests/network/test_network_iftd_sat_centre.cpp
@@ -1384,6 +1387,7 @@ add_executable(gnss_tests
     tests/network/test_coupling_snapshot_term.cpp
     tests/network/test_estimator_typed_column.cpp
     tests/network/test_coupling_exact_row_scratch.cpp
+    tests/network/test_coupling_exact_rows_together.cpp
     tests/network/test_coupling_long_horizon.cpp
     tests/network/test_carry_recursion_oracle.cpp
     tests/network/test_network_clock_clone.cpp

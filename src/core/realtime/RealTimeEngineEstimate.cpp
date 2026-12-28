@@ -370,6 +370,15 @@ void RealTimeEngine::resolveAmbiguities(RtEpochContext& ctx) {
             ar_result = ambiguity_resolver_->resolve(*state_manager_, modeled_obs, wl_ambs, wl_fracs, wl_quality);
             last_ar_ran_ = true;
             last_ar_result_ = ar_result;   // recorded even when not accepted (carries num_candidates)
+            // The edges of each constellation's held set (fix_by_constellation; empty otherwise).
+            for (const ConstellationHeldEvent& e : ar_result.split_events) {
+                if (e.start)
+                    log->info("{}AR by constellation: held set of {} STARTS ({} held pair(s))", epoch_prefix, e.system,
+                              e.n_held);
+                else
+                    log->info("{}AR by constellation: held set of {} ENDS ({} held pair(s) before; the constellation is {} "
+                              "the DD pairs)", epoch_prefix, e.system, e.n_held, e.present ? "still in" : "absent from");
+            }
             if (ar_result.state_written && !ar_result.success) {   // ewl_decided_first: the held extra-wide lanes alone
                 state_manager_->setStateVector(ar_result.fixed_state);
                 state_manager_->setCovariance(ar_result.fixed_covariance);
@@ -456,6 +465,8 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
     if (ambiguity_resolver_->unheldSearchActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->unheldSearchRunEndLine());
+    if (ambiguity_resolver_->fixByConstellationActive())   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info("[{}] {}", tag, ambiguity_resolver_->fixByConstellationRunEndLine());
     if (ambiguity_resolver_->fixingGateFormsActive())   // silent unless armed
         log_manager_.getLogger("rt_engine")->info("[{}] {}", tag,
                                                   ambiguity_resolver_->fixingGatesRunEndLine());
@@ -515,6 +526,11 @@ void RealTimeEngine::logArFixQualitySummary(const char* tag) const {
             "[{}] Third-signal rule: {} observables removed for a missing phase-bias record, on {} satellite-epochs "
             "(processing.ssr_drop_unrecorded_third_signal)", tag, signal_rules_.third_signal_removed,
             signal_rules_.third_signal_sat_epochs);
+    if (config_.getThirdSignalPhaseSigmaScale() > 1.0)   // silent unless armed
+        log_manager_.getLogger("rt_engine")->info(
+            "[{}] Third-signal phase stated {:.3f} times less accurate: {} phase row(s) "
+            "(filter.measurement_noise.third_signal_phase_sigma_scale).  0 is inert wiring, or no third signal.", tag,
+            config_.getThirdSignalPhaseSigmaScale(), signal_rules_.third_phase_scaled);
 }
 
 /**
