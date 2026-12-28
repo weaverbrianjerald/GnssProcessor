@@ -576,3 +576,9 @@ Run `runs_fast/evleg_1s_fast1s_age30_td`, the engine and the data of the 1 s run
 - **The way in for the fast process's slips can wait** at 1 s too: 2 arcs in ten minutes against the bar of 17, on this set.
 - **What is left out now** (2.1 %) is nearly all from the first minute: phases tracked only since this process began, until a solve from after its start is in use.
 - **Not shown:** that the test still finds a slip. The set has none. A slip is met once now, at its own epoch. At 1 s the tests on phase alone (geometry-free, ionosphere-free) are the sharper ones; planted slips have to show it.
+
+## 2026-12-27, 23:29: two limits of that mend, from the ledger
+
+- **It is not proven on observed data, and there is a reason for doubt.** The ledger keeps `mw_detect_reference` `time_difference` off for receivers at 30 s (2026-12-06, 85 field starts). It brings a second check with a fixed bound: the running mean against the median of the last 20 samples, 0.4 of a wide lane. Slow code error passed that bound at SCRZ and UTQI, 236 Galileo
+  and 179 GPS flags against 24 and 72. At 1 s the median covers 20 s, so slow code error may do the same. The set here cannot show it: its code noise lasts 10 s and no longer. If observed 1 s data show it, the test of the step is needed without that second check.
+- **"The receivers in real time included" was too wide.** `realtime_ppp_rtk.json`, `realtime_igs_ntrip.json` and `sbf_replay_covl145.json` set `time_difference` already; `realtime_ppp_rtk_AR.json` and `sbf_replay.json` run the test as it is by default.
