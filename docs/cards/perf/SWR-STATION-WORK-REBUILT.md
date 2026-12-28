@@ -1,0 +1,68 @@
+# SWR: the station work of the network epoch rebuilt where its structure is slow
+
+**STATUS**
+
+- **id:** SWR
+- **topic:** perf
+- **status:** open
+- **summary:** Pre-registered 2026-12-27 on the managing session's order (section 4 of `orders/rapid_1227.md`, the author's aim: the full network at speed). Step 1, first built: a station's carried rows updated together and kept as one matrix, equal to the bit. Then the census, one leverage matrix per station. A third rebuild, the station's unknowns relative to the shared ones, is judged on its own gain and not started
+- **dates:** 2026-12-27 (pre-registered; step 1 written)
+- **knobs / posture:** none. Step 1 moves no output, so it has no key.
+- **code:** step 1 on branch `perf/carried-rows-matrix-2026-12-27`, from round 52 (`fd9a955`): `couplingExactRows` (`network/carry/CouplingExact`), `blockRows` and `PendCplBlock` (`network/carry/Coupling`), `PlBlockRaw::shared` (`network/driver/RunTypes.hpp`); unit file `tests/network/test_coupling_exact_rows_together.cpp`
+- **run dirs:** design, forecasts, commands and readings in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/rows/`; timing programs in `speed/` beside it; runs `D:/GnssProcessorSupport/runs_rows`
+- **source:** `D:/GnssProcessorSupport/gates/full_network_1227/STRUCTURES.md` (the proposal and its corrections); the sampled profile of card [SSP](SSP-SERIAL-SPLIT.md); card [PES](../../record/refound/PES_parallel_epoch_stages_2026-10-29.md), for the rule of identical output
+
+**Outcome.** Open. Step 1 is built and moves nothing: starts from saved states on the simulator and on 2026 day 146 give products, tables and saved states equal to the byte. A start of 30 minutes on day 146 takes 13 % less processor time. The gain in an epoch's wall time is not measured yet: it needs a quiet machine.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. Question
+
+Which parts of the station work are slow by their structure and not by their arithmetic, and what does a rebuild of each save?
+
+## 2. Step 1: the carried rows
+
+A station carries about 49 local values into the next epoch, each with its regression on all shared columns (339 in the two-system network). At every epoch the exact time update moves each of these rows by the walk of the shared
+columns. The profile of 2026-12-18 (GPS and Galileo, 4 threads, 413 ms an epoch) gives the coupling rows 228 thread milliseconds, 57 ms of wall time:
+
+| part | thread ms | why |
+|---|---:|---|
+| the sums of `couplingExactRow` | 124 | each row subtracts one column of the border's inverse after the other and is stored every time |
+| gathering and sorting | 74 | a row passes through four lists of (column, coefficient) pairs |
+| matrix algebra | 17 | the whitening |
+| memory requests | 10 | the lists |
+| searches by key | 2.5 | |
+
+What changes:
+
+1. All rows of a station are updated in one call. The sums run over tiles of the inverse, which all stations share, four rows at a time. Every value takes the same subtractions in the same order.
+2. A row's coefficients are added onto their columns, in the order of the additions before. Nothing is sorted.
+3. The block's coefficients are one matrix from the update to the station's rows.
+
+The carried terms themselves remain lists between two epochs: the snapshot, the event responses and the absent update edit them term by term.
+
+## 3. How step 1 is judged
+
+1. Unit cases, to the bit: the sums against the column-by-column form; rows alone against rows together; a block's rows against those of the scalar path.
+2. Starts from saved states (simulator, 2026 day 146, 30 minutes), engine before against after. A byte of a product, or of a trace outside its columns of wall time, that differs stops the step.
+3. The stage timers and the processor time of the same starts, then of a pair on a quiet machine. A gain under 18 ms an epoch at 4 threads takes the step back (forecast: about 35).
+4. The record once, before the step is offered.
+
+## 2026-12-27: step 1 built, first starts read
+
+Engine `gnss_processor_mnr1227u.exe` (da78734, sha256[:16] 734c143676fba8e0) against `gnss_processor_m1227r52_eq.exe` (fd9a955, dc3ab86ded78670a). Tables: `rows/twins.txt`, `speed/tiles.txt`.
+
+- **Unit cases:** 425 passed, 2 skipped (documented defects of another card), 0 failed.
+- **Starts of 30 minutes from the states of 03:00:** simulator, and day 146 twice. Products equal to the byte. Every table is equal but for columns of wall time, every log line but for times, the saved state but for the date it was written.
+- **Processor time, day 146:** 124.4 and 121.8 s before, 105.5 and 109.0 s after. The forecast was 4 to 10 s less, the reading is 15.8 s less; the difference is not explained. Simulator: 86.7 and 75.7 s.
+- **The sums alone,** in the timing program, 54 stations of 49 rows:
+
+| | before | over tiles | Eigen's matrix product |
+|---|---:|---:|---:|
+| 4 threads, 339 shared columns | 39.8 ms | 10.8 ms | 13.3 ms |
+| 4 threads, 944 shared columns | 242 ms | 68 ms | 100 ms |
+
+  The tiles give every one of 897,000 values equal to the bit. The matrix product, which rounds once where the update rounds twice, changes 92 % of them and is slower.
+- **Not judged:** wall time. Two runs of one engine read 320 and 215 ms for the same stage on the shared machine.
