@@ -128,7 +128,7 @@ Every one lies 30 s after the station's epoch before. At CHUR00CAN and YKRO00CIV
 
 True in the seven two-system reference files, one of six settings in one commit (card [ESU2](../network-vehicle/ESU2-NETWORK-STOP-SECOND-FORM.md), last heading, with the limits). The unit's stops on this form are read there. The files with GPS alone do not take it.
 
-**Saved states, a limit to come.** Today a resumed run starts this test anew. Once its memory is part of a saved state (card SVM), such a state goes only to a run with the same epoch interval. The setting takes a step of more than one and a half times the shortest one so far for one over missed epochs. A state saved by a run at 1 s would bring 1 s with it, and in a run at 30 s every ordinary step would then count as one (netstop-next, from buildtime's work on the saved state).
+**Saved states.** Since round 55 (2026-12-28) this test's memory is part of a saved state (card SVM), so a state goes only to a run with the same epoch interval; at another one its lines are left with a warning and it begins anew. The setting takes a step of more than one and a half times the shortest one so far for one over missed epochs. A state saved by a run at 1 s would bring 1 s with it, and in a run at 30 s every ordinary step would then count as one (netstop-next, from buildtime's work on the saved state).
 
 **On the record** 60 readings of the slip test span missed epochs in the nine networks with two systems. From the first of them on the pooled scale and the bars of the table `network_if_slip.csv` move at other stations too, by 1 part in 10,000 in the middle; products are forecast to move on days 147 and 155 alone.
 
