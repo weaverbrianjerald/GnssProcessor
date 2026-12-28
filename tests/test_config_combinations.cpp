@@ -178,6 +178,9 @@ TEST(ConfigCombinationsTest, TheReferenceNetworkMayRunAndItsOwnPairsAreRefused) 
     expectOnly(refusedOfReference("net_user_fraction", [](nlohmann::json& j) {
                    j["estimation"]["accumulate_phase_windup"] = false;
                    j["network"]["closed_loop"]["consumer_undifferenced"] = false;
+                   // The test of the integers after a stop needs the whole cycles too, and would be refused first.
+                   j["network"]["ring_fix"]["network_stop_test_level"] = 0.0;
+                   j["network"]["ring_fix"]["network_stop_test_stations"] = false;
                }), "network.closed_loop.consumer_undifferenced");
     // The same receiver without the network beside it: on kept products, and not at all.  The frozen file has no test
     // of a returning station, which runs a receiver of its own.

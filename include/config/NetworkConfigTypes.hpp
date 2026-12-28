@@ -366,10 +366,13 @@ namespace GnssProcessor {
          * count (@c PppModel::decideConstellationCanonicals).  With this key, a candidate counts only
          * the satellites whose bias for that signal is on the stream at that epoch, so a band
          * whose most-tracked signal the stream does not correct (C2L or L2S where the stream carries
-         * C2W and L2W) latches the corrected one; a band's code, or its phase, for which no candidate has
-         * a stream bias keeps today's counts.  The phase matters as much as the code: with
+         * C2W and L2W) latches the corrected one; a band's code for which no candidate has a stream
+         * bias keeps today's counts, and so does its phase, unless the band's code was ruled: the phase
+         * then takes the code's attribute.  The phase matters as much as the code: with
          * @c drop_unrecorded_phase_bias every satellite of a constellation that latched a phase
-         * without a stream bias is left out for the whole run.  Read by the consumer engine from this struct
+         * without a stream bias is left out for the whole run.  Under that rule, too, a constellation is
+         * not decided before the stream has a phase bias for it.
+         * Read by the consumer engine from this struct
          * (@c RealTimeEngine::refreshLatchBiasCoverage_); it never reaches the producer's solve or
          * its resume fingerprint.
          */
@@ -1109,6 +1112,13 @@ namespace GnssProcessor {
         /// the network's pool); the bar @ref gf_arc_jump_joint_bar, the floor and the multiplier are not
         /// read.  In [0, 1000]; read only with @ref gf_arc_jump.
         int gf_arc_jump_hybrid_m{ 0 };
+        /// The hybrid form's ionosphere-free term does not believe an own scale that the station's other lines of sight call
+        /// impossible (@c network.cycle_slip.gf_arc_jump_own_scale_check; network/slip/GfArcJump.hpp, "The hybrid form").
+        /// The value is the remainder of a fit by medians, which leaves the middle line of sight nothing; m nothings in a row
+        /// make a scale of micrometres, and the next ordinary step frees a healthy arc, about one a network in six hours.
+        /// False (the default): byte-identical.  Read only with @ref gf_arc_jump_hybrid_m.  Changes the solve through the
+        /// flags; not fingerprinted.
+        bool gf_arc_jump_own_scale_check{ false };
         /// The three-carrier slip test (@c network.cycle_slip.three_carrier_m; card L5T,
         /// network/slip/ThreeCarrier.hpp).  0 (the default): off, byte-identical.  m > 0: on GPS arcs with code and
         /// phase on bands 1, 2 and 5, the one-epoch step of IF(L1,L2) - IF(L1,L5) (free of geometry and of the

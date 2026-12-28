@@ -9,6 +9,7 @@
 #include "network/state/ClockStepMemory.hpp" // networkClockStepMemoryRestore
 #include "network/state/StationMemory.hpp" // networkStationMemoryRestore (network.resume_station_memory_restore)
 #include "network/driver/Epoch.hpp"          // NetworkEpoch (the readout's epoch)
+#include "network/driver/ProcessTime.hpp"    // processCpuMs (beside the wall of each sub-block)
 #include "rinex/MultiRinexSync.hpp"      // SyncedEpoch
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
@@ -134,6 +135,7 @@ void networkSubBegin(NetworkRun& run, SubBlock b) {
     if (!ctx.knobs.sec_timers_on) return;
     sub_wall0[b] = std::chrono::steady_clock::now();
     sub_tmr0[b]  = est.sectionTimers();
+    timing.sub_cpu0[b] = processCpuMs();
 }
 
 void networkSubEnd(NetworkRun& run, SubBlock b) {
@@ -155,6 +157,7 @@ void networkSubEnd(NetworkRun& run, SubBlock b) {
       + (t.cov_consumers_ms - sub_tmr0[b].cov_consumers_ms);
     timing.sub_blocks[b].covcon_ms += t.cov_consumers_ms   - sub_tmr0[b].cov_consumers_ms;
     timing.sub_blocks[b].covcalls  += t.cov_consumer_calls - sub_tmr0[b].cov_consumer_calls;
+    timing.sub_blocks[b].cpu_ms    += processCpuMs() - timing.sub_cpu0[b];
 }
 
 // ---- The epoch's section-timer frame ----

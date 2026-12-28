@@ -33,7 +33,7 @@
  *
  * The single moves of network/solve/ClockStepMove.hpp stay in force for every clock that this rule has not moved in the epoch.  The
  * values move by the same machinery, and the rule needs what that needs
- * (@ref GnssProcessor::clockStepMoveOffReason "clockStepMoveOffReason").  Card CFS.
+ * (@ref GnssProcessor::clockStepMoveOffReason "clockStepMoveOffReason").
  */
 
 #include "config/NetworkConfigTypes.hpp"   // ClockFollowForm

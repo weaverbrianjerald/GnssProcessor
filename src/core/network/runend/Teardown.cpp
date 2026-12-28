@@ -14,6 +14,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/runend/RunEnd.hpp"
+#include "network/driver/ProcessTime.hpp"   // processCpuMs
 #include "network/driver/RunGroups.hpp"
 
 #include <spdlog/spdlog.h>
@@ -35,7 +36,8 @@ int networkTeardown(const NetworkRunContext& ctx,
     // manifest's complete record and the run-summary CSV read this one value.
     const double loop_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - run.timing.loop_begin).count();
-    const NetworkRunEndView view{ctx, config_, log, traces, setup, run, loop_ms};
+    const double loop_cpu_ms = processCpuMs() - run.timing.loop_begin_cpu_ms;
+    const NetworkRunEndView view{ctx, config_, log, traces, setup, run, loop_ms, loop_cpu_ms};
 
     // Every report, in the declared order.  A report returns 0, or a verdict for the exit
     // code; a later non-zero verdict replaces an earlier one, so the table's order is the

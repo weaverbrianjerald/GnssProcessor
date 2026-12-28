@@ -615,3 +615,7 @@ Desk work on the five days, no run (`gates/full_network_1227/beidou/locked/LOCKE
 - **The tree from the highest links** (card [HFT](HFT-HIGHEST-LINK-TREE.md), section 12): the satellites that were off are held again on days 144 and 146, no integer differs, and nothing is wrong on the simulator. The bar is missed on one line (BeiDou +3.15 points in hour 2 of day 146, 5 asked). Off.
 - **A stricter integer flag, on paper only** (`gates/full_network_1227/beidou/flag/DESIGN_FLAG.md`): the odds of the held links cannot carry it, since each was decided at a million to one or better. Proposed is a test of the links that refuse, at 1 in 1,000 against the other satellites' rate at the same epoch. Replayed on five days it takes every flag of C37, C23, C24 and C25 and 0.07 to 0.21 % of the others. The level was chosen with these days in view.
 - **C08 at low latitudes** (`gates/full_network_1227/beidou/sgoc/WHY_SGOC.md`): SGOC00LKA, DARW00AUS, COCO00AUS and MAJU00MHL often leave C08 open at 0.2 to 0.4 cycle, on low links. No other integer is shown, and most European stations that see C08 hold it. The second-order ionosphere is ruled out by size (0.03 to 0.05 cycle) and by sign. Cause open.
+
+## 2026-12-28: continued in part 4
+
+[Part 4](GCB-GPS-BEIDOU-REFERENCE-part4.md): eight whole days on the cluster (rule 4: this file approaches 60 KB).

@@ -5,14 +5,14 @@
 - **id:** UOS
 - **topic:** user-ar
 - **status:** open
-- **summary:** Pre-registered and written 2026-12-27 on two of the managing session's small rulings of that day (24 and 26). `network.closed_loop.elevation_mask_deg` gives the user of a network-mode file an elevation mask of its own; unset it has the file's, as before. At its start the user prints four settings beside what its file asks, because three of them are not the file's. No value changes. Built, and read on all 18 networks of the record on 2026-12-27: at 10 degrees the built-in user is better in nine of nine networks with two systems and in seven of nine with GPS alone; it goes into the seven two-system files.
-- **dates:** 2026-12-27 (written).
-- **knobs / posture:** `network.closed_loop.elevation_mask_deg` (default unset, byte-identical; armed nowhere).
+- **summary:** Pre-registered and written 2026-12-27 on two of the managing session's small rulings of that day (24 and 26). `network.closed_loop.elevation_mask_deg` gives the user of a network-mode file an elevation mask of its own; unset it has the file's, as before. At its start the user prints four settings beside what its file asks, because three of them are not the file's. No value changes. Built, and read on all 18 networks of the record on 2026-12-27: at 10 degrees the built-in user is better in nine of nine networks with two systems and in seven of nine with GPS alone; 10 degrees stand in the seven two-system files since 2026-12-28.
+- **dates:** 2026-12-27 (written). 2026-12-28 (armed in the two-system files).
+- **knobs / posture:** `network.closed_loop.elevation_mask_deg` (default unset, byte-identical; 10 in the seven two-system reference files since 2026-12-28).
 - **code:** `GnssConfig::deriveClosedLoopConsumerConfig` and the loader (`src/core/config/GnssConfigLoadNetwork.cpp`), `closedLoopUserReplacedLine` (`src/core/app/ClosedLoopUser.cpp`), its two call sites (the built-in user in `src/core/network/driver/SetupUser.cpp`, the replay and live user in `ClosedLoopUser.cpp`); unit cases in `tests/test_closed_loop_live_user.cpp`; branch `fix/user-rulings-2026-12-27`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_uszs/_rap_MK15_*` and `_rap_MK10_*`.
 - **source:** `D:/GnssProcessorSupport/gates/card_census_1222/SMALL_RULINGS.md`, rows 24 and 26 (2026-12-27).
 
-**Outcome.** Open. The key and the line are built with their unit cases and merged (round 52). Read on all 18 networks of the record (last section): at 10 degrees hours 2 to 6 are better in nine of nine networks with two systems (middle 2.7 mm) and no held integer differs. With GPS alone seven of nine are better (middle 8.9 mm) and day 154 is 16 mm worse, by the low satellites themselves. Second reader newuser-fixes: agree. The managing session adopts it for the seven two-system files; the GPS-only files keep 15 degrees.
+**Outcome.** Open. The key and the line are built with their unit cases and merged (round 52). Read on all 18 networks of the record, twice (2026-12-27 and, on round 53's files, 2026-12-28): at 10 degrees hours 2 to 6 are better in nine of nine networks with two systems (middle 2.7 mm) and no held integer differs. With GPS alone seven of nine are better (middle 8.9 mm) and day 154 is 16 mm worse, by the low satellites themselves; on the new simulator data set the GPS-only simulator is 18 mm worse too. Second reader newuser-fixes: agree. Armed on 2026-12-28 in the seven two-system files; the GPS-only files keep 15 degrees.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -89,3 +89,21 @@ The other twelve networks, replayed as in the section on six. 3D error, middle o
 The low satellites pull the height with every degree less while the receiver still holds. The same pull takes the pair's fraction over the test's bound between 14 and 13 degrees: a right integer refused, worth 12 of the 16 mm. What the low satellites carry on that day is not known.
 
 **Ruling of the managing session, 2026-12-27:** 10 degrees in the seven two-system files. The GPS-only files keep 15 for now, because their loss on day 154 is the low satellites' doing and not one decision alone. Two masks therefore stand side by side, and a table that holds the GPS-only files' own user beside the record's 17 receivers, which run at 10, says so. Page `D:/GnssProcessorSupport/gates/userside_1221/ARM_READY_mask.md`; tools and forecasts in `adopt/` of that folder.
+
+## 2026-12-28: 10 degrees armed in the seven two-system reference files
+
+By the managing session on the author's word of 2026-12-27 ("adopt everything that is helpful"). WTZZ00DEU and SZZ000SIM stay the built-in receivers, by the author's ruling of 2026-12-07; their mask alone changes. No product moves, because the producer never reads the key. Every comparison of the built-in user with a run from before this arming ends here. The GPS-only files keep 15 degrees (section above).
+
+**Read again on round 53's reference files** (the OSU cluster, 2026-12-28; each network's own user replayed from its own products; at 15 degrees the replay is the network's own trace to the byte, 18 of 18). Forecast LM, frozen before the runs, met in every line:
+
+| two systems, nine networks | 15 to 10 degrees |
+|---|---|
+| after the first hour | better in nine, middle -2.65 mm (-0.75 to -5.15) |
+| last hour | middle -1.35 mm; day 154 -11.4; day 147 +2.9, the only one worse (see below) |
+| first lasting hold | the same or sooner in eight, by up to 2.5 minutes; on the simulator 0.5 later |
+| minutes over three stated sigmas | 5.5 to 0.5, all nine together |
+
+**Day 147's last hour** is the height, not the integers: the held sets have the same size at 118 of its 120 epochs. The low satellites raise the height, by 6.9 mm in the middle of hours 4 and 5, where it is 32 mm too low, and by 2.0 mm in the last hour, where it is 13 mm too high (round 51's network, the same two medians). Why they raise it is not known.
+
+**With GPS alone two networks speak against 10 degrees, not one:** day 154 as before (28.5 to 43.5 mm after the first hour, no lasting hold), and now the simulator on its new data set (28.6 to 46.8 mm, lasting hold at minute 188.5 for 119.0). Seven are better, by 6 to 16 mm. The GPS-only files stay at 15.
+Result files: `D:/GnssProcessorSupport/gates/hpc_1227/results/mask.txt` and `mask.tsv`. Held integers at both masks: 0 of 137,602 differ, free of frames, at 11,110 epochs and signals a system over all nine networks (`adopt/INTS_mask.txt`, the cluster's traces). Compared are the satellites held at both masks; one that is held only below 15 degrees has no partner.

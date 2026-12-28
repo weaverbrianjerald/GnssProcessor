@@ -465,12 +465,14 @@ Setting & What it adds \\
   which these chords agree on a fraction of 0.2 cycle or more, and it can take the edge out of the tree.
   \\ \addlinespace[2pt]
 \texttt{network\_stop\_s} & Treats a stop of the whole network longer than this time as a tracking break of every held link.
-  \\ \addlinespace[2pt]
+  It is \SI{300}{s} in the reference configurations with two systems. \\ \addlinespace[2pt]
 \texttt{network\_stop\_test\_level} & Keeps the integers through such a stop and tests them together at the first epoch
-  back. It needs \texttt{network.stop\_windup\_walk} (default off, on in the reference configurations). \\ \addlinespace[2pt]
+  back, at the level 0.001 in the reference configurations with two systems. It needs \texttt{network.stop\_windup\_walk}
+  (default off, on in the reference configurations). \\ \addlinespace[2pt]
 \texttt{network\_stop\_test\_stations} & Lets that test ask every held station whether it moved during the stop. It opens
-  the position of a station that did, which then keeps its integers unless one of its own arcs slipped too.
-  \\ \addlinespace[2pt]
+  the position of a station that did, which then keeps its integers unless one of its own arcs slipped too. It is on in
+  the reference configurations with two systems. A station whose receiver lost its satellites during the stop can be
+  taken for one that moved. \\ \addlinespace[2pt]
 \texttt{wl\_window\_test} & Takes the variance of the wide lane from the scatter of five windows of the link's own data, in
   place of the formal one. It counts or refuses the decisions that fail. \\ \addlinespace[2pt]
 \texttt{window\_monitor} & Reports slow drifts in the residuals of held links and releases nothing. \\ \addlinespace[2pt]

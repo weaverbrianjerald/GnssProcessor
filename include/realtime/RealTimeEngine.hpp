@@ -1696,6 +1696,10 @@ private:
     /// The anchor of an update at the time of @p epoch (the taken epoch); alive only the satellites without a break
     /// after that time.
     void carryAnchor_(const std::vector<RinexObservation>& epoch);
+    /// The clocks' motion since the anchor put on the anchor's end of the rows (carry.clock_each_second), counted when
+    /// @p counted.  Returns, per satellite with its own motion, the epoch of its record (continuous GPS seconds).
+    std::map<std::string, double> carryClocks_(CarryAnchor& a, const std::map<std::string, const RinexObservation*>& now,
+                                               std::map<std::string, CarryModelValue>& at_anchor, bool counted);
     /// One row of closed_loop_carry_spans.csv for each older anchor carried to @p obs (trace_spans only).
     void carrySpans_(const std::vector<RinexObservation>& obs);
     /// A network epoch the filter ran after later seconds (a handover that waits): the counters, the anchor from that

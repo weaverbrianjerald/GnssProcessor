@@ -361,6 +361,7 @@ With \texttt{fix\_by\_constellation} (default off) a refused set is followed by 
 constellations that passes the same search and tests, so that a pair of one constellation cannot refuse the pairs of the
 others. No set of one constellation is tried: at receivers with GPS and Galileo, a first fix that both
 together refused and one alone made was wrong far more often than a common first fix.
+The repeated search of \Cref{sec:ar-usertests} obeys the same rule: in a smaller set it needs pairs of two constellations.
 \codenote{\texttt{AmbiguityResolver::nlRowCoefficients} and \texttt{buildSearchProblem\_} in
 \texttt{filter/AmbiguityResolver.cpp}}
 

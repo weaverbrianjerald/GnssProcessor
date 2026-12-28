@@ -9,3 +9,5 @@
 # Deliberately scoped to .githooks/ only: a repo-wide normalization rule would
 # re-touch every source file and is a separate decision.
 .githooks/** text eol=lf
+# The same trap for the scripts that run on the Linux cluster.
+scripts/linux/*.sh text eol=lf

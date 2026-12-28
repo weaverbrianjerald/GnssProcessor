@@ -726,6 +726,53 @@ TEST(CommonBandScopeRule, LliEpochVerdictScopesToTheFlaggedBand) {
     EXPECT_TRUE(commonBandMayFree(&ep, 3, "G08", "L5Q"));
 }
 
+/// Two bands the receiver did not flag, whose own pair slipped, are not kept beside the flagged one: KIT300UZB G04 on
+/// 2026 day 146 at 19:44:00, loss of lock on L2W, and (L1C, L5Q) 8.2 m off where 0.11 m is allowed.  Kept, the two
+/// carried levels contradicted each other by 143 sigma and the station was taken out.
+TEST(CommonBandScopeRule, LliEpochVerdictTakesAPairOfUnflaggedBandsThatSlipped) {
+    CommonBandEvidence e;
+    e.lli_signals.insert("L2W");
+    e.iftd_flagged.insert(P("L1C", "L2W"));
+    e.iftd_flagged.insert(P("L1C", "L5Q"));
+    e.iftd_flagged.insert(P("L2W", "L5Q"));
+    const auto v = networkCommonBandLliVerdict(kTriple, e);
+    EXPECT_EQ(v.implicated, kTriple);
+    EXPECT_FALSE(v.narrowed) << "nothing is left to keep";
+    EXPECT_EQ(v.basis, "lli=L2W;mw=withheld;pair_slip=L1C;L5Q");
+}
+
+/// The same flag with the pair of the other two silent: they agree and are kept.
+TEST(CommonBandScopeRule, LliEpochVerdictKeepsAPairOfUnflaggedBandsThatAgrees) {
+    CommonBandEvidence e;
+    e.lli_signals.insert("L2W");
+    e.iftd_flagged.insert(P("L1C", "L2W"));
+    e.iftd_flagged.insert(P("L2W", "L5Q"));
+    e.iftd_silent.insert(P("L1C", "L5Q"));
+    const auto v = networkCommonBandLliVerdict(kTriple, e);
+    EXPECT_EQ(v.implicated, (std::set<std::string>{ "L2W" }));
+    EXPECT_TRUE(v.narrowed);
+    EXPECT_EQ(v.basis, "lli=L2W;mw=withheld");
+}
+
+/// On two bands the only pair contains the flagged band, so the verdict is what it was; and a pair that slipped where no
+/// flagged band is live forms no scope.
+TEST(CommonBandScopeRule, LliEpochVerdictOnTwoBandsAndWithoutALiveFlagIsUnchanged) {
+    CommonBandEvidence e;
+    e.lli_signals.insert("L2W");
+    e.iftd_flagged.insert(P("L1C", "L2W"));
+    const auto two = networkCommonBandLliVerdict({ "L1C", "L2W" }, e);
+    EXPECT_EQ(two.implicated, (std::set<std::string>{ "L2W" }));
+    EXPECT_TRUE(two.narrowed);
+    EXPECT_EQ(two.basis, "lli=L2W;mw=withheld");
+
+    CommonBandEvidence none;
+    none.lli_signals.insert("L2L");
+    none.iftd_flagged.insert(P("L1C", "L5Q"));
+    const auto v = networkCommonBandLliVerdict(kTriple, none);
+    EXPECT_FALSE(v.narrowed);
+    EXPECT_EQ(v.basis, "lli=L2L;mw=withheld");
+}
+
 /// Case (b) of §14.12: the same under `if_phase_td_pairs = first`, where the only IF-TD
 /// pair is (L1C, L2W): an LLI on L1C scopes that drain too, which unscoped frees
 /// both of its bands.  F3 is not an `all`-only rule.

@@ -152,7 +152,7 @@ TEST(ClosedLoopLiveUser, TheSettingsLineNamesTheTenSettings) {
 
 TEST(ClosedLoopLiveUser, TheUserIsPrintedBesideItsFile) {
     // The field reference file asks for the priority rule, full weight of a code without a bias and no age limit; its
-    // user runs without all three.
+    // user runs without all three, and at an elevation mask of its own.
     const fs::path src = fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_field_refound.json";
     if (!fs::exists(src)) GTEST_SKIP() << "no " << src.string();
     GnssConfig file;
@@ -161,7 +161,7 @@ TEST(ClosedLoopLiveUser, TheUserIsPrintedBesideItsFile) {
     EXPECT_EQ(line, "(a) tracking signal of a band by count (the file: priority); "
                     "(b) variance factor of a code without a bias 100 (the file: 1); "
                     "(c) age limit on the network's biases 20 s (the file: none); "
-                    "(d) elevation mask 15 deg (as the file)");
+                    "(d) elevation mask 10 deg (the file: 15 deg)");
 }
 
 TEST(ClosedLoopLiveUser, TheUsersOwnElevationMask) {
