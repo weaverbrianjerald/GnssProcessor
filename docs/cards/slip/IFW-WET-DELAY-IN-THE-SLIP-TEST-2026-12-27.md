@@ -108,3 +108,14 @@ The false flags after a stop are gone (183 of 680 arcs to 16 on day 154; 112 of 
 Taken out in 251 of 275 readings that spanned missed epochs, the largest change 0.98 m (MAJU00MHL, day 147, after 92 minutes). No day holds a stop of the whole network: this says that the group does no harm on ordinary days, and nothing about the stop.
 
 To be read: the unit's stops on this form (slipmove-r50b).
+
+**The seven new flags of the form at every epoch, six hours, by name** (with the key: HPC session; without it: reruns H and I, `gates/stop_form_d_1227/neigh.py`; metres):
+
+| network | time | station, satellite | value and bar with the key | without it |
+|---|---|---|---|---|
+| day 145, two systems and GPS alone | 02:48:00 | CHUR00CAN G03 | 0.1354, 0.1070 | 0.1343, 0.1597 |
+| day 145, two systems and GPS alone | 02:48:00 | CHUR00CAN G25 | 0.1339, 0.1070 | 0.1334, 0.1988 |
+| day 146, two systems | 00:08:00 | YKRO00CIV E36 | 0.1302, 0.1298 | 0.1349, 0.1437 |
+| day 154, two systems and GPS alone | 02:53:00 | KIT300UZB G21 | 0.1084 and 0.1085, 0.1070 | 0.1062, 0.1070 |
+
+Every one lies 30 s after the station's epoch before. At CHUR00CAN and YKRO00CIV it is the bar that came down, with the scale of the station's values; at KIT300UZB the value went up by 2 mm over a bar that stands at its floor. In return three flags are gone at CHUR00CAN in each network of day 145 (G03 at 02:47:30 and 03:10:30, G25 at 03:11:00). In the form over missed epochs the products of days 145, 146 and 154 with two systems equal everything off to the byte over the same six hours; GPS alone was not run in that form.
