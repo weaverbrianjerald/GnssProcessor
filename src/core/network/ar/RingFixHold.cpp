@@ -740,11 +740,11 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
             // A tree edge the stop test named and this election unseated returns as an ordinary link, not at its old pins.
             const auto unseated = rf.stop_edges.find({sta, sat, s1});
             if (unseated != rf.stop_edges.end() && unseated->second.unseated_s == now_s) continue;
-            // A station with an open question (network.station_verdict_ask): its place in the tree may stand on the same
+            // A station barred by a question (network.station_verdict_ask): its place in the tree may stand on the same
             // trouble, however old it is, so the link keeps no integer and its float is opened.
             const net::StationVerdictRecord* verdict = net::get(sta_rows, StationId{sta}, &net::StationState::verdict);
             const auto own = rf.links.find(RingFixLinkId{sta, sat, s1, s2});
-            if (verdict != nullptr && verdict->ask.open() && (own == rf.links.end() || !own->second.held)) {
+            if (verdict != nullptr && verdict->ask.barred() && (own == rf.links.end() || !own->second.held)) {
                 const RingFixLinkId id{sta, sat, s1, s2};
                 networkRingFixReopenCarry(run, ep, id, s1, std::numeric_limits<double>::infinity());
                 networkRingFixReopenCarry(run, ep, id, s2, std::numeric_limits<double>::infinity());

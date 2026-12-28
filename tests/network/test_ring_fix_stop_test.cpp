@@ -907,7 +907,7 @@ TEST(RingFixStopTestStage, AnEdgeOfOneBandKeepsTheEdgesNamedWithIt) {
     EXPECT_EQ(r.events({",stop_edge_named,", ",links_released,"}), 2);
 }
 
-// Two tree edges of last epoch are chords now.  Each is held at its old pins, but not at a station with an open question
+// Two tree edges of last epoch are chords now.  Each is held at its old pins, but not at a station a question has barred
 // (network.station_verdict_ask): there the link keeps no integer and its float is opened.
 TEST(RingFixStopTestStage, AnOldHostKeepsNoIntegerWhileItsStationIsAsked) {
     TestRun r("asked");
@@ -923,7 +923,7 @@ TEST(RingFixStopTestStage, AnOldHostKeepsNoIntegerWhileItsStationIsAsked) {
             net::put(r.fx->ctx().entities.arcs, arcId(station, "G07", sig), &net::ArcState::amb) = lc;
         }
     }
-    net::put(r.fx->ctx().entities.stations, StationId{0}, &net::StationState::verdict).ask.open_s = r.t0_s;
+    net::put(r.fx->ctx().entities.stations, StationId{0}, &net::StationState::verdict).ask.barred_s = r.t0_s;
     NetworkEpoch& e = r.epoch(30.0, 30.0);
     auto chain = std::make_shared<ChainEpochObs>();
     chain->armed = true;

@@ -27,6 +27,7 @@ namespace net {
 /// warm resume no question stands, and the count asks again.
 struct StationAskState {
     double open_s{-1.0};      ///< When the question was opened (continuous GPS seconds; -1: none stands).
+    double barred_s{-1.0};    ///< Since when it gets no new integer and no datum role (continuous GPS seconds; -1: not barred).
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
     double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
@@ -43,6 +44,8 @@ struct StationAskState {
 
     /// @return Whether a question stands.
     bool open() const { return open_s >= 0.0; }
+    /// @return Whether the station is barred from new integers and datum roles: from a question to its first ordinary window.
+    bool barred() const { return barred_s >= 0.0; }
 };
 
 }  // namespace net
@@ -79,6 +82,8 @@ struct StationAskCounters {
     long long repeated = 0;            ///< Station-windows under the level while a question stood or within the wait after one.
     long long asked_again = 0;         ///< Questions opened within the wait, at a less probable count.
     long long given_up = 0;            ///< Integers given up at a question: decided since the station's last ordinary window.
+    long long bars_quiet = 0;          ///< Bars ended by an ordinary window.
+    long long bars_other = 0;          ///< Bars ended otherwise after "not moved": two hours on, an out edge, an opening, a gap.
     long long not_inherited = 0;       ///< Links that left the tree while a question stood and kept no integer.
     long long first_links = 0;         ///< Wrong first links opened after "not moved".
     long long k_not_acting = 0;        ///< Namings by rule K's own bar, which took nobody out.

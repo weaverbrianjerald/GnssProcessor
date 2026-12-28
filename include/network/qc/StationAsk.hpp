@@ -19,10 +19,12 @@
  * **At the question** the station gives up the integers it decided since its last window with an ordinary count
  * (@ref StationAskRule::kOrdinary): the same trouble was at work on them.  Older ones stay.
  *
- * **While the question stands** the station stays in.  It gets no new integer (the ring fix refuses with cause "asked",
- * after its fraction test, so the count is not changed by it), and it is neither a component's datum receiver nor a
- * satellite's host while another station can be.  This is part of the form: it contains a fault the position cannot
- * answer (a clock step on the codes).
+ * **The bar.**  From the question to its first window with an ordinary count the station gets no new integer (the ring
+ * fix refuses with cause "asked", after its fraction test, so the count is not changed by it), and it is neither a
+ * component's datum receiver nor a satellite's host while another station can be.  The bar does not end with the answer:
+ * a station that has not moved may still have floats that would be fixed wrong, and a sound one is mostly quiet again in
+ * the next windows, long before its receiver can answer.  It ends @ref StationAskRule::kAgainS after "not moved" at the
+ * latest.  This is part of the form: it contains a fault the position cannot answer (a clock step on the codes).
  *
  * **The answer.**  A receiver of the network's products processes the station's observations beside the network, with a
  * new position at every epoch: a receiver held still averages over hours and states far less than its error, which is
@@ -74,7 +76,7 @@ struct StationAskRule {
     static constexpr double kAskLevel = 1e-3;       ///< The count's probability at or under which it asks.
     static constexpr double kAnswerLevel = 1e-3;    ///< The answer's level at one epoch.
     static constexpr int    kAnswerEpochs = 20;     ///< Epochs in a row an answer needs (10 minutes at 30 s).
-    static constexpr int    kHeldEpochs = 60;       ///< Epochs in a row with integers held that "not moved" needs (30 minutes at 30 s).
+    static constexpr int    kHeldEpochs = 20;       ///< Epochs in a row with integers held that "not moved" needs (10 minutes at 30 s).
     static constexpr double kLimitS = 10800.0;      ///< No answer this long after the question: out (s).
     static constexpr double kAgainS = 7200.0;       ///< After "not moved" a new question for this long only at a less probable count (s).
     static constexpr double kSeenM = 0.05;          ///< "Not moved" is said only by a receiver that would have seen a move of this size (m).

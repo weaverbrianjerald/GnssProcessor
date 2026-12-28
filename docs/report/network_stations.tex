@@ -302,15 +302,18 @@ takes no station out. It asks, and the position of the station answers.
       and $\rho$. A question opens at $10^{-3}$ or less. With \texttt{links} all links count alike. With
       \texttt{by\_system} each refused link has the weight $\ln\bigl((1-m_c)/m_c\bigr)$ of its constellation $c$, because
       one constellation may have more refusals at every station.
-\item \emph{The open question.} The station gives up the integers that it decided after its last ordinary window, one with a
-      probability above 0.05. It stays in the network, gets no new integer, and holds no datum role.
+\item \emph{The bar.} The station gives up the integers that it decided after its last ordinary window, one with a
+      probability above 0.05. It stays in the network. Until its next ordinary window it gets no new integer and holds no
+      datum role. A link that leaves the tree in this time keeps no integer. The bar does not end with the answer, because
+      a station that has not moved may still have floats that the ring fix would fix wrongly. It ends two hours after the
+      answer at the latest.
 \item \emph{The answer.} A receiver processes the data of the station with the products of the network and estimates a new
       position at every epoch. The statistic $T=\bigl((\widehat{\delta r}_\mathrm{E}/\sigma_\mathrm{E})^2+
       (\widehat{\delta r}_\mathrm{N}/\sigma_\mathrm{N})^2\bigr)/\max(1,\hat\sigma_0^2)$ compares it with the held
       coordinate. It follows a $\chi^2$ distribution with two degrees of freedom, and $\hat\sigma_0^2$ is the variance
       factor of the last 20 epochs of the receiver. The station has moved when $T$ exceeds the $10^{-3}$ quantile at 20
       epochs in a row with integers held. It then leaves the network. It has not moved when the receiver has held integers
-      for 60 epochs and $T$ has stayed inside the quantile for 20. The receiver must also be precise enough to see a
+      and $T$ has stayed inside the quantile for 20 epochs. The receiver must also be precise enough to see a
       move of \SI{5}{cm}. After three hours without an answer the station leaves the network.
 \item \emph{A wrong first link.} The first link of a constellation sets the level of its phases at the station. A wrong
       one shifts the floats of the others by one amount. For two hours after the answer that the station has not moved,

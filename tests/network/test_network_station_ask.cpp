@@ -396,6 +396,65 @@ TEST(StationAskFirstLink, TheCommonShiftOfOneConstellation) {
     EXPECT_EQ(stationAskCommonShift(one).system, 'G');
 }
 
+// The bar on new integers and datum roles begins with the question and ends at the first ordinary window, whatever the question does.
+TEST(StationAskBar, EndsAtTheFirstOrdinaryWindowWhileTheQuestionStands) {
+    AskRun r("bar_quiet");
+    r.run(7 * 20 + 1, 4);
+    ASSERT_TRUE(r.rec().ask.open());
+    EXPECT_TRUE(r.rec().ask.barred());
+    r.run(20, 4);
+    EXPECT_TRUE(r.rec().ask.barred());   // refused as before
+    r.run(19, 0);
+    EXPECT_TRUE(r.rec().ask.barred());
+    r.run(2, 0);                         // the window that is refused nowhere has closed
+    EXPECT_FALSE(r.rec().ask.barred());
+    EXPECT_TRUE(r.rec().ask.open());     // its receiver goes on
+    EXPECT_EQ(r.n().bars_quiet, 1);
+    EXPECT_EQ(r.n().bars_other, 0);
+}
+
+TEST(StationAskBar, OutlivesTheAnswerWhileItsLinksAreRefused) {
+    AskRun r("bar_answered");
+    r.run(7 * 20 + 1, 4);
+    ASSERT_TRUE(r.rec().ask.barred());
+    const double barred_s = r.rec().ask.barred_s;
+    r.rec().ask.open_s = -1.0;   // answered "not moved"
+    r.rec().ask.p_ask = 1e-12;
+    r.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * r.epoch + A::kAgainS;
+    r.run(60, 4);
+    EXPECT_TRUE(r.rec().ask.barred());
+    EXPECT_DOUBLE_EQ(r.rec().ask.barred_s, barred_s);
+    EXPECT_FALSE(r.rec().ask.open());
+    r.run(41, 0);
+    EXPECT_FALSE(r.rec().ask.barred());
+    EXPECT_EQ(r.n().bars_quiet, 1);
+}
+
+TEST(StationAskBar, EndsTwoHoursAfterTheAnswerAndWithAnOpening) {
+    AskRun late("bar_limit");
+    late.run(7 * 20 + 1, 4);
+    late.rec().ask.open_s = -1.0;
+    late.rec().ask.p_ask = 1e-12;
+    late.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * late.epoch + 90.0;   // the two hours are nearly over
+    late.run(2, 4);
+    EXPECT_TRUE(late.rec().ask.barred());
+    late.run(3, 4);
+    EXPECT_FALSE(late.rec().ask.barred());
+    EXPECT_EQ(late.n().bars_other, 1);
+
+    AskRun opened("bar_opening");
+    opened.run(7 * 20 + 1, 4);
+    opened.rec().ask.open_s = -1.0;
+    opened.rec().ask.p_ask = 1e-12;
+    opened.rec().ask.again_s = 2444.0 * 604800.0 + 261060.0 + 30.0 * opened.epoch + A::kAgainS;
+    net::StationPositionCarry& pc = net::put(opened.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos);
+    pc.opening = net::StationPositionOpening{};
+    pc.opening->open_s = 2444.0 * 604800.0 + 261060.0;
+    opened.run(1, 4);
+    EXPECT_FALSE(opened.rec().ask.barred());
+    EXPECT_EQ(opened.n().bars_other, 1);
+}
+
 TEST(StationAskFirstLink, TheRestartStandsWhenTheWindowClosesAtTheSameEpoch) {
     AskRun r("first_link_edge");
     r.run(7 * 20 + 1, 0);

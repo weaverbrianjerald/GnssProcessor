@@ -28,6 +28,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <string_view>
 #include <utility>
 
 namespace GnssProcessor {
@@ -85,6 +86,15 @@ double weightedTail(const StationAskLinks& own, const std::vector<StationAskLink
     return std::min(1.0, tail);
 }
 
+/// The end of a station's bar on new integers and datum roles.
+void endBar(NetworkRun& run, const GnssTime& time, bool topo, int station, net::StationAskState& q, const char* cause) {
+    if (topo)
+        run.traces.emitEvent(time, "TOPOLOGY", "sta_bar_ended", "", run.setup.stations[static_cast<std::size_t>(station)].name,
+                             (TimeUtils::continuousGpsSeconds(time) - q.barred_s) / 60.0, std::nullopt, "recouple",
+                             fmt::format("cause={};question={}", cause, q.open() ? "stands" : "answered"));
+    q.barred_s = -1.0;
+}
+
 /// A question ended without an answer: its receiver dropped, the station's runs emptied.
 void endQuestion(NetworkRun& run, const GnssTime& time, bool topo, int station, net::StationVerdictRecord& rec,
                  const char* cause) {
@@ -95,7 +105,10 @@ void endQuestion(NetworkRun& run, const GnssTime& time, bool topo, int station, 
     run.setup.station_users.asked.erase(station);
     const int asked = rec.ask.asked;
     const double p_ask = rec.ask.p_ask, ordinary_s = rec.ask.ordinary_s;
+    // The bar outlives only "not moved": every other end hands the station to someone else or starts its windows anew.
+    const double barred_s = std::string_view(cause) == "not_moved" ? rec.ask.barred_s : -1.0;
     rec.ask = net::StationAskState{};
+    rec.ask.barred_s = barred_s;
     rec.ask.asked = asked;
     rec.ask.p_ask = p_ask;
     rec.ask.ordinary_s = ordinary_s;
@@ -332,8 +345,14 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             for (const auto& [other, l] : links)
                 if (other != station) others.push_back(l);
             const double p = stationAskProbability(ctx.knobs.station_ask, own, others);
-            if (p > R::kOrdinary)
-                net::put(sta_rows, StationId{station}, &net::StationState::verdict).ask.ordinary_s = now_s;
+            if (p > R::kOrdinary) {
+                net::StationAskState& q = net::put(sta_rows, StationId{station}, &net::StationState::verdict).ask;
+                q.ordinary_s = now_s;
+                if (q.barred()) {
+                    ++n.bars_quiet;
+                    endBar(run, time, topo, station, q, "ordinary");
+                }
+            }
             // Read as rule K reads a station: from its seventh window with rows in a row.
             if (seen->k_present <= StationVerdictRule::kFractionFirstWindows) continue;
             ++n.read;
@@ -362,7 +381,9 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             net::StationVerdictRecord& rec = net::put(sta_rows, StationId{station}, &net::StationState::verdict);
             const int asked = rec.ask.asked + 1;
             const double ordinary_s = rec.ask.ordinary_s;
+            const double barred_s = rec.ask.barred() ? rec.ask.barred_s : now_s;
             rec.ask = net::StationAskState{};
+            rec.ask.barred_s = barred_s;
             rec.ask.ordinary_s = ordinary_s;
             rec.ask.open_s = now_s;
             rec.ask.p_ask = p;
@@ -416,7 +437,21 @@ void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
     for (std::size_t i = 0; i < stations.size(); ++i) {
         const int si = static_cast<int>(i);
         const net::StationVerdictRecord* seen = net::get(sta_rows, StationId{si}, &net::StationState::verdict);
-        if (seen == nullptr || !seen->ask.open()) continue;
+        if (seen == nullptr) continue;
+        if (!seen->ask.open() && seen->ask.barred()) {   // answered "not moved", its links still refused
+            const net::StationPositionCarry* carry = net::get(sta_rows, StationId{si}, &net::StationState::pos);
+            const char* cause = seen->state == net::StationVerdictState::Out || seen->final_out != net::StationVerdictFinal::None
+                                        || seen->return_pending ? "out_by_another"
+                                : carry != nullptr && carry->opening && carry->opening->standsAt(ep.clock.pl_now_s) ? "station_opened"
+                                : ctx.carry.station_ask.restart ? "network_gap"
+                                : now_s >= seen->ask.again_s    ? "limit"
+                                                                : nullptr;
+            if (cause != nullptr) {
+                ++n.bars_other;
+                endBar(run, se.time, topo, si, net::put(sta_rows, StationId{si}, &net::StationState::verdict).ask, cause);
+            }
+        }
+        if (!seen->ask.open()) continue;
         net::StationVerdictRecord& rec = net::put(sta_rows, StationId{si}, &net::StationState::verdict);
         const std::string& name = stations[i].name;
         // One actor at a time: a station out belongs to the return, an opened one to the earthquake response.
@@ -522,14 +557,14 @@ int networkStationAskRunEnd(const NetworkRunEndView& v) {
                 "earthquake response had opened.  Answers: {} moved (out), {} not moved, {} none within {:.0f} min (out); {} "
                 "ended by another out edge, {} by an opening, {} by a network-wide gap; {} stand at the end{}{}.  {} "
                 "receiver epoch(s), {} receiver(s) failed to start.  {} integer(s) given up at the questions, {} link(s) that "
-                "left the tree while one stood kept none; {} wrong first "
+                "left the tree under a bar kept none; {} bar(s) ended at an ordinary window, {} otherwise; {} wrong first "
                 "link(s) opened after \"not moved\".  Rule K's own bar named {} time(s) and took nobody out.  0 read is "
                 "inert wiring.",
                 ctx.knobs.station_ask == StationAskForm::BySystem ? "by_system" : "links", n.windows, n.read, n.under,
                 StationAskRule::kAskLevel, n.smallest_p, n.smallest_at.empty() ? "" : ", " + n.smallest_at, n.opened,
                 n.asked_again, n.repeated, n.not_asked_shield, n.moved, n.not_moved, n.no_answer, StationAskRule::kLimitS / 60.0,
                 n.overtaken, n.ended_opening, n.ended_gap, standing, names.empty() ? "" : ": ", names, n.receiver_epochs,
-                n.receivers_failed, n.given_up, n.not_inherited, n.first_links, n.k_not_acting);
+                n.receivers_failed, n.given_up, n.not_inherited, n.bars_quiet, n.bars_other, n.first_links, n.k_not_acting);
     return 0;
 }
 

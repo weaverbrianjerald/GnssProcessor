@@ -621,12 +621,12 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
         }
         ringFixChordFloatsRecord(rf.chord_floats, ii, static_cast<std::size_t>(est_index_of[i]), rows, station_ok,
                                  filled);
-        // A question that stands at the station bars its new integers (network.station_verdict_ask).
+        // A question bars the station's new integers to its first ordinary window (network.station_verdict_ask).
         const net::StationVerdictRecord* verdict =
             run.ctx.knobs.station_ask != StationAskForm::Off
                 ? net::get(run.ctx.entities.stations, StationId{ii}, &net::StationState::verdict)
                 : nullptr;
-        const bool asked = verdict != nullptr && verdict->ask.open();
+        const bool asked = verdict != nullptr && verdict->ask.barred();
         Eigen::VectorXd resid;
         bool resid_formed = false;
         // Near-null code rows (network.ring_fix.nn_guard, monitor, re-validation): (satellite, band) -> O - C (m).
@@ -1107,10 +1107,10 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
         std::vector<std::pair<const RingFixCascade*, RingFixLinkId>> meta;
         cascadeStationRows(rf, ii, stations[i].name, cols, held_before, tree_arcs, rows, meta);
         if (rows.empty()) continue;
-        // A question that stands at the station bars its new integers, third signals too (network.station_verdict_ask).
+        // A question bars the station's new integers to its first ordinary window, third signals too (network.station_verdict_ask).
         const net::StationVerdictRecord* verdict =
             ask_on ? net::get(station_rows, StationId{ii}, &net::StationState::verdict) : nullptr;
-        const bool asked = verdict != nullptr && verdict->ask.open();
+        const bool asked = verdict != nullptr && verdict->ask.barred();
         std::vector<char> filled;
         Eigen::VectorXd xr;
         const bool ok = chainChordFloats(est, static_cast<std::size_t>(est_index_of[i]), x_s, plan.shared_datum,
