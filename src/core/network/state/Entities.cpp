@@ -1658,6 +1658,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"resumeRxCbLinearization", "network/state/WarmResume.cpp", "stations"},
     {"networkChainMemoryRestore", "network/state/ChainMemory.cpp", "all"},
     {"networkStationMemoryRestore", "network/state/StationMemory.cpp", "all"},
+    {"restoreClockSteps", "network/state/StationMemory.cpp", "all"},
 };
 
 }  // namespace GnssProcessor::net
