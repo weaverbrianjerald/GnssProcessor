@@ -7765,8 +7765,8 @@ namespace GnssProcessor {
                               "network.cycle_slip.if_phase_td and network.carry_zwd; one of them is off, so nothing is "
                               "taken out: the knob is INERT.");
                 else
-                    log->info("Network (IF-TD wet delay): ON.  The change of the slant wet delay between the two epochs "
-                              "of a difference is taken out of the IF-TD values, with the zenith wet delay the network "
+                    log->info("Network (IF-TD wet delay): ON.  Where a difference of the IF-TD test spans missed epochs, the "
+                              "change of the slant wet delay is taken out of it, with the zenith wet delay the network "
                               "carries for the station.  SOLVE-AFFECTING; not fingerprinted.");
             }
             // IF-TD satellite clock event: a coherent satellite-wide flag set is a clock

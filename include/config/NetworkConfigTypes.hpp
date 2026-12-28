@@ -1114,9 +1114,10 @@ namespace GnssProcessor {
          * The modelled phases hold no wet delay.  Between two epochs 30 s apart its change is some millimetres at low
          * elevation; over an hour without data it is decimetres, so arcs that did not slip pass their bars, and route D of
          * the earthquake response reads a westward displacement common to all stations.  Armed, the zenith wet delay the
-         * network carries for the station (net::StationState::zwd) times the change of the mapping function is taken out,
-         * in every epoch and in route D's reading over a stop.  What is not known of it goes into the value's bar, and a
-         * value not known better than its own size stays in.  A station whose carried value was pruned in an absence is
+         * network carries for the station (net::StationState::zwd) times the change of the mapping function is taken out
+         * of every value that spans missed epochs, route D's reading over a stop included; between neighbouring epochs
+         * nothing changes.  What is not known of it goes into the value's bar, and a value not known better than its own
+         * size stays in.  A station whose carried value was pruned in an absence is
          * corrected with the last one; one that never had any is as before.
          *
          * Solve-affecting through the flags and through what reads the values (the satellites' steps, the stations' moves);
