@@ -352,3 +352,35 @@ engagement epoch's diagonal fallback gone (2 to 0 per bed). On the golden postur
 are byte-identical (products and consumer, 2 h, both beds). The config default moved to 1e-12
 (the loader and `GnssConfig`; the estimator's class default stays 1e-6; 1e-6 in a config
 restores the historical behaviour).
+
+## 13. Why a simulator run still cannot start at midnight (2026-12-27)
+
+Section 1 named the permanent fix: a fixture whose simulator sees the neighbouring days' files. A set made with today's simulator (card SPA, section 8) no longer extrapolates (no warning at any station, code residuals 0.62 of their sigma at the first epoch, 2.41 on the reference set), and a network started on it at 00:00:30 still fixed wrong integers. Two causes, both in the simulator:
+
+1. **It dates the orbit nodes through a Julian date**, up to 18 microseconds off. It never calls `TimeUtils::setExactCalendarTime`, which the engine applies with `processing.exact_epoch_time`, on in both reference files. By calculation a link is then off by 67 mm rms in the first five minutes of a day, 18 mm in the next, 66 mm in the last five, and 2 to 7 mm at any other time (`gates/orbit_design_1221/simset/epoch_round.txt`; satellite clocks and ambiguities taken out). The one-sided window at the file's edge magnifies the dating errors.
+2. **It reads the orbit file of its own day alone**, the engine those of the days before and after too: a median of 9.5 mm apart at the first epoch, but 0.63 m for G10 and 0.47 m for G03, whose orbits jump between the two daily files, and under 15 mm for all after 12 minutes (`simset/orb_edge2.txt`, by the engine's rule that the earlier file's node at midnight stays).
+
+| two hours from 00:00:30, two systems, engine m1223r50h | wrong decisions, free of frames | post-fit phase of GPS, minutes 5 to 10 |
+|---|---|---|
+| reference set | 97 of 554 | 51.0 mm |
+| new set | 52 of 583 | 13.6 mm |
+| new set, the engine with the one day's files | 21 of 771 | 12.2 mm |
+| the same with `processing.exact_epoch_time` false | 0 of 872 | 5.1 mm |
+| new set from 00:31, first two hours | 0 | 4.6 mm |
+
+The last run's forecast was frozen before it (`simset/FORECAST_start3.md`: at most 5 wrong, under 7 mm). Its one changed key also rounds the observation times, which adds about 4 mm at all times, and every case was run once.
+
+**The dating error is in every run on a simulator set with the exact epoch time on, at any hour.** The proof is in the raw data (session regional-loss, `simset/SECOND_READING_regional-loss.md`, scripts `gates/regional_loss_1221/second_simdate/`): the simulated phase, less the range from the orbit file and the terms of the truth files, fitted for nine unknown offsets of the nodes (the error repeats every nine), gives the computed ones to about 0.3 microsecond, 98.9 +- 0.8 % of the error on the reference set and 99.8 +- 1.0 % on the new one. In the residuals of the network, with its memory for a phase error laid on both patterns (measured on the simulator's own coloured noise):
+
+| run | error of the nodes | error of the observation times |
+|---|---|---|
+| the record | 107.7 +- 1.0 % | -0.1 +- 0.4 % |
+| midnight start, the one day's files, engine exact | 103.7 +- 1.8 % | +0.4 +- 0.6 % |
+| the same, engine rounding | +0.4 +- 1.3 % | 108.6 +- 1.5 % |
+| observed days 143 and 145 of 2026 (plain share) | +0.3 and +0.4, +- 0.4 % | not fitted |
+
+Without the error the record's ionosphere-free residual would be about 5.1 mm for 5.43. Before the exact epoch time was armed the engine rounded too: the nodes agreed, the observation times did not, an error of about the same size (2 to 6 mm). No integer of those hours is wrong. Two runs on one set with the same setting stay comparable. The last minutes of whole-day runs were not looked at.
+
+A second reader worked out the dating error, its size and the counts of the runs independently (`simset/second/`) and agrees. The rule for the midnight node is that reader's.
+
+**To do:** both mends in the simulator as options of the recipe, off by default, and a set made with them. That set is the author's question (`gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`). A start at midnight on it is not proven before it exists.

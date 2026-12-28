@@ -9,6 +9,7 @@
  *     rule of today), and the epochs are counted;
  *   - the held plane reference stays while it is usable at six sites or more, and is chosen anew below; without the
  *     error state nothing is held;
+ *   - a held reference left with sites on one side of the user is chosen anew, and the other satellites keep their rows;
  *   - across a change of the plane reference with equal site sets, a filter on the rows equals, in estimate and stated
  *     covariance, a filter that never changed reference;
  *   - a satellite whose site set differs restarts, counted; a new reference without an error state restarts every pass
@@ -252,6 +253,35 @@ TEST(IonoRowErrorRepairs, HeldReferenceWhileItQualifies) {
     off.plane_ref['G'] = "G03";
     EXPECT_EQ(run(epoch, false, off), "G01");       // without the error state nothing is held
     EXPECT_EQ(off.plane_ref['G'], "G03");
+}
+
+TEST(IonoRowErrorRepairs, HeldReferenceLeavesWithTheHullOfItsSites) {
+    // Six sites from north through east to south of the user, and R6 alone in the west.
+    IonoFileOffsets off = kOff;
+    off["R2"] = { 120.0, 160.0 };
+    off["R3"] = { 60.0, -200.0 };
+    NetworkIonoEpoch epoch;
+    for (std::size_t j = 0; j < kRx.size(); ++j)
+        for (const auto& [s, f] : kField) epoch[kRx[j]][s] = link(value(j, s, 0));
+    const std::vector<IonoFileUserSat> sats = { { "G01", 70.0 }, { "G02", 55.0 }, { "G03", 45.0 }, { "G04", 38.0 },
+                                                { "G05", 33.0 } };
+    const std::vector<std::size_t> idx = { 0, 1, 2, 3, 4 };
+    IonoSameEpochPools pools;
+    pools.plane_ref['G'] = "G03";
+    const auto validRows = [&](const NetworkIonoEpoch& ep) {
+        std::vector<IonoFileCorrection> out(5);
+        for (std::size_t i = 0; i < 5; ++i) out[i].sat = sats[i].sat;
+        ionoSameEpochCorrections(planeSettings(true), ep, idx, sats, off, 0.0, pools, out);
+        return std::count_if(out.begin(), out.end(), [](const IonoFileCorrection& c) { return c.valid; });
+    };
+    EXPECT_EQ(validRows(epoch), 5);
+    EXPECT_EQ(pools.plane_ref['G'], "G03");   // held: its sites surround the user
+    NetworkIonoEpoch setting = epoch;         // G03 has set in the west: six sites are left, all on one side
+    setting["R6"].erase("G03");
+    EXPECT_EQ(validRows(setting), 4);         // every satellite but G03 itself, which has no plane around the user
+    EXPECT_EQ(pools.plane_ref['G'], "G01");
+    EXPECT_EQ(validRows(epoch), 5);           // the new reference is held when the old one is back
+    EXPECT_EQ(pools.plane_ref['G'], "G01");
 }
 
 TEST(IonoRowErrorRepairs, ChangeWithEqualSitesEqualsNeverChanged) {

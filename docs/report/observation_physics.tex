@@ -567,7 +567,8 @@ between satellites.
 The angle $\wuraw$ jumps by $2\pi$ when it passes $\pm\pi$. With \texttt{estimation.accumulate\_phase\_windup} off, the
 default, the model applies $\wuraw$ as it is. Each jump then moves the modeled phase of every signal of the satellite by
 one cycle, while the measured phase goes on without a step. A float ambiguity must take up the jump like a cycle slip,
-and a fixed ambiguity is wrong after it. The loader warns about this mode.
+and a fixed ambiguity is wrong after it. The loader warns about this mode. With a reference satellite, at a receiver, at a
+baseline or at the built-in user, the program refuses to start: the jump of that satellite would enter every other one.
 
 With the setting on, as in the reference configurations, the model unwraps the angle. It compares the angle $\wuraw_k$
 of epoch $k$ with the last accumulated angle of the satellite, which belongs to the epoch $t_{k-1}$:

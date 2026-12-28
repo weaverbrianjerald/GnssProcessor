@@ -110,7 +110,7 @@ namespace GnssProcessor {
 
     }  // namespace
 
-    void signalRosterSiteCensus(const SignalRoster& rs, RosterN3bCensus& c) {
+    void signalRosterSiteCensus(const SignalRoster& rs, RosterN3bCensus& c, bool sat_gf_bds_tgd1) {
         // The roster's datum: constellation -> band digit -> the code the epoch's IF pin
         // realized there (the mode over the pinned satellites).
         std::map<std::string, std::map<char, std::string>> datum;
@@ -162,7 +162,7 @@ namespace GnssProcessor {
         for (const auto& [sat, pair] : rs.datum_pin) {
             if (sat.empty() || pair.first.empty() || pair.second.empty()) continue;
             const bool gd =
-                NetworkSbasis::broadcastGroupDelayDescribesPair(sat, pair.first, pair.second);
+                NetworkSbasis::broadcastGroupDelayDescribesPair(sat, pair.first, pair.second, sat_gf_bds_tgd1);
             signalRosterN3bCount(c, RosterN3bSite::GdPairBands, gd,
                                  fmt::format("{} {}/{}", systemName(systemOfSat(sat)),
                                              pair.first, pair.second));

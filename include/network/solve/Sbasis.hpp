@@ -930,19 +930,25 @@ public:
      * combination of exactly zero and a geometry-free combination of exactly c*BGD,
      * the same identity T_GD satisfies on (L1, L2).  The rule is therefore:
      *  - Galileo ('E'): the pair (band 1, band 5) and nothing else;
-     *  - every other constellation: the pair (band 1, band 2).  For BeiDou that band-digit
-     *    test does not name the pair its TGD1 describes (see the owed list of
-     *    docs/record/refound/GAL_gps_galileo_dual_2026-09-22.md).
+     *  - BeiDou ('C') with @p bds_tgd1 (@c network.sat_gf_bds_tgd1): the pair
+     *    (band 2, band 6), B1I and B3I in either order, the pair TGD1 describes, and
+     *    nothing else;
+     *  - every other constellation: the pair (band 1, band 2).  For BeiDou without
+     *    @p bds_tgd1 that band-digit test does not name the pair its TGD1 describes (see
+     *    the owed list of docs/record/refound/GAL_gps_galileo_dual_2026-09-22.md).
      * A pair outside the rule gets a zero target and its own counter.
      *
-     * @param sat   RINEX satellite id ("G05", "E11").
-     * @param sig1  The pin pair's first (band-1) code signal.
-     * @param sig2  The pin pair's second code signal.
+     * @param sat       RINEX satellite id ("G05", "E11").
+     * @param sig1      The pin pair's first (band-1) code signal.
+     * @param sig2      The pin pair's second code signal.
+     * @param bds_tgd1  @c network.sat_gf_bds_tgd1; false keeps the
+     *                  band-digit rule for BeiDou.
      * @return @c true iff the latched group delay describes @p sig1 / @p sig2.
      */
     static bool broadcastGroupDelayDescribesPair(const std::string& sat,
                                                  const std::string& sig1,
-                                                 const std::string& sig2);
+                                                 const std::string& sig2,
+                                                 bool bds_tgd1 = false);
 
     /**
      * @brief The absolute geometry-free target of one satellite.
@@ -955,16 +961,24 @@ public:
      * counters, is fixed: the pair rule first, then the navigation record,
      * then a broadcast value of exactly zero.
      *
+     * Under @p bds_tgd1 a BeiDou (B1I, B3I) pair is pinned at the geometry-free
+     * combination of the delays TGD1 implies against the B3I-referenced broadcast
+     * clock, d_B1I = c*TGD1 and d_B3I = 0: (d_2 - d_1) / (mu_2 - 1) with
+     * mu_2 = (f_sig1 / f_sig2)^2, the combination the pin row realizes (for GPS T_GD and
+     * Galileo BGD that combination is the latched value itself).
+     *
      * @param sat              RINEX satellite id.
      * @param sig1             The pin pair's first code signal.
      * @param sig2             The pin pair's second code signal.
-     * @param sat_gf_target_m  The run-latched c*T_GD / c*BGD per satellite, metres.
+     * @param sat_gf_target_m  The run-latched c*T_GD / c*BGD / c*TGD1 per satellite, metres.
+     * @param bds_tgd1         @c network.sat_gf_bds_tgd1.
      * @return The target and which of the four cases applied.
      */
     static SatGfTarget satGfBroadcastTarget(const std::string& sat,
                                             const std::string& sig1,
                                             const std::string& sig2,
-                                            const std::map<std::string, double>& sat_gf_target_m);
+                                            const std::map<std::string, double>& sat_gf_target_m,
+                                            bool bds_tgd1 = false);
 
     /// Two group delays closer than this are the same broadcast value.
     /// 1 ps sits two orders below the smallest broadcast step (BeiDou's 0.1 ns) and
@@ -1436,7 +1450,8 @@ public:
         std::set<std::string>& this_epoch_cb_reseed,
         const CodeDatumFamilyArms& family_arms = CodeDatumFamilyArms{},
         const CodeBiasCarryMap& code_bias_carry = CodeBiasCarryMap{},
-        const CodePinLegHoldArm& pin_leg_hold = CodePinLegHoldArm{});
+        const CodePinLegHoldArm& pin_leg_hold = CodePinLegHoldArm{},
+        bool sat_gf_bds_tgd1 = false);
 
     /**
      * @brief Fold the first-sighting family prior rows into the shared border
@@ -2012,7 +2027,8 @@ void networkCodeDatumFamilyKeptEpoch(
  * registered set entirely) is declared "abandon" with the reason "departed".  The held
  * satellite-epochs are counted in @c ctx.counters.cb_pin_leg.
  *
- * The re-coupling test is data-driven, not a fixed distance.  The returning column is
+ * The re-coupling test is a note: its verdict goes into the event, the counters and the run-end line, and
+ * no step of the solve reads it.  It is data-driven, not a fixed distance.  The returning column is
  * folded with its parked value as prior (the READMIT seed), and the prior-residual census
  * standardizes that prior's residual by its dispersion and the family's empirical sigma0
  * (@c NetworkPriorResidual, family "cb"); the census reports the row when |t| exceeds its

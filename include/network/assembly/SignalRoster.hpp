@@ -1310,10 +1310,13 @@ namespace GnssProcessor {
      * for each constellation, every pair of modelled signals of one observation type
      * under the two channel-family definitions.  Reads the roster and the product cache's clock-reference pairs.
      *
-     * @param rs The roster of the epoch.
-     * @param c  The census to add to.
+     * @param rs              The roster of the epoch.
+     * @param c               The census to add to.
+     * @param sat_gf_bds_tgd1 @c network.sat_gf_bds_tgd1: the group-delay pair of a BeiDou
+     *                        satellite is (B1I, B3I); false keeps the
+     *                        band-digit rule.
      */
-    void signalRosterSiteCensus(const SignalRoster& rs, RosterN3bCensus& c);
+    void signalRosterSiteCensus(const SignalRoster& rs, RosterN3bCensus& c, bool sat_gf_bds_tgd1 = false);
 
     /**
      * @brief The signal that stands for a (station, constellation, band) in one
