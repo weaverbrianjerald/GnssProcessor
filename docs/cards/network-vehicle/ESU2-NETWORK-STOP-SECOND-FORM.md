@@ -9,10 +9,11 @@
   loader default off. The walk (`network.stop_windup_walk`) carries the phase wind-up through the stop from the orbits: every proof asked for
   is read and passed, and it is armed since 2026-12-22 in the 14 reference files (heading "the walk armed"). The joint test (`network.ring_fix.network_stop_test_level`) keeps the held
   integers and tests them at the first epoch back: it had a gap where several arcs of one station slipped, and the remedy (round 50e)
-  closes it on the day that showed it, at four links released beyond need or not to be told on four days. It is not to be armed alone: with an earthquake inside the stop it keeps up to 16 times today's wrong links and opens no station (2026-12-27). The second question in the same test, whether a station has moved (`network.ring_fix.network_stop_test_stations`), is built and run: with an earthquake of 52 cm inside the stop no wrong integer is held in the hour after it, and more moved and fewer unmoved stations are opened than with today's files. Where a region moves as one block it opened the stations at rest, because the test took away the values route D reads; that is mended. It waits for its arming with the whole unit (2026-12-27, last heading).
+  closes it on the day that showed it, at four links released beyond need or not to be told on four days. It is not to be armed alone: with an earthquake inside the stop it keeps up to 16 times today's wrong links and opens no station (2026-12-27). The second question in the same test, whether a station has moved (`network.ring_fix.network_stop_test_stations`), is built and run: with an earthquake of 52 cm inside the stop no wrong integer is held in the hour after it, and more moved and fewer unmoved stations are opened than with today's files. Where a region moves as one block it opened the stations at rest, because the test took away the values route D reads; that is mended. Armed with the whole unit since 2026-12-28 in the seven two-system reference files (last heading).
 - **dates in the text:** 2026-12-22 (the clock rule's proofs, the walk's last proofs, the remedy and its proofs, the arming of the walk, the counts read again, a stop on the files as armed, the joint test beside the earthquake response); 2026-12-23 (the last networks); 2026-12-27 (Oregon; four stops and an earthquake inside a stop on round 51; the question to the stations built and run)
 - **knobs / posture:** `network.stop_windup_walk` true in the 14 reference files since 2026-12-22 (loader default false);
-  `network.ring_fix.network_stop_test_level` 0, UNVALIDATED, armed in no reference file. The clock rule and the remedy have no key: both act only with the test's level above 0.
+  `network.ring_fix.network_stop_s` 300, `network_stop_test_level` 0.001 and `network_stop_test_stations` true in the seven two-system reference files since 2026-12-28
+  (loader defaults 0, 0 and false; not in the GPS-only files). The clock rule and the remedy have no key: both act only with the test's level above 0.
 - **code:** the two keys in `int/2026-12-01` since round 50c (2ff0ff3), the clock rule since round 50d (64326ac), the remedy
   since round 50e (65fc056).
 - **run dirs:** `D:/GnssProcessorSupport/runs_ns/` (`_rap_NSe_*` the walk's last proofs, `_rap_NSr_*` the clock rule's, `_rap_NSm_*` the remedy's, `_rap_NSm_AB*_armed` a stop on the files as armed, `_rap_NSm_AS*` the joint test's last proofs, running; the earlier
@@ -22,13 +23,13 @@
   `FORECAST_rule.md`, `FORECAST_remedy.md` (all frozen before their runs), `read/walk_proofs.txt`, `read/rule.txt`, `read/remedy_beds.txt`,
   `cut/remedy_all.txt`, `cut/kept_truth_remedy.txt`, `cut/urum_zwd_remedy.txt`, the page for the author `STOP_FORM_FOR_THE_AUTHOR.md`.
 
-**Outcome.** Open; the walk armed 2026-12-22 in the 14 reference files (heading "the walk armed"), the joint test not. The walk is proven: no link kept through a stop was wrong on the simulator or unlike the uncut day on four observed days,
+**Outcome.** Open; the walk armed 2026-12-22 in the 14 reference files (heading "the walk armed"), the joint test since 2026-12-28 with the whole stop unit in the seven two-system files. The walk is proven: no link kept through a stop was wrong on the simulator or unlike the uncut day on four observed days,
 18 of 18 runs without a stop are identical to the runs of record, and a stop of every station under the armed schedule comes out as on the older one. The
 joint test finds the receivers' real slips and gains for the users. It kept a wrong integer at URUM00CHN on 2026 day 154; the remedy releases it, and the four
 observed days stand at 80 link-epochs unlike the uncut days (415 before, bar 203). The clock rule changes the clocks and hardly anything else, and does no harm.
-**Since 2026-12-28** the joint test with its question to the stations, the misfit test, route C's scale and the wet delay key are one unit of six settings, off, ready for the
-managing session's decision: at seven stops no more stations at rest opened than with today's files, no wrong link-epoch (493 today), an earthquake without a stop unchanged to the byte
-(last heading). Its cost is a good station whose receiver loses its satellites inside the stop.
+**The unit:** the joint test with its question to the stations, the misfit test, route C's scale and the wet delay key, six settings armed together on 2026-12-28:
+at seven stops no more stations at rest opened than with today's files, no wrong link-epoch (493 today), an earthquake without a stop unchanged to the byte
+(heading "seven stops"). Its cost is a good station whose receiver loses its satellites inside the stop, and it does little where the stations come back minutes apart (last heading).
 
 The first runs, the sixteen users and the four observed days are on card [ESU](ESU-EPOCH-SCHEDULE-UNION.md) (headings of 2026-12-22).
 
@@ -374,3 +375,29 @@ Six settings (the unit's five and `network.cycle_slip.if_phase_td_wet_delay`) ag
 - **Not claimed:** a block smaller than 20 cm (at 10 cm 25 of 30 and 8 at rest on the files of 2026-12-27); stops of other lengths, GPS L5 in the files.
 
 Runs: `runs_hpc_uz/_rap_*` (cluster), `runs_bf/_rap_UZ_*`, `_rap_UP_simstop`, today's side `runs_fr/_rap_FZ_*_n`. Page: `gates/earthquake_r46/stop_d/final/ARM_READY_stop_unit.md`; second reading by netstop-next beside it.
+
+## 2026-12-28: the six settings armed in the seven two-system reference files
+
+By the managing session on the author's word of 2026-12-27 ("adopt everything that is helpful"), one commit, never one of them alone: in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound (7 files). The files with GPS alone take none: they carry no earthquake response. The frozen, BeiDou and retired files are unchanged.
+
+| setting | value | what it does |
+|---|---|---|
+| `network.ring_fix.network_stop_s` | 300 | a longer silence of the whole network is a stop for the held integers |
+| `network.ring_fix.network_stop_test_level` | 0.001 | they are kept and tested together instead of given up |
+| `network.ring_fix.network_stop_test_stations` | true | the test asks the stations as well |
+| `network.station_open_route_c_scale` | true | route C reads its group against the scale of its own sweep |
+| `network.station_misfit_test` | true | a station is named only when its phases misfit beyond their stated noise |
+| `network.cycle_slip.if_phase_td_wet_delay` | true | the change of the wet delay over missed epochs is taken out of the slip test |
+
+**What it costs and does not do** (found with the late returns, after the section above was written):
+
+- **A good station can be lost.** URUM00CHN on day 154: its receiver lost its satellites inside the planted stop, the unit takes it for a station that moved, and it holds 0 link-epochs to 06:00 for 3,173.
+- **It helps little when the stations come back minutes apart** (one in three at the first epoch, the others 30 s to 10 minutes later). Simulator: 2 of 20 moved stations opened for 0, 1,261 wrong link-epochs for 1,580. Day 146: nobody opened on either side, 3 % fewer links held.
+- **In one order of return it holds more wrong integers than without it:** Oregon, 30 of 45 stations moved together by 20 cm and back first, 2,987 wrong link-epochs for 2,445. None of them is an integer the unit kept; they are decided afterwards beside moved stations that nobody has opened.
+- **Oregon with a common return, counted since against the uncut day:** 0 unlike for 1,874 (50 cm) and 0 for 878 (20 cm).
+- **Saved states, a limit to come.** Today a resumed run starts the ionosphere-free slip test anew. Once that test's memory is part of a saved state (card SVM), such a state goes only to a run with the same epoch interval: the wet delay's setting reads the shortest step between epochs, and a state of a run at 1 s would make every step of a run at 30 s one over missed epochs.
+- **No recorded earthquake has been run.** Every move here is planted.
+
+**On the record** no run holds a stop: the products are forecast equal to the byte but on days 147 and 155 from the return of one station on (`gates/earthquake_r46/stop_quake/FORECAST_record_six.md` and its addendum). The rerun is `runs_rJ`.
+
+**Next:** the integers kept by arc and not by link, walked on while a station is away, so that a late return is answered as a common one is (netstop-next, `gates/stop_form_d_1227/PLAN_integers_by_arc.md`). Page: `gates/earthquake_r46/stop_d/final/ARM_READY_stop_unit.md`.

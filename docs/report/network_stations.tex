@@ -257,7 +257,8 @@ $\alpha_\rx$ of a station stands above the others, in units of a robust standard
 \end{equation}
 The spread in the denominator goes to zero where nearly every residual row fits by itself, for example in the first epoch
 after a stop. Sound stations then reach large values of $\zeta_\rx$. With \texttt{network.station\_misfit\_test} (default
-off) a station beyond the bound is therefore asked whether its phase residuals $v_i$ are larger than their own noise allows:
+off, on in the reference configurations with two systems) a station beyond the bound is therefore asked whether its phase
+residuals $v_i$ are larger than their own noise allows:
 \begin{equation}
 T_\rx=\sum_i w_i v_i^2>\chi^2_{1-p}(\nu_\rx), \qquad \nu_\rx=\max\Bigl(1,\Bigl\lceil\sum_i r_i\Bigr\rceil\Bigr) .
 \label{eq:sta-misfit}
@@ -519,6 +520,8 @@ Setting & Default & Reference & Meaning \\
 \texttt{station\_open\_route\_c\_form}       & \texttt{restart} & \texttt{since\_event} & ambiguities that route C frees \\
 \texttt{station\_open\_move}                 & off & on & route D \\
 \texttt{station\_open\_move\_false\_per\_day} & 0.0288 & 0.0288 & accepted false openings per day, route D and \Cref{eq:sta-misfit} \\
+\texttt{station\_misfit\_test}              & off & on & \Cref{eq:sta-misfit} in the residual rule and in route A \\
+\texttt{station\_open\_route\_c\_scale}    & off & on & bound of route C times the scale of $t_\rx$ \\
 \texttt{station\_open\_sigma\_h\_m}          & 0.20 & 0.20 & added deviation in east and north, in meters \\
 \texttt{station\_open\_sigma\_u\_m}          & 0.20 & 0.20 & added deviation in up, in meters \\
 \texttt{station\_open\_frame\_floor}         & 0.5 & 0.5 & least share of the frame set that stays \\
@@ -528,17 +531,20 @@ Setting & Default & Reference & Meaning \\
 \label{tab:sta-settings}
 \end{table}
 
+Two settings act above all after a stop of the network:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \texttt{network.station\_misfit\_test} applies \Cref{eq:sta-misfit} in the residual rule and in route A. It ends the
+      openings of sound stations after a stop. By itself it misses stations that moved inside the stop, and
+      \texttt{network.ring\_fix.network\_stop\_test\_stations} finds those. The loader warns when that setting is off.
+\item \texttt{network.station\_open\_route\_c\_scale} multiplies the bound of route C by the scale of $t_\rx$ over the stations
+      that do not stand out. The scale is large in the first test after a stop of the network.
+      The setting requires route D (\texttt{network.station\_open\_move}).
+\end{itemize}
 Further settings are off by default:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
 \item \texttt{network.adm\_revet} tests a band that returns after a gap against a tighter bound.
 \item \texttt{network.station\_entry\_cold} erases the carried states of a station that the rank test has refused.
 \item \texttt{network.station\_position\_sigma\_by\_station} gives single stations a prior of their own.
-\item \texttt{network.station\_misfit\_test} applies \Cref{eq:sta-misfit} in the residual rule and in route A. It ends the
-      openings of sound stations after a stop. It also misses stations that moved inside the stop, and
-      \texttt{network.ring\_fix.network\_stop\_test\_stations} finds those. The loader warns when that setting is off.
-\item \texttt{network.station\_open\_route\_c\_scale} multiplies the bound of route C by the scale of $t_\rx$ over the stations
-      that do not stand out. The scale is large in the first test after a stop of the network.
-      The setting requires route D (\texttt{network.station\_open\_move}).
 \item \texttt{network.station\_verdict\_extend\_s} prolongs a proof that lacks only the precision of the height.
 \item \texttt{network.station\_verdict\_commands} names a file with the commands of an operator. A command takes a
       station out or starts its proof, also at a new coordinate. The setting needs
