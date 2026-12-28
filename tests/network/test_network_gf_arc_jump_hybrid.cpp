@@ -256,11 +256,19 @@ void fourNothings(HybStation& st) {
 
 }  // namespace
 
-// The least share is the chi-square's lower quantile at 0.001: for four degrees 0.0908, its square root over four 0.151.
-TEST(GfArcJumpOwnScale, TheLeastShareIsTheChiSquareQuantile) {
-    EXPECT_NEAR(gfArcJumpLeastOwnShare(4), std::sqrt(0.0908040 / 4.0), 1e-5);
-    EXPECT_LT(gfArcJumpLeastOwnShare(4), gfArcJumpLeastOwnShare(20));
-    EXPECT_LT(gfArcJumpLeastOwnShare(20), 1.0);
+// The least share is the square root of the F law's lower quantile at 0.001.  Beside a known scale that is the chi-square's
+// (0.0908 for four degrees); for four and two degrees of freedom it has a closed form, P(F < f) = (2 f / (2 f + 1))^2.
+TEST(GfArcJumpOwnScale, TheLeastShareIsTheVarianceRatiosQuantile) {
+    const double known = std::numeric_limits<double>::max();
+    EXPECT_NEAR(gfArcJumpLeastOwnShare(4, known), std::sqrt(0.0908040 / 4.0), 1e-5);
+    const double y = std::sqrt(1.0e-3);
+    EXPECT_NEAR(gfArcJumpLeastOwnShare(4, 2.0), std::sqrt(0.5 * y / (1.0 - y)), 1e-8);
+    EXPECT_NEAR(gfArcJumpLeastOwnShare(4, 1.0e5), gfArcJumpLeastOwnShare(4, known), 1e-4);
+    for (const int m : {4, 20}) {
+        EXPECT_LT(gfArcJumpLeastOwnShare(m, 3.0), gfArcJumpLeastOwnShare(m, 10.0));
+        EXPECT_LT(gfArcJumpLeastOwnShare(m, 10.0), gfArcJumpLeastOwnShare(m, known));
+    }
+    EXPECT_EQ(gfArcJumpLeastOwnShare(4, std::numeric_limits<double>::quiet_NaN()), 0.0);
 }
 
 // The fault and its mend: an ordinary step of 4.9 mm after four nothings frees a healthy arc; with the check it does not.

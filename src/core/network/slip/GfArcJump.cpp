@@ -344,9 +344,20 @@ std::size_t gfArcJumpLooCentreScale(const std::vector<double>& x, std::size_t k,
     return o.size();
 }
 
-double gfArcJumpLeastOwnShare(int m) {
-    const int dof = std::max(m, 1);
-    return std::sqrt(chiSquareUpperQuantile(1.0 - kGfArcJumpHybridAlpha, dof) / static_cast<double>(dof));
+double gfArcJumpLeastOwnShare(int m, double nu) {
+    if (!std::isfinite(nu) || !(nu > 0.0)) return 0.0;
+    const int    dof = std::max(m, 1);
+    const double d1  = static_cast<double>(dof);
+    if (nu >= StudentT::kStudentTNormalNu) return std::sqrt(chiSquareUpperQuantile(1.0 - kGfArcJumpHybridAlpha, dof) / d1);
+    // P(F < f) = I_y(m / 2, nu / 2) with y = m f / (m f + nu): y by bisection, then f.
+    const double log_alpha = std::log(kGfArcJumpHybridAlpha);
+    double lo = 0.0, hi = 1.0;
+    for (int i = 0; i < 100 && hi - lo > 1.0e-12 * hi; ++i) {
+        const double y = 0.5 * (lo + hi);
+        (StudentT::logIncompleteBeta(0.5 * d1, 0.5 * nu, y) < log_alpha ? lo : hi) = y;
+    }
+    const double y = 0.5 * (lo + hi);
+    return std::sqrt(nu * y / (d1 * (1.0 - y)));
 }
 
 GfArcJumpVerdict gfArcJumpStep(GfArcJumpArc& arc, long long epoch_idx, double t_s,
@@ -683,12 +694,12 @@ std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vec
             }
         }
     }
-    if (p.own_scale_check) fit.least_own = gfArcJumpLeastOwnShare(p.hybrid_m);
     for (int t = 0; t < 3; ++t) {
         const CrossSectionTail tail = crossSectionTail(pool[t], kGfArcJumpHybridFitP2, kGfArcJumpHybridAlpha);
         if (!tail.formed) continue;
         fit.nu[t] = std::max(tail.nu, StudentT::kStudentTMinNu);
         fit.k[t]  = gfArcJumpMedian(pool[t]) / StudentT::twoSidedQuantile(0.5, fit.nu[t]);
+        if (t == 2 && p.own_scale_check) fit.least_own = gfArcJumpLeastOwnShare(p.hybrid_m, fit.nu[t]);
         ++C.hybrid_fits;
         if (tail.cold) ++C.hybrid_fits_cold_nu;
         C.hybrid_nu_sum += fit.nu[t];
@@ -1057,8 +1068,8 @@ int networkGfArcJumpRunEnd(const NetworkRunEndView& v) {
                     C.joint_max_t_id.empty() ? std::string("none") : C.joint_max_t_id);
     if (p.hybrid_m > 0 && p.own_scale_check)
         v.log->info("Network (GF arc jump): own ionosphere-free scale not believed beside the station's other lines of sight "
-                    "(under {:.3f} of theirs) at {} of {} term(s); theirs stood in.",
-                    gfArcJumpLeastOwnShare(p.hybrid_m), C.hybrid_own_refused, C.joint_tests_if);
+                    "(the ratio of the variances under its quantile at {:g}) at {} of {} term(s); theirs stood in.",
+                    kGfArcJumpHybridAlpha, C.hybrid_own_refused, C.joint_tests_if);
 
     if (C.tests == 0)
         v.log->warn("Network (GF arc jump): network.cycle_slip.gf_arc_jump is armed "

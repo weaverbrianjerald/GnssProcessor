@@ -119,12 +119,12 @@
  * The ionosphere-free term's own scale can fail (@c network.cycle_slip.gf_arc_jump_own_scale_check).  Its value is what a
  * line of sight keeps after its satellite's and its station's common steps are taken out by medians, and the one in the
  * middle keeps nothing.  Where that happens m epochs running the own scale is some micrometres, and the next ordinary step
- * stands thousands of scales out, on a pair such as (7, 9) that hardly moves this term.  With the key an own scale that
- * the station's other lines of sight call impossible (m s^2 over the square of theirs under the chi-square quantile of m
- * degrees at alpha) is not believed, and the cold scale stands in.  The other two terms are no remainders of a fit.  Their
- * scale is an estimate too, so about two sound own scales in a thousand are refused in place of one; that only widens the
- * term.  Where their own scale is nothing the own one stands unchecked (about one reading in a thousand at a station with
- * one constellation).
+ * stands thousands of scales out, on a pair such as (7, 9) that hardly moves this term.  The flagged value does not enter
+ * the memory, so the same scale flags the line of sight again, epoch after epoch.  With the key an own scale that the
+ * station's other lines of sight call impossible is not believed, and the cold scale stands in: the ratio of the two
+ * variances lies under the lower quantile, at alpha, of the F law with m and nu degrees of freedom, nu being the cold
+ * term's (@ref gfArcJumpLeastOwnShare).  The other two terms are no remainders of a fit.  Where the others' scale is
+ * nothing the own one stands unchecked (about one reading in a thousand at a station with one constellation).
  *
  * The cold
  * fit needs every station's values, so the drain steps every station first
@@ -453,12 +453,15 @@ std::size_t gfArcJumpLooCentreScale(const std::vector<double>& x, std::size_t k,
 /**
  * @brief The least own scale that can stand beside the others' scale, as a share of theirs.
  *
- * m times the own variance over the others' is chi-square with m degrees of freedom when both are of one noise: the share is
- * the square root of its lower quantile at @ref kGfArcJumpHybridAlpha over m (0.151 for m = 4).
- * @param m The values of an own scale (at least 1).
- * @return The share, in (0, 1).
+ * The own variance has m degrees of freedom and the others' has nu, those of the Student t fitted on the network's pool of
+ * values over their stations' scales.  Of one noise their ratio follows the F law with (m, nu): the share is the square root
+ * of its lower quantile at @ref kGfArcJumpHybridAlpha.  For m = 4 it is 0.133 at nu = 3 and 0.151 at a known scale, for
+ * m = 20 0.35 and 0.54.
+ * @param m  The values of an own scale (at least 1).
+ * @param nu The degrees of freedom of the others' scale (at or above StudentT::kStudentTNormalNu: a known scale).
+ * @return The share, in (0, 1); 0 (every own scale is believed) for an @p nu that is not a number.
  */
-double gfArcJumpLeastOwnShare(int m);
+double gfArcJumpLeastOwnShare(int m, double nu);
 
 /**
  * @brief The first half of @ref gfArcJumpStep: continuity, the step, the per-arc evidence and the present test's
