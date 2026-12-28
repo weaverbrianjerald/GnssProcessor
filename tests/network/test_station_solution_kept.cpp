@@ -12,9 +12,9 @@
  *     whole station, and the station's covariance equal the reference's; a station without local columns too;
  *   - a prior folded into one station ends the keeping of that station only, and its readers then see the prior;
  *   - a reduction after that prior keeps the station as it now stands;
- *   - after a reset the stations that take the old places, of other sizes, are read as they are, before and after
- *     their own reduction, whether they were added or formed and committed; a station added behind a reduction is
- *     solved for, the others stay kept.
+ *   - after a reset the stations that take the old places, of other sizes, more of them and over another number of
+ *     shared columns, are read as they are, before and after their own reduction, whether they were added or formed
+ *     and committed; a station added behind a reduction is solved for, the others stay kept.
  *
  * Suite name @c StationSolutionKept is owned solely by this file.
  */
@@ -38,6 +38,13 @@ namespace {
 
 constexpr Eigen::Index kShared = 40;   // enough for the column split of the reduction
 
+/// Eigen on one thread for the scope of a case, as in the epoch loop: the column split declines otherwise.
+struct OneEigenThread {
+    int saved = Eigen::nbThreads();
+    OneEigenThread() { Eigen::setNbThreads(1); }
+    ~OneEigenThread() { Eigen::setNbThreads(saved); }
+};
+
 struct Observations {
     Eigen::MatrixXd A_s, A_r;
     Eigen::VectorXd w, y;
@@ -52,13 +59,14 @@ Eigen::MatrixXd random(std::mt19937_64& rng, Eigen::Index rows, Eigen::Index col
 }
 
 /// Stations with the given numbers of local columns.
-std::vector<Observations> stationsOf(const std::vector<Eigen::Index>& locals, unsigned seed) {
+std::vector<Observations> stationsOf(const std::vector<Eigen::Index>& locals, unsigned seed,
+                                     Eigen::Index n_shared = kShared) {
     std::mt19937_64 rng(seed);
     std::vector<Observations> out;
     for (const Eigen::Index n : locals) {
         Observations s;
         const Eigen::Index m = n + 9;
-        s.A_s = random(rng, m, kShared);
+        s.A_s = random(rng, m, n_shared);
         s.A_r = random(rng, m, n);
         s.w = random(rng, m, 1).cwiseAbs() + Eigen::VectorXd::Constant(m, 0.5);
         s.y = random(rng, m, 1);
@@ -68,13 +76,15 @@ std::vector<Observations> stationsOf(const std::vector<Eigen::Index>& locals, un
 }
 
 void add(NetworkNormalEquations& neq, const std::vector<Observations>& stations) {
-    neq.addSharedInfo(0.5 * Eigen::MatrixXd::Identity(kShared, kShared), Eigen::VectorXd::Zero(kShared));
+    const Eigen::Index n = stations.front().A_s.cols();
+    neq.addSharedInfo(0.5 * Eigen::MatrixXd::Identity(n, n), Eigen::VectorXd::Zero(n));
     for (const Observations& s : stations) neq.addStationObservations(s.A_s, s.A_r, s.w, s.y);
 }
 
 /// The same stations by the producer's way: formed into the pool, then committed one after the other.
 void addCommitted(NetworkNormalEquations& neq, const std::vector<Observations>& stations) {
-    neq.addSharedInfo(0.5 * Eigen::MatrixXd::Identity(kShared, kShared), Eigen::VectorXd::Zero(kShared));
+    const Eigen::Index n = stations.front().A_s.cols();
+    neq.addSharedInfo(0.5 * Eigen::MatrixXd::Identity(n, n), Eigen::VectorXd::Zero(n));
     std::vector<NetworkNormalEquations::StationObservations> in;
     for (const Observations& s : stations) {
         NetworkNormalEquations::StationObservations o;
@@ -104,10 +114,10 @@ long long bitsApart(const Eigen::MatrixXd& a, const Eigen::MatrixXd& b) {
 
 /// A covariance of the shared states small enough that a row redundancy stays inside its bounds.  The reader clamps
 /// it to [0, 1], and with a covariance of size one every row would read 0 whatever the station's solution is.
-Eigen::MatrixXd sharedCovariance() {
+Eigen::MatrixXd sharedCovariance(Eigen::Index n = kShared) {
     std::mt19937_64 rng(5);
-    const Eigen::MatrixXd c = random(rng, kShared, kShared);
-    return 0.002 / static_cast<double>(kShared) * (c * c.transpose());
+    const Eigen::MatrixXd c = random(rng, n, n);
+    return 0.002 / static_cast<double>(n) * (c * c.transpose());
 }
 
 /// Number of values strictly between 0 and 1: the redundancies that no bound has replaced.
@@ -116,7 +126,7 @@ Eigen::Index insideTheBounds(const Eigen::VectorXd& r) { return ((r.array() > 0.
 /// Every reader of station @p k gives the same bits in both systems.
 void expectSameReadings(const NetworkNormalEquations& kept, const NetworkNormalEquations& solved, std::size_t k,
                         const Observations& s, const std::string& at) {
-    const Eigen::MatrixXd cov = sharedCovariance();
+    const Eigen::MatrixXd cov = sharedCovariance(s.A_s.cols());
     ASSERT_FALSE(solved.stationLocalSolutionKept(k)) << at;
     const auto redundancy = [&](const NetworkNormalEquations& n) { return n.rowRedundancy(k, s.A_s, s.A_r, s.w, cov); };
     const auto whole = [&](const NetworkNormalEquations& n) {
@@ -140,7 +150,7 @@ const std::vector<Eigen::Index> kLocals = {7, 13, 0, 21, 5};
 }  // namespace
 
 TEST(StationSolutionKept, TheReadersGiveTheSameBitsOnEveryPathOfTheReduction) {
-    Eigen::setNbThreads(1);   // as the epoch loop: the column split declines otherwise
+    const OneEigenThread one;
     const std::vector<Observations> stations = stationsOf(kLocals, 1);
     NetworkNormalEquations solved(kShared);
     add(solved, stations);
@@ -161,6 +171,7 @@ TEST(StationSolutionKept, TheReadersGiveTheSameBitsOnEveryPathOfTheReduction) {
 }
 
 TEST(StationSolutionKept, APriorEndsTheKeepingOfItsStationOnly) {
+    const OneEigenThread one;
     const std::vector<Observations> stations = stationsOf(kLocals, 2);
     NetworkNormalEquations kept(kShared), solved(kShared);
     kept.setSchurColumnThreads(4);
@@ -182,21 +193,27 @@ TEST(StationSolutionKept, APriorEndsTheKeepingOfItsStationOnly) {
         expectSameReadings(kept, solved, k, stations[k], "after the prior, station " + std::to_string(k));
     EXPECT_GT(bitsApart(before, redundancy()), 0);   // the prior is seen
     kept.reduce(1);
+    EXPECT_EQ(kept.parallelStageCounts().schur_split, 2) << "the split was declined";
     EXPECT_TRUE(kept.stationLocalSolutionKept(1));
     for (std::size_t k = 0; k < stations.size(); ++k)
         expectSameReadings(kept, solved, k, stations[k], "reduced again, station " + std::to_string(k));
 }
 
 TEST(StationSolutionKept, AResetAndNewStationsEndIt) {
-    const std::vector<Observations> first = stationsOf(kLocals, 3), next = stationsOf({13, 7, 9}, 4);
-    for (const bool committed : {false, true}) {
-        const std::string way = committed ? "committed, " : "added, ";
-        NetworkNormalEquations kept(kShared), solved(kShared);
+    const OneEigenThread one;
+    const std::vector<Observations> first = stationsOf(kLocals, 3);
+    struct Next { std::vector<Eigen::Index> locals; Eigen::Index n_shared; bool committed; };
+    for (const Next& c : {Next{{13, 7, 9}, kShared, false}, Next{{13, 7, 9}, kShared, true},
+                          Next{{7, 13, 4, 21, 5, 8, 11}, 33, false}, Next{{7, 13, 4, 21, 5, 8, 11}, 47, true}}) {
+        const std::vector<Observations> next = stationsOf(c.locals, 4, c.n_shared);
+        const bool committed = c.committed;
+        const std::string way = (committed ? "committed, " : "added, ") + std::to_string(c.n_shared) + " shared, ";
+        NetworkNormalEquations kept(kShared), solved(c.n_shared);
         kept.setSchurColumnThreads(4);
         add(kept, first);
         kept.reduce(1);
         ASSERT_TRUE(kept.stationLocalSolutionKept(0));
-        kept.reset(kShared);
+        kept.reset(c.n_shared);
         EXPECT_FALSE(kept.stationLocalSolutionKept(0));
         committed ? addCommitted(kept, next) : add(kept, next);
         committed ? addCommitted(solved, next) : add(solved, next);
@@ -205,6 +222,7 @@ TEST(StationSolutionKept, AResetAndNewStationsEndIt) {
             expectSameReadings(kept, solved, k, next[k], way + "before the reduction, station " + std::to_string(k));
         }
         kept.reduce(1);
+        EXPECT_EQ(kept.parallelStageCounts().schur_split, 2) << "the split was declined";
         for (std::size_t k = 0; k < next.size(); ++k) {
             EXPECT_TRUE(kept.stationLocalSolutionKept(k)) << way << k;
             expectSameReadings(kept, solved, k, next[k], way + "after it, station " + std::to_string(k));

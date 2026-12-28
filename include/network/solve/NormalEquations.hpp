@@ -1138,7 +1138,8 @@ public:
      * The readers that need it (@ref rowRedundancy, @ref blockResidualCofactor,
      * @ref reconstructStationCovariance) then read it, and otherwise solve for it: the same value bit for bit.
      * @param station Index returned by @ref addStation.
-     * @return True from a @ref reduce until the station's factor or coupling is written again.
+     * @return True from a @ref reduce until a @ref reset or an @ref addStationPrior on the station; false for a
+     *         station added after it.
      */
     bool stationLocalSolutionKept(std::size_t station) const {
         return station < n_active_ && station < local_solution_kept_.size() && local_solution_kept_[station] != 0;
@@ -2005,8 +2006,9 @@ private:
     ParallelStageCounts par_counts_;        ///< run-cumulative counts of the parallel stages (@ref parallelStageCounts)
     std::vector<Eigen::MatrixXd> schur_x_;  ///< per active station: N_rr⁻¹ N_rs of the last reduce (buffers persist)
     std::vector<Eigen::VectorXd> schur_v_;  ///< per active station: N_rr⁻¹ u_r of the last reduce
-    /// Per active station: 1 while @c schur_x_ is the solution of the station as it stands.  Set by the reduction,
-    /// cleared by whatever writes the station's factor or coupling (@ref reset, an added station, a folded prior).
+    /// Per station slot: 1 while @c schur_x_ is the solution of the station as it stands.  Set by the reduction, for
+    /// active stations; cleared for one station by a folded prior and for all by @ref reset.  Nothing else lowers the
+    /// number of active stations, so the slot of a station that is added or committed holds 0.
     std::vector<char> local_solution_kept_;
     /// @brief Solves a station's @f$N_{rr}^{-1}N_{rs}@f$ and @f$N_{rr}^{-1}u_r@f$ into its slots and marks them kept.
     ///        Stations are independent, so a parallel loop may call it, one station per iteration.

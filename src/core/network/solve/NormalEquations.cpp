@@ -682,7 +682,6 @@ std::size_t NetworkNormalEquations::addStationImpl_(const Eigen::MatrixXd* N_ss_
     if (n_active_ >= stations_.size()) {
         stations_.emplace_back();
     }
-    if (n_active_ < local_solution_kept_.size()) local_solution_kept_[n_active_] = 0;
     Station& st = stations_[n_active_];
     bool pd_rejected = false;   // the serial add records a rejection in last_pd_failure_ itself
     buildStationLocal_(st, N_sr_r, N_rr_r, u_r_r, prior, last_pd_failure_, pd_rejected);
@@ -1142,7 +1141,6 @@ std::size_t NetworkNormalEquations::commitStation(std::size_t k) {
     }
     // The slot's local block becomes the active station; the pool slot's old buffers go back to
     // the form slot for reuse.
-    if (n_active_ < local_solution_kept_.size()) local_solution_kept_[n_active_] = 0;
     std::swap(stations_[n_active_], f.st);
 
     // The border additions of addStationImpl_: the dense block whole, or the touched square of the
@@ -1526,7 +1524,7 @@ void NetworkNormalEquations::reduce(int n_threads) {
     // first stays for its later readers (stationLocalSolution_).  The serial path fuses the
     // product into the running subtraction (bit-identical to the original serial loop); the
     // optional parallel path accumulates per-thread partials and combines them deterministically.
-    if (schur_x_.size() < n_active_) {
+    if (local_solution_kept_.size() < n_active_) {   // the last to grow: a growth that failed is made up for
         schur_x_.resize(n_active_);
         schur_v_.resize(n_active_);
         local_solution_kept_.resize(n_active_, 0);
