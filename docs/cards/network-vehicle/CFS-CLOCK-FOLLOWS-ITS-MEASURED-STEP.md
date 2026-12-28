@@ -11,7 +11,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/clock_follow_1228/`; the finding that asks for it: `D:/GnssProcessorSupport/gates/full_network_1227/CLOCK_RATE.md`.
 - **source:** managing session, 2026-12-28 05:16, on reports 30 and 31 of session `buildtime`.
 
-**Outcome.** Open. Built and tested, off by default. On 75 simulated minutes whose clock file does not know the clocks, no link is wrong and the error a receiver sees on restless satellites falls from 26.8 to 2.4 mm; on an observed day from 51 to 8 mm, with 41,201 links held instead of 29,435. Beside a file that knows the clocks nothing changes. Six hours, on the simulator and on two observed days, come next. A run that saves its state cannot use it yet.
+**Outcome.** Open. Built and tested, off by default. Six hours beside a clock file that does not know the clocks: on the simulator 0 of 409,656 links are wrong, with today's tie 1,967; the error a receiver sees on restless satellites is 2.3 instead of 28 to 34 mm, on two observed days 1.4 to 2.1 instead of 23 to 31. The receivers meet all their bars. One frozen bar is missed on day 153; its count was shown to be no measure (section 10). Beside a file that knows the clocks no integer differs. Open: the record with today's files, and a run that saves its state cannot use the key yet.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -217,3 +217,50 @@ for each connected group, finds 0 in every `step` run, and cannot see a shift of
 | starts over 100 mm, of 170 | 5 | 4 | **4** |
 
 **All bars met.** Every line that I forecast for `step` holds. Three of today's tie are missed, because it does less harm to receivers than I thought: 14.4 points fewer fixed on the simulator (15 or more), 3.6 on day 146 (10 or more), 1.47 times the error on day 146 (over 1.5).
+
+## 12. 2026-12-28: all clocks in one walk, and the slip test that still believes the file
+
+**The mend of the cost (beb0458).** `shiftCarriedClocks` moves all clocks of an epoch in one walk over the carried values. A unit case compares it with one walk after the other, bit for bit, at every carried site. On the simulator where clocks move (75 minutes, engine of 8906451, round 54 with this branch) the products and 39 of 42 traces are the same bytes as before; the other three (`network_datum_graph`, `network_run_summary`, `network_service_health`) differ in their columns of measured time only.
+
+| 150 epochs | before | after |
+|---|---:|---:|
+| preparation | 102.7 s | **12.4** |
+| whole run | 193 s | **119** |
+
+Both runs shared the machine with others, so the whole run's time is a guide only; the preparation runs on one thread, and its processor time falls from 102.7 to 12.1 s.
+
+**The slip test** (`network.cycle_slip.if_phase_td_sat_centre` = `satellite` together with `step`; 75 minutes; forecast `gates/clock_follow_1228/FORECAST_centre.md`):
+
+| | `step` | with the setting | forecast |
+|---|---:|---:|---|
+| day 146, ignorant file: arcs of restless GPS freed by that test | 75 | **4**, the four that today's file has | met |
+| links held (the file that knows: 43,439) | 41,201 | 41,548 | missed (41.8 to 43.4 thousand) |
+| link-epochs with another integer, count of section 7 | 274 | 2,171 | **missed** |
+| the same, one frame for each connected group (`groups.py`) | 0 | 0 | |
+| phase-bias counters of restless GPS moved, last ten minutes | 8 % | **0** | met |
+| error of what a receiver applies, restless GPS; Galileo | 8.1; 2.1 mm | **2.9**; 3.4 | |
+| simulator: links right; wrong | 35,332; 0 | 35,383; **0** | met |
+| day 146, today's file: links held; another integer, count of section 7 | 43,445; 0 | 43,516; **97** | the second bar **missed** |
+| the same, one frame for each connected group | 0 | 0 | |
+
+The bar "no other integer beside today's file" is missed as it was frozen. The 97 come from the count that section 10 shows to be no measure; the count by groups finds none. That count is blind to a shift of a whole station or satellite (0 on the simulator for today's tie, where 1,967 are wrong), so it does not acquit the setting either. The simulator's truth does: none wrong.
+
+For comparison, the count by groups beside the ignorant file on day 146: today's tie 155 link-epochs that contradict the control, `own` 41, `step` 0.
+
+**So** the setting does what HPC's finding asks for: the test no longer frees the arcs of a clock that stepped. It changes today's product slightly and has an open doubt of its own (card PCE section 11), so it is not tied to this key. It is a candidate for networks whose clock file does not know the clocks.
+
+## 13. The record with today's files: forecast (frozen 2026-12-28, 07:05, before any of these runs)
+
+**Runs:** the record's networks, six hours, today's reference files, `network.clock_anchor_follow` `off` against `step`, one engine. Then the common receivers on each network whose product differs.
+
+| | forecast |
+|---|---|
+| held values moved | under 1 % of the readings; the files know the clocks, so none should be called restless for long |
+| integers that differ, free of frames | **0** on every network |
+| held share | within 0.2 point on every network |
+| receivers, hours 2 to 6 | within 0.5 mm in the median on every network; none over 5 mm worse |
+| simulator with straight clocks | the same bytes |
+
+**Bars (no harm):** 0 wrong on the simulator, no integer that contradicts its group, no network over 0.5 point fewer links held, no receiver start more over 100 mm.
+
+**What would speak against `step`:** the storm days of May 2024. There the phases of many stations are noisy at once, and a reading's noise could pass for a clock's own motion.
