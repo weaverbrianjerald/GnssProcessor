@@ -289,7 +289,11 @@ void passAStopMoveStage(const PassAView& v) {
     }
     StationMoveEpoch moves = passAStationMoveReadStage(v);
     passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
-    for (auto& [i, detector] : own) v.stations[static_cast<std::size_t>(i)].if_slip = std::move(detector);
+    for (auto& [i, detector] : own) {
+        std::unique_ptr<IfPhaseSlipDetector>& at = v.stations[static_cast<std::size_t>(i)].if_slip;
+        if (detector && at) detector->foldWetDelayLargest(*at);
+        at = std::move(detector);
+    }
     v.pa.sta_if_resets = resets;
 }
 

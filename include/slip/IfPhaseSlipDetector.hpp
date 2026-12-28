@@ -694,8 +694,16 @@ namespace GnssProcessor {
          */
         void setEpochStamp(double seconds) { epoch_stamp_s_ = seconds; }
 
+        /// @brief A station's zenith wet delay as the caller carries it.
+        struct WetDelay {
+            double zenith_m{ 0.0 };   ///< The zenith wet delay (m).
+            double var_m2{ 0.0 };     ///< Its variance when it was estimated (m^2).
+            double at_s{ 0.0 };       ///< That epoch, by the clock of @ref setEpochStamp.
+            double q_m2_s{ 0.0 };     ///< What its variance grows by in a second (m^2/s).
+        };
+
         /**
-         * @brief The station's zenith wet delay at the next detect() call, as the caller carries it.
+         * @brief The station's zenith wet delay for the next detect() call.
          *
          * The modelled phases hold no wet delay, so a between-epoch difference holds its change along each line of sight:
          * the zenith wet delay times the change of the wet mapping function.  Over 30 s that is some millimetres at low
@@ -703,20 +711,30 @@ namespace GnssProcessor {
          * or as a westward move of the station.  With a value given, that change is taken out of every difference before
          * the reference is judged and the values are published; the value is taken as constant between the two epochs.
          *
-         * The value is not known exactly, and least of all at a station that has just started: what that adds to a
-         * difference is published with it (@ref IfJumpInfo::wet_sigma_m) and belongs in every bar.
+         * The value is not known exactly, least of all at a station that has just started.  Its sigma at the epoch of the
+         * call (its variance grown since it was estimated) times the change of the mapping function is published with each
+         * difference (@ref IfJumpInfo::wet_sigma_m) and belongs in every bar.  The value itself is taken out only where it is
+         * larger than the root of two times that sigma: below, the correction adds more than it removes.
          *
          * Never called: the detector is as without this function.
-         * @param zenith_m The zenith wet delay (m); NaN where the caller carries none (nothing is taken out).
-         * @param sigma_m  Its standard deviation at the next epoch, its change since it was estimated included (m).
+         * @param carried The value; null where the caller carries none, which leaves the last one given in use.
          */
-        void setWetDelay(double zenith_m, double sigma_m) {
-            wet_delay_m_       = zenith_m;
-            wet_delay_sigma_m_ = sigma_m;
+        void setWetDelay(const WetDelay* carried) {
+            wet_delay_armed_ = true;
+            if (carried) wet_delay_ = *carried;
         }
 
-        /// @brief The largest change taken out of one difference so far (m), its reference's share included.
-        double wetDelayLargest() const { return wet_delay_largest_m_; }
+        /// @brief The largest change taken out of one difference, less its reference's share.
+        struct WetDelayLargest {
+            double change_m{ 0.0 };   ///< The change (m).
+            double over_s{ 0.0 };     ///< The time between the difference's two epochs (s).
+        };
+        /// @brief The largest change so far, of this detector and of those folded in.
+        const WetDelayLargest& wetDelayLargest() const { return wet_delay_largest_; }
+        /// @brief Take in what a copy of this detector found (route D reads a stop on copies).
+        void foldWetDelayLargest(const IfPhaseSlipDetector& copy) {
+            if (copy.wet_delay_largest_.change_m > wet_delay_largest_.change_m) wet_delay_largest_ = copy.wet_delay_largest_;
+        }
 
     private:
         const GnssConfig& config_;
@@ -860,10 +878,9 @@ namespace GnssProcessor {
         std::set<std::string> last_ref_rebased_;
         /// Chains whose reference changed at the last detect() call (@ref getLastRefChanged).
         std::set<std::string> last_ref_changed_;
-        /// The station's zenith wet delay (m; NaN: not known); empty until @ref setWetDelay is called.
-        std::optional<double> wet_delay_m_;
-        double wet_delay_sigma_m_{ 0.0 };     ///< Its standard deviation (m).
-        double wet_delay_largest_m_{ 0.0 };   ///< @ref wetDelayLargest.
+        bool wet_delay_armed_{ false };       ///< @ref setWetDelay has been called.
+        std::optional<WetDelay> wet_delay_;   ///< The last value given.
+        WetDelayLargest wet_delay_largest_;   ///< @ref wetDelayLargest.
 
         /** @brief Per-satellite data collected during observation grouping. */
         struct SatData {

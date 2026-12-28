@@ -967,8 +967,8 @@ static int networkIfTdReseedRunEnd(const NetworkRunEndView& v) {
  * @brief Run-end section: slip QC: the wet delay taken out of the IF-TD values.
  *
  * The telemetry of @c network.cycle_slip.if_phase_td_wet_delay: the stations whose values were corrected and the largest
- * change taken out of one difference (IfPhaseSlipDetector::wetDelayLargest).  The readings of route D over a stop are taken
- * on copies of the detectors and are not in these numbers.
+ * change taken out of one difference with the time it spans (IfPhaseSlipDetector::wetDelayLargest), route D's readings over
+ * a stop included.
  *
  * Gate: @c network.cycle_slip.if_phase_td and the wet-delay knob both armed; prints nothing otherwise.
  *
@@ -978,17 +978,18 @@ static int networkIfTdReseedRunEnd(const NetworkRunEndView& v) {
 static int networkIfTdWetDelayRunEnd(const NetworkRunEndView& v) {
     if (!v.config.networkCycleSlipIfPhaseTd() || !v.config.getNetworkConfig().slip_qc.if_phase_td_wet_delay) return 0;
     int with = 0, detectors = 0;
-    double largest = 0.0;
+    IfPhaseSlipDetector::WetDelayLargest largest;
     std::string where;
     for (const NetStation& st : v.setup.stations) {
         if (!st.if_slip) continue;
         ++detectors;
-        const double m = st.if_slip->wetDelayLargest();
-        if (m > 0.0) ++with;
-        if (m > largest) { largest = m; where = st.name; }
+        const IfPhaseSlipDetector::WetDelayLargest& m = st.if_slip->wetDelayLargest();
+        if (m.change_m > 0.0) ++with;
+        if (m.change_m > largest.change_m) { largest = m; where = st.name; }
     }
     v.log->info("Network (IF-TD wet delay): taken out at {} of {} station(s); the largest change in one difference "
-                "{:.3f} m{}{}.  0 stations is inert wiring.", with, detectors, largest, where.empty() ? "" : " at ", where);
+                "{:.3f} m{}{}, over {:.0f} s.  0 stations is inert wiring.",
+                with, detectors, largest.change_m, where.empty() ? "" : " at ", where, largest.over_s);
     return 0;
 }
 

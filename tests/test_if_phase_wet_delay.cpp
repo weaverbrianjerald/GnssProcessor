@@ -65,10 +65,15 @@ struct Bed {
             }
             epoch.push_back(std::move(obs));
         }
-        if (given) det.setWetDelay(*given, sigma_m);
+        det.setEpochStamp(tow);
+        if (given) {
+            const IfPhaseSlipDetector::WetDelay z{ *given, sigma_m * sigma_m, 0.0, q };
+            det.setWetDelay(std::isfinite(*given) ? &z : nullptr);
+        }
         det.detect(epoch);
     }
-    double sigma_m{ 0.0 };   ///< The standard deviation given with the wet delay.
+    double sigma_m{ 0.0 };   ///< The standard deviation given with the wet delay, estimated at second 0.
+    double q{ 0.0 };         ///< Its process noise (m^2/s).
     double value(const std::string& sat) const { return det.getLastIfJumps().at(sat).delta_grad_m; }
     double largest() const {
         double m = 0.0;
@@ -84,31 +89,69 @@ TEST(IfPhaseWetDelay, AnHoursChangeIsTakenOut) {
     without.step(0.0, kBefore, std::nullopt);
     without.step(3600.0, kAfter, std::nullopt);
     EXPECT_GT(without.largest(), 0.107) << "over the bar of the network's slip test with nothing slipped";
-    EXPECT_EQ(without.det.wetDelayLargest(), 0.0);
+    EXPECT_EQ(without.det.wetDelayLargest().change_m, 0.0);
 
     Bed with;
     with.step(0.0, kBefore, kZenithM);
     with.step(3600.0, kAfter, kZenithM);
     EXPECT_LT(with.largest(), 1e-9);
-    EXPECT_NEAR(with.det.wetDelayLargest(),
+    EXPECT_EQ(with.det.wetDelayLargest().over_s, 3600.0);
+    EXPECT_NEAR(with.det.wetDelayLargest().change_m,
                 kZenithM * std::abs((mapping(15.0) - mapping(35.0)) - (mapping(75.0) - mapping(80.0))), 1e-9);
 }
 
 // What is not known of the wet delay is published with every value, by the change of its mapping function.
 TEST(IfPhaseWetDelay, ItsUncertaintyIsPublished) {
     Bed b;
-    b.sigma_m = 0.97;   // a station at its first epoch
+    b.sigma_m = 0.03;
+    b.q       = 0.0016 / 3600.0;   // 4 cm in an hour: 5 cm in all
     b.step(0.0, kBefore, kZenithM);
     b.step(3600.0, kAfter, kZenithM);
     const double ref = mapping(75.0) - mapping(80.0);
     for (const char* sat : { "G02", "G03", "G04", "G05", "G06" })
         EXPECT_NEAR(b.det.getLastIfJumps().at(sat).wet_sigma_m,
-                    0.97 * std::abs(mapping(kAfter.at(sat)) - mapping(kBefore.at(sat)) - ref), 1e-9) << sat;
+                    0.05 * std::abs(mapping(kAfter.at(sat)) - mapping(kBefore.at(sat)) - ref), 1e-9) << sat;
     EXPECT_EQ(b.det.getLastIfJumps().at("G01").wet_sigma_m, 0.0) << "the reference is compared with itself";
     Bed without;
     without.step(0.0, kBefore, std::nullopt);
     without.step(3600.0, kAfter, std::nullopt);
     EXPECT_EQ(without.det.getLastIfJumps().at("G04").wet_sigma_m, 0.0);
+}
+
+// A value known no better than its own size stays in: taking it out would add more than it removes.
+TEST(IfPhaseWetDelay, AValueNotKnownYetStaysIn) {
+    Bed plain, first, known;
+    plain.step(0.0, kBefore, std::nullopt);
+    plain.step(3600.0, kAfter, std::nullopt);
+    first.sigma_m = 0.60;   // a station at its first epochs
+    first.step(0.0, kBefore, -0.64);
+    first.step(3600.0, kAfter, -0.64);
+    for (const auto& [sat, e] : kAfter) EXPECT_EQ(first.value(sat), plain.value(sat)) << sat;
+    EXPECT_GT(first.det.getLastIfJumps().at("G04").wet_sigma_m, 0.5) << "and the bar says so";
+    known.sigma_m = 0.09;   // the root of two times it is 0.127
+    known.step(0.0, kBefore, kZenithM);
+    known.step(3600.0, kAfter, kZenithM);
+    EXPECT_LT(known.largest(), 1e-9);
+}
+
+// The network drops the carried value of a station that is away for a quarter of an hour: the last one given stays in use.
+TEST(IfPhaseWetDelay, TheLastValueGivenIsKept) {
+    Bed b;
+    b.step(0.0, kBefore, kZenithM);
+    b.step(3600.0, kAfter, kUnknown);
+    EXPECT_LT(b.largest(), 1e-9);
+}
+
+// Route D reads a stop on copies: what they took out is told to the detector that goes on.
+TEST(IfPhaseWetDelay, ACopyReportsBack) {
+    Bed b;
+    b.step(0.0, kBefore, kZenithM);
+    IfPhaseSlipDetector own(b.det);
+    b.step(3600.0, kAfter, kZenithM);
+    EXPECT_EQ(own.wetDelayLargest().change_m, 0.0);
+    own.foldWetDelayLargest(b.det);
+    EXPECT_EQ(own.wetDelayLargest().change_m, b.det.wetDelayLargest().change_m);
+    EXPECT_EQ(own.wetDelayLargest().over_s, 3600.0);
 }
 
 // One sigma of a value: without a share of the wet delay the scale times the map to the bit, with one their root sum of squares.
@@ -159,7 +202,7 @@ TEST(IfPhaseWetDelay, AnUnknownValueTakesNothingOut) {
     unknown.step(3600.0, kAfter, kUnknown);
     for (const auto& [sat, e] : kAfter)
         if (std::isfinite(plain.value(sat))) EXPECT_EQ(unknown.value(sat), plain.value(sat)) << sat;
-    later.step(0.0, kBefore, kUnknown);
+    later.step(0.0, kBefore, kUnknown);   // none was ever given
     later.step(3600.0, kAfter, kZenithM);
     EXPECT_LT(later.largest(), 1e-9) << "the mapping functions of the epoch before were kept";
 }

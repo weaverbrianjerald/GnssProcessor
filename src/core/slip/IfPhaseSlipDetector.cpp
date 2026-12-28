@@ -995,7 +995,7 @@ namespace GnssProcessor {
                 grad_phi_if[sd.satellite] = sd.phi_if_omc - ref_data->phi_if_omc;
 
             std::map<std::string, double> wet_sigma;
-            if (wet_delay_m_) wet_sigma = carryWetDelay(sat_vec, cs);
+            if (wet_delay_armed_) wet_sigma = carryWetDelay(sat_vec, cs);
 
             // The chain's epoch: the input of the double-difference step.
             const ChainEpoch chain{ sys_str, sat_vec, grad_phi_if, lambda_if, ref_changed,
@@ -1032,7 +1032,7 @@ namespace GnssProcessor {
 
             storeChainGradients(chain, cs, reset_keys);
             cs.prev_s = epoch_stamp_s_;
-            if (wet_delay_m_) {
+            if (wet_delay_armed_) {
                 cs.prev_mf_w.clear();
                 for (const auto& sd : sat_vec) cs.prev_mf_w[sd.satellite] = sd.mf_w;
             }
@@ -1101,7 +1101,12 @@ namespace GnssProcessor {
     std::map<std::string, double> IfPhaseSlipDetector::carryWetDelay(const std::vector<SatData>& sat_vec,
         ConstellationState& cs) {
         std::map<std::string, double> sigma;
-        if (!std::isfinite(*wet_delay_m_) || !std::isfinite(wet_delay_sigma_m_)) return sigma;
+        if (!wet_delay_) return sigma;
+        const double var = wet_delay_->var_m2 + wet_delay_->q_m2_s * std::max(0.0, epoch_stamp_s_ - wet_delay_->at_s);
+        if (!std::isfinite(wet_delay_->zenith_m) || !(var >= 0.0) || !std::isfinite(var)) return sigma;
+        // The square of the true delay is on average the value's square less var: taken out it leaves var, left in it leaves
+        // that, so it is taken out where its square is over twice var.
+        const double zenith_m = wet_delay_->zenith_m * wet_delay_->zenith_m > 2.0 * var ? wet_delay_->zenith_m : 0.0;
         // Per satellite of both epochs, the change of its wet mapping function.
         std::map<std::string, double> change;
         for (const auto& sd : sat_vec) {
@@ -1116,10 +1121,11 @@ namespace GnssProcessor {
         for (auto& [sat, prev_g] : cs.prev_grad) {
             const auto it = change.find(sat);
             if (it == change.end()) continue;
-            const double taken_out = *wet_delay_m_ * (it->second - common);
+            const double taken_out = zenith_m * (it->second - common);
             prev_g += taken_out;
-            sigma[sat] = wet_delay_sigma_m_ * std::abs(it->second - common);
-            wet_delay_largest_m_ = std::max(wet_delay_largest_m_, std::abs(taken_out));
+            sigma[sat] = std::sqrt(var) * std::abs(it->second - common);
+            if (std::abs(taken_out) > wet_delay_largest_.change_m)
+                wet_delay_largest_ = { std::abs(taken_out), epoch_stamp_s_ - cs.prev_s };
         }
         return sigma;
     }
