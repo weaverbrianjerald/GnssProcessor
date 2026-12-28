@@ -713,8 +713,9 @@ struct AmbiguityResolverConfig {
      * fixing off one pair off its integer refuses the whole set, also the pairs of the other constellations.  With this
      * on, a refused set is followed by its largest subset of whole constellations that passes (@ref
      * AmbiguityResolver::searchBySystem_): all but one, then all but two, down to two together.  Every subset is searched
-     * on its block of the float and its covariance and judged by every test the whole set meets, the second search over
-     * the rule's own lanes (@ref wl_rounding_adds) included.  A constellation is fixed whole or stays float, and those
+     * on its block of the float and its covariance and judged by every test the whole set meets; the second search over
+     * the rule's own lanes (@ref wl_rounding_adds) follows where these are of two constellations or more.  A
+     * constellation is fixed whole or stays float, and those
      * outside the first subset that passes stay float: they were searched on the same float, so nothing would tell
      * whether their integers fit the position that subset has given.  A set that passes whole gives today's result.
      *
