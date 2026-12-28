@@ -10,9 +10,10 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_e26l5c_{s,n143,n144,n145,n146,n147}_6`, users `_rap_agu3_e26l5c_<doy>_<site>` and `_rap_agu3_e26l5cd_<doy>_<site>`; tools and readings `D:/GnssProcessorSupport/gates/gl5/e26c/`.
 - **2026-12-27:** engine `gnss_processor_m1227r51.exe` (sha256[:16] b50ee597a135b7da); runs `D:/GnssProcessorSupport/runs_l5/`; tools, frozen forecasts and readings `D:/GnssProcessorSupport/gates/full_network_1227/signals/`.
 - **2026-12-28:** branches `fix/third-carrier-handover-states-2026-12-28` and, above it, `user/receiver-bands-2026-12-28`; engine `gnss_processor_l5pivot1228c.exe` (sha256[:16] 608de19592a27749); tools and forecasts in the same folder, the cluster's tables `D:/GnssProcessorSupport/gates/hpc_1227/results/`.
+- **2026-12-28, whole days and mends:** branch `fix/third-signal-restart-after-gap-2026-12-28`; the cluster's traces and tables `D:/GnssProcessorSupport/gates/hpc_1227/l5_24h/`, `hpc_1227/results/`.
 - **source:** [GL5C part 2](GL5C_gps_l5_cascade_2026-12-02_part2.md) (the drift estimate, the E26 row `e26l5`, the cut certification); the managing session's orders of 2026-12-03 21:13 (item B) and 23:40 (the reading of the wrong-looking holds).
 
-**Outcome.** The network side of L5 is sound: 0 wrong integers on the simulator, no pair integer changed on any observed day, L5 held on 92 to 98 % of its links after the first hour. Its phase must be stated three times weaker (`network.extra_band_phase_sigma_scale` 3). **2026-12-28** (last section): not armed. With L5 in the receivers too, the author's cluster found one start 5.3 m wrong without an alarm (a forced change of the reference satellite; mended, and the setting is not worth arming) and a tail of late first fixes (the receiver states its float too well). With the receivers kept on two bands (`network.closed_loop.frequency_mode` "dual") 1,560 starts show neither: that form, 17 settings and this one, is offered for round 54. Nothing armed.
+**Outcome.** The network side of L5 is sound over six hours: 0 wrong integers on the simulator, no pair integer changed on any observed day, its phase stated three times weaker (`network.extra_band_phase_sigma_scale` 3); the receivers stay on two bands (`network.closed_loop.frequency_mode` "dual"), because L5 in them brings late first fixes. **2026-12-28, eight whole days** (last section): two defects of a network with a third signal found and mended without a setting; no wrong number more than today's network and no harm at the receivers, but two frozen lines missed, mostly by the hour at which the station test takes a disturbed station out. Not armed: the station test is mended first, then L5 is measured again.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -445,3 +446,53 @@ models; five receivers on two bands show no response at the 96 such epochs they 
 that of the same file on two bands, and names the settings that may differ.
 
 Nothing armed.
+
+---
+
+## 2026-12-28 (morning): eight whole days with L5, two mends, not armed
+
+**The runs:** days 143 to 147 and 153 to 155 of 2026, 24 hours each, two systems, 2,880 epochs a day, on the author's cluster. Three
+sides: today's files (1bd2694), L5's 18 settings before the mends (tree d3d6f54), and the same with the two mends below
+(b73c459, c7c20f3). Forecasts frozen before each side: `FORECAST_l5_24h*.md`. Page with every line:
+`gates/full_network_1227/signals/ARM_READY_L5_two_band.md`.
+
+**Two defects that six hours had not shown**, both on a network with a third signal alone:
+
+1. **After a gap of a whole satellite with a jump of its level, L1 and L2 were started anew and L5 was not.** The row-level
+   response named the pair's two bands, and the per-signal response leaves such a satellite to it. L5's old level was carried
+   across the break and dragged the wide lane of L1 and L2 with it. CUSV00THA G23, day 144, 07:31, after a jump of 12.2 m: six
+   cycles off, creeping back for two hours, the pair held on a wrong number for 90 minutes. 158 such returns on days 143 to 146.
+   Every carried signal that is back in the epoch of the return is now started anew with the pair
+   (`gapReentryFurtherBands`, `SlipQc.cpp`), also one that was lost after the pair (WARK00NZL G25, day 144, 21:13:00).
+2. **At a reported loss of lock on one band, two other bands that contradicted each other were both kept.** KIT300UZB G04, day
+   146, 19:44:00: L2W reported, L1C slipped by 19 cycles without a report, L1C and L5Q kept although their own pair test
+   read 8.2 m where 0.11 is allowed; the station was taken out by the movement rule at 19:45 without having moved. Such a pair now
+   names both of its bands (`networkCommonBandLliVerdict`, basis `pair_slip=`). Found by the session verdict-up.
+
+Neither needs a setting: on two bands no arc is on a further band, and beside a reported band no pair of two others exists.
+
+**The mended side against today:**
+
+| | with L5 | today |
+|---|---|---|
+| links held on another whole number than the other side | 0 (14 differ by one turn of wind-up) | |
+| wrong whole numbers held on the simulator | 0 of 655,243 | |
+| the wide lane creeps after such a return on the side with L5 only, 196 readable returns | 0 (before the mends 16) | |
+| stations taken out | 15 | 19 |
+| 3,272 receiver starts: error in the last hour | 13.7 mm | 13.7 mm |
+| the same: over 5 mm worse, better | 16, 6 | |
+| processor time | 1.28 times | |
+| holds that end 0.35 cycle or more off | 83 | 68 |
+| of these wrong from the decision on and held for under an hour | 32 | 33 |
+| holds of one side alone that their phase contradicts by more than 5 mm | 19 | 9 |
+
+**Not armed.** Two frozen lines were missed: the holds that end far off (at most 1.25 times and at most 10 more) and the holds of one
+side alone (at most 10 and at most 3 more). The surplus lies in holds that were right at first and ended in a disturbance, for the
+larger part at stations near the equator. Minutes on a contradicted number, over the same links and spans: 1.173 times today's.
+Changes without a new signal bring nearly as much: the tree of the highest links 1.166, the wet delay's old form 1.084, the zero
+rule off 0.999, BeiDou 1.124. Counted only while both sides have the station in: L5 1.093, tree 1.106, wet delay 1.059, BeiDou 1.016,
+zero rule 0.999. So the larger reason is the hour at which the station test takes a disturbed station out, and a part of L5's
+surplus stays.
+
+**Decided by the managing session (2026-12-28, 07:30):** the station test is mended first. Then L5 and BeiDou are measured again,
+each by the minutes with the station in on both sides, with the bound frozen before the runs. Galileo E5b waits behind L5.

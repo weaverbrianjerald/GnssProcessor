@@ -2,17 +2,16 @@
 
 # Built and not switched on
 
-As of 2026-12-28: **ready 3 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 16 (oldest 72 days), in hand 21 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 4 in hand for over 3 days.
+As of 2026-12-28: **ready 2 (oldest 1 days), with the author 1 (oldest 1 days), one run missing 18 (oldest 72 days), in hand 19 (oldest 6 days), found and not mended 9 (oldest 51 days).** Waiting too long: 4 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
-## Ready (3)
+## Ready (2)
 
 | what | kind | its test | since | days | the proof: card and section | counted on the record's products | gate folders searched | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/ppp-week-roll-and-event-records-2026-12-18 (bd1b2d0)` | repair | none | 2026-12-27 | 1 | Exact epoch time in the four starting files, for round 52 or 53; nobody has it. The author's "Yes, add it" of 2026-12-21 stands; the commit merges on int 5479a8b without a conflict (text only). ppp_rtk_internal.json then fixes 1.0 % of the Nome epochs for 2.2 %, at 1.26 cm for 1.34. | D:/GnssProcessorSupport/gates/card_census_1222/scratch/ready1_count.py, output ready1_count.txt (runs_rB, GE11 and BA11): exact time is already on in 18 of 18 networks, and 0 of 18 run the standard PPP loop that the four files start. | 2026-12-22 | twice |  |
 | `network.closed_loop.elevation_mask_deg` | feature | none | 2026-12-27 | 1 | The managing session arms it at 10 in the seven two-system files with the next arming group (2026-12-27). The GPS-only files keep 15: on day 154 the low satellites pull their built-in user 16 mm off. | the built-in user of all 18 networks at 10 beside 15 (nine of nine better with two systems, seven of nine with GPS alone, 0 integers different); both simulator networks with the key off: the same product bytes; the producer never reads it | 2026-12-27 | twice | [UOS-USER-OWN-SETTINGS](cards/user-ar/UOS-USER-OWN-SETTINGS.md) |
-| `network.closed_loop.frequency_mode` | feature | none | 2026-12-28 | 0 | Goes with GPS L5's 17 network settings, if the managing session chooses that form (receivers on two bands); alone it changes nothing in a file on two bands. | nine networks of the record with GPS L5 (0 integers different, products equal to the byte in eight) and 434 receiver starts; with the key absent the round's equality runs decide | 2026-12-28 | twice | [GL5C](refound/GL5C_gps_l5_cascade_2026-12-02_part3.md) |
 
 ## With the author (1)
 
@@ -20,7 +19,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/new-user-first-faults-2026-12-27 (61fa12a)` | repair | fixed size | 2026-12-27 | 1 | Merge this branch into main? Six faults of a new user, the false tide grid in the four starting files among them (it replaces fix/starting-configs-ocean-loading-2026-12-07): ready, read twice, whole suite passed (page newuser_fixes_1222/FOR_THE_AUTHOR.md). No word of his on the merge yet. | twice |  |
 
-## One run missing (16)
+## One run missing (18)
 
 | what | kind | its test | since | days | the run: days, base, bar | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -40,8 +39,10 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.raim_postfit_code` | new check | statistical | 2026-12-27 | 1 | Nobody has it. GPS alone, days 146 and 147 with their receivers, on against off beside network.gross_los_tested_edges; bar the adoption rule. On 2026-12-02: 45.4 for 43.9 % of epochs with a hold in 85 starts, one start 2.1 cm worse. For two systems it first needs one scale a system. | twice | [PSF2-HELD-MONITOR-SETTLE](cards/slip/PSF2-HELD-MONITOR-SETTLE.md) |
 | `network.sat_health` | new check | none | 2026-12-27 | 1 | Nobody has it. 2026 day 155, two systems, 09:00 to 15:00, exclude against the armed file, 17 receivers from 10:00; bar the adoption rule. It shows what leaving out E14, E18, E32 and G13 costs, and G17's change at 12:00. No harm from keeping them is known, so its first line is open too. | twice | [HLT](record/refound/HLT_broadcast_health_2026-09-25.md) |
 | `network.station_verdict_up_check` | new check | fixed size | 2026-12-27 | 1 | verdict-up: the two-system simulator and 2026 day 147 with the key on, against rerun F. Bar: products equal (the record's one settled proof, +1.6 cm, is under the 5 cm). Proven on its case: a height 8 cm too high is refused. 5 cm is a level of 1 % (card SVD3). Of use once operator commands are used. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
+| `network.closed_loop.frequency_mode` | feature | none | 2026-12-28 | 0 | Goes on only with GPS L5's 17 network settings (row network.ring_fix.cascade), which are not armed: they are measured again after the station test is mended. Alone it changes nothing in a file on two bands. | twice | [GL5C](refound/GL5C_gps_l5_cascade_2026-12-02_part3.md) |
+| `network.ring_fix.cascade` | feature | statistical | 2026-12-28 | 0 | GPS L5, 18 settings, receivers on two bands: eight whole days again after the station test is mended (verdict-up), judged by the minutes with the station in on both sides, bound frozen before the runs; two lines missed on 2026-12-28 (card GL5C part 3). Not to be armed before. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part8.md) |
 
-## In hand (21)
+## In hand (19)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -52,13 +53,11 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.station_open_route_c_scale` | new check | statistical | 2026-12-26 | 2 | slipmove-r50b and netstop-next: one unit of five with the test after a stop that asks the stations, never alone. The final engine's stops with everything off and the record's nine rows with all five on, then the adoption rule. | once | [SPC3-MISFIT-TEST-2026-12-22](cards/network-vehicle/SPC3-MISFIT-TEST-2026-12-22.md) |
 | `network.station_verdict_retry_every_s` | feature | none | 2026-12-26 | 2 | verdict-up: the pair of 84 hours, in the gate after the cleanup; no longer behind the rejoin (card SRJ, section 6). Then the adoption rule. | twice | [SVD3-STATION-VERDICT-UP-AT-RETURN](cards/raim-qc/SVD3-STATION-VERDICT-UP-AT-RETURN.md) |
 | `estimation.cycle_slip.gf_jump_witness` | repair | fixed size | 2026-12-27 | 1 | The managing session's, by the adoption rule: arm it with one known cost, or wait? Of eighteen starts UTQI gets a hold and BAKE's error falls from 120 to 27 cm, but BAKE is then 19 minutes over three stated errors, not 1: its L2W steps. userside: wait for a response to those steps. | twice | [GJW-GEOMETRY-FREE-JUMP-WITNESS](cards/slip/GJW-GEOMETRY-FREE-JUMP-WITNESS.md) |
-| `filter.measurement_noise.third_signal_phase_sigma_scale` |  |  | 2026-12-27 | 1 | cards-census: the record's 68 starts at 3; then the arming beside L5's 25 settings |  | [GL5C](refound/GL5C_gps_l5_cascade_2026-12-02_part3.md) |
 | `network.closed_loop.virtual_station.output` | feature | fixed size | 2026-12-27 | 1 | Bars V3 and V4 of card VRS: a held-out Oregon receiver fixed by the project's baseline engine against the virtual station 5 km away, and against a real station at 25 to 40 km, on days 316 and 318. | once | [VRS-VIRTUAL-STATION-GENERATOR](cards/realtime/VRS-VIRTUAL-STATION-GENERATOR.md) |
 | `network.cycle_slip.if_phase_td_wet_delay` | defect | none | 2026-12-27 | 1 | slipmove-r50b: the unit's stops on this form, then the arming page of the six settings as one group. | twice | [IFW-WET-DELAY-IN-THE-SLIP-TEST-2026-12-27](cards/slip/IFW-WET-DELAY-IN-THE-SLIP-TEST-2026-12-27.md) |
 | `network.extra_band_phase_sigma_scale` |  |  | 2026-12-27 | 1 | cards-census: 3, with the GPS L5 set (row network.ring_fix.cascade). L5's phase has a standing error of 1.6 mm a link; stated as 2 mm it costs the pair 16 right holds on day 144, at 3 times that 3, against 2 without L5 (card GL5C part 3). | once | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part10.md) |
 | `network.fast_engine.hand_over_dir` |  |  | 2026-12-27 | 1 | newuser-fixes, branch net/fast-engine-2026-12-27: the short runs of piece 3 (between satellites at most 5 mm against the network at 30 and 60 s), then the way in for the fast engine's own slips, then the wire. |  | [TWE-TWO-ENGINES](cards/perf/TWE-TWO-ENGINES.md) |
 | `network.fast_engine.slow_product` |  |  | 2026-12-27 | 1 | buildtime, branch net/one-product-2026-12-27: the checks at 30 s and the stop and restart of the slow engine are read (card TWP); 1 s data and the receivers' first fix on many starts are missing. |  | [TWP-ONE-PRODUCT-OF-TWO-ENGINES](cards/perf/TWP-ONE-PRODUCT-OF-TWO-ENGINES.md) |
-| `network.ring_fix.cascade` | feature | statistical | 2026-12-27 | 1 | cards-census: step 2 of the full network. Short sets: 0 pair integers different, twelve receivers within 1.1 mm (card GL5C part 3). Asked: six hours of three networks with 68 receiver starts; then the record's other networks. Goes on with network.extra_band_phase_sigma_scale 3. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part8.md) |
 | `network.ring_fix.network_stop_test_stations` | new check | statistical | 2026-12-27 | 1 | Offered as one unit of five (net/stop-unit-keyed-2026-12-27): network_stop_s 300, network_stop_test_level 0.001, network_stop_test_stations, network.station_open_route_c_scale, network.station_misfit_test. Cost: a good station lost (card ESU2). | twice | [ESU2-NETWORK-STOP-SECOND-FORM](cards/network-vehicle/ESU2-NETWORK-STOP-SECOND-FORM.md) |
 | `network.ring_fix.nn_families` | new check |  | 2026-12-27 | 1 | regional-loss: step D, BeiDou's integers beside GPS and Galileo on the simulator, with this list set. | once | [GCB-GPS-BEIDOU-REFERENCE-part2](cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE-part2.md) |
 | `network.ring_fix.postfit_monitor` | new check | statistical | 2026-12-27 | 1 | netstop-next: build it beside the fixed 30 mm rule (either lets a hold go), then planted holds and planted hold D, the record's 18 networks and the receivers; when the managing session gives the word. | twice | [PSF-POSTFIT-SLIP-FLAG](cards/slip/PSF-POSTFIT-SLIP-FLAG.md) |
@@ -85,7 +84,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 
 | state | entries | |
 | --- | --- | --- |
-| leave_off | 150 | right to be off, for the reason named |
+| leave_off | 151 | right to be off, for the reason named |
 | remove | 66 | to be deleted, since the card named replaces it |
 | not_a_mend | 92 | a value, an instrument or a retired setup |
 
