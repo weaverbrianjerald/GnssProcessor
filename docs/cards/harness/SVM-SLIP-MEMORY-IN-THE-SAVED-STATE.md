@@ -297,7 +297,7 @@ Order of the managing session; code ded287e (`network/state/StationPositionMemor
 - The state of day 146 grows from 19.5 to 21.0 MB, for the regressions.
 - **The adopted station.** With today's settings the earthquake response opens a single moved station and nothing is adopted, so this case has the response off: S48's antenna moves by 20 cm at 02:00, the verdict takes the station out and adopts it at 03:59:00, restart at 05:00. After the start and 20 minutes later the verdict's line, the adopted coordinate and the birth sigma of the return are the same to the last digit; no second adoption.
 
-## 2026-12-28, 14:35: the stations' joint covariances are part of the state; a restart equals the network that did not stop
+## 2026-12-28, 14:25: the stations' joint covariances are part of the state; a restart equals the network that did not stop
 
 Branch `net/joint-covariance-in-state-2026-12-28`, on the positions' branch. Code eb85149, ac59dcc (`network/state/StationJointMemory`), no setting. A section of its own holds every matrix that is still referred to, each value's place in it, and the receiver code biases, receiver phase biases and phase colours whole, with their regressions; the long lists are packed. 135 of 135 unit cases in twelve files. Design, forecast and runs: `D:/GnssProcessorSupport/gates/clock_follow_1228/JOINT_COVARIANCE.md` and `joint/`.
 
