@@ -179,3 +179,24 @@ C2P writes no clock mark, but its biases still step and are declared. The receiv
 
 **Limits.** Ten minutes of one simulated hour. The list of C2P comes from the model that made the clocks, which no live network has.
 
+## 10. The fast process beside a network whose held clocks follow their measured step: forecast (frozen 2026-12-28 06:45, before the runs)
+
+Session `buildtime` has built a form without a list (card CFS, branch `net/clock-follows-step-2026-12-28`): `network.clock_anchor_follow` `step` moves a restless satellite's held value by the step that the network reads from its phases, and tells the emitter. In its own run it held 35,332 link-epochs right and none wrong, a receiver would see 2.4 mm on the noisy GPS satellites, and 1 % of their bias counters moved. It takes the place of C2P and S10E, which are dropped.
+
+**Runs:** engine `gnss_processor_r55try1228.exe` (sha256 0db6bc00a2c8866f: round 54's tip 9c2e988 with three branches of that session). STEP: the network with the key, then the fast process at 1 s without it, since it has no such tie. OFF: the network without the key on the same engine. Both without a state snapshot, which the key does not allow. The set, the blind file and the reading are those of section 8.
+
+| noisy GPS, no delay, rms mm, the ten minutes' mean off | S10E (read) | STEP |
+|---|---|---|
+| fast, every 1 s | 2.0 | 2.0 (1.6 to 2.6) |
+| fast, every 5 s | 3.5 | 3.5 (3.1 to 4.0) |
+| fast, every 5 s, 2 s late | 5.1 | 5.1 (4.6 to 5.6) |
+| fast, every 30 s | 14.2 | 14.2 (13.5 to 15.5) |
+| change of the error at a new solve | 1.0 | 1.0 (0.9 to 1.5) |
+| other GPS, every 1 s | 1.6 | 1.6 (1.4 to 2.0) |
+| Galileo, every 1 s | 2.2 | 2.0 (1.5 to 2.5) |
+| moved bias counters, noisy GPS | 33 % | 1 % (0 to 3 %) |
+| held link-epochs, right / wrong | 39,144 / 0 | 35,332 / 0, right within 1 % |
+
+- **OFF:** the products of section 5's blind run to the byte. If not, the fast process runs beside OFF as well.
+- **What stops it:** a wrong held integer, or 5 mm or more at one message a second.
+
