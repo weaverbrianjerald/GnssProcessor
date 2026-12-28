@@ -532,9 +532,8 @@ $\Umat$ starts from J2000.0 and contains the precession, so the engine must firs
 \bm{r}_{\mathrm{ECEF}} = \Umat\,\precP^{\Tr}\,\bm{r}_{\mathrm{date}} .
 \label{eq:frame-sun-of-date}
 \end{equation}
-\texttt{estimation.enable\_sun\_frame\_correction} (default off, on in the real-data reference configuration) applies
-$\precP^{\Tr}$. The simulated reference configuration leaves it off, because the simulator produced the observations
-without this step.
+\texttt{estimation.enable\_sun\_frame\_correction} (default off, on in the reference configurations) applies
+$\precP^{\Tr}$. Simulated data must be read with the setting they were made with.
 \deviation{By default the engine leaves out $\precP^{\Tr}$. The precession then acts twice and turns both directions
 about the ecliptic pole by $50.3''$ for each year since 2000, which is $0.34^\circ$ in May~2024 and $0.37^\circ$ in
 May~2026. This changes the solid Earth tide by up to \SI{4}{mm}.}
