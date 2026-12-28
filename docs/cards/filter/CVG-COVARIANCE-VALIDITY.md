@@ -320,7 +320,7 @@ The code of 5cc55d7 (round 55 merged in, the guard at both steps), key off, agai
 - **The 868 standard starts: every table the same bytes in all of them, and the guard acts in none.** The choice is named at the same 19.
 - **The 434 without L2W:** three move, by 0.1 mm at most: GL16sq0r4_s27, GL16sq0r4_s32 and GS16sq0r4_s32 (3, 2 and 1 epochs, all lost before the
   integer step, all answered by rounding).
-- **19 networks** (eight days and the simulator with two and with three systems, the simulator's run with the stop): the products the same
+- **19 networks** (eight days and the simulator with two systems and with GPS alone, the simulator's run with the stop): the products the same
   bytes, the guard silent in the built-in and in the testing receivers. New are only the rows `sta_user_signals`.
 
 **The two standard starts stand at the edge.** On the base of this morning (2805f1a) they lost the matrix, on round 55's they do not, with the
