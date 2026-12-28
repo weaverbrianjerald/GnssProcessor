@@ -21,7 +21,9 @@
 **Outcome.** Built, default off, every bar of its frozen forecast met on 2026-12-28 (section 3). Without the key SOLO00SLB and DJIG00DJI are moved by 22 mm again;
 with it both come back at their right place 54 and 30 minutes later. Of 36 stations whose coordinate was made wrong by 3 to 10 cm, 26 are found within three hours, 18 of them at once, none comes back at
 its old place, 10 stay out (7 on the simulator, 3 of 3 cm on observed days). Without the key all 36 are found at the first settle: that is the price. No gain in the
-links is shown. **The second reading asks for one change before arming, made in section 4:** the test is asked only for offsets under 4 cm. Its runs, among them an earthquake, are to come.
+links is shown. **After the second reading the test is asked only for offsets under 4 cm** (section 4). With that all 24 moves of 5 and 10 cm are found at the epoch of the run without the key
+(section 5). In the earthquake with today's file nothing differs. In the harsher form without the group response one frozen bar is missed at one station, which the run without the key brings back 29 mm beside its true place. Whether that
+stands against arming is open.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -131,3 +133,26 @@ An unread test now writes "unread" and a far one "far" into the event, where a c
 
 Forecast of the runs to come, frozen before the build: `FORECAST_3.md` (2a9c5bf1e8968688): the planted moves again, and the known earthquake of 20 stations with the data moving, with today's file and without the group response, which otherwise opens the
 moved stations inside the network and leaves the return nothing to do.
+
+## 5. 2026-12-28: the runs of the changed form: planted moves met, one bar of the earthquake missed
+
+By `FORECAST_3.md` (2a9c5bf1e8968688). Cluster, dcd5117 on 95f6162 (Linux engine 7064cd0e31c700ae), `gates/hpc_1227/place_test_3/`; the runs without the key and with the test always asked are section 3's.
+
+| bar | result |
+|---|---|
+| 1. moves of 5 and 10 cm adopted at the epoch of the run without the key | **met, 24 of 24** |
+| 1b. moves of 3 cm: 5 of 12 found, none back at its old place | **met, 5 and 0** |
+| 3A. the known earthquake, 20 stations, today's file | **met:** products, ring fix and events equal to the byte. 19 stations opened inside the network, none out, 0 wrong of 417,831 held link-epochs; the test is never asked |
+| 3B. without the group response: no station moved by 4 cm or more later than without the key | **missed at 1 of 11:** S32000SIM |
+| 3B. no more wrong integers | **met:** 3,299 in both, half hour by half hour the same |
+
+(3B was made as `QC_*`: the loader refuses the fourth route, `network.station_open_move`, without the group response, so both were switched off.)
+
+**The miss.** S32000SIM moved by 62 mm (51 west, 35 south). Its proof settled at 05:21:30 only 35 mm off, so under 4 cm: asked, 1.5 %, and again at 05:51:30, 0.16 %. The run ended with it still out. The limit reads where the proof settled and not how far
+the station moved.
+
+**What the run without the key does with it:** it brings S32000SIM back 29 mm beside its true place. All six proofs that settled in this form stand 17 to 32 mm beside the truth, short of the move. The epoch alone said 44 west and 47 south, then 51 and 20, nearer the
+truth than the settled place both times, but with sigmas of 8 to 22 mm and seven or eight degrees of freedom not certain enough. A likely reason for the short proofs, not shown: the network itself held 3,299 wrong integers from 02:00 to 04:00, and a still receiver keeps
+what it learned then.
+
+**So:** the bar is missed as it was written. In today's files the case does not arise, since a group of moved stations is opened inside the network. Nothing was changed after the run.
