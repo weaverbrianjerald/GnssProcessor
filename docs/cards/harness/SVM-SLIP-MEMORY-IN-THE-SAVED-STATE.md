@@ -14,6 +14,8 @@
 **Outcome.** With the whole memory a start gives every answer of the jump test in the same epoch and with the same statistic as the run without a stop, on four observed networks for 20 minutes each. Without it, as saved states were until now, every one of the four judged some slip otherwise: good links let go, slipped
 ones kept. A constellation that the band identity check had parked stays parked. A state of the version before is still read. Built, tested and offered for round 55.
 
+**How a restart is judged.** A pair of quiet runs is blind to what only an event fills: both sides are then empty alike. So every value of the state is judged in the case that fills it, and the proof of a restart has quiet pairs and pairs with an event before the stop (a moved station, a station out under a verdict, a clock's jump). The judge is the network that did not stop, never the last engine.
+
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
 ---
@@ -249,3 +251,15 @@ Order of the managing session: first mend of the table, decided by what the stat
 - Two Galileo links with one cycle on both bands are missed at 150 s, by the waiting process too: the slip test's bar is one narrow-lane wavelength, the size of just that slip (`network.cycle_slip.if_phase_td_floor_frac` 1.0). In four networks of the record 11 to 16 of 282,000 differences lie between 0.75 of the bar and the bar. A finding for a card of its own.
 - The warm-up weakened the stop unit's test: two wrong links for four epochs with it after 510 s, none without.
 - The mended engine gives the bytes of the runs with the setting off, and for an older state those with it on.
+
+### The decision, 2026-12-28, 13:25: the warm-up is left out
+
+By the managing session. The bar of the forecast, "every planted slip is found at the first epoch back, or its link holds no integer", is **missed at 150 s by two links,** S04000SIM E11 and S06000SIM E10. They stay written as missed. Cause: the slip test's bar has the size of a slip of one cycle on both bands. The departure from the letter of the forecast is granted for three reasons:
+
+1. The process that waited misses the same two, so the miss is not the restart's.
+2. The restart without the warm-up equals the waiting process link by link and epoch by epoch, which is the property this work is for.
+3. The warm-up mends neither of the two and costs two wrong links of its own at 510 s.
+
+The slip test's bar has an owner, netstop-next, with these two links as its first case.
+
+**One row of the equality set moves,** `_rap_state_r`, which starts from a network ten minutes old and without integers: by up to 9 mm in the clocks, 0.27 m in the phase biases, no flag. Neither version is nearer to that network run on without a stop (80 and 84 mm). The gain is shown for settled networks.
