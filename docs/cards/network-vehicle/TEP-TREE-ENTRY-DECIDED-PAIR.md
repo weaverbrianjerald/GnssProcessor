@@ -76,3 +76,15 @@ Engine of int 95f6162 against the mended one (2ca0add), on the cluster (`D:/Gnss
 On observed days that is one case in 15 network hours, on the simulator one in 24. The simulator's stop run of the record holds the same case at the same epoch (00:41:30), so three rows of the record move: day 143 and the simulator with two systems, and the stop run.
 
 Offered for round 55 on the managing session's ruling of 2026-12-28, with the missed line named.
+
+**The equality set of round 55 and the record, read before the round** (`census2.py`, on integ-r50's request). The census above looked exactly one epoch back; this form takes the link's last row before the entry, so it also sees a link decided just before a stop of the network or a missing row. It finds the same cases in the record and two more in the equality set.
+
+| row | first case | link | decided | entered on, without the mend |
+|---|---|---|---|---|
+| record, day 143, two systems | 03:47:30 | HOLB00CAN G06 | -198, -206 | -198, -207 |
+| record, simulator, two systems | 00:41:30 | S11000SIM G32 | -47, 12 | -48, 11 |
+| record, simulator's stop run | 00:41:30 | S11000SIM G32 | -47, 12 | -48, 11 |
+| equality set, `_rap_a_BA8N_n146_6` | 03:35:30 | HOLB00CAN G06 | -201, -147 | -201, -148 |
+| equality set, `_rap_ESoff_GE9_n153_0612` | 08:06:30 | DJIG00DJI G32 | 93, 123 | 93, 124 |
+
+No case in the other 16 rows of the record nor in the other six networks of the equality set. Held links that enter on (0, 0) after one missing epoch of their station (WIND00NAM, ULAB00MNG; days 147, 153, 154, 155) are another matter: they have no carried value to round, and those networks are equal to the byte with the mend.
