@@ -384,7 +384,9 @@ coordinate, the probability of a larger gain is the tail of $F(2,\nu)$,
   p = \left(\frac{S_1}{S_0}\right)^{\nu/2}.
 \end{equation}
 The size of the phase errors cancels in \eqref{eq:sta-place}, only the ratios of the stated variances matter. The network takes the settled position
-when $p<10^{-3}$. Otherwise the proof continues, and the network repeats the test after 60 epochs.
+when $p<10^{-3}$. Otherwise the proof continues, and the network repeats the test after 60 epochs. The probability holds for
+independent phase errors. Disturbed air pushes the settled position and the position of one epoch in the same direction, so the
+test then confirms a wrong move more often. Without the test the network takes every such move.
 
 \paragraph{Fresh start.}
 A returning station starts without memory. The network erases its carried states and removes its edges from the tree of

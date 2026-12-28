@@ -24,7 +24,7 @@ its old place, 10 stay out (7 on the simulator, 3 of 3 cm on observed days). Wit
 links is shown. **After the second reading the test is asked only for offsets under 4 cm** (section 4). With that all 24 moves of 5 and 10 cm are found at the epoch of the run without the key
 (section 5). In the earthquake with today's file nothing differs. In the harsher form without the group response one frozen bar is missed at one station: the moved stations have shifted the network, and against it a move of 62 mm
 settles 35 mm off. The second reader says yes to arming; the managing session has ruled that the missed bar does not stand in the way and stays written as a miss (section 6). It is merged switched off with round 56 and
-then armed in the two-system files.
+then armed in the two-system files. The record's ten two-system runs with the key on equal rerun J (section 7); there the test read "moved" at one station at rest, without effect.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -197,3 +197,39 @@ Most of the 23 station days are disturbed ones, since rule K had taken the stati
 wrong place pass unasked. The code holds the constant and does not read the scale; that it should is a later piece, with the paper on the fixed lower limits (`gates/misfit_floor_1227/PAPER.md`).
 
 **Before the arming commit:** the record's two-system networks with the key on against rerun J (`FORECAST_record.md`, f7e495b2e2930ff8). The GPS-only files do not switch the station's return on, the loader refuses the key there, and they are not armed.
+
+## 7. 2026-12-28: the record with the key on equals rerun J, and one false reading
+
+By `FORECAST_record.md` (f7e495b2e2930ff8), frozen before the runs. Days 143 to 147 and 153 to 155, the simulator and the simulator's stop, six hours each (`runs_ruleK/record`, engine gnss_processor_place3.exe, cb86f13ece389588, built from 996b5f2 = round 54 and the place test), against `runs_rJ`. The key is the
+only setting that differs (`record_check.py`).
+
+| bar | result |
+|---|---|
+| products, adopted table, ring fix, positions, wet delays, the built-in receiver's traces equal to the byte in all ten | **met** |
+| the event table equal but for the test's words at the two returns (MAJU00MHL day 147, LCK400IND day 155) | **met** |
+| no proof past 2 cm, so no reading that decides | **met** (0 in every run) |
+| forecast, no bar: the chance at both returns over 0.1 % | **missed at MAJU00MHL: 0.086 %.** LCK400IND 84 % |
+
+Of the 41 trace tables of each run three more differ, in their columns of computing time only (`ms`, `loop_ms`, `ms_per_epoch`, `ms_per_epoch_window`; `record_cols.py`).
+
+**The false reading.** MAJU00MHL went out at 04:20 on day 147 and its proof settled at 05:51, 14.8 mm off. The test, read there but not asked, says "moved" (13 satellites, 5 degrees of freedom). The station was at rest: in the network with BeiDou its proof of the same day settled 6.2 mm off. It came back at its held place, as without the key.
+
+- It is the first in **eleven** readings that the engine wrote at stations at rest (`chances.py`). At the desk's 0.28 % a reading, one or more in eleven come in 3 of 100 cases. So the true level right after an outage may be higher than the desk's, which had few disturbed days; one reading gives no rate (95 % limits 0.2 to 41 %).
+- **What it means for the key:** where the test decides, between 2 and 4 cm, a false "moved" does what the armed files do today without it. The key can take away some wrong moves and cannot add one. It is no full protection.
+
+**What this does not show:** the key at work. No row of the record holds an adoption. The base is round 54; the arming commit stands on a later one and has its own rerun.
+
+**What the 0.1 % holds for (second reader, cards-census, the same day; its yes to arming stands).** It holds for noise and not for disturbed air. Air that pushes the still receiver's place pushes the single epoch's in the same direction, and a station comes back from the test after a disturbance in about half of the cases (nine of the 19 taken out, card SVD4, section 7.4): MAJU00MHL's phases were
+disturbed from about 03:20 to 05:00 (card SVD4, section 1). On the desk's eleven station days at rest (`gates/full_network_1227/signals/place_reading/cond.py`, `direct.py`, both repeated here):
+
+| place of the hour before | hours | first reading under 0.1 % | one of five readings |
+|---|---|---|---|
+| 0 to 5 mm off | 1,532 | 0.13 % | 0.6 % |
+| 5 to 10 mm | 646 | 0.5 % | 2.4 % |
+| 10 to 15 mm | 226 | 1.0 % (2 readings, SOLO00SLB) | 3.3 % |
+| over 15 mm | 76 | 0 of 45 | 1.7 % |
+
+Asked only whether it confirms the side on which the proof stands, the epoch says so wrongly in 0.74 % of the cases; the test as built, for any side, in 0.27 %. So the eleven readings are no draws from one rate, and the "3 of 100" above makes the find look rarer than it is. **0.28 % and 1.1 % are averages over mostly quiet hours and not the chance of a wrong move.**
+
+**Two corrections, the same day.** The simulator's stop is a run of five hours, not six: 00:00:30 to 05:00, silent from 01:59:30 to 03:00. Its two stations go out at 04:20 and a proof needs an hour, so none can end in it; the frozen forecast's "by 06:00" is wrong and changes nothing. And the files of these ten runs, copies of
+rerun J's, already hold the stop unit, the wait of 90 s and the mask at 10 degrees; only the engine is that of round 54. The forecast for the rerun after the arming: `gates/ruleK_1227/proof_place/FORECAST_rerun_L.md` (a821bdd62590d39d).
