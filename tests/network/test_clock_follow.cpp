@@ -77,7 +77,9 @@ TEST(ClockFollow, AQuietClockStaysQuietAndARestlessOneShowsItsMotion) {
     EXPECT_NEAR(std::sqrt(own.var_m2), 0.020, 0.005);
     EXPECT_NEAR(std::sqrt(own.reading_m2), kSe, 1e-12);
     EXPECT_TRUE(clockOwnMotion(readings(0.020, 4, 7), kClockFollowLevel).restless);    // four readings tell a tenfold motion
-    EXPECT_FALSE(clockOwnMotion(readings(0.001, 60, 7), kClockFollowLevel).restless);  // under the readings' noise: today's tie does it
+    int half = 0;   // a motion of half the readings' noise is seldom told from none: today's tie does for it
+    for (unsigned seed = 1; seed <= 200; ++seed) half += clockOwnMotion(readings(0.001, 60, seed), kClockFollowLevel).restless ? 1 : 0;
+    EXPECT_LT(half, 40);
     EXPECT_FALSE(clockOwnMotion({}, kClockFollowLevel).restless);
 }
 
@@ -166,7 +168,8 @@ struct Bed {
             CarryPrior cp;
             cp.kind = SharedParamKind::Clock;
             cp.sat  = sats[k];
-            cp.var  = 1e-4;
+            cp.value = 0.0;
+            cp.var   = 1e-4;
             ctx.carry.prev_carry.push_back(cp);
             ctx.carry.clk_anchor.sat[sats[k]].anchored = true;
         }
