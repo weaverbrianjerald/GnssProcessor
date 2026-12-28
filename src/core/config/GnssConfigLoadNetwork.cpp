@@ -67,6 +67,7 @@
 #include "network/solve/ChainFrame.hpp"     // chainEventRowEntries / chainEventRowEntryBuilt (the event rows' grammar)
 #include "config/GnssConfigJsonHelpers.hpp"
 #include "config/RetiredConfigKeys.hpp"           // warnRetiredConfigKeys (the retired-key tombstone)
+#include "model/PppModel.hpp"                     // getAllowedBandDigits (network.closed_loop.frequency_mode)
 #include "common/Constants.hpp"                   // GPS_Lx_WAVELENGTH (H3 per-λ log line)
 #include "products/NetworkProductEmitter.hpp"   // kDefaultDiscThresholdM (R9 single source of truth)
 #include "products/StationInfoFile.hpp"         // resolveRosterCoordinate (RTA-12 SIF roster)
@@ -15944,8 +15945,18 @@ namespace GnssProcessor {
         c.user_colour_elev_floor_deg_ = cl.user_colour_elev_floor_deg;
         // The user's elevation mask: a set key replaces the file's, which masks the network's stations as well.
         if (cl.elevation_mask_deg >= 0.0) c.elevation_mask_deg_ = cl.elevation_mask_deg;
-        // The user's bands: "dual" keeps every user on the two primary bands while the network estimates more.
-        if (cl.frequency_mode == "dual") c.frequency_mode_ = FrequencyMode::Dual;
+        // The user's bands: "dual" keeps every user on the two primary bands while the network estimates more.  Its
+        // signal list is cut to them as well: a third band left in it would still seed the emission time of an epoch
+        // at which a satellite lacks its second band.
+        if (cl.frequency_mode == "dual") {
+            c.frequency_mode_ = FrequencyMode::Dual;
+            for (auto& [system, signals] : c.signal_priorities_) {
+                const std::set<char> digits = getAllowedBandDigits(system, FrequencyMode::Dual);
+                if (digits.empty()) continue;   // a constellation without a band table keeps its list
+                signals.erase(std::remove_if(signals.begin(), signals.end(), [&](const std::string& s) {
+                    return s.size() < 2 || digits.count(s[1]) == 0; }), signals.end());
+            }
+        }
         // The receiver-satellite code-bias family (card RSCB) lives on the consumer only: the
         // family's flag and the consumer-only mark that opens its network-mode gates.  Never set
         // on the producer's configuration.

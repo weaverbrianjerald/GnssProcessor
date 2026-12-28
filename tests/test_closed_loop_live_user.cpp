@@ -211,6 +211,17 @@ TEST(ClosedLoopLiveUser, TheUsersOwnBands) {
     const GnssConfig user = closedLoopUserConfig(dual.config);
     EXPECT_EQ(user.getFrequencyMode(), FrequencyMode::Dual);
     EXPECT_EQ(user.getResolvedMwFrequencyMode(), FrequencyMode::Dual);   // the wide-lane slip test follows
+    // Its signal list is cut to the two bands, in the same order; the network's is not.
+    const auto bandsOf = [](const GnssConfig& c, const std::string& system) {
+        std::string out;
+        for (const std::string& s : c.getSignalPriorities().at(system))
+            if (out.find(s[1]) == std::string::npos) out += s[1];
+        return out;
+    };
+    EXPECT_NE(bandsOf(dual.config, "GPS").find('5'), std::string::npos);
+    EXPECT_EQ(bandsOf(user, "GPS"), "12");
+    EXPECT_EQ(bandsOf(user, "Galileo"), "15");
+    EXPECT_EQ(user.getSignalPriorities().at("GPS").front(), dual.config.getSignalPriorities().at("GPS").front());
     // The still user that proves a station's return stands on two bands as well.
     EXPECT_EQ(dual.config.deriveStationUserConfig("station.rnx").getFrequencyMode(), FrequencyMode::Dual);
     EXPECT_NE(closedLoopUserReplacedLine(dual.config, user).find("; (e) bands dual (the file: triple)"),

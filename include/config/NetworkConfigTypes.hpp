@@ -438,7 +438,8 @@ namespace GnssProcessor {
          * One setting, @c processing.frequency_mode, gives the bands to the network's stations and to its user.
          * "dual" here keeps every user on the two primary bands while the network estimates more: the built-in user
          * of a network run, the replay user, the live user, and the still user that proves a station's return (all
-         * through @c GnssConfig::deriveClosedLoopConsumerConfig).  The wide-lane slip test follows
+         * through @c GnssConfig::deriveClosedLoopConsumerConfig).  Their signal lists
+         * (@c processing.signal_priorities) are cut to those bands, and the wide-lane slip test follows
          * (@c processing.mw_frequency_mode mirror).  Unset (empty, the default) the user has the file's bands,
          * byte-identical.  No other value is accepted.  Never read by the producer's solve or its resume fingerprint.
          */
