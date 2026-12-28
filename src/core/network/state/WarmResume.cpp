@@ -1669,6 +1669,8 @@ void resumeSeamLatches(const ResumeSeam& in, ResumeFlow& flow) {
     // unconditionally (inert unless ctx.knobs.adm_screen), so the off path
     // stays byte-identical, as for anchor_age_resume_seed.
     ctx.carry.resume.adm = true;
+    // The stations' live ambiguity columns do not come back either: the first slip scan borrows the last epoch's arcs.
+    ctx.carry.resume.slip_arcs = true;
 }
 
 /**

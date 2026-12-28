@@ -1411,6 +1411,10 @@ namespace GnssProcessor {
         /// election, on this run's own ledger and flags (@c arcRestoredLifeContinues), and that election clears it.
         /// Set by @c networkChainMemoryRestore, the warm resume's second half, before the first epoch.
         bool chain_pin_lives{false};
+        /// The first slip scan after a warm resume finds no live ambiguity column at any station: the columns are not
+        /// saved, and the epoch builds them only after the scan.  Set by @ref networkTryWarmResume and consumed by that
+        /// scan, which lends the slip tests the last epoch's arcs (@c passALendResumedArcs).
+        bool slip_arcs{false};
     };
 
     /// @brief The cross-epoch state of the network run: what one epoch leaves for the next, apart from the entity tables and the counters.

@@ -767,6 +767,9 @@ void networkSlipDrainT0Repairs(const PassABuffers& pa, const GnssConfig& config_
  *                      reached and the drain is byte-identical).
  * @param common_band   Common-band scope verdicts for this epoch, or nullptr (scope off): every
  *                      signal may then be freed.
+ * @param lli_carry_warm Whether the receiver's own loss-of-lock flag may refloat the carry; unset: as @p carry_warm.  The
+ *                      wide-lane test needs a reference of its own and waits after a warm resume
+ *                      (@c network.resume_slip_warmup_ep); the receiver's flag needs none and is answered at once.
  */
 void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_,
                                std::vector<NetStation>& stations,
@@ -793,7 +796,8 @@ void networkSlipDrainMwRefloat(const PassABuffers& pa, const GnssConfig& config_
                                /// Null (the knob off): @c commonBandMayFree answers
                                /// true for every signal and the drain is byte-identical.
                                const CommonBandEpoch* common_band = nullptr,
-                               const net::ArcTable* reflag_arcs = nullptr);
+                               const net::ArcTable* reflag_arcs = nullptr,
+                               std::optional<bool> lli_carry_warm = std::nullopt);
 
 /**
  * @brief The arcs a wind-up accumulator restart of (station @p i, satellite

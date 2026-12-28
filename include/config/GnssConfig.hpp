@@ -4389,19 +4389,19 @@ namespace GnssProcessor {
          */
         int networkSecondBandMinSats() const { return network_second_band_min_sats_; }
         /**
-         * @brief Post-resume MW/LLI slip-drain warm-up (@c network.resume_slip_warmup_ep,
+         * @brief Post-resume wide-lane slip-answer warm-up (@c network.resume_slip_warmup_ep,
          *        epochs, SPEC_synthetic_minimum_network §18.10).
          *
          * A warm resume (RTB-7) restores tight carries but no slip-detector history,
          * so the MW detector's first post-resume difference (two samples, no Welford
          * reference) declares integer WL slips from noise, re-levelling about 5 % of
          * the restored arcs at the second warm epoch (§18.9).  For this many processed
-         * epochs after a resume the T0 (MW/LLI) drain is diagnostic-only (its
-         * detections are logged, not acted on); the T1 IF-TD and wind-up drains are
-         * untouched, so a real in-gap slip keeps a live response.  0 = off.  Not
-         * fingerprinted.
+         * epochs after a resume the wide-lane test's answer is diagnostic-only (its
+         * detections are logged, not acted on); the receiver's own loss-of-lock flag, the
+         * T1 IF-TD and the wind-up drains are untouched, so a real slip keeps a live
+         * response.  0 = off.  Not fingerprinted.
          *
-         * @return Number of processed epochs after a warm resume during which the MW/LLI drain is
+         * @return Number of processed epochs after a warm resume during which the wide-lane answer is
          *         diagnostic-only; 0 (default) is off, and a negative value is rejected at load.
          */
         int networkResumeSlipWarmupEp() const { return network_resume_slip_warmup_ep_; }
@@ -11742,7 +11742,7 @@ namespace GnssProcessor {
         int    network_second_band_min_sats_{1};           ///< Station scope: satellites of a constellation that must be on two modelled bands at a station for the constellation to be admitted there (network.second_band_min_sats, clamped at 1).  Inert without second_band_admission and under satellite scope.
         int    network_canonical_pair_keep_epochs_{3};     ///< Canonical-pair admission tolerance, in processed epochs: a record without its canonical pair is still admitted while the last good epoch is at most this many epochs back.  Clamped at 0 (0 admits only the epochs that hold the pair).  Inert without canonical_pair_admission.
         int    network_resume_d5_warmup_ep_{0};            ///< Epochs after a warm resume during which the D5 innovation gate is diagnostic-only (RS-2b, SPEC_event_harness §21.6): a tripping chord is counted (d5_warmup_suppressed and the epoch's n_d5_flags) but not re-tapped, not marked slipped, and its block is not refolded, so "branch correct / cold station layer wrong" can be told from "branch inconsistent".  The σ̂₀ feed, the v3 corroboration gate and the MW/LLI/IF-TD drains are untouched.  Counted in processed epochs at the install seam.  0 = off (byte-identical).  Not fingerprinted.
-        int    network_resume_slip_warmup_ep_{0};          ///< Epochs after a warm resume during which the MW/LLI (T0) slip drain is diagnostic-only (its cold reference fires on many arcs at the second warm epoch); T1 IF-TD and wind-up drains stay live.  0 = off.  Not fingerprinted.
+        int    network_resume_slip_warmup_ep_{0};          ///< Epochs after a warm resume during which the wide-lane (T0) slip answer is diagnostic-only (its cold reference fires on many arcs at the second warm epoch); the receiver's loss-of-lock flag, the T1 IF-TD and wind-up drains stay live.  0 = off.  Not fingerprinted.
         bool   network_carry_rx_code_bias_{false};        ///< Carry per-station receiver code biases across epochs as diagonal RW priors, harvested outside the phase-leveling gate (rx-CB carry, SPEC_rx_cb_carry). Forced off without code_datum_time_linked. Off = byte-identical.
         bool   network_carry_rx_code_bias_in_block_{false};  ///< Carry the receiver code-bias columns inside the station's jointly whitened local block as conditional coupling rows (RXCB-IN-BLOCK), instead of the diagonal fold at the conditional variance, which re-asserts the shared border every epoch.  Requires carry_rx_code_bias, carry_conditional_coupling and a local block.  Off = byte-identical.
         bool   network_amb_float_drop_decouple_always_{false};  ///< A float-vehicle drop clears the regression and block row even at birth strength.
