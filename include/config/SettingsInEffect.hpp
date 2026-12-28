@@ -46,7 +46,7 @@ struct ReplacedSetting {
 
 /**
  * @brief Whether two values of a setting are the same value: numbers within a millionth of their size (a member may be
- *        of single precision), texts without regard to case and to the kind of slash.
+ *        of single precision) or both unset (NaN), texts without regard to case and to the kind of slash.
  * @param a One value.
  * @param b The other.
  * @return True when they are.

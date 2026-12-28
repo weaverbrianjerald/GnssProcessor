@@ -7,6 +7,7 @@
  *   - what counts as the same value;
  *   - a value the loader bounds or switches off is named with both values, one it keeps is not, by either name;
  *   - a setting the file does not name is judged by its default;
+ *   - a text that is not UTF-8 gives a row and no exception;
  *   - the reference files: every setting in the table is found with a value, and the built-in user's replaced settings
  *     are named;
  *   - no password and no account name is in the table.
@@ -30,6 +31,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <set>
 #include <string>
@@ -78,6 +80,11 @@ TEST(SettingsInEffect, WhatCountsAsTheSameValue) {
     EXPECT_TRUE(sameSettingValue(json("D:\\data\\x"), json("D:/data/x")));
     EXPECT_FALSE(sameSettingValue(json(true), json(false)));
     EXPECT_FALSE(sameSettingValue(json(true), json("true")));
+    const double unset = std::numeric_limits<double>::quiet_NaN(), endless = std::numeric_limits<double>::infinity();
+    EXPECT_TRUE(sameSettingValue(json(unset), json(unset)));
+    EXPECT_FALSE(sameSettingValue(json(unset), json(1.0)));
+    EXPECT_TRUE(sameSettingValue(json(endless), json(endless)));
+    EXPECT_FALSE(sameSettingValue(json(endless), json(1.0)));
 }
 
 TEST(SettingsInEffect, AReplacedValueIsNamedByEitherName) {
@@ -97,6 +104,16 @@ TEST(SettingsInEffect, AReplacedValueIsNamedByEitherName) {
     EXPECT_TRUE(rows[1].in_file);
     EXPECT_EQ(rows[2].setting, "a.armed");       // the file does not name it, and the loader armed it
     EXPECT_FALSE(rows[2].in_file);
+}
+
+TEST(SettingsInEffect, ATextOfAnotherCodePageEndsNothing) {
+    // The table is printed inside the load: a path with a character in the system's own code page must not end it.
+    const std::vector<SettingInEffect> from = { { "a.path", "", json("C:/M\xFCnchen"), "" } };
+    const std::vector<SettingInEffect> now = { { "a.path", "", json("C:/else"), "" } };
+    std::vector<ReplacedSetting> rows;
+    ASSERT_NO_THROW(rows = settingsThatDiffer(from, now));
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_NE(rows[0].asked.find("nchen"), std::string::npos) << rows[0].asked;
 }
 
 TEST(SettingsInEffect, TheLoaderSwitchesOneOff) {
