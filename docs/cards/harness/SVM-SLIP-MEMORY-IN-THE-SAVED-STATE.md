@@ -177,3 +177,22 @@ In a settled network that is some 10 links for some minutes. In a network of one
 - A state without the station section has no memory of the slip detectors. The first epoch after such a start has no reading, and a jump between the last epoch before the stop and that one stays unanswered.
 
 **For whoever compares engines:** an older engine does not parse the new section and starts cold. Two engines are compared from a state that the older one wrote (`docs/onboarding/warm_start.md`).
+
+## 2026-12-28, 12:00: the property itself (managing session): a table of every value, and the bar
+
+**The bar from here on:** a network stopped at an epoch, saved and resumed gives the products of the network that never stopped, to the byte, or differs only by values that are named, each with its size. The page: `D:/GnssProcessorSupport/gates/clock_follow_1228/SAVED_STATE_TABLE.md`; the table: `state_table.tsv` beside it, 281 values, made from the declared fields.
+
+97 are held, 9 written anew at every epoch, 43 for traces only, 95 off or empty in the reference files; 7 are held in part, 8 cold with a reason, 22 holes. Two make nearly all of what a start shows:
+
+1. **The signal check's warm-up** (`network.signal_integrity.resume_warmup_vet`, default true) takes every phase at a hundredth of its weight for three epochs. With it off, by the setting, no code (forecast `gates/clock_follow_1228/novet/FORECAST.md`):
+
+| what a receiver applies, mm off the run without a stop | solve 1 | 2 | 3 | 4 | 5 |
+|---|---:|---:|---:|---:|---:|
+| day 146, today | 0.85 | 1.48 | 2.07 | 0.89 | 0.75 |
+| day 146, without the warm-up | **0.58** | **0.63** | **0.66** | 0.65 | 0.68 |
+| simulator, today | 0.82 | 1.53 | 2.13 | 1.07 | 0.99 |
+| simulator, without | **0.58** | **0.60** | **0.73** | 0.80 | 0.78 |
+
+   Links held at the 15th epoch: day 146 573 for 559, simulator 587 for 556; no other integer. Two lines of the forecast are missed: the first solve's 1,010 extra rows stay, and its sigma0 is 0.166 where 0.17 to 0.20 was expected. Its reason in the code, that a start has no memory of the slip tests, has not held since round 55.
+
+2. **The stations' joint covariance** (`LocalCarry::blk`) is not in the state. The receiver clocks' sigma goes from 77 to 490 mm at the first solve and is 95 after 20 minutes. This is very likely why no new link is fixed for six minutes (the section above), not shown by a run yet.
