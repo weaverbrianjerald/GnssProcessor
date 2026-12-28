@@ -114,6 +114,8 @@ Read by the session that owns the fast engine. The arithmetic of clocks and mark
 | a clock-level step stands on the clock record: a satellite without a clock in that epoch, or missing in the solve taken up, lost it | the step waits for the satellite's next clock |
 | nothing compared the a priori products of the two runs, and a clock record is a correction to it | the first contract is compared: without a common clock file the slow run is refused. Lists that differ and share one get a warning, because a run names the files of its own time window, and a fast engine started again on the second day names fewer |
 
+**Proven after the mends** (9587150): 159 unit cases; the one product of day 146 and of the simulator the same bytes as before them, the check at the end PASS on both.
+
 **Beside a running slow engine** its product needs `network.emit_epoch_end` and `network.product_flush_per_epoch`. Without them the reader knows an epoch as complete only when the next one is out, so a solve is taken up 30 s late and the last one before a stop never. The reference files have neither. The fast engine says so at its start. The runs of sections 4 and 5
 read finished files and do not show it.
 
