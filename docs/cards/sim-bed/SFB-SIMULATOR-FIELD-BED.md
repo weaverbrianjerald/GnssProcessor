@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_newbed`; the reference set `C:/GnssProcessor/runs/simnet60_field_24h`, its source and the other sets under `D:/GnssProcessorSupport/sim_sets/`.
 - **source:** card [CTU2](../../record/refound/CTU2_level_recursion_followup_2026-09-29.md) section 13, card [SPA](../network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md) section 8, page `gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`; order `gates/week_1221/orders/adopt_1227.md`.
 
-**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). A set at 1 s is made, 75 minutes of all 61 stations (section 11), and the same minutes with satellite clocks that move within 30 s, which need a clock file of their own (section 12). Open: three graders that need `--fixture` for a run on the new set.
+**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). Sets at 1 s are made: 75 minutes of all 61 stations (section 11), the same minutes with satellite clocks that move within 30 s, which need a clock file of their own (section 12), and six hours with straight clocks (section 13). Open: three graders that need `--fixture` for a run on the new set.
 
 ## 1. What differs from the reference set
 
@@ -211,3 +211,15 @@ So the form is about right at 3 and 5 s in the median, with single satellites fr
 So with the folder the network fixes as it does where the clocks do not move. The bar of its run was fixed before: exit 0, no wrong link, and a count within 1 % of the third row's. **The last part failed,** the count is 6.5 % above. The row was the wrong measure, since its orbits lack the neighbouring days. The count is 1.0 % below the first row's, a comparison chosen after the run. The first row was made with another build of the engine.
 
 **Which question needs which file.** With the folder the set stands for work after the fact, with a final clock file. With the day's own file it stands for the worst case of a live network, whose a priori knows nothing of this motion.
+
+## 13. Six hours at 1 s, 2026-12-28
+
+**With straight clocks: made.** `D:/GnssProcessorSupport/sim_sets/simnet60_field_1s_6h` holds all 61 stations from 00:00:30 to 06:00:29, 21,600 epochs each, 23 GB with the truth files and logs. The recipe is `config/sim/simnet60_field_1s.json` with `trajectory.n_epochs` 21,600.
+
+- **Whole,** and the code noise inside the bars of section 11 at S01 and S30: correlation 0.90 to 0.91 after 1 s, 0.35 to 0.38 after 10 s, 0.04 to 0.06 after 30 s, and 2.2 to 2.3 independent values in 30 s (`gates/orbit_design_1221/one_s/check_simnet60_field_1s_6h.txt`).
+- **The 75 minutes made longer:** at each of the 61 stations the observation file starts with the file of the short set, line for line (`gates/orbit_design_1221/clk/straight6_check.txt`). A result on the short set is a result on the first 75 minutes of the long one.
+- **The 30 s cut** is `simnet60_field_1s_6h_every30`, 720 epochs at each station, checked against its source.
+
+**Memory.** The engine reads an observation file whole, however short the run is. One run on the 75-minute files took 9.8 GB (measured by the session on the fast engine). By proportion the six-hour files need about 47 GB, which nobody has measured. A run on another hour should read files cut to that hour. The 30 s cuts are not affected.
+
+**With moving clocks** the same six hours are being made (`simnet60_field_1s_clk_6h`), with a product folder like the one of section 12.
