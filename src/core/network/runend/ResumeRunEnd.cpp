@@ -382,6 +382,13 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
                   "wind-up; {} seam event(s).",
                   ctx.counters.station_memory_cold_why == 1 ? "refused" : "absent",
                   ctx.counters.station_memory_cold_events_written);
+    // The satellite clocks' measured steps in the state (network/state/ClockStepMemory.hpp): printed where one was written, put back or
+    // refused.
+    if (const auto& C = ctx.counters; C.snap_clock_step_records_last + C.clock_step_records_restored + C.clock_step_records_malformed + C.clock_steps_refused > 0)
+        log->log(C.clock_step_records_malformed + C.clock_steps_refused > 0 ? spdlog::level::warn : spdlog::level::info,
+                 "Network (clock steps in the state): last snapshot carried {} line(s); at the resume: {} put back, {} malformed; {} start(s) "
+                 "refused for a reference clock this run cannot stand on.",
+                 C.snap_clock_step_records_last, C.clock_step_records_restored, C.clock_step_records_malformed, C.clock_steps_refused);
     // The parked carries (network.state_snapshot_park_capture, network.resume_park_restore), beside the station
     // memory line.  The re-admissions they seed are counted by the READMIT lines of the run.
     if (config_.networkStateSnapshotParkCapture() || config_.networkResumeParkRestore()) {

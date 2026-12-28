@@ -56,6 +56,8 @@ What does not cross: the wide-lane detector's arc statistics (the leg arms `netw
 
 A seed belongs to the engine that wrote it: the station memory section carries its format version and its own fingerprint, and a leg of an engine that does not read that version refuses the section (check C2 fails). The present version is v5; v4 is read too, and the slip tests' memory that it does not hold begins anew. After an engine change the seed is written again (`--name` with a new name, or the old seed folder removed).
 
+**Two engines from one state:** the state has to be one that the older engine wrote. An engine does not read a state with a section it does not know (since 2026-12-28 the clocks' `CKMEM`), so the older side would start cold, and only its log says so.
+
 ## What a leg can be compared with
 
 **A seed is not a long run of another length in its biases.** The broadcast group delay that pins each satellite's geometry-free code bias is latched once per run over that run's processing window, and Galileo's broadcast value changes within a day: E04 on 26 May 2026 carries -5.5879 ns until 05:20, -4.1910 ns from 05:30 to 17:10 and -5.3551 ns after, so a day-long run latches -4.1910 ns (first C1C code bias -1.2564 m) and a 3.5 h seed -5.5879 ns (-1.6752 m). On that day 88 of 216 code-bias keys of the seed differ from the day-long run's by a constant above 1 cm (up to 0.876 m) and the phase biases by the opposite constant, while the clocks agree to 0.1 mm. Two rules follow:

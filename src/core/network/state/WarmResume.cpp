@@ -320,6 +320,7 @@ bool resumeCheckClockSteps(const ResumeSeam& in) {
     const std::string why = networkClockStepMemoryRefusal(in.snap.clock_steps, in.config);
     if (why.empty()) return true;
     const std::string which = "snapshot '" + in.ctx.carry.snap_path.string() + "': " + why;
+    ++in.ctx.counters.clock_steps_refused;
     if (!nc.state_snapshot_require)
         in.log->warn("Network (RTB-7): NOT warm-resumable, {}.  Nothing of the snapshot is used: COLD START (a new generation id is minted at "
                      "first emit as usual).", which);
