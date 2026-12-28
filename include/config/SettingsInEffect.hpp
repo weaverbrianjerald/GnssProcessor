@@ -5,12 +5,12 @@
  *
  * The loader does not always keep what it reads.  It bounds a value, switches off a setting whose companion is off, or
  * arms another one with it, and the network's built-in user starts from a copy of the file with some settings replaced.
- * Two tables printed at the start name these differences, so that a log shows the run and not only the request:
+ * The tables printed at the start name these differences, so that a log shows the run and not only the request:
  *
  *   - after the load, the settings in effect otherwise than the file asks
  *     (@ref GnssProcessor::settingsReplacedByLoader);
- *   - at the built-in user, the settings it runs with otherwise than its file
- *     (@ref GnssProcessor::settingsThatDiffer).
+ *   - at the built-in user, and at a live user with the network-consumer profile, the settings it runs with otherwise
+ *     than its file (@ref GnssProcessor::settingsThatDiffer).
  *
  * The pairs of a setting and the member that holds it are generated from the loader's source
  * (scripts/gen_settings_in_effect.py).  A setting that is parsed into another type, converted, or read into a local

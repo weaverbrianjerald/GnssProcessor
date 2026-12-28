@@ -19,7 +19,9 @@
  * the user defaults restored on a single receiver, harness keys carrying their own tuning, the
  * bias age gate armed under consumption), and the effective values show in the consumer
  * engine's config echo, which these tests do not capture.  A replacement without a warn line is
- * therefore kept as a skip that records a design pin, not a defect: it names the key, what was
+ * therefore looked up in the table the start prints of the settings the user runs with otherwise than its file
+ * (config/SettingsInEffect.hpp, info level).  Only a member that table does not follow (the signal rule and its
+ * scope, the channel mode) is kept as a skip that records a design pin, not a defect: it names the key, what was
  * asked and what the derived configuration holds, and passes on its own once the derivation
  * announces the replacement or lets the request stand.  One case does the same for the
  * standalone real-time profile (applyNetworkConsumerProfile), which runs the shared couplings
@@ -44,6 +46,7 @@
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "config/SettingsInEffect.hpp"
 #include "logging/LogManager.hpp"
 #include "../support/ReferenceConfigCache.hpp"  // the reference parsed once, registry cut to the roster
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
@@ -78,8 +81,8 @@ struct Derived {
     GnssConfig plain;                              ///< the configuration as loaded
     std::unique_ptr<GnssConfig> derived;           ///< deriveClosedLoopConsumerConfig()
     std::unique_ptr<GnssConfig> profiled;          ///< a copy after applyNetworkConsumerProfile
-    std::vector<std::string> derive_warns;         ///< warn+ lines of the load and the derivation
-    std::vector<std::string> profile_warns;        ///< warn+ lines of the profile
+    std::vector<std::string> derive_warns;         ///< warn+ lines of the load and the derivation, and the user's table
+    std::vector<std::string> profile_warns;        ///< warn+ lines of the profile, and its table
 };
 
 std::vector<std::string> splitLines(const std::string& text) {
@@ -151,6 +154,14 @@ std::unique_ptr<Derived> loadAndDerive(const std::string& tag, const Edit& edit)
         cfg_log->flush();
         main_log->flush();
         out->profile_warns = splitLines(oss.str());
+        // The rows of the two tables a start prints beside those lines.
+        if (out->ok) {
+            const std::vector<SettingInEffect> asked = out->plain.settingsInEffect();
+            for (const ReplacedSetting& s : settingsThatDiffer(asked, out->derived->settingsInEffect()))
+                out->derive_warns.push_back("consumer table: " + std::string(s.setting) + " in effect " + s.in_effect);
+            for (const ReplacedSetting& s : settingsThatDiffer(asked, out->profiled->settingsInEffect()))
+                out->profile_warns.push_back("consumer table: " + std::string(s.setting) + " in effect " + s.in_effect);
+        }
 
         detachSink(cfg_log, sink);
         detachSink(main_log, sink);
