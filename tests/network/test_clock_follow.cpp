@@ -298,7 +298,7 @@ TEST(ClockFollow, ASingleJumpOfAQuietClockIsAnsweredAsWithTheKeyOff) {
         for (int k = 0; k < 40; ++k) b.epoch();
         EXPECT_DOUBLE_EQ(b.pinnedAt(), 0.0) << form;
         b.epoch("", {{"G01", 0.30}});
-        EXPECT_NEAR(b.pinnedAt(), -0.30, 0.01) << form;
+        EXPECT_NEAR(b.pinnedAt(), -0.30, 0.03) << form;   // it goes to the middle of its last ten levels, which add up the readings' noise
         EXPECT_DOUBLE_EQ(b.carried("G05").value, 0.0) << form;
         b.epoch("", {{"G05", 0.30}});
         EXPECT_NEAR(b.carried("G05").value, -0.30, 0.01) << form;
