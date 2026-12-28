@@ -145,6 +145,13 @@ Counted at the run's end: rows with their own motion, with the common part, as b
 2. Key off, and key on with a 30 s product: the carry's file the same bytes.
 3. Receivers at 1 s on the simulator's set whose satellite clocks move within 30 s (`one_product_1227/one_s_rx.py`), against the network's 30 s product. Its forecast is frozen before the runs.
 
+**Check 2 passed, and a rehearsal at 1 s** (2026-12-28, `sim_sets/simnet60_field_1s`, whose clocks do not move within 30 s; receivers SZZ, S36, S54 from 00:05, the one product from 00:45:30 to 01:15; `D:/GnssProcessorSupport/runs_oneproduct/one_s/line/`):
+
+- The one product: 1,770 epochs with 57 clocks each, solves 30 to 59 s old, 0 of 580,560 biases other than those of the solve named.
+- Key on with the 30 s product: the carry's file the same bytes, three of three.
+- Without the key the seconds between carry the update's difference on (11.37 and 11.37 mm, 12.59 and 12.61, 16.07 and 16.08): the clock of the second cancels, as read in the code. With it every row takes its satellite's own motion, 3.1 to 3.5 mm rms apart.
+- **It shows no gain and cannot:** the clocks do not move, and the receivers held no integers until 01:13. The set with moving clocks is as short, so there the product's clocks are read against the simulator's own first.
+
 **Built** (6b4bd0e): 159 unit cases with those of the one product. **Second reading** by the session that owns the receiver (`D:/GnssProcessorSupport/gates/userside_1221/carry_clock/READING.md`): agreed, key off. Three points before the gain is judged:
 
 - **The stated error is too large with the key.** The row's variance holds the a priori clock's error between its 30 s records (7.4 mm for GPS, 1.9 for Galileo in the middle). A row with its own clock motion does not have that error, but that of the fast clocks, about 1.4 to 1.9 mm. To be measured first and then set. Until then GPS weighs too little.
