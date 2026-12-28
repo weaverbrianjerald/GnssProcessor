@@ -170,6 +170,9 @@ struct RingFixStopTestResult {
     /// Links released without being named, in the links' order: their own arc is unproven and an arc of their station was named.
     std::vector<int>                doubted;
     std::vector<RingFixStopMoved>   moved;              ///< The stations named as moved, in order.
+    /// Stations named while others that moved were still held, and not over their bar any more with everything named unknown: at
+    /// rest as far as the integers know.
+    std::vector<int>                taken_back;
     /// Every other link of a station named as moved with an arc of its own named beside it.  A receiver that restarted in the
     /// stop looks like a move, three numbers explaining part of its slips; such a station keeps no old integer.
     std::vector<int>                with_station;

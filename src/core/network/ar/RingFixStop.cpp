@@ -63,11 +63,11 @@ std::string ringFixStopRunEndText(double stop_s, const RingFixStopState& s, doub
                        s.edges_unseated, s.edges_in_place, s.edges_gone,
                        s.edges_named - s.edges_refused - s.edges_unseated - s.edges_in_place - s.edges_gone, s.edges_returned,
                        s.edges_decided_same, s.edges_decided_other, s.edges_tree_again)
-         + (stations ? fmt::format("  Stations taken as moved from route D {}.  Stations asked whether they moved {}: {} named ({} with an arc of their own named beside it), {} opened, "
+         + (stations ? fmt::format("  Stations taken as moved from route D {}.  Stations asked whether they moved {}: {} named ({} with an arc of their own named beside it; {} more had their name taken back), {} opened, "
                                    "{} refused by the frame's floor, {} left as they were with the stations that stayed held not shown at rest and "
                                    "{} with those shown to have moved; {} link(s) released with them, {} more unproven with the displacement "
                                    "unknown, {} tree edge(s) given up with them and {} still pinned; route A of the earthquake response did not ask at {} epoch(s).",
-                                   s.stations_route_d, s.station_readings, s.stations_moved, s.stations_slipped, s.stations_opened, s.stations_refused,
+                                   s.stations_route_d, s.station_readings, s.stations_moved, s.stations_slipped, s.stations_taken_back, s.stations_opened, s.stations_refused,
                                    s.stations_undecided, s.stations_side_moved,
                                    s.moved_released, s.moved_unproven, s.moved_edges, s.moved_edges_staying, s.route_a_silent)
                      : std::string());

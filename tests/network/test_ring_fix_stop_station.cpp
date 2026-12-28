@@ -275,6 +275,30 @@ TEST(RingFixStopStation, ThreeMovesAreFoundOneAfterTheOther) {
     EXPECT_EQ(kept(r), 49);
 }
 
+// Three to four of ten stations moved, each its own way, under one sky: while they are still held they push others over the bar.
+// Whatever was named on the way, no station at rest is left named at the end, and every displacement is the planted one.
+TEST(RingFixStopStation, NoStationAtRestKeepsAName) {
+    unsigned long long state = 1227;
+    const auto next = [&state] { state = (state * 6364136223846793005ULL + 1442695040888963407ULL); return static_cast<double>(state >> 40) / static_cast<double>(1ULL << 24); };
+    std::size_t taken_back = 0;
+    for (int trial = 0; trial < 60; ++trial) {
+        Net n(10, 9, {}, /*one_sky=*/true);
+        std::map<int, Eigen::Vector3d> planted;
+        while (static_cast<int>(planted.size()) < 3 + trial % 2) {
+            const Eigen::Vector3d d(1.2 * next() - 0.6, 1.2 * next() - 0.6, 0.2 * next() - 0.1);
+            planted[static_cast<int>(10.0 * next())] = d;
+        }
+        for (const auto& [s, d] : planted) n.shift(s, d);
+        const RingFixStopTestResult r = n.test();
+        taken_back += r.taken_back.size();
+        for (const RingFixStopMoved& e : r.moved) {
+            ASSERT_EQ(planted.count(e.station), 1u) << "trial " << trial << ", station " << e.station << " is at rest";
+            if (r.named.empty()) EXPECT_LT((e.joint_enu - planted.at(e.station)).norm(), 1e-6) << trial;
+        }
+    }
+    EXPECT_GT(taken_back, 0u) << "no trial named a station at rest on the way: the cases do not reach the step";
+}
+
 // Slips are arcs still: a station is not named for one, nor for four at one station that no move explains.
 TEST(RingFixStopStation, SlipsAreNamedAsArcs) {
     Net one(8, 9);
@@ -866,6 +890,7 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     s.stations_slipped = 1;
     s.stations_opened = 2;
     s.stations_refused = 1;
+    s.stations_taken_back = 4;
     s.stations_undecided = 3;
     s.stations_side_moved = 2;
     s.moved_released = 12;
@@ -877,7 +902,7 @@ TEST(RingFixStopStationReport, TheRunEndLineAddsTheStations) {
     EXPECT_EQ(off.find("Stations "), std::string::npos);
     EXPECT_EQ(on.substr(0, off.size()), off);
     EXPECT_EQ(on.substr(off.size()),
-              "  Stations taken as moved from route D 7.  Stations asked whether they moved 54: 3 named (1 with an arc of their own named beside it), 2 opened, 1 refused "
+              "  Stations taken as moved from route D 7.  Stations asked whether they moved 54: 3 named (1 with an arc of their own named beside it; 4 more had their name taken back), 2 opened, 1 refused "
               "by the frame's floor, 3 left as they were with the stations that stayed held not shown at rest and 2 with those shown to have "
               "moved; 12 link(s) released with them, 4 more unproven with the displacement unknown, 5 tree edge(s) given up "
               "with them and 1 still pinned; route A of the "

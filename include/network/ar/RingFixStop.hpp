@@ -105,6 +105,7 @@ struct RingFixStopState {
     long long stations_slipped{0};  ///< ...of those, with an arc of their own named beside it.
     long long stations_opened{0};   ///< ...opened.
     long long stations_refused{0};  ///< ...refused by the frame's floor, their links released.
+    long long stations_taken_back{0};   ///< Names taken back after the last round: not over the bar with all others unknown.
     HeldSideFit held_side;          ///< The stations that stayed held at the last stop: their common displacement over it.
     long long stations_undecided{0};    ///< ...not opened, the held side not shown at rest; their links released.
     long long stations_side_moved{0};   ///< ...not opened, the held side shown to have moved; their links released.

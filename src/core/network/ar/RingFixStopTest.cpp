@@ -143,8 +143,9 @@ void projectOutColumns(const Eigen::MatrixXd& C, Eigen::MatrixXd& P, Eigen::Vect
 /// Columns made unknowns so far, for the one estimate at the end.
 struct UnknownColumns {
     Eigen::MatrixXd C;                                         ///< The columns.
-    int             moved{-1};                                 ///< The entry of the result's stations; -1: an arc.
-    Eigen::Matrix3d direction{Eigen::Matrix3d::Zero()};        ///< A station's directions, one a column.
+    int             station{-1};                               ///< The station named; -1: an arc.
+    Eigen::Matrix3d direction{Eigen::Matrix3d::Zero()};        ///< Its directions, one a column.
+    double          bar{0.0};                                  ///< What its statistic had to exceed; 0: known to have moved.
 };
 
 /// The arc's shift made an unknown.
@@ -224,13 +225,18 @@ Eigen::MatrixXd projectOut(const MoveColumns& c, const StationStatistic& st, Eig
     return C;
 }
 
-/// The displacements of the stations named, from one estimate with every column made unknown, on the inverse covariance
-/// @p P and the weighted misfit @p Pw as they were before the first of them.
-void jointMoves(const std::vector<UnknownColumns>& unknown, const Eigen::MatrixXd& P, const Eigen::VectorXd& Pw,
-                RingFixStopTestResult& out) {
+/// One estimate with every column made unknown.
+struct JointEstimate {
+    Eigen::VectorXd x;   ///< The unknowns, in the columns' order.
+    Eigen::MatrixXd V;   ///< Their covariance.
+};
+
+/// The estimate on the inverse covariance @p P and the weighted misfit @p Pw as they were before the first column went.
+JointEstimate jointEstimate(const std::vector<UnknownColumns>& unknown, const Eigen::MatrixXd& P, const Eigen::VectorXd& Pw) {
+    JointEstimate out;
     Eigen::Index n = 0;
     for (const UnknownColumns& u : unknown) n += u.C.cols();
-    if (n == 0) return;
+    if (n == 0) return out;
     Eigen::MatrixXd C(P.rows(), n);
     Eigen::Index at = 0;
     for (const UnknownColumns& u : unknown) {
@@ -242,16 +248,32 @@ void jointMoves(const std::vector<UnknownColumns>& unknown, const Eigen::MatrixX
     const Eigen::MatrixXd S = C.transpose() * P * C;
     const Eigen::VectorXd scale = S.diagonal().unaryExpr([](double d) { return d > 0.0 ? 1.0 / std::sqrt(d) : 0.0; });
     const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es((scale.asDiagonal() * S * scale.asDiagonal()).eval());
-    if (es.info() != Eigen::Success) return;
+    if (es.info() != Eigen::Success) return out;
     const Eigen::VectorXd inverse = es.eigenvalues().unaryExpr([](double l) { return l > kNothingKnown ? 1.0 / l : 0.0; });
-    const Eigen::VectorXd x = scale.asDiagonal() * (es.eigenvectors() * (inverse.asDiagonal() * (es.eigenvectors().transpose()
-                                                                          * (scale.asDiagonal() * (C.transpose() * Pw)))));
-    at = 0;
-    for (const UnknownColumns& u : unknown) {
-        if (u.moved >= 0)
-            out.moved[static_cast<std::size_t>(u.moved)].joint_enu = u.direction.leftCols(u.C.cols()) * x.segment(at, u.C.cols());
-        at += u.C.cols();
+    const Eigen::MatrixXd half = scale.asDiagonal() * es.eigenvectors();
+    out.V = half * inverse.asDiagonal() * half.transpose();
+    out.x = out.V * (C.transpose() * Pw);
+    return out;
+}
+
+/// The place of the station's name that is least over its bar and no longer over it, everything else named; -1: none.
+int nameToTakeBack(const std::vector<UnknownColumns>& unknown, const JointEstimate& e) {
+    int    least = -1;
+    double least_ratio = 1.0;
+    Eigen::Index at = 0;
+    for (std::size_t k = 0; k < unknown.size() && e.x.size() > 0; ++k) {
+        const Eigen::Index n = unknown[k].C.cols();
+        if (unknown[k].station >= 0 && unknown[k].bar > 0.0) {
+            const Eigen::VectorXd x = e.x.segment(at, n);
+            const double ratio = x.dot(e.V.block(at, at, n, n).ldlt().solve(x)) / unknown[k].bar;
+            if (std::isfinite(ratio) && ratio < least_ratio) {
+                least_ratio = ratio;
+                least = static_cast<int>(k);
+            }
+        }
+        at += n;
     }
+    return least;
 }
 
 /// What the stations named as moved give up: every link and every tree edge where an arc of the station is named as well, else
@@ -377,76 +399,103 @@ RingFixStopTestResult ringFixStopJointTest(const RingFixStopTestInput& in) {
         e.offset_enu = st.offset;
         e.known = true;
         out.moved.push_back(e);
-        unknown.push_back({projectOut(c, st, P, Pw), static_cast<int>(out.moved.size()) - 1, st.direction});
+        unknown.push_back({projectOut(c, st, P, Pw), s, st.direction, 0.0});
     }
-    const std::size_t rounds = n_arcs + stations.size();
-    for (std::size_t round = 0; round <= rounds; ++round) {
-        constexpr double kTie = 1e-9;   // relative: two arcs in the same loops differ by rounding alone
-        int worst = -1;                 // the arc of the smallest tail probability
-        ArcStatistic worst_stat;
-        double worst_log = 0.0;
-        out.max_T_kept = 0.0;
-        std::fill(out.power.begin(), out.power.end(), -1.0);
-        for (const std::size_t a : order) {
-            if (named[a] != 0) continue;
-            const ArcProjection p = arcProjection(of_arc[a], P, Pw);
-            const ArcStatistic st = arcStatistic(p, at_start[a]);
-            if (st.dof == 0) continue;
-            // One cycle on both bands: the columns' sum.
-            out.power[a] = ringFixStopPower(in.level, st.dof, p.M[0] + 2.0 * p.M[1] + p.M[2]);
-            out.max_T_kept = std::max(out.max_T_kept, st.T);
-            const double lp = ringFixStopLogTail(st.T, st.dof);
-            if (worst < 0 || lp < worst_log - kTie * std::abs(worst_log)) {
-                worst = static_cast<int>(a);
-                worst_stat = st;
-                worst_log = lp;
+    // Names what is over its bar, the worst first, until nothing is.
+    const auto nameWhatIsOver = [&] {
+        const std::size_t rounds = n_arcs + stations.size();
+        for (std::size_t round = 0; round <= rounds; ++round) {
+            constexpr double kTie = 1e-9;   // relative: two arcs in the same loops differ by rounding alone
+            int worst = -1;                 // the arc of the smallest tail probability
+            ArcStatistic worst_stat;
+            double worst_log = 0.0;
+            out.max_T_kept = 0.0;
+            std::fill(out.power.begin(), out.power.end(), -1.0);
+            for (const std::size_t a : order) {
+                if (named[a] != 0) continue;
+                const ArcProjection p = arcProjection(of_arc[a], P, Pw);
+                const ArcStatistic st = arcStatistic(p, at_start[a]);
+                if (st.dof == 0) continue;
+                // One cycle on both bands: the columns' sum.
+                out.power[a] = ringFixStopPower(in.level, st.dof, p.M[0] + 2.0 * p.M[1] + p.M[2]);
+                out.max_T_kept = std::max(out.max_T_kept, st.T);
+                const double lp = ringFixStopLogTail(st.T, st.dof);
+                if (worst < 0 || lp < worst_log - kTie * std::abs(worst_log)) {
+                    worst = static_cast<int>(a);
+                    worst_stat = st;
+                    worst_log = lp;
+                }
             }
-        }
-        const bool arc_over = worst >= 0 && worst_log < log_level;
-        // The stations: the one of the smallest tail probability, over its bar.  It is named before an arc when its own
-        // probability is the smaller one; a tie names the arc.
-        out.max_station = 0.0;
-        std::size_t moved = stations.size();
-        StationStatistic moved_stat;
-        double moved_log = 0.0;
-        for (std::size_t s = 0; s < stations.size(); ++s) {
-            const StationStatistic st = stationStatistic(stations[s], P, Pw, in.known_m);
-            if (st.dof == 0) continue;
-            const double over = st.T / bar[static_cast<std::size_t>(st.dof)];
-            out.max_station = std::max(out.max_station, over);
-            const double lp = ringFixStopLogTail(st.T, st.dof);
-            if (over > 1.0 && (moved == stations.size() || lp < moved_log - kTie * std::abs(moved_log))) {
-                moved = s;
-                moved_stat = st;
-                moved_log = lp;
+            const bool arc_over = worst >= 0 && worst_log < log_level;
+            // The stations: the one of the smallest tail probability, over its bar.  It is named before an arc when its own
+            // probability is the smaller one; a tie names the arc.
+            out.max_station = 0.0;
+            std::size_t moved = stations.size();
+            StationStatistic moved_stat;
+            double moved_log = 0.0;
+            for (std::size_t s = 0; s < stations.size(); ++s) {
+                const StationStatistic st = stationStatistic(stations[s], P, Pw, in.known_m);
+                if (st.dof == 0) continue;
+                const double over = st.T / bar[static_cast<std::size_t>(st.dof)];
+                out.max_station = std::max(out.max_station, over);
+                const double lp = ringFixStopLogTail(st.T, st.dof);
+                if (over > 1.0 && (moved == stations.size() || lp < moved_log - kTie * std::abs(moved_log))) {
+                    moved = s;
+                    moved_stat = st;
+                    moved_log = lp;
+                }
             }
+            if (moved < stations.size() && (!arc_over || moved_log < worst_log - kTie * std::abs(worst_log))) {
+                RingFixStopMoved e;
+                e.station = stations[moved].station;
+                e.T = moved_stat.T;
+                e.dof = moved_stat.dof;
+                e.bar = bar[static_cast<std::size_t>(moved_stat.dof)];
+                e.offset_enu = moved_stat.offset;
+                out.moved.push_back(e);
+                unknown.push_back({projectOut(stations[moved], moved_stat, P, Pw), e.station, moved_stat.direction, e.bar});
+                stations.erase(stations.begin() + static_cast<std::ptrdiff_t>(moved));
+                continue;
+            }
+            if (!arc_over) break;
+            const std::size_t a = static_cast<std::size_t>(worst);
+            RingFixStopNamed e;
+            e.arc = worst;
+            e.T = worst_stat.T;
+            e.dof = worst_stat.dof;
+            e.link = ownLink(a);
+            if (e.link >= 0) out.kept[static_cast<std::size_t>(e.link)] = 0;
+            named[a] = 1;
+            out.named.push_back(e);
+            Eigen::MatrixXd C = projectOut(of_arc[a], worst_stat, P, Pw);
+            if (asks) unknown.push_back({std::move(C), -1, Eigen::Matrix3d::Zero(), 0.0});
         }
-        if (moved < stations.size() && (!arc_over || moved_log < worst_log - kTie * std::abs(worst_log))) {
-            RingFixStopMoved e;
-            e.station = stations[moved].station;
-            e.T = moved_stat.T;
-            e.dof = moved_stat.dof;
-            e.bar = bar[static_cast<std::size_t>(moved_stat.dof)];
-            e.offset_enu = moved_stat.offset;
-            out.moved.push_back(e);
-            unknown.push_back({projectOut(stations[moved], moved_stat, P, Pw), static_cast<int>(out.moved.size()) - 1, moved_stat.direction});
-            stations.erase(stations.begin() + static_cast<std::ptrdiff_t>(moved));
-            continue;
-        }
-        if (!arc_over) break;
-        const std::size_t a = static_cast<std::size_t>(worst);
-        RingFixStopNamed e;
-        e.arc = worst;
-        e.T = worst_stat.T;
-        e.dof = worst_stat.dof;
-        e.link = ownLink(a);
-        if (e.link >= 0) out.kept[static_cast<std::size_t>(e.link)] = 0;
-        named[a] = 1;
-        out.named.push_back(e);
-        Eigen::MatrixXd C = projectOut(of_arc[a], worst_stat, P, Pw);
-        if (asks) unknown.push_back({std::move(C), -1, Eigen::Matrix3d::Zero()});
+    };
+    nameWhatIsOver();
+
+    // A station named while others that moved were still held may stand at rest once they are not: with everything named unknown
+    // the name least over its bar is taken back while it is no longer over it, one after the other.  Then the rest is read again.
+    JointEstimate joint = jointEstimate(unknown, P_start, Pw_start);
+    for (int k = nameToTakeBack(unknown, joint); k >= 0; k = nameToTakeBack(unknown, joint)) {
+        const int station = unknown[static_cast<std::size_t>(k)].station;
+        out.taken_back.push_back(station);
+        out.moved.erase(std::find_if(out.moved.begin(), out.moved.end(), [station](const RingFixStopMoved& e) { return e.station == station; }));
+        unknown.erase(unknown.begin() + k);
+        joint = jointEstimate(unknown, P_start, Pw_start);
     }
-    if (!out.moved.empty()) jointMoves(unknown, P_start, Pw_start, out);
+    if (!out.taken_back.empty()) {
+        P = P_start;
+        Pw = Pw_start;
+        for (const UnknownColumns& u : unknown) projectOutColumns(u.C, P, Pw);
+        nameWhatIsOver();   // those taken back are not asked again
+        joint = jointEstimate(unknown, P_start, Pw_start);
+    }
+    Eigen::Index at = 0;
+    for (const UnknownColumns& u : unknown) {
+        for (RingFixStopMoved& e : out.moved)
+            if (e.station == u.station && joint.x.size() > 0) e.joint_enu = u.direction.leftCols(u.C.cols()) * joint.x.segment(at, u.C.cols());
+        at += u.C.cols();
+    }
     releaseOfMoved(in, out);
     releaseDoubted(in, out);
     countLinksThrough(of_arc, out);
@@ -905,6 +954,17 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
                          fmt::format("arc={}", arcName(under.arcs[a])));
     for (const auto& [j, reason] : of_moved)
         releaseEvent(under.ids[j], std::nullopt, std::nullopt, reason, fmt::format("station={}", ringFixStationName(stations, under.ids[j].station)));
+    if (S.held_side.stations > 0 && !ep.events.slip.stop_values.empty() && !in.asked.empty()) {
+        const HeldSideFit& f = S.held_side;
+        traces.emitEvent(t, "RINGFIX", "stop_held_side", std::string(), std::string(), f.move_m.norm(), std::sqrt(f.cov.trace() / 3.0),
+                         f.solved ? "read" : "not_read",
+                         fmt::format("stations={} arcs={} dof={} sat_spread_m={:.4f} at_rest={} moved={} undecided={}", f.stations, f.arcs, f.dof,
+                                     f.sat_spread_m, sides.count(RingFixStopSide::HeldSideAtRest), sides.count(RingFixStopSide::HeldSideMoved),
+                                     sides.count(RingFixStopSide::Undecided)));
+    }
+    for (const int station : res.taken_back)
+        traces.emitEvent(t, "RINGFIX", "stop_name_taken_back", std::string(), ringFixStationName(stations, station), std::nullopt, std::nullopt,
+                         "held", std::string());
     for (const RingFixStopMoved& s : res.moved) {
         const long long out_with = std::count_if(gone_with_station.begin(), gone_with_station.end(),
                                                  [&s](const RingFixLinkId& id) { return id.station == s.station; });
@@ -996,6 +1056,7 @@ EpochAction networkRingFixStopTest(NetworkRun& run, const NetworkEpoch& ep, cons
         S.stations_slipped += std::count_if(res.moved.begin(), res.moved.end(), [](const RingFixStopMoved& s) { return s.slipped; });
         S.stations_opened += static_cast<long long>(opening.open.size());
         S.stations_refused += static_cast<long long>(opening.refused.size());
+        S.stations_taken_back += static_cast<long long>(res.taken_back.size());
         S.stations_undecided += sides.count(RingFixStopSide::Undecided);
         S.stations_side_moved += sides.count(RingFixStopSide::HeldSideMoved);
         S.moved_unproven += static_cast<long long>(res.moved_unproven.size());
