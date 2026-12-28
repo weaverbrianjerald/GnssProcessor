@@ -610,6 +610,18 @@ public:
     bool lastArRan() const { return last_ar_ran_; }
 
     /**
+     * @brief Whether AR ran at the epoch the engine was given last: @ref lastArRan, and false at an epoch that ended
+     *        ahead of the fixing step.
+     *
+     * A user's trace and its counts ask this one, so that an epoch turned away does not show the fix of an earlier
+     * epoch again.  @ref lastArRan and @ref lastArResult keep the last fixing step's result across such an epoch,
+     * because the next epoch's own tests read it.
+     *
+     * @return True when @ref lastArResult belongs to that epoch.
+     */
+    bool arRanThisEpoch() const { return fixing_step_reached_ && last_ar_ran_; }
+
+    /**
      * @brief Whether the most recent epoch that reached the measurement-set conditioning had no
      *        corrected solution: the rule for satellites without their stream records left fewer
      *        satellites with their records than the solvable floor
@@ -1197,6 +1209,7 @@ private:
     friend struct StepTestsTestAccess;  ///< Drives the step tests of a datum change, a mark and an unsettled satellite.
     friend struct WindUpRestartTestAccess;  ///< Drives the wind-up restart response on a hand-filled ledger.
     friend struct RecordSwitchTestAccess;  ///< Drives the same step tests across a change of the stamped broadcast record.
+    friend struct FixingReadoutTestAccess;  ///< Fills a fixing step's result and rows ahead of an epoch that is turned away.
     friend struct CodeBiasGapAntennaTestAccess;  ///< Drives the code-bias gap's two seams on hand-built observations and holds.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
@@ -1907,6 +1920,10 @@ private:
     /// Most recent epoch's AR result + whether AR ran (closed-loop metrics).
     AmbiguityResolution last_ar_result_{};
     bool last_ar_ran_{ false };
+    /// Whether the epoch the engine was given last reached the fixing step (@ref clearFixingReadout_ clears it).
+    bool fixing_step_reached_{ false };
+    /// Start of an epoch: no fixing step reached and no rows of the held set's test yet; the last step's result stays.
+    void clearFixingReadout_() { fixing_step_reached_ = false; held_.test_rows.clear(); }
     /// When true, AR ignores the MW WL feed and runs pure MLAMBDA on the KF float
     /// (closed-loop network-phase-bias validation; see setArIgnoreMwWl).
     bool ar_ignore_mw_wl_{ false };

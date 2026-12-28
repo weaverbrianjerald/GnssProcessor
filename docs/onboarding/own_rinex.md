@@ -141,7 +141,8 @@ and the broadcast navigation file, for the day and its neighbours
    baselines): the modelled wind-up wraps at ±0.5 cycle, so the pivot's phase steps by one whole
    cycle mid-pass, every differenced row takes the step at once, and the filter puts it into the
    height and the troposphere (float PPP-RTK on the Nome sample, hours 21 to 23: 7 to 18 cm, and
-   0.6 to 2.4 cm with accumulated wind-up).
+   0.6 to 2.4 cm with accumulated wind-up). The program refuses such a run: it stops before it
+   reads data and names the setting.
 
    **Loss-of-lock bits** (`estimation.cycle_slip.lli_slip_mask`, 3 in the four starting configs
    and in the reference configurations). Each phase observation of a RINEX file carries a
@@ -256,5 +257,5 @@ hydrostatic part is modelled, not estimated.
 | Height off by centimetres, horizontal fine; `main_log.log` warns about the receiver antenna | Receiver antenna type not in `igs20.atx` | [The antenna](#the-antenna) |
 | Position wanders by centimetres every epoch on a fixed station | `position_q` left at `1e2` (kinematic) | Step 6 |
 | `kalman_filter.log` repeats "Outlier flagged" for code rows (pairs such as `C1W_C5Q`, `C1C_C6C`, `C1C_C2C`) at every epoch; the run-end table counts tens of thousands of `code rows excluded`; the run takes tens of minutes | An engine older than commit `556ec4a`, `estimate_sat_biases` on and a receiver clock that drifts between epochs: the satellite code-bias state of each signal without a bias in the `.BIA` file was seeded against the previous epoch's clock, the post-fit test excluded its row, and each excluded row costs a filter update of its own (step 5) | An engine with commit `556ec4a` (in this tree since `int/2026-12-01`), or `config\ppp_start_dual.json` (step 5), which processes only covered signals |
-| `gnss_config.log` warns "Phase wind-up runs in FRACTIONAL (wrapping) mode"; float PPP-RTK positions jump by centimetres late in a satellite pass, after a "PIVOT SLIP" line or none | Fractional wind-up wraps at ±0.5 cycle, so the modelled phase steps by one whole cycle mid-pass. On a pivot satellite the step reaches every single-difference row at once and the stiff ambiguities pass it to the height and the troposphere (Nome, 2024 day 094: hours 21 to 23 at 7 to 18 cm) | `estimation.accumulate_phase_windup` true (Nome hours 21 to 23: 0.6 to 2.4 cm) |
+| `main_log.log` says "Configuration refused: estimation.accumulate_phase_windup is false", or (older versions, and runs without a reference satellite) `gnss_config.log` warns "Phase wind-up runs in FRACTIONAL (wrapping) mode"; float PPP-RTK positions jump by centimetres late in a satellite pass, after a "PIVOT SLIP" line or none | Fractional wind-up wraps at ±0.5 cycle, so the modelled phase steps by one whole cycle mid-pass. On a pivot satellite the step reaches every single-difference row at once and the stiff ambiguities pass it to the height and the troposphere (Nome, 2024 day 094: hours 21 to 23 at 7 to 18 cm) | `estimation.accumulate_phase_windup` true (Nome hours 21 to 23: 0.6 to 2.4 cm) |
 | `kalman_filter.log` starts in the middle of the day | The per-module logs rotate at 5 MB with three backups, so a long multi-system run loses its first hours; `main_log.log`, the console output and the CSV traces are complete | Read `main_log.log` and the CSV traces for the early hours |

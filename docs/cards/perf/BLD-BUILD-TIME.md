@@ -398,3 +398,7 @@ The open point above was decided the same night: `gnss_core` takes `/bigobj` in 
 **The time.** Build 13.1 min (forecast 10 to 17), against 21.3 min for round 50h's plain Debug build with ten jobs on three slots. Build, suite, self-test and plain check together: 26 min on two slots against 29.5 min on three. At equal load the steps take 0.42 of round 50e's plain build, the library 0.23, the test program 0.49 (`tests_batch/proof_1227.txt`).
 
 **What a batch hides** is a missing include, so a batched round also compiles its changed files alone (`round_scripts/plain_changed.py`).
+
+## 2026-12-27: continued in card BLD2
+
+Later results are in card [BLD2](BLD2-BUILD-TIME-CONTINUED.md), as this file approaches the 60 KB bar.

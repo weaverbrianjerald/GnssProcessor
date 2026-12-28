@@ -489,6 +489,7 @@ void RealTimeEngine::drainHeldObs() {
 bool RealTimeEngine::processEpoch(const std::vector<RinexObservation>& epoch_obs) {
     auto log = log_manager_.getLogger("rt_engine");
 
+    clearFixingReadout_();
     if (epoch_obs.empty()) return false;
 
     RtEpochContext ctx{ epoch_obs };
