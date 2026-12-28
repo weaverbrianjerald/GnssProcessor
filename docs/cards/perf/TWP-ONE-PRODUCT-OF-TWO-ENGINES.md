@@ -6,13 +6,13 @@
 - **topic:** perf
 - **status:** open
 - **summary:** Piece 4 of card TWE. The fast engine writes the product a receiver reads: every epoch whole, its own satellite clocks with the biases, flags and counters of the network solve they were computed with, named on the epoch line. A receiver needs no change. A late solve is bridged for 300 s, a skipped solve's marks are kept.
-- **dates in the text:** 2026-12-27
-- **knobs / posture:** `network.fast_engine.slow_product` (default empty: the fast engine writes no product); in no reference file.
-- **code:** `network/emit/FastProduct` (the epoch, the marks, the seams), called from the fast engine's branch of `ApplicationNetworkEpoch.cpp`; `solve=` on the E line in `products/NetworkProductIO`.
+- **dates in the text:** 2026-12-27, 2026-12-28
+- **knobs / posture:** `network.fast_engine.slow_product` (default empty: the fast engine writes no product); `network.closed_loop.carry.clock_each_second` (default false: the receiver's side, section 7); in no reference file.
+- **code:** `network/emit/FastProduct` (the epoch, the marks, the seams), called from the fast engine's branch of `ApplicationNetworkEpoch.cpp`; `solve=` on the E line in `products/NetworkProductIO`; `realtime/CarryClock` (the receiver's carry between two updates).
 - **run dirs:** `D:/GnssProcessorSupport/gates/one_product_1227/`, `D:/GnssProcessorSupport/runs_oneproduct/`.
 - **source:** `D:/GnssProcessorSupport/gates/full_network_1227/ONE_PRODUCT.md` (the design, the frozen forecasts and the readings, with the answers of the sessions that own the fast engine and the receiver).
 
-**Outcome.** Built and read once (2026-12-27), on the simulator and on day 146 at 30 s. Every bias, flag and counter of the one product is that of the solve named, each mark goes out once, and the clocks differ from the network's of the same epoch by 1.9 and 1.4 mm rms between satellites. A fixed receiver differs by 0.2 mm; three that were still converging by 7 to 10 mm in both directions. When the slow engine stops for 2 minutes, four receivers on the one product keep every integer and stay within 2 mm; on the slow product all four lose theirs. Still open: 1 s data, and the receivers' first fix on many starts.
+**Outcome.** Built and read once (2026-12-27), on the simulator and on day 146 at 30 s. Every bias, flag and counter of the one product is that of the solve named, each mark goes out once, and the clocks differ from the network's of the same epoch by 1.9 and 1.4 mm rms between satellites. A fixed receiver differs by 0.2 mm; three that were still converging by 7 to 10 mm in both directions. When the slow engine stops for 2 minutes, four receivers on the one product keep every integer and stay within 2 mm; on the slow product all four lose theirs. At 1 s on simulated clocks that move within 30 s it takes the error of the noisy GPS satellites since the last full 30 s from 5.8 to 1.6 mm beside a 30 s clock file and from 14.8 to 1.7 beside an a priori that does not know the motion; the others stay as they were or gain. Still open: real 1 s data, and the receivers' first fix on many starts.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -124,3 +124,58 @@ read finished files and do not show it.
 **The check at the end reads the whole file back.** At 1 s that is 1.45 GB of text a day, and several times that in memory. It needs a bound (the head and a count of the epochs) before the first day at 1 s.
 
 **The hand-over's folder** has to be empty at the start of a slow run: a file names its epoch and not its run. One solve is 0.55 MB, 1.6 GB a day, and nothing removes the old ones. Both wait for the next version of the file, with the lines of sight that the network's own tests left out within an epoch, which it does not name yet.
+
+## 7. The receiver's side at one second: its carry has to follow the clock (2026-12-27)
+
+**Found by reading, before the first run at 1 s.** A receiver with 1 s data runs its filter every 30 s and carries the position between by the change of the phase since the last update (card U1S). Both ends of that change take the network's clock from the newest record. With a 30 s product this is right. With the one product it cancels just what the fast
+engine is there for: the clock's motion since the update. So a receiver would gain nothing from clocks sent every second. The session that owns the receiver read it again and agreed.
+
+**The change** (`network.closed_loop.carry.clock_each_second`, default off, `realtime/CarryClock`): the anchor keeps the correction that its filter update used, and the anchor's end of the difference takes that one in place of the second's.
+
+| rule | why |
+|---|---|
+| only within one network solve (`solve=` of both records), with the same discontinuity counter and the same broadcast ephemeris | across two solves the clocks move together with the biases, and the carry has cancelled those |
+| a whole system or none; a satellite without a usable record of its own gets the median of the others' shifts | the carry has one receiver clock per system, which takes the clocks' common part. A satellite left out of it would put that part into the position |
+| fewer than half of a system usable: the system is carried as by default | the median would stand on too little |
+| the correction is replaced, not added | the record's rate already gives a change over the span |
+| the wander term, where armed, counts from the record in use | the clock is known up to there |
+
+Counted at the run's end: rows with their own motion, with the common part, as by default; the changes between them within a span; the largest motion.
+
+**Checks**
+
+1. Unit cases: a standing receiver stays where it is while each clock moves by its own amount and by a common one; the same record at both ends gives exactly zero; nothing across two solves; a common motion with three satellites that cannot follow does not move the position; the half rule; the sign against the filter's own clock model; the solve's epoch from the
+   product to the record.
+2. Key off, and key on with a 30 s product: the carry's file the same bytes.
+3. Receivers at 1 s on the simulator's set whose satellite clocks move within 30 s (`one_product_1227/one_s_rx.py`), against the network's 30 s product. Its forecast is frozen before the runs.
+
+**Check 2 passed, and a rehearsal at 1 s** (2026-12-28, `sim_sets/simnet60_field_1s`, whose clocks do not move within 30 s; receivers SZZ, S36, S54 from 00:05, the one product from 00:45:30 to 01:15; `D:/GnssProcessorSupport/runs_oneproduct/one_s/line/`):
+
+- The one product: 1,770 epochs with 57 clocks each, solves 30 to 59 s old, 0 of 580,560 biases other than those of the solve named.
+- Key on with the 30 s product: the carry's file the same bytes, three of three.
+- Without the key the seconds between carry the update's difference on (11.37 and 11.37 mm, 12.59 and 12.61, 16.07 and 16.08): the clock of the second cancels, as read in the code. With it every row takes its satellite's own motion, 3.1 to 3.5 mm rms apart.
+- **It shows no gain and cannot:** the clocks do not move, and the receivers held no integers until 01:13. The set with moving clocks is as short, so there the product's clocks are read against the simulator's own first.
+
+**Built** (6b4bd0e): 159 unit cases with those of the one product. **Second reading** by the session that owns the receiver (`D:/GnssProcessorSupport/gates/userside_1221/carry_clock/READING.md`): agreed, key off. Three points before the gain is judged:
+
+- **The stated error is too large with the key.** The row's variance holds the a priori clock's error between its 30 s records (7.4 mm for GPS, 1.9 for Galileo in the middle). A row with its own clock motion does not have that error, but that of the fast clocks, about 1.4 to 1.9 mm. To be measured first and then set. Until then GPS weighs too little.
+- **A late product switches the key off without a word.** The update at the full 30 s then reads the solve before, and the whole span is carried as by default. `epoch_wait_s` has to cover the delay (said at the key). To be shown with `replay_latency_s` 3, with and without the wait.
+- **Two instruments cannot show the gain:** the step at a change of anchor and the span trace both cross two solves. The positions of the seconds between, against the truth, can.
+
+## 8. 2026-12-28: satellite clocks that move within 30 s: what a clock each second is worth
+
+Simulated set `sim_sets/simnet60_field_1s_clk`: every satellite's clock moves by a form fitted to the day's real clocks (75 minutes, 1 s data). The one product from 00:45:30 to 01:15 on hand-overs 30 to 59 s old; the clocks of both products against the simulator's own, between the satellites of a system, as the change since the last full 30 s. Forecasts frozen before (`ONE_PRODUCT.md`, 6e
+and 6f). Runs `D:/GnssProcessorSupport/runs_oneproduct/one_s/{clk,nodes}/`.
+
+| rms over all seconds, mm | a priori file does not know the motion: network's 30 s product | one product | a priori file knows it at its 30 s records: network's 30 s product | one product |
+|---|---|---|---|---|
+| noisy GPS (15 and 13 satellites) | 14.8 | **1.7** | 5.8 | **1.6** |
+| other GPS | 2.2 | 1.6 | 1.6 | 1.6 |
+| Galileo | 2.9 | 1.8 | 1.6 | 1.8 |
+| wrong held link-epochs of the network | 18 of 28,868 | | 0 of 37,261 | |
+
+- **No group loses.** The fast clocks' own noise is 1.2 to 1.3 mm after a second and 1.8 to 2.0 before the next record.
+- **The receiver needs `clock_each_second` for it** (section 7). In the last seconds before a record its carried position is 9 to 11 mm rms from the update in place of 19 to 22 in the first case; in the second 9 to 11 in place of 10 to 12, where its own phase noise is most of it. Without the key nothing changes.
+- **Beside an a priori that does not know the motion the network's own solve falls behind.** It follows 16 % of the noisy clocks' step from one solve to the next (true step 23.7 mm rms), because `network.clock_anchor_q` ties each clock to its value before, 0.9 mm in 30 s. The one product follows all of it, since the fast solve has no such tie. Beside a 30 s clock file the tie does
+  no harm. A live network needs its rate judged on the a priori it will have; `network.clock_anchor_q_classes` gives a rate by satellite and is not validated.
+- **Limits:** one simulated half hour and one form of the clocks; the receivers had no fix but in the last minutes.

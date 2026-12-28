@@ -33,15 +33,20 @@
 
 namespace GnssProcessor {
 
-namespace {
-
-/// Every reference to one satellite's clock, moved by minus its step.
-/// @return The number of references moved; 0 when no clock of the satellite is kept yet.
-long long moveClock(NetworkCarryState& carry, net::NetworkEntities& entities, const std::string& sat, double step) {
+long long moveSatelliteClock(NetworkCarryState& carry, net::NetworkEntities& entities, const std::string& sat, double step) {
     if (double* before = net::getSat(entities.sats, sat, &net::SatelliteState::clm_prev_clk))
         *before -= step;   // the level monitor's previous clock: the step is no innovation of its level
     return ephCutoverShiftCarry(carry, entities, sat, step, /*cpl_cond=*/true, /*counts=*/nullptr, /*complete=*/true);
 }
+
+std::map<std::string, long long> moveSatelliteClocks(NetworkCarryState& carry, net::NetworkEntities& entities,
+                                                     const std::map<std::string, double>& steps) {
+    for (const auto& [sat, step] : steps)
+        if (double* before = net::getSat(entities.sats, sat, &net::SatelliteState::clm_prev_clk)) *before -= step;   // as for one
+    return shiftCarriedClocks(carry, entities, steps, /*cpl_cond=*/true, /*complete=*/true);
+}
+
+namespace {
 
 /// What one more reading asks of a pivot's pinned value.
 struct PivotAnswer {
@@ -124,6 +129,10 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     const std::optional<double> before_s = ctx.carry.clock_steps_s;
     ctx.carry.clock_steps_s    = now_s;   // the next steps run from here, whatever becomes of the epoch
     ctx.carry.clock_steps_dt_s = dt;
+    const auto followed = [&](const std::string& sat) {   // answered in this epoch by network/solve/ClockFollow.hpp
+        const bool* const moved = net::getSat(entities.sats, sat, &net::SatelliteState::clock_follow_moved);
+        return moved != nullptr && *moved;
+    };
 
     const auto row = [&](const std::string& sat, double step, const EpochEvents::Slip::SatelliteStepSeen& seen, const char* action,
                          const std::string& detail) {   // the statistic beside the reading's own noise
@@ -179,6 +188,13 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
             level.sat = pivot;
         }
         level.loose_s = othersLoose(sys, pivot) ? now_s : loose_s;
+        if (followed(pivot)) {
+            const double last_loose_s = level.loose_s;
+            level         = net::PivotLevel{};   // its readings so far are in the value
+            level.sat     = pivot;
+            level.loose_s = last_loose_s;
+            continue;
+        }
         const bool named = sat_clock_step.count(pivot) > 0;
         const auto it    = sat_step_seen.find(pivot);
         if (it == sat_step_seen.end()) {
@@ -214,7 +230,7 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
             tellEmission(pivot, level.sums.back() - level.told_m);
             level.told_m = level.sums.back();
             if (away.count(sys) > 0) net::put(entities.constellations, sys, &net::ConstellationState::cxu_pivot) = {pivot, 0.0};
-            const long long refs = moveClock(ctx.carry, entities, pivot, a.gone_m);
+            const long long refs = moveSatelliteClock(ctx.carry, entities, pivot, a.gone_m);
             level.pinned_m += a.gone_m;
             ++level.moves;
             ++ctx.counters.cta_step_move_pivot;
@@ -233,11 +249,11 @@ void networkClockStepMove(NetworkRun& run, const NetworkEpoch& ep) {
     for (const auto& [sat, named] : sat_clock_step) {
         (void)named;   // the size read by all its stations counts, not the pool's
         const auto it = sat_step_seen.find(sat);
-        if (is_pivot.count(sat) > 0 || it == sat_step_seen.end()) continue;
+        if (is_pivot.count(sat) > 0 || it == sat_step_seen.end() || followed(sat)) continue;
         const EpochEvents::Slip::SatelliteStepSeen& seen = it->second;
         if (seen.split) leaveSplit(sat, seen);
         if (!seen.large) continue;
-        const long long refs = moveClock(ctx.carry, entities, sat, seen.step_m);
+        const long long refs = moveSatelliteClock(ctx.carry, entities, sat, seen.step_m);
         if (refs == 0) {   // no clock of this satellite is kept yet: its first epoch reads the new level
             ++ctx.counters.cta_step_move_none;
             row(sat, seen.step_m, seen, "skip", "not_kept_yet=1");

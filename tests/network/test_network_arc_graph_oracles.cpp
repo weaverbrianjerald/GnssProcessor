@@ -42,6 +42,7 @@
 // edge when a vertex popped twice before it (pass 2 re-pushes the whole visited set).
 
 #include "network/ar/ArcGraph.hpp"
+#include "network/ar/RingFix.hpp"        // NetworkRingFix (a just-decided link that enters the tree)
 #include "network/driver/Epoch.hpp"   // EpochEvents
 #include "network/ar/ZStore.hpp"      // ZComponent, the live phase-B oracle
 #include "network/ar/ArSuspect.hpp"   // ArSuspectCornerState, arSuspectCombine (the frozen DDrow)
@@ -93,6 +94,7 @@
 #include <vector>
 #include "../support/TestTempDir.hpp"   // per-process, per-test scratch directory
 #include "../support/CarriedTerms.hpp"   // coupledShared: a carried term with its identity
+#include "../support/SameDraws.hpp"
 
 namespace GnssProcessor {
 namespace {
@@ -1334,7 +1336,7 @@ std::string gpsSat(int prn) {
 /// Uniform integer in [lo, hi].
 int uniform(std::mt19937& rng, int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(rng); }
 /// True with probability p.
-bool chance(std::mt19937& rng, double p) { return std::uniform_real_distribution<double>(0.0, 1.0)(rng) < p; }
+bool chance(std::mt19937& rng, double p) { return gnss_test::uniform_real_distribution<double>(0.0, 1.0)(rng) < p; }
 
 /// A random tree over the given labels (each new vertex hangs off a random earlier one).
 std::vector<ArcKey> randomTree(std::mt19937& rng, const std::vector<int>& labels) {
@@ -1348,7 +1350,7 @@ std::vector<ArcKey> randomTree(std::mt19937& rng, const std::vector<int>& labels
 std::vector<int> randomLabels(std::mt19937& rng, int n, int range) {
     std::vector<int> all(static_cast<std::size_t>(range));
     std::iota(all.begin(), all.end(), 0);
-    std::shuffle(all.begin(), all.end(), rng);
+    gnss_test::shuffle(all.begin(), all.end(), rng);
     all.resize(static_cast<std::size_t>(n));
     return all;
 }
@@ -1451,7 +1453,7 @@ TEST(NetworkArcGraphOracle, SingleTreeAcceptsAndRejectsAsTheZComponentConstructo
                 }
                 break;
         }
-        std::shuffle(edges.begin(), edges.end(), rng);
+        gnss_test::shuffle(edges.begin(), edges.end(), rng);
         bool z_ok = true;
         ZComponent z;
         try { z = ZComponent(edges); } catch (const std::invalid_argument&) { z_ok = false; }
@@ -1543,11 +1545,11 @@ PrimCase randomPrimCase(std::mt19937& rng, int it) {
     const int n_sta = (it < 10) ? 300 : (it < 40) ? 2 : (it % 50 == 0) ? uniform(rng, 41, 300) : uniform(rng, 2, 40);
     const int n_sat = uniform(rng, 1, 40);
     pc.n_sta = n_sta;
-    std::uniform_real_distribution<double> ang(0.0, 6.283185307179586), val(-1000.0, 1000.0);
+    gnss_test::uniform_real_distribution<double> ang(0.0, 6.283185307179586), val(-1000.0, 1000.0);
     std::vector<double> sat_pos(static_cast<std::size_t>(n_sat));
     for (double& a : sat_pos) a = ang(rng);
-    const double width = std::uniform_real_distribution<double>(0.3, 2.5)(rng);
-    const double drop  = std::uniform_real_distribution<double>(0.0, 0.3)(rng);
+    const double width = gnss_test::uniform_real_distribution<double>(0.3, 2.5)(rng);
+    const double drop  = gnss_test::uniform_real_distribution<double>(0.0, 0.3)(rng);
     std::vector<std::vector<char>> sees(static_cast<std::size_t>(n_sta), std::vector<char>(static_cast<std::size_t>(n_sat), 0));
     for (int r = 0; r < n_sta; ++r) {
         if (r > 0 && chance(rng, 0.1)) {   // a duplicated station: forced count ties
@@ -1671,14 +1673,14 @@ ChainGroupInput randomChainGroup(std::mt19937& rng, int it) {
     const int n_blocks = uniform(rng, 1, 3);
     std::map<int, std::vector<std::string>> block_sats;
     for (int prn : prns) block_sats[uniform(rng, 0, n_blocks - 1)].push_back(gpsSat(prn + 1));
-    const double p_arc = std::uniform_real_distribution<double>(0.35, 0.95)(rng);
+    const double p_arc = gnss_test::uniform_real_distribution<double>(0.35, 0.95)(rng);
     for (std::size_t i : group) {
         auto bit = block_sats.find(uniform(rng, 0, n_blocks - 1));
         if (bit == block_sats.end()) bit = block_sats.begin();
         std::vector<std::string> mine;
         for (const std::string& s : bit->second) if (chance(rng, p_arc)) mine.push_back(s);
         if (mine.empty()) mine.push_back(bit->second[static_cast<std::size_t>(uniform(rng, 0, static_cast<int>(bit->second.size()) - 1))]);
-        std::shuffle(mine.begin(), mine.end(), rng);   // the group's push order fixes the union order
+        gnss_test::shuffle(mine.begin(), mine.end(), rng);   // the group's push order fixes the union order
         in.arcs[i] = mine;
         for (const std::string& s : mine) in.sats.insert(s);
     }
@@ -1949,11 +1951,11 @@ std::map<char, std::vector<std::vector<std::string>>> clusteredVisibility(std::m
         per_sta.resize(static_cast<std::size_t>(n_sta));
         for (std::size_t s = 0; s < per_sta.size(); ++s) {
             const int own = uniform(rng, 0, n_cl - 1);
-            const double p = 0.2 + 0.7 * std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+            const double p = 0.2 + 0.7 * gnss_test::uniform_real_distribution<double>(0.0, 1.0)(rng);
             for (int c = 0; c < n_cl; ++c)
                 for (const std::string& sat : cl_sats[static_cast<std::size_t>(c)])
                     if (chance(rng, c == own ? p : cross)) per_sta[s].push_back(sat);
-            std::shuffle(per_sta[s].begin(), per_sta[s].end(), rng);
+            gnss_test::shuffle(per_sta[s].begin(), per_sta[s].end(), rng);
         }
     }
     return vis;
@@ -1997,11 +1999,11 @@ TEST(NetworkArcGraphOracle, DatumGraphCensusOnDsuEqualsTheFrozenUnionBySize) {
                 }
         if (chance(rng, 0.2)) edges.push_back({-1, "G01"});   // refused: no station
         if (chance(rng, 0.2)) edges.push_back({0, ""});       // refused: no satellite
-        std::shuffle(edges.begin(), edges.end(), rng);
+        gnss_test::shuffle(edges.begin(), edges.end(), rng);
         const std::map<char, NetDatumGraphConsCensus> want = frozen_census::netDatumGraphComponents(edges);
         ASSERT_NO_FATAL_FAILURE(expectSameCensus(GnssProcessor::netDatumGraphComponents(edges), want, it));
         // The census depends on the partition alone: another edge order changes nothing.
-        std::shuffle(edges.begin(), edges.end(), rng);
+        gnss_test::shuffle(edges.begin(), edges.end(), rng);
         ASSERT_NO_FATAL_FAILURE(expectSameCensus(GnssProcessor::netDatumGraphComponents(edges), want, it));
         for (const auto& [cons, t] : want) {
             ++n_cons;
@@ -2057,7 +2059,7 @@ TEST(NetworkArcGraphOracle, EmitRebaseComponentIdsEqualTheFrozenStringUnionFind)
         EmitRebaseArcs arcs = liveEmitRebaseArcs(ep);
         ASSERT_EQ(networkEmitRebaseComponents(arcs), want) << "iteration " << it;
         // The ids depend on the partition alone: shuffling every group's arcs changes nothing.
-        for (auto& [group, group_arcs] : arcs) std::shuffle(group_arcs.begin(), group_arcs.end(), rng);
+        for (auto& [group, group_arcs] : arcs) gnss_test::shuffle(group_arcs.begin(), group_arcs.end(), rng);
         ASSERT_EQ(networkEmitRebaseComponents(arcs), want) << "iteration " << it << " (arcs shuffled)";
 
         std::map<std::pair<char, std::string>, std::set<int>> ids_of_group;
@@ -3285,7 +3287,7 @@ ChainWorld randomChainWorld(std::mt19937& rng, ChainBands mode = ChainBands::Mix
     // (a component of that band's graph with no vertex in any pair tree).
     w.sta_band.assign(static_cast<std::size_t>(n_sta), 0);
     for (char& band : w.sta_band) {
-        const double u = std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+        const double u = gnss_test::uniform_real_distribution<double>(0.0, 1.0)(rng);
         band = static_cast<char>(u < 0.2 ? 1 : (u < 0.3 ? 2 : 0));
     }
     std::vector<std::string> gps;
@@ -3488,7 +3490,7 @@ void perturbChainCarry(std::mt19937& rng, const ChainWorld& w, const ChainEpoch&
                 // of half a wavelength on either band, where one band would round to zero and the other not.
                 double v = 0.0;
                 if (put_carry) {
-                    v = std::uniform_real_distribution<double>(0.2, 3.0)(rng);
+                    v = gnss_test::uniform_real_distribution<double>(0.2, 3.0)(rng);
                     if (chance(rng, 0.5)) v = -v;
                 }
                 for (const std::string& sig : sigs) {
@@ -3504,7 +3506,7 @@ void perturbChainCarry(std::mt19937& rng, const ChainWorld& w, const ChainEpoch&
                 }
                 if (chance(rng, 0.1)) {
                     const double t = chance(rng, 0.5) ? 0.19 * uniform(rng, -3, 3)
-                                                      : std::uniform_real_distribution<double>(-1.0, 1.0)(rng);
+                                                      : gnss_test::uniform_real_distribution<double>(-1.0, 1.0)(rng);
                     for (const std::string& sig : sigs)
                         bothEnt([&](net::NetworkEntities& c) {
                             net::putArcAmb(c, static_cast<int>(i), ambOf(sig), &net::ArcState::eq34_prev_target) = t;
@@ -3515,7 +3517,7 @@ void perturbChainCarry(std::mt19937& rng, const ChainWorld& w, const ChainEpoch&
                     const auto key = std::make_tuple(static_cast<int>(i), parts->satellite, sig);
                     if (put_carry) {
                         LocalCarry lc{};
-                        lc.value_abs = std::uniform_real_distribution<double>(-3.0, 3.0)(rng);
+                        lc.value_abs = gnss_test::uniform_real_distribution<double>(-3.0, 3.0)(rng);
                         lc.var       = 1e-4;
                         bothEnt([&](net::NetworkEntities& c) { net::putArc(c, key, &net::ArcState::amb) = lc; });
                     } else if (drop_carry) {
@@ -3525,7 +3527,7 @@ void perturbChainCarry(std::mt19937& rng, const ChainWorld& w, const ChainEpoch&
                 for (const std::string& sig : sigs) {
                     if (chance(rng, 0.1)) {
                         const double t = chance(rng, 0.5) ? 0.19 * uniform(rng, -3, 3)
-                                                          : std::uniform_real_distribution<double>(-1.0, 1.0)(rng);
+                                                          : gnss_test::uniform_real_distribution<double>(-1.0, 1.0)(rng);
                         bothEnt([&](net::NetworkEntities& c) {
                             net::putArcAmb(c, static_cast<int>(i), ambOf(sig), &net::ArcState::eq34_prev_target) = t;
                         });
@@ -3552,7 +3554,7 @@ void perturbChainCarry(std::mt19937& rng, const ChainWorld& w, const ChainEpoch&
             const std::string rpb_key = StateKeys::makeReceiverPhaseBiasKey(systemName(sys), sig);
             if (chance(rng, 0.3)) {
                 LocalCarry lc{};
-                lc.value_abs = std::uniform_real_distribution<double>(-0.5, 0.5)(rng);
+                lc.value_abs = gnss_test::uniform_real_distribution<double>(-0.5, 0.5)(rng);
                 lc.var       = 1e-4;
                 bothEnt([&](net::NetworkEntities& c) {
                     net::put(c.stations, StationId{static_cast<int>(i)}, &net::StationState::signals,
@@ -6165,6 +6167,67 @@ TEST(NetworkArcGraphOracle, RehostRowReleasesASatelliteThatMovesOntoACarriedArcA
     }
 }
 
+// A satellite re-hosts onto an arc whose link the ring fix decided at the epoch before.  The hold has not pulled the
+// carried floats yet: the two bands stand at 27.69 and 14.85 cycles, and the pair decided is 27 and 14.  The pins take
+// that pair and not each band's nearest integer (28 and 15), so nothing behind the edge is renumbered by a cycle.
+TEST(NetworkArcGraphOracle, ALinkThatEntersTheTreeAsItWasDecidedTakesTheDecidedPair) {
+    enum class Link { None, NotHeld, Tripped, Latched, GapUnmeasured, SetFree, Decided, Pulled };
+    struct Band { std::string signal; char digit; double carry; double decided; double nearest; };
+    LogManager lm;
+    const std::vector<std::string> names{"AAAA", "BBBB", "CCCC"};
+    int tag = 8480;
+    for (const Band& b : {Band{"L1C", '1', 27.69, 27.0, 28.0}, Band{"L2W", '2', 14.85, 14.0, 15.0}})
+        for (const Link link : {Link::None, Link::NotHeld, Link::Tripped, Link::Latched, Link::GapUnmeasured,
+                                Link::SetFree, Link::Decided, Link::Pulled}) {
+            const std::string what = b.signal + " case " + std::to_string(static_cast<int>(link));
+            const double lam = nominalWavelengthOfDigitM(System::GPS, b.digit);
+            ASSERT_GT(lam, 0.0) << what;
+            KeptBed bed = makeRowsBed(lm, {"rehost"}, tag++, names);
+            ASSERT_TRUE(bed.cfg && bed.ctx) << what;
+            // G03 hangs under C at epoch 1 and under A at epoch 2 (its arc at C is gone).
+            bed.elect(arcsChainEpoch(3, arcsPlus(kPathArcs, {{2, "G03"}}), b.signal));
+            // Decided at second 30.  The float was last solved then, or an epoch later: with the hold (Pulled), or set
+            // free of it by the second solve of that epoch (SetFree), after which the data's own value counts.
+            LocalCarry lc{};
+            lc.value_abs   = (link == Link::Pulled ? b.decided : b.carry) * lam;
+            lc.var         = 1e-4;
+            lc.last_seen_s = link == Link::Pulled || link == Link::SetFree ? 60.0 : 30.0;
+            net::putArc(bed.ctx->entities, std::make_tuple(0, std::string("G03"), b.signal), &net::ArcState::amb) = lc;
+            if (link != Link::None) {
+                bed.ctx->carry.ring_fix = std::make_unique<NetworkRingFix>();
+                NetworkRingFix& rf = *bed.ctx->carry.ring_fix;
+                rf.rehost_keep_carry = true;
+                const RingFixLinkId id{0, "G03", "L1C", "L2W"};
+                RingFixLink& L = rf.links[id];
+                L.n1 = 27;
+                L.n2 = 14;
+                L.held = link != Link::NotHeld;
+                L.decided_s = 30.0;
+                L.monitor_trip = link == Link::Tripped;
+                if (link == Link::GapUnmeasured) {   // back across a gap this epoch, its pair not measured
+                    rf.entry_revalidate = true;
+                    rf.keep_evidence[id].resumed = true;
+                }
+                RingFixLink& other = rf.links[RingFixLinkId{0, "G02", "L1C", "L2W"}];   // another satellite's link
+                other.held = true;
+                other.n1 = other.n2 = 5;
+            }
+            std::set<std::pair<int, std::string>> freed;
+            if (link == Link::Latched) freed.insert({0, StateKeys::makeAmbiguityKey("G03", b.signal)});
+            const ChainRun r = bed.elect(arcsChainEpoch(3, arcsPlus(kPathArcs, {{0, "G03"}}), b.signal), freed);
+            ASSERT_TRUE(r.events.phase_datum.chain) << what;
+            const ChainEdgeObs* g3 = keptEdge(*r.events.phase_datum.chain, 0, "G03");
+            ASSERT_TRUE(g3) << what;
+            const bool takes = link == Link::Decided || link == Link::Pulled;
+            const double want = (takes ? b.decided : b.nearest) * lam;
+            EXPECT_NEAR(g3->target_m, want, 1e-9) << what;
+            EXPECT_NEAR(r.stations[0].pinned_amb_targets.at("G03_" + b.signal), want, 1e-9) << what;
+            EXPECT_EQ(bed.ctx->counters.eq34_pin_decided, link == Link::Decided ? 1 : 0) << what;
+            // The side behind a link that is not pulled yet is released as before; behind a pulled one it is kept.
+            EXPECT_EQ(bed.ctx->counters.eq34_rh_released, link == Link::Pulled || link == Link::Latched ? 0 : 1) << what;
+        }
+}
+
 // A receiver re-hosts cold (no carry at its new host) with two child satellites, a receiver below one of
 // them and chords to satellites outside the moved side: the moved side is the receiver, the satellites and
 // the receiver below them.  Every carry that relates the side to the rest is erased, the receivers of the
@@ -7305,15 +7368,15 @@ void perturbRoot(std::mt19937& rng, NetworkRunContext& ctx, const ChainWorld& w,
                  });
     for (auto& [sta, key, lc] : carries) {
         // 70 % inside the horizon, the rest up to twice past it; once exactly on it.
-        const double u = std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+        const double u = gnss_test::uniform_real_distribution<double>(0.0, 1.0)(rng);
         const double gap = u < 0.7 ? u / 0.7 * horizon : (u < 0.72 ? horizon : horizon * (1.0 + (u - 0.72) * 3.5));
         lc.last_seen_s = now_s - gap;
-        lc.var = std::uniform_real_distribution<double>(1e-6, 1e-2)(rng);
+        lc.var = gnss_test::uniform_real_distribution<double>(1e-6, 1e-2)(rng);
         net::put(ctx.entities.stations, StationId{sta}, &net::StationState::signals, key,
                  &net::StationSignalState::rpb) = lc;
         if (chance(rng, 0.15))
             net::put(ctx.entities.stations, StationId{sta}, &net::StationState::signals, key,
-                     &net::StationSignalState::eq34_root_rpb_target) = std::uniform_real_distribution<double>(-1.0, 1.0)(rng);
+                     &net::StationSignalState::eq34_root_rpb_target) = gnss_test::uniform_real_distribution<double>(-1.0, 1.0)(rng);
     }
 }
 

@@ -335,6 +335,19 @@ TEST(VirtualStationFile, TheNetworksLogSaysWhetherItLookedForWrongIonospheres) {
               std::optional<bool>(true));
 }
 
+TEST(VirtualStationFile, ALogThatWasRotatedIsReadToItsStart) {
+    const std::filesystem::path dir = gnss_test::tempDir();
+    const auto write = [&dir](const std::string& file, const std::string& line) { std::ofstream(dir / file) << line << "\n"; };
+    write("main_log.log", "[main_log] [info] the end of the day");
+    write("main_log.1.log", "[main_log] [info] the morning");
+    EXPECT_EQ(networkRanLinkIonoScreen(dir.string()), std::optional<bool>(false));   // the start is there, without the line
+    write("main_log.2.log", "[main_log] [warning] Network (ring fix): LINK IONOSPHERE SCREEN: every epoch, the slant");
+    EXPECT_EQ(networkRanLinkIonoScreen(dir.string()), std::optional<bool>(true));
+    write("main_log.2.log", "[main_log] [info] the night");
+    write("main_log.3.log", "[main_log] [info] an epoch");
+    EXPECT_FALSE(networkRanLinkIonoScreen(dir.string()).has_value());   // the oldest file kept: the start can be gone
+}
+
 TEST(VirtualStationFile, RemarksStandInTheHeaderAndNoneIsWrittenWithoutThem) {
     const std::filesystem::path file = gnss_test::tempPath("station.26o");
     const auto header = [&file](const std::vector<std::string>& remarks) {

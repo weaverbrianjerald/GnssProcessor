@@ -702,6 +702,12 @@ static int networkSlipGapRefGateRunEnd(const NetworkRunEndView& v) {
             else
                 log->info("{}", grk_line);
         }
+        // ---- Third signals that broke with their satellite ------------------
+        // Printed only where such an arc was answered.
+        if (qcc.gap_reentry_further_band > 0)
+            log->info("Network (slip-QC / further bands): {} arc(s) [unit: (station, satellite, signal)] on a band "
+                      "beside the pair's two broke with their satellite's row and got the row's response.",
+                      qcc.gap_reentry_further_band);
         // ---- Ledger-driven gap re-entry population ---------------------------
         // Printed only when the knob is armed: unarmed, every counter here is zero by
         // construction and a line of zeros would read as a measurement.

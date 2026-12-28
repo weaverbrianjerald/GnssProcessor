@@ -366,10 +366,13 @@ namespace GnssProcessor {
          * count (@c PppModel::decideConstellationCanonicals).  With this key, a candidate counts only
          * the satellites whose bias for that signal is on the stream at that epoch, so a band
          * whose most-tracked signal the stream does not correct (C2L or L2S where the stream carries
-         * C2W and L2W) latches the corrected one; a band's code, or its phase, for which no candidate has
-         * a stream bias keeps today's counts.  The phase matters as much as the code: with
+         * C2W and L2W) latches the corrected one; a band's code for which no candidate has a stream
+         * bias keeps today's counts, and so does its phase, unless the band's code was ruled: the phase
+         * then takes the code's attribute.  The phase matters as much as the code: with
          * @c drop_unrecorded_phase_bias every satellite of a constellation that latched a phase
-         * without a stream bias is left out for the whole run.  Read by the consumer engine from this struct
+         * without a stream bias is left out for the whole run.  Under that rule, too, a constellation is
+         * not decided before the stream has a phase bias for it.
+         * Read by the consumer engine from this struct
          * (@c RealTimeEngine::refreshLatchBiasCoverage_); it never reaches the producer's solve or
          * its resume fingerprint.
          */
@@ -1109,6 +1112,13 @@ namespace GnssProcessor {
         /// the network's pool); the bar @ref gf_arc_jump_joint_bar, the floor and the multiplier are not
         /// read.  In [0, 1000]; read only with @ref gf_arc_jump.
         int gf_arc_jump_hybrid_m{ 0 };
+        /// The hybrid form's ionosphere-free term does not believe an own scale that the station's other lines of sight call
+        /// impossible (@c network.cycle_slip.gf_arc_jump_own_scale_check; network/slip/GfArcJump.hpp, "The hybrid form").
+        /// The value is the remainder of a fit by medians, which leaves the middle line of sight nothing; m nothings in a row
+        /// make a scale of micrometres, and the next ordinary step frees a healthy arc, about one a network in six hours.
+        /// False (the default): byte-identical.  Read only with @ref gf_arc_jump_hybrid_m.  Changes the solve through the
+        /// flags; not fingerprinted.
+        bool gf_arc_jump_own_scale_check{ false };
         /// The three-carrier slip test (@c network.cycle_slip.three_carrier_m; card L5T,
         /// network/slip/ThreeCarrier.hpp).  0 (the default): off, byte-identical.  m > 0: on GPS arcs with code and
         /// phase on bands 1, 2 and 5, the one-epoch step of IF(L1,L2) - IF(L1,L5) (free of geometry and of the
@@ -1832,6 +1842,15 @@ namespace GnssProcessor {
      * event, every quiet-day trip a @c phi trip, and a generation on every trip degraded the
      * DOY 132 census (one site +50 mm).
      */
+    /// How a held satellite clock answers the step that the network reads from its phases (@c network.clock_anchor_follow,
+    /// network/solve/ClockFollow.hpp).
+    enum class ClockFollowForm {
+        Off,    ///< (default) Not at all: every clock keeps the anchor's one rate.
+        Read,   ///< Formed, counted and traced; the solve is unchanged.
+        Own,    ///< A restless clock's tie takes the noise of the clock's own motion; its value stays.
+        Step    ///< A restless clock's value moves by its step, weighted by own motion and reading noise; its tie takes what is left.
+    };
+
     enum class NetworkPbHoldTripTrigger {
         AnyTrip,    ///< (default) every satellite the guard declared moved: a test trip or a satellite clock event.  The original rule, byte-identical.
         ClockEvent  ///< Only a satellite clock event of the IF-TD pools (slip_clk, slip_clk_late); a test trip opens no generation.
@@ -3170,6 +3189,14 @@ namespace GnssProcessor {
         /// @c network.clock_anchor_step_release_k: the bar in ordinary steps of the satellite (1.4826 times the median
         /// size of its last 60, read once there are 10; the floor alone before); above 0.
         double clock_anchor_step_release_k{4.0};
+        /// @c network.clock_anchor_follow (@c off, @c read, @c own, @c step): the held satellite clocks that move by more than the
+        /// readings' own noise get a tie of their own size, and in the form @c step the value follows the step that the network reads
+        /// from its phases at every epoch (network/solve/ClockFollow.hpp).  Quiet clocks keep the anchor's rate.  For a run whose
+        /// a priori clock product does not hold the clocks' motion.  Needs what a measured step needs to move a clock
+        /// (clockStepMoveOffReason) and network.shared_carry_full_cov; refused with network.clock_anchor_step_release, which answers
+        /// the same step.  Not with a state snapshot, which has no place for a moved reference clock: such a run is refused.  Default off:
+        /// byte-identical.
+        ClockFollowForm clock_anchor_follow{ClockFollowForm::Off};
         /// @c network.zwd_birth_prior_sigma_m: the error of the wet-delay climatology for the whole network at
         /// once (m), e.g. 0.05.  When above 0, a station whose wet delay folds no carried value at an epoch (its
         /// first epochs, an erased carry, a gap past network.phase_leveling_max_gap_s) gets one row on its wet

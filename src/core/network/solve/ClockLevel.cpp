@@ -12,6 +12,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "network/solve/ClockAnchorQClass.hpp"   // networkClockAnchorQ (an anchored clock's own rate)
+#include "network/solve/ClockFollow.hpp"         // clockTieNoise (a restless clock's own noise)
 #include "common/Constants.hpp"
 #include "common/GnssIdentity.hpp"
 #include "network/solve/Estimator.hpp"
@@ -406,9 +407,9 @@ void clockLevelInnovation(NetworkRunContext& ctx, NetworkRunTraces& traces, cons
                     const auto ait = C.clk_anchor.sat.find(F[a]);
                     const bool anch = ctx.knobs.cta_on && ait != C.clk_anchor.sat.end()
                                       && ait->second.anchored;
-                    v += (anch ? networkClockAnchorQ(ctx.knobs.cta_q_classes, ctx.entities.sats, F[a],
-                                                     ctx.knobs.cta_q)
-                               : q_clk) * dt;
+                    v += anch ? clockTieNoise(networkClockAnchorQ(ctx.knobs.cta_q_classes, ctx.entities.sats, F[a], ctx.knobs.cta_q) * dt,
+                                              ctx.entities.sats, F[a])
+                              : q_clk * dt;
                 }
                 return v;
             };

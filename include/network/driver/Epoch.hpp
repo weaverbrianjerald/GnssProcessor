@@ -211,6 +211,9 @@ struct EpochEvents {
         /// Every satellite whose step was read this epoch, its ordinary steps included, for the clocks themselves
         /// (network/solve/ClockStepMove.hpp); empty where measured steps are not applied to them.
         std::map<std::string, SatelliteStepSeen> sat_step_seen;
+        /// The same readings once more after all slip tests, without the arcs they flagged, for the clocks that follow their steps
+        /// (network.clock_anchor_follow, network/solve/ClockFollow.hpp); empty with the key off.
+        std::map<std::string, SatelliteStepRead> clock_follow_read;
         /// The IF-TD two-way centring's column of each satellite this epoch (m), from the pool
         /// with the most non-reference samples (network.cycle_slip.if_phase_td_sat_centre);
         /// filled only under network.apriori_clock_track, whose seam reads it.

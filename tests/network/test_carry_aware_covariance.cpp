@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "network/solve/NormalEquations.hpp"
+#include "../support/SameDraws.hpp"
 
 namespace GnssProcessor {
 namespace {
@@ -54,7 +55,7 @@ struct StationData {
 };
 
 Eigen::MatrixXd makeRand(std::mt19937& gen, Eigen::Index r, Eigen::Index c) {
-    std::uniform_real_distribution<double> dist(-1.0, 1.0);
+    gnss_test::uniform_real_distribution<double> dist(-1.0, 1.0);
     Eigen::MatrixXd A(r, c);
     for (Eigen::Index i = 0; i < r; ++i)
         for (Eigen::Index j = 0; j < c; ++j) A(i, j) = dist(gen);

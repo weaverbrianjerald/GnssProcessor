@@ -216,7 +216,11 @@ void networkCarryPivotFrame(NetworkRunContext& ctx) {
             if (pv->fold.anchored) ++C.pivot_anchored;
             else                   ++C.pivot_loose;
         } else {
-            r = r_model(sat);
+            // With network.clock_pivot_frame_q the model's rate; what is left of a restless pivot's motion in this epoch where that is
+            // larger (network.clock_anchor_follow, which brings this term without the key too).
+            r = ctx.knobs.pfq_model ? r_model(sat) : 0.0;
+            const double* const left = net::get(ctx.entities.constellations, sys, &net::ConstellationState::clock_follow_pivot_m2);
+            if (left != nullptr && ctx.carry.clock_steps_dt_s > 0.0) r = std::max(r, *left / ctx.carry.clock_steps_dt_s);
             ++C.pivot_model;
         }
         rate_of[cc] = r;
@@ -275,7 +279,7 @@ static int networkPivotFrameQRunEnd(const NetworkRunEndView& v) {
               "{} (ordered) in the exact update's Q_S.",
               P.epochs, P.keys, P.add_sum_m2, P.pivot_model, P.pivot_anchored,
               P.pivot_loose, P.rate_max, P.dense_pairs, P.cxu_pairs);
-    if (P.keys == 0)
+    if (P.keys == 0 && ctx.knobs.pfq_model)
         log->warn("Network: network.clock_pivot_frame_q is ARMED but no clock took "
                   "the term (no recorded pivot, or no folding clock): the pivot-frame noise is INERT for "
                   "this run.");

@@ -49,6 +49,7 @@ struct SubBlockTimer {
     double      timed_ms{0.0};   ///< Δ(reduce+solve+cov-inv+cov-consumers) inside it (subtract for net)
     double      covcon_ms{0.0};  ///< cov-consumers share of timed_ms, reported separately (item D1)
     std::size_t covcalls{0};     ///< cov-consumer calls inside it
+    double      cpu_ms{0.0};     ///< processor time of all threads over the block's wall, its timed sections included (network/driver/ProcessTime.hpp)
 };
 
 /// The D0b sub-blocks of the epoch loop (network.trace_section_timers): the disjoint

@@ -282,3 +282,30 @@ Beside this paper: `cost_formulas.csv`, `model_inputs.csv`, `rate_inputs.csv`, `
 
 Filed on 2026-11-20 from the package draft named under **source**, unchanged apart from the removal of its
 integrator section. The ruling it asks (the stage profiler first, then the chord read-out package) is the author's.
+
+## 2026-12-28: what BeiDou costs, a trace that formed its values twice, and the processor time of each stage
+
+**The cost** (HPC's pair of day 143 of 2026, 54 stations, 8 threads on both sides, hours 2 and 3; `D:/GnssProcessorSupport/gates/full_network_1227/BEIDOU_COST.md`): 545 instead of 283 ms an epoch, 1.93 times by the clock and 2.12 in processor time. Of the 262 ms the station build takes 25 %, measuring 27, the work on rows 23, the
+dense work on the shared block 15 and the slip scans 12. Shared columns 342 to 492.
+
+**The trace.** With `network.ring_fix.form_configured_pairs`, which BeiDou needs, the ring fix lists a station's links with the configured pairs. The chain's trace (`network.trace_chain_datum`) listed them without. It takes the ring fix's values only for an equal list, so at every station with a BeiDou link it formed all of them again, GPS and Galileo
+included, one station after the other. Both now take the pairs from one function (`NetworkRingFix::formedPairs`).
+
+| three systems, simulator, 30 minutes | round 53's engine | with the mend |
+|---|---:|---:|
+| station-epochs whose values are formed again | 3,204 of 3,240 | 0 |
+| time of the readings behind it | 4,778 ms | 619 ms (on a busier machine) |
+| products | | the same bytes |
+| rows of `network_chain_frame.csv` | 38,444 | the same 38,444, and 28,138 of BeiDou that were missing |
+
+Two systems: the products of 75 minutes are the same bytes.
+
+**Processor time.** The run's end now prints it beside the wall time: over the epoch loop, over the assembly and over each sub-block (`network/driver/ProcessTime.hpp`). Two runs with different numbers of threads can be compared by it; the first table of BeiDou's cost, 4 threads against 20, could not. On Windows it counts in ticks of about 16 ms: a sum over some
+hundred epochs is good to a fraction of a second, a single epoch is not.
+
+### 2026-12-28, after the second reading (refactor-mnr, `gates/week_1221/reports/refactor-mnr_21.md`)
+
+- **Correction to the sentence on processor time above.** Two runs with different numbers of threads can be compared by it only roughly. The reader measured the same matrix products on this PC with other runs beside them: waiting threads cost nothing, but 20 threads take 14 to 19 % more processor time than 4. A difference under about 20 % between such runs does not show a difference in work. BeiDou's 2.12 has 8 threads on both sides and is not touched. Linux was not measured.
+- **The list of links has no default any more** (5d28d64): the last argument of `chainStationChordRows` was null where a caller left it out, which is how the trace came to ask for the wrong list. The compiler now asks every caller. The inherited holds (`networkRingFixHoldInherit`) take the pairs from `formedPairs` too.
+- **What else moves with the configured pairs on:** the run-end line of the re-hosts (46 with no row in the table became 18), and, where a BeiDou re-host is certified, its row in `network_chain_edges.csv` and its CHAIN event. In the pair of runs none was certified.
+- **The build of the pair** (`gnss_processor_cfs1228.exe`) also held the branch of card CFS, its key off; it declares four more fields, all empty.
