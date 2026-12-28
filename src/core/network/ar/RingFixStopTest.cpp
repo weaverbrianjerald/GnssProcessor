@@ -244,7 +244,7 @@ JointEstimate jointEstimate(const std::vector<UnknownColumns>& unknown, const Ei
         at += u.C.cols();
     }
     // Cycles beside metres: each column in its own scale.  A direction the links do not know is left at zero.
-    constexpr double kNothingKnown = 1e-9;
+    static constexpr double kNothingKnown = 1e-9;
     const Eigen::MatrixXd S = C.transpose() * P * C;
     const Eigen::VectorXd scale = S.diagonal().unaryExpr([](double d) { return d > 0.0 ? 1.0 / std::sqrt(d) : 0.0; });
     const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> es((scale.asDiagonal() * S * scale.asDiagonal()).eval());
