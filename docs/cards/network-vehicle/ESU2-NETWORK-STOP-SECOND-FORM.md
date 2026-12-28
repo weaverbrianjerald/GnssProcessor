@@ -324,4 +324,4 @@ Route D opens 22, all moved; the test 8 moved and one at rest (P739). Route D re
 
 **The keys off:** rerun G's nine rows on that engine, the first 90 minutes, are the beginning of rerun G's to the byte but for files of counts written at the end of a run (`runs_fr/_rap_FU_*`). On days 147 and 155 `gross_row_test.csv` differs too: the station test's own receiver writes that file anew when it starts later in the long run.
 
-**State, 2026-12-27, evening:** in hand, a candidate for round 54 as one unit with `network.station_misfit_test` and `network.station_open_route_c_scale`, on `net/stop-unit-keyed-2026-12-27`. Report `gates/week_1221/reports/netstop-next_20.md`.
+**State, 2026-12-27, evening:** in hand, offered as one unit with `network.station_misfit_test` and `network.station_open_route_c_scale`, on `net/stop-unit-keyed-2026-12-27`. Report `gates/week_1221/reports/netstop-next_20.md`.
