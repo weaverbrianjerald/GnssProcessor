@@ -12,7 +12,7 @@
 - **run dirs:** design, forecasts, commands and readings in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/rows/`; timing programs in `speed/` beside it; runs `D:/GnssProcessorSupport/runs_rows`
 - **source:** `D:/GnssProcessorSupport/gates/full_network_1227/STRUCTURES.md` (the proposal and its corrections); the sampled profile of card [SSP](SSP-SERIAL-SPLIT.md); card [PES](../../record/refound/PES_parallel_epoch_stages_2026-10-29.md), for the rule of identical output
 
-**Outcome.** Open. Step 1, the carried rows as one matrix, is offered to round 53 without a key: no output moves (three record rows of 6 h, a simulator run with events, an earthquake run and seven short starts, all equal to the byte). On a quiet machine at 4 threads the median epoch falls from 447 to 421 ms with two systems and from 847 to 743 ms with three. Next: the census, one leverage matrix per station.
+**Outcome.** Open. Step 1, the carried rows as one matrix, is offered to round 53 without a key: no output moves (three record rows of 6 h, a simulator run with events, an earthquake run and six short starts, all equal to the byte). On a quiet machine at 4 threads the median epoch falls from 447 to 421 ms with two systems and from 847 to 743 ms with three. Next: the census, one leverage matrix per station.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
