@@ -282,6 +282,17 @@ namespace GnssProcessor {
                     return false;
                 }
             }
+            // The search per constellation fixes each constellation whole or not at all:
+            // a subset search (partial fixing) or a search of the free candidates alone
+            // would mix two rules in one call, so the combination is refused.
+            if (ar_fix_by_constellation_ && (ar_search_unheld_only_ || ar_enable_partial_ar_)) {
+                log_manager.getLogger("gnss_config")->error(
+                    "estimation.ambiguity_resolution.fix_by_constellation refuses {}: the search per "
+                    "constellation accepts each constellation whole or not at all",
+                    ar_search_unheld_only_ ? "estimation.ambiguity_resolution.search_unheld_only"
+                                           : "estimation.ambiguity_resolution.enable_partial_ar");
+                return false;
+            }
             // A bias file named explicitly (a line of files.product_list_path)
             // contradicts files.use_bias_file false: refuse rather than read it.
             if (!use_bias_file_) {
@@ -2824,6 +2835,13 @@ namespace GnssProcessor {
             log->info("AR: the WL-constrained search covers only the candidates not yet held, "
                       "conditioned on the held ones (search_unheld_only)");
         }
+        ar_fix_by_constellation_ = jval<bool>(json, "estimation.ambiguity_resolution.fix_by_constellation",
+                                              "ar_fix_by_constellation", false);
+        if (ar_fix_by_constellation_) {
+            log->info("AR: narrow-lane candidates refused together are searched and tested again for the largest set "
+                      "of constellations that passes; a constellation is fixed whole or stays float "
+                      "(fix_by_constellation)");
+        }
         if (ar_refloat_partner_signal_) {
             log->info("AR: a satellite whose one signal restarts an arc alone has all its "
                       "signals refloated (refloat_partner_signal)");
@@ -2966,6 +2984,14 @@ namespace GnssProcessor {
                                           "phase_scale_measure", false);
         float_phase_scale_   = jval<bool>(json, "filter.measurement_noise.float_phase_scale",
                                           "float_phase_scale", false);
+        third_signal_phase_sigma_scale_ = jval<double>(json, "filter.measurement_noise.third_signal_phase_sigma_scale",
+                                                       "third_signal_phase_sigma_scale", 1.0);
+        if (!std::isfinite(third_signal_phase_sigma_scale_) || third_signal_phase_sigma_scale_ < 1.0)
+            throw std::runtime_error("filter.measurement_noise.third_signal_phase_sigma_scale must be at least 1 "
+                                     "(the factor on a third signal's stated phase sigma in a receiver; default 1).");
+        if (third_signal_phase_sigma_scale_ > 1.0)
+            log->info("Measurement noise: a third signal's phase is stated {:.3f} times less accurate in a receiver, "
+                      "real-time engine only (third_signal_phase_sigma_scale)", third_signal_phase_sigma_scale_);
         if (float_phase_scale_) {
             log->info("Measurement noise: the receiver's own phase factor, estimated from its post-fit "
                       "residuals, applied to the phase rows of satellites whose ambiguities are float "

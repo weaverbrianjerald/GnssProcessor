@@ -289,7 +289,7 @@ bool openTraces(ClosedLoopUser& u) {
         log->error("{}: failed to open {}", who, cl_path.string());
         return false;
     }
-    u.cl_trace << kConsumerTraceHeader;
+    u.cl_trace << consumerTraceHeader(u.config.getArFixByConstellation());
     // Per-satellite companion (network.trace_consumer_sat): the header and the row formatter are the in-process
     // stream's (ConsumerSatTrace.hpp), and the stamp is the (week, tow) of the closed_loop_trace.csv row, so the two
     // files join exactly.  Unarmed, nothing is opened.
@@ -675,6 +675,7 @@ void writeEpochTraces(ClosedLoopUser& u, const ClosedLoopUserEpoch& se, double e
         row.sig_enu_m = enuSigmaFromEcefCovariance(pos_cov, u.truth_llh);
         row.sig_3d_m  = sigma3dFromCovariance(pos_cov);
         fillConsumerTraceAr(row, ar_ran, ar);
+        row.by_constellation = u.config.getArFixByConstellation();
         // An epoch the rule for satellites without their stream records left without a corrected solution (below
         // the solvable floor) is marked; never set unless that rule is armed.
         if (consumer.lastEpochWithoutCorrectedSolution()) row.ar_gate = "no_corrected_solution";

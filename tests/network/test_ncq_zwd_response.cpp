@@ -50,6 +50,7 @@
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/state/StationParams.hpp"
+#include "../support/PendingCouplingRows.hpp"
 
 #include <Eigen/Dense>
 
@@ -243,12 +244,13 @@ struct ZwdRun {
             frame.pl_pend.push_back(PlPend{1, 1, &amb, 0.04, kDt, "G05", "L1C"});
         networkStationLocalBlock(frame);
         networkZwdCarryPrior(frame);
-        n_rows = frame.cb.crows.size();
-        if (!frame.cb.crows.empty()) {
-            last_w   = frame.cb.crows.back().w;
-            last_y   = frame.cb.crows.back().y;
-            last_col = frame.cb.crows.back().local_col;
-            last_dense = !frame.cb.crows.back().local.empty();
+        const std::vector<PendingRow> pending = pendingRows(frame.cb);
+        n_rows = pending.size();
+        if (!pending.empty()) {
+            last_w   = pending.back().w;
+            last_y   = pending.back().y;
+            last_col = pending.back().local_col;
+            last_dense = !pending.back().local.empty();
         }
         return slot;
     }

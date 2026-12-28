@@ -31,11 +31,20 @@
  * horizon of the carried ambiguities: the detector has no gap limit of its own, and its first difference would span the
  * stop.  No carried float crosses it; the held integers that do are tested together (network/ar/RingFixStopTest.hpp).
  *
+ * One reader needs that difference: route D of the earthquake response (@c network.station_open_move), which reads each
+ * station's own displacement from it, over the stop as over an epoch.  Nothing else can say which side of a region moved when
+ * more than half of it moved as one block.  So where the test asks the stations whether they moved
+ * (@c network.ring_fix.network_stop_test_stations), a copy of each detector as it was before the stop is kept for this epoch
+ * (@ref StopReturnState::detectors_before), and @ref passAStopMoveStage reads the moves from the copies.  The detectors
+ * themselves start anew all the same.
+ *
  * Events: WINDUP @c stop_walk (one per stop) and WINDUP @c stop_arc_ended (one per line of sight not walked to the end);
  * a run-end line.  Off (default): nothing is read or written.
  */
 
 #include <functional>
+#include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -43,6 +52,7 @@
 
 namespace GnssProcessor {
 
+class IfPhaseSlipDetector;   // slip/IfPhaseSlipDetector.hpp
 struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
@@ -70,6 +80,9 @@ struct StopReturnState {
     double    last_gap_s{0.0};      ///< That stop's length (s).
     /// The lines of sight (station, satellite) whose accumulator was walked through that stop.
     std::set<std::pair<int, std::string>> through;
+    /// The stations' ionosphere-free phase slip detectors as they were before the stop, by station index, for route D's reading
+    /// at the first epoch back (@ref passAStopMoveStage, which empties it).
+    std::map<int, std::shared_ptr<IfPhaseSlipDetector>> detectors_before;
     long long stops{0};             ///< Stops walked.
     double    longest_s{0.0};       ///< The longest of them (s).
     long long arcs{0};              ///< Accumulators live at the last epoch before a stop.

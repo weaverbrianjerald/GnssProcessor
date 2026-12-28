@@ -21,7 +21,8 @@ The cards stand in groups by their ``topic`` (GROUPS), inside a group by the dat
 The parts of a card (``*_part2.md``) have no entry: the card speaks for them.
 
 **Not in force yet.**  The list is written by hand until rule 3 of the documentation rules in ``CLAUDE.md`` says otherwise.
-The switch is one commit: ``--adopt``, then this script, then the check in ``docs_record.py verify``.
+The switch is one commit: ``--adopt``, then this script, then the check in ``docs_record.py verify``.  Before it, this
+script has to write both pages of the list (``docs_record.list_page_of``): it writes one.
 
 Tests:  python scripts/test_card_list.py
 """
