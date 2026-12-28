@@ -18,8 +18,10 @@
   DJIG00DJI by the count over all whole-day runs (`gates/ruleK_1227/adoptions.py`). Gate folder `D:/GnssProcessorSupport/gates/ruleK_1227/proof_place/`,
   its forecast frozen before the first run (`FORECAST_2.md`, sha256[:16] dc2428638dda1ebf, in place of `FORECAST.md`, 249290d48af7795d).
 
-**Outcome.** Open: built, its deciding runs not made yet. The desk says what the test costs. A station that really moved by 5 cm is found within
-one proof in two cases of three, by 10 cm in five of six, by 3 cm in half of them; until then it stays out.
+**Outcome.** Built, default off, every bar of its frozen forecast met on 2026-12-28 (section 3). Without the key SOLO00SLB and DJIG00DJI are moved by 22 mm again;
+with it both come back at their right place 54 and 30 minutes later. Of 36 stations whose coordinate was made wrong by 3 to 10 cm, 26 are found within three hours, 18 of them at once, none comes back at
+its old place, 10 stay out (7 on the simulator, 3 of 3 cm on observed days). Without the key all 36 are found at the first settle: that is the price. No gain in the
+links is shown. Ready for the arming question after the second reading of the runs.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -37,7 +39,7 @@ coordinate was right to a few millimeters on other days:
 
 | station | network | moved | what the data were |
 |---|---|---|---|
-| SOLO00SLB, day 145, 16:26 | GPS L5, two forms | 21.9 mm south | six held satellites; two systems' clocks, the wet delay and the height leave one or no degree of freedom |
+| SOLO00SLB, day 145, 16:26 | GPS L5, two forms | 21.9 mm south | 16 held satellites that alone, at that epoch, say 20 mm east and 7 mm south with sigmas of 17 and 21 mm (section 3) |
 | DJIG00DJI, day 154, 10:50 | with BeiDou | 22.1 mm north-east | 20 held satellites that do show 20 mm north, and an hour later 4 to 8 mm: air that was slanted for a while |
 
 Today's reference files carry the same rule. None of their eight whole days had such a case.
@@ -78,4 +80,35 @@ The chosen form's true level is about three times the stated one. A planted move
 5 cm 39 / 67 %, 10 cm 63 / 84 %, 50 cm 83 / 95 % (`five.py`). Stations with few satellites take longest.
 
 Both wrong cases were known when the form was chosen, so their desk values prove nothing: SOLO00SLB 10 to 50 %, DJIG00DJI 0.5 % at 11:40 and 2 to 47 % after it.
+(The desk's receivers ran without the phase-colour state and held six satellites at SOLO00SLB where the engine holds 16; the first text of section 1 took the six for the engine's.)
 The planted moves and the two cases against their controls are the proof (`FORECAST_2.md`).
+
+## 3. 2026-12-28: the deciding runs
+
+By `FORECAST_2.md` (dc2428638dda1ebf), frozen before the first of them. Engines: here gnss_processor_place1.exe (2fbf4a616fdfc9a0, fb7d67b); on the cluster fb7d67b, and b2d0359 (the same with the GPS L5 mends, fca3892).
+The tip after fb7d67b moves one refusal in the loader and texts, nothing the runs use; its build passes 105 of 105 named cases.
+
+| bar | result |
+|---|---|
+| 1. key off = round 54 (day 146, twelve planted removals, 4.2 h) | **met:** products, adopted table, events, ring fix, positions, wet delays and the user's traces equal to the byte; twelve adoptions in it |
+| 2. today's network, day 145, whole day, on = off | **met:** products and ring fix equal to the byte, 0 readings past the floors |
+| 3. SOLO00SLB, day 145, GPS L5, whole day | **met.** Control: moved 21.9 mm at 16:26:30, as before. Key on: chance 36 %, back at the held place at 17:20:30, 11.5 mm off |
+| 4. DJIG00DJI, day 154, BeiDou, whole day | **met.** Control: moved 22.1 mm at 10:50:30. Key on: chance 5.0 %, back at the held place at 11:20:00, 19.9 mm off, a hair under the floor |
+| 5. planted moves, found with the key on of those found without it | **met:** 10 cm 11 of 12 (bar 7), 5 cm 10 of 12 (bar 5), 3 cm 5 of 12; back at the old place 0 |
+| 5b. the epoch's own move within 3 sigmas of the planted one where the test says "moved" | **met:** 24 of 26 |
+
+**Planted moves by bed** (found with the key on / without it):
+
+| | 3 cm | 5 cm | 10 cm |
+|---|---|---|---|
+| day 146 | 2 / 4 | 4 / 4 | 4 / 4 |
+| day 153 | 3 / 4 | 4 / 4 | 4 / 4 |
+| simulator | 0 / 4 | 2 / 4 | 3 / 4 |
+
+18 of the 26 are found at the first reading, the others 30 to 90 minutes later. On the simulator the proofs settle an hour later than on observed days, so only one to three readings fit, and the epochs' error is larger (0.6 of the stated one in the middle for 0.3 to 0.4).
+
+**The null on real proofs:** nine returns at the held place in the three key-on runs of the cluster, eight readings, none under the level (0.058, 0.071, 0.11 and larger); one had six satellites and no reading.
+
+**The links** (`links.txt`, `frames.txt`): no integer differs in either pair (two at DJIG00DJI stand a whole turn of the wind-up apart). The forecast that fewer links stand off their phase at SOLO00SLB is **missed**: 54 link-minutes
+for 48 after 16:26. Over all other stations 943 for 893 with L5 and 1,474 for 1,480 with BeiDou. Of the 30 holds contradicted in one run of a pair only, 29 are the same integer in the other, a little above or
+below the limit (`pairs.py`). So neither a gain nor a harm in the links is shown. The gain is the coordinate: 22 mm wrong to the end of the run, and in the station memory of a service that restarts.

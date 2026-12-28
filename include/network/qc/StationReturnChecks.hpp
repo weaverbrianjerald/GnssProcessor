@@ -29,8 +29,8 @@
  *
  * **The place test** (@c network.station_verdict_place_test).  A settled proof past the floors of "moved" is adopted by
  * its size alone: the station-user's stated 2 mm take its epochs for independent, so every offset over 2 cm passes
- * three of its sigmas.  On 2026 day 145 SOLO00SLB was moved 22 mm on six satellites, on day 154 DJIG00DJI 22 mm in an
- * air that calmed down within the hour; both held coordinates were right to a few millimetres.  With the test on, such a
+ * three of its sigmas.  On 2026 day 145 this moved SOLO00SLB by 22 mm and on day 154 DJIG00DJI by 22 mm, each in
+ * disturbed air and with a held coordinate right to a few millimetres.  With the test on, such a
  * proof is adopted only when one epoch's own phases say "moved" at a stated level (network/qc/StationPlaceTest.hpp).
  * Until then it goes on (the bar "place" fails): the test is read again after @ref kStationPlaceEveryEpochs epochs, the
  * span of the settle test's windows, so that each reading has data of its own; a proof whose offset comes back under the
