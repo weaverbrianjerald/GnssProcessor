@@ -33,7 +33,7 @@ namespace GnssProcessor {
         /// is never opened by the response (the station verdict takes it).  At least 2.
         int group_min{ 3 };
         /// @c network.station_open_prominence_bar (default 10): RAIM's station prominence at or over which a
-        /// station counts toward route A's group.  Above 0.
+        /// station counts toward route A's group; with @ref misfit_test only if its phases misfit.  Above 0.
         double prominence_bar{ 10.0 };
         /// @c network.station_open_screen_bar (default 10): the congruence screen's statistic at or over which a
         /// station is named by route B or is read by route C, whose group counts it only with the screen's
@@ -56,6 +56,12 @@ namespace GnssProcessor {
         /// first epoch.  "since_event": only the arcs born since the event's epoch do, as at every other opening
         /// by routes B and C (network/qc/StationOpen.hpp).  Any other value refused.
         bool route_c_since_event{ false };
+        /// @c network.station_open_route_c_scale (default false): route C's group is read against the sweep's own scale
+        /// (network/qc/StationOpen.hpp, stationOpenSweepScale).  A group stands when enough of its members are at the
+        /// screen's bar times that scale; it then opens the stations at the bar, as without the key.  Refused without
+        /// @c network.station_open_move: where most stations of a small network move the scale rises with the earthquake
+        /// and route C stays quiet, and route D is what opens the stations there.
+        bool route_c_scale{ false };
         /// @c network.station_open_move (default false): route D.  A station whose displacement since the epoch before
         /// is read from the IF-TD slip test's values (network/slip/StationMove.hpp) is opened at that epoch, and its
         /// arcs are tested on what the move left: they keep their integers unless they slipped as well.  Needs
@@ -63,8 +69,18 @@ namespace GnssProcessor {
         /// @c network.cycle_slip.if_phase_td_sat_centre true, which takes the station's part out of the values.
         bool move{ false };
         /// @c network.station_open_move_false_per_day (default 0.0288): the false openings a day accepted over the whole
-        /// network, route D's one number.  An epoch's level is its share by time: 1e-5 at 30 s.  Above 0.
+        /// network, route D's one number.  An epoch's level is its share by time: 1e-5 at 30 s.  The misfit test of a
+        /// station's phases (stationMisfitLevel, network/qc/Raim.hpp) takes its level from it too, with the response on
+        /// or off.  Above 0.
         double move_false_per_day{ 0.0288 };
+        /// @c network.station_misfit_test (default false): a station that stands far from the others by RAIM's ratio is named
+        /// only if its phase residuals are larger than their own stated noise allows (stationMisfitStands,
+        /// network/qc/Raim.hpp).  Read by route A of this response and by the station verdict's first rule.  The ratio is over
+        /// the spread of all stations' effects, which goes to nothing where nearly every row fits by itself: at the first epoch
+        /// after a stop of the network it names 14 to 18 healthy stations of 53.  Needs @c network.station_open_response or
+        /// @c network.station_verdict.  Not alone after a stop: it closes the false openings and with them loses an earthquake
+        /// inside the stop, which @c network.ring_fix.network_stop_test_stations finds.  False: byte-identical.
+        bool misfit_test{ false };
 
         /// @return True when the response is armed.
         bool armed() const { return response; }

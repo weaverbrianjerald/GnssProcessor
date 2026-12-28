@@ -73,11 +73,13 @@ std::filesystem::path armConfig(const char* run) {
 // 2026-12-21, so their values changed that day, and a snapshot written before it is not resumed by these files.
 // They changed again on 2026-12-27, when both files took the dense transform at a change of the reference satellite and the
 // clocks that stay held through it.
+// The simulator file's changed once more that day, when it took the data set made with the field files' conventions and the
+// settings that go with it (the corrected Sun and the satellites' turns are part of the fingerprint).
 TEST(SnapshotFingerprintPins, FieldGolden) {
     checkPin(golden("golden_field_refound.json"), "3199c621abb77502", false);
 }
 TEST(SnapshotFingerprintPins, SimGolden) {
-    checkPin(golden("golden_sim_refound.json"), "d8271c6cc5bb0f98", false);
+    checkPin(golden("golden_sim_refound.json"), "4c86e1a51e746668", false);
 }
 TEST(SnapshotFingerprintPins, BeiDouGolden) {
     checkPin(golden("golden_field_bds_refound.json"), "ec139101e59f8ba3", false);

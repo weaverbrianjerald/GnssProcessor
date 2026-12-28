@@ -299,6 +299,14 @@ with $\redno_i \ge 0.1$ and leaves out the outliers. The estimate is the median 
 \texttt{filter.measurement\_noise.float\_phase\_scale} (default off) the engine also multiplies the phase variance of
 satellites with float ambiguities by this factor.
 
+\paragraph{Third signal of a receiver.} The phase of a third band such as GPS L5 departs from those of the first two
+bands by more than its noise, and all three share one slant ionosphere. With the same stated accuracy the third phase
+raises the residuals of the other two. \texttt{filter.measurement\_noise.third\_signal\_phase\_sigma\_scale} (default 1)
+multiplies $\sigma_0$ of the phase of every signal outside the \texttt{primary\_bands}. By default these signals are GPS
+L5, Galileo E5b, and BeiDou B1C, B2a, and B2b. The real-time engine applies it to a receiver, to the built-in user, and
+to the receiver that proves a station before its return. The slip detectors do not use this accuracy. The network has a
+factor of its own (\dcref{tab:user-derived}{the table of the settings of the network and its user}).
+
 \paragraph{Factor of a session.} \texttt{processing.enable\_neq\_export} computes one variance factor for a whole session of
 PPP or PPP-RTK post-processing. An accumulator sums the normal equations of all accepted updates. They consist of the normal
 matrix $\bm{N}$, the right-hand side $\bm{u}$, and the weighted square sum $q$ of the observed minus computed values. From

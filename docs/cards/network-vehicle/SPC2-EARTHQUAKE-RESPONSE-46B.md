@@ -11,7 +11,7 @@
   is a key (`restart`, the round 46 behaviour, or `since_event`). The shield lasts one hour from the opening's start,
   and an out edge on an opened station closes the opening (cause `verdict`). The proofs move the data
   (`antenna_move`), as an earthquake does. Loader default off; armed since 2026-12-22 in the GPS and Galileo reference
-  files (section 15).
+  files (section 15). Continued in card [SPC3](SPC3-MISFIT-TEST-2026-12-22.md).
 - **dates in the text:** 2026-12-21 (the build, its checks and the proofs with the data moved; the desk reading of the
   slip test's step; round 49's twelve-hour run with the station verdict and its two controls, section 7; the fourth route's
   code, section 8; its decision by one rate, section 9; the reference of a chain the gate moved,
@@ -21,7 +21,8 @@
   the quiet simulator, twelve hours and users at the moved stations, section 14; the arming, section 15)
 - **knobs / posture:** new, default off: `network.station_open_route_c_form` (`restart` default, or `since_event`). The
   keys of round 46 (card SPC section 17) unchanged, `network.station_open_response` default off. Section 8, new, default off:
-  `network.station_open_move`. Section 9: `network.station_open_move_false_per_day` (0.0288), read only with it. All
+  `network.station_open_move`. Section 9: `network.station_open_move_false_per_day` (0.0288), read only with it until card
+  SPC3, in every run since. All
   eleven keys armed since 2026-12-22 in the seven GPS and Galileo reference files, by the author's words (section 15).
 - **code:** branch `net/earthquake-response-46b-2026-12-18`, worktree `D:/GnssProcessorSupport/worktrees/eq_46b`:
   e9bdd74 (the code), fd26df2 (round 47's tip 2e652f1 merged), e4e123a (one test bench corrected), d571785
@@ -46,7 +47,7 @@ wrong link-epochs: the IF-TD slip test restarts its arcs at the move before any 
 test's steps reads every move at its epoch (section 4). The fourth route reads the move from those steps (section 8) and decides by one accepted
 rate of false openings, no bar learned from days (section 9). On the armed simulator file it holds 0 wrong integers where
 the station verdict alone holds 30 and the response without it 4, and observed days without an event stay unchanged
-(section 11).
+(section 11). After a stop of the network route A opened stations where nothing had moved: the mend is card [SPC3](SPC3-MISFIT-TEST-2026-12-22.md).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -540,3 +541,7 @@ Told of day 154, and asked "Hold list B until its guard is built and proven, and
 - The fourth route has no limit on the time between the two epochs it compares. At the first epoch after a stop of the whole network its values span the stop, and only its level takes the gap's share. On the recorded values of two observed days with an hour cut out of every file (`D:/GnssProcessorSupport/gates/earthquake_r46/stop_d/out_stop.txt`), and in the three runs above, this route opens no station there. The guard limits that time as well.
 
 The proof that nothing else moved: `D:/GnssProcessorSupport/gates/arming_B_1221/commit/scope_B.py`, its output beside it. Branch `arm/list-B-walk-retry-2026-12-22`.
+
+## 16. 2026-12-22: continued in card SPC3
+
+What route A does after a stop of the network, and the test that mends it, continue in card [SPC3](SPC3-MISFIT-TEST-2026-12-22.md), as this file approaches the 60 KB bar. The guard by time that section 15 names as to do is not built: the test takes its place.

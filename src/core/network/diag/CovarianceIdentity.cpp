@@ -553,7 +553,8 @@ CovarianceStepStation cviStation(const NetworkEstimator& est, const StationAssem
     if (R.pl_zwd_present) s.target = R.pl_zwd.col;
     const std::size_t n = R.pl_blk.rows.size();
     if (left != nullptr) match.absent = static_cast<long long>(left->state.size());   // less those with a row, below
-    if (n == 0 || R.pl_blk.Sigma.rows() != static_cast<Eigen::Index>(n)) return s;
+    if (n == 0 || R.pl_blk.Sigma.rows() != static_cast<Eigen::Index>(n)
+        || R.pl_blk.shared.cols() != static_cast<Eigen::Index>(n)) return s;
     const Eigen::Index ns = k.numShared();
 
     // The rows as they entered, and the column of each in what the station had left.
@@ -561,12 +562,12 @@ CovarianceStepStation cviStation(const NetworkEstimator& est, const StationAssem
     for (const auto& [col, ref] : cviCarriedColumns(R, params)) state.emplace(col, ref);
     s.sigma_in = R.pl_blk.Sigma;
     s.m_in = Eigen::MatrixXd::Zero(ns, static_cast<Eigen::Index>(n));
+    const Eigen::Index n_terms = std::min(ns, R.pl_blk.shared.rows());
+    s.m_in.topRows(n_terms) = R.pl_blk.shared.topRows(n_terms);
     std::vector<int> from(n, -1);
     for (std::size_t a = 0; a < n; ++a) {
         const CplRowRaw& row = R.pl_blk.rows[a];
         s.cols.push_back(row.local_col);
-        for (const auto& [c, v] : row.shared)
-            if (c >= 0 && c < ns) s.m_in(c, static_cast<Eigen::Index>(a)) += v;
         const auto it = state.find(row.local_col);
         if (it == state.end() || left == nullptr) continue;
         const auto at = std::find(left->state.begin(), left->state.end(), it->second);
@@ -595,7 +596,8 @@ CovarianceStepStation cviStation(const NetworkEstimator& est, const StationAssem
         for (std::size_t c = 0; c < e.p_of_left.size(); ++c)
             if (e.p_of_left[c] >= 0) m_left(e.p_of_left[c], at) = left->m(static_cast<Eigen::Index>(c), from[a]);
         // An event response cut the row loose from the border: value kept, coefficients cleared, variance raised.
-        const bool loose = R.pl_blk.rows[a].shared.empty() && m_left.col(at).cwiseAbs().maxCoeff() > 0.0;
+        const bool loose = (R.pl_blk.shared.col(static_cast<Eigen::Index>(a)).array() == 0.0).all()
+                           && m_left.col(at).cwiseAbs().maxCoeff() > 0.0;
         if (loose) ++match.cut;
         mine.push_back(a);
         cut.push_back(loose ? 1 : 0);

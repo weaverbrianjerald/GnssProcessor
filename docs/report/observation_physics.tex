@@ -237,7 +237,7 @@ chapter}). In place of $\satvel_{\mathrm{I}}$ it would tilt the normal by up to 
 $36^\circ$ for Galileo.
 
 An analytic series gives the position of the Sun (\dcref{sec:frame-sunmoon}{the section on the Sun and the Moon}).
-\texttt{estimation.enable\_sun\_frame\_correction} (default off, on in the real-data reference configuration) removes a
+\texttt{estimation.enable\_sun\_frame\_correction} (default off, on in the reference configurations) removes a
 precession that the rotation to the Earth-fixed frame would otherwise apply twice. Without it $\beta$ is wrong by up to
 about $0.35^\circ$, and near $\beta=0$ a modeled turn can go the wrong way.
 
@@ -281,7 +281,7 @@ $\dot\zeta/\lvert\tan\beta\rvert$, where $\dot\zeta=0.00836^\circ/\mathrm{s}$ is
 that can turn no faster than $\dot\psi_{\max}$ cannot follow when
 $\lvert\beta\rvert<\beta_0=\arctan(\dot\zeta/\dot\psi_{\max})$.
 
-\texttt{processing.enable\_noon\_turn\_attitude} (default off, on in the real-data reference configuration) models the
+\texttt{processing.enable\_noon\_turn\_attitude} (default off, on in the reference configurations) models the
 noon turn of two generations of GPS satellites, Block~IIF and Block~IIR \cite{kouba2009simplified}. The limits are
 $\dot\psi_{\max}=0.11^\circ/\mathrm{s}$ and $\beta_0=4.35^\circ$ for Block~IIF, and $0.20^\circ/\mathrm{s}$ and
 $2.39^\circ$ for Block~IIR. The satellite follows $\yawnom$ until the nominal rate reaches $\dot\psi_{\max}$. This
@@ -320,7 +320,7 @@ with $R_\oplus=\SI{6371.23}{km}$ and the factor $\kappa$ = \texttt{processing.ec
 
 \paragraph{Laws for midnight and the shadow.}
 The model contains published laws for three generations of GPS satellites (\Cref{tab:obsphys-attitude-laws}).
-\texttt{processing.enable\_eclipse\_attitude} (default off, on in the real-data reference configuration) applies them
+\texttt{processing.enable\_eclipse\_attitude} (default off, on in the reference configurations) applies them
 and keeps these satellites in use. The exclusion still applies to every other satellite in the shadow. It also applies
 to a satellite without an entry in the antenna file, because the engine reads the generation of a satellite from this
 file. Galileo, GLONASS, and BeiDou satellites follow laws of their own near noon and midnight. The model does not
@@ -461,10 +461,10 @@ The variation depends on the nadir angle $\eta$ and on the azimuth $\alpha_{\mat
 The ANTEX format counts this azimuth from $\bodyy$ toward $\bodyx$. The model interpolates the grid of the file linearly
 in both angles and keeps the last value beyond the last nadir angle. In \texttt{igs20.atx}, the antenna file of the IGS,
 only the grids of Galileo and QZSS satellites depend on the azimuth.
-\deviation{Without \texttt{model\_corrections.satellite\_pcv\_azimuth\_from\_y} (default off, on in the field reference configurations) the code counts
+\deviation{Without \texttt{model\_corrections.satellite\_pcv\_azimuth\_from\_y} (default off, on in the reference configurations) the code counts
 the azimuth from $\bodyx$ toward $\bodyy$, the mirror image of the format. For a receiver on
 the ground the error reaches \SI{8.5}{mm} on E5a of the first Galileo satellites (IOV) and \SI{1.4}{mm} on the later
-ones (FOC). The simulator has the same error, so simulated data do not show it.}
+ones (FOC). Simulated data must be read with the setting they were made with.}
 
 \paragraph{Receiver antenna.}
 The file gives the offset from the ARP in three components: $p_{\mathrm{N}}$ to the north, $p_{\mathrm{E}}$ to the east,
