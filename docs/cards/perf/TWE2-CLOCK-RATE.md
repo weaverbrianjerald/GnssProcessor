@@ -116,7 +116,7 @@ A receiver's phase uses the clock less the ionosphere-free sum of the satellite'
 ## 7. What it means
 
 - **5 s stays a sound working rate** beside a clock file that knows its records, with messages up to 2 s old. Going to 1 s gains 1.2 mm on the noisy GPS satellites there and 0.3 mm or less on the others.
-- **Delay and rate belong together.** One message a second that arrives 2 s late (3.6 mm) is no better than one every 5 s without delay (3.9 mm). Beyond about 3.5 s of delay no rate keeps the noisy satellites under 5 mm in the blind case. The delay of a live chain is not measured yet.
+- **Delay and rate belong together.** One message a second that arrives 2 s late (3.6 mm) is no better than one every 5 s without delay (3.9 mm). Beyond about 3.5 s of delay no rate keeps the noisy satellites under 5 mm in the blind case. No measurement of the delay of a whole live chain, from the stations to the receiver, is known to this card.
 - **An average hides single satellites.** At 5 s and 2 s late, 3 of 15 noisy satellites are over 5 mm beside the file that knows and 7 of 15 in the blind case; the worst is G05 with 5.9 and 9.2 mm.
 - **For a live network the tie of the satellite clocks comes first** (`network.clock_anchor_q`; page `gates/full_network_1227/CLOCK_RATE.md`, session `buildtime`). Its guard does not see the lag: in the last 45 minutes of that session's blind run the noisy clocks moved by 24 mm in 30 s, the guard read 5 to 6 mm against a sigma of 20, and it never tripped in the 75 minutes (`clk/GUARD.txt`).
 
