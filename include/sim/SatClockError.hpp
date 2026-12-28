@@ -17,8 +17,9 @@
  *  - no clock event can be exercised, so the Q3 temporal-anchor guard has no
  *    population to be graded against.
  *
- * This class supplies both: a stochastic background (per-satellite offset, rate
- * and random walk) and deterministic scripted steps at named epochs.
+ * This class supplies both: a stochastic background (per-satellite offset, rate and
+ * random walk, and a bounded process for the satellites that have a form of their own)
+ * and deterministic scripted steps at named epochs.
  *
  * ## Determinism contract
  *
@@ -95,9 +96,9 @@ public:
      * @param cfg         The @c sat_clock knob block.  All-zero amplitudes with an
      *                    empty step list leave the object inactive.
      * @param sats        Satellite ids to generate for (e.g. every PRN in the plan).
-     *                    A satellite absent here but named by a scripted step is an
-     *                    error: a step that injects nothing would be graded as an
-     *                    undetected event.
+     *                    A satellite absent here but named by a scripted step or by
+     *                    @c by_satellite is an error: a step that injects nothing would be
+     *                    graded as an undetected event, a form as a clock that was tested.
      * @param t0          First epoch of the arc.
      * @param interval_s  Epoch spacing (s); must be > 0.
      * @param n_epochs    Number of epochs; must be > 0.

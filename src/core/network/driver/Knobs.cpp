@@ -13,6 +13,7 @@
 
 #include "network/state/RunContext.hpp"
 #include "network/qc/PrefitCensus.hpp"   // parseDataClassMask (the prefit census class masks)
+#include "network/qc/StationAsk.hpp"      // stationAskFormOf
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
@@ -221,6 +222,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.station_verdict_fraction_windows = config_.getNetworkConfig().station_verdict_fraction_windows;
     k.station_verdict_pull = config_.getNetworkConfig().station_verdict_pull;
     k.station_verdict_variance = config_.getNetworkConfig().station_verdict_variance;
+    k.station_ask = stationAskFormOf(config_.getNetworkConfig().station_verdict_ask).value_or(StationAskForm::Off);
     if (const auto& wb = config_.getNetworkConfig().station_way_back; wb && wb->armed()) {
         k.station_way_back = true;
         k.way_back_retry_s = wb->retry_s;
@@ -475,6 +477,8 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.trace_rpb_states  = k.phase_datum_eq34 && nc.trace_rpb_states;
     k.trace_pb_prehold  = nc.trace_pb_prehold;
     k.trace_windup_arcs = nc.trace_windup_arcs;
+    k.trace_fast_solve = nc.trace_fast_solve;
+    k.trace_hand_over = nc.trace_solve_hand_over;
     k.phase_datum_prioritized = config_.networkPhaseDatumPrioritized() || k.phase_datum_eq34;
     // Resolved once for the run: the datum-station slip path exists only under the legacy pivot datum.  A
     // no-pivot datum runs the slip loops from i_lo = 0, and station 0 has detectors of its own there: always under

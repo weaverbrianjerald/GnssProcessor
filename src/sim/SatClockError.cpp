@@ -40,6 +40,39 @@ std::uint64_t satSeed(std::uint64_t base, const std::string& sat) {
     return h;
 }
 
+/// The added key of the bounded process's stream, so that a satellite's walk is the same with it and without.
+constexpr std::uint64_t kBoundedStream = 0xB0D3DC10Cull;
+
+/// The stationary second-order process of SimConfig::SatClock::SatelliteForm, unit sigma, on a grid of step
+/// h = interval / tau.  The state is (value, rate times tau), its stationary covariance the identity, its
+/// transition exp(-h) [1 + h, h; -h, 1 - h]; the noise of a step is what keeps that covariance, exactly, for any h.
+class BoundedClock {
+public:
+    BoundedClock(double h, std::uint64_t seed) : h_(h), decay_(std::exp(-h)), rng_(seed) {
+        const double e2 = decay_ * decay_;
+        const double q11 = 1.0 - e2 * (1.0 + 2.0 * h + 2.0 * h * h);
+        const double q12 = 2.0 * h * h * e2;
+        const double q22 = 1.0 - e2 * (1.0 - 2.0 * h + 2.0 * h * h);
+        l11_ = std::sqrt(std::max(q11, 0.0));
+        l21_ = l11_ > 0.0 ? q12 / l11_ : 0.0;
+        l22_ = std::sqrt(std::max(q22 - l21_ * l21_, 0.0));
+        value_ = g_(rng_);
+        rate_ = g_(rng_);
+    }
+    double value() const { return value_; }
+    void step() {
+        const double a = g_(rng_), b = g_(rng_);
+        const double v = decay_ * ((1.0 + h_) * value_ + h_ * rate_) + l11_ * a;
+        rate_ = decay_ * (-h_ * value_ + (1.0 - h_) * rate_) + l21_ * a + l22_ * b;
+        value_ = v;
+    }
+
+private:
+    double h_, decay_, l11_{ 0.0 }, l21_{ 0.0 }, l22_{ 0.0 }, value_{ 0.0 }, rate_{ 0.0 };
+    std::mt19937_64 rng_;
+    std::normal_distribution<double> g_{ 0.0, 1.0 };
+};
+
 /// Elapsed seconds from @p a to @p b across a possible week rollover.
 double elapsed(const GnssTime& a, const GnssTime& b) {
     return (b.week - a.week) * 604800.0 + (b.tow - a.tow);
@@ -66,7 +99,7 @@ bool SatClockError::build(const SimConfig::SatClock& cfg,
     if (n_epochs <= 0) return fail("SatClockError: n_epochs must be > 0");
 
     const bool stochastic = (cfg.bias0_sigma_m > 0.0) || (cfg.rate_sigma_mps > 0.0) ||
-                            (cfg.rw_q_m2ps > 0.0);
+                            (cfg.rw_q_m2ps > 0.0) || !cfg.by_satellite.empty();
     if (!stochastic && cfg.steps.empty()) return true;   // inactive; metres() == 0.0
 
     // A scripted step naming a satellite that is not generated would inject nothing
@@ -78,6 +111,11 @@ bool SatClockError::build(const SimConfig::SatClock& cfg,
             return fail("SatClockError: sat_clock.steps names satellite '" + ev.sat +
                         "' which is not in this run's signal plan — the step would inject "
                         "nothing and grade as an undetected event");
+
+    for (const auto& [sat, form] : cfg.by_satellite)
+        if (!known.count(sat))
+            return fail("SatClockError: sat_clock.by_satellite names satellite '" + sat +
+                        "' which is not in this run's signal plan");
 
     for (const auto& sat : sats) {
         std::vector<double> series(static_cast<std::size_t>(n_epochs), 0.0);
@@ -95,12 +133,20 @@ bool SatClockError::build(const SimConfig::SatClock& cfg,
             // producer's filter.process_noise.sat_clock_q uses, so the injected truth and
             // the estimator's stochastic model are directly comparable.  The first epoch
             // is undisturbed (w_0 = 0), matching the receiver-clock walk.
-            const double rw_step = cfg.rw_q_m2ps > 0.0
-                                       ? std::sqrt(cfg.rw_q_m2ps * interval_s) : 0.0;
+            const auto own = cfg.by_satellite.find(sat);
+            const double rw_q = own != cfg.by_satellite.end() ? own->second.rw_q_m2ps : cfg.rw_q_m2ps;
+            const double rw_step = rw_q > 0.0 ? std::sqrt(rw_q * interval_s) : 0.0;
             double walk = 0.0;
             for (int k = 0; k < n_epochs; ++k) {
                 if (k > 0 && rw_step > 0.0) walk += rw_step * g(rng);
                 series[static_cast<std::size_t>(k)] = bias0 + rate * (k * interval_s) + walk;
+            }
+            if (own != cfg.by_satellite.end() && own->second.bounded_sigma_m > 0.0) {
+                BoundedClock b(interval_s / own->second.bounded_tau_s, satSeed(cfg.seed ^ kBoundedStream, sat));
+                for (double& v : series) {
+                    v += own->second.bounded_sigma_m * b.value();
+                    b.step();
+                }
             }
         }
 

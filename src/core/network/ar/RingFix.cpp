@@ -275,6 +275,7 @@ const char* ringFixRefuseName(RingFixRefuse c) {
         case RingFixRefuse::Settle:       return "settle";
         case RingFixRefuse::Neighbours:   return "neighbours";
         case RingFixRefuse::WlWindow:     return "wl_window";
+        case RingFixRefuse::Asked:        return "asked";
     }
     return "?";
 }
@@ -917,6 +918,9 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
                 refuse(RingFixRefuse::Barred);
                 continue;
             }
+            // A question stands at the station (network.station_verdict_ask): no new integer until it is answered.  After
+            // the fraction test, so that the count behind the question is not changed by it.
+            if (o.asked) { refuse(RingFixRefuse::Asked); continue; }
             // The window test of the wide lane (network.ring_fix.wl_window_test), read where the tests before it have
             // passed; in refuse mode the persistence count then runs over epochs at which both agree.
             if (rf.wl_window.mode != RingFixWlWindowMode::Off) {

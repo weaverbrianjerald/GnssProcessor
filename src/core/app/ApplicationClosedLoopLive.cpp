@@ -12,6 +12,7 @@
 #include "app/StopRequest.hpp"
 #include "common/PppUtils.hpp"        // system names (the admission by processing.active_systems)
 #include "config/NetworkConfigTypes.hpp"
+#include "logging/HostForLog.hpp"
 #include "math/TimeUtils.hpp"
 #include "products/NetworkProductIO.hpp"
 #include "realtime/ObsEpochAssembly.hpp"   // the SBF blocks (RTCM messages) of one epoch joined
@@ -182,8 +183,8 @@ int Application::runClosedLoopLive() {
     const ClosedLoopConfig& cl = nc.closed_loop;
     const auto& rt = config_.getRealTimeConfig();
     const std::string where = rt.input_type == "file" ? rt.input_path
-                            : rt.input_type == "tcp"  ? fmt::format("{}:{}", rt.tcp_host, rt.tcp_port)
-                                                      : fmt::format("{}:{}/{}", rt.ntrip_host, rt.ntrip_port,
+                            : rt.input_type == "tcp"  ? fmt::format("{}:{}", hostForLog(rt.tcp_host), rt.tcp_port)
+                                                      : fmt::format("{}:{}/{}", hostForLog(rt.ntrip_host), rt.ntrip_port,
                                                                     rt.ntrip_mountpoint);
     log->info("=== Live user (network.closed_loop.live): '{}' from the {} {} '{}', network records from '{}' as the "
               "producer writes them ===", cl.station.name, rt.input_format, rt.input_type, where,

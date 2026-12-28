@@ -5,6 +5,7 @@
 
 #include "realtime/NtripClient.hpp"
 #include "common/CurlGlobalGuard.hpp"
+#include "logging/HostForLog.hpp"
 #include "realtime/NtripCredentials.hpp"
 #include <curl/curl.h>
 #include <spdlog/spdlog.h>
@@ -142,7 +143,7 @@ void NtripClient::receiveLoop() {
 
     while (running_.load()) {
         const char* scheme = config_.use_tls ? "https" : "http";
-        log->info("Connecting to NTRIP caster {}://{}:{}/{}", scheme, config_.host,
+        log->info("Connecting to NTRIP caster {}://{}:{}/{}", scheme, hostForLog(config_.host),
                   config_.port, config_.mountpoint);
 
         CURL* curl = curl_easy_init();
@@ -195,10 +196,10 @@ void NtripClient::receiveLoop() {
         if (reported_origin != auth.origin) {
             reported_origin = auth.origin;
             if (auth.origin == NtripCredentialOrigin::Netrc) {
-                log->info("NTRIP {}: {}", config_.host, auth_note);
+                log->info("NTRIP {}: {}", hostForLog(config_.host), auth_note);
             } else if (!auth_note.empty() && !auth.username.empty()) {
                 log->warn("NTRIP {}: {}; connecting with the configured login and an empty password",
-                          config_.host, auth_note);
+                          hostForLog(config_.host), auth_note);
             }
         }
         if (!auth.username.empty()) {
@@ -249,10 +250,10 @@ void NtripClient::receiveLoop() {
         } else if (bytes_this == 0) {
             log->warn("NTRIP connected to {}/{} but received 0 bytes — mountpoint idle, "
                       "or it requires a GGA position (VRS)?  Retrying in {} s",
-                      config_.host, config_.mountpoint, config_.reconnect_delay_s);
+                      hostForLog(config_.host), config_.mountpoint, config_.reconnect_delay_s);
         } else {
             log->info("NTRIP stream {}/{} ended after {} bytes; reconnecting in {} s",
-                      config_.host, config_.mountpoint, bytes_this, config_.reconnect_delay_s);
+                      hostForLog(config_.host), config_.mountpoint, bytes_this, config_.reconnect_delay_s);
         }
         // Base delay plus per-client jitter (RTB-2(b)), so that N streams dropped by
         // one caster outage do not re-dial the recovering caster in lockstep.

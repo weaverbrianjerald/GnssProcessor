@@ -86,6 +86,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -94,6 +95,8 @@ namespace GnssProcessor {
 struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
+struct NetworkSolutionEpoch;   // products/NetworkProductEmitter.hpp
+struct NetStation;             // network/driver/RunTypes.hpp
 class GnssConfig;
 class LogManager;
 class RealTimeEngine;
@@ -303,7 +306,30 @@ struct StationUserSet {
     LogManager* log_manager = nullptr;        ///< The application's logging manager (set by networkStationUsersArm).
     std::filesystem::path csv_path;           ///< The run end's station_adopted.csv: beside the product file, else in the log directory.
     std::map<int, std::unique_ptr<StationUser>> users;   ///< One per station out under proof.
+    std::map<int, std::unique_ptr<StationUser>> asked;   ///< One per station with a question, which stays in (network/qc/StationAsk.hpp).
 };
+
+/**
+ * @brief Makes a station's own receiver of the network's products: the built-in user's engine and configuration with the
+ *        station's RINEX header.
+ * @param run   The run (its configuration, its product store).
+ * @param sta   The station.
+ * @param now_s Its first epoch (continuous GPS seconds).
+ * @param still One position for the whole proof (the return); false: a new position at every epoch, whose stated sigma is
+ *              what one epoch knows (network/qc/StationAsk.hpp).
+ * @return The receiver; its engine is null when the initialization failed.
+ */
+std::unique_ptr<StationUser> makeStationUser(NetworkRun& run, const NetStation& sta, double now_s, bool still = true);
+
+/**
+ * @brief Steps a station's own receiver by one epoch.
+ * @param u   The receiver (written).
+ * @param obs The station's observations.
+ * @param sol The epoch's products.
+ * @return Its solution against the held coordinate; nothing without an engine or a solution.
+ */
+std::optional<StationUserEpoch> stationUserEpoch(StationUser& u, const std::vector<RinexObservation>& obs,
+                                                 const NetworkSolutionEpoch& sol);
 
 /// The observations the verdict's withhold took out of an epoch, by station name.
 using StationVerdictWithheld = std::map<std::string, std::vector<RinexObservation>>;
