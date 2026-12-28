@@ -243,6 +243,31 @@ TEST_F(FastEngineTest, ABreakGetsItsVerdictFromTheFirstSolveThatCanSpeakOfIt) {
     EXPECT_EQ(counters().fe_breaks, 2);
 }
 
+TEST_F(FastEngineTest, AnArcThatBreaksAtEveryEpochGetsAVerdictForEachBreak) {
+    slowSolve(86430.0, 4.30);                   // the slow engine saw nothing
+    for (double tow : {86410.0, 86420.0, 86430.0, 86440.0, 86450.0, 86460.0}) note(tow, {"L1C"}, true);
+    take(86460.0);
+    EXPECT_EQ(counters().fe_breaks_alone, 3);   // those up to the solve's epoch
+    EXPECT_EQ(state().unjudged[1].size(), 3u);
+    slowSolve(86460.0, 4.30, 86460.0);          // now it cut the arc
+    take(86490.0);
+    EXPECT_EQ(counters().fe_breaks_alone, 3);
+    EXPECT_EQ(counters().fe_breaks_shared, 3);
+    EXPECT_EQ(counters().fe_breaks, 6);
+}
+
+TEST_F(FastEngineTest, ABreakWhoseArcTheNextSolveDoesNotHaveStaysWithoutAVerdict) {
+    note(86430.0, {"L1C", "L2W"});
+    NetworkEpoch& ep = epoch(86440.0);
+    ep.events.slip.relevel.free_ambs.insert({1, net::ambKey(SatSignalId{kG05, kL2W})});   // the solve has L1C only
+    networkFastEngineNote(fx.run(), ep);
+    slowSolve(86460.0, 4.30);
+    take(86490.0);
+    EXPECT_TRUE(state().unjudged[1].empty());
+    EXPECT_EQ(counters().fe_breaks, 1);
+    EXPECT_EQ(counters().fe_breaks_alone + counters().fe_breaks_shared, 0);
+}
+
 TEST_F(FastEngineTest, TheWideLaneTestWaitsTheSameTimeAtAnyInterval) {
     const int ep = 5;                           // the default 150 s
     ASSERT_EQ(fastConfig().getNetworkConfig().fast_engine.mw_wait_s, 30.0 * ep);

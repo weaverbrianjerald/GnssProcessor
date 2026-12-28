@@ -185,24 +185,25 @@ std::string causesOf(std::uint16_t bits) {
     return out.empty() ? "none" : out;
 }
 
-/// Every break the solve in use can speak of gets its verdict: its arc there began at or after the break, or the break passed unseen.
+/// Every break up to the epoch of the solve in use gets its verdict: its arc there began at or after the break, or the break passed
+/// unseen.  Without its arc there it gets none, now or later.
 void judgeBreaks(NetworkFastEngineState& state, const GnssTime& time, FastEngineCounters& c, NetworkRunTraces& traces) {
     const SolveHandOver& solve = state.held.values;
     for (std::size_t i = 0; i < state.unjudged.size() && i < solve.sights.size(); ++i)
         for (auto it = state.unjudged[i].begin(); it != state.unjudged[i].end();) {
-            const auto& [id, causes] = *it;
-            const double broke_s = state.broken[i].at(id);
+            const auto& [id, broke] = *it;
+            if (broke.t_s > solve.t_s + kOneEpochS) { ++it; continue; }   // the solve is older
             const auto sight = solve.sights[i].find(id.sat);
             const HandOverArc* arc = nullptr;
-            if (broke_s <= solve.t_s + kOneEpochS && sight != solve.sights[i].end())
+            if (sight != solve.sights[i].end())
                 for (const HandOverArc& a : sight->second.arcs)
                     if (a.signal == id.signal) arc = &a;
-            if (arc == nullptr) { ++it; continue; }   // the solve is older, or does not have the arc
-            const bool shared = arc->start_s >= broke_s;
+            if (arc == nullptr) { it = state.unjudged[i].erase(it); continue; }
+            const bool shared = arc->start_s >= broke.t_s;
             ++(shared ? c.fe_breaks_shared : c.fe_breaks_alone);
             traces.emitEvent(time, "FAST", shared ? "break_shared" : "break_alone", net::satKey(id.sat), state.names[i], std::nullopt, std::nullopt,
                              shared ? "taken_up" : "left_out",
-                             fmt::format("signal={};cause={};broke_tow={:.1f}", net::signalKey(id.signal), causesOf(causes), std::fmod(broke_s, kWeekS)));
+                             fmt::format("signal={};cause={};broke_tow={:.1f}", net::signalKey(id.signal), causesOf(broke.causes), std::fmod(broke.t_s, kWeekS)));
             it = state.unjudged[i].erase(it);
         }
 }
@@ -259,7 +260,7 @@ void networkFastEngineNote(NetworkRun& run, const NetworkEpoch& ep) {
         const SatSignalId id{arc->sat, arc->signal};
         state.broken[static_cast<std::size_t>(station)][id] = now_s;
         const auto cause = causes.find({station, amb_key});
-        state.unjudged[static_cast<std::size_t>(station)][id] = cause != causes.end() ? cause->second : std::uint16_t{0};
+        state.unjudged[static_cast<std::size_t>(station)].emplace(id, FastBreak{now_s, cause != causes.end() ? cause->second : std::uint16_t{0}});
         ++c.fe_breaks;
     }
     FastWindUpCounts counts;
@@ -398,8 +399,8 @@ int networkFastEngineRunEnd(const NetworkRunEndView& v) {
     v.log->info("Network (fast process): {} file(s) refused{}; {} line(s) of sight had their wind-up matched by whole turns, the largest part of a "
                 "turn left {:.4f}; {} receiver phase bias(es) created from a hand-over.",
                 c.fe_refused, c.fe_refused > 0 ? " (" + c.fe_refused_why + ")" : "", c.fe_turned, c.fe_max_part_turn, c.fe_phase_biases);
-    v.log->info("Network (fast process): {} arc(s) broke while tracked: {} the slow engine cut too, {} only this process, {} without a verdict (no "
-                "later solve has the arc).",
+    v.log->info("Network (fast process): {} break(s) of arcs while tracked: {} the slow engine cut too, {} only this process, {} without a verdict (the "
+                "next solve does not have the arc, or none was taken up any more).",
                 c.fe_breaks, c.fe_breaks_shared, c.fe_breaks_alone, c.fe_breaks - c.fe_breaks_shared - c.fe_breaks_alone);
     logFastScore(*v.log, "fast process, the network's values of the same epoch", c.fe_same);
     logFastScore(*v.log, fmt::format("fast process, held values at least {:.0f} s old", v.config.getNetworkConfig().fast_engine.age_s), c.fe_age);
