@@ -28,6 +28,7 @@
 #include "filter/StateKeySchema.hpp"
 #include "math/TimeUtils.hpp"
 #include "common/GnssIdentity.hpp"
+#include "logging/TraceFile.hpp"
 #include "model/ModelGeometry.hpp"
 #include "products/ProductCache.hpp"
 #include "rinex/MultiRinexSync.hpp"
@@ -738,15 +739,10 @@ void Application::openBaselineTraceCsv_(const BaselineRunWork& run, BaselineRove
     const bool emit_trace = config_.getLoggingConfig().enable_state_trace;
     if (emit_trace) {
         trace_path = rover_trace_dir / "baseline_trace.csv";
-        trace_ofs.open(trace_path);
-        if (trace_ofs) {
-            trace_ofs << "week,tow,x,y,z,sigma_x,sigma_y,sigma_z,"
-                "dds_applied,dds_built,n_ambs\n";
-        }
-        else {
-            log->warn("Rover '{}': failed to open baseline trace file: {}",
-                rover_name, trace_path.string());
-        }
+        openTraceFile(trace_ofs, trace_path, *log,
+                      fmt::format("Rover '{}': failed to open baseline trace file:", rover_name),
+                      "week,tow,x,y,z,sigma_x,sigma_y,sigma_z,"
+                      "dds_applied,dds_built,n_ambs\n");
     }
 }
 

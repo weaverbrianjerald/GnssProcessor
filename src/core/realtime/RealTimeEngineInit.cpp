@@ -21,6 +21,7 @@
 #include "products/SsrCorrectionStore.hpp"
 #include "common/Constants.hpp"
 #include "config/NetworkConfigTypes.hpp"
+#include "logging/TraceFile.hpp"
 #include "products/NetworkProductIO.hpp"     // NetworkProductRecord (the wire sources' records)
 #include "realtime/NetworkRegionalWire.hpp"  // the regional pair from the product records (cards NIW, RGW)
 #include "realtime/NetworkZwdPrior.hpp"      // the user's wet-delay seed (network.closed_loop.zwd_prior)
@@ -458,18 +459,14 @@ void RealTimeEngine::initNetworkIonoFile_() {
     }
     // The per-satellite trace, in the run's logs folder (the process's ./logs, as every trace of the run).
     std::filesystem::create_directories("logs");
-    iono_supply_.trace.open(std::filesystem::path("logs") / "iono_file_trace.csv");
-    if (iono_supply_.trace)
-        iono_supply_.trace << "week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
-                            "innov_m,bound_m,tested,active,reference,applied"
-                         << (settings.sigma_form == IonoFileSigmaForm::Epoch
-                                 ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref" : "")
-                         << (settings.error_state ? ",tau_s,err_step,err_k,err_start,err_phi,err_q_m2,err_sbar_m,err_apply"
-                                                  : "")
-                         << (settings.local ? ",local,local_delta_m,sigma_plane_m" : "")
-                         << '\n';
-    else
-        log->warn("Network iono file: cannot open logs/iono_file_trace.csv; the run continues without it");
+    openTraceFile(iono_supply_.trace, std::filesystem::path("logs") / "iono_file_trace.csv", *log,
+                  "Network iono file: failed to open its trace",
+                  std::string("week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
+                              "innov_m,bound_m,tested,active,reference,applied")
+                  + (settings.sigma_form == IonoFileSigmaForm::Epoch
+                         ? ",scale_m,nu,t_crit,spread_m,leverage_u,n_sites,inside,plane_ref" : "")
+                  + (settings.error_state ? ",tau_s,err_step,err_k,err_start,err_phi,err_q_m2,err_sbar_m,err_apply" : "")
+                  + (settings.local ? ",local,local_delta_m,sigma_plane_m" : "") + '\n');
 }
 
 /**
@@ -572,13 +569,10 @@ void RealTimeEngine::initTraceLoggers() {
     if (config_.getNetworkConfig().trace_ssr_consumer) {
         std::error_code ec;
         std::filesystem::create_directories(log_dir, ec);
-        ssr_consumer_trace_.open(log_dir / "ssr_consumer_trace.csv");
-        if (ssr_consumer_trace_)
-            ssr_consumer_trace_ << "week,tow,sat,ssr_age_s,clk_applied,c0_m,ura_m,r_add_var_m2,"
-                                   "pb_age_s,n_pb,clk_disc,pb_disc_max,cb_disc_max,pb_fresh\n";
-        else
-            log->warn("Real-time engine: failed to open SSR-consumer trace {}",
-                      (log_dir / "ssr_consumer_trace.csv").string());
+        openTraceFile(ssr_consumer_trace_, log_dir / "ssr_consumer_trace.csv", *log,
+                      "Real-time engine: failed to open SSR-consumer trace",
+                      "week,tow,sat,ssr_age_s,clk_applied,c0_m,ura_m,r_add_var_m2,"
+                      "pb_age_s,n_pb,clk_disc,pb_disc_max,cb_disc_max,pb_fresh\n");
     }
 
     if (logging_cfg.enable_mw_slip_trace) {
