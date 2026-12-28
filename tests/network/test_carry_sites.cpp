@@ -692,6 +692,25 @@ TEST(CarrySites, EphRelevelCompleteMovesTheOwedSites) {
         }
 }
 
+// Several clocks in one walk move as one after the other do, bit for bit, and each satellite's count is its own.
+TEST(CarrySites, SeveralClocksMoveInOneWalk) {
+    const std::map<std::string, double> shift{{"G01", 0.1}, {"G02", -0.3}, {"G99", 1.0}};
+    for (const bool complete : {false, true})
+        for (const bool cpl : {true, false}) {
+            NetworkCarryState one, all; net::NetworkEntities one_ent, all_ent;   // not copyable: built twice
+            populateEverySite(one, one_ent);
+            populateEverySite(all, all_ent);
+            std::map<std::string, long long> want;
+            for (const auto& [sat, d] : shift) want[sat] = ephCutoverShiftCarry(one, one_ent, sat, d, cpl, nullptr, complete);
+            EXPECT_EQ(shiftCarriedClocks(all, all_ent, shift, cpl, complete), want) << "complete=" << complete << " cpl=" << cpl;
+            EXPECT_TRUE(bitwiseEqual(referencedDoubles(all, all_ent), referencedDoubles(one, one_ent)));
+            EXPECT_GT(want.at("G01"), 0);
+            EXPECT_EQ(want.at("G99"), 0);
+        }
+    NetworkCarryState none; net::NetworkEntities none_ent;
+    EXPECT_TRUE(shiftCarriedClocks(none, none_ent, {}, true, true).empty());
+}
+
 // The eq34 D4 shift with the owed sites, on a state whose border value and coupling terms are
 // G01 L1C's phase bias: the gross screen's held ambiguity moves like the ambiguity
 // (-db - dr), the last solved phase bias like the carried phase bias (+db), and every other

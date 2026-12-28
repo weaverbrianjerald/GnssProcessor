@@ -40,6 +40,13 @@ long long moveSatelliteClock(NetworkCarryState& carry, net::NetworkEntities& ent
     return ephCutoverShiftCarry(carry, entities, sat, step, /*cpl_cond=*/true, /*counts=*/nullptr, /*complete=*/true);
 }
 
+std::map<std::string, long long> moveSatelliteClocks(NetworkCarryState& carry, net::NetworkEntities& entities,
+                                                     const std::map<std::string, double>& steps) {
+    for (const auto& [sat, step] : steps)
+        if (double* before = net::getSat(entities.sats, sat, &net::SatelliteState::clm_prev_clk)) *before -= step;   // as for one
+    return shiftCarriedClocks(carry, entities, steps, /*cpl_cond=*/true, /*complete=*/true);
+}
+
 namespace {
 
 /// What one more reading asks of a pivot's pinned value.

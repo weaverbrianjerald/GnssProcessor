@@ -12,7 +12,7 @@
 #include "network/driver/Run.hpp"
 #include "network/qc/RobustStats.hpp"         // medianMidMean
 #include "network/runend/RunEnd.hpp"
-#include "network/solve/ClockStepMove.hpp"    // moveSatelliteClock
+#include "network/solve/ClockStepMove.hpp"    // moveSatelliteClocks
 #include "network/state/RunContext.hpp"
 #include "rinex/MultiRinexSync.hpp"           // SyncedEpoch
 
@@ -133,6 +133,8 @@ void networkClockFollow(NetworkRun& run, const NetworkEpoch& ep) {
     }
     if (!by_system.empty()) ++cnt.cfs_epochs;
 
+    std::map<std::string, double> move;           // the steps the held values move by, all in one walk below
+    std::set<std::string>         late, moved_pivots;
     for (auto& [sys, readings] : by_system) {
         const double center = clockFollowCenter(readings);
         const auto   pit    = pivot_of.find(sys);
@@ -154,13 +156,10 @@ void networkClockFollow(NetworkRun& run, const NetworkEpoch& ep) {
                 if (is_pivot) net::put(entities.constellations, sys, &net::ConstellationState::clock_follow_pivot_m2) = a.tie_m2;
                 else          net::putSat(entities, r.sat, &net::SatelliteState::clock_follow_tie_m2) = a.tie_m2;
             }
-            if (a.move_m != 0.0 && moveSatelliteClock(ctx.carry, entities, r.sat, a.move_m) > 0) {
-                // The users' phases took the clock's step too, so the emitter reads across it; not across one read late, after an
-                // outage, which their phases took at an epoch that is on the wire already.
-                if (!(before_s && r.since_s < *before_s)) net::putSat(entities, r.sat, &net::SatelliteState::clock_stepped_m) -= a.move_m;
-                ++cnt.cfs_moved;
-                if (is_pivot) ++cnt.cfs_pivot_moved;
-                cnt.cfs_max_move_m = std::max(cnt.cfs_max_move_m, std::abs(a.move_m));
+            if (a.move_m != 0.0) {
+                move[r.sat] = a.move_m;
+                if (before_s && r.since_s < *before_s) late.insert(r.sat);
+                if (is_pivot) moved_pivots.insert(r.sat);
             }
             if (acts) net::putSat(entities, r.sat, &net::SatelliteState::clock_read_s) = now_s;   // read on from here
             if (traces.clock_follow_trace.is_open())
@@ -173,6 +172,15 @@ void networkClockFollow(NetworkRun& run, const NetworkEpoch& ep) {
             past.push_back({r.step_m, r.se_m, r.se_free, r.epochs});
             if (past.size() > kClockFollowWindow) past.erase(past.begin());
         }
+    }
+    for (const auto& [sat, refs] : moveSatelliteClocks(ctx.carry, entities, move)) {
+        if (refs == 0) continue;   // no clock of this satellite is kept yet
+        // The users' phases took the clock's step too, so the emitter reads across it; not across one read late, after an outage,
+        // which their phases took at an epoch that is on the wire already.
+        if (late.count(sat) == 0) net::putSat(entities, sat, &net::SatelliteState::clock_stepped_m) -= move.at(sat);
+        ++cnt.cfs_moved;
+        if (moved_pivots.count(sat) > 0) ++cnt.cfs_pivot_moved;
+        cnt.cfs_max_move_m = std::max(cnt.cfs_max_move_m, std::abs(move.at(sat)));
     }
     // Held clocks that were not read keep today's tie.
     for (const auto& [sat, st] : ctx.carry.clk_anchor.sat) {

@@ -22,10 +22,40 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace GnssProcessor {
+
+namespace {
+
+/// Whether a carried reference to a satellite's clock moves with it.
+bool clockReferenceMoves(const CarriedRef& r, bool cpl_cond) {
+    switch (r.site) {
+        case CarrySite::ClockOsc:
+            return r.osc->init;   // the two-state offset (clock_model)
+        case CarrySite::AmbiguityCoupling:
+        case CarrySite::ZwdCoupling:
+        // network.carry_rebase_complete: the clock terms of the other coupling
+        // sites, on the same gate.
+        case CarrySite::IonoBlockCoupling:
+        case CarrySite::HoldAmbiguityCoupling:
+        case CarrySite::HoldIonoBlockCoupling:
+        case CarrySite::RxClockCoupling:
+        case CarrySite::RxPhaseBiasCoupling:
+        case CarrySite::RxCodeBiasCoupling:
+        case CarrySite::PhaseColourCoupling:
+        case CarrySite::RxPositionCoupling:
+            return cpl_cond;      // the coupling stash
+        default:   // the D2 clock carry, the jump baseline; under the knob the stash's
+                   // pivot value and the excursion and hold clock baselines
+            return true;
+    }
+}
+
+}  // namespace
 
 long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& entities,
                                const std::string& sat, double d,
@@ -33,33 +63,32 @@ long long ephCutoverShiftCarry(NetworkCarryState& carry, net::NetworkEntities& e
     return forEachCarriedReference(
         carry, entities, carryMechanismSiteMask(CarryMechanism::EphRelevel, complete),
         [&](const CarriedRef& r) -> bool {
-            if (r.kind != SharedParamKind::Clock || r.sat != sat) return false;
-            switch (r.site) {
-                case CarrySite::ClockOsc:
-                    if (!r.osc->init) return false;   // the two-state offset (clock_model)
-                    break;
-                case CarrySite::AmbiguityCoupling:
-                case CarrySite::ZwdCoupling:
-                // network.carry_rebase_complete: the clock terms of the other coupling
-                // sites, on the same gate.
-                case CarrySite::IonoBlockCoupling:
-                case CarrySite::HoldAmbiguityCoupling:
-                case CarrySite::HoldIonoBlockCoupling:
-                case CarrySite::RxClockCoupling:
-                case CarrySite::RxPhaseBiasCoupling:
-                case CarrySite::RxCodeBiasCoupling:
-                case CarrySite::PhaseColourCoupling:
-                case CarrySite::RxPositionCoupling:
-                    if (!cpl_cond) return false;      // the coupling stash
-                    break;
-                default:   // the D2 clock carry, the jump baseline; under the knob the stash's
-                           // pivot value and the excursion and hold clock baselines
-                    break;
-            }
+            if (r.kind != SharedParamKind::Clock || r.sat != sat || !clockReferenceMoves(r, cpl_cond)) return false;
             *r.value -= d;
             return true;
         },
         counts);
+}
+
+std::map<std::string, long long> shiftCarriedClocks(NetworkCarryState& carry, net::NetworkEntities& entities,
+                                                    const std::map<std::string, double>& shift, bool cpl_cond, bool complete) {
+    std::map<std::string, long long> moved;
+    if (shift.empty()) return moved;
+    std::unordered_map<std::string_view, std::pair<double, long long>> of;   // the shift and the references moved, by satellite
+    for (const auto& [sat, d] : shift) of.emplace(sat, std::pair<double, long long>{d, 0});
+    forEachCarriedReference(
+        carry, entities, carryMechanismSiteMask(CarryMechanism::EphRelevel, complete),
+        [&](const CarriedRef& r) -> bool {
+            if (r.kind != SharedParamKind::Clock) return false;
+            const auto it = of.find(std::string_view(r.sat));
+            if (it == of.end() || !clockReferenceMoves(r, cpl_cond)) return false;
+            *r.value -= it->second.first;
+            ++it->second.second;
+            return true;
+        },
+        nullptr);
+    for (const auto& [sat, d] : shift) moved[sat] = of.at(sat).second;
+    return moved;
 }
 
 void networkEphCutoverRelevel(NetworkRunContext& ctx,

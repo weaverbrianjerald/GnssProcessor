@@ -84,6 +84,7 @@
 #include "network/state/Entities.hpp"   // net::ConstellationTable
 
 #include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -120,6 +121,16 @@ const char* clockStepMoveOffReason(const GnssConfig& config);
  * @return The number of references moved; 0 when no clock of the satellite is kept yet.
  */
 long long moveSatelliteClock(NetworkCarryState& carry, net::NetworkEntities& entities, const std::string& sat, double step);
+
+/**
+ * @brief @ref moveSatelliteClock for several satellites, in one walk over the carry.
+ * @param[in,out] carry    The run's carry.
+ * @param[in,out] entities The run's entity tables.
+ * @param steps Satellite to its step (m, in the sense of the measured range).
+ * @return Satellite to the number of references moved.
+ */
+std::map<std::string, long long> moveSatelliteClocks(NetworkCarryState& carry, net::NetworkEntities& entities,
+                                                     const std::map<std::string, double>& steps);
 
 /**
  * @brief Apply this epoch's measured satellite clock steps to the clocks they belong to.
