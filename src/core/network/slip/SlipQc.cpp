@@ -2759,6 +2759,42 @@ void coresumedShareTally(CoresumedShareLedger& sh, const GapArcOutcome& out,
     }
 }
 
+/// The carried arcs of a satellite on the bands beside its pair's two (a third signal: GPS L5, Galileo E5b) that broke
+/// with the satellite's row: a row-level gap takes every signal of the satellite down, and the per-signal tier leaves
+/// each satellite this tier owns to it, so nothing else answers for them.  Left alone, such an arc folds its old level
+/// across the break and drags the pair's wide lane with it.
+///
+/// An arc is named when its signal is back at this epoch, whenever it was last seen: a signal that tracks through keeps
+/// the satellite's row, so a row that comes back broke every signal that comes back with it, also one that was lost an
+/// epoch after the pair.  A signal that is still missing (the L2 of a satellite that returns on L1 alone) has its own
+/// return later, which the per-signal tier answers.
+///
+/// @param arcs      The leveling carry (the arc table).
+/// @param i         App station index.
+/// @param satellite Satellite id.
+/// @param sig1      First signal of the pair at the return.
+/// @param sig2      Second signal of the pair (empty when the return row is single-band).
+/// @param present   The satellite's phase signals tracked this epoch with a matching code (gapReentryPresentSignals);
+///                  empty without the per-signal list, and then no arc is named.
+/// @return The phase signals of those arcs, in the table's order.
+std::vector<std::string> gapReentryFurtherBands(const net::ArcTable& arcs, int i, const std::string& satellite,
+                                                const std::string& sig1, const std::string& sig2,
+                                                const std::set<std::string>& present) {
+    const System sys = systemOfSat(satellite);
+    const auto band1 = SignalId::fromObsCode(sys, sig1);
+    const auto band2 = SignalId::fromObsCode(sys, sig2);
+    std::vector<std::string> out;
+    for (auto it = net::arcsFrom(arcs, i, satellite); it != arcs.end() && net::arcOfLos(it->first, i, satellite); ++it) {
+        if (!it->second.amb) continue;   // not a carry entry
+        const std::string sig = net::signalKey(it->first.signal);
+        const auto id = SignalId::fromObsCode(sys, sig);
+        if (!id || present.count(sig) == 0) continue;
+        const bool of_the_pair = (band1 && id->digit == band1->digit) || (band2 && id->digit == band2->digit);
+        if (!of_the_pair) out.push_back(sig);
+    }
+    return out;
+}
+
 /// The verdict a clean co-resumed signal takes from its group: the trigger's
 /// primary cause, so the freed buckets keep their partition, under the cause text
 /// `shared`.
@@ -2895,6 +2931,12 @@ void networkSlipDrainGapReentry(std::vector<NetStation>& stations,
                 sigs6b.push_back(s);
                 ++qc_cnt.gap_reentry_extra_channel;
             }
+        }
+        // The satellite's arcs on further bands broke with the row and get the same response.
+        for (const std::string& s : gapReentryFurtherBands(arcs, i, g.satellite, g.sig1, g.sig2,
+                                                           present_sigs)) {
+            sigs6b.push_back(s);
+            ++qc_cnt.gap_reentry_further_band;
         }
         for (const std::string& sig : sigs6b) {
             if (sig.empty()) continue;

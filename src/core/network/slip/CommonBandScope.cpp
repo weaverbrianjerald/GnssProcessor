@@ -285,6 +285,18 @@ CommonBandVerdict networkCommonBandLliVerdict(const std::set<std::string>& live_
         if (ev.lli_signals.count(b)) impl.insert(b);
         else if (ev.own_step.count(b)) { impl.insert(b); v.own_step.insert(b); }
     }
+    // Two bands the receiver did not flag whose own pair slipped by the phase-only test contradict each other: kept,
+    // both carried levels would be folded in.  Which of the two moved is not known here, so both go.  On two bands no
+    // such pair exists beside a flagged band.
+    std::set<std::string> by_pair;
+    if (!impl.empty())
+        for (const CommonBandPair& p : ev.iftd_flagged)
+            if (live_bands.count(p.first) != 0 && live_bands.count(p.second) != 0 && impl.count(p.first) == 0
+                && impl.count(p.second) == 0) {
+                by_pair.insert(p.first);
+                by_pair.insert(p.second);
+            }
+    impl.insert(by_pair.begin(), by_pair.end());
     // No flagged band is live: there is nothing to scope, and `implicated` stays
     // the full set so a caller that registers this verdict anyway cannot
     // restrict a drain by accident.
@@ -296,6 +308,7 @@ CommonBandVerdict networkCommonBandLliVerdict(const std::set<std::string>& live_
     // bands.
     v.basis = "lli=" + setText(ev.lli_signals) + ";mw=withheld";
     if (!v.own_step.empty()) v.basis += ";own_step=" + setText(v.own_step);
+    if (!by_pair.empty()) v.basis += ";pair_slip=" + setText(by_pair);
 
     // The anchor clause, the same one the normal path runs
     // and for the same reason.  Narrowing on an arc that anchors a family of

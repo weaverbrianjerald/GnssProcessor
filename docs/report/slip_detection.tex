@@ -717,8 +717,9 @@ B \setminus \bigl\{\, b :\ \text{no loss of lock on } b\text{, and some MW pair 
 
 \paragraph{Epochs without an MW flag.}
 When the receiver reports a loss of lock, the MW detector leaves out the samples of the satellite. None of its pairs can
-then flag, and the verdict names the bands with the report. Without a report there is no verdict, and an IF or GF flag
-frees both bands of its pair.
+then flag, and the verdict names the bands with the report. With three bands, two bands without a report can contradict
+each other. When the IF test of such a pair flags, the verdict names both of its bands as well. Without a report there is
+no verdict, and an IF or GF flag frees both bands of its pair.
 
 \paragraph{Full response.}
 The verdict names every tracked band in two cases:
