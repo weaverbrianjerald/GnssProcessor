@@ -1671,10 +1671,10 @@ void resumeSeamLatches(const ResumeSeam& in, ResumeFlow& flow) {
     ctx.carry.anchor_age_resume_seed = true;
     // Flicker/gap signal integrity (spec addendum): a warm resume is the
     // network-wide form of the flicker case.  The snapshot restores tight
-    // carries, but the MW Welford counts and the IF-TD arc history are not deserialized and re-converge from
-    // scratch (the raw slip history and the GF arcs come back only under network.resume_station_memory_restore),
+    // carries, but without the slip tests' memory those tests re-converge from scratch,
     // so for the first revet_ep epochs every arc in the network carries fully warm state with
-    // little or no time-difference coverage, the same hazard as a flicker.  Latched as
+    // little or no time-difference coverage, the same hazard as a flicker.  Where the station memory section brings that
+    // memory back (network.resume_station_memory_restore), networkStationMemoryRestore sets the countdown to 0.  Latched as
     // a countdown, so the classifier can decrement it without knowing about
     // resumes.  Inert unless ctx.knobs.sig_resume_warmup.
     ctx.carry.si_resume_warmup_ep = ctx.knobs.sig_resume_warmup

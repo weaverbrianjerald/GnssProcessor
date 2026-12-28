@@ -1441,18 +1441,21 @@ namespace GnssProcessor {
          *        addendum).  Default true when the block is armed.
          *
          * A warm resume is the network-wide analogue of the flicker case.  The
-         * snapshot restores tight carries but no detector state: nothing in
-         * @c NetworkStateSnapshot serializes MW Welford counts or IF-TD arc history,
-         * so both re-converge from scratch.  The first `revet_ep` epochs of every
-         * resumed run therefore have fully warm state and no time-difference
-         * coverage, which is the flicker hazard at network scale.
+         * snapshot restores tight carries.  Without the slip tests' memory those tests
+         * re-converge from scratch: the first `revet_ep` epochs of such a run have fully
+         * warm state and no time-difference coverage, which is the flicker hazard at
+         * network scale.
+         *
+         * Left out, without a setting, where the saved state brings the slip tests' memory
+         * back (the station memory section, written under the same slip settings and at the
+         * same epoch interval): the tests then judge the first epoch as the run that did
+         * not stop does.
          *
          * Trade-off to note when grading: this perturbs the first K epochs of a
          * replay leg relative to the continuous run (a branch-faithfulness cost).
          * That is acceptable for event-replay legs seeded >= K epochs before the
          * event; a byte-grade resume A/B must arm or disarm it identically on both
-         * legs.  The alternative, serializing detector arc state into the RTB-7
-         * snapshot, is a format change and is deferred.
+         * legs.
          */
         bool   resume_warmup_vet{ true };
     };
