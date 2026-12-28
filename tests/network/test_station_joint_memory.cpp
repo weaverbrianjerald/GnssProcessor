@@ -145,7 +145,7 @@ void fillWriter(net::NetworkEntities& e, int station) {
     fillHeldElsewhere(e, station);
     net::put(e.stations, StationId{station}, &net::StationState::signals, "GPS_CB_C1C", &net::StationSignalState::rx_cb) = value(1.5, kNow, 0.125);
     net::put(e.stations, StationId{station}, &net::StationState::signals, "GPS_RPB_L1C", &net::StationSignalState::rpb) = value(-0.02, kNow, 1.0e-9);
-    net::putLos(e.los, station, "G05", &net::LosState::pc) = value(0.003, kNow, 3.0);
+    net::putLos(e, station, "G05", &net::LosState::pc) = value(0.003, kNow, 3.0);
     const auto now = matrix(12, kNow), then = matrix(4, kThen);
     now->C(3, 7) = std::numeric_limits<double>::quiet_NaN();   // a column whose harvest failed
     const std::vector<LocalCarry*> v = placed(e, station);

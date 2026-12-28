@@ -179,11 +179,11 @@ bool readLine(const std::vector<std::string>& f, SavedSection& s) {
 }
 
 /// The value a place belongs to; nullptr when the run has none.
-LocalCarry* carriedValue(net::NetworkEntities& entities, const SavedValue& v, int station) {
+LocalCarry* carriedValue(net::ArcTable& arcs, net::StationTable& rows, const SavedValue& v, int station) {
     const StationId id{station};
-    if (v.kind == 'A') return net::getArc(entities.arcs, net::ArcTuple{station, v.key1, v.key2}, &net::ArcState::amb);
-    if (v.kind == 'Z') return net::get(entities.stations, id, &net::StationState::zwd);
-    net::StationPositionCarry* pos = net::get(entities.stations, id, &net::StationState::pos);
+    if (v.kind == 'A') return net::getArc(arcs, net::ArcTuple{station, v.key1, v.key2}, &net::ArcState::amb);
+    if (v.kind == 'Z') return net::get(rows, id, &net::StationState::zwd);
+    net::StationPositionCarry* pos = net::get(rows, id, &net::StationState::pos);
     if (pos == nullptr || v.key1.size() != 1 || v.key1[0] < '0' || v.key1[0] > '2') return nullptr;
     std::optional<LocalCarry>& axis = pos->enu[static_cast<std::size_t>(v.key1[0] - '0')];
     return axis ? &*axis : nullptr;
@@ -266,7 +266,7 @@ std::string networkStationJointMemoryWrite(const NetworkRun& run, long long& n_r
 
 void networkStationJointMemoryRestore(NetworkRun& run) {
     const std::vector<NetStation>& stations = run.setup.stations;
-    net::NetworkEntities&          entities = run.ctx.entities;                     // written: arcs, stations, los
+    net::NetworkEntities&          entities = run.ctx.entities;                     // written: arcs los stations
     std::string&                   staged   = run.ctx.carry.resume.station_joint;   // written: consumed here
     auto&                          counters = run.ctx.counters;                     // written
     const std::shared_ptr<spdlog::logger>& log = run.log;
@@ -304,7 +304,7 @@ void networkStationJointMemoryRestore(NetworkRun& run) {
             *lc = std::move(v.carry);
             ++whole;
         } else {
-            lc = carriedValue(entities, v, at->second);
+            lc = carriedValue(entities.arcs, entities.stations, v, at->second);
             // The value has to be the one of the matrix's epoch, with its regression: the matrix is conditional on the satellites' parameters.
             if (lc == nullptr || !block || lc->last_seen_s != block->stamp_s || lc->coupling.empty()) { ++unfit; continue; }
         }
