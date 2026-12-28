@@ -197,7 +197,7 @@ std::string networkStationPositionMemoryWrite(const NetworkRun& run, long long& 
 void networkStationPositionMemoryRestore(NetworkRun& run) {
     const GnssConfig&              config   = run.config;
     const std::vector<NetStation>& stations = run.setup.stations;
-    net::NetworkEntities&          entities = run.ctx.entities;                         // written: the stations' positions
+    net::NetworkEntities&          entities = run.ctx.entities;                         // written: stations
     std::string&                   staged   = run.ctx.carry.resume.station_positions;   // written: consumed here
     auto&                          counters = run.ctx.counters;                         // written
     const std::shared_ptr<spdlog::logger>& log = run.log;
