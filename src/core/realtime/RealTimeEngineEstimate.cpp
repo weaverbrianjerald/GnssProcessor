@@ -54,7 +54,7 @@ void RealTimeEngine::runMeasurementUpdate(RtEpochContext& ctx) {
 
     // One forced handover to a pivot carrying the third carrier (ewl_pivot_handover), once per constellation.  It bars
     // the present pivot with every other satellite that lacks the carrier, so it waits until one that has it can take
-    // over (states of its own, above the elevation threshold): a satellite that came back this epoch cannot.
+    // over, with states of its own: a satellite that came back this epoch has none.
     if (config_.getArEwlPivotHandover()) {
         auto& pivots = meas_model_->getPivotManager();
         for (const auto& [cons, pivot] : pivots.getPivotSatellites()) {

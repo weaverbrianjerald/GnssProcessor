@@ -426,11 +426,18 @@ TEST_F(PivotNeedsState, ASatelliteBarredByAPendingRequestIsNoPlaceToLand) {
     EXPECT_FALSE(pivots->forcedHandoverCanLand("GPS", obs, *states, kWithoutL5));
 }
 
-TEST_F(PivotNeedsState, ARequestDoesNotLandBelowTheElevationThreshold) {   // 45 degrees
+TEST_F(PivotNeedsState, ARequestLandsOnASatelliteWithStatesBelowTheElevationThreshold) {   // 45 degrees
     loadKey(true);
     build();
-    const std::vector<PppObservation> obs = { sat("G01", 60.0), sat("G02", 50.0), sat("G03", 40.0, true) };
-    EXPECT_FALSE(pivots->forcedHandoverCanLand("GPS", obs, *states, { "G01", "G02" }));
+    // G05 stands higher but came back this epoch; both send the third carrier.
+    const std::vector<PppObservation> obs = { sat("G01", 60.0), sat("G02", 50.0), sat("G03", 40.0, true),
+                                              sat("G05", 42.0, true) };
+    ASSERT_TRUE(pivots->forcedHandoverCanLand("GPS", obs, *states, { "G01", "G02" }));
+    pivots->requestForcedHandover("GPS", "test", { "G01", "G02" });
+    epoch(obs);
+    EXPECT_EQ(pivot(), "G03");
+    EXPECT_DOUBLE_EQ(x("G02_L1C"), -3.0);   // 5 - 8: converted with G03's own states
+    EXPECT_EQ(pivots->statelessHandovers(), 0);
 }
 
 TEST_F(PivotNeedsState, AnotherConstellationIsNoPlaceToLand) {
