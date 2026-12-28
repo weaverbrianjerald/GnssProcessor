@@ -249,13 +249,19 @@ std::string clockStepLines(const NetworkRun& run, long long& n_records) {
 }
 
 /// Put the clocks' memory back: the reference clocks at the values the restored carries stand on, and every satellite's readings.
-void restoreClockSteps(NetworkRun& run, ClockStepMemory& m) {
+/// @param saved_step_s The writer's epoch interval, @param step_s this run's (s); 0: not known.  A reading counts in epochs, and a clock
+/// moves more in a longer one.
+void restoreClockSteps(NetworkRun& run, ClockStepMemory& m, double saved_step_s, double step_s) {
     net::NetworkEntities& entities = run.ctx.entities;
     NetworkCarryState&    carry    = run.ctx.carry;
     // ---- End of the bindings ----
+    const bool other_interval = saved_step_s > 0.0 && step_s > 0.0 && std::abs(saved_step_s - step_s) >= 1.0e-3;
+    if (other_interval)
+        for (auto& [sat, s] : m.sat)
+            for (net::ClockFollowPast& p : s.past) p.epochs *= saved_step_s / step_s;
     if (m.steps_s) {
         carry.clock_steps_s    = m.steps_s;
-        carry.clock_steps_dt_s = m.steps_dt_s;
+        carry.clock_steps_dt_s = other_interval ? step_s : m.steps_dt_s;
     }
     double largest = 0.0;
     int    moved   = 0;
@@ -715,13 +721,15 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
 
 std::string networkStationMemoryClockRefusal(const std::string& section, const GnssConfig& config) {
     const char* const off = clockStepMoveOffReason(config);
-    if (off == nullptr) return {};
-    for (std::size_t at = section.find("\nCP,"); at != std::string::npos; at = section.find("\nCP,", at + 1)) {
-        const std::string line = section.substr(at + 1, section.find('\n', at + 1) - at - 1);
-        ClockStepMemory   m;
-        if (parseClockStepLine(splitFields(line), m) && m.pinned.begin()->second == 0.0) continue;
-        return fmt::format("a reference clock in it is pinned at a moved value ('{}'), which this run cannot hold: {}", line, off);
-    }
+    for (const char* const name : {"\nCP,", "\nCL,"})
+        for (std::size_t at = section.find(name); at != std::string::npos; at = section.find(name, at + 1)) {
+            const std::string line = section.substr(at + 1, section.find('\n', at + 1) - at - 1);
+            ClockStepMemory   m;
+            if (!parseClockStepLine(splitFields(line), m))
+                return fmt::format("where a reference clock stands cannot be read from it ('{}')", line);
+            if (off != nullptr && !m.pinned.empty() && m.pinned.begin()->second != 0.0)
+                return fmt::format("a reference clock in it is pinned at a moved value ('{}'), which this run cannot hold: {}", line, off);
+        }
     return {};
 }
 
@@ -773,6 +781,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     std::map<std::string, IfDetectorMemory> if_by_station;
     std::map<std::string, std::vector<double>> step_sizes_by_sat;
     bool slip_memory_ours = false;       // the slip tests' lines were written under this run's settings (IM)
+    double saved_step_s = 0.0;           // the writer's epoch interval, the last value of that line
     long long n_other_settings = 0;
     ClockStepMemory clock_steps;
     std::map<std::string, std::map<System, net::BandIdentityMemo>> bi_by_station;
@@ -832,10 +841,11 @@ void networkStationMemoryRestore(NetworkRun& run) {
             continue;
         }
         if (!f.empty() && f[0] == "IM") {   // it stands before the lines it speaks of
+            if (!parseExact(f.back(), saved_step_s)) saved_step_s = 0.0;
             slip_memory_ours = networkSlipMemoryFits(line.size() > 3 ? line.substr(3) : std::string{}, slipMemorySettings(config), runEpochStepS(run));
             continue;
         }
-        if (!f.empty() && (f[0] == "GH" || f[0] == "IE" || f[0] == "IC") && !slip_memory_ours) {
+        if (!f.empty() && (f[0] == "GH" || f[0] == "IE" || f[0] == "IC" || f[0] == "CS") && !slip_memory_ours) {
             ++n_other_settings;
             continue;
         }
@@ -1145,7 +1155,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
         log->warn("Network (station memory restore): {} line(s) of the slip tests' memory were written under other settings (hybrid window, band pairs, "
                   "reference gate) or at another epoch interval than this run's {:.3f} s and are not taken: those parts begin anew.", n_other_settings,
                   runEpochStepS(run));
-    if (run.ctx.knobs.cta_step_move) restoreClockSteps(run, clock_steps);
+    if (run.ctx.knobs.cta_step_move) restoreClockSteps(run, clock_steps, saved_step_s, runEpochStepS(run));
     // The band identity check's memory: a constellation parked before the seam stays parked.
     long long n_parked = 0;
     for (std::size_t i = 0; i < stations.size(); ++i) {

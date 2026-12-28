@@ -129,6 +129,8 @@ struct Loaded {
     bool       ok{false};
     Loaded(const std::string& tag, const std::string& extra) {
         const fs::path path = gnss_test::tempDir() / ("clock_follow_" + tag + ".json");
+        // The loader wants a station with a transport where the epochs come from streams.
+        const std::string lane = extra.find("streaming") != std::string::npos ? ", \"transport\": { \"input_type\": \"file\", \"input_path\": \"lane.rtcm3\" }" : "";
         std::ofstream(path) << "{ \"processing\": { \"mode\": \"ppp-rtk-network\", \"active_systems\": [ \"GPS\", \"Galileo\" ],\n"
                                "    \"signal_priorities\": { \"GPS\": \"WC\", \"Galileo\": \"CQX\" } },\n"
                                "  \"estimation\": { \"estimate_ifb\": true }, \"filter\": { \"process_noise\": { \"sat_clock_q\": 1e-3 } },\n"
@@ -136,7 +138,7 @@ struct Loaded {
                                "    \"carry_conditional_coupling\": true, \"carry_coupling_time_update\": true, \"carry_coupling_exact_update\": true,\n"
                                "    \"cycle_slip\": { \"if_phase_td\": true, \"if_phase_td_sat_centre\": \"satellite\" },\n"
                             << extra
-                            << "    \"stations\": [ { \"name\": \"AAAA\", \"position_ecef\": [ -2493304.99, -4655214.79, 3565497.67 ] },\n"
+                            << "    \"stations\": [ { \"name\": \"AAAA\", \"position_ecef\": [ -2493304.99, -4655214.79, 3565497.67 ]" << lane << " },\n"
                                "      { \"name\": \"BBBB\", \"position_ecef\": [ -2281621.75, -1453585.08, 5756964.89 ] } ] } }\n";
         try { ok = cfg.loadFromJson(path, log); } catch (const std::exception&) { ok = false; }
         std::error_code ec;
@@ -151,6 +153,9 @@ std::string follow(const std::string& form) {
 /// A run that saves its state, with the part of it that keeps the clocks.
 const std::string kSaved = "    \"state_snapshot_path\": \"clock_follow_snapshot.txt\", \"state_snapshot_station_memory_capture\": true, "
                            "\"resume_station_memory_restore\": true,\n";
+
+/// A run whose epochs come @p step_s apart, said by its setting.
+std::string streamedAt(const std::string& step_s) { return "    \"streaming\": { \"enable\": true, \"epoch_interval_s\": " + step_s + " },\n"; }
 
 /// GPS with the pinned pivot G01 and G02 to G08 held; every epoch each satellite's step is read to 2 mm.  @p walk gives the true motions.
 struct Bed {
@@ -408,7 +413,53 @@ TEST(ClockFollow, AStateWithAMovedReferenceClockIsRefusedByARunThatCannotHoldIt)
     EXPECT_TRUE(networkStationMemoryClockRefusal(still, off.cfg).empty());
     EXPECT_TRUE(networkStationMemoryClockRefusal(moved, on.cfg).empty());
     EXPECT_TRUE(networkStationMemoryClockRefusal("", off.cfg).empty());
-    EXPECT_FALSE(networkStationMemoryClockRefusal(head + "CP,G01,x\nSMEND\n", off.cfg).empty());
+    for (const char* damaged : {"CP,G01,x\n", "CL,G,G01,0,0,0\n"})   // where the clock stands is not known: no run may guess
+        for (const Loaded* run : {&off, &on}) EXPECT_FALSE(networkStationMemoryClockRefusal(head + damaged + "SMEND\n", run->cfg).empty()) << damaged;
+}
+
+// The reference clock jumps and the state is written while its pinned value still follows it: the start goes on following.
+TEST(ClockFollow, TheSavedStateCarriesAReferenceClockThatIsBeingFollowed) {
+    Bed a("followed_a", "step", {}, kSaved);
+    for (int k = 0; k < 20; ++k) a.epoch();
+    a.epoch("", {{"G01", 0.30}});
+    a.epoch();
+    const auto level = [](Bed& b) { return *net::get(b.fx.ctx().entities.constellations, System::GPS, &net::ConstellationState::pivot_level); };
+    ASSERT_TRUE(level(a).followed);
+    long long n = 0;
+    Bed b("followed_b", "step", {}, kSaved);
+    b.rng = a.rng;
+    b.tag = a.tag;
+    b.fx.ctx().carry.prev_carry     = a.fx.ctx().carry.prev_carry;
+    b.fx.ctx().carry.clk_anchor.sat = a.fx.ctx().carry.clk_anchor.sat;
+    b.fx.ctx().carry.resume.station_memory = networkStationMemoryWrite(a.fx.run(), n);
+    networkStationMemoryRestore(b.fx.run());
+    EXPECT_TRUE(level(b).followed);
+    for (int k = 0; k < 15; ++k) {
+        a.epoch();
+        b.epoch();
+        EXPECT_DOUBLE_EQ(b.pinnedAt(), a.pinnedAt()) << k;
+        EXPECT_EQ(level(b).followed, level(a).followed) << k;
+    }
+    EXPECT_FALSE(level(b).followed);   // settled in both
+}
+
+// A state written at 1 s and read at 30 s: a clock that walks w in the root of a second walks sqrt(30) w in an epoch of this run.
+TEST(ClockFollow, AtAnotherEpochIntervalTheReadingsCountInThisRunsEpochs) {
+    Bed w("interval_w", "own", {}, kSaved + streamedAt("1.0")), r("interval_r", "own", {}, kSaved + streamedAt("30.0"));
+    std::normal_distribution<double> unit;
+    std::vector<net::ClockFollowPast> past(kClockFollowWindow);
+    const double second_m = 0.0088;   // 48 mm in 30 s
+    for (net::ClockFollowPast& p : past) p = {second_m * unit(w.rng), 0.001, kFree, 1.0};
+    net::putSat(w.fx.ctx().entities, "G03", &net::SatelliteState::clock_follow_past) = past;
+    w.fx.ctx().carry.clock_steps_s    = w.now();
+    w.fx.ctx().carry.clock_steps_dt_s = 1.0;
+    long long n = 0;
+    r.fx.ctx().carry.resume.station_memory = networkStationMemoryWrite(w.fx.run(), n);
+    networkStationMemoryRestore(r.fx.run());
+    const auto* got = net::getSat(r.fx.ctx().entities.sats, "G03", &net::SatelliteState::clock_follow_past);
+    ASSERT_NE(got, nullptr);
+    EXPECT_NEAR(std::sqrt(clockOwnMotion(*got, kClockFollowLevel).var_m2), 0.048, 0.010);
+    EXPECT_DOUBLE_EQ(r.fx.ctx().carry.clock_steps_dt_s, 30.0);
 }
 
 // A damaged line is left and counted; without the key a section keeps its version and has no such lines.

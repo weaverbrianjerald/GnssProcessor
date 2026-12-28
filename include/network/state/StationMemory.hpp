@@ -26,7 +26,7 @@
  *    and six lists (each its length and its values: the recent steps, the two wide-lane windows, and the arc's own values of the
  *    test's three terms) follows it: without them the test judges the first epochs in the network's scale and not in the arc's own;
  *  - the settings those slip tests' lines depend on, one line @c IM before them, with the run's epoch interval (s) as the last value:
- *    written under others or at another interval, @c GH, @c IE and @c IC are not taken and those parts begin anew;
+ *    written under others or at another interval, @c GH, @c IE, @c IC and @c CS are not taken and those parts begin anew;
  *  - the ionosphere-free slip detector of every station that has one: one line @c IE,<station>,<detect() calls>,<last epoch>,
  *    <shortest step>,<wet delay given>,<its value, variance, epoch and growth> and one line
  *    @c IC,<station>,<chain>,... per gradient chain, with the epoch, the reference and its gate, and every satellite's last
@@ -46,7 +46,8 @@
  *    refusal): @c CK,<last epoch applied>,<its length>; per constellation @c CP,<satellite>,<value>, the reference clock and the value it
  *    is pinned at, and @c CL,<constellation>,<satellite>,..., its level (net::PivotLevel); per satellite @c CF,<satellite>,<restless>,
  *    <read>,<epoch>,<stepped>,<step>,<n> and n readings of four values each.  Without the pinned value the restored clocks would stand off
- *    their reference by what it has moved, and without the readings every clock would count as quiet for the first epochs;
+ *    their reference by what it has moved, and without the readings every clock would count as quiet for the first epochs.  At
+ *    another epoch interval each reading's epochs are counted in this run's;
  *  - the band identity check (@c network.band_identity): one line
  *    @c BI,<station>,<constellation>,<failing since>,<failing epochs>,<clean since>,<parked since>,<third band firing>,<n>,<satellites>
  *    per constellation with a memory at a station: without them a constellation parked for a wrong second band is back in the
@@ -190,6 +191,7 @@ std::string networkStationMemorySectionRefusal(const std::string& section, const
  * measured steps (clockStepMoveOffReason) pins it at 0, and every restored clock of the constellation would be off by the difference.
  * @param section The section, or empty.
  * @param config  The configuration.
+ * A damaged line @c CP or @c CL is a reason in every run: which value the restored clocks stand on is not known then.
  * @return The reason, with the line; empty where no reference clock has moved or this run holds it.
  */
 std::string networkStationMemoryClockRefusal(const std::string& section, const GnssConfig& config);
