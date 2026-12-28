@@ -22,8 +22,8 @@
 - **knobs / posture:** new, default off: `network.epoch_schedule` (ledger UNVALIDATED),
   `network.epoch_schedule_min_stations` (default 2, ledger PARAM), `network.station_pd_rank_floor` and
   `network.ring_fix.network_stop_s` (both 0). The pair `network.epoch_schedule` union with `network.station_pd_rank_floor` 10 is armed since
-  2026-12-21 in the 14 reference files (heading of that evening); `network.ring_fix.network_stop_s` in none.
-  The second form of the stop: `network.stop_windup_walk` true in the 14 files since 2026-12-22 (card ESU2); `network.ring_fix.network_stop_test_level` (0) in none.
+  2026-12-21 in the 14 reference files (heading of that evening); `network.ring_fix.network_stop_s` in none until 2026-12-28.
+  The second form of the stop: `network.stop_windup_walk` true in the 14 files since 2026-12-22 (card ESU2); `network_stop_s` 300 with `network_stop_test_level` 0.001 in the seven two-system files since 2026-12-28 (ESU2).
 - **code:** branch `net/epoch-schedule-2026-12-18` at 00c11dc (from int 38b8336), merged into the integration round
   `round/r47-2026-12-18` (31a55b9), in `int/2026-12-01` at 28a1a7f. `rinex/MultiRinexSync` (the union path, `SyncSchedule`, `SyncScheduleReport`),
   `network/driver/EpochSchedule` (the run-start line, the observer, the counters, the run-end report), the loader in
@@ -37,7 +37,7 @@
   1 to 7) and its folder (scripts, tables, the build record `build/README.md`); the managing session's rulings of
   2026-12-18 (the build, the three deviations accepted, this card).
 
-**Outcome.** Open; the union with the floor at 10 armed 2026-12-21 in the 14 reference files, the stop's key off. The epochs come from the clock datum station's file, so its gaps stop the whole network;
+**Outcome.** Open; the union with the floor at 10 armed 2026-12-21 in the 14 reference files; the stop: card ESU2. The epochs come from the clock datum station's file, so its gaps stop the whole network;
 with `union` three gaps of day 153 no longer cost the integers (held rows 122,386 to 344,019). The 20 to 22 epochs still withheld came from a rank
 test that admitted VOIM00MDG on rounding; with the floor every epoch is emitted, as if the station were absent. Held integers pass a stop of the whole network
 over 900 s. The key that releases them was run and is worse: 1,534 wrong held link-epochs against 13 on the GPS-only simulator, because a
