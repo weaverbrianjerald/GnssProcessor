@@ -10,7 +10,7 @@
   an offset is taken only when one epoch's own held phases say "moved" in an F test at 0.1 %, with the receiver clocks, the
   wet delay, its two gradients and the height free and the size of the error taken from the same epoch.
 - **dates in the text:** 2026-12-28
-- **knobs / posture:** `network.station_verdict_place_test`, default off, not armed. It belongs to `network.station_verdict_return`, armed.
+- **knobs / posture:** `network.station_verdict_place_test`, loader default off; ARMED since 2026-12-28 in the seven GPS and Galileo reference files, beside `network.station_verdict_return`.
 - **code:** `network/qc/StationPlaceTest` (the test), `stationPlaceProven` in `network/qc/StationReturnChecks` (its place in the return),
   `ConsumerSatRow::PhaseMisfit` (the receiver's phases against its model).
 - **run dirs:** `D:/GnssProcessorSupport/runs_ruleK/still/` (the desk's receivers), `D:/GnssProcessorSupport/runs_ruleK/place/` (the planted moves).
@@ -233,3 +233,16 @@ Asked only whether it confirms the side on which the proof stands, the epoch say
 
 **Two corrections, the same day.** The simulator's stop is a run of five hours, not six: 00:00:30 to 05:00, silent from 01:59:30 to 03:00. Its two stations go out at 04:20 and a proof needs an hour, so none can end in it; the frozen forecast's "by 06:00" is wrong and changes nothing. And the files of these ten runs, copies of
 rerun J's, already hold the stop unit, the wait of 90 s and the mask at 10 degrees; only the engine is that of round 54. The forecast for the rerun after the arming: `gates/ruleK_1227/proof_place/FORECAST_rerun_L.md` (a821bdd62590d39d).
+
+## 2026-12-28: armed in the seven two-system reference files
+
+`network.station_verdict_place_test` true in golden_field_refound and golden_sim_refound and through them in the two-system day files golden_field_n143..n147_refound (7 files), by the managing session on the author's word of 2026-12-27 ("adopt everything that is helpful"). Second reader cards-census: yes, confirmed after the record's result. Not in the GPS-only files: they do not switch the station's return on, and the loader refuses the key there.
+
+**Known limits**
+
+- **The level of 0.1 % holds for noise, not for disturbed air.** Air that pushes the still receiver's place pushes the single epoch's in the same direction. A false "moved" does what the files do without the key, so no wrong move is added.
+- **The 4 cm are about five times the still receiver's measured place error,** 8.4 mm across. A network whose still receiver is noisier needs a larger constant.
+- **S32000SIM came back about five hours later** in an earthquake without the group response, a form that no reference file runs.
+- **No row of the record holds an adoption.** The key at work stands on whole days of the cluster, on planted moves and on the planted earthquake.
+
+**To be reopened** when a proof of the record or of a service ends unsettled on the place alone (`sta_unsettled`, `reason=place`).
