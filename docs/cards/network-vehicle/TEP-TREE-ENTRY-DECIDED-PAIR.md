@@ -63,3 +63,16 @@ Engine of int 95f6162 against the mended one (2ca0add), on the cluster (`D:/Gnss
 - **The miss is the census's.** It had read the 16 observed networks and no simulator.
 - **Nothing else moves** in the two networks: the same link-epochs held, no integer unlike free of frames, the same stations out, the built-in receiver equal to 0.1 mm in every hour.
 - **Unit cases** on Linux: 7,604 of 7,662 passed, 57 skipped, 1 failed (it wants a file that only the PC has).
+
+**How often, on both kinds of data** (`census_sim.py`, `fresh.py`, `fresh24.py`; today's engine):
+
+| networks | entries of held links | of just-decided links | of these on another pair |
+|---|---|---|---|
+| observed, six hours: 8 with two systems, 8 with GPS alone | 3,790, all on their pair | 15 | 1 |
+| simulator, six hours: 1 with two systems, 1 with GPS alone | 458, all on their pair | 7 | 1 |
+| observed, whole days, two systems: 8 | 10,918, all on their pair | 48 | 13 |
+| simulator, whole day, two systems: 1 | 1,299, all on their pair | 8 | 1 |
+
+On observed days that is one case in 15 network hours, on the simulator one in 24. The simulator's stop run of the record holds the same case at the same epoch (00:41:30), so three rows of the record move: day 143 and the simulator with two systems, and the stop run.
+
+Offered for round 55 on the managing session's ruling of 2026-12-28, with the missed line named.
