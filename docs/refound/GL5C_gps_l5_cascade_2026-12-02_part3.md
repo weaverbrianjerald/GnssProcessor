@@ -295,8 +295,8 @@ three deciding lines, whatever the form with `third_signal_float` alone (F) does
 - WUH2 on day 146, which lost its holds at 05:13:30 in the three-band row of 2026-12-03, holds 13 to 15 satellites to the end.
 - POHN on day 146 from 01:00 holds nothing with three bands; on two bands it holds from 01:25. After two hours the
   errors are alike.
-- Two-band receivers on the L5 products, day 146: middle changes +0.10 and -0.10 mm, range -0.8 to +1.6. POHN from 01:00
-  stands over 20 cm for 6 minutes (24.0 at most) in a hold that rerun G's receiver makes too (23.7 cm).
+- Two-band receivers on the L5 products, the same 68 starts: middle changes 0.00 and 0.00 mm on day 144, +0.10 and -0.10
+  on day 146, range -0.8 to +1.6. POHN on day 146 from 01:00 stands over 20 cm for 6 minutes (24.0 at most) in a hold that rerun G's receiver makes too (23.7 cm).
 
 ### 3. A station's own receiver
 
@@ -315,5 +315,8 @@ It proves a station before it returns (`network.station_verdict_return`) and tak
 ### 4. State
 
 The unit of 25 settings for the seven two-system reference files is offered for arming:
-`D:/GnssProcessorSupport/gates/full_network_1227/signals/ARM_READY_L5.md`, second reader slipmove-r50b. All readings of
-this section were made once. Nothing armed.
+`D:/GnssProcessorSupport/gates/full_network_1227/signals/ARM_READY_L5.md`. The second reader, slipmove-r50b, agrees without a
+condition (`SECOND_READING_L5_slipmove.md` beside it: 25,096 readings of held pairs on days 144 and 146 against rerun G,
+none different; 0 wrong of 1,630 decisions on the simulator). From that reading: the receivers gain nothing in accuracy (10
+of 68 better by over 1 mm, 11 worse), the 95 % error of SCRZ on day 144 from 01:00 goes from 38 to 55 mm, and no run has a
+stop of the whole network or an earthquake with L5. The other readings of this section were made once. Nothing armed.
