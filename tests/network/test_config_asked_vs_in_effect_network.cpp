@@ -112,6 +112,7 @@ LoadResult loadCapturing(const nlohmann::json& j) {
     // hold the other loggers.
     spdlog::drop("gnss_processor");
     spdlog::drop("gnss_config");
+    spdlog::drop("station_info");   // made by the load itself: a leftover of an earlier case writes a line into the log
     std::ostringstream oss;
     {
         LogManager log;
