@@ -488,8 +488,8 @@ The handover also gives every other satellite of the constellation the variance 
 precision leaves rounding errors of about $20\,\varepsilon$ times the largest variance it reads, with $\varepsilon =
 \num{2.2e-16}$. A satellite whose ambiguity was reset in the same epoch brings \SI{1e6}{\meter\squared}, so the errors
 reach \SI{4e-9}{\meter\squared}. Held ambiguities know their differences as well as that, and the update can then lose
-them. With \texttt{estimation.between\_satellite\_sd.pivot\_keeps\_held\_pairs} (default off) the filter refuses a
-satellite when the error from its variance exceeds one hundredth of the smallest variance of a difference between two
+them. With \texttt{estimation.between\_satellite\_sd.pivot\_keeps\_held\_pairs} (default off, on in the reference configurations)
+the filter refuses a satellite when the error from its variance exceeds one hundredth of the smallest variance of a difference between two
 ambiguities of the constellation on one signal. It then takes the best-ranked satellite with states that passes the three
 rules, or keeps the present pivot at any elevation above \ang{20}, or takes the best-ranked one with states at any
 elevation. None of them may carry fewer phase signals than the refused satellite, because a signal that the pivot lacks is

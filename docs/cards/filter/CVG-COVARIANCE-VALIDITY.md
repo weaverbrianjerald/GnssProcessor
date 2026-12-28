@@ -11,7 +11,7 @@
   1e6 m2. Every update is of Joseph's form and symmetrized; that does not help. Built: such a satellite is not made the reference
   (behind a key, off, proven on 11,322 starts, to be armed), and a check of the whole matrix at every epoch, before the integer step and
   after the last step, with a count and an answer (no key).
-- **knobs / posture:** `estimation.between_satellite_sd.pivot_keeps_held_pairs`, off in every file. The guard has no key. Measured with
+- **knobs / posture:** `estimation.between_satellite_sd.pivot_keeps_held_pairs`, loader default off; ARMED since 2026-12-28 in the 14 GPS and Galileo and GPS-only reference files. The guard has no key. Measured with
   `processing.cov_audit` (off in every file).
 - **source:** the managing session's order of 2026-12-28; found by the HPC session with the parked third rule of card
   [PLB](../user-ar/PLB-PHASE-CHOSEN-ON-THE-STREAMS-BIASES.md); pages `D:/GnssProcessorSupport/gates/userside_1221/covvalid/` and
@@ -338,3 +338,12 @@ On the cluster's build that rule alone runs GL16sq0r4_s27 without L2W to 84 m: 3
 guard and mend, no epoch does; the largest error after the first hour is 0.16 m and the last hour's median 21 mm. That is where this start
 ends without the third rule as well (22 mm), not at millimeters. Of the other 433 starts none is worse by over 5 mm. Its integers against truth
 are not checked yet. The rule comes back on a branch of its own after this card's code is in.
+
+## 2026-12-28: the mend's key armed in the 14 reference files
+
+`estimation.between_satellite_sd.pivot_keeps_held_pairs` true in golden_field_refound and golden_sim_refound and through them in the day files and the GPS-only files (14 files), by the managing session on the author's word of 2026-12-27 ("adopt everything that is helpful"). The frozen and the BeiDou lineages stay without it, as they are without `pivot_needs_state`. Proof: section on the 11,322 starts above; page `D:/GnssProcessorSupport/gates/userside_1221/ARM_READY_cvg.md`.
+
+- **What moves:** 19 of the record's 868 receiver starts. Over all 11,322 starts none is worse by over 1.45 mm after the first hour, no first lasting fix comes later, no integer is wrong against the simulator's truth.
+- **What the guard has left to do with the key on:** nothing in any of these starts. It stays in, without a key.
+- **Known limits:** the reference still goes back and forth in 5 and 27 of the hourly starts (6 and 39 without the key), in 25 of these 32 because no held pair is at stake. Six starts with three systems keep a reference below 45 degrees for over 30 minutes, the lowest at 23.7 degrees; they move by at most 0.05 mm.
+- **The networks do not move:** 19 of 19 with the same product bytes. This shows that the key does no harm there, not that it acts there.
