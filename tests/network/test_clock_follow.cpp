@@ -475,10 +475,9 @@ TEST(ClockFollow, TheSavedStateCarriesAReferenceClockThatIsBeingFollowed) {
 // A state written at 1 s and read at 30 s: a clock that walks w in the root of a second walks sqrt(30) w in an epoch of this run.
 TEST(ClockFollow, AtAnotherEpochIntervalTheReadingsCountInThisRunsEpochs) {
     Bed w("interval_w", "own", {}, kSaved + streamedAt("1.0")), r("interval_r", "own", {}, kSaved + streamedAt("30.0"));
-    std::normal_distribution<double> unit;
     std::vector<net::ClockFollowPast> past(kClockFollowWindow);
     const double second_m = 0.0088;   // 48 mm in 30 s
-    for (net::ClockFollowPast& p : past) p = {second_m * unit(w.rng), 0.001, kFree, 1.0};
+    for (net::ClockFollowPast& p : past) p = {second_m * w.rng(), 0.001, kFree, 1.0};
     net::putSat(w.fx.ctx().entities, "G03", &net::SatelliteState::clock_follow_past) = past;
     w.fx.ctx().carry.clock_steps_s    = w.now();
     w.fx.ctx().carry.clock_steps_dt_s = 1.0;
