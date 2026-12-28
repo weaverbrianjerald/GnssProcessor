@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/one_product_1227/`, `D:/GnssProcessorSupport/runs_oneproduct/`.
 - **source:** `D:/GnssProcessorSupport/gates/full_network_1227/ONE_PRODUCT.md` (the design, the frozen forecasts and the readings, with the answers of the sessions that own the fast engine and the receiver).
 
-**Outcome.** Built and read once (2026-12-27), on the simulator and on day 146 at 30 s. Every bias, flag and counter of the one product is that of the solve named, each mark goes out once, and the clocks differ from the network's of the same epoch by 1.9 and 1.4 mm rms between satellites. A fixed receiver differs by 0.2 mm; three that were still converging by 7 to 10 mm in both directions. Still open: a stop and restart of the slow engine, 1 s data, and the receivers' first fix on many starts.
+**Outcome.** Built and read once (2026-12-27), on the simulator and on day 146 at 30 s. Every bias, flag and counter of the one product is that of the solve named, each mark goes out once, and the clocks differ from the network's of the same epoch by 1.9 and 1.4 mm rms between satellites. A fixed receiver differs by 0.2 mm; three that were still converging by 7 to 10 mm in both directions. When the slow engine stops for 2 minutes, four receivers on the one product keep every integer and stay within 2 mm; on the slow product all four lose theirs. Still open: 1 s data, and the receivers' first fix on many starts.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -68,3 +68,29 @@ Engine of f6bff46, 142 unit cases. The fast engine at 30 s on the finished slow 
 **One forecast was missed:** 2 mm was expected for every receiver. That holds after a fix. Before it a receiver reads its position from small changes of the phases while the satellites move, and enlarges a clock error of 1.4 mm many times. Whether the first fix comes later in the mean needs many starts.
 
 **What these beds cannot show:** a gain from clocks sent more often. The a priori clock file already holds the motion of the clocks within 30 s, so holding the clock for 30 s gives 0.6 mm on day 146 and the fast solve 1.4. The gain can be read where the a priori does not know the clock.
+
+## 5. Results of 2026-12-27: the slow engine stops and starts again
+
+The slow engine ended after its solve of 03:12:00 and started again from its own saved state, 2 or 8 minutes later (2.5 and 8.5 on the simulator, whose grid starts half a minute off). The fast engine ran through at 30 s. Forecast frozen before (`ONE_PRODUCT.md`, 6c).
+
+| | simulator | day 146 |
+|---|---|---|
+| last solve used up to | 300 s, then epochs without clocks | the same |
+| biases not of the solve named, counters that go down | 0, 0 | 0, 0 |
+| marks after the start | once each | once each |
+| clocks in the pause against the run without a stop: solves up to 120 s old, 150 to 300 s old | 2.35 and 3.38 mm | 1.55 and 2.97 mm |
+| clocks after the start against the network's of the epoch: first five minutes, later | 7.6 and 1.8 mm | 1.4 and 1.4 mm (2 minutes); 6.4 and 1.4 (8 minutes) |
+
+| 2 minutes, day 146 | receiver on the slow product | on the one product | without a stop |
+|---|---|---|---|
+| integers held in the minutes 12 to 20 | 0 at all four | 11 to 16, none lost | the same |
+| position error, median of the minutes 12 to 20 | 65, 140, 209, 224 mm | 12, 6, 9, 14 mm | 12, 6, 10, 14 mm |
+| integers held again after the restart | after 8.5 to 10.5 minutes | never lost | |
+
+**After 8 minutes both products lose the fixes,** as the limit of 300 s says. On the slow product they are lost at the first missing epoch, on the one product 5 minutes later. Afterwards both start anew. ARHT and CEDU fix at the same epoch on both, 8.5 minutes after the restart (last epoch, one product and slow: 16 and 22 mm, 10 and 8 mm), DAV1 and HARB
+on neither before the run ends. No receiver holds a wrong integer. While they converge the one product's receivers are 42, 75 and 130 mm worse and once 81 mm better (medians of the last minutes).
+
+**Why the clocks after a restart missed the forecast:** the network's own first two solves after a stop that breaks its arcs are poor. Its clocks change by 7 to 25 mm from one epoch to the next for a minute and a half, then by 1. The one product uses each solve 30 s later, so its two poor epochs are 30 s later too: 14 to 17 mm in the first
+minute, 0.5 to 3.9 at 1.5 minutes, 1 to 2.3 from then on. It adds nothing of its own. A stop of 2 minutes on day 146 broke no arc, and there nothing of it is seen (1.4 mm).
+
+**Not tested:** a reader that follows the slow product while it is written anew from length zero.
