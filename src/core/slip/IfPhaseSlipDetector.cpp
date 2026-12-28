@@ -212,7 +212,7 @@ namespace GnssProcessor {
 
         result[is_first_pair ? sys_key : (sys_key + "|" + synth_key)].push_back(
             { obs.satellite, synth_key, sig1, sig2,
-              phi_if_omc, obs.elevation, lambda_if, obs.system, obs.los });
+              phi_if_omc, obs.elevation, lambda_if, obs.system, obs.los, obs.mf_w });
         }  // b: second band of the pair
         }  // a: first band of the pair
     }
@@ -994,6 +994,9 @@ namespace GnssProcessor {
             for (const auto& sd : sat_vec)
                 grad_phi_if[sd.satellite] = sd.phi_if_omc - ref_data->phi_if_omc;
 
+            std::map<std::string, double> wet_sigma;
+            if (wet_delay_armed_) wet_sigma = carryWetDelay(sat_vec, cs);
+
             // The chain's epoch: the input of the double-difference step.
             const ChainEpoch chain{ sys_str, sat_vec, grad_phi_if, lambda_if, ref_changed,
                                     delta_pos, position_sigma_3d };
@@ -1018,9 +1021,21 @@ namespace GnssProcessor {
                     delta_grad[sat] = std::numeric_limits<double>::quiet_NaN();
 
             publishChainJumps(chain, cs, delta_grad, first_pair_chain, pos_gated);
+            if (!wet_sigma.empty()) {
+                const auto give = [&](const std::string& sat, IfJumpInfo& info) {
+                    const auto it = wet_sigma.find(sat);
+                    if (it != wet_sigma.end() && info.state_key == sys_str) info.wet_sigma_m = it->second;
+                };
+                for (auto& [key, info] : last_if_jumps_all_) give(key.first, info);
+                for (auto& [sat, info] : last_if_jumps_) give(sat, info);
+            }
 
             storeChainGradients(chain, cs, reset_keys);
             cs.prev_s = epoch_stamp_s_;
+            if (wet_delay_armed_) {
+                cs.prev_mf_w.clear();
+                for (const auto& sd : sat_vec) cs.prev_mf_w[sd.satellite] = sd.mf_w;
+            }
 
             // Store receiver position for geometry correction on next epoch.
             if (receiver_position.norm() > 1e-6) {
@@ -1081,6 +1096,46 @@ namespace GnssProcessor {
                 last_if_jumps_all_[{ sat, info.sig1 + "_" + info.sig2 }] = info;
             if (first_pair_chain) last_if_jumps_[sat] = info;
         }
+    }
+
+    std::map<std::string, double> IfPhaseSlipDetector::carryWetDelay(const std::vector<SatData>& sat_vec,
+        ConstellationState& cs) {
+        std::map<std::string, double> sigma;
+        // Between neighbouring epochs nothing is taken out (as ZwdEdge, more than one and a half steps is a missed epoch).
+        if (cs.prev_grad.empty() || !(epoch_stamp_s_ - cs.prev_s > 1.5 * shortest_step_s_)) return sigma;
+        ++wet_delay_largest_.spans;
+        if (!wet_delay_) return sigma;
+        const double var = wet_delay_->var_m2 + wet_delay_->q_m2_s * std::max(0.0, epoch_stamp_s_ - wet_delay_->at_s);
+        if (!std::isfinite(wet_delay_->zenith_m) || !(var >= 0.0) || !std::isfinite(var)) return sigma;
+        // The square of the true delay is on average the value's square less var: taken out it leaves var, left in it leaves
+        // that, so it is taken out where its square is over twice var.
+        const double zenith_m = wet_delay_->zenith_m * wet_delay_->zenith_m > 2.0 * var ? wet_delay_->zenith_m : 0.0;
+        // Per satellite of both epochs, the change of its wet mapping function.
+        std::map<std::string, double> change;
+        for (const auto& sd : sat_vec) {
+            const auto before = cs.prev_mf_w.find(sd.satellite);
+            if (before == cs.prev_mf_w.end() || !(sd.mf_w > 0.0) || !(before->second > 0.0)) continue;
+            change[sd.satellite] = sd.mf_w - before->second;
+        }
+        // The gradients are differences against the reference.  One that was not there before is not known; what it leaves
+        // is common to the chain, and the change of the reference takes it out with its median.
+        const auto   ref    = change.find(cs.ref_satellite);
+        const double common = ref == change.end() ? 0.0 : ref->second;
+        bool any = false;
+        for (auto& [sat, prev_g] : cs.prev_grad) {
+            const auto it = change.find(sat);
+            if (it == change.end()) continue;
+            const double taken_out = zenith_m * (it->second - common);
+            prev_g += taken_out;
+            any = any || taken_out != 0.0;
+            sigma[sat] = std::sqrt(var) * std::abs(it->second - common);
+            if (std::abs(taken_out) > wet_delay_largest_.change_m) {
+                wet_delay_largest_.change_m = std::abs(taken_out);
+                wet_delay_largest_.over_s = epoch_stamp_s_ - cs.prev_s;
+            }
+        }
+        if (any) ++wet_delay_largest_.corrected;
+        return sigma;
     }
 
     void IfPhaseSlipDetector::storeChainGradients(const ChainEpoch& chain,

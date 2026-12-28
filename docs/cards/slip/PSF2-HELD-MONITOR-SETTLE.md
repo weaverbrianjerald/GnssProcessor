@@ -6,7 +6,7 @@
 - **topic:** slip
 - **status:** open
 - **summary:** The continuation of card PSF (its file reached the 60 KB bar). E1's second round (`network.ring_fix.postfit_monitor`, off): the degrees of freedom pooled over the last 10 epochs, and a level shared by a station named a station event. Built `4372e6d`; its six checks read on 2026-12-02: identical when off, ladder and clean simulator clean, GUAM G09 unchanged, day 145's false level-tier release gone. Day 147's MAJU00MHL G30 is still released by the level tier and re-decided one cycle off, so round 2 alone does not fix day 147. Item (a), the settle test before a decision (`network.ring_fix.settle_test`, off), is built and replayed: it holds that wrong re-decision.
-- **dates in the text:** 2026-12-02; 2026-12-22 (one scale for both systems, read and kept); 2026-12-23 (both keys on both file sets)
+- **dates in the text:** 2026-12-02; 2026-12-22 (one scale for both systems, read and kept); 2026-12-23 (both keys on both file sets); 2026-12-27 (the adoption rule; the settle test at SYOG00ATA)
 - **knobs / posture:** `network.ring_fix.postfit_monitor`, `network.ring_fix.settle_test`; both default off, nothing armed.
 - **code:** branch `qc/gf-burst-2026-12-01`: `4372e6d` (E1 round 2); the settle test after it.
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_e1b_*` (E1 round 2's checks); scripts and outputs `D:/GnssProcessorSupport/gates/gf_burst/e12/` (`cs_replay11.py`, `cs_replay12.py`, `grade_e1b.py`).
@@ -305,3 +305,14 @@ The rule of 2026-12-27: a key is adopted when it addresses a problem and does no
 **Proposed, not built:** the test beside the fixed 30 mm rule, either lets a hold go. In `ringFixDecideStep` the fixed rule stands as the test's fallback already. It would keep the needed releases and 2.0 minutes on all eleven planted holds, and gain planted hold D; at most 54 releases in sixteen networks in place of 41. Runs: the planted holds and D with and without, the record's 18 networks, the receivers.
 
 **State, 2026-12-27: in hand, not to be armed as it is.** The runs `_rap_FB*` were deleted on 2026-12-27 with the author's word on the cleanup; their arm files are in `gates/week_1221/cleanup_1227/kept_arms/netstop-next/`.
+
+## 2026-12-27: the settle test alone at a drifting station (SYOG00ATA, day 146): it does not hold the wrong decisions
+
+Run and read by the session regional-loss (`gates/full_network_1227/beidou/RESULT_S1.md`, `s1_read.py`, `s1_read.txt`; run `runs_gec/_rap_S1_n146_3`), not counted a second time. The network of 2026 day 146 with BeiDou in the integer fixing, 00:00 to 03:00, on the settings of its first run (before `network.cycle_slip.gf_arc_jump_hybrid_m` 4), `network.ring_fix.settle_test` true and nothing else, against the same run without it on the same 354 epochs.
+
+- **The wrong decisions at SYOG00ATA pass the test.** C34, E06 and G16 are decided at 00:46:30, 00:49:30 and 00:51:30 with the integers they have without it, and the same 276 GPS and Galileo link-epochs differ from the control with two systems.
+- **Why:** the test compares a float over its persistence run, 10 epochs or 5 minutes. The floats of SYOG drift over 30 minutes and more; over the 5 minutes they stand at 2.5 to 4.2 MAD of the epoch's candidates, inside the bar.
+- **What it holds back:** 19 links in the network, 229 link-epochs. 16 are decided 1 to 12 epochs later with the same integers. Three are not decided again by 03:00: SYOG00ATA C34 and G29, both the right second decisions, and URUM00CHN C26.
+- **Elsewhere nothing moves:** no integer differs in 238,304 link-epochs held in both. Held in the third hour: GPS -0.13 %, Galileo 0.00 %, BeiDou -0.50 % of the held link-epochs.
+
+**What it says:** the test does not see a slow drift of a whole station. It is no evidence on MAJU00MHL G30 of day 147, the case it was built for. The cause at SYOG00ATA is gone on the settings of today. The state of the key does not change.

@@ -313,10 +313,18 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
                       clock_refloat_sats, registered_clock_sats,
                       shared_phase_keys, registered_code_keys, events_ro, log);
 
+    // A parked entry (its satellite left the layout) keeps its old value in the re-stashed prev_carry.  This
+    // epoch's solve holds nothing of it, so it forms no innovation below, in the monitor or in the census.
+    for (const CarryPrior& cp : prev_carry) {
+        if (!(cp.t_park_s > 0.0)) continue;
+        const std::string key = sharedCarryKey(cp.kind, cp.sat, cp.signal);
+        vce_shared_prior.erase(key);
+        prires_shared_prior.erase(key);
+    }
+
     // Form the PB/CB shared-carry innovations against this epoch's fresh solve and
     // fold them into the monitor (M2, LS-VCE; the D2 analogue of the ambiguity-carry
-    // feed).  In the re-stashed prev_carry, cp.value / cp.var are the solved value and posterior variance,
-    // except on a code bias parked this epoch (its satellite left), which keeps its old ones; the fold
+    // feed).  In the re-stashed prev_carry, cp.value / cp.var are the solved value and posterior variance; the fold
     // prior is the snapshot taken before the clear.  Gated, with best-effort skip mirroring: off, the
     // output is byte-identical.  A mis-mirrored contaminated key changes a monitor number, and the solve
     // only under network.carry_vce_apply, whose factor is estimated from the monitor.
@@ -353,8 +361,8 @@ void networkStashStatus(NetworkRun& run, const NetworkEpoch& ep, EpochEvents& ev
     }
 
     // Prior-residual census: the same innovation over the widened population.
-    // In the re-stashed prev_carry, cp.value / cp.var are the solved value and posterior variance (an
-    // entry parked this epoch keeps its old ones); the prior and its fold decision come from the
+    // In the re-stashed prev_carry, cp.value / cp.var are the solved value and posterior
+    // variance; the prior and its fold decision come from the
     // snapshot taken before the clear.  A key with no snapshot entry had no prior last
     // epoch (a fresh registration) and is absent, since there is no prior residual
     // without a prior.

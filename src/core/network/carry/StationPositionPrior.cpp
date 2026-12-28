@@ -309,7 +309,8 @@ StationPositionPull stationPositionPull(const NetworkKnobs& k, const net::Statio
     for (int a = 0; a < 3; ++a) {
         if (a == 2 && !(k.pos_sigma_u_m > 0.0)) continue;   // up held: not estimated (the split's test)
         const std::size_t ua = static_cast<std::size_t>(a);
-        const double sb = stationPositionStationBirthSigma(k, pc, station, a, now_s);
+        double sb = stationPositionStationBirthSigma(k, pc, station, a, now_s);
+        if (joined && op->joined_sigma_enu[ua] > 0.0) sb = std::hypot(sb, op->joined_sigma_enu[ua]);
         p.birth_sigma_enu[ua] = sb;
         if (pc == nullptr || !pc->enu[ua]) {
             all = false;

@@ -4,16 +4,17 @@
  *        (@c AmbiguityResolverConfig::fix_by_constellation).
  *
  * The cases:
- *   - two constellations, one BeiDou pair 0.3 cycle off its integer on both signals: with
- *     the key off the joint set is refused at the per-pair cap and nothing is written;
- *     with it on GPS is fixed whole, BeiDou stays float, only GPS rows are written, and
- *     the call ends fixed_split;
+ *   - two constellations, one BeiDou pair 0.3 cycle off its integer on both signals: the joint
+ *     set is refused at the per-pair cap, and with the key on too: GPS is not tried alone,
+ *     nothing is written, and the call ends as with the key off;
  *   - one constellation: the key gives today's result, accepted (state, covariance, rows,
  *     ratio, success rate) and refused (ending and ratio), to the last bit;
  *   - two constellations that pass together: today's result, to the last bit;
  *   - three constellations with one BeiDou pair off: GPS and Galileo get the result they have
- *     together without BeiDou, and BeiDou stays float;
- *   - two constellations that pass alone and not together: the first is fixed, the other stays float;
+ *     together without BeiDou, only their rows are written, BeiDou stays float, and the call
+ *     ends fixed_split;
+ *   - three constellations of which any two pass and all three do not: the first two are fixed,
+ *     the third stays float;
  *   - every constellation refused: the call ends as today's;
  *   - some constellations' part of a problem keeps its candidates' runs of the settle condition;
  *   - the held census per constellation: starts and ends at both edges, an end by absence,
@@ -139,69 +140,38 @@ double maxAbsDiff(const Eigen::MatrixXd& a, const Eigen::MatrixXd& b) {
 
 } // namespace
 
-TEST(ArFixByConstellation, OneBeiDouPairOffRefusesTheJointSetAndTheSplitFixesGps) {
+TEST(ArFixByConstellation, NoSmallerSetOfOneConstellationIsSearched) {
     const ArScene s = merge(gpsNearIntegers(), beidouOnePairOff());
-    {
-        ArStageRig off(baseConfig(false));
-        const AmbiguityResolution r = Access::run(*off.resolver, s.pairs, s.x, s.P, s.obs);
-        EXPECT_FALSE(r.success);
-        EXPECT_EQ(r.ending, ArEnding::PairFrac);
-        EXPECT_TRUE(r.fixed_dd_rows.empty());
-        EXPECT_TRUE(r.split_endings.empty());
-    }
-    ArStageRig on(baseConfig(true));
+    // GPS by itself passes every test.
+    ArStageRig alone(baseConfig(true));
+    const ArScene gps = gpsNearIntegers();
+    ASSERT_TRUE(Access::run(*alone.resolver, gps.pairs, gps.x, gps.P, gps.obs).success);
+
+    ArStageRig off(baseConfig(false)), on(baseConfig(true));
+    const AmbiguityResolution a = Access::run(*off.resolver, s.pairs, s.x, s.P, s.obs);
     const AmbiguityResolution r = Access::run(*on.resolver, s.pairs, s.x, s.P, s.obs);
-    ASSERT_TRUE(r.success);
-    EXPECT_EQ(r.ending, ArEnding::FixedSplit);
-    EXPECT_EQ(r.num_fixed, 2);
-    EXPECT_GE(r.ratio, 3.0);
-    EXPECT_LE(r.ratio, 1e4);
-    EXPECT_DOUBLE_EQ(r.search_ratio, r.ratio);
+    EXPECT_FALSE(a.success);
+    EXPECT_EQ(a.ending, ArEnding::PairFrac);
+    EXPECT_TRUE(a.fixed_dd_rows.empty());
+    EXPECT_TRUE(a.split_endings.empty());
 
-    // In letter order: BeiDou refused at the cap, GPS fixed.
-    ASSERT_EQ(r.split_endings.size(), 2u);
+    EXPECT_FALSE(r.success);
+    EXPECT_EQ(r.ending, a.ending);
+    EXPECT_EQ(r.search_ratio, a.search_ratio);
+    EXPECT_EQ(r.num_fixed, a.num_fixed);
+    EXPECT_TRUE(r.fixed_dd_rows.empty());
+    ASSERT_EQ(r.split_endings.size(), 2u);   // in letter order, both judged in the whole set
     EXPECT_EQ(r.split_endings[0].system, 'C');
-    EXPECT_EQ(r.split_endings[0].n_candidates, 2);
-    EXPECT_EQ(r.split_endings[0].ending, ArEnding::PairFrac);
     EXPECT_EQ(r.split_endings[1].system, 'G');
-    EXPECT_EQ(r.split_endings[1].n_candidates, 2);
-    EXPECT_EQ(r.split_endings[1].ending, ArEnding::Fixed);
-    EXPECT_DOUBLE_EQ(r.p_succ, r.split_endings[1].p_s);
-
-    // Rows for GPS only, in candidate order (G05 then G15, against G12's states 0 and 1).
-    ASSERT_EQ(r.fixed_dd_rows.size(), 4u);
-    EXPECT_EQ(r.fixed_dd_rows[0].state_idx_i, 4);
-    EXPECT_EQ(r.fixed_dd_rows[1].state_idx_i, 5);
-    EXPECT_EQ(r.fixed_dd_rows[2].state_idx_i, 2);
-    EXPECT_EQ(r.fixed_dd_rows[3].state_idx_i, 3);
-    for (const auto& row : r.fixed_dd_rows) EXPECT_LT(row.state_idx_i, 6);
-
-    // BeiDou stays float: its states (6 to 11) and their covariance block are untouched.
-    EXPECT_EQ(maxAbsDiff(r.fixed_state.tail(6), s.x.tail(6)), 0.0);
-    EXPECT_EQ(maxAbsDiff(r.fixed_covariance.bottomRightCorner(6, 6), s.P.bottomRightCorner(6, 6)), 0.0);
-    // GPS moved toward its integers (the hold variance 1e-7 m2 is looser than this scene's
-    // 1e-8 m2 states, so the pull is partial): G05 L1C from 7.02 toward 7 cycles.
-    const double lam_l1 = Constants::SPEED_OF_LIGHT / gnss_test::kFL1;
-    EXPECT_LT(std::abs((r.fixed_state(4) - r.fixed_state(0)) / lam_l1 - 7.0), 0.0199);
-
-    // Counters.
-    const auto& c = on.resolver->splitCounters();
-    ASSERT_EQ(c.count('C'), 1u);
-    ASSERT_EQ(c.count('G'), 1u);
-    EXPECT_EQ(c.at('C').searched, 1);
-    EXPECT_EQ(c.at('C').fixed, 0);
-    EXPECT_EQ(c.at('C').endings[static_cast<std::size_t>(ArEnding::PairFrac)], 1);
-    EXPECT_EQ(c.at('G').searched, 1);
-    EXPECT_EQ(c.at('G').fixed, 1);
-    EXPECT_EQ(c.at('G').candidates_fixed, 2);
-    EXPECT_EQ(c.at('G').fixed_apart, 1);
-    // The whole set first, then each alone.
+    for (const ConstellationEnding& e : r.split_endings) {
+        EXPECT_EQ(e.n_candidates, 2);
+        EXPECT_EQ(e.n_fixed, 0);
+        EXPECT_EQ(e.ending, ArEnding::PairFrac);
+    }
     const std::string text = on.logText();
-    const std::size_t whole = text.find("by constellation CG: 4 NL ambs"), alone = text.find("by constellation C: 2 NL ambs");
-    ASSERT_NE(whole, std::string::npos);
-    ASSERT_NE(alone, std::string::npos);
-    EXPECT_LT(whole, alone);
-    EXPECT_NE(on.logText().find("ending=pair_frac"), std::string::npos);
+    EXPECT_NE(text.find("by constellation CG: 4 NL ambs"), std::string::npos);
+    EXPECT_EQ(text.find("by constellation G:"), std::string::npos);
+    EXPECT_EQ(text.find("by constellation C:"), std::string::npos);
 }
 
 TEST(ArFixByConstellation, ASetThatPassesWholeGivesTodaysResultToTheLastBit) {
@@ -253,19 +223,56 @@ TEST(ArFixByConstellation, OneBeiDouPairOffLeavesGpsAndGalileoTheirCommonResult)
     EXPECT_EQ(b.split_endings[1].ending, ArEnding::Fixed);
     EXPECT_EQ(b.split_endings[2].ending, ArEnding::Fixed);
     EXPECT_EQ(b.split_endings[1].ratio, b.split_endings[2].ratio);   // one set
+    EXPECT_EQ(b.split_endings[0].n_fixed, 0);
+    EXPECT_EQ(b.split_endings[1].n_fixed, 2);
+    EXPECT_EQ(b.split_endings[2].n_fixed, 2);
+    EXPECT_GE(b.ratio, 3.0);
+    EXPECT_LE(b.ratio, 1e4);
+    EXPECT_DOUBLE_EQ(b.search_ratio, b.ratio);
+    EXPECT_DOUBLE_EQ(b.p_succ, b.split_endings[2].p_s);
+
+    // Rows of GPS and Galileo only, two signals for each of four pairs.
+    ASSERT_EQ(b.fixed_dd_rows.size(), 8u);
+    for (const auto& row : b.fixed_dd_rows) EXPECT_LT(row.state_idx_i, static_cast<int>(n));
+    // GPS moved toward its integers (the hold variance 1e-7 m2 is looser than this scene's
+    // 1e-8 m2 states, so the pull is partial): G05 L1C from 7.02 toward 7 cycles.
+    const double lam_l1 = Constants::SPEED_OF_LIGHT / gnss_test::kFL1;
+    EXPECT_LT(std::abs((b.fixed_state(4) - b.fixed_state(0)) / lam_l1 - 7.0), 0.0199);
+
+    // Counters.
+    const auto& c = on.resolver->splitCounters();
+    ASSERT_EQ(c.size(), 3u);
+    EXPECT_EQ(c.at('C').searched, 1);
+    EXPECT_EQ(c.at('C').fixed, 0);
+    EXPECT_EQ(c.at('C').endings[static_cast<std::size_t>(ArEnding::PairFrac)], 1);
+    for (const char sys : { 'E', 'G' }) {
+        EXPECT_EQ(c.at(sys).searched, 1);
+        EXPECT_EQ(c.at(sys).fixed, 1);
+        EXPECT_EQ(c.at(sys).candidates_fixed, 2);
+        EXPECT_EQ(c.at(sys).fixed_apart, 1);
+    }
+    // The whole set first, then every two; none alone.
     const std::string text = on.logText();
+    const std::size_t whole = text.find("by constellation CEG: 6 NL ambs"), of_two = text.find("by constellation CE: 4 NL ambs");
+    ASSERT_NE(whole, std::string::npos);
+    ASSERT_NE(of_two, std::string::npos);
+    EXPECT_LT(whole, of_two);
     EXPECT_NE(text.find("by constellation EG: 4 NL ambs"), std::string::npos);
-    EXPECT_EQ(text.find("by constellation G: 2 NL ambs"), std::string::npos);   // fixed together, not alone
-    EXPECT_EQ(on.resolver->splitCounters().at('E').fixed_apart, 1);
+    EXPECT_NE(text.find("ending=pair_frac"), std::string::npos);
+    for (const char* one : { "by constellation C:", "by constellation E:", "by constellation G:" })
+        EXPECT_EQ(text.find(one), std::string::npos);
 }
 
-TEST(ArFixByConstellation, TwoThatPassOnlyAloneGiveOneFix) {
-    // Fractions of 0.14 cycle, inside the per-pair cap: the ratio is 10.9 for each alone and 5.9 for both together.
-    const ArScene s = merge(ArScene("G12", { { "G15", 3.14, 1.14 }, { "G05", 6.86, 1.86 } }),
-                            ArScene("E11", { { "E12", 6.14, 4.14 }, { "E24", -2.14, -5.14 } }, System::Galileo, "L1C", "L5Q",
-                                    kFE1, kFE5a));
+TEST(ArFixByConstellation, ThreeOfWhichAnyTwoPassGiveOneFix) {
+    // Fractions of 0.14 cycle, inside the per-pair cap: the ratio falls with the number of pairs, 5.9 for the four of
+    // two constellations and 4.3 for the six of all three.
+    const ArScene s = merge(merge(ArScene("G12", { { "G15", 3.14, 1.14 }, { "G05", 6.86, 1.86 } }),
+                                  ArScene("E11", { { "E12", 6.14, 4.14 }, { "E24", -2.14, -5.14 } }, System::Galileo, "L1C",
+                                          "L5Q", kFE1, kFE5a)),
+                            ArScene("C23", { { "C25", 5.14, 3.14 }, { "C32", 3.86, 1.86 } }, System::BeiDou, "L2I", "L6I",
+                                    kFB1I, kFB3I));
     AmbiguityResolverConfig together = baseConfig(false), apart = baseConfig(true);
-    together.ratio_threshold = apart.ratio_threshold = 8.0;
+    together.ratio_threshold = apart.ratio_threshold = 5.0;
     ArStageRig off(together), on(apart);
     const AmbiguityResolution a = Access::run(*off.resolver, s.pairs, s.x, s.P, s.obs);
     ASSERT_FALSE(a.success);
@@ -273,12 +280,16 @@ TEST(ArFixByConstellation, TwoThatPassOnlyAloneGiveOneFix) {
     const AmbiguityResolution r = Access::run(*on.resolver, s.pairs, s.x, s.P, s.obs);
     ASSERT_TRUE(r.success);
     EXPECT_EQ(r.ending, ArEnding::FixedSplit);
-    EXPECT_EQ(r.num_fixed, 2);
-    ASSERT_EQ(r.split_endings.size(), 2u);   // E, G: as many pairs, the first in letter order is taken
+    EXPECT_EQ(r.num_fixed, 4);
+    ASSERT_EQ(r.split_endings.size(), 3u);   // C, E, G: as many pairs in every two, the first in letter order are taken
     EXPECT_EQ(r.split_endings[0].ending, ArEnding::Fixed);
-    EXPECT_EQ(r.split_endings[1].ending, ArEnding::None);
-    EXPECT_EQ(r.split_endings[1].p_s, 0.0);
+    EXPECT_EQ(r.split_endings[1].ending, ArEnding::Fixed);
+    EXPECT_EQ(r.split_endings[2].ending, ArEnding::None);
+    EXPECT_EQ(r.split_endings[2].n_fixed, 0);
+    EXPECT_EQ(r.split_endings[2].p_s, 0.0);
     EXPECT_EQ(maxAbsDiff(r.fixed_state.head(6), s.x.head(6)), 0.0);   // GPS untouched
+    EXPECT_EQ(maxAbsDiff(r.fixed_covariance.topLeftCorner(6, 6), s.P.topLeftCorner(6, 6)), 0.0);
+    EXPECT_GT((r.fixed_state.segment(6, 6) - s.x.segment(6, 6)).cwiseAbs().maxCoeff(), 1e-4);
     EXPECT_GT((r.fixed_state.tail(6) - s.x.tail(6)).cwiseAbs().maxCoeff(), 1e-4);
     EXPECT_EQ(on.resolver->splitCounters().at('G').fixed, 0);
     EXPECT_NE(on.resolver->fixByConstellationRunEndLine().find("G: 1 searched, 0 fixed (0 candidates), 0 of them apart, "
@@ -307,7 +318,7 @@ TEST(ArFixByConstellation, APartKeepsItsBlockAndItsRuns) {
 }
 
 TEST(ArFixByConstellation, NothingFixedEndsAsTheWholeSet) {
-    // GPS with three candidates, one 0.3 off; BeiDou with two, one 0.3 off: refused together and alone.
+    // GPS with three candidates, one 0.3 off; BeiDou with two, one 0.3 off.
     const ArScene g("G12", { { "G15", 3.02, 1.02 }, { "G05", 7.30, 2.30 }, { "G20", -4.01, -6.01 } });
     const ArScene s = merge(g, beidouOnePairOff());
     ArStageRig off(baseConfig(false)), on(baseConfig(true));
@@ -424,7 +435,7 @@ TEST(ArFixByConstellation, TraceColumnsOnlyWithTheKey) {
     EXPECT_EQ(h.substr(h.size() - 30), ",ar_gate_by_sys,n_held_by_sys\n");
 
     AmbiguityResolution ar;
-    ar.split_endings  = { { 'C', 2, ArEnding::PairFrac, 6.0, 0.0 }, { 'G', 2, ArEnding::Fixed, 2401.0, 1.0 } };
+    ar.split_endings  = { { 'C', 2, 0, ArEnding::PairFrac, 6.0, 0.0 }, { 'G', 2, 2, ArEnding::Fixed, 2401.0, 1.0 } };
     ar.held_by_system = { { 'C', 0 }, { 'G', 2 } };
     EXPECT_EQ(consumerArGateBySystemLabel(true, ar), "C:pair_frac;G:fixed");
     EXPECT_EQ(consumerHeldBySystemLabel(true, ar), "C:0;G:2");

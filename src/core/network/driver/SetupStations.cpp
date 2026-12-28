@@ -45,7 +45,6 @@
 #include <map>
 #include <memory>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -817,10 +816,12 @@ int networkSetupPhaseFamiliesAsArmed(const NetworkSetupEnv& env, NetworkSetupRes
                 for (const std::string& n : by_row[k][2])
                     both += (both.empty() ? "" : ", ") + n + " (" + families[k].identity.obsCode(ObsType::Phase) + " and "
                           + families[k].member.obsCode(ObsType::Phase) + ")";
-            if (!both.empty())
-                throw std::runtime_error("network.phase_families: the file of " + both + " declares both a member and "
-                                         "its identity; the table reads one tracking per receiver and band (remove one "
-                                         "of the two from the file, or the table).");
+            if (!both.empty()) {
+                log->error("network.phase_families: the file of {} declares both a member and its identity; the table "
+                           "reads one tracking per receiver and band (remove one of the two from the file, or the "
+                           "table).", both);
+                return 1;
+            }
         }
     }
     return 0;

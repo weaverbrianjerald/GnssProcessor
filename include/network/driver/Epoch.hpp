@@ -24,11 +24,13 @@
  *                                                                networkSignalIntegrity, networkMeasurementAdmission (network/slip/SlipFunnel.hpp)
  *   pass_a        EpochPassA           PASS A's sizing           networkPassAHead_, networkPassASlipScan_, networkAprioriClockTrack (modeled), networkAssemblyPrefilter_,
  *                                                                networkSignalIntegrity, networkMeasurementAdmission, networkPhaseAnchorEpoch
- *                                                                (shared_phase_keys), networkPassB_ (present; modeled is read only)
+ *                                                                (shared_phase_keys), networkPassB_ (present; modeled is read only);
+ *                                                                in the fast process networkFastEngineLayout (shared_phase_keys)
  *   columns       EpochColumns         networkAssemblyRegisterColumns_   that seam only
  *   assembly      EpochAssembly        networkPassB_             networkPassB_; est_index_of also networkSolveGlue (each T2 replay rebuilds it);
  *                                                                asm_res also networkRhsAttribHandOver (the epoch's last statement: the retained
- *                                                                frame takes the blocks by swap)
+ *                                                                frame takes the blocks by swap); in the fast process
+ *                                                                networkFastEngineRows alone (network/solve/FastEngine.hpp: the data rows)
  *   dd_build      EpochDdBuild         the DD build              networkBuildCarryDdPriors (the driver's primary call), networkSolveGlue
  *                                                                (each replay's DD rebuild)
  *   ws            EpochWorkspace       construction (empty)      networkSolveGlue (the primary DD build reads it empty)
@@ -83,6 +85,7 @@
 #include "network/qc/GrossLosTypes.hpp"   // GrossLosLeftOut
 #include "network/assembly/RowClassify.hpp"   // kNetDataClasses
 #include "network/slip/SatelliteStep.hpp"   // ClockStepNoise
+#include "network/slip/HeldSide.hpp"        // HeldSideValue
 #include "common/PppObservation.hpp"
 #include <Eigen/Core>
 #include <map>
@@ -215,6 +218,10 @@ struct EpochEvents {
         /// with the most non-reference samples (network.cycle_slip.if_phase_td_sat_centre);
         /// filled only under network.apriori_clock_track, whose seam reads it.
         std::map<std::string, double> sat_centre_col;
+        /// The slip test's values over a stop of the whole network, every arc of every station, at the first epoch after
+        /// it (passAStopMoveStage); empty at every other epoch and with network.ring_fix.network_stop_test_stations off.
+        /// Read by the test of the held integers, which asks them which side of the network moved (network/slip/HeldSide.hpp).
+        std::vector<HeldSideValue> stop_values;
     };
     /// The measurement admission's epoch summary, stamped with the epoch's TOW.
     struct Admission {

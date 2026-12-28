@@ -79,10 +79,12 @@ add_library(gnss_core STATIC
     src/core/config/GnssConfigNetworkPosture.cpp
     src/core/config/GnssConfigCombinations.cpp
     src/core/config/KnownConfigKeys.cpp
+    src/core/config/SettingsInEffect.cpp
     src/core/config/RetiredConfigKeys.cpp
     src/core/logging/LogManager.cpp
     src/core/logging/GatedSink.cpp
     src/core/logging/CsvRotator.cpp
+    src/core/logging/TraceFile.cpp
     src/core/network/diag/RunTraces.cpp
     src/core/products/ProductManager.cpp
     src/core/products/ProductParser.cpp
@@ -186,6 +188,8 @@ add_library(gnss_core STATIC
     src/core/network/driver/SetupProductSink.cpp
     src/core/network/driver/SetupUser.cpp
     src/core/app/ApplicationConsumerReplay.cpp
+    src/core/app/ApplicationVirtualStation.cpp
+    src/sim/RinexObsWriter.cpp
     src/core/app/ClosedLoopUser.cpp
     src/core/network/driver/ApplicationNetworkAssembly.cpp
     src/core/network/driver/Knobs.cpp
@@ -253,6 +257,7 @@ add_library(gnss_core STATIC
 	src/core/network/slip/GfArcJump.cpp
 	src/core/network/slip/SatelliteStep.cpp
 	src/core/network/slip/StationMove.cpp
+	src/core/network/slip/HeldSide.cpp
 	src/core/network/slip/StopReturn.cpp
 	src/core/network/slip/ThreeCarrier.cpp
 	src/core/network/slip/PassASlipScan.cpp
@@ -294,6 +299,7 @@ add_library(gnss_core STATIC
     src/core/realtime/RealTimeEngine.cpp
     src/core/realtime/RealTimeEngineAdmit.cpp
     src/core/realtime/RealTimeEngineSsrDiag.cpp
+    src/core/realtime/RealTimeEnginePredict.cpp
     src/core/realtime/RealTimeEnginePrepare.cpp
     src/core/realtime/RealTimeEngineUnrecorded.cpp
     src/core/realtime/RealTimeEngineGrossRows.cpp
@@ -341,6 +347,7 @@ add_library(gnss_core STATIC
     src/core/realtime/NetworkIonoConstraint.cpp
     src/core/realtime/NetworkIonoFile.cpp
     src/core/realtime/NetworkZwdPrior.cpp
+    src/core/realtime/VirtualStationRules.cpp
     src/core/realtime/NetworkRegionalWire.cpp
     src/core/realtime/NetworkEpochHandover.cpp
     src/core/realtime/PaceClock.cpp
@@ -359,6 +366,8 @@ add_library(gnss_core STATIC
     src/core/network/solve/Estimator.cpp
     src/core/network/carry/InvariantCarryDriver.cpp
     src/core/network/solve/Sbasis.cpp
+    src/core/network/solve/SolveHandOver.cpp
+    src/core/network/solve/SolveHandOverFile.cpp
     src/core/network/solve/PivotElection.cpp
     src/core/network/assembly/ExtraBandScope.cpp
     src/core/network/assembly/SecondCodeScope.cpp
@@ -401,6 +410,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/BlockBaarda.cpp
     src/core/network/qc/Congruence.cpp
     src/core/network/qc/StationVerdict.cpp
+    src/core/network/qc/StationAsk.cpp
     src/core/network/qc/StationReturn.cpp
     src/core/network/qc/StationReturnChecks.cpp
     src/core/network/qc/StationWayBack.cpp
@@ -410,6 +420,7 @@ add_library(gnss_core STATIC
     src/core/network/qc/PriorResidual.cpp
     src/core/network/emit/SolPrep.cpp
     src/core/network/emit/EmitStore.cpp
+    src/core/network/emit/FastProduct.cpp
     src/core/network/emit/LinkIono.cpp
     src/core/network/emit/PbHold.cpp
     src/core/network/emit/BrdcWire.cpp
@@ -519,6 +530,10 @@ add_library(gnss_core STATIC
     src/core/network/assembly/Contributions.cpp
     src/core/network/diag/AmbStateTrace.cpp
     src/core/network/diag/WindupArcs.cpp
+    src/core/network/diag/FastSolveShadow.cpp
+    src/core/network/solve/FastSolve.cpp
+    src/core/network/solve/FastEngine.cpp
+    src/core/network/solve/FastRows.cpp
     src/core/network/ar/AmbFloat.cpp
     src/core/network/assembly/BiasAdmission.cpp
     src/core/filter/NeqAccumulator.cpp
@@ -717,7 +732,6 @@ add_executable(gnss_simulator
     src/sim/SimConfig.cpp
     src/sim/SatClockError.cpp
     src/sim/ScriptedSlips.cpp
-    src/sim/RinexObsWriter.cpp
     src/sim/EphemerisProvider.cpp
     src/sim/TrajectoryGenerator.cpp
     src/sim/IonoDisturbance.cpp
@@ -767,6 +781,7 @@ add_executable(gnss_tests
     tests/test_rinex_header_seed_window.cpp
     tests/network/test_network_normal_equations.cpp
     tests/network/test_held_station_solutions.cpp
+    tests/network/test_station_solution_kept.cpp
     tests/network/test_network_detached_fold.cpp
     tests/network/test_neq_station_prior_before_pd.cpp
     tests/network/test_neq_sparse_station_normals.cpp
@@ -814,6 +829,7 @@ add_executable(gnss_tests
     tests/test_ledger_emit.cpp
     tests/network/test_slip_oracle.cpp
     tests/test_if_phase_slip_detector.cpp
+    tests/test_if_phase_wet_delay.cpp
     tests/test_if_phase_ref_gate_defaults.cpp
     tests/test_if_td_pair_width.cpp
     tests/test_if_td_reseed_on_flag.cpp
@@ -892,6 +908,7 @@ add_executable(gnss_tests
     tests/test_config_extends.cpp
     tests/test_config_combinations.cpp
     tests/test_known_config_keys.cpp
+    tests/test_settings_in_effect.cpp
     tests/test_config_member_dump.cpp
     tests/test_config_signal_priorities.cpp
     tests/test_ambiguity_initial_std.cpp
@@ -975,10 +992,12 @@ add_executable(gnss_tests
     tests/test_realtime_defects.cpp
     tests/test_tcp_client_silence.cpp
     tests/test_ntrip_credentials.cpp
+    tests/test_login_in_address.cpp
     tests/network/test_network_streaming.cpp
     tests/network/test_network_epoch_schedule.cpp
     tests/test_rtcm_logger_lifetime.cpp
     tests/test_safe_logger.cpp
+    tests/test_trace_file.cpp
     tests/test_trace_logger_state.cpp
     tests/test_sbf.cpp
     tests/test_sbf_galileo_bgd.cpp
@@ -1052,6 +1071,7 @@ add_executable(gnss_tests
     tests/test_contract_running_check.cpp
     tests/test_brdc_records_wire.cpp
     tests/test_network_zwd_file_block_read.cpp
+    tests/test_virtual_station_rules.cpp
     tests/test_network_iono_wire.cpp
     tests/test_network_regional_wire.cpp
     tests/test_network_epoch_handover.cpp
@@ -1154,6 +1174,7 @@ add_executable(gnss_tests
     tests/network/test_network_time_windows.cpp
     tests/network/test_network_layout_flags.cpp
     tests/network/test_network_epoch_contract.cpp
+    tests/network/test_setup_nav_records.cpp
     tests/network/test_network_station_build.cpp
     tests/network/test_network_anchor_level_hold.cpp
     tests/network/test_network_harvest_layout.cpp
@@ -1223,12 +1244,19 @@ add_executable(gnss_tests
     tests/network/test_network_run_end.cpp
     tests/network/test_network_entities_records.cpp
     tests/network/test_network_epoch_observers.cpp
+    tests/network/test_network_fast_solve.cpp
+    tests/network/test_network_fast_engine.cpp
+    tests/network/test_network_fast_product.cpp
+    tests/network/test_network_fast_rows.cpp
+    tests/network/test_network_solve_hand_over.cpp
+    tests/network/test_network_solve_hand_over_file.cpp
     tests/network/test_slip_after_restart.cpp
     tests/network/test_network_live_record.cpp
     tests/network/test_network_sat_clock_event.cpp
     tests/network/test_network_iftd_sat_centre.cpp
     tests/network/test_satellite_step.cpp
     tests/network/test_station_move.cpp
+    tests/network/test_held_side.cpp
     tests/network/test_if_slip_trace_row.cpp
     tests/network/test_network_apriori_clock_track.cpp
     tests/network/test_brdc_clock_no_hold.cpp
@@ -1264,6 +1292,7 @@ add_executable(gnss_tests
     tests/network/test_network_station_return.cpp
     tests/network/test_network_station_return_variance.cpp
     tests/network/test_network_station_return_checks.cpp
+    tests/network/test_network_station_ask.cpp
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp
     tests/network/test_network_station_verdict_restart.cpp
@@ -1451,7 +1480,6 @@ add_executable(gnss_simulator_selftest
     tests/sim/test_sim_phase_colour.cpp
     tests/sim/test_sim_beidou.cpp
     tests/sim/test_sim_extra_signals.cpp
-    src/sim/RinexObsWriter.cpp
     src/sim/IonoDisturbance.cpp
     src/sim/SimConfig.cpp
     src/sim/SatClockError.cpp

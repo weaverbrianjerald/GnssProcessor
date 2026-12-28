@@ -140,8 +140,12 @@
 #include "network/ar/ProducerAr.hpp"                         // ProducerArCounters
 #include "network/carry/DdPriorBuild.hpp"                    // DdPriorBuildCounters
 #include "network/diag/StationBlock.hpp"                     // StationBlockCounters
+#include "network/diag/FastSolveShadow.hpp"                  // FastSolveShadowCounters
 #include "network/qc/ClockQc.hpp"                            // ClockQcCounters
 #include "network/diag/ShDevVtec.hpp"                        // ShDevVtecCounters
+#include "network/emit/FastProductCounters.hpp"              // FastProductCounters
+#include "network/solve/FastEngine.hpp"                      // FastEngineCounters, NetworkFastEngineState
+#include "network/solve/SolveHandOver.hpp"                   // SolveHandOverCounters
 #include "network/qc/PostFitSlip.hpp"         // PostFitSlipState (NetworkCarryState::postfit_slip)
 #include "network/qc/StationOpen.hpp"         // StationOpenState (NetworkCarryState::station_open)
 #include "network/qc/PostFitCode.hpp"         // PostFitCodeState (NetworkCarryState::postfit_code)
@@ -511,6 +515,7 @@ namespace GnssProcessor {
         int  station_verdict_fraction_windows{1};   ///< Rule K: read windows in a row at or over the bar that name a station (network.station_verdict_fraction_windows).
         bool station_verdict_pull{};   ///< The pull: a station whose carried position offset stands far outside its prior goes out (network.station_verdict_pull).
         bool station_verdict_variance{};   ///< Rule V: a station whose post-fit rows grew noisier than its own start goes out (network.station_verdict_variance).
+        StationAskForm station_ask{StationAskForm::Off};   ///< The question to a station that stays in, in place of rule K's out edge (network.station_verdict_ask).
         bool   station_way_back{};           ///< The way back: a station out for good is proven again after a wait (network.station_verdict_retry).
         double way_back_retry_s{86400.0};    ///< Its first wait (s; network.station_verdict_retry_s).
         double way_back_every_s{0.0};        ///< After the third failed retry: the wait before each further try (s; network.station_verdict_retry_every_s; 0: given up).
@@ -1087,6 +1092,10 @@ namespace GnssProcessor {
         /// network.trace_windup_arcs: network_windup_arcs.csv, the stations' wind-up accumulators
         /// per arc (any datum; empty in fractional wind-up mode).
         bool trace_windup_arcs{};
+        /// network.trace_fast_solve: network_fast_solve.csv, the fast solve's clocks against the network's.
+        bool trace_fast_solve{};
+        /// network.trace_solve_hand_over: what each solve hands on is taken and put back into its rows (measure-only).
+        bool trace_hand_over{};
         bool phase_datum_prioritized{};   ///< network.phase_datum_prioritized, or implied by @ref GnssProcessor::NetworkKnobs::phase_datum_eq34 "phase_datum_eq34": per-(satellite, signal) anchor stations elected by descending coverage, decoupled from the clock pivot
         // --- eq34 reattach hygiene ---
         // All four are resolved against the datum mode: the loader already disarms them
@@ -1916,6 +1925,9 @@ namespace GnssProcessor {
         /// the off path is structurally byte-identical (standing invariant 6).  A resumed leg starts with nothing
         /// held, unless the chain memory section puts its links and maps back (network.resume_chain_restore).
         std::unique_ptr<NetworkRingFix> ring_fix;
+        /// The fast process (network.fast_engine.*, include/network/solve/FastEngine.hpp): the arcs that broke, the last
+        /// epochs' wind-up counts and the hand-over in use.  Null in every run that solves the network.
+        std::unique_ptr<NetworkFastEngineState> fast_engine;
         /// The wind-up walk through a stop of the whole network (network.stop_windup_walk, network/slip/StopReturn.hpp):
         /// the last stop, the arcs walked through it and the counters.  Unused with the key off.  Not snapshotted: the
         /// accumulators, which are, tell a resumed leg how long the stop was.
@@ -1931,6 +1943,10 @@ namespace GnssProcessor {
         /// network/qc/StationVerdict.hpp): their origin and the open one.  Unused with both keys off.  Not
         /// snapshotted: a resumed leg starts its windows at its first epoch.
         StationVerdictWindows verdict_windows;
+        /// The links behind the question to a station that stays in (network.station_verdict_ask,
+        /// network/qc/StationAsk.hpp): the open window's, by station and satellite, and this epoch's.  Empty with the key
+        /// off.  Not snapshotted: a resumed leg starts its windows, and no question stands.
+        StationAskTally station_ask;
         /// The earthquake response (network.station_open_response, network/qc/StationOpen.hpp): route B's window,
         /// route A's group and reading, the run counters.  Unused with the key off.  Not snapshotted: a resumed leg
         /// starts with no window open (the openings themselves are in the stations' position records).
@@ -1951,7 +1967,8 @@ namespace GnssProcessor {
         /// §18.10): epochs remaining during which the MW/LLI drain is diagnostic only after
         /// a warm resume.  Armed by networkTryWarmResume, decremented once per processed
         /// epoch at the PASS-A drain dispatch, never serialized (each resume is its own
-        /// seam).  0 on every continuous epoch.
+        /// seam).  0 on every continuous epoch.  The fast process sets it after its own start
+        /// (networkFastEngineArm, networkFastEngineNote).
         int resume_slip_warmup_left{0};
         /// network.resume_d5_warmup_ep countdown (SPEC_event_harness §21.6):
         /// processed epochs remaining during which the D5 innovation gate is
@@ -2682,9 +2699,13 @@ namespace GnssProcessor {
     ///   LedgerEmitCounters                 network/emit/LedgerEmit.hpp
     ///   DdPriorBuildCounters               network/carry/DdPriorBuild.hpp
     ///   StationBlockCounters               network/diag/StationBlock.hpp
+    ///   FastSolveShadowCounters            network/diag/FastSolveShadow.hpp
+    ///   FastEngineCounters                 network/solve/FastEngine.hpp
+    ///   FastProductCounters                network/emit/FastProductCounters.hpp
     ///   ClockQcCounters                    network/qc/ClockQc.hpp
     ///   ShDevVtecCounters                  network/diag/ShDevVtec.hpp
     ///   RhsAttribCounters                  network/qc/RhsAttrib.hpp
+    ///   SolveHandOverCounters              network/solve/SolveHandOver.hpp
     struct NetworkServiceCounters
         : SolveStationsCounters,
           StationEntryCounters,
@@ -2784,9 +2805,13 @@ namespace GnssProcessor {
           LedgerEmitCounters,
           DdPriorBuildCounters,
           StationBlockCounters,
+          FastSolveShadowCounters,
+          FastEngineCounters,
+          FastProductCounters,
           ClockQcCounters,
           ShDevVtecCounters,
-          RhsAttribCounters {};
+          RhsAttribCounters,
+          SolveHandOverCounters {};
 
     /// @brief The run's state in one object: the knobs, the carry, the entity tables, the counters and the run-scope observers.
     ///

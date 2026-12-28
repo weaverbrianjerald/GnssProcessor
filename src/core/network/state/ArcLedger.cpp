@@ -403,6 +403,7 @@ namespace GnssProcessor {
                 a.adm_state            = ArcState::Tracking;
                 a.ep_adm_state_changed = epoch_idx_;
                 a.ep_adm_run_start     = epoch_idx_;
+                a.t_adm_run_start_s    = t_s_;
                 a.adm_gap_len_ep       = 0;
                 a.adm_reason_mask      = kArcReasonNone;
                 break;
@@ -413,6 +414,7 @@ namespace GnssProcessor {
                 a.adm_state            = ArcState::Reentered;
                 a.ep_adm_state_changed = epoch_idx_;
                 a.ep_adm_run_start     = epoch_idx_ + 1;   // the run counts from the epoch after the return
+                a.t_adm_run_start_s    = t_s_;
                 // The column this return lands on is a fresh one when the prune
                 // destroyed it inside the gap.  Reported on the edge
                 // and then cleared, so the mark describes one gap and does not carry

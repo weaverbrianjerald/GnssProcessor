@@ -28,6 +28,8 @@
 #include "network/driver/EpochAdmission.hpp"     // networkFastForward, networkAdmitEpoch
 #include "network/slip/SlipFunnel.hpp"       // the slip funnel's drains
 #include "network/slip/StopReturn.hpp"       // the wind-up walked through a stop of the network
+#include "network/emit/FastProduct.hpp"      // the one product, written by the fast process
+#include "network/solve/FastEngine.hpp"      // the fast process's seams
 #include "network/solve/PhaseAnchorEpoch.hpp" // the phase datum of the epoch
 #include "network/slip/GapResumeCensus.hpp"    // the arc-resumption bridge census
 #include "network/driver/EpochObservers.hpp"  // the measure-only instruments, a declared table
@@ -86,6 +88,7 @@
 #include "network/ar/FixedCycles.hpp" // the fixed-cycle fold and its ledger of fixed cycles: a detached held solve only the emission reads
 #include "network/carry/Inject.hpp"
 #include "network/qc/StationVerdict.hpp"   // networkStationVerdict, networkStationVerdictWithhold
+#include "network/qc/StationAsk.hpp"      // networkStationAsk
 #include "network/qc/StationReturn.hpp"    // networkStationReturn, networkStationVerdictColdReturn
 #include "network/qc/StationWayBack.hpp"   // networkStationWayBackOpen, networkStationWayBackClose
 #include "network/qc/StationCommands.hpp"  // networkStationCommands
@@ -292,7 +295,9 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // ambiguity onto a contaminated cold-start value would propagate that value.
     // n_emitted here excludes the current epoch, which is not yet emitted.
     const double pl_now_s   = TimeUtils::continuousGpsSeconds(se.time);
-    const bool   carry_warm = pl_on && (static_cast<int>(n_emitted) >= pl_warmup);
+    // The fast process (network/solve/FastEngine.hpp) emits nothing and holds a converged network's values from its first
+    // epoch: it is warm from the start, or its slip scan would see breaks and not act on them.
+    const bool   carry_warm = pl_on && (static_cast<int>(n_emitted) >= pl_warmup || networkFastEngineOn(run));
     ep.clock = EpochClock{ dt, pl_now_s, carry_warm, carry_dt };
 
     // The first epoch after a stop of the whole network: the wind-up accumulators walked through it, before any station
@@ -372,6 +377,25 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // leave the ≥ 2-station code-bias coverage gate counting a station that feeds it
     // nothing.  No-op unless network.adm_screen or network.adm_trace.
     networkMeasurementAdmission(run, ep, ep.pass_a, ep.funnel, ep.events);
+
+    // The fast process (network/solve/FastEngine.hpp): this epoch's satellite clocks alone, on another process's solve.
+    // Here, where the station models, the slip scan and the screens are done and everything below belongs to a network
+    // solve.  No-op unless network.fast_engine.hand_over_dir.
+    if (networkFastEngineOn(run)) {
+        networkFastEngineNote(run, ep);
+        networkFastProductRead(run);   // what the slow process has written; the choice of the solve asks for it
+        const FastSolveInUse in_use = networkFastEngineTake(run, ep);
+        networkFastEngineLayout(run, ep, ep.pass_a);
+        if (networkAssemblyRegisterColumns_(run, ep, ep.columns) == EpochAction::SkipEpoch) return LoopSignal::Next;
+        networkFastEngineRows(run, ep, ep.assembly);
+        const std::vector<FastClock> clocks = networkFastEngineSolve(run, ep, in_use);
+        networkFastProductWrite(run, ep, in_use, clocks);   // no-op unless network.fast_engine.slow_product
+        networkFastEngineClose(run, ep);
+        networkSubEnd(run, SB_PREASM);
+        networkSectionTimersReadout(run, ep, sec);
+        return LoopSignal::Next;
+    }
+
     // The phase datum (network/solve/PhaseAnchorEpoch.cpp): the final shared phase-bias set
     // and the station that anchors each (sat,signal).  After the admission screen, whose
     // withholds prune the states an election could otherwise pin.
@@ -664,6 +688,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     // The station-users of the stations out, on this epoch's products; a settled one returns from the next epoch.
     networkStationReturn(run, ep, verdict_withheld);
     networkStationVerdict(run, ep);   // RAIM's naming and the congruence sweep of this epoch; acts from the next
+    networkStationAsk(run, ep);       // the questions that stand: a station's own receiver answers while it stays in
     networkStationWayBackClose(run, ep);   // this epoch's final edges, from the two steps above: the next wait
     networkSubBegin(run, SB_STASH_STATUS); // carry re-stash + VCE fold + epoch-status QC
     networkStashStatus(run, ep, ep.events);
