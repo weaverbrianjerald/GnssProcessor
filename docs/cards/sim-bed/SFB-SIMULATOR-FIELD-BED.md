@@ -5,14 +5,14 @@
 - **id:** SFB
 - **topic:** sim-bed
 - **status:** open
-- **summary:** Registered 2026-12-27. The reference set of the simulator (`simnet60_quiet_col_24h`, made 2026-10-01) carries conventions the field files have left, dates its orbit file up to 18 microseconds off and cannot be used before 00:31. A new set, `simnet60_field_24h`, dates the files exactly, reads the days before and after, and takes the corrected Sun, the satellites' turns, the antennas' azimuth and the tide's sign of the field files. It adds BeiDou and four signals. A start at midnight on it is clean, and the two rows of record at six hours hold no wrong integer on it. It stands beside the reference set until the managing session switches.
+- **summary:** Registered 2026-12-27. The reference set of the simulator (`simnet60_quiet_col_24h`, made 2026-10-01) carries conventions the field files have left, dates its orbit file up to 18 microseconds off and cannot be used before 00:31. A new set, `simnet60_field_24h`, dates the files exactly, reads the days before and after, and takes the corrected Sun, the satellites' turns, the antennas' azimuth and the tide's sign of the field files. It adds BeiDou and four signals. A start at midnight on it is clean, and the two rows of record at six hours hold no wrong integer on it. The two simulator reference files read it since the switch of 2026-12-27; the frozen lineage keeps the earlier set.
 - **dates in the text:** 2026-12-27
 - **knobs / posture:** recipe keys, all off by default: `products.exact_epoch_time`, `products.adjacent_days`, `corrections.sun_frame_correction`, `noise.code_tau_s`, `signals.beidou`, `signals.extra`. No key of the engine is new. A run on the set turns on `estimation.enable_sun_frame_correction`, `processing.enable_noon_turn_attitude`, `processing.enable_eclipse_attitude`, `model_corrections.satellite_pcv_azimuth_from_y` and `model_corrections.solid_tide_iers_2007_sign`.
 - **code:** `src/sim/main.cpp`, `src/sim/SimConfig.cpp`, `src/sim/EphemerisProvider.cpp` (`TruthConventions`), `include/sim/ExtraSignals.hpp`; tests `tests/sim/test_sim_selfconsistency.cpp`, `test_sim_beidou.cpp`, `test_sim_extra_signals.cpp`; recipes `config/sim/simnet60_field_24h.json`, `simnet60_field_1s.json`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_newbed`; sets under `D:/GnssProcessorSupport/sim_sets/`.
 - **source:** card [CTU2](../../record/refound/CTU2_level_recursion_followup_2026-09-29.md) section 13, card [SPA](../network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md) section 8, page `gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`; order `gates/week_1221/orders/adopt_1227.md`.
 
-**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). The bar set for the switch is met. The reference set stays in force until the switch (section 6).
+**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). Open: the 1 s set, and the five tools that must read the folder from the run.
 
 ## 1. What differs from the reference set
 
@@ -127,3 +127,20 @@ By the managing session's word of that day, on the author's rule to adopt what h
 The five that move should read the folder from the run's own `network.ring_fix.truth_root`, as `gates/manager_tools/audit_free_of_frames.py` does. `scripts/event_leg.py` and `scripts/cost_attrib/abba.sh` name the reference file with the late start of the earlier set. Both work on the new one, 31 minutes in.
 
 **Three systems on the set** (session regional-loss, 2026-12-27, run `runs_gec/_rap_D2_newbed_2`, the engine of the BeiDou port, two hours from 00:00:30 with the settings of the clean start): 158,853 held link-epochs right (GPS 58,480, Galileo 45,948, BeiDou 54,425), 0 wrong, 0 wrong decisions, by the engine's audit. BeiDou-3 on B1I and B3I; the BeiDou-2 satellites were left out by name; B2a and B1C were not used. None of the 94,938 GPS and Galileo integers shared with the two-system run differs.
+
+## 9. Six hours from 00:00:30, 2026-12-27
+
+The switch takes the late start away, so both networks ran once over the record's length from the first epoch. Engine m1227r51; the files are the two new reference files but for the output path and the thread counts (compared leaf by leaf). Forecast frozen before the runs were asked (`gates/orbit_design_1221/switch/FORECAST_six_hours_from_midnight.md`, 257e7a8e).
+
+**The bar is met: no wrong integer and no wrong decision in either,** by the engine's audit and by the count free of frames (675 and 917 decisions with two systems, 900 with GPS alone).
+
+| | Forecast | GPS and Galileo | GPS alone |
+|---|---|---|---|
+| held link-epochs right | within 4 % of 415,941 and 226,190 | 417,738 (+0.4 %) | 231,542 (+2.4 %) |
+| ionosphere-free phase, GPS, Galileo | within 5 % of 5.88 and 5.35, of 5.85 | 5.90, 5.35 mm | 5.88 mm |
+| products of the first two hours | those of the two-hour runs | the same, 104,699 lines | the same, 46,319 lines |
+| built-in user, hours 3 to 6 | each under 60 mm, mean under 35; GPS alone hour 3 under 200, then under 50 | 14.9, 14.9, 30.9, 17.4 | 18.6, 19.0, 30.9, 24.4 |
+
+The user's hours 1 and 2: 512 and 43 mm, and 811 and 195 mm.
+
+**Pins.** The fingerprint of `golden_sim_refound` moves from d8271c6cc5bb0f98 to 4c86e1a51e746668. Those of the field and BeiDou files stay.
