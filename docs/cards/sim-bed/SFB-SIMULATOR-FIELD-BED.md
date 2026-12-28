@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_newbed`; the reference set `C:/GnssProcessor/runs/simnet60_field_24h`, its source and the other sets under `D:/GnssProcessorSupport/sim_sets/`.
 - **source:** card [CTU2](../../record/refound/CTU2_level_recursion_followup_2026-09-29.md) section 13, card [SPA](../network-vehicle/SPA-SATELLITE-PCV-AZIMUTH.md) section 8, page `gates/orbit_design_1221/SIM_BED_FOR_THE_AUTHOR.md`; order `gates/week_1221/orders/adopt_1227.md`.
 
-**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). A set at 1 s is made, 75 minutes of all 61 stations (section 11). Open: the same minutes with satellite clocks that move within 30 s, and three graders that need `--fixture` for a run on the new set.
+**Outcome.** Open. The simulator has every option, each off by default and proven to change nothing when off. The whole set is made, 61 stations. On it a network starts at 00:00:30 with the engine as armed and holds no wrong integer, with two systems and with GPS alone. The two rows of record, six hours from 00:31, hold none either, and 2.2 % and 4.6 % more links than on the reference set (section 7). Six hours from 00:00:30 hold none (section 9). By the managing session's word the two simulator reference files read the new set (section 8). A set at 1 s is made, 75 minutes of all 61 stations (section 11), and the same minutes with satellite clocks that move within 30 s, which need a clock file of their own (section 12). Open: three graders that need `--fixture` for a run on the new set.
 
 ## 1. What differs from the reference set
 
@@ -186,3 +186,28 @@ So the form is about right at 3 and 5 s in the median, with single satellites fr
 **Proof.** Without the key the simulator writes the files it wrote before, to the byte (S30 of the 1 s set, 14 files, `gates/orbit_design_1221/clk/same.txt`). The self-test passes, 112 of 112, three of them new: the process keeps its sigma and is smooth at short times, a form changes its own satellite only, and the loader refuses what cannot be made.
 
 **The second set**, `simnet60_field_1s_clk`, is the same 75 minutes with a form for each of the 95 satellites (recipe `config/sim/simnet60_field_1s_clk.json`). It is being made.
+
+## 12. The set with moving clocks is made, and it needs a clock file of its own, 2026-12-28
+
+**Made.** `D:/GnssProcessorSupport/sim_sets/simnet60_field_1s_clk` holds all 61 stations, whole, 6.4 GB. The truth of the clocks is the same at the two stations compared (S01, S30). Changes over 1, 5 and 30 s (rms): G05 2.3, 10.0 and 44 mm; G12 1.5, 6.0 and 26 mm; E19 2.8, 6.0 and 15 mm; G24, a quiet one, 0.3, 0.9 and 1.8 mm. Between two epochs the motion is a straight line.
+
+**The day's clock file does not know these clocks, not even at its 30 s records.** The simulator adds the forms on top of the file. A real 30 s clock file holds a clock at its records and misses only the motion between them. A network on the set with the day's own file is therefore a network whose a priori does not know the clocks. The session on the build time found this (`gates/full_network_1227/ONE_PRODUCT.md`, sections 6e and 6f): such a network followed 16 % of the noisy GPS clocks' steps from record to record, because `network.clock_anchor_q` ties each clock to its value before.
+
+**The folder to use** is `D:/GnssProcessorSupport/sim_sets/simnet60_field_1s_clk_products`, as `files.internal_data_root`. It is the data folder of 2024 days 128 to 130 with the forms added to the clock file of day 129 at every 30 s record, for all 95 satellites (maker and check: `gates/orbit_design_1221/clk/products_root.py`).
+
+- **Checked:** 14,250 records lie inside the set, each changed by the simulator's own motion with no difference in the digits of the file. Every other line and file is unchanged.
+- **Outside the set** a record keeps the first or the last value of the truth. The set ends at 01:15:29.
+- **All three days are needed.** With day 129 alone, orbits near midnight are off by up to 91 mm (00:02:30; median 4 mm), by up to 33 mm at 00:07:30, and by nothing from 00:27:30 on.
+
+**What a network of 75 minutes holds** (60 stations at 30 s, GPS and Galileo, `held_by_time.txt` beside the maker):
+
+| Clocks | Products | Right held link-epochs | Wrong | Held links at an epoch, 00:30 to 00:45 | 01:00 to 01:15 |
+|---|---|---|---|---|---|
+| straight lines | the day's | 40,106 | 0 | 218 | 617 |
+| moving | the day's | 28,850 | 18 | 123 | 510 |
+| moving | forms at the records, day 129 alone | 37,261 | 0 | 189 | 597 |
+| moving | the folder above | 39,699 | 0 | 218 | 616 |
+
+So with the folder the network fixes as it does where the clocks do not move. The bar of its run was fixed before: exit 0, no wrong link, and a count within 1 % of the third row's. **The last part failed,** the count is 6.5 % above. The row was the wrong measure, since its orbits lack the neighbouring days. The count is 1.0 % below the first row's, a comparison chosen after the run. The first row was made with another build of the engine.
+
+**Which question needs which file.** With the folder the set stands for work after the fact, with a final clock file. With the day's own file it stands for the worst case of a live network, whose a priori knows nothing of this motion.
