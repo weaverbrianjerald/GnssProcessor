@@ -519,3 +519,14 @@ OAKR 318, 18 h, settles 5.0 mm worse, the size of the bar: its fix comes at minu
 sooner: 2 to 5 cm in a float that states 50.
 
 **Counted for the second reader** (cards-census, agree): of 230 losses in 196 kept starts none is followed by rows with the old reference again, so a release at the first epoch outside gives nothing away.
+
+## 2026-12-27, round 52: two kept arms with the key on move by the held plane reference
+
+The section above named twelve starts and no arm that the integration line keeps. Two of those have `network.closed_loop.iono_file_error_state` on, both on Oregon day 316, and both move by the mend of the held reference alone: the engine with that piece alone gives the round's bytes (`D:/GnssProcessorSupport/gates/merge_r52/README.md`, section 3, and `attr.txt`).
+
+| | what moves |
+|---|---|
+| `_rap_live_rtcm`, MTCL, a live receiver | the plane reference changes from 04:31 on, once the receiver is outside the hull of its sites; rows refused as "outside hull" 349 to 208; the position by 5.0 mm at most; the last hour's median error 20.5 to 19.4 mm; 346 epochs fixed in both |
+| `_rap_K1_316_cabl`, CABL | the ionosphere trace alone, no position |
+
+So a run of either arm is compared with a run of round 52 or later, not with an older one. The key stays off in every reference file.

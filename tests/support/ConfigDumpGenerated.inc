@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 661 public const getters without arguments; 1720 dump statements.
+// 663 public const getters without arguments; 1722 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1749,8 +1749,10 @@ add("getArPrimaryBands", cfg.getArPrimaryBands());
 add("getArNlSigmaFloorCyc", cfg.getArNlSigmaFloorCyc());
 add("getArHoldReleaseCyc", cfg.getArHoldReleaseCyc());
 add("getArSearchUnheldOnly", cfg.getArSearchUnheldOnly());
+add("getArFixByConstellation", cfg.getArFixByConstellation());
 add("getPhaseScaleMeasure", cfg.getPhaseScaleMeasure());
 add("getFloatPhaseScale", cfg.getFloatPhaseScale());
+add("getThirdSignalPhaseSigmaScale", cfg.getThirdSignalPhaseSigmaScale());
 add("getArRefloatPartnerSignal", cfg.getArRefloatPartnerSignal());
 add("getArActiveSystems", cfg.getArActiveSystems());
 add("getLoggingConfig.enable_main_log", cfg.getLoggingConfig().enable_main_log);

@@ -21,9 +21,10 @@ in parallel, and prints one scorecard.
 thread keys (processing.eigen_threads, network.parallel_max_threads) take 4 unless --set names them
 or --threads states another count, so a run copy shares the gate and the reference files keep the
 engine's own count (the outputs do not depend on it).  A simulator network arm (every station named
-...SIM) whose network.start_offset_hours is below 0.5 starts inside the fixture's first 30 minutes,
-where the satellite positions are extrapolated off the orbit table, and is refused unless --allow-
-early-sim-start says it is meant.  A replay arm (network.closed_loop.replay_products_path set) made
+...SIM) whose network.start_offset_hours is below 0.5 starts inside the fixture's first 30 minutes.
+On a set made before 2026-12-27 the satellite positions there are extrapolated off the orbit table,
+and the arm is refused unless --allow-early-sim-start says it is meant.  A set whose own recipe reads
+the days before and after and dates the files exactly (simnet60_field_24h, card SFB) starts clean.  A replay arm (network.closed_loop.replay_products_path set) made
 from a network run's arm or a reference file takes network.start_offset_hours 0 unless --set names
 it: the run's products begin at its own start and the replay driver applies the offset again from
 the products' first epoch, so an inherited offset would skip it twice; a replay made from a replay
@@ -714,7 +715,7 @@ def apply_roster(net, path, dropped):
 
 THREAD_KEYS = ("processing.eigen_threads", "network.parallel_max_threads")
 DEFAULT_THREADS = 4          # a run beside others on the gate; the outputs do not depend on the count
-SIM_EARLY_START_H = 0.5      # the simulator fixture's first 30 minutes: satellite positions extrapolated off the orbit table
+SIM_EARLY_START_H = 0.5      # the first 30 minutes of a simulator set made from one day's orbit file: positions extrapolated off its table
 
 
 def default_threads(arm, set_keys, threads):
@@ -770,17 +771,33 @@ def is_simulator(cfg):
     return bool(st) and all(str(s.get("name", "")).endswith("SIM") for s in st)
 
 
+def simulator_set_starts_clean(cfg):
+    """True when the simulator set was made with its orbit and clock files dated exactly and read with the days before
+    and after, as the configuration the simulator leaves beside each station's folder says.  A set without that
+    file, or without the two settings, does not start clean."""
+    net = cfg["network"]
+    st = net["stations"][0]
+    root = (net.get("ring_fix") or {}).get("truth_root") or os.path.dirname(os.path.dirname(st.get("rinex_path", "")))
+    try:
+        with open(f"{root}/_child_{st['name']}.json", encoding="utf-8") as f:
+            products = json.load(f).get("products") or {}
+    except (OSError, ValueError):
+        return False
+    return bool(products.get("exact_epoch_time") and products.get("adjacent_days"))
+
+
 def early_start_guard(arm, allowed):
-    """Refuse a simulator network arm whose start lies inside the fixture's first 30 minutes (network.start_offset_hours
-    below 0.5): those epochs carry extrapolated satellite positions, and a run that starts there holds wrong integers.
-    A replay arm starts with its products and is not refused.  --allow-early-sim-start says the early start is meant."""
-    if allowed or is_replay(arm) or not is_simulator(arm):
+    """Refuse a simulator network arm whose start lies inside the first 30 minutes (network.start_offset_hours below
+    0.5) of a set that does not start clean: those epochs carry extrapolated satellite positions, and a run that starts
+    there holds wrong integers.  A replay arm starts with its products and is not refused.  --allow-early-sim-start
+    says the early start is meant."""
+    if allowed or is_replay(arm) or not is_simulator(arm) or simulator_set_starts_clean(arm):
         return
     off = float((arm.get("network") or {}).get("start_offset_hours") or 0.0)
     if off < SIM_EARLY_START_H:
         raise SystemExit(f"rapid_arm make: a simulator arm starting {off:g} h into the fixture lies inside its first "
-                         f"30 minutes (extrapolated satellite positions): set network.start_offset_hours (the "
-                         f"reference file carries 0.504167) or pass --allow-early-sim-start if the early start is meant")
+                         f"30 minutes, which this set extrapolates off its orbit file: set "
+                         f"network.start_offset_hours 0.504167 or pass --allow-early-sim-start if the early start is meant")
 
 
 # The reference file of each lineage, by bed and active systems (config/golden/).
@@ -1591,7 +1608,7 @@ def cmd_selftest(_):
         chk(arm["processing"]["eigen_threads"] == 2 and arm["network"]["parallel_max_threads"] == 8,
             "--threads states the count of a key --set does not name; a key set with --set wins")
         # The simulator's early start: a simulator network arm starting inside the first 30 minutes is refused
-        # unless --allow-early-sim-start says it is meant; the reference file's 0.504167 passes; a replay arm made
+        # unless --allow-early-sim-start says it is meant or the set itself starts clean; 0.504167 passes; a replay arm made
         # from a network arm takes offset 0 (its products start at the run's start) and is not refused; a replay
         # made from a replay keeps its offset (the user's own join).
         sbase = d + "/sbase.json"
@@ -1611,12 +1628,24 @@ def cmd_selftest(_):
         except SystemExit as ex:
             chk("first 30 minutes" in str(ex) and "--allow-early-sim-start" in str(ex), f"the refusal says why: {ex}")
         chk(not os.path.exists(RUNS + "/_rap_early"), "a refused simulator arm writes no directory")
+        for tag, products, passes in (("whole", {"exact_epoch_time": True, "adjacent_days": True}, True),
+                                      ("half", {"exact_epoch_time": True}, False)):
+            os.makedirs(f"{d}/{tag}/S01000SIM")
+            json.dump({"products": products}, open(f"{d}/{tag}/_child_S01000SIM.json", "w"))
+            st = {"name": "S01000SIM", "rinex_path": f"{d}/{tag}/S01000SIM/o.rnx"}
+            json.dump({"network": {"stations": [st], "closed_loop": {}}}, open(f"{d}/{tag}.json", "w"))
+            try:
+                smake(f"early_{tag}", f"{d}/{tag}.json")
+                made = True
+            except SystemExit:
+                made = False
+            chk(made is passes, f"an early start on a set whose recipe says {products}: {'made' if passes else 'refused'}")
         smake("early_ok", s0, early=True)
         chk(json.load(open(RUNS + "/_rap_early_ok/rapid.json")).get("allow_early_sim_start") is True,
             "--allow-early-sim-start makes the arm and records it")
         smake("late", sbase)
         chk(json.load(open(RUNS + "/_rap_late/arm.json"))["network"]["start_offset_hours"] == 0.504167,
-            "the reference file's start passes and is kept")
+            "a start past the first 30 minutes passes and is kept")
         # (the made-up base C:/x has no recorded config: the replay-base guard is passed with its flag here and
         # tested on its own below)
         smake("rep", sbase, ["network.closed_loop.replay_products_path=C:/x/products.txt"], allow_base=True)

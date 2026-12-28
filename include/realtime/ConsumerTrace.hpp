@@ -62,6 +62,23 @@ inline constexpr const char* kConsumerTraceHeader =
 inline constexpr std::size_t kConsumerTraceColumns = 23;
 
 /**
+ * @brief Header of `closed_loop_trace.csv` (newline-terminated).
+ *
+ * @ref kConsumerTraceHeader, with two columns appended when the consumer searches per
+ * constellation (AmbiguityResolverConfig::fix_by_constellation): `ar_gate_by_sys`, the
+ * endings of the search's parts, `<letter>:<ending>` joined by ';' in letter order (for
+ * example `C:pair_frac;G:fixed`), empty when no search ran; and `n_held_by_sys`, the held
+ * satellite pairs per constellation at the census, `<letter>:<count>` the same way (for
+ * example `C:0;G:5`), empty when the census did not run.  They are appended last, as every
+ * column since the first fourteen, so positional readers are unchanged, and they exist
+ * only with the key on, so the file is byte-identical with it off.
+ *
+ * @param by_constellation True when the consumer searches per constellation.
+ * @return The header line.
+ */
+std::string consumerTraceHeader(bool by_constellation);
+
+/**
  * @brief One row of `closed_loop_trace.csv`: the consumer's solution at one epoch.
  *
  * The writer fills the identity, the error and the sigma; @ref fillConsumerTraceAr
@@ -91,6 +108,16 @@ struct ConsumerTraceRow {
     int         n_held{ 0 };            ///< Of them, held by a fix (0 when AR did not run).
     int         held_joined{ 0 };       ///< Satellites that joined the held set this epoch.
     int         held_left{ 0 };         ///< Satellites that left the held set this epoch.
+
+    /// The consumer searches per constellation: the row carries @ref ar_gate_by_sys
+    /// (see @ref consumerTraceHeader).  Set by the writer from the configuration.
+    bool        by_constellation{ false };
+    /// The endings of the search's parts per constellation (written only with
+    /// @ref by_constellation; see @ref consumerArGateBySystemLabel).
+    std::string ar_gate_by_sys;
+    /// Held satellite pairs per constellation at the census (written only with
+    /// @ref by_constellation; see @ref consumerHeldBySystemLabel).
+    std::string n_held_by_sys;
 };
 
 /**
@@ -110,6 +137,29 @@ struct ConsumerTraceRow {
  * @return The label (contains no comma).
  */
 std::string consumerArGateLabel(bool ar_ran, const AmbiguityResolution& ar);
+
+/**
+ * @brief The `ar_gate_by_sys` label: the endings of the parts of a search per
+ *        constellation (AmbiguityResolution::split_endings).
+ *
+ * @param ar_ran True when the engine attempted AR this epoch.
+ * @param ar     The engine's last AR result (read only when @p ar_ran).
+ * @return `<letter>:<ending>` per part joined by ';' in letter order (for example
+ *         `C:pair_frac;G:fixed`); empty when AR did not run or no part was searched.
+ *         Contains no comma.
+ */
+std::string consumerArGateBySystemLabel(bool ar_ran, const AmbiguityResolution& ar);
+
+/**
+ * @brief The `n_held_by_sys` label: held satellite pairs per constellation at the census
+ *        (AmbiguityResolution::held_by_system).
+ *
+ * @param ar_ran True when the engine attempted AR this epoch.
+ * @param ar     The engine's last AR result (read only when @p ar_ran).
+ * @return `<letter>:<count>` joined by ';' in letter order (for example `C:0;G:5`); empty
+ *         when AR did not run or the census did not.  Contains no comma.
+ */
+std::string consumerHeldBySystemLabel(bool ar_ran, const AmbiguityResolution& ar);
 
 /**
  * @brief Fill the ambiguity-resolution columns of @p row from the engine's last AR
@@ -149,6 +199,9 @@ double sigma3dFromCovariance(const Eigen::Matrix3d& p_ecef);
 
 /**
  * @brief Format one @ref GnssProcessor::ConsumerTraceRow "ConsumerTraceRow" as a CSV line for @ref GnssProcessor::kConsumerTraceHeader "kConsumerTraceHeader".
+ *
+ * With @c by_constellation the line carries @c ar_gate_by_sys and @c n_held_by_sys as two
+ * more columns, for the header of @ref consumerTraceHeader; without it the line is unchanged.
  *
  * Pure (no I/O, no engine state), so the schema is unit-testable on its own
  * (tests/test_consumer_trace.cpp).  Precision: 3 dp for tow, 2 dp for both ratios, 4 dp
