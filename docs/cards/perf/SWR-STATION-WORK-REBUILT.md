@@ -5,14 +5,14 @@
 - **id:** SWR
 - **topic:** perf
 - **status:** open
-- **summary:** Pre-registered 2026-12-27 on the managing session's order (section 4 of `orders/rapid_1227.md`, the author's aim: the full network at speed). Step 1, first built: a station's carried rows updated together and kept as one matrix, equal to the bit. Then the census, one leverage matrix per station. A third rebuild, the station's unknowns relative to the shared ones, is judged on its own gain and not started
-- **dates:** 2026-12-27 (pre-registered; step 1 written, measured and offered to round 53)
-- **knobs / posture:** none. Step 1 moves no output, so it has no key.
-- **code:** step 1 on branch `perf/carried-rows-matrix-2026-12-27`, from round 52 (`fd9a955`): `couplingExactRows` (`network/carry/CouplingExact`), `blockRows` and `PendCplBlock` (`network/carry/Coupling`), `PlBlockRaw::shared` (`network/driver/RunTypes.hpp`); unit file `tests/network/test_coupling_exact_rows_together.cpp`
+- **summary:** Pre-registered 2026-12-27 on the managing session's order (section 4 of `orders/rapid_1227.md`, the author's aim: the full network at speed). Step 1, first built: a station's carried rows updated together and kept as one matrix, equal to the bit. Step 2: the census reads a station's solution kept from the reduction, equal to the bit, and its epochs take half the time. One leverage matrix per station is not built. A third rebuild, the station's unknowns relative to the shared ones, is judged on its own gain and not started
+- **dates:** 2026-12-27 (pre-registered; step 1 written, measured and in round 53, `b370dc0`; step 2 written and measured, for round 54)
+- **knobs / posture:** none. Steps 1 and 2 move no output, so they have no key.
+- **code:** step 1 on branch `perf/carried-rows-matrix-2026-12-27`, from round 52 (`fd9a955`): `couplingExactRows` (`network/carry/CouplingExact`), `blockRows` and `PendCplBlock` (`network/carry/Coupling`), `PlBlockRaw::shared` (`network/driver/RunTypes.hpp`); unit file `tests/network/test_coupling_exact_rows_together.cpp`. Step 2 on branch `perf/census-one-matrix-2026-12-27`: `NormalEquations::stationLocalSolutionKept` and `solveStationLocals_` (`network/solve/NormalEquations`); unit file `tests/network/test_station_solution_kept.cpp`
 - **run dirs:** design, forecasts, commands and readings in `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/rows/`; timing programs in `speed/` beside it; runs `D:/GnssProcessorSupport/runs_rows`
 - **source:** `D:/GnssProcessorSupport/gates/full_network_1227/STRUCTURES.md` (the proposal and its corrections); the sampled profile of card [SSP](SSP-SERIAL-SPLIT.md); card [PES](../../record/refound/PES_parallel_epoch_stages_2026-10-29.md), for the rule of identical output
 
-**Outcome.** Open. Step 1, the carried rows as one matrix, is offered to round 53 without a key: no output moves (three record rows of 6 h, a simulator run with events, an earthquake run and six short starts, all equal to the byte). On a quiet machine at 4 threads the median epoch falls from 447 to 421 ms with two systems and from 847 to 743 ms with three. Next: the census, one leverage matrix per station.
+**Outcome.** Open. Step 1, the carried rows as one matrix, is in round 53 without a key: no output moves (three record rows of 6 h, a simulator run with events, an earthquake run and six short starts, all equal to the byte). On a quiet machine at 4 threads the median epoch falls from 447 to 421 ms with two systems and from 847 to 743 ms with three. Step 2, a station's solution kept from the reduction for the census, moves no output either: in every tenth epoch 134 ms less with two systems and 401 ms less with three.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -95,3 +95,34 @@ Engine `gnss_processor_mnr1227u.exe` (da78734, sha256[:16] 734c143676fba8e0) aga
 Left as it is: `network.trace_covariance_identity` summed two terms of a time-update row on one column where the matrix keeps the last. The harvest writes one term per column, so no run meets it.
 
 **Not shown:** no run takes the re-whitening with columns left out, after an outlier within the epoch (0 in every run of the record and of the last check). A unit case compares it with the form before, to the bit. Three systems were timed with one pair of starts. A tree without AVX2 was not built.
+
+## 2026-12-27: step 2, the station's solution kept for the census
+
+**What was slow.** The redundancy census runs in every tenth epoch. Each of its readers (a row's redundancy, a satellite's block, the congruence check) solved the station's local block against its coupling with the shared columns again, about 20 times a station. The reduction had computed the same solution with the same expression and thrown it away.
+
+**What changes.** The reduction keeps the solution per station, and the readers take it. It holds until the station's factor or coupling changes: a reset clears all, a prior folded into a station clears that station's. A reader without a kept solution solves as before. The values are equal to the bit, so there is no key.
+
+**Bytes** (`census/twins.txt` in the card's design folder; engine of da25298, sha256[:16] d3a3cb6f9c88788b, against that of 7094afb, 7437a1dcd54a33b4). Four pairs of 30 minutes from saved states: products equal to the byte, every table but for columns of wall time, every log line but for times.
+
+**Time,** in the same starts, one at a time with all six slots of the run gate held; other processes used 0.8 to 1.1 of the 20 threads (`census/quiet.txt`). 4 threads, 58 epochs a start, 6 of them with a census.
+
+| ms | before | after | less |
+|---|---:|---:|---:|
+| two systems, stage with the census (`frame-diag`), census epochs, two starts each | 269.4, 270.2 | 135.2, 134.9 | 135 |
+| two systems, whole census epoch | 663, 670 | 529, 536 | 134 |
+| two systems, mean of all epochs | 440.3, 436.6 | 419.6, 421.1 | 18 |
+| three systems, stage with the census, one start each | 811.5 | 410.4 | 401 |
+| three systems, whole census epoch | 1,541 | 1,138 | 403 |
+| three systems, mean of all epochs | 834.6 | 782.4 | 52 |
+| simulator, stage with the census, one start each | 166.4 | 77.7 | 89 |
+
+- The bar was 40 ms in the census epochs, the forecast 85 to 135 ms with two systems and at least as many with three: met.
+- In the other epochs the stage is unchanged (15.7 against 15.6 ms). The whole epoch reads 3 to 11 ms less there; the change does nothing in those epochs, so that is the spread between starts, and it is part of the means above.
+
+**Second reader** (from the code alone): agree with remarks. Mended in da25298: the kept flags grow after the slots; needless clearing removed; more reset cases in the unit file.
+
+**Cost.** The runs that reduce the stations in parallel already held these matrices. A run without the parallel reduction now holds them too: 240 to 600 MB at 300 stations and 1,000 shared columns (the reader's estimate, not measured).
+
+**Not built: one leverage matrix per station.** It would take most of what is left of the census, 120 ms with two systems and 385 ms with three in every tenth epoch. In the timing program it took 45 ms where the kept solution took 142. It cannot keep the bits: Eigen rounds a row differently with its place in a block, so the stated accuracy of every run would move by rounding. A live network runs without most of the checks that ask for it.
+
+**Not shown.** `reconstructStationCovariance` has no caller in the program, so its use of the kept solution is shown by a unit case only.
