@@ -15,8 +15,9 @@
 **Outcome.** Mended under the armed key, without a new one. The fault stood at 28 of 3,272 three-hour starts with two systems and at 28
 of 3,272 with GPS alone, none of them a start of the record. With the mend all 56 keep their GPS satellites, and no other start changes
 by a byte. With two systems their first lasting fix comes at 12.5 minutes instead of 42.5 (middle). Two of the 28 are worse than the
-forecast allowed: one settles 8.6 mm higher, one fixes 11 minutes later. Open: a stream without phase biases at the first epoch, a live
-receiver that decides before the first correction, a receiver without L2W.
+forecast allowed: one settles 8.6 mm higher, one fixes 11 minutes later. The three gaps left (a stream without phase biases at the first
+epoch, a live receiver that decides before the first correction, a receiver without L2W) are mended for round 55, again without a key.
+Open: a thin start, a receiver that gets a band only after its first epoch.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -134,3 +135,42 @@ The integrating session found it. The collection now asks `SsrCorrectionStore::h
 section 3 again, on Windows: every table the same bytes as before this change, the line gone at all six. Against the engine without the
 mend the whole log of the four starts whose phase does not move differs in three lines a run, those that now name the phase cells. 161
 of 161 unit cases. The cluster's 10,884 pairs were not run again.
+
+## 2026-12-28, 08:15: points 1 to 3 of section 4 mended
+
+Branch `fix/latch-gaps-2026-12-28`, 331c8f5 on int 95f6162 (session `newuser-fixes`, by the managing session's order of 07:36). No new
+key. Forecast, cases and tables: `D:/GnssProcessorSupport/gates/latch_gaps_1228/`.
+
+1. **No phase bias on a band:** its phase takes the attribute of the band's code, where the stream has ruled that code and a satellite
+   has the phase (C2W: L2W).
+2. **No phase bias for the whole constellation yet:** the choice is made for the epoch and not locked, until the stream has one. Only
+   under `network.closed_loop.drop_unrecorded_phase_bias`, which leaves out every satellite with a phase meanwhile, so nothing has
+   begun on the open choice. Without that rule the first epoch decides as before.
+3. **A band that the stream corrects only on phases the receiver does not have** carries no phase, under the same rule and only where
+   another band keeps a corrected one. Its satellites stay in on that band.
+
+The run's end says how often each acted ("Phase latch beside a stream that does not correct it"); the line is absent where none did.
+
+**Receivers, two hours of data each** (Windows; before: round 54's engine; SCRZ, 2026 day 145, begun where ten satellites have L2S and
+nine L2W; the last half hour's median error)
+
+| the stream or the receiver | before | after |
+|---|---|---|
+| no phase bias in the first 20 epochs | L2S; eight of ten GPS satellites never back; 308 mm, no lasting hold | L2W at the 21st epoch; all back; 14.9 mm, held from minute 38.5 |
+| no correction at all in the first 20 epochs | the same, 308 mm | the same as in the row above |
+| L1C biases there, those of band 2 missing for 20 epochs | L2S; 294 mm, no lasting hold | L2W at the first epoch; 14.9 mm, held from minute 37.0 |
+| the whole stream, a receiver without L1W, C1W, L2W and C2W | L2S; 288 mm, no lasting hold | band 2 without a phase; 126 mm in the last half hour, held from minute 108 with 8 to 22 mm |
+| the whole stream (control) | 16.6 mm, held from minute 27.5 | every table the same bytes |
+
+Three starts of card PLB's six and a start on a late stream whose plain count takes L2W anyway: every table the same bytes. In the
+receiver without L2W the first half hour is worse than before (870 against 646 mm), the later ones are not.
+
+**On the cluster (HPC session):** all 868 standard starts, 416,628 epochs, the same bytes in every table as the engine of 95f6162; the
+run-end line stands in none. **Unit cases:** 107 of 107 in twelve files, six of them new; one older case now expects L2W where the
+code was ruled and no phase bias was there.
+
+**Left open**
+
+- **The choice is still made once.** A receiver that gets L2W only seconds after its first epoch gives band 2 up for the run, and a band
+  without any candidate at the first epoch is never used, as before.
+- Points 4 (a thin start) and 5 (`channel_mode` "all") of section 4.
