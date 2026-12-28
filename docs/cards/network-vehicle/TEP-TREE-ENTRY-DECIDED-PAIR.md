@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** Found 2026-12-28 while looking for the receiver error of card HFT (day 145, GPS alone). A tree edge's target was each band's carried float rounded by itself. For a link that was decided one epoch earlier and is not pulled yet, that can miss the decided pair, and the side of the tree behind the edge is renumbered by whole cycles. Mended without a setting.
 - **dates:** 2026-12-28.
-- **code:** `src/core/network/solve/ChainDatum.cpp` (`draftPinTarget`, `chainHeldLink`), counter `eq34_pin_decided`, unit case `NetworkArcGraphOracle.ALinkThatEntersTheTreeAsItWasDecidedTakesTheDecidedPair`; branch `fix/tree-entry-decided-pair-2026-12-28`, db3b8e7 on int 95f6162.
+- **code:** `src/core/network/solve/ChainDatum.cpp` (`draftPinTarget`, `chainHeldLink`), counter `eq34_pin_decided`, unit case `NetworkArcGraphOracle.ALinkThatEntersTheTreeAsItWasDecidedTakesTheDecidedPair`; branch `fix/tree-entry-decided-pair-2026-12-28` on int 95f6162, db3b8e7 and the commit after the second reading.
 - **run dirs:** `D:/GnssProcessorSupport/gates/full_network_1227/beidou/tree_entry/` (frozen forecast, build), `.../beidou/hightree/maju/` (page of the defect, `fresh.py`, `fresh24.py`, `pbmark.py`).
 - **source:** the managing session's order of 2026-12-28.
 
@@ -31,11 +31,14 @@ By day (143 to 147 and 153 to 155, whole days, two systems): 3, 4, 0, 0, 0, 2, 2
 
 ## 2. The mend
 
-The pin takes the integer of the arc's link when the ring fix holds it, its monitor has not tripped, neither signal is freed this epoch, and the evidence of a gap or of a near-null signature does not refuse it. These are the conditions under which a re-host already kept a held link's carries (`network.ring_fix.rehost_keep_carry`); both now read one function. Otherwise the float is rounded as before.
+The pin takes the integer of the arc's link when all of these hold; otherwise the float is rounded as before.
+
+- The ring fix holds the link, its monitor has not tripped, neither signal is freed this epoch, and the evidence of a gap or of a near-null signature does not refuse it. These are the conditions under which a re-host already kept a held link's carries (`network.ring_fix.rehost_keep_carry`); both now read one function.
+- **The float was last solved at the epoch of the decision or before,** so the hold has not pulled it yet. (Added on the second reading, session cards-census.) Without it the pin could take an integer that the data have just refused: the second solve of an epoch sets a held link free, and the ring fix, which is not told, holds it again on the same integer (`docs/faults_left.json`). No run of the record solves an epoch twice, so no run here reaches that case; the unit case does.
 
 **What stays:** the side behind a just-decided link is released for that epoch, because its carried value is not on the integer yet and a fraction of a cycle must not be carried into the chords behind it. So the satellites of that side are marked in the product, as they are when such a link enters on the right pair (day 144, 03:41:00, SYOG00ATA to E10: four satellites, steps of 0.01 to 0.14 cycle).
 
-**Not covered:** a third signal decided by a cascade (L5, E5b) enters by the same rounding. No reference file carries one.
+**A third signal decided by a cascade (L5, E5b) needs nothing.** It is decided on a pair that was held in the same solve, so its float no longer carries the ionosphere. Counted by the second reader on networks with L5, days 143 to 146: 26 entries just decided, all on their number.
 
 ## 3. What it is not
 

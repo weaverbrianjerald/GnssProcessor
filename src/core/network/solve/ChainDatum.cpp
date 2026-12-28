@@ -474,6 +474,7 @@ std::vector<std::string> chainArcSignalsOf(const ChainElection& el, System sys, 
 struct ChainHeldLink {
     const RingFixLinkId* id{nullptr};     ///< The link.
     long long            n{0};            ///< Its integer on the band (cycles); read only where it is usable.
+    double               decided_s{-1.0}; ///< When it was decided (continuous GPS seconds, the carried values' clock).
     bool                 usable{false};   ///< Held, its monitor not tripped, no signal latched (chainHeldLinkUsable).
     bool                 checked{false};  ///< The evidence of a gap and of the near-null signature was asked for.
     RingFixEntryVerdict  verdict{RingFixEntryVerdict::NotHeld};   ///< Whether a new edge may take the integer (chainEntryStep, keep-carry's rule).
@@ -495,6 +496,7 @@ std::optional<ChainHeldLink> chainHeldLink(const ChainElection& el, const ChainB
         ChainHeldLink h;
         h.id = &id;
         h.n = first ? L.n1 : L.n2;
+        h.decided_s = L.decided_s;
         h.usable = chainHeldLinkUsable(el, id, L);
         h.checked = rf->entryGapChecked();   // entry_revalidate, or resume_response's gap part
         RingFixEntryEvidence ev;
@@ -1425,10 +1427,11 @@ void draftSeedRoundTarget(ChainElection& el, const ChainBand& band, std::size_t 
 /// the |.|-minimizing integer lambda*round(carried float/lambda), so the emitted-bias frame step
 /// is about 0 cycles.
 ///
-/// An arc whose link the ring fix holds takes the link's integer in place of that rounding.  The two are the same once
-/// the hold has pulled the carried float onto its integer.  A link decided at the last epoch is not pulled yet, and its
-/// two bands' floats still carry the link's ionosphere: rounded one by one they can miss the pair that was decided, and
-/// the pin would then move the whole side behind it by whole cycles.
+/// An arc whose link was decided after its carried float was last solved takes the link's integer in place of that
+/// rounding.  The hold has not pulled the float yet, and the two bands' floats still carry the link's ionosphere: rounded
+/// one by one they can miss the pair that was decided, and the pin would then move the whole side behind it by whole
+/// cycles.  Once an epoch has been solved with the hold the float stands on the integer and the rounding gives it back; a
+/// float that has left it since was set free by something (the second solve of an epoch), and the pin follows the float.
 ///
 /// Seed-round (docs/SPEC_eq34_seed_round.md) applies when the carry-round did not engage (first
 /// sighting; incumbent whose carry is dead; or every epoch under carry_invariant, where pin-to-round
@@ -1450,7 +1453,7 @@ PinDraft draftPinTarget(ChainElection& el, const ChainBand& band, std::size_t ri
                 d.carry_val = lc->value_abs;
                 d.target = lam * std::round(d.carry_val / lam);
                 if (const std::optional<ChainHeldLink> h = chainHeldLink(el, band, ri, sat);
-                    h.has_value() && h->verdict == RingFixEntryVerdict::Known) {
+                    h.has_value() && h->verdict == RingFixEntryVerdict::Known && lc->last_seen_s <= h->decided_s) {
                     const double held = lam * static_cast<double>(h->n);
                     if (held != d.target) ++el.ctx.counters.eq34_pin_decided;
                     d.target = held;
@@ -1891,7 +1894,7 @@ RingFixRehostKeep keepOnHeldInteger(const ChainBand& band, long long n, PinDraft
 ///  - its arc is not in this epoch's free-epoch latch (a freed arc is the slip row's case, counted as
 ///    left to it).
 /// These are the observatory's re-host class.  The pin keeps the target the as-built rule drafted,
-/// which is already an integer (the held link's, the rounded carry of the new host, or the seed round's target on a
+/// which is already an integer (a just-decided link's, the rounded carry of the new host, or the seed round's target on a
 /// cold re-host), with an unknown step: the integer of a chord the previous epoch certified is not
 /// read, so every re-host takes this rule.  The walk then re-references the satellites of the moved
 /// side and drops the receiver phase-bias carries of its receivers, and releaseCutCarries erases the
