@@ -58,7 +58,12 @@ bool load(GnssConfig& cfg, const std::string& tag, const std::function<void(nloh
     std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
     gnss_test::withoutStationKeys(j);   // the cases write the state of the station keys themselves
-    if (prior_on) j["network"]["station_position_prior"] = true;
+    if (prior_on) {
+        j["network"]["station_position_prior"]     = true;
+        j["network"]["station_position_sigma_h_m"] = 0.001;
+        j["network"]["station_position_sigma_u_m"] = 0.002;
+        j["network"]["station_position_frame"]     = "rate_nnt";
+    }
     if (edit) edit(j);
     const fs::path p = gnss_test::tempDir() / ("gnss_psm_" + tag + ".json");
     { std::ofstream out(p); out << j.dump(2); }
