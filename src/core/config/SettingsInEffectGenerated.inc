@@ -48,6 +48,7 @@ add("estimation.ambiguity_resolution.ewl_decided_first", "ar_ewl_decided_first",
 add("estimation.ambiguity_resolution.ewl_pivot_handover", "ar_ewl_pivot_handover", ar_ewl_pivot_handover_, "false");
 add("estimation.ambiguity_resolution.ewl_rekey_on_reference_change", "ar_ewl_rekey_on_reference_change", ar_ewl_rekey_on_reference_change_, "false");
 add("estimation.ambiguity_resolution.extra_signals", "ar_extra_signals", ar_extra_signals_, "false");
+add("estimation.ambiguity_resolution.fix_by_constellation", "ar_fix_by_constellation", ar_fix_by_constellation_, "false");
 add("estimation.ambiguity_resolution.gate_alpha", "ar_gate_alpha", ar_gate_alpha_, "0.01");
 add("estimation.ambiguity_resolution.hold_release_cyc", "ar_hold_release_cyc", ar_hold_release_cyc_, "0.0");
 add("estimation.ambiguity_resolution.hold_variance", "ar_hold_variance", ar_hold_variance_, "0.001");
@@ -235,6 +236,7 @@ add("filter.measurement_noise.doppler_std_m", "", default_meas_noise_.doppler_st
 add("filter.measurement_noise.float_phase_scale", "float_phase_scale", float_phase_scale_, "false");
 add("filter.measurement_noise.phase_scale_measure", "phase_scale_measure", phase_scale_measure_, "false");
 add("filter.measurement_noise.phase_std_m", "", default_meas_noise_.phase_std_m, "0.002");
+add("filter.measurement_noise.third_signal_phase_sigma_scale", "third_signal_phase_sigma_scale", third_signal_phase_sigma_scale_, "1.0");
 add("filter.phase_elevation_power", "phase_elevation_power", phase_elevation_power_, "1.0");
 add("filter.postfit_bad_share", "postfit_bad_share", bad_meas_percent_, "0.5");
 add("filter.postfit_residual_threshold", "postfit_residual_threshold", residual_threshold_, "6.0");
@@ -861,6 +863,7 @@ add("network.ring_fix.max_decisions_per_epoch", "network_ring_fix_max_decisions_
 add("network.ring_fix.max_frac_cyc", "network_ring_fix_max_frac_cyc", network_config_->ring_fix.max_frac_cyc, "0.2");
 add("network.ring_fix.network_stop_s", "network_ring_fix_network_stop_s", network_config_->ring_fix.network_stop_s, "0.0");
 add("network.ring_fix.network_stop_test_level", "network_ring_fix_network_stop_test_level", network_config_->ring_fix.network_stop_test_level, "0.0");
+add("network.ring_fix.network_stop_test_stations", "network_ring_fix_network_stop_test_stations", network_config_->ring_fix.network_stop_test_stations, "false");
 add("network.ring_fix.nn_guard", "network_ring_fix_nn_guard", network_config_->ring_fix.nn_guard, "false");
 add("network.ring_fix.nn_guard_max_if_m", "network_ring_fix_nn_guard_max_if_m", network_config_->ring_fix.nn_guard_max_if_m, "0.3");
 add("network.ring_fix.nn_guard_min_epochs", "network_ring_fix_nn_guard_min_epochs", network_config_->ring_fix.nn_guard_min_epochs, "60.0");
