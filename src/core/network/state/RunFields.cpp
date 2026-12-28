@@ -104,6 +104,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.resume_response", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.network_stop_s", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.network_stop_test_level", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.network_stop_test_stations", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.nn_families", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.window_monitor", "", Persist::RunConst, "", "", nullptr, nullptr, nullptr},

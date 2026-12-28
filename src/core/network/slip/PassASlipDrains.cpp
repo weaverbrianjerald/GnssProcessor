@@ -21,13 +21,16 @@
 #include "network/ar/RingFix.hpp"              // NetworkRingFix: the slip mask's arc and counters
 #include "network/diag/RunTraces.hpp"          // the mask's event row
 #include "network/qc/StationOpen.hpp"          // StationOpenCounters (route C's restart), route D
+#include "network/slip/StopReturn.hpp"         // the detectors as they were before a stop (route D over it)
 #include "network/state/StationParams.hpp"     // markPendingReseed
+#include "slip/IfPhaseSlipDetector.hpp"
 #include <cmath>
 #include <fmt/format.h>
 
 #include <algorithm>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <utility>
@@ -262,6 +265,33 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
               fmt::format(";arcs_kept={};arcs_slipped={};references_kept={};references_added={}", kept, slipped, refs_kept,
                           refs_added));
     }
+}
+
+void passAStopMoveStage(const PassAView& v) {
+    if (v.ctx.carry.stop_return.detectors_before.empty()) return;
+    std::map<int, std::shared_ptr<IfPhaseSlipDetector>> before;
+    before.swap(v.ctx.carry.stop_return.detectors_before);   // written: read once
+    if (!v.ctx.knobs.open_move) return;
+    const std::vector<std::vector<std::string>> resets = v.pa.sta_if_resets;
+    std::map<int, std::unique_ptr<IfPhaseSlipDetector>> own;
+    for (const auto& [i, detector] : before) {
+        const std::size_t u = static_cast<std::size_t>(i);
+        if (u >= v.stations.size() || u >= v.modeled.size() || v.modeled[u].empty() || !v.stations[u].if_slip) continue;
+        NetStation& st = v.stations[u];
+        own[i] = std::move(st.if_slip);
+        st.if_slip = std::make_unique<IfPhaseSlipDetector>(*detector);
+        v.pa.sta_if_resets[u].clear();
+        try {
+            st.if_slip->setEpochStamp(v.pl_now_s);
+            v.pa.sta_if_resets[u] = st.if_slip->detect(v.modeled[u], 0.0, st.ecef);
+        } catch (const std::exception& ex) {
+            v.log->warn("Network (earthquake response, route D): {}: no reading over the stop ({}).", st.name, ex.what());
+        }
+    }
+    StationMoveEpoch moves = passAStationMoveReadStage(v);
+    passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
+    for (auto& [i, detector] : own) v.stations[static_cast<std::size_t>(i)].if_slip = std::move(detector);
+    v.pa.sta_if_resets = resets;
 }
 
 SatelliteStepEpoch passASatelliteStepStage(const PassAView& v, const std::set<int>& left_out) {

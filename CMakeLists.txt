@@ -452,6 +452,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixScreen.cpp
     src/core/network/ar/RingFixStop.cpp
     src/core/network/ar/RingFixStopTest.cpp
+    src/core/network/ar/RingFixStopStation.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
     src/core/network/ar/RingFixDecide.cpp
     src/core/network/ar/RingFixWideLaneWindows.cpp
@@ -1264,10 +1265,14 @@ add_executable(gnss_tests
     tests/network/test_network_station_verdict_fraction.cpp
     tests/network/test_network_station_verdict_pull.cpp
     tests/network/test_network_station_verdict_restart.cpp
+    tests/network/test_network_station_verdict_misfit.cpp
     tests/network/test_network_station_verdict_variance.cpp
     tests/network/test_network_station_way_back.cpp
     tests/network/test_network_station_commands.cpp
+    tests/network/test_network_station_misfit.cpp
     tests/network/test_station_open_response.cpp
+    tests/network/test_station_open_misfit.cpp
+    tests/network/test_station_open_route_c_scale.cpp
     tests/network/test_station_open_since_event.cpp
     tests/network/test_station_memory.cpp
     tests/network/test_station_signal_lines.cpp
@@ -1290,6 +1295,7 @@ add_executable(gnss_tests
     tests/network/test_network_ring_fix_stop.cpp
     tests/network/test_network_stop_return.cpp
     tests/network/test_ring_fix_stop_test.cpp
+    tests/network/test_ring_fix_stop_station.cpp
     tests/network/test_ring_fix_tree_edge.cpp
     tests/network/test_ring_fix_time_keys.cpp
     tests/network/test_ring_fix_withheld_epoch.cpp
