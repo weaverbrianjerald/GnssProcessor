@@ -51,3 +51,7 @@ After a stop of over 120 s every satellite clock is let go (`network.clock_ancho
 The error enters with the first solve on free clocks and leaves with the fourth, held again or not. One more reason for the form of section 3: the first holding after a cold start alone.
 
 **For card CFS:** keeping today's tie through a stop would hold back a clock that moves beside its file. A tie of the clock's own motion over the length of the stop would fit, and `network.clock_anchor_follow` knows that motion. Proposed to the managing session, not decided and not built.
+
+## 2026-12-28, 12:10: the error after a stop is explained, and it is not the clocks
+
+The three wrong solves of the section above come from a warm-up of the signal check at every start from a saved state, not from the clocks that were let go (card [SVM](../harness/SVM-SLIP-MEMORY-IN-THE-SAVED-STATE.md), last section). With it off the first solve after 510 s is 1.9 mm off, with clocks let go and held again after four epochs as today. The table above therefore says nothing for or against this card. For card CFS: a tie through a stop is needed only where a clock moves beside its file.

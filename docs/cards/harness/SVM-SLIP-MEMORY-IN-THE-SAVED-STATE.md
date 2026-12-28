@@ -196,3 +196,19 @@ In a settled network that is some 10 links for some minutes. In a network of one
    Links held at the 15th epoch: day 146 573 for 559, simulator 587 for 556; no other integer. Two lines of the forecast are missed: the first solve's 1,010 extra rows stay, and its sigma0 is 0.166 where 0.17 to 0.20 was expected. Its reason in the code, that a start has no memory of the slip tests, has not held since round 55.
 
 2. **The stations' joint covariance** (`LocalCarry::blk`) is not in the state. The receiver clocks' sigma goes from 77 to 490 mm at the first solve and is 95 after 20 minutes. This is very likely why no new link is fixed for six minutes (the section above), not shown by a run yet.
+
+**The same warm-up is the cause of the 20 mm after a long stop** that newuser-fixes found (`D:/GnssProcessorSupport/gates/one_product_bars_1228/CAUSES.md`). Its restarts once more, its engine and its saved states, `resume_warmup_vet` off (forecast and runs `gates/clock_follow_1228/stops/`):
+
+| restart after a stop, simulator, mm off the network without a stop | solve 1 | 2 | 3 | 4 | 8 |
+|---|---:|---:|---:|---:|---:|
+| 510 s, today | 20.4 | 17.6 | 16.1 | 1.7 | 2.4 |
+| **510 s, without the warm-up** | **1.9** | 1.6 | 1.8 | 1.8 | 1.5 |
+| one process that waits 510 s | 2.0 | 1.7 | 1.8 | 2.0 | 1.7 |
+| 150 s, today | 19.0 | 18.4 | 14.9 | 1.9 | 1.4 |
+| **150 s, without the warm-up** | **2.2** | 1.9 | 1.9 | 1.9 | 1.6 |
+| 510 s with the stop unit, today | 2.3 | 2.3 | 1.6 | 4.5 | 4.0 |
+| 510 s with the stop unit, without the warm-up | 2.7 | 2.7 | 3.1 | 3.5 | 3.6 |
+
+- The restart is as good as the process that waits, and with the stop unit the step at the fourth solve goes.
+- **Without the warm-up the stop unit makes the solves after a stop worse, not better:** 2.7 to 3.7 mm with it, 1.5 to 1.9 without, at 510 s. What it was seen to mend, the first solves of a restart, was the warm-up. What it does for the integers through a stop is not touched by this.
+- One line of the forecast is missed: with the unit after 330 s the first solve is 4.0 mm, 2 to 3.5 was expected.
