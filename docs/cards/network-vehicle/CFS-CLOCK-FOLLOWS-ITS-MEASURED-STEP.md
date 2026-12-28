@@ -70,3 +70,52 @@ has shown to need. If `step` holds more links but wrong ones among them, this is
 4. The record with today's files: no harm.
 
 **First, `read` alone** on three runs, to see whether the stated sigma of a reading is honest. That decides nothing but step 3 of the rule: if the stations' scatter understates the error, every satellite would seem restless.
+
+## 5. 2026-12-28: built, and `read` alone (engine of a6ed714 joined with cards SVM and the chain trace's mend; `clock_follow_1228/read.py`)
+
+107 unit cases passed. With the key off, and with `read`, the products are those of round 53's engine to the byte (75 minutes, simulator).
+
+| 75 minutes from a cold start | readings | of restless clocks | a reading's error against the truth, and its stated sigma, rms |
+|---|---:|---:|---|
+| clocks move, the file does not know it | 8,404 | 2,926 | noisy GPS 2.50 and 2.29 mm; quiet GPS 1.98 and 2.36; Galileo 1.6 to 2.4 and 2.2 to 2.3 |
+| clocks move, the file knows it | 8,404 | **0** | 1.3 to 1.5 and 2.2 to 2.3 |
+| clocks do not move beside their file | 8,404 | **0** | the same |
+| observed, day 146, a clock file made ignorant (straight lines between records two hours apart) | 9,212 | 3,029 | without a truth: it names G02 G05 G07 G12 G15 G16 G17 G19 G22 G27 G29 G31 and E19 E12 E14 E11 E09 E04, the list that the day's own clock file gives; today's tie holds 29,435 link-epochs there instead of 43,439, 1,848 of them with another integer |
+| observed, day 146, today's clock file | 9,213 | 40 | without a truth: a reading is 0.45 to 1.3 times its stated sigma, 0.7 in the middle |
+
+- **The stated sigma is honest,** on the safe side for quiet clocks. The rule needs no change.
+- **It finds the restless clocks by itself:** the 15 GPS satellites of the list and E19, E12, E14, E11, with 17 to 43 mm and 3 to 15 mm. G10 and G14, 2.5 mm in the simulator's model, are at the edge.
+- None of the 17,000 readings without a motion made a clock restless.
+
+## 6. Forecast of the two forms, 75 minutes (frozen 05:56, before the runs)
+
+| | today's | `own` | `step` | the file knows the clocks |
+|---|---:|---:|---:|---:|
+| links held right, clocks that move | 28,850 | 35.5 to 38.5 thousand | 37.5 to 40 thousand | 39,699 |
+| wrong | 18 | 0 | **0** (if not, the phases are counted twice, section 3) | 0 |
+| what a receiver applies, noisy GPS, rms | 26.8 mm | 2.5 to 4 | 1.5 to 3 | 0.8 |
+| quiet GPS | 3.2 | 1.5 to 2.2 | 1.2 to 2 | 0.9 |
+| clock marks | 0 | 0 | 0 | 0 |
+
+- **Straight clocks, and the file that knows:** the same bytes as today in both forms, because no clock counts as restless.
+- **The bars, from the order:** on the straight set not fewer links right than today, wrong 0; on the moving set wrong 0. For the way to six hours a form needs 36,444 right or more, what the list with the reference's walk holds.
+
+### Read, 06:07
+
+| | today's | `own` | `step` | forecast |
+|---|---:|---:|---:|---|
+| links held right | 28,850 | 35,598 | 35,332 | own met; **step missed** (37.5 to 40 thousand) |
+| wrong | 18 | 0 | 0 | met |
+| what a receiver applies, noisy GPS, rms | 26.8 mm | 3.1 | **2.4** | met |
+| quiet GPS; Galileo | 3.2; 4.3 | 2.0; 2.3 | 1.9; 2.3 | met |
+| clock marks | 0 | 0 | 0 | met |
+
+**Straight clocks in both forms, and `step` beside the file that knows the clocks: today's product to the byte** (40,106 and 39,699 right, 0 wrong). The order's bar for the quiet clocks is met as far as it can be.
+
+Neither reaches the 36,444 that I had set for going on to six hours. The values are as good as they were expected to be, the integers come later.
+
+**Two likely causes, each tried by a setting** (frozen 06:07, before the runs):
+
+1. **The reference clock is still G01,** a restless one. What is left of its motion, 2.2 mm, is a doubt that all other GPS clocks share anew at every epoch. With a quiet reference (`network.pivot_election` coverage falls on G26 and E36 here) I expect 36.5 to 38 thousand for both forms (`own.E`, `step.E`).
+2. **The best earlier run also tied a clock again after one epoch instead of four** (`network.clock_anchor_recouple_epochs`), which brings the ties of all clocks in earlier after a cold start and has nothing to do with restless clocks. If so, `step.E.r1` holds 38 to 40 thousand, and today's setting beside the file that knows the clocks gains as well (`off.r1`: 40.5 to 42 thousand
+   against 39,699).
