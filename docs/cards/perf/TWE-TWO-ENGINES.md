@@ -508,3 +508,8 @@ Engine `gnss_processor_fast7.exe` (6be9ffb, sha256[:16] ffb471046195aa18), 284 o
 
 **The comparison tool counts two more files as different,** so its own verdict reads "not met" three times. They were read in full: of the start record's 4,599, 4,735 and 4,178 fields only the build's date, the time of writing, the measured time of an epoch and the hash of the settings file differ, and that hash differs by the run
 folder's name in the file; of the saved state one line of 27,186, 32,327 and 17,091, the one with the time of writing. The bar is met.
+
+## 2026-12-27, 22:59: round 53's mend acts in the fast process too: up to 0.003 mm on day 146
+
+Measured by session `buildtime` on the one product (`gates/bg_writer_1227/r54same/FORECAST.md`), an engine without round 53 against one with it. A loss-of-lock flag in the first 150 s is answered now: the first is CPVG00CPV/G26 at 183660, "diagnostic" before and "refloat" after. On day 146 the clocks' distance from the network's own moves
+by at most 0.003 mm rms in any five minutes; on the simulator nothing moves. With `mw_wait_s` 0 both engines write the same product to the byte, so this is the whole cause. The clock numbers above were read before round 53 and stand to the digits given.
