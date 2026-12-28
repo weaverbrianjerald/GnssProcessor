@@ -73,8 +73,9 @@
  *
  * The station-users are run state, not snapshot state: a proof under way starts again after a warm
  * resume.  With @c network.station_verdict_retry a station out for good is proven again after a wait
- * (network/qc/StationWayBack.hpp).  Two additions with their own keys are in network/qc/StationReturnChecks.hpp: the up
- * check of a settled proof and the proof that goes on once past its settle limit.  Default off: build 1 of the
+ * (network/qc/StationWayBack.hpp).  Three additions with their own keys are in network/qc/StationReturnChecks.hpp: the up
+ * check of a settled proof, the proof that goes on once past its settle limit, and the place test, without which a
+ * settled proof alone moves a station (@c network.station_verdict_place_test).  Default off: build 1 of the
  * verdict (a station out stays out) to the byte.
  */
 
@@ -138,12 +139,13 @@ enum StationUserBar : std::uint32_t {
     kStationUserBarSteady = 4u,     ///< (c) the spread of the window means (or fewer complete windows).
     kStationUserBarIntegers = 8u,   ///< (d) held pairs at every epoch of the integer test.
     kStationUserBarVariance = 16u,  ///< (e) the variance ratios (or fewer complete windows).
+    kStationUserBarPlace = 32u,     ///< Settled past the floors of "moved" and not proven by the place test (network.station_verdict_place_test).
 };
 
 /**
  * @brief The bars of a mask, by name.
  * @param fail The bars (@ref StationUserBar bits).
- * @return "hold,sigma,steady,integers,variance" in that order for the bits set; "none" for 0.
+ * @return "hold,sigma,steady,integers,variance,place" in that order for the bits set; "none" for 0.
  */
 std::string stationUserBarsText(std::uint32_t fail);
 
@@ -299,6 +301,9 @@ struct StationUser {
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
     double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s).
     StationUserProof proof;                   ///< The settle test.
+    long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).
+    long long       place_next_epoch = 0;     ///< The proof's epoch from which the next one may be read.
+    double          place_chance = 1.0;       ///< The last one's chance.
 };
 
 /// The run's station-users, by roster index, and what they need to be made.
