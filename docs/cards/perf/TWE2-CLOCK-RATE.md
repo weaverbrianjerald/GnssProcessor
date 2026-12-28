@@ -123,3 +123,28 @@ A receiver's phase uses the clock less the ionosphere-free sum of the satellite'
 **A by-product.** One healthy arc was cut at 1 s by the jump test with a test value of 2.9 million (S14000SIM E10). The same signature stands in the record of round 53 at 30 s, once on the simulator, where no slip exists. Handed to the session that owns the test (`clk/JUMP_SCALE.md`).
 
 **Limits.** As in section 4: ten minutes of one simulated hour; the motion is a form, sound up to about 5 s and too smooth beyond; the receivers' positions were not read here. The blind file is a worst case for this motion alone, since nothing of it is in the file; the errors and jumps of real broadcast clocks are not in this set.
+
+## 8. The fast process beside a network whose tie is set for the blind file: forecast (frozen 2026-12-28 05:12, before the runs)
+
+The session `buildtime` ran fourteen settings of the network's tie for 75 minutes each on the set of section 2 with the blind file (`gates/full_network_1227/CLOCK_RATE.md`). Two of the settings that passed on are repeated here with hand-over files and read with the fast process:
+
+- **C2P:** a higher rate for the 15 noisy GPS satellites and four Galileo ones by a list (`network.clock_anchor_q_classes`), the walk of the reference clock counted at the others (`network.clock_pivot_frame_q`).
+- **S10E:** a clock is let go at a measured step of over 10 mm and held again after one epoch (`network.clock_anchor_step_release`, `clock_anchor_recouple_epochs` 1), the reference elected by coverage (`network.pivot_election`).
+
+**The reading** is the one of section 6 with two changes (`fast/tie.py`). Whole cycles that a bias jumps by at a moved counter are taken out, so that no noisy satellite is left out. In the quiet groups a satellite whose biases move by fractions of a cycle at a moved counter is left out and named. On the two runs of section 5 it gives for the network's own product at its epochs 0.81 and 26.7 mm, where the other session's own script gave 0.8 and 26.8.
+
+**How the forecast is made.** The slow error of the fast clocks grows with the network's: 1.7 mm where that is 0.8 and 9.1 where it is 26.7, so by 0.34 of it, added as squares. The other session read 3.0 mm for C2P and 2.4 for S10E. The clocks' own motion is added as before.
+
+| noisy GPS, no delay, rms mm, the ten minutes' mean off | knows (read) | blind, today's tie (read) | C2P | S10E |
+|---|---|---|---|---|
+| fast, every 1 s | 1.7 | 9.1 | 1.9 (1.6 to 2.8) | 1.9 (1.6 to 2.8) |
+| fast, every 5 s | 2.9 | 9.3 | 3.6 (3.2 to 4.2) | 3.6 (3.2 to 4.2) |
+| fast, every 30 s | 5.7 | 15.5 | 14.5 (13.5 to 15.5) | 14.5 (13.5 to 15.5) |
+| change of the error at a new solve | 0.9 | 3.5 | 1.2 (0.9 to 2.0) | 1.2 (0.9 to 2.0) |
+| other GPS, every 1 s | 1.6 | 2.5 | 1.7 (1.5 to 2.5) | 1.7 (1.5 to 2.5) |
+| Galileo, every 1 s | 1.5 | 2.3 | 1.9 (1.5 to 2.5) | 1.9 (1.5 to 2.5) |
+| held link-epochs of the network, right / wrong | 39,699 / 0 | 28,850 / 18 | 36,444 / 0 within 1 % | 39,144 / 0 within 1 % |
+
+- **A wrong held integer stops a setting.** So does a value of 5 mm or more at one message a second: then the tie does not heal the slow error.
+- **What no tie can do:** at 5 s and 2 s late the motion alone is 4.8 mm, so that cell stays near 5.2 mm.
+
