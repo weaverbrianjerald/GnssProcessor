@@ -263,3 +263,18 @@ By the managing session. The bar of the forecast, "every planted slip is found a
 The slip test's bar has an owner, netstop-next, with these two links as its first case.
 
 **One row of the equality set moves,** `_rap_state_r`, which starts from a network ten minutes old and without integers: by up to 9 mm in the clocks, 0.27 m in the phase biases, no flag. Neither version is nearer to that network run on without a stop (80 and 84 mm). The gain is shown for settled networks.
+
+### 2026-12-28, 13:35: what the proofs had hidden, and the reading of the mend
+
+Second reading of the warm-up's mend by slipmove-r50b (`SECOND_READING_slipmove_warmup.md`): agreed for round 56. Two findings beside it:
+
+**1. A service that restarts from a reference file loses good links at its second epoch.** The wide-lane test starts without memory. `warm_start.py` sets `network.resume_slip_warmup_ep` to 5, so that its flags free nothing for five epochs; the reference files leave the key at 0. So no proof of the saved state until now had the settings of a service. Run with 0 (forecast and runs `gates/clock_follow_1228/service/`):
+
+| start without a stop | wide-lane flags at epoch 2 | links held at epoch 2: no stop, with 5, **with 0** | at the last epoch |
+|---|---:|---|---|
+| simulator, 20 epochs | 52 | 549, 540, **505** | 622, 614, **576** |
+| day 146, 40 epochs | 2 | 577, 573, **571** | 566, 566, 565 |
+
+No integer differs for it, and the first solves are the same. On the observed day the cost is small. The table now names the detector's memory as a hole, and the bar gets a start with the reference file's own settings.
+
+**2. The signal check's band history is not in the state.** An arc that was away in the last epoch before the stop and is back in the first three after it is a re-entry to the waiting process (a hundredth of its weight) and new to the started one (full weight). The warm-up had covered that by chance. About one arc a start on an observed day; the gap response on the restored slip history still judges it.
