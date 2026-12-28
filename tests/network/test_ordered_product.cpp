@@ -98,7 +98,7 @@ TEST(OrderedProductTest, EqualsEigensProductBitForBit) {
         for (const Eigen::Index q : {33, 34, 35, 36})            // every remainder modulo 4
             for (const Eigen::Index m : {7, 8, 9, 64, 101})
                 for (const char* kind : {"s", "d", "ssd", "dds0", "sdh"})
-                    compared += compareProduct(rng, m, n, q, kind, 8);
+                    compared += compareProduct(rng, m, n, q, kind, 16);   // narrower ones are too small
     EXPECT_EQ(compared, 12 * 4 * 5 * 5) << "a shape was declined";
 }
 
