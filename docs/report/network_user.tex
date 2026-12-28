@@ -75,8 +75,11 @@ takes instead the first signal in the file's order of preference that enough sat
 the built-in user. The rule of the network's stations has its own key, \texttt{processing.canonical\_signal\_rule}.
 With \texttt{code\_latch\_bias\_coverage} a satellite
 counts for a code or a phase signal only when the corrections contain its bias for this signal. The user then chooses
-signals that the network corrects. When the corrections contain no bias for any code of a band, or for any phase of it, all
-satellites count for that choice. With \texttt{roster\_latch} (default off) it takes the signals from the network's own list, the
+signals that the network corrects. When the corrections contain no bias for any code of a band, all satellites count for
+that choice. When they contain none for any phase of a band, the phase follows the code of the band if the corrections
+decided that code. Otherwise all satellites count. When the user leaves out a satellite whose phase has no bias
+(\texttt{drop\_unrecorded\_phase\_bias}), it makes no final choice for a constellation before the corrections contain a
+phase bias for it. With \texttt{roster\_latch} (default off) it takes the signals from the network's own list, the
 \texttt{N} record of the product file (\dcref{sec:net-wire-contract}{the section on the product file}).
 \codenote{\texttt{NetworkProductEmitter::emitToStore} in \texttt{products/NetworkProductEmitter.cpp},
 \texttt{addSsrBias} in \texttt{measurement/ObservationEquation.cpp},

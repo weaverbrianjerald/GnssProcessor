@@ -15,8 +15,9 @@
 **Outcome.** Mended under the armed key, without a new one. The fault stood at 28 of 3,272 three-hour starts with two systems and at 28
 of 3,272 with GPS alone, none of them a start of the record. With the mend all 56 keep their GPS satellites, and no other start changes
 by a byte. With two systems their first lasting fix comes at 12.5 minutes instead of 42.5 (middle). Two of the 28 are worse than the
-forecast allowed: one settles 8.6 mm higher, one fixes 11 minutes later. Open: a stream without phase biases at the first epoch, a live
-receiver that decides before the first correction, a receiver without L2W.
+forecast allowed: one settles 8.6 mm higher, one fixes 11 minutes later. Two gaps left (a stream without phase biases at the first
+epoch, a live receiver that decides before the first correction) are mended for round 55, again without a key. A receiver without L2W
+still loses its GPS satellites: the rule for it was built, broke one filter and is out again. Open: that filter, a thin start.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -167,3 +168,88 @@ the day, epochs with held integers:
   same as before the mend and as in the start of 13:00. The error from then on is smaller.
 
 So neither start shows harm by the mend. What is not explained is why GPS lowers the height at KOKB in that hour.
+
+## 2026-12-28, 08:15: points 1 to 3 of section 4 mended
+
+Branch `fix/latch-gaps-2026-12-28`, 331c8f5 on int 95f6162 (session `newuser-fixes`, by the managing session's order of 07:36). No new
+key. Forecast, cases and tables: `D:/GnssProcessorSupport/gates/latch_gaps_1228/`.
+
+1. **No phase bias on a band:** its phase takes the attribute of the band's code, where the stream has ruled that code and a satellite
+   has the phase (C2W: L2W).
+2. **No phase bias for the whole constellation yet:** the choice is made for the epoch and not locked, until the stream has one. Only
+   under `network.closed_loop.drop_unrecorded_phase_bias`, which leaves out every satellite with a phase meanwhile, so nothing has
+   begun on the open choice. Without that rule the first epoch decides as before.
+3. **A band that the stream corrects only on phases the receiver does not have** carries no phase, under the same rule and only where
+   another band keeps a corrected one. Its satellites stay in on that band.
+
+The run's end says how often each acted ("Phase latch beside a stream that does not correct it"); the line is absent where none did.
+
+**Receivers, two hours of data each** (Windows; before: round 54's engine; SCRZ, 2026 day 145, begun where ten satellites have L2S and
+nine L2W; the last half hour's median error)
+
+| the stream or the receiver | before | after |
+|---|---|---|
+| no phase bias in the first 20 epochs | L2S; eight of ten GPS satellites never back; 308 mm, no lasting hold | L2W at the 21st epoch; all back; 14.9 mm, held from minute 38.5 |
+| no correction at all in the first 20 epochs | the same, 308 mm | the same as in the row above |
+| L1C biases there, those of band 2 missing for 20 epochs | L2S; 294 mm, no lasting hold | L2W at the first epoch; 14.9 mm, held from minute 37.0 |
+| the whole stream, a receiver without L1W, C1W, L2W and C2W | L2S; 288 mm, no lasting hold | band 2 without a phase; 126 mm in the last half hour, held from minute 108 with 8 to 22 mm |
+| the whole stream (control) | 16.6 mm, held from minute 27.5 | every table the same bytes |
+
+Three starts of card PLB's six and a start on a late stream whose plain count takes L2W anyway: every table the same bytes. In the
+receiver without L2W the first half hour is worse than before (870 against 646 mm), the later ones are not.
+
+**On the cluster (HPC session):** all 868 standard starts, 416,628 epochs, the same bytes in every table as the engine of 95f6162; the
+run-end line stands in none. **Unit cases:** 107 of 107 in twelve files, six of them new; one older case now expects L2W where the
+code was ruled and no phase bias was there.
+
+**Left open**
+
+- **The choice is still made once.** A receiver that gets L2W only seconds after its first epoch gives band 2 up for the run, and a band
+  without any candidate at the first epoch is never used, as before.
+- Points 4 (a thin start) and 5 (`channel_mode` "all") of section 4.
+
+## 2026-12-28, 08:45: the cluster's sets, and the third rule out again (2e6c101)
+
+HPC session, 331c8f5 against the engine of 95f6162, each forecast frozen before the reading (`FORECAST_cold.md`, `FORECAST_gain.md` in the
+gate folder; tables `gates/hpc_1227/latch_331c8f5/`).
+
+| set | what was read |
+|---|---|
+| 3,273 hourly starts with BeiDou | the same bytes; no start met a system without phase biases |
+| 936 starts 0 to 45 minutes after a network's cold start | the same bytes; BeiDou has its phase biases from the first epoch |
+| the same 936, BeiDou's phase biases taken out for 20 minutes | the choice stays open at the 520 starts that have to be and at no other; all 936 the same bytes, so waiting costs nothing |
+| **the 28 faulty hourly starts, GPS phase biases out for the first 20 minutes** | the corrected phase in all 28; first lasting fix, middle, 27.5 minutes instead of 42.75; last hour, middle, 19.15 mm instead of 23.55; over 5 mm better 15, worse 4 |
+| the same 28, only L2W's out | followed in the 24 whose fault is on band 2; 27.5 minutes instead of 41.25, 19.25 mm instead of 23.5; better 13, worse 3 |
+| **434 starts, receivers without L1W, C1W, L2W, C2W** (point 3) | the rule acts at 248: GPS in at all of them; over 5 mm better 29, worse 7; first lasting fix, middle, 66.0 minutes instead of 69.5 |
+
+**Point 3 is taken out.** At one of the 248 (S27, simulator) the filter's covariance broke down: after a held Galileo satellite left, the
+variance of a GPS L1 ambiguity became negative (-0.0074), the receiver stated a position sigma of zero for 84 epochs and was up to 84 m
+off. Without the rule the same start stays at 22 mm. No other of these starts and none of the 868 shows it, so the weakness is the
+filter's, but the rule leads receivers there. Also, the pooled median of the last hour, 23.30 against 23.15 mm, misses the forecast's
+line. The rule is kept on branch `fix/no-l2w-one-band-2026-12-28` (1cee282). In the table of the section before, the row of the receiver
+without L2W and point 3 of its list describe that branch.
+
+**What stays open for such receivers:** they lose their GPS satellites for the run, as before. First the filter with GPS on one band
+beside held Galileo integers has to be mended; S27's traces of both engines are in the gate folder.
+
+## 2026-12-28, 09:21: 2e6c101 on the cluster, and the second reading
+
+**On 2e6c101,** against 95f6162 built the same way (HPC session): the 868 standard starts and the 434 without L2W are the same bytes in
+every table, S27 among them; the 28 faulty starts on both cut streams are the same bytes as with 331c8f5. Unit suite with GCC: 7,666 cases,
+7,608 passed, 57 skipped, 1 failed, the same one as on 95f6162 (a file path of the author's computer). The sets with BeiDou, the nine
+receivers of the first section and its 107 cases ran on 331c8f5, whose two remaining rules are the same.
+
+**Second reader (session `userside`): agrees to both rules** (`gates/userside_1221/second_latchgaps/READING.md`, code read, nothing run).
+The open test and the rule that leaves satellites out ask the same store with the same call, age limit and time, so nothing starts on an
+open choice. From that reading:
+
+- **Rule 1 also acts without the rule that leaves satellites out:** on a product with code biases alone L2S gives way to L2W.
+- **A thin start is as before:** one satellite with a bias rules a band, and one satellite with a phase bias closes an open choice.
+- **A priority list without the phase that the stream corrects** keeps the choice open to the end; its satellites are left out either way.
+- `exportCanonicalSignals` would write an open choice as a decided one. Only the network's models use it, and they never have one.
+- **The first item under "Left open" above speaks of the third rule.** Without it, a receiver that gets L2W only seconds after its first
+  epoch locks the other phase and loses its GPS satellites, as before.
+- **For the next step:** a band without a phase could be filled at the first epoch at which a satellite has a phase that the stream
+  corrects, because no ambiguity or detector has begun on it. That would close the receiver whose L2W comes late and a band without any
+  candidate at the first epoch.
+

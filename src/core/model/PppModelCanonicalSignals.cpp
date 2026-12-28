@@ -3,7 +3,8 @@
  * @brief The one signal that stands for a band and type at this receiver, decided once for each constellation.
  *
  * decideConstellationCanonicals counts the satellites on each admitted channel at the constellation's first epoch and
- * locks the picks for the run.  The rules it applies are here too: the pick by count or by priority
+ * locks the picks for the run; a receiver whose stream has no phase bias yet for the constellation chooses anew at every
+ * epoch until it has one, where its satellites are left out meanwhile.  The rules it applies are here too: the pick by count or by priority
  * (decideCanonicalPicks) and which of the two a station runs (canonicalRuleForStation), the picks counted on the
  * stream's biases (applyLatchBiasCoverage_), and the comparison with the signals the network declares, which may
  * move a pick (applyDeclaredLatch_).  The picks are exported to a snapshot and restored from one; a restored
@@ -242,6 +243,14 @@ namespace GnssProcessor {
             // cell states the plain count of its new signal and names the count rule's
             // signal as its runner-up.
             std::string bias_note;
+            // Where a satellite without a phase bias is left out and the stream has none for this constellation,
+            // every satellite with a phase is out at this epoch, so the choice is made for the epoch and not
+            // locked.  The counters below then speak of the epoch that locks it, and of no other.
+            const bool open = bias_rule && latch_corrected_ && !latch_corrected_->count(cons)
+                              && std::any_of(candidates.begin(), candidates.end(),
+                                             [](const CanonicalCandidate& c) { return c.obs_type == 'L'; });
+            const LatchBiasCoverageCounters bias_before     = latch_bias_;
+            const auto                      declared_before = declared_latch_;
             if (bias_rule)
                 bias_note = applyLatchBiasCoverage_(sat_obs_list, candidates, biased_count,
                                                     station_rule, picks);
@@ -323,9 +332,30 @@ namespace GnssProcessor {
                 continue;
             }
 
-            for (const auto& [key, cand] : best)
-                constellation_canonical_[cons][key] = cand.signal;
+            auto& locked_now = constellation_canonical_[cons];
+            locked_now.clear();   // what an epoch with an open choice left
+            for (const auto& [key, cand] : best) locked_now[key] = cand.signal;
+            if (open) {
+                latch_bias_     = bias_before;
+                declared_latch_ = declared_before;
+                ++latch_bias_.open_epochs;
+                if (++latch_open_[cons] == 1)
+                    note(fmt::format(
+                        "Canonical signals OPEN for {} station '{}' ({} sats this epoch): the stream has no phase "
+                        "bias for this constellation yet, so its satellites are left out and nothing is locked; "
+                        "this epoch's choice: {}",
+                        cons, canonical_trace_label_.empty() ? "-" : canonical_trace_label_, sat_obs_list.size(),
+                        summary));
+                continue;
+            }
             constellation_canonical_decided_.insert(cons);
+            if (const auto waited = latch_open_.find(cons); waited != latch_open_.end()) {
+                ++latch_bias_.decided_late;
+                note(fmt::format(
+                    "Canonical signals of {} station '{}' decided after {} epoch(s) without a phase bias on the stream",
+                    cons, canonical_trace_label_.empty() ? "-" : canonical_trace_label_, waited->second));
+                latch_open_.erase(waited);
+            }
             // Retain the candidate list so the signal roster's census can evaluate a
             // second rule over the same first-epoch counts, such as what the count
             // rule would have latched here.  A pure store, kept on
@@ -472,7 +502,25 @@ namespace GnssProcessor {
             const bool code = key.second == 'C';
             if (fallback_cells.count(key)) {
                 ++(code ? latch_bias_.fallback : latch_bias_.phase_fallback);
-                cell_note[key] += code ? " (no stream code bias: today's counts)" : " (no stream phase bias: today's counts)";
+                if (code) {
+                    cell_note[key] += " (no stream code bias: today's counts)";
+                    continue;
+                }
+                // The band's code was ruled by its biases: the phase of the same tracking is the one the stream will
+                // correct, if it corrects any.  The code's row stands before the phase's ('C' < 'L'), so its pick is final.
+                const auto        code_pick = picks.find({ key.first, 'C' });
+                const std::string follow    = ruled_cells.count({ key.first, 'C' }) && code_pick != picks.end()
+                                                  ? "L" + code_pick->second.signal.substr(1) : std::string();
+                if (follow.empty() || follow == pick.signal || plainCount(follow) == 0) {
+                    cell_note[key] += " (no stream phase bias: today's counts)";
+                    continue;
+                }
+                ++latch_bias_.phase_followed;
+                cell_note[key] += " (no stream phase bias: FOLLOWS the band's code, " + pick.signal + " -> " + follow + ")";
+                pick.runner_up       = pick.signal;
+                pick.runner_up_count = pick.count;
+                pick.signal          = follow;
+                pick.count           = plainCount(follow);
                 continue;
             }
             if (!ruled_cells.count(key)) continue;

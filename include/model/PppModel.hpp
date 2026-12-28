@@ -693,6 +693,9 @@ namespace GnssProcessor {
             long long phase_moved{ 0 };    ///< of @c phase_ruled, cells whose latch differs from the count rule's.
             long long phase_fallback{ 0 }; ///< phase cells where no candidate had a stream phase bias.
             long long sats_without_phase{ 0 };///< as @c sats_without_code, of the moved phase cells.
+            long long phase_followed{ 0 }; ///< of @c phase_fallback, cells moved to the phase with the attribute of the band's ruled code.
+            long long open_epochs{ 0 };    ///< constellation-epochs whose choice was not locked, because the stream had no phase bias for the constellation.
+            long long decided_late{ 0 };   ///< constellations locked after such epochs.
             bool      armed{ false };      ///< the rule was handed a coverage set at least once.
         };
 
@@ -707,16 +710,32 @@ namespace GnssProcessor {
          * Read only by the first-epoch tally of a constellation not yet decided
          * (@c decideConstellationCanonicals): a candidate then counts only the
          * satellites in this set, and a cell whose candidates have none keeps
-         * today's counts.  Never called with the key off, so the tally is unchanged.
+         * today's counts, except that a band's phase then follows its code where the stream has
+         * ruled that code.  Never called with the key off, so the tally is unchanged.
          * Setting it has no effect on a constellation already decided.
+         *
+         * With @p corrected the receiver leaves out every satellite whose phase has no bias
+         * (@c processing.ssr_drop_unrecorded_phase_bias), and a constellation without any phase
+         * bias on the stream is chosen for this epoch and not locked: all its satellites with a
+         * phase are left out meanwhile, so nothing has begun on the choice.
          *
          * @param pairs (satellite id, RINEX signal) pairs with a stream bias, e.g.
          *              ("G05", "C2W") and ("G05", "L2W").  Empty is legal: every cell then falls back.
+         * @param corrected Constellations with a phase bias on the stream for some satellite in
+         *              view, on a phase the receiver has or not; absent where a satellite without a
+         *              phase bias stays in.
          */
-        void setLatchBiasCoverage(std::set<std::pair<std::string, std::string>> pairs) {
+        void setLatchBiasCoverage(std::set<std::pair<std::string, std::string>> pairs,
+                                  std::optional<std::set<std::string>> corrected = std::nullopt) {
             latch_bias_pairs_ = std::move(pairs);
+            latch_corrected_  = std::move(corrected);
             latch_bias_.armed = true;
         }
+
+        /// @brief Constellations whose choice of signals is still open for want of a phase bias on
+        ///        the stream, with the epochs each has waited so far.
+        /// @return Constellation name to its epochs; empty where no choice is open.
+        const std::map<std::string, long long>& latchesOpen() const { return latch_open_; }
 
         /// @brief The census of the bias-coverage rule.
         /// @return Reference to this model's counters; @c armed is false until the engine
@@ -981,6 +1000,11 @@ namespace GnssProcessor {
         /// (satellite, signal) pairs with a stream code or phase bias at the latest epoch handed over
         /// (@ref setLatchBiasCoverage); read only while @c latch_bias_.armed.
         std::set<std::pair<std::string, std::string>> latch_bias_pairs_;
+        /// Constellations with a phase bias on the stream; absent where the receiver keeps a
+        /// satellite without one (@ref setLatchBiasCoverage).
+        std::optional<std::set<std::string>> latch_corrected_;
+        /// Constellations chosen for the epoch and not locked, with the epochs waited.
+        std::map<std::string, long long> latch_open_;
         /// The census of the bias-coverage rule (@ref latchBiasCoverageCounters).
         LatchBiasCoverageCounters latch_bias_;
 
@@ -1008,7 +1032,9 @@ namespace GnssProcessor {
          * Decides again from @ref biasCoveredCandidates and moves each cell whose
          * pick differs: the new signal with its plain count, the count rule's signal as
          * its runner-up.  A cell the rule leaves alone keeps the count rule's pick whole.
-         * Counts every cell as ruled, moved or fallen back in @c latch_bias_.
+         * Counts every cell as ruled, moved or fallen back in @c latch_bias_.  A phase cell that
+         * falls back takes the phase with the attribute of its band's ruled code where the
+         * receiver has it.
          *
          * @param sat_obs_list This constellation's observations at the decision epoch.
          * @param candidates   The tally's candidates with their plain counts.
