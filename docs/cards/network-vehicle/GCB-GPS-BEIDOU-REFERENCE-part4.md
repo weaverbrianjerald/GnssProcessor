@@ -46,7 +46,13 @@
 
 ## Results, 2026-12-28: receivers that use BeiDou, and REYK00ISL E27
 
-- **Receivers should not use BeiDou yet, with the per-system key or without** (card FBC; 3,273 hourly starts of three hours). Last hour over 100 mm: 19 starts with two systems, 13 with three and the key off, 15 with the key on; over 50 mm 93, 83, 80; a lasting fix within an hour 97.1, 96.9, 98.0 %. BeiDou helps in the count and changes which starts fail. The key is not armed as it stands (integers shown wrong at four starts, first fixes by one system alone at 15). So the second item asked above is not met by the key alone.
+- **Receivers should not use BeiDou yet, with the per-system key or without** [taken back the same day, see the next section] (card FBC; 3,273 hourly starts of three hours). Last hour over 100 mm: 19 starts with two systems, 13 with three and the key off, 15 with the key on; over 50 mm 93, 83, 80; a lasting fix within an hour 97.1, 96.9, 98.0 %. BeiDou helps in the count and changes which starts fail. The key is not armed as it stands (integers shown wrong at four starts, first fixes by one system alone at 15). So the second item asked above is not met by the key alone.
 - **Two reasons:** a satellite that is off for hours after a start takes the fix from a receiver that runs long (network); a receiver at low latitude states too small an error and holds satellites of a third system wrong as well (receiver; CIBG on day 145 at 09:00 and 10:00, when no satellite was off on the network).
 - **REYK00ISL E27, day 153:** the two networks' pairs lie (3, 4) apart, which the phase hardly sees. The code decides for the BeiDou network: 3 code outliers against 27, and no near-null alarm against one from 09:28 with short breaks.
+
+## Correction, 2026-12-28: BeiDou at receivers is a gain on the whole, not yet proven safe
+
+The sentence above went too far; the count by start hour (card FBC) shows it. With the per-system key on, three systems are ahead of two before 07:00 and after: a lasting fix within an hour at 98.2 for 96.8 % (936 starts from 01:00 to 06:00) and 98.0 for 97.3 % (2,337 starts from 07:00 to 21:00), the first one after 9.5 for 12.5 minutes in the middle, over 50 mm in the last hour 80 for 93 starts, over 100 mm 15 for 19. The satellites that are off after a cold start hurt a receiver that runs through those hours without the key.
+
+Against it stand GPS or Galileo integers shown wrong at four starts and first fixes by one system alone at 15. The key is not armed; it is mended for the second and run again, and the word on BeiDou at receivers comes after that.
 
