@@ -331,3 +331,28 @@ Agreed without a condition: `D:/GnssProcessorSupport/gates/clock_follow_1228/SEC
 - **With a service's settings** (`network.resume_slip_warmup_ep` 0): 0 other integers, no station opened that had not moved; 42 and 50 links fewer at the second epoch, the known loss of the wide-lane test.
 - **One damaged line** (`SA`, the adopted coordinate): the antenna stays in its place, 0 other integers, but the pull test reads the offset about the wrong coordinate and takes the station out after 20 minutes for two hours.
 - Not in the state: route B's window of three epochs. Its size is not known; no case of these had an opening in it.
+
+## 2026-12-28, 21:44: the joint covariances on 8f3cee2: the earthquake pairs, the stop in the epoch of an earthquake, the times (session saved-state)
+
+The author's two open pairs are run (engine bt57j), and the merged engine (7d9d348) gives its bytes, 144 of 144 solves. Offer: `D:/GnssProcessorSupport/gates/week_1228/offers/joint_covariance.md`; runs and frozen forecasts: `gates/week_1228/saved_state/joint/`.
+
+| restart against the network that did not stop, slip warm-up 5 | solves | what a receiver applies, largest rms, mm: positions alone, **with the matrices** | links |
+|---|---:|---|---|
+| 20 stations moved, settled | 41 | 0.28, **0.01** | equal at every epoch; 64 of 64 new ones at the same epoch |
+| 18 stations still open | 40 | 0.28, **0.01** | equal; 63 of 63; **4 of 4 stations settle at the same epoch (1 of 4)** |
+| stopped in the epoch of the earthquake | 56 | not run with 5, **0.00** | equal |
+
+- 0 other integers in each. With the slip warm-up at 0 the first solve is still exact, and the wide-lane test's false flags then part the two: 31 to 46 links on the simulator, 2 on day 146.
+- **Cost:** the section holds 5.5 MB on the simulator and 6.4 on day 146 (states of 25.0 and 27.5 MB). A write takes 0.86 to 0.94 s of processor time for 0.60 to 0.65, a start 6.9 s for 6.5.
+
+## 2026-12-28, 21:44: `network.resume_slip_warmup_ep` 5 has missed its bar and is not armed
+
+The bar: with 5 every held slipped link is let go at the epoch of the process that waited through the same stop. Slips after the start, engine of record, frozen forecasts; `gates/week_1228/saved_state/slip_warmup/` and `slip_warmup_146/`.
+
+| draw | with 5 | with 0 | good links lost with 0 |
+|---|---:|---:|---:|
+| simulator, second epoch | 12 of 12 | 12 | 30 |
+| simulator, unseen: epochs 2 to 5, sizes the ionosphere-free test does not see | 16 of 16 | 15, one earlier | 29 |
+| **day 146, epochs 2 to 5, both kinds of sizes** | **15 of 16** | 16 | 3 |
+
+GAMB00PYF G01, a slip of (7, 9) cycles at the second epoch: the waiting process finds it with the wide-lane test, the start with 5 only reports it and lets the link go an epoch later by the jump test. So neither value of the key gives the process that did not stop. The wide-lane test's memory in the state does (`net/wide-lane-memory-in-state-2026-12-28`).
