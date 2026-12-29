@@ -59,13 +59,18 @@ SLOTS = "D:/GnssProcessorSupport/gates/run_queue/slots.py"
 RESUME_NOTES = {"verdict_windows_restarted"}   # the station check starts its windows again (network/qc/StationVerdict.cpp)
 
 
-def _resume_note(e, t0):
-    """Whether topology event @p e at the leg's first epoch is a note of the resume: one of RESUME_NOTES, or a station that was out
-    before the start and whose proof of return begins again (network/qc/StationReturn.cpp; its windows are not in the state)."""
-    if e[0] in RESUME_NOTES:
-        return True
+def _proof_again(e, t0):
+    """Whether topology event @p e says that the proof of return begins again at a station that was out before @p t0
+    (network/qc/StationReturn.cpp; its windows are not in the state)."""
     m = re.search(r"out_since=([0-9.]+)", e[3]) if e[0] == "sta_user_started" else None
     return m is not None and float(m.group(1)) < t0
+
+
+def _resume_note(e, t0, again=()):
+    """Whether topology event @p e at the leg's first epoch is a note of the resume: one of RESUME_NOTES, a proof of return that begins
+    again (_proof_again), or the row that names the signals of such a station's proving receiver.
+    @p again: the stations whose proof begins again at this epoch."""
+    return e[0] in RESUME_NOTES or _proof_again(e, t0) or (e[0] == "sta_user_signals" and e[2] in again)
 
 
 def _tod_s(text):
@@ -266,7 +271,9 @@ def check(seed_dir, leg_dir):
                 f"held links at TOW {t0:.0f}: seed {len(HU)}, leg {len(HL)}; same integers {same}, other integers "
                 f"{other}, seed only {u_only}, leg only {l_only}")
         ev = os.path.join("logs", "network_events.csv")
-        el = {e for e in _events_at(os.path.join(leg_dir, ev), t0, "TOPOLOGY") if not _resume_note(e, t0)}
+        el = _events_at(os.path.join(leg_dir, ev), t0, "TOPOLOGY")
+        again = {e[2] for e in el if _proof_again(e, t0)}
+        el = {e for e in el if not _resume_note(e, t0, again)}
         eu = _events_at(os.path.join(seed_dir, ev), t0, "TOPOLOGY")
         verdict("C4", not (el - eu), f"topology events at TOW {t0:.0f}: leg {len(el)}, seed {len(eu)}, in the leg "
                                      f"only {len(el - eu)}")

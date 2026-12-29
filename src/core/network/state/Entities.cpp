@@ -894,7 +894,7 @@ void rxcbFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) 
 
 const std::vector<FieldDecl> kStationFields = {
     // name, was, persistence, record, fingerprint, to_snapshot, from_snapshot, rows
-    {"pos", "", Persist::ColdStart, "", "",   // no former member: new with network.station_position_prior
+    {"pos", "", Persist::ColdStart, "", "",   // carried in a section of its own (state/StationPositionMemory.hpp)
      nullptr, nullptr, &stationRows<&S::pos>},
     {"zwd", "zwd_carry", Persist::Record, "Z", "",
      &zwdToSnapshot, &zwdFromSnapshot, &stationRows<&S::zwd>},
@@ -1071,7 +1071,7 @@ const std::vector<FieldDecl> kLosFields = {
     {"gl_hold_iono_blk", "gl_hold_iono_blk", Persist::ColdStart, "", "", nullptr, nullptr,
      &losRows<&L::gl_hold_iono_blk>},
     {"iono_cs", "iono_cs", Persist::ColdStart, "", "", nullptr, nullptr, &losRows<&L::iono_cs>},
-    {"pc", "pc_carry", Persist::ColdStart, "", "", nullptr, nullptr, &losRows<&L::pc>},
+    {"pc", "pc_carry", Persist::ColdStart, "", "", nullptr, nullptr, &losRows<&L::pc>},   // carried with the joint covariances (state/StationJointMemory.hpp)
     {"arc_spike_streak", "arc_spike_streak", Persist::ColdStart, "", "", nullptr, nullptr,
      &losRows<&L::arc_spike_streak>},
     {"sh_dev", "sh_dev_carry", Persist::Record, "SD", "",
@@ -1661,7 +1661,10 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"resumeRxCbLinearization", "network/state/WarmResume.cpp", "stations"},
     {"networkChainMemoryRestore", "network/state/ChainMemory.cpp", "all"},
     {"networkStationMemoryRestore", "network/state/StationMemory.cpp", "all"},
+    {"verdictWindowMemoryRestore", "network/state/VerdictWindowMemory.cpp", "stations"},
     {"networkClockStepMemoryRestore", "network/state/ClockStepMemory.cpp", "all"},
+    {"networkStationPositionMemoryRestore", "network/state/StationPositionMemory.cpp", "stations"},
+    {"networkStationJointMemoryRestore", "network/state/StationJointMemory.cpp", "arcs los stations"},
 };
 
 }  // namespace GnssProcessor::net

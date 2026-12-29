@@ -739,6 +739,10 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                     c.d_epochs, c.d_station_epochs, c.d_read, c.d_read_steps_out, c.opened_d, c.opened_d_again, c.d_expected,
                     byCause(c.d_refused), c.d_groups, c.d_arcs_kept, c.d_arcs_slipped, c.d_refs_kept, c.d_refs_slipped,
                     byCause(c.d_unexplained));
+        if (c.d_stop_chains > 0)
+            v.log->info("Network (earthquake response, route D): over stops of the network {} chain(s) read; the reference of "
+                        "{} changed and its own value was put back, {} had an offset without a prior.",
+                        c.d_stop_chains, c.d_stop_refs_known, c.d_stop_chains_free);
     }
     return 0;
 }

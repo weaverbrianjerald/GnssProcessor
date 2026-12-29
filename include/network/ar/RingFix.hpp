@@ -2321,8 +2321,9 @@ void ringFixCountCascadeTree(NetworkRingFix& rf, const RingFixCascade& cascade, 
  * @brief Write the ring fix's memory to the snapshot's chain memory section (network.state_snapshot_chain_capture):
  *        its first epoch, its links and open suspensions, the last tree times, the certified edges, the settled sets
  *        and waits, the cascade links, the previous targets, the untied satellites' times and moves and the guard's
- *        pending re-opens, one line each (tags @c R*).  Not written: a link's bar, sign marks, trip trigger, decision
- *        fraction and sigma, settle start, window sums; the counters; the state of monitors, tree-edge test and stop.
+ *        pending re-opens, one line each (tags @c R*); with network.ring_fix.sign_release the sign statistic, the links' bars, sign
+ *        marks, trip trigger, decision fraction and sigma (network/ar/RingFixSignMemory.hpp).  Not written: a link's settle start and
+ *        window sums; the counters; the state of the other monitors, of the tree-edge test and of the stop.
  * @param rf  The ring fix's state.
  * @param os  The section being written.
  */

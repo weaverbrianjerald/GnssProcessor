@@ -756,7 +756,8 @@ struct StationSignalState {
     /// prior (network/carry/RxPhaseBiasCarry.hpp); the chain's root row reads its value on
     /// either route.
     /// Key: the receiver phase-bias state key ("sys_RPB_signal").  Was
-    /// @c NetworkCarryState::rpb_carry.  ColdStart.
+    /// @c NetworkCarryState::rpb_carry.  ColdStart as a record; the saved state holds it with the stations' joint covariances
+    /// (network/state/StationJointMemory.hpp).
     std::optional<LocalCarry> rpb;
     /// rx-CB carry: carried receiver code-bias posteriors, keyed (station index, CB
     /// state key).  Harvested outside the carry_warm bracket, so that it works without phase leveling, except with
@@ -909,7 +910,7 @@ struct StationVerdictRecord {
     /// in the SV line with network.station_verdict_fraction, network.station_verdict_pull or
     /// network.station_verdict_variance.
     bool returned_held{false};
-    // Rule K (network.station_verdict_fraction); untouched with it off.  Not in the snapshot.
+    // Rule K (network.station_verdict_fraction); untouched with it off.  In the station section's line VW.
     long long k_rows{0};             ///< Its ring-fix rows in the open window.
     long long k_fraction{0};         ///< Of them, refused for fraction.
     long long k_held{0};             ///< Of them, held or decided.
@@ -917,13 +918,13 @@ struct StationVerdictRecord {
     int    k_over{0};                ///< Read windows in a row at or over the bar (network.station_verdict_fraction_windows).
     double k_max_signal{0.0};        ///< The largest signal read (0 before one is read).
     double k_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
-    // The pull (network.station_verdict_pull); untouched with it off.  Not in the snapshot.
+    // The pull (network.station_verdict_pull); untouched with it off.  In the station section's line VW.
     double p_window_max{-1.0};       ///< Its largest pull in the open window (-1: none read).
     std::array<double, 3> p_window_enu{0.0, 0.0, 0.0};   ///< The carried offset at that pull (east, north, up; m).
     int    p_over{0};                ///< Closed windows in a row at or over the bar and past the return's moved floors.
     double p_max_signal{0.0};        ///< The largest pull read in a closed window (0 before one is read).
     double p_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
-    // Rule V (network.station_verdict_variance); untouched with it off.  Not in the snapshot.
+    // Rule V (network.station_verdict_variance); untouched with it off.  In the station section's line VW.
     int    v_over{0};                ///< Read windows of the network variance ratio in a row at both of rule V's bars.
     int    v_last_window{-1};        ///< The last such window's index (-1: none): the next counts on only if it follows.
     double v_max_signal{0.0};        ///< The largest reading of a read window, min(phase ratio / 4, code ratio / 5).
@@ -1051,9 +1052,8 @@ struct StationState {
     /// networkHarvestRxPosition, networkStationPositionRebirth (a verdict's return) and the earthquake response, its
     /// coupling terms also by the walks that move a carried reference (network/state/CarrySites.hpp);
     /// read by it, by the next block (networkStationPositionBlockCols), its birth step, the verdict and the trace.
-    /// ColdStart: a warm resume rebirths every station at its roster coordinate (the frame is
-    /// unchanged, each learned offset is learned again); the snapshot fingerprint refuses a
-    /// snapshot written without the prior.
+    /// ColdStart as a record; the saved state holds it in a section of its own (network/state/StationPositionMemory.hpp).
+    /// The snapshot fingerprint refuses a snapshot written without the prior.
     std::optional<StationPositionCarry> pos;
     /// Per-station ZWD carry (B9): persistent across epochs, keyed by station index (one
     /// ZWD per station).  Solve-inert unless network.carry_zwd (every-epoch inject) or a
@@ -1252,7 +1252,8 @@ struct LosState {
     /// (network.level_authority_csgf, the level census).  Was @c NetworkCarryState::iono_cs.
     /// ColdStart.
     std::optional<IonoCsState> iono_cs;
-    /// The phase-colour carry.  Was @c NetworkCarryState::pc_carry.  ColdStart.
+    /// The phase-colour carry.  Was @c NetworkCarryState::pc_carry.  ColdStart as a record; the saved state holds it with the stations' joint
+    /// covariances (network/state/StationJointMemory.hpp).
     std::optional<LocalCarry> pc;
     /// Consecutive post-fit RAIM spikes of the arc (network.raim_arc_persist_epochs > 1).
     /// Was @c NetworkCarryState::arc_spike_streak.  ColdStart.

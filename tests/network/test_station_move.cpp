@@ -76,6 +76,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -817,6 +818,40 @@ struct MoveNet {
         ++e;
     }
 
+    /// The first epoch after an hour without one: the slip detectors start anew, as networkStopReturn leaves them, and the
+    /// stage reads the moves from the copies.  @ref over_stop has the same readings, with and without the stop's rule.
+    void stop(const Moves& move = {}, const Cycles& slips = {}) {
+        for (const auto& [i, d] : move) at[static_cast<std::size_t>(i)] += d;
+        for (const auto& [arc, n] : slips) cycles[arc] += n;
+        e += 120;
+        NetworkEpoch& ep = fx->newEpoch(GnssTime{kWeek, kTow0 + 30.0 * e});
+        now_s = TimeUtils::continuousGpsSeconds(ep.se.time);
+        ep.clock = EpochClock{3630.0, now_s, true};
+        ++fx->ctx().counters.n_loop_epochs;
+        std::vector<NetStation>& stations = fx->setup().stations;
+        PassABuffers pa(stations.size());
+        std::map<int, std::shared_ptr<IfPhaseSlipDetector>>& before = fx->ctx().carry.stop_return.detectors_before;
+        std::vector<std::unique_ptr<IfPhaseSlipDetector>> own(stations.size());
+        for (int i = 0; i < kStations; ++i) {
+            const std::size_t ui = static_cast<std::size_t>(i);
+            modeled[ui]  = observe(i);
+            before[i]    = std::make_shared<IfPhaseSlipDetector>(*stations[ui].if_slip);
+            own[ui]      = std::make_unique<IfPhaseSlipDetector>(cfg, log_manager);
+            stations[ui].if_slip->detect(modeled[ui]);   // for the two readings below
+        }
+        for (const bool over : {false, true})
+            over_stop[over] = stationMoveReadings(stations, present, modeled, /*i_lo=*/0, kStations, cfg, /*steps=*/nullptr,
+                                                  stationMoveLevel(1e-5 * 86400.0 / 30.0, 30.0, 1), over);
+        for (std::size_t i = 0; i < stations.size(); ++i) stations[i].if_slip = std::move(own[i]);
+        slipped.clear();
+        const PassAView v{ep.se, fx->ctx(), fx->traces(), cfg, log, 3630.0, now_s, /*carry_warm=*/false, stations, modeled,
+                          present, shared, slipped, qc, events.slip, kStations, false, 1, true, /*carry_invariant=*/true,
+                          false, false, fx->ctx().entities.arcs, fr, nullptr, /*i_lo=*/0, pa, false, drops};
+        passAStopMoveStage(v);
+        ++e;
+    }
+    std::map<bool, StationMoveReadings> over_stop;   ///< The last stop's readings, by whether the stop's rule was on.
+
     /// The satellites whose arcs the slip test restarted at station @p i.
     SatSet restarted(int i) const {
         SatSet out;
@@ -1026,6 +1061,119 @@ TEST(StationMoveStages, ThreeStationsOpenRouteBsWindow) {
     EXPECT_EQ(n.response().b_last_ep, ep + 2);
     EXPECT_EQ(n.response().a_event_s, n.now_s);
     EXPECT_EQ(n.response().a_group, (std::set<int>{1, 2, 3}));
+}
+
+// A reference that sets during a stop of the network
+
+/// The chain of constellation @p letter in a reading.
+const StationMoveChain& chainOf(const StationMoveReading& r, char letter) {
+    for (const StationMoveChain& c : r.in.chains)
+        if (c.ref_sat[0] == letter) return c;
+    throw std::out_of_range("no such chain");
+}
+
+/// The largest distance of the rows of constellation @p letter from what a displacement of the station alone gives (m).
+double farFromMove(const StationMoveReading& r, char letter, const Eigen::Vector3d& d_ecef) {
+    double far = 0.0;
+    for (const StationMoveRow& row : r.in.rows)
+        if (row.sat[0] == letter) far = std::max(far, std::abs(row.y_m - row.design.dot(d_ecef)));
+    return far;
+}
+
+/// The GPS reference sets during the stop and the station moves.  The values then are what the move alone gives, for the new
+/// reference's own value is put back; without that they hold a common offset, and the fit loses a row to it.
+TEST(StationMoveOverAStop, AReferenceThatSetCostsNoRow) {
+    MoveNet n("stop_ref_set", kOn);
+    for (int k = 0; k < 3; ++k) n.epoch();
+    n.unseen.insert({kMoved, "G01"});
+    n.stop({{kMoved, kBig}});
+    const Coordinates::Llh llh = Coordinates::ecefToLlh(n.fx->setup().stations[kMoved].ecef);
+    const Eigen::Vector3d d = Coordinates::enuToEcefMatrix(llh.lat_rad, llh.lon_rad) * kBig;
+    const StationMoveReading &as_is = n.over_stop.at(false).station.at(kMoved), &put = n.over_stop.at(true).station.at(kMoved);
+    EXPECT_EQ(chainOf(put, 'G').ref_sat, "G02");
+    EXPECT_TRUE(chainOf(put, 'G').ref_known);
+    EXPECT_FALSE(chainOf(put, 'G').free);
+    EXPECT_FALSE(chainOf(put, 'E').ref_known) << "its reference did not change";
+    EXPECT_TRUE(chainOf(as_is, 'G').free);
+    EXPECT_FALSE(chainOf(as_is, 'G').ref_known);
+    EXPECT_LT(farFromMove(put, 'G', d), 0.005);
+    EXPECT_GT(farFromMove(as_is, 'G', d), 0.02) << "the case needs an offset to put back";
+    EXPECT_LT(farFromMove(put, 'E', d), 0.005);
+    ASSERT_TRUE(put.say.fit.solved && as_is.say.fit.solved);
+    EXPECT_EQ(put.say.fit.dof, as_is.say.fit.dof + 1);
+    EXPECT_GT(put.say.stat, as_is.say.stat);
+    // The stage takes the reading with the row, and opens the station.
+    EXPECT_TRUE(n.pos(kMoved).opening.has_value());
+    EXPECT_EQ(n.count().d_read, 1);
+    EXPECT_EQ(n.rows({"station_move", "STA2", "dof=" + std::to_string(put.say.fit.dof) + ";"}), 1);
+    EXPECT_EQ(n.count().d_stop_chains, 2 * kStations);
+    EXPECT_EQ(n.count().d_stop_refs_known, 1);
+    EXPECT_EQ(n.count().d_stop_chains_free, 0);
+    // A station whose references stayed has the same reading to the bit.
+    for (int i = 0; i < kStations; ++i) {
+        if (i == kMoved) continue;
+        const StationMoveReading &a = n.over_stop.at(false).station.at(i), &b = n.over_stop.at(true).station.at(i);
+        EXPECT_FALSE(b.say.moved()) << i;
+        ASSERT_EQ(a.in.rows.size(), b.in.rows.size());
+        for (std::size_t k = 0; k < a.in.rows.size(); ++k) EXPECT_EQ(a.in.rows[k].y_m, b.in.rows[k].y_m) << i;
+        EXPECT_EQ(a.say.stat, b.say.stat) << i;
+    }
+}
+
+/// The new reference rose during the stop: what the detector moved the chain by is not known, and the offset stays free.
+TEST(StationMoveOverAStop, ANewReferenceThatWasNotThereBeforeLeavesTheOffsetFree) {
+    MoveNet n("stop_ref_rose", kOn);
+    n.unseen.insert({kMoved, "G02"});
+    for (int k = 0; k < 3; ++k) n.epoch();
+    n.unseen.erase({kMoved, "G02"});
+    n.unseen.insert({kMoved, "G01"});
+    n.stop({{kMoved, kBig}});
+    const StationMoveReading &as_is = n.over_stop.at(false).station.at(kMoved), &put = n.over_stop.at(true).station.at(kMoved);
+    ASSERT_EQ(chainOf(put, 'G').ref_sat, "G02");
+    EXPECT_TRUE(chainOf(put, 'G').free);
+    EXPECT_FALSE(chainOf(put, 'G').ref_known);
+    EXPECT_EQ(put.say.stat, as_is.say.stat);
+    EXPECT_TRUE(n.pos(kMoved).opening.has_value());
+    EXPECT_EQ(n.count().d_stop_refs_known, 0);
+    EXPECT_EQ(n.count().d_stop_chains_free, 1);
+}
+
+/// The new reference slipped by three cycles during the stop: it is tested like every other arc and left out.
+TEST(StationMoveOverAStop, ANewReferenceThatSlippedIsLeftOut) {
+    MoveNet n("stop_ref_slipped", kOn);
+    for (int k = 0; k < 3; ++k) n.epoch();
+    n.unseen.insert({kMoved, "G01"});
+    n.stop({{kMoved, kBig}}, {{{kMoved, "G02"}, 3.0}});
+    const StationMoveReading& r = n.over_stop.at(true).station.at(kMoved);
+    EXPECT_EQ(r.say.fit.out.refs, SatSet{"G02"});
+    EXPECT_TRUE(r.say.fit.out.arcs.empty());
+    const Coordinates::Llh llh = Coordinates::ecefToLlh(n.fx->setup().stations[kMoved].ecef);
+    const Eigen::Vector3d enu = Coordinates::enuToEcefMatrix(llh.lat_rad, llh.lon_rad).transpose() * r.say.fit.d;
+    EXPECT_LT((enu - kBig).norm(), 0.01);
+    EXPECT_TRUE(n.pos(kMoved).opening.has_value());
+}
+
+/// Nothing moved: a reference that set during the stop opens nobody.
+TEST(StationMoveOverAStop, AStationAtRestWhoseReferenceSetIsNotOpened) {
+    MoveNet n("stop_rest", kOn);
+    for (int k = 0; k < 3; ++k) n.epoch();
+    for (int i = 0; i < kStations; ++i) n.unseen.insert({i, "G01"});
+    n.stop();
+    EXPECT_EQ(n.count().d_stop_refs_known, kStations);
+    EXPECT_EQ(n.count().d_read, 0);
+    for (int i = 0; i < kStations; ++i) EXPECT_FALSE(n.pos(i).opening.has_value()) << i;
+}
+
+/// At an epoch with no stop before it the offset stays free, as it was.
+TEST(StationMoveOverAStop, AnOrdinaryEpochKeepsTheFreeOffset) {
+    MoveNet n("stop_none", kOn);
+    for (int k = 0; k < 3; ++k) n.epoch();
+    n.unseen.insert({kMoved, "G01"});
+    n.epoch({{kMoved, kBig}});
+    const StationMoveChain& c = chainOf(n.moves.read.station.at(kMoved), 'G');
+    EXPECT_TRUE(c.free);
+    EXPECT_FALSE(c.ref_known);
+    EXPECT_EQ(n.count().d_stop_chains, 0);
 }
 
 /// The reference leaves the sky: its chain is listed at that epoch and at no other.
