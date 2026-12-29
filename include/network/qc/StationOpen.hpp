@@ -285,6 +285,14 @@ struct StationOpenCounters {
     long long d_stop_chains{0};       ///< Chains read over stops of the network.
     long long d_stop_refs_known{0};   ///< ... whose reference changed over the stop, with what that moved them by put back.
     long long d_stop_chains_free{0};  ///< ... whose offset stayed free (the new reference was not there before the stop).
+    // Neighbours read together over a stop (@c network.station_open_move_block).
+    long long block_stops{0};       ///< Stops read.
+    long long block_groups{0};      ///< Groups found beside the one at rest.
+    std::map<std::string, long long> block_verdicts;   ///< ... by verdict (@ref PatchVerdict).
+    long long block_named{0};       ///< Stations handed to route D.
+    long long block_named_too{0};   ///< ... that route D had read by itself as well.
+    long long block_opened{0};      ///< ... that it opened.
+    std::map<std::string, long long> block_refused;    ///< ... that it did not, by cause (the frame's floor among them).
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
     long long prom_mismatch{0};     ///< Of those, epochs where a station's two prominences differ.
     double    prom_max_diff{0.0};   ///< The largest difference seen (0 expected).

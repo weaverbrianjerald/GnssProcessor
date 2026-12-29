@@ -73,6 +73,15 @@ namespace GnssProcessor {
         /// station's phases (stationMisfitLevel, network/qc/Raim.hpp) takes its level from it too, with the response on
         /// or off.  Above 0.
         double move_false_per_day{ 0.0288 };
+        /// @c network.station_open_move_block (default false): over a stop of the whole network the stations are also read
+        /// together with their neighbours (network/slip/StationMoveBlock.hpp).  A group of neighbours that moved alike by more
+        /// than 2 cm is found, and which side of the network is at rest; its stations go to route D as read, with the group's
+        /// displacement.  A form for dense networks: a station counts only beside another of its group within 1,000 km.  Costs:
+        /// an opened station loses held links for a while.  Limits: a station that moved alone is not read, a field that falls off
+        /// with distance is read in part, and with broadcast clocks nothing under about 20 cm.  Needs
+        /// @c network.station_open_move, @c network.ring_fix.network_stop_test_stations (the values over a stop) and
+        /// @c network.cycle_slip.if_phase_td_wet_delay.  False: byte-identical.
+        bool move_block{ false };
         /// @c network.station_misfit_test (default false): a station that stands far from the others by RAIM's ratio is named
         /// only if its phase residuals are larger than their own stated noise allows (stationMisfitStands,
         /// network/qc/Raim.hpp).  Read by route A of this response and by the station verdict's first rule.  The ratio is over

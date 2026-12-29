@@ -743,6 +743,13 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
             v.log->info("Network (earthquake response, route D): over stops of the network {} chain(s) read; the reference of "
                         "{} changed and its own value was put back, {} had an offset without a prior.",
                         c.d_stop_chains, c.d_stop_refs_known, c.d_stop_chains_free);
+        if (ctx.knobs.open_move_block)
+            v.log->info("Network (earthquake response, neighbours read together): {} stop(s) of the network read; {} group(s) "
+                        "beside the one at rest: {}.  {} station(s) handed to route D ({} of them it had read by itself), {} "
+                        "opened, not taken: {}.  0 stops read with a stop in the run is inert wiring; 0 groups is a network at "
+                        "rest.",
+                        c.block_stops, c.block_groups, byCause(c.block_verdicts), c.block_named, c.block_named_too, c.block_opened,
+                        byCause(c.block_refused));
     }
     return 0;
 }

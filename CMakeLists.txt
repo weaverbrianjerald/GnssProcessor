@@ -135,6 +135,8 @@ add_library(gnss_core STATIC
     src/core/products/ProductDiskCache.cpp
     src/core/math/TimeUtils.cpp
     src/core/math/StudentT.cpp
+    src/core/math/PatchModel.cpp
+    src/core/math/PatchScan.cpp
     src/core/logging/KalmanFilterLogger.cpp
     src/core/logging/WlsLogger.cpp
 	src/core/math/WlsEstimator.cpp
@@ -310,6 +312,7 @@ add_library(gnss_core STATIC
 	src/core/network/slip/SatelliteStep.cpp
 	src/core/network/slip/StationMove.cpp
 	src/core/network/slip/HeldSide.cpp
+	src/core/network/slip/StationMoveBlock.cpp
 	src/core/network/slip/StopReturn.cpp
 	src/core/network/slip/ThreeCarrier.cpp
 	src/core/network/slip/PassASlipScan.cpp
@@ -895,6 +898,7 @@ add_executable(gnss_tests
     tests/network/test_slip_oracle.cpp
     tests/test_if_phase_slip_detector.cpp
     tests/test_if_phase_wet_delay.cpp
+    tests/test_patch_scan.cpp
     tests/test_if_phase_ref_gate_defaults.cpp
     tests/test_if_td_pair_width.cpp
     tests/test_if_td_reseed_on_flag.cpp
@@ -1335,6 +1339,7 @@ add_executable(gnss_tests
     tests/network/test_satellite_step.cpp
     tests/network/test_station_move.cpp
     tests/network/test_held_side.cpp
+    tests/network/test_station_move_block.cpp
     tests/network/test_if_slip_trace_row.cpp
     tests/network/test_network_apriori_clock_track.cpp
     tests/network/test_brdc_clock_no_hold.cpp

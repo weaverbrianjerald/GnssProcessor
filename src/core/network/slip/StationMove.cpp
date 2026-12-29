@@ -66,8 +66,10 @@ std::vector<ChainSum> chainSums(const StationMoveInput& in, const std::vector<ch
     return s;
 }
 
-/// The fit over the rows @p keep marks, with the chains @p free marks without a prior on their offset.
-StationMoveFit solveMove(const StationMoveInput& in, const std::vector<char>& keep, const std::vector<char>& free) {
+/// The fit over the rows @p keep marks, with the chains @p free marks without a prior on their offset.  With @p known the
+/// displacement is not read but held at it.
+StationMoveFit solveMove(const StationMoveInput& in, const std::vector<char>& keep, const std::vector<char>& free,
+                         const Eigen::Vector3d* known) {
     StationMoveFit f;
     const std::vector<ChainSum> sum = chainSums(in, keep, free);
 
@@ -87,11 +89,11 @@ StationMoveFit solveMove(const StationMoveInput& in, const std::vector<char>& ke
         b -= sum[c].w * sum[c].y * sum[c].a;
         if (free[c] && sum[c].n > 0) ++n_free;
     }
-    f.dof = n - 3 - n_free;
+    f.dof = n - (known ? 0 : 3) - n_free;
     const Eigen::Vector3d ev = Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(N, Eigen::EigenvaluesOnly).eigenvalues();
-    f.solved = f.dof >= 1 && ev(0) > 0.0 && ev(2) < kMaxCondition * ev(0);
-    const Eigen::Matrix3d C = f.solved ? Eigen::Matrix3d(N.inverse()) : Eigen::Matrix3d(Eigen::Matrix3d::Zero());
-    f.d        = C * b;
+    f.solved = f.dof >= 1 && (known || (ev(0) > 0.0 && ev(2) < kMaxCondition * ev(0)));
+    const Eigen::Matrix3d C = f.solved && !known ? Eigen::Matrix3d(N.inverse()) : Eigen::Matrix3d(Eigen::Matrix3d::Zero());
+    f.d        = known ? *known : Eigen::Vector3d(C * b);
     f.move_sum = f.d.dot(N * f.d);
 
     // The value left of every row, and what each row and each reference adds to the weighted sum of squares.  h is the
@@ -139,17 +141,6 @@ double lnMoveP(const StationMoveFit& f, int tested) {
     const double ways  = std::lgamma(tested + 1.0) - std::lgamma(k + 1.0) - std::lgamma(tested - k + 1.0);
     return StudentT::logIncompleteBeta(0.5 * nu, 1.5, nu / (nu + 3.0 * ratio))
            + std::log(kStationMoveMaxLeftOut + 1.0) + ways;
-}
-
-/// @p f's rows left out with the one more whose leaving out takes most off the residuals; false when nothing is left.
-bool leaveOneMore(const StationMoveInput& in, const StationMoveFit& f, StationMoveOut& out) {
-    const auto arc = std::max_element(f.arc_gain.begin(), f.arc_gain.end());
-    const auto ref = std::max_element(f.ref_gain.begin(), f.ref_gain.end());
-    const double by_arc = arc == f.arc_gain.end() ? 0.0 : *arc, by_ref = ref == f.ref_gain.end() ? 0.0 : *ref;
-    if (!(std::max(by_arc, by_ref) > 0.0)) return false;
-    if (by_arc >= by_ref) out.arcs.insert(static_cast<int>(arc - f.arc_gain.begin()));
-    else                  out.refs.insert(in.chains[static_cast<std::size_t>(ref - f.ref_gain.begin())].ref_sat);
-    return true;
 }
 
 /// One sample of a signal pair's pool: where the detector published it, and its value.
@@ -220,12 +211,13 @@ const char* stationMoveCauseName(StationMoveCause c) {
     return "?";
 }
 
-StationMoveFit stationMoveFit(const StationMoveInput& in, const StationMoveOut& out) {
+/// The fit with the rows and references of @p out left out; with @p known the displacement is held at it.
+static StationMoveFit fitWithout(const StationMoveInput& in, const StationMoveOut& out, const Eigen::Vector3d* known) {
     std::vector<char> keep(in.rows.size()), free(in.chains.size());
     for (std::size_t c = 0; c < free.size(); ++c) free[c] = in.chains[c].free || out.refs.count(in.chains[c].ref_sat) > 0;
     for (std::size_t k = 0; k < keep.size(); ++k)
         keep[k] = in.chains[static_cast<std::size_t>(in.rows[k].chain)].first && out.arcs.count(static_cast<int>(k)) == 0;
-    StationMoveFit f = solveMove(in, keep, free);
+    StationMoveFit f = solveMove(in, keep, free, known);
     f.out = out;
 
     // The satellites' further pairs took no part: their chains' offsets are read with the displacement found.
@@ -243,6 +235,22 @@ StationMoveFit stationMoveFit(const StationMoveInput& in, const StationMoveOut& 
         }
     }
     return f;
+}
+
+StationMoveFit stationMoveFit(const StationMoveInput& in, const StationMoveOut& out) { return fitWithout(in, out, nullptr); }
+
+StationMoveFit stationMoveFitAt(const StationMoveInput& in, const Eigen::Vector3d& d_ecef, const StationMoveOut& out) {
+    return fitWithout(in, out, &d_ecef);
+}
+
+bool stationMoveLeaveOneMore(const StationMoveInput& in, const StationMoveFit& f, StationMoveOut& out) {
+    const auto arc = std::max_element(f.arc_gain.begin(), f.arc_gain.end());
+    const auto ref = std::max_element(f.ref_gain.begin(), f.ref_gain.end());
+    const double by_arc = arc == f.arc_gain.end() ? 0.0 : *arc, by_ref = ref == f.ref_gain.end() ? 0.0 : *ref;
+    if (!(std::max(by_arc, by_ref) > 0.0)) return false;
+    if (by_arc >= by_ref) out.arcs.insert(static_cast<int>(arc - f.arc_gain.begin()));
+    else                  out.refs.insert(in.chains[static_cast<std::size_t>(ref - f.ref_gain.begin())].ref_sat);
+    return true;
 }
 
 double stationMoveLevel(double false_per_day, double dt_s, int readings) {
@@ -265,7 +273,7 @@ void stationMoveDecide(std::map<int, StationMoveReading>& station, double level)
                 r.say.fit = f;
             }
             StationMoveOut out = f.out;
-            if (out.size() == kStationMoveMaxLeftOut || f.dof < 2 || !leaveOneMore(r.in, f, out)) break;
+            if (out.size() == kStationMoveMaxLeftOut || f.dof < 2 || !stationMoveLeaveOneMore(r.in, f, out)) break;
             f = stationMoveFit(r.in, out);
         }
         r.say.stat = std::max(0.0, -ln_p / std::log(10.0));

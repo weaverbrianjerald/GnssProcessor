@@ -258,6 +258,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
             k.open_c_since_event = so->route_c_since_event;
             k.open_c_scale = so->route_c_scale;
             k.open_move = so->move;
+            k.open_move_block = so->move && so->move_block;
         }
     }
     k.rx_cb_q = config_.networkRxCbCarryQ();
