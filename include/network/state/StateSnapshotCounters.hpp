@@ -78,6 +78,7 @@ struct StateSnapshotCounters {
     long long station_memory_records_restored   = 0;   ///< wind-up records put back into a station's model
     long long station_memory_gf_arcs_restored   = 0;   ///< GF arc-jump arcs put back into the slip channel
     long long station_memory_if_chains_restored = 0;   ///< Gradient chains put back into the stations' ionosphere-free slip detectors
+    long long station_memory_wide_lane_arcs_restored = 0;   ///< arcs put back into the stations' wide-lane slip detectors
     long long station_memory_warmup_left_out    = 0;   ///< warm resumes whose signal check needs no warm-up, for the slip tests have their memory back
     long long station_memory_parked_restored = 0;      ///< Constellations that stay parked by the band identity check
     long long station_memory_raw_lines_restored = 0;   ///< raw slip history lines (scales, previous rows, per-signal records) put back

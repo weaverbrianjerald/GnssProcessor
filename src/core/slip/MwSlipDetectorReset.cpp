@@ -185,6 +185,34 @@ namespace GnssProcessor {
         }
     }
 
+    MwSlipDetector::Memory MwSlipDetector::memory() const {
+        Memory m{ mw_stats_, sd_pivot_sat_, deprioritized_pivot_sats_, cross_sat_sigma_m_, cross_sat_sigma_cons_, cross_sat_sigma_global_,
+                  demoted_levels_, sat_pair_bias_, cur_lli_bands_, cur_lli_mw_, taken_phases_ };
+        const bool second = detect_reference_ == MwDetectReference::TimeDifference && td_order_ == MwTdOrder::Second;
+        for (auto& [key, a] : m.arcs) {
+            if (!second) a.td2_window.clear();
+            if (detect_reference_ != MwDetectReference::LocalMedian) {
+                a.mw_window = {};
+                a.mw_window_head = a.mw_window_size = 0;
+            }
+        }
+        return m;
+    }
+
+    void MwSlipDetector::restoreMemory(Memory m) {
+        mw_stats_                 = std::move(m.arcs);
+        sd_pivot_sat_             = std::move(m.pivots);
+        deprioritized_pivot_sats_ = std::move(m.deprioritized);
+        cross_sat_sigma_m_        = std::move(m.sigma_pair);
+        cross_sat_sigma_cons_     = std::move(m.sigma_constellation);
+        cross_sat_sigma_global_   = m.sigma_global;
+        demoted_levels_           = std::move(m.demoted);
+        sat_pair_bias_            = std::move(m.biases);
+        cur_lli_bands_            = std::move(m.lli_bands);   // the next epoch makes them the epoch's before
+        cur_lli_mw_               = std::move(m.lli_mw);
+        taken_phases_             = std::move(m.taken_phases);
+    }
+
     void MwSlipDetector::notifyPivotForcedHandover(const std::string& satellite,
                                                     const std::string& reason) {
         if (satellite.empty()) return;

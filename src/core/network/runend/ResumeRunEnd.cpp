@@ -369,12 +369,13 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
         log->info("Network (station memory): write {} / read {}; last snapshot carried {} wind-up record(s); at the "
                   "resume: restored {}, refused {}, absent {}; {} record(s) put back, refused {} for a station not in "
                   "this run, {} malformed, {} at a station without an accumulator; the signal check's warm-up left out {} time(s) (it is where the "
-                  "slip tests have their memory back).",
+                  "slip tests have their memory back); {} arc(s) of the wide-lane tests put back.",
                   config_.networkStateSnapshotStationMemoryCapture() ? "ARMED" : "off",
                   config_.networkResumeStationMemoryRestore() ? "ARMED" : "off", C.snap_station_memory_records_last,
                   C.station_memory_restored, C.station_memory_refused, C.station_memory_absent,
                   C.station_memory_records_restored, C.station_memory_refused_station,
-                  C.station_memory_refused_malformed, C.station_memory_refused_fractional, C.station_memory_warmup_left_out);
+                  C.station_memory_refused_malformed, C.station_memory_refused_fractional, C.station_memory_warmup_left_out,
+                  C.station_memory_wide_lane_arcs_restored);
     }
     // A resume refused whole for the station memory (network/state/StationMemory.hpp): the run started cold.
     if (ctx.counters.station_memory_cold_starts > 0)

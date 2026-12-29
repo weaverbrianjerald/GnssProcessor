@@ -34,6 +34,8 @@
  *    @c IC,<station>,<chain>,... per gradient chain, with the epoch, the reference and its gate, and every satellite's last
  *    gradient and wet mapping function (chains without their detector's line are not taken): without them no satellite has a double difference in the first epoch, so the jump test lacks the term that tells
  *    a slip of many cycles from the ionosphere;
+ *  - the wide-lane slip test of every station that has one: lines @c MS, @c ML, @c MA, @c MD, @c MB (network/state/WideLaneMemory.hpp).  Where they are
+ *    taken, the warm-up of @c network.resume_slip_warmup_ep is left out;
  *  - the raw slip history of every station: one line @c RH (the step scales and the LLI credibility),
  *    one line @c RP per satellite (its previous raw row and the epoch it came from) and one line @c RS per
  *    satellite and signal (the per-signal continuity record): without them a satellite whose gap spans the

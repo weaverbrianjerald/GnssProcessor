@@ -21,6 +21,7 @@
 #include "network/slip/GfArcJump.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/MemoryLines.hpp"
+#include "network/state/WideLaneMemory.hpp"   // the wide-lane slip test's lines
 #include "network/slip/RawObservables.hpp"
 #include "network/state/RunContext.hpp"
 #include "math/TimeUtils.hpp"
@@ -346,6 +347,12 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
             ++n_records;
         }
     }
+    // The wide-lane slip test of every station that has one (MS, ML, MA, MD, MB): its arcs' means and scales, without which it judges the
+    // second sample of every arc by scales it does not have yet.
+    if (std::any_of(stations.begin(), stations.end(), [](const NetStation& st) { return st.mw_slip != nullptr; }))
+        os << fmt::format("MS,{},{:.3f}\n", wideLaneMemorySettings(config), networkRunEpochStepS(run));
+    for (const NetStation& st : stations)
+        if (st.mw_slip) n_records += wideLaneMemoryWrite(os, st.name, st.mw_slip->memory());
     // The sizes of each satellite's last steps, from which the release of a held clock takes its bar (CS; network.clock_anchor_step_release).
     // Where the steps move the held clocks, they stand with the clocks (network/state/ClockStepMemory.hpp).
     if (!run.ctx.knobs.cta_step_move) net::forEach(run.ctx.entities.sats, &net::SatelliteState::clock_step_sizes, [&](const SatId& id, const std::vector<double>& sizes) {
@@ -519,6 +526,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     net::NetworkEntities& entities = run.ctx.entities;              // written: the gross line-of-sight, verdict states
     std::string& staged = run.ctx.carry.resume.station_memory;     // written: consumed here
     int& warmup_ep = run.ctx.carry.si_resume_warmup_ep;             // written: 0 where the slip tests have their memory back
+    int& wide_lane_warmup_ep = run.ctx.carry.resume_slip_warmup_left;   // written: 0 where the wide-lane test has its memory back
     auto& counters = run.ctx.counters;                              // written: the restore's counters
     const std::shared_ptr<spdlog::logger>& log = run.log;
     // ---- End of the bindings ----
@@ -543,6 +551,9 @@ void networkStationMemoryRestore(NetworkRun& run) {
     std::map<std::string, std::map<std::string, NetStation::IfPairScale>> pair_scale_by_station;
     std::map<std::string, std::vector<double>> step_sizes_by_sat;
     bool slip_memory_ours = false;       // the slip tests' lines were written under this run's settings (IM)
+    std::map<std::string, MwSlipDetector::Memory> wide_lane_by_station;
+    bool      wide_lane_ours = false;    // the wide-lane test's lines were (MS)
+    long long n_wide_lane_malformed = 0;
     long long n_other_settings = 0;
     std::map<std::string, std::map<System, net::BandIdentityMemo>> bi_by_station;
     // The raw slip history, by station: the scales line, the previous rows and the per-signal records.
@@ -602,6 +613,19 @@ void networkStationMemoryRestore(NetworkRun& run) {
         }
         if (!f.empty() && f[0] == "IM") {   // it stands before the lines it speaks of
             slip_memory_ours = networkSlipMemoryFits(line.size() > 3 ? line.substr(3) : std::string{}, slipMemorySettings(config), networkRunEpochStepS(run));
+            continue;
+        }
+        if (!f.empty() && f[0] == "MS") {   // as IM, for the wide-lane test's lines
+            wide_lane_ours = networkSlipMemoryFits(line.size() > 3 ? line.substr(3) : std::string{}, wideLaneMemorySettings(config), networkRunEpochStepS(run));
+            continue;
+        }
+        if (!f.empty() && isWideLaneMemoryLine(f[0])) {
+            if (!wide_lane_ours) {
+                ++n_other_settings;
+            } else if (f.size() < 2 || !wideLaneMemoryRead(f, wide_lane_by_station[f[1]])) {
+                ++n_wide_lane_malformed;
+                if (n_malformed++ == 0) first_malformed = line;
+            }
             continue;
         }
         if (!f.empty() && (f[0] == "GH" || f[0] == "IE" || f[0] == "IC" || f[0] == "IP" || f[0] == "CS") && !slip_memory_ours) {
@@ -917,10 +941,25 @@ void networkStationMemoryRestore(NetworkRun& run) {
         if (first_unknown.empty()) first_unknown = name;
     }
     counters.station_memory_if_chains_restored += n_if;
+    // The wide-lane slip tests, where this run has one at the station.
+    long long n_wide_lane = 0;
+    for (NetStation& st : stations) {
+        const auto it = wide_lane_by_station.find(st.name);
+        if (it == wide_lane_by_station.end() || !st.mw_slip) continue;
+        n_wide_lane += static_cast<long long>(it->second.arcs.size());
+        st.mw_slip->restoreMemory(std::move(it->second));
+    }
+    counters.station_memory_wide_lane_arcs_restored += n_wide_lane;
+    // Its warm-up (network.resume_slip_warmup_ep) is for a test that knows nothing: it only reports for some epochs.  With its memory back it
+    // judges the first epoch as the run that did not stop does.
+    if (wide_lane_warmup_ep > 0 && n_wide_lane > 0 && n_wide_lane_malformed == 0) {
+        wide_lane_warmup_ep = 0;
+        log->info("Network (resume slip warm-up): LEFT OUT: the saved state holds the wide-lane test's memory, {} arc(s).", n_wide_lane);
+    }
     for (auto& [sat, sizes] : step_sizes_by_sat) net::putSat(entities, sat, &net::SatelliteState::clock_step_sizes) = std::move(sizes);
     if (n_other_settings > 0)
         log->warn("Network (station memory restore): {} line(s) of the slip tests' memory were written under other settings (hybrid window, band pairs, "
-                  "reference gate) or at another epoch interval than this run's {:.3f} s and are not taken: those parts begin anew.", n_other_settings,
+                  "reference gate, wide-lane statistic) or at another epoch interval than this run's {:.3f} s and are not taken: those parts begin anew.", n_other_settings,
                   networkRunEpochStepS(run));
     // The band identity check's memory: a constellation parked before the seam stays parked.
     long long n_parked = 0;
@@ -1055,11 +1094,11 @@ void networkStationMemoryRestore(NetworkRun& run) {
     }
     log->info("Network (station memory restore): the station memory section restored at the resume (fingerprint "
               "{}): {} wind-up accumulator(s) at {} station(s) continue the writer's unwrapped angles; {} GF arc-jump "
-              "arc(s), {} gradient chain(s) of the ionosphere-free slip detectors, {} constellation(s) parked by the band identity check, {} raw "
+              "arc(s), {} gradient chain(s) of the ionosphere-free slip detectors, {} arc(s) of the wide-lane slip tests, {} constellation(s) parked by the band identity check, {} raw "
               "slip history line(s) and {} gross line-of-sight state(s) restored; the slip channel's "
               "epoch counter {}; refused: {} for a station not in this run, {} malformed, {} at a station without an "
               "accumulator.",
-              live, n_restored, n_stations, n_gf, n_if, n_parked, n_raw, n_gl,
+              live, n_restored, n_stations, n_gf, n_if, n_wide_lane, n_parked, n_raw, n_gl,
               epoch_idx >= 0 ? fmt::format("continues at {}", epoch_idx) : std::string("not in the section"),
               n_unknown, n_malformed, n_fractional);
     if (n_unknown > 0)
