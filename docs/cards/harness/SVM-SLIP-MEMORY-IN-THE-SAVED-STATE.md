@@ -296,3 +296,21 @@ Order of the managing session; code ded287e (`network/state/StationPositionMemor
 - **Two lines of the forecast are missed.** The heights at the first row differ by up to 7 mm (under 0.5 had been expected; east and north are within 0.6 mm). And of the four stations that settle in the second case within 20 minutes only one does after the restart. The settling test asks for 30 minutes within one stated sigma, and the heights jump by up to one sigma at the start. Such a station stays open longer, the safe side. The likely cause is the matrix of cross terms that the state does not hold yet; not shown by a run.
 - The state of day 146 grows from 19.5 to 21.0 MB, for the regressions.
 - **The adopted station.** With today's settings the earthquake response opens a single moved station and nothing is adopted, so this case has the response off: S48's antenna moves by 20 cm at 02:00, the verdict takes the station out and adopts it at 03:59:00, restart at 05:00. After the start and 20 minutes later the verdict's line, the adopted coordinate and the birth sigma of the return are the same to the last digit; no second adoption.
+
+## 2026-12-28, 21:20: the second reading of the positions, on 8f3cee2 (session saved-state)
+
+Agreed without a condition: `D:/GnssProcessorSupport/gates/clock_follow_1228/SECOND_READING_saved-state_positions.md`; runs, scripts and frozen forecasts in `gates/week_1228/saved_state/reading_positions/`. The numbers of the six restarts came out the same with another reader, and the engine of the merged tip gives the author's starts to the byte.
+
+**What the section mends beside the places: without it no earthquake is answered in the first ten minutes after a restart.** The response counts a station's first 600 s from `first_s`, which no state held. Simulator, 20 stations moved shortly after a start, held integers against the record's undisturbed network (0 wrong in its truth audit):
+
+| | stations opened at the earthquake | wrong link-epochs |
+|---|---:|---:|
+| engine of 8f3cee2 from the library's state, 18 minutes | 0, 14 moves refused (cause guard) | 404 of 23,766 |
+| network of three hours, section made unreadable, 28 minutes | 0, 13 refused | 646 of 34,279 |
+| the same, section read | 14 | **0 of 36,728** |
+
+- **A stop in the epoch of the earthquake,** or one or two epochs after it: nobody is opened again, route B's restart of the arcs born since the event is done at the first epoch for the same stations, 0 other integers.
+- **The offset comes back too sure of itself in one direction.** Height and wet delay are tied (correlation -0.61 at S48000SIM, -0.19 after the start), and the start does not know it: the stated sigma along that direction is 0.75 of the right one, 0.72 at the worst of 60 stations. So three of four stations settled late. The joint covariances remove it.
+- **With a service's settings** (`network.resume_slip_warmup_ep` 0): 0 other integers, no station opened that had not moved; 42 and 50 links fewer at the second epoch, the known loss of the wide-lane test.
+- **One damaged line** (`SA`, the adopted coordinate): the antenna stays in its place, 0 other integers, but the pull test reads the offset about the wrong coordinate and takes the station out after 20 minutes for two hours.
+- Not in the state: route B's window of three epochs. Its size is not known; no case of these had an opening in it.
