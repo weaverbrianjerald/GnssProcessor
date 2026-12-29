@@ -80,7 +80,7 @@ bool productMemoryRead(const std::vector<std::string>& f, ProductMemory& m) {
 
 long long productMemoryRestore(NetworkRun& run, const ProductMemory& m) {
     NetworkRunContext&    ctx      = run.ctx;        // written: the census's phase and the classes' scales
-    net::NetworkEntities& entities = ctx.entities;   // written: the satellites' marks
+    net::NetworkEntities& entities = ctx.entities;   // written: sats
     for (const auto& [sat, mark] : m.marks) {
         for (const net::Disc cause : {net::Disc::UraRetro, net::Disc::EphCutover, net::Disc::CbExcursion, net::Disc::ClockAnchor, net::Disc::CbReseed})
             if ((mark.first & static_cast<unsigned>(cause)) != 0) net::markSat(entities, sat, cause);
