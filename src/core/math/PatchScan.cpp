@@ -354,6 +354,56 @@ PatchVerdict verdictOn(const PatchModel& m, const Price& p, const PatchGroup& g,
     return inside >= least ? PatchVerdict::Moved : PatchVerdict::FewStations;
 }
 
+// ---- The steps ----------------------------------------------------------------------------------------------------------
+
+/// The groups that moved alike, beside those of no set: the scan and the noise in turn, until the sets repeat.
+std::vector<PatchSet> soughtGroups(PatchModel& m, const Price& price, double level) {
+    std::vector<PatchSet> groups;
+    for (int round = 0; round < kRounds; ++round) {
+        patchAverage(m);
+        std::vector<PatchSet> now = groupsOf(setsOf(m, price, -2.0 * std::log(level)), price, m.stations());
+        const bool same = now == groups;
+        groups = std::move(now);
+        if (same && round > 0) break;
+        readNoise(m, groups);
+        patchReweigh(m, groups);
+    }
+    return groups;
+}
+
+/// Those groups and the stations of none, as far as they are shown to stand apart; the largest first.
+std::vector<PatchSet> standingApart(PatchModel& m, const Price& price, std::vector<PatchSet> groups) {
+    PatchSet rest = restOf(groups, price, m.stations());
+    if (sizeOf(rest) > 0) groups.insert(groups.begin(), std::move(rest));
+    patchAverage(m);
+    readNoise(m, groups);
+    groups = joined(m, std::move(groups));
+    readNoise(m, groups);
+    return groups;
+}
+
+/// The groups @p out holds beside the one at rest: their displacements from it, their stations, their verdicts.
+void readMoved(PatchModel& m, const Price& price, double level, int least, PatchReading& out) {
+    std::vector<PatchSet> moved;
+    for (std::size_t j = 1; j < out.groups.size(); ++j) moved.push_back(out.groups[j].stations);
+    readNoise(m, moved);
+    const PatchSolution sol = patchSolve(m, moved, kScanOpenedM), wide = patchSolve(m, moved, kGroupOpenedM);
+    for (std::size_t j = 1; j < out.groups.size(); ++j) {
+        const Eigen::Index k = static_cast<Eigen::Index>(j) - 1;
+        PatchGroup& g = out.groups[j];
+        g.move = sol.x.row(k).transpose();
+        const Eigen::Matrix3d C = wide.covariance.block<3, 3>(3 * k, 3 * k);
+        g.beyond = patchBeyond(g.move, C, kPatchToleranceM);
+        g.sigma_across_m = std::sqrt(Eigen::SelfAdjointEigenSolver<Eigen::Matrix2d>(C.topLeftCorner<2, 2>()).eigenvalues()(1));
+        std::vector<PatchStationRead> read = askedOf(m, sol, g, static_cast<int>(j), out.needed);
+        askForNeighbours(m, read);
+        g.verdict = verdictOn(m, price, g, read, level, least);
+        for (PatchStationRead& r : read)
+            if (g.verdict != PatchVerdict::Moved && r.verdict == PatchStationVerdict::Moved) r.verdict = PatchStationVerdict::Group;
+        out.read.insert(out.read.end(), read.begin(), read.end());
+    }
+}
+
 }  // namespace
 
 const char* patchVerdictName(PatchVerdict v) {
@@ -401,72 +451,33 @@ PatchReading patchScan(const PatchInput& in, double level, int least) {
     if (std::none_of(m.station.begin(), m.station.end(), [](const PatchStation& s) { return s.counts; })) return out;
     patchScreen(m);
     const Price price = priceOf(m, level);
-    const double worth = -2.0 * std::log(level);
-
-    // The sets and the noise beside them, until the sets repeat.
-    std::vector<PatchSet> groups;
-    for (int round = 0; round < kRounds; ++round) {
-        patchAverage(m);
-        std::vector<PatchSet> now = groupsOf(setsOf(m, price, worth), price, m.stations());
-        const bool same = now == groups;
-        groups = std::move(now);
-        if (same && round > 0) break;
-        readNoise(m, groups);
-        patchReweigh(m, groups);
-    }
+    std::vector<PatchSet> groups = soughtGroups(m, price, level);
     out.stations = static_cast<int>(price.counting.size());
     for (const int s : price.counting) out.arcs += static_cast<int>(m.station[static_cast<std::size_t>(s)].satellite.size());
-    out.part_spread_m = m.part_spread_m;
     out.needed = std::log(out.stations / level);
-    PatchGroup rest;
-    rest.stations = restOf(groups, price, m.stations());
-    rest.rest_weight = 1.0;
-    if (groups.empty()) { out.groups.push_back(std::move(rest)); return out; }
+    if (!groups.empty()) groups = standingApart(m, price, std::move(groups));
+    out.part_spread_m = m.part_spread_m;
 
-    // The groups that stand apart, and which of them is at rest.
-    if (sizeOf(rest.stations) > 0) groups.insert(groups.begin(), rest.stations);
-    patchAverage(m);
-    readNoise(m, groups);
-    groups = joined(m, std::move(groups));
-    readNoise(m, groups);
-    const double dof = std::max(2.0, m.part_weight.cwiseMin(1.0).sum() - m.constellations - 3.0);
-    out.dof = static_cast<int>(dof);
-    if (groups.size() < 2 || sizeOf(groups.front()) < least) {
-        rest.stations = groups.front();
-        for (const PatchSet& g : groups)
-            for (std::size_t s = 0; s < g.size(); ++s) rest.stations[s] = rest.stations[s] || g[s];
-        out.groups.push_back(std::move(rest));
+    if (groups.size() < 2 || sizeOf(groups.front()) < least) {   // everyone is one group at rest
+        PatchGroup all;
+        all.stations = restOf({}, price, m.stations());
+        all.rest_weight = 1.0;
+        out.groups.push_back(std::move(all));
         return out;
     }
+    const double dof = std::max(2.0, m.part_weight.cwiseMin(1.0).sum() - m.constellations - 3.0);
+    out.dof = static_cast<int>(dof);
     const std::vector<double> weight = restWeights(m, groups, least, dof);
     const std::size_t at_rest = static_cast<std::size_t>(std::max_element(weight.begin(), weight.end()) - weight.begin());
-
-    // The displacements from the group at rest, and each station by itself.
-    rest.stations = groups[at_rest];
-    rest.rest_weight = weight[at_rest];
-    out.groups.push_back(std::move(rest));
-    std::vector<PatchSet> moved;
+    const auto add = [&](std::size_t j) {
+        out.groups.emplace_back();
+        out.groups.back().stations = std::move(groups[j]);
+        out.groups.back().rest_weight = weight[j];
+    };
+    add(at_rest);
     for (std::size_t j = 0; j < groups.size(); ++j)
-        if (j != at_rest) { moved.push_back(groups[j]); out.groups.emplace_back(); out.groups.back().rest_weight = weight[j]; }
-    readNoise(m, moved);
-    const PatchSolution sol = patchSolve(m, moved, kScanOpenedM);
-    const PatchSolution wide = patchSolve(m, moved, kGroupOpenedM);
-    for (std::size_t j = 0; j < moved.size(); ++j) {
-        const Eigen::Index k = static_cast<Eigen::Index>(j);
-        PatchGroup& g = out.groups[j + 1];
-        g.stations = std::move(moved[j]);
-        g.move = sol.x.row(k).transpose();
-        const Eigen::Matrix3d C = wide.covariance.block<3, 3>(3 * k, 3 * k);
-        g.beyond = patchBeyond(g.move, C, kPatchToleranceM);
-        g.sigma_across_m = std::sqrt(Eigen::SelfAdjointEigenSolver<Eigen::Matrix2d>(C.topLeftCorner<2, 2>()).eigenvalues()(1));
-        std::vector<PatchStationRead> read = askedOf(m, sol, g, static_cast<int>(j) + 1, out.needed);
-        askForNeighbours(m, read);
-        g.verdict = verdictOn(m, price, g, read, level, least);
-        for (PatchStationRead& r : read) {
-            if (g.verdict != PatchVerdict::Moved && r.verdict == PatchStationVerdict::Moved) r.verdict = PatchStationVerdict::Group;
-            out.read.push_back(r);
-        }
-    }
+        if (j != at_rest) add(j);
+    readMoved(m, price, level, least, out);
     return out;
 }
 
