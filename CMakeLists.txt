@@ -523,6 +523,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixStopTest.cpp
     src/core/network/ar/RingFixStopStation.cpp
     src/core/network/ar/RingFixTreeEdge.cpp
+    src/core/network/ar/RingFixTruthTree.cpp
     src/core/network/ar/RingFixDecide.cpp
     src/core/network/ar/RingFixWideLaneWindows.cpp
     src/core/network/ar/RingFixPostfit.cpp
@@ -1408,6 +1409,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_stop_test.cpp
     tests/network/test_ring_fix_stop_station.cpp
     tests/network/test_ring_fix_tree_edge.cpp
+    tests/network/test_ring_fix_truth_tree.cpp
     tests/network/test_ring_fix_time_keys.cpp
     tests/network/test_ring_fix_withheld_epoch.cpp
     tests/network/test_held_first_by_life.cpp

@@ -12,6 +12,7 @@
 #include "network/ar/ArcGraph.hpp"            // arcgraph::Dsu, CycleTerm, CycleLattice
 #include "network/ar/RingFixHold.hpp"           // networkRingFixTraceResumeEdges (the suspensions' second edges)
 #include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
+#include "network/ar/RingFixTruthTree.hpp"      // ringFixTruthDecisions (simulation only)
 #include "network/ar/RingFixWindow.hpp"         // ringFixSignNarrowLane, ringFixWindowResolution (the sign release)
 #include "network/assembly/Contributions.hpp" // ContributionKind (the phase rows of a residual)
 #include "network/assembly/RowClassify.hpp"   // rowTagAt, rowClassOfKind, rowObservationCode (the guard's code rows)
@@ -792,7 +793,7 @@ RingFixDecideAudit networkRingFixDecideAudit(NetworkRun& run, const RingFixDecid
             if (!L.held) continue;
             const auto o = obs_of.find(id);
             if (o == obs_of.end() || !o->second->have_truth) { ++rf.counters.truth_none; continue; }
-            const bool right = L.n1 == o->second->truth1 && L.n2 == o->second->truth2;
+            const bool right = o->second->trueAt(L.n1, L.n2);
             truth_of[id] = right ? RingFixAudit::Right : RingFixAudit::Wrong;
             if (right) ++rf.counters.truth_right;
             else ++rf.counters.truth_wrong;
@@ -851,6 +852,7 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
     std::vector<RingFixEvent> events = ringFixDecideStep(rf, links, now_s, &resume_edges, &screen);
     networkRingFixTraceResumeEdges(run, ep, resume_edges);
     networkRingFixScreenAct(run, ep, screen, events);
+    const std::map<RingFixLinkId, bool> right = ringFixTruthDecisions(rf, readings, events);   // simulation only, else empty
     for (const RingFixEvent& ev : events) {
         if (ev.wl_due)   // network.ring_fix.wl_window_test: a decision due by the other tests starts to wait
             traces.emitEvent(t, "RINGFIX", "wl_window_wait", ev.id.sat, ringFixStationName(stations, ev.id.station),
@@ -868,20 +870,15 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
         }
         std::string truth_tok;
         if (rf.truth) {
-            for (const RingFixDecideObs& o : links)
-                if (o.id < ev.id || ev.id < o.id) continue;
-                else {
-                    const bool off = o.have_truth && (o.truth1 != ev.gate.n1 || o.truth2 != ev.gate.n2);
-                    if (ev.log_only) {
-                        if (o.have_truth) ++(off ? rf.counters.log_truth_wrong : rf.counters.log_truth_right);
-                    } else if (off) {
-                        ++rf.counters.decided_truth_wrong;
-                    }
-                    truth_tok = o.have_truth ? ((o.truth1 == ev.gate.n1 && o.truth2 == ev.gate.n2) ? " truth=right"
-                                                                                                 : " truth=WRONG")
-                                             : " truth=none";
-                    break;
-                }
+            const auto r = right.find(ev.id);
+            const bool known = r != right.end();
+            const bool off = known && !r->second;
+            if (ev.log_only) {
+                if (known) ++(off ? rf.counters.log_truth_wrong : rf.counters.log_truth_right);
+            } else if (off) {
+                ++rf.counters.decided_truth_wrong;
+            }
+            truth_tok = !known ? " truth=none" : off ? " truth=WRONG" : " truth=right";
         }
         traces.emitEvent(t, "RINGFIX", ev.log_only ? "would_hold" : "hold", ev.id.sat, name, ev.gate.sigma_if,
                          kRingFixMaxSigmaCyc, ev.oracle ? "oracle" : "decide",

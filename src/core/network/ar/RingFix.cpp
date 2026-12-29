@@ -498,7 +498,7 @@ void ringFixWlFeed(RingFixWlWindow& W, RingFixLink& L, const RingFixDecideObs& o
 /// 1 when a pair is the link's true one, 2 when it is not, 0 when the truth is not known.
 int ringFixTruthOf(const RingFixDecideObs& o, long long n1, long long n2) {
     if (!o.have_truth) return 0;
-    return o.truth1 == n1 && o.truth2 == n2 ? 1 : 2;
+    return o.trueAt(n1, n2) ? 1 : 2;
 }
 
 /// Reads the window test for a link that passed every other test of the epoch and keeps its two runs: the epochs in a

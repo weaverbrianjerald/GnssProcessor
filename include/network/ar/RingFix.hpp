@@ -818,6 +818,14 @@ struct RingFixDecideObs {
     bool      have_truth{false};       ///< Simulation only: the link's true integers in this epoch's frame are known.
     long long truth1{0};               ///< Its true band-1 integer.
     long long truth2{0};               ///< Its true band-2 integer.
+    long long tree_off1{0};            ///< Simulation only: what wrong links of the tree put into @ref truth1 (cycles, networkRingFixTruthTree); 0 while they are right.
+    long long tree_off2{0};            ///< The same in @ref truth2.
+
+    /// @brief Whether a pair of integers is right by itself: the true one with the tree's errors taken out.
+    /// @param n1 The band-1 integer.
+    /// @param n2 The band-2 integer.
+    /// @return True when both are; read with @ref have_truth.
+    bool trueAt(long long n1, long long n2) const { return n1 == truth1 + tree_off1 && n2 == truth2 + tree_off2; }
 };
 
 /// A held link's resumption at one epoch as the release reads it (network.ring_fix.resume_response).
@@ -902,9 +910,12 @@ struct RingFixCounters {
     long long stamps_rebased{0};          ///< Stamp rebases at the release step (RingFixLink::rebase_stamps).
     long long oracle_decided{0};          ///< Links held by the oracle phase.
     long long oracle_corrected{0};        ///< Held integers the oracle phase set again (they differed from truth).
-    long long truth_right{0};             ///< Held link-epochs the truth audit found right.
+    long long truth_right{0};             ///< Held link-epochs the truth audit found right, each by its own integers.
     long long truth_wrong{0};             ///< Held link-epochs the truth audit found wrong.
     long long truth_none{0};              ///< Held link-epochs without a true integer (no cycle, no truth row).
+    long long truth_tree_right{0};        ///< Link-epochs of the tree the truth audit found right.
+    long long truth_tree_wrong{0};        ///< Link-epochs of the tree the truth audit found wrong.
+    long long truth_tree_open{0};         ///< Link-epochs of the tree that no held link closes: nothing judges them.
     long long decided_truth_wrong{0};     ///< Decisions the truth audit found wrong at the decision.
     long long truth_file_checked{0};      ///< Chord-band-epochs where the truth and the audit file both give an integer.
     long long truth_file_mismatch{0};     ///< Of them, where they differ.
@@ -2412,6 +2423,38 @@ std::vector<RingFixEvent> ringFixInherit(NetworkRingFix& rf, const std::vector<R
 
 // ---- Truth (simulation only) ----------------------------------------------------------------------
 
+/// One link of a signal beside the truth (network/ar/RingFixTruthTree.hpp).
+struct RingFixTruthLink {
+    int         station{-1};   ///< Roster index.
+    std::string sat;           ///< Satellite.
+    long long   off{0};        ///< The integer the network imposes less the arc's true one (cycles).
+};
+
+/// The links of one signal of one pair family at one epoch beside the truth.
+struct RingFixTruthSignal {
+    std::string                   sys;             ///< Constellation letter.
+    std::string                   sig1;            ///< The pair's first signal.
+    std::string                   sig2;            ///< The pair's second signal.
+    bool                          second{false};   ///< The signal is the pair's second.
+    std::vector<RingFixTruthLink> links;           ///< The links held in this epoch's solve, then the tree's.
+    std::size_t                   n_held{0};       ///< How many of them are held links.
+
+    /// @return The signal.
+    const std::string& signal() const { return second ? sig2 : sig1; }
+    /// @return The key of its shifts ("E|L1C/L5Q|L5Q").
+    std::string key() const { return sys + "|" + sig1 + "/" + sig2 + "|" + signal(); }
+    /// @param id A link.
+    /// @return True when the link is of this pair family.
+    bool holds(const RingFixLinkId& id) const { return id.sat.compare(0, 1, sys) == 0 && id.sig1 == sig1 && id.sig2 == sig2; }
+};
+
+/// The whole-cycle shifts of the stations and satellites between the network's integers and the true ones, in one signal
+/// (network/ar/RingFixTruthTree.hpp).
+struct RingFixTruthShifts {
+    std::map<int, long long>         station;   ///< Roster index -> cycles.
+    std::map<std::string, long long> sat;       ///< Satellite -> cycles.
+};
+
 /**
  * @brief The fixture's truth as the ring fix reads it: each arc's integer and slips, each receiver's
  *        wind-up per satellite, and the producer's wind-up branch of each arc.
@@ -2436,6 +2479,11 @@ struct RingFixTruth {
     std::map<std::pair<int, std::string>, std::map<double, double>> windup; ///< (station, sat) -> tow -> cycles.
     std::map<std::pair<int, std::string>, std::vector<Branch>> branches;   ///< (station, sat) -> its branches.
     long long arcs_without_windup{0};   ///< Branches started without a wind-up row (k = 0).
+    /// The last audited epoch's shifts, by pair family and signal ("E|L1C/L5Q|L5Q").
+    std::map<std::string, RingFixTruthShifts> shifts;
+    /// The tree's links wrong at the last audited epoch: (station, satellite) -> their errors ("L1C -1 L5Q -1").
+    std::map<std::pair<int, std::string>, std::string> tree_wrong;
+    std::map<std::pair<int, std::string>, long long> tree_wrong_epochs;   ///< Each tree link that was wrong -> at how many epochs.
 };
 
 /// A gap above this ends a (receiver, satellite) arc for the wind-up branch (s).

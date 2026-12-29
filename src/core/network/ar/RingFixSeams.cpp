@@ -13,6 +13,7 @@
 #include "network/ar/RingFixWindow.hpp"         // the window monitor (measure only) and the sign release
 #include "network/ar/RingFixLock.hpp"           // the lock alarm (measure only)
 #include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test
+#include "network/ar/RingFixTruthTree.hpp"      // the truth audit of the tree's links (simulation only)
 #include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
 #include "network/qc/CrossSectionTest.hpp"         // the post-fit monitor's cross-section constants
 
@@ -820,7 +821,8 @@ void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep) {
     if (!ctx.carry.ring_fix || obs_rec == nullptr || !obs_rec->armed) return;
     networkRingFixDecideReports(run, ep);
     const RingFixDecideChain chain = networkRingFixDecideChain(run, ep);
-    const RingFixDecideReadings readings = networkRingFixDecideReadings(run, ep, chain);
+    RingFixDecideReadings readings = networkRingFixDecideReadings(run, ep, chain);
+    networkRingFixTruthTree(run, ep, chain, readings);       // simulation only: the tree's links against truth
     const RingFixDecideAudit audit = networkRingFixDecideAudit(run, readings);
     networkRingFixDecideLiveHolds(run, ep, readings, audit);
     networkRingFixWindowMonitor(run, ep, readings, audit);   // window_monitor measures; sign_release trips held links
@@ -1277,6 +1279,11 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                       ? fmt::format("; against the audit file {} chord-band-epochs compared, {} differ",
                                     C.truth_file_checked, C.truth_file_mismatch)
                       : std::string());
+    if (rf.truth) {
+        std::vector<std::string> names;
+        for (const NetStation& s : v.setup.stations) names.push_back(s.name);
+        log->warn("{}", ringFixTruthTreeLine(rf, names));
+    }
     if (rf.audit.empty())
         log->warn("Network (ring fix audit): no audit file; nothing was compared against truth.");
     else
