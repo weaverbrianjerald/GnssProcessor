@@ -142,3 +142,30 @@ imposes, held links and the links of the datum's tree, beside the simulator's tr
 
 **The truth audit** (`network/ar/RingFixDecide.cpp`) closes each held link through the tree and judges held links only: one wrong link of the tree marks every link behind it
 and is never named. Counts of wrong integers for this card are made with `closure.py` from here on.
+
+## 7. Two mends and the ends of a question (2026-12-29)
+
+**A datum receiver that asks goes out, role and data in the same epoch.** What happened at S02: at 13:51 the bar took Galileo's datum role from it while its data stayed. A
+barred station keeps no integer for a link that leaves the tree, so every Galileo link of S02 was opened at once and nothing tied its carried values to the new frame: its code
+stood up to 41 m off for four and a half minutes, 81 carried values were begun again, and G06 shifted for the whole network. Two forms were possible: the role and the data leave together, or the
+question waits until the role is handed over. The first is taken, for three reasons. The verdict's out edge is that handover already, on `main` and without a gross line in the
+same case (rule K, 14:00:30). The station is the one whose wrong coordinate the whole constellation is read against, so it should leave first and not last: S02 kept the role for 40
+minutes after its question. And waiting would need a new re-coupling path of its own. **The price:** a datum receiver at rest that is asked goes out until the return has proven it, as under rule K; there is
+one a constellation among all stations. The edge is `sta_ask_ended` (cause `datum_receiver`) and `sta_out` with the station and the constellations, counted at the run's end. A station under a
+question is elected nobody's datum receiver, of the other constellations either. With `network.station_verdict_question_roles` false, and with "proof", no role leaves and nothing changes.
+
+**An adoption drops what the pull had read of the old place.** S26 did not go out for want of integers. The pull reads a station's carried offset in ten-minute windows and leaves a station's first
+hour after a re-birth out. S26 was adopted in the epoch that opened a window: that one epoch, read before the move, gave 20.1 mm against the old coordinate, the window before it had counted as
+well, and the close named it as two in a row. A station that goes out has its windows cleared; an adoption by a question's proof has no out edge. Now it clears them, with the event `sta_pull_restarted`.
+
+**The ends.**
+
+| what has no end, or forgets | mend, or why it is right |
+|---|---|
+| the proof begins again after six hours, and again | **right.** Each beginning is an event with its cause and is counted. An end without an answer would either take the station out, which is what the question is there to avoid, or let it fix integers at a place nobody has proven |
+| a bar set by a question has no time limit | **right.** It does not stand on its age: every ten minutes it is read again, and it ends at the first window in which none of the links it holds back is refused. A limit in hours would end it while they are still refused |
+| a restart forgets that a proof had gone on | **right.** Both limits count the time of a receiver, and after a restart that receiver begins cold. Remembering the extension would give a cold receiver less time than any other |
+| "holds its integers" was read from the last epoch with a solution, however old | **mended:** that epoch may be ten minutes old at most (one window of the count), or the proof begins again |
+
+**What a wrong station costs while it stays in.** S32, 24 cm off, stayed in for 174 minutes with its links open. Its data drew the satellites' levels along (0.08 cycle root mean square in the narrow lane for 0.04
+under rule K, which had taken it out), and the built-in user stood 3 to 8 mm from the run without a fault; after the adoption that faded to 2 mm. It is the price of staying in and not a fault of an edge.

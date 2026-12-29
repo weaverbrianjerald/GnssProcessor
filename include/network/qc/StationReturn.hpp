@@ -302,6 +302,7 @@ struct StationUser {
     Eigen::Vector3d held_arp{Eigen::Vector3d::Zero()};   ///< The held coordinate at the antenna reference point (ECEF, m).
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
     double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s, or a question's proof that holds its integers: network/qc/StationQuestion.hpp).
+    double          last_epoch_s = -1.0;      ///< A question's proof: its last epoch with a solution (continuous GPS seconds; -1: none).
     std::string     signals_named;            ///< The signals its last sta_user_signals row named.
     StationUserProof proof;                   ///< The settle test.
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).

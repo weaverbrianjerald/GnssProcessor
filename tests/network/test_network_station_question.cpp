@@ -13,11 +13,14 @@
  *   - the run: rule K and the missing answer take nobody out, no bar; the integers since the last ordinary window are
  *     given back; another out edge and an opening end the question; the settle limit and a stop of the whole network begin
  *     its proof again and leave it standing; off, nothing of it is read;
+ *   - a datum receiver: whose a station is; one that asks, or becomes one while its question stands, goes out in the same
+ *     epoch; another station, one whose roles are kept and the form without a bar stay in;
+ *   - an adoption: what the pull read of the old place is dropped, and would have named the station;
  *   - the saved state: a standing question crosses a warm resume to the bit, by station name; a run without the key
  *     refuses the section and its own section has no such line.
  *
- * Suite names StationQuestionKey, StationQuestionCount, StationQuestionProof, StationQuestionRun and StationQuestionState
- * are owned solely by this file.
+ * Suite names StationQuestionKey, StationQuestionCount, StationQuestionProof, StationQuestionRun, StationQuestionDatum,
+ * StationQuestionPull and StationQuestionState are owned solely by this file.
  */
 
 #include <gtest/gtest.h>
@@ -36,6 +39,7 @@
 #include "network/qc/StationReturn.hpp"
 #include "network/qc/StationReturnChecks.hpp"
 #include "network/qc/StationVerdict.hpp"
+#include "network/solve/ChainFrame.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/state/StationMemory.hpp"
@@ -91,6 +95,7 @@ struct QuestionRun {
     GnssConfig cfg;
     std::unique_ptr<NetworkTestRun> fx;
     int epoch = 0;
+    std::shared_ptr<ChainEpochObs> chain;   // this epoch's chain record, when a case needs one
 
     explicit QuestionRun(const std::string& tag, const std::function<void(nlohmann::json&)>& edit = arm) {
         if (!loadWith(edit, cfg, tag)) throw std::runtime_error("the question's posture did not load");
@@ -116,6 +121,7 @@ struct QuestionRun {
         se.time.tow = 261060.0 + 30.0 * epoch;
         NetworkEpoch ep(se);
         ep.clock.pl_now_s = now();
+        if (chain) ep.events.phase_datum.chain = std::make_shared<ChainEpochObs>(*chain);
         networkStationVerdict(fx->run(), ep);
         networkStationAsk(fx->run(), ep);
         networkStationQuestion(fx->run(), ep);
@@ -249,17 +255,22 @@ TEST(StationQuestionProof, HeldTakenElsewhereAndOpen) {
     EXPECT_FALSE(stationQuestionProofOver(held, kStart + R::kSettleLimitS - 30.0));
     EXPECT_TRUE(stationQuestionProofOver(held, kStart + R::kSettleLimitS));
 
-    EXPECT_TRUE(stationQuestionProofMayGoOn(held));   // held pairs at every epoch it has seen
+    const double at = kStart + R::kSettleLimitS;
+    EXPECT_FALSE(stationQuestionProofMayGoOn(held, at));   // it has had no epoch in the run
+    held.last_epoch_s = at - kStationQuestionFreshS;
+    EXPECT_TRUE(stationQuestionProofMayGoOn(held, at));    // held pairs at every epoch it has seen, the last ten minutes ago
+    EXPECT_FALSE(stationQuestionProofMayGoOn(held, at + 30.0));   // older says nothing of now
+    held.last_epoch_s = at;
     held.proof.fail = kStationUserBarSigma | kStationUserBarSteady | kStationUserBarIntegers;
-    EXPECT_TRUE(stationQuestionProofMayGoOn(held));
+    EXPECT_TRUE(stationQuestionProofMayGoOn(held, at));
     held.proof.fail |= kStationUserBarHold;
-    EXPECT_FALSE(stationQuestionProofMayGoOn(held));
+    EXPECT_FALSE(stationQuestionProofMayGoOn(held, at));
     held.proof.fail = kStationUserBarSigma;
     held.extended_s = R::kSettleLimitS;               // once
-    EXPECT_FALSE(stationQuestionProofMayGoOn(held));
+    EXPECT_FALSE(stationQuestionProofMayGoOn(held, at));
     EXPECT_FALSE(stationQuestionProofOver(held, kStart + 2.0 * R::kSettleLimitS - 30.0));
     EXPECT_TRUE(stationQuestionProofOver(held, kStart + 2.0 * R::kSettleLimitS));
-    EXPECT_FALSE(stationQuestionProofMayGoOn(StationUser{}));   // no epoch with a solution
+    EXPECT_FALSE(stationQuestionProofMayGoOn(StationUser{}, at));   // no epoch with a solution
 }
 
 TEST(StationQuestionRun, NobodyGoesOutAndNobodyIsBarred) {
@@ -337,6 +348,7 @@ TEST(StationQuestionRun, AtTheLimitAProofThatHoldsItsIntegersGoesOnOnce) {
         const auto user = [&r]() -> StationUser& { return *r.fx->setup().station_users.asked.at(3); };
         user().proof.epochs = 360;
         user().proof.held_run = holds ? 305 : R::kHoldEpochs - 1;
+        user().last_epoch_s = r.now();
         user().proof.fail = holds ? kStationUserBarSigma : kStationUserBarSigma | kStationUserBarHold;
         r.step(6);
         EXPECT_EQ(r.q().extended, 0);   // not before the limit
@@ -357,6 +369,109 @@ TEST(StationQuestionRun, AtTheLimitAProofThatHoldsItsIntegersGoesOnOnce) {
         EXPECT_TRUE(r.rec().ask.open());
         EXPECT_EQ(r.rec().state, S::In);
     }
+}
+
+/// A chain record in which @p root is the datum receiver of GPS, with @p members stations in its component.
+std::shared_ptr<ChainEpochObs> chainWithRoot(const std::string& root, int members = 12) {
+    auto obs = std::make_shared<ChainEpochObs>();
+    obs->armed = true;
+    for (const char* signal : {"L1C", "L2W"}) {
+        ChainComponentObs c;
+        c.group = std::string("G|") + signal;
+        c.sys = "G";
+        c.signal = signal;
+        c.r1 = root;
+        for (int i = 0; i < members; ++i) c.stations.push_back(i);
+        obs->comps.push_back(c);
+    }
+    return obs;
+}
+
+void armQuiet(nlohmann::json& j) {
+    arm(j);
+    j["network"]["station_verdict_question"] = "quiet";
+}
+
+TEST(StationQuestionDatum, WhoseReceiverAStationIs) {
+    const auto obs = chainWithRoot("ST13");
+    EXPECT_EQ(chainDatumReceiverOf(obs.get(), "ST13"), "G");   // two bands, one letter
+    EXPECT_EQ(chainDatumReceiverOf(obs.get(), "ST14"), "");
+    ChainComponentObs e = obs->comps.front();
+    e.sys = "E";
+    obs->comps.push_back(e);
+    EXPECT_EQ(chainDatumReceiverOf(obs.get(), "ST13"), "EG");
+    EXPECT_EQ(chainDatumReceiverOf(chainWithRoot("ST13", 1).get(), "ST13"), "");   // alone in its component it is nobody else's
+    obs->armed = false;
+    EXPECT_EQ(chainDatumReceiverOf(obs.get(), "ST13"), "");
+    EXPECT_EQ(chainDatumReceiverOf(nullptr, "ST13"), "");
+}
+
+TEST(StationQuestionDatum, ADatumReceiverThatAsksGoesOutInTheSameEpoch) {
+    QuestionRun r("datum_out", armQuiet);
+    r.chain = chainWithRoot("ST13");
+    r.run(7 * 20, 6);
+    ASSERT_EQ(r.rec().state, S::In);
+    EXPECT_EQ(r.q().datum_out, 0);
+    r.step(6);
+    EXPECT_EQ(r.n().opened, 1);
+    EXPECT_EQ(r.q().datum_out, 1);
+    EXPECT_EQ(r.rec().state, S::Out);
+    EXPECT_EQ(r.rec().out_edges, 1);
+    EXPECT_FALSE(r.rec().ask.open());
+    EXPECT_FALSE(r.rec().ask.barred());
+    EXPECT_FALSE(r.underProof());        // the return's receiver proves it, as after any out edge
+    EXPECT_EQ(r.q().ended_other, 1);
+}
+
+TEST(StationQuestionDatum, AnotherStationAndOneThatKeepsItsRoleStayIn) {
+    QuestionRun other("datum_other", armQuiet);
+    other.chain = chainWithRoot("ST14");
+    other.run(7 * 20 + 1, 6);
+    EXPECT_TRUE(other.rec().ask.open());
+    EXPECT_EQ(other.rec().state, S::In);
+    EXPECT_EQ(other.q().datum_out, 0);
+
+    QuestionRun kept("datum_kept", [](nlohmann::json& j) {   // the role does not leave: nothing to take out for
+        armQuiet(j);
+        j["network"]["station_verdict_question_roles"] = false;
+    });
+    kept.chain = chainWithRoot("ST13");
+    kept.run(7 * 20 + 1, 6);
+    EXPECT_TRUE(kept.rec().ask.open());
+    EXPECT_EQ(kept.rec().state, S::In);
+
+    QuestionRun proof("datum_proof");   // the form without a bar takes no role
+    proof.chain = chainWithRoot("ST13");
+    proof.run(7 * 20 + 1, 6);
+    EXPECT_TRUE(proof.rec().ask.open());
+    EXPECT_EQ(proof.rec().state, S::In);
+}
+
+TEST(StationQuestionDatum, OneThatBecomesItWhileTheQuestionStandsGoesOut) {
+    QuestionRun r("datum_later", armQuiet);
+    r.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    r.chain = chainWithRoot("ST13");
+    r.step(6);
+    EXPECT_EQ(r.q().datum_out, 1);
+    EXPECT_EQ(r.rec().state, S::Out);
+}
+
+TEST(StationQuestionPull, WhatWasReadOfTheOldPlaceIsDropped) {
+    net::StationVerdictRecord rec;
+    EXPECT_FALSE(stationVerdictPullRestart(rec));   // nothing read
+    rec.p_window_max = 20.7;                        // the epoch of the adoption, against the old coordinate
+    rec.p_window_enu = {-0.0035, -0.0201, -0.0079};
+    rec.p_over = 1;
+    const StationPullReading stale = stationVerdictPullClose(rec.p_over, rec.p_window_max, rec.p_window_enu);
+    EXPECT_TRUE(stale.named);                       // it would take the station out at the window's close
+    EXPECT_TRUE(stationVerdictPullRestart(rec));
+    const StationPullReading fresh = stationVerdictPullClose(rec.p_over, rec.p_window_max, rec.p_window_enu);
+    EXPECT_FALSE(fresh.read);
+    EXPECT_FALSE(fresh.named);
+    rec.p_over = 1;                                 // a window closed over the bar just before
+    EXPECT_TRUE(stationVerdictPullRestart(rec));
+    EXPECT_EQ(rec.p_over, 0);
 }
 
 TEST(StationQuestionRun, AnotherOutEdgeAndAnOpeningEndIt) {

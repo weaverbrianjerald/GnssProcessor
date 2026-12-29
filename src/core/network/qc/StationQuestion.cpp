@@ -19,6 +19,7 @@
 #include "network/qc/StationReturnChecks.hpp"   // stationPlaceProven, stationPlaceWords
 #include "network/qc/StationVerdict.hpp"   // stationVerdictReturned, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
+#include "network/solve/ChainFrame.hpp"     // ChainEpochObs, chainDatumReceiverOf
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "realtime/ConsumerSatTrace.hpp"
@@ -82,8 +83,9 @@ bool stationQuestionProofOver(const StationUser& u, double now_s) {
     return u.start_s >= 0.0 && now_s - u.start_s >= StationUserRule::kSettleLimitS + u.extended_s - 1e-6;
 }
 
-bool stationQuestionProofMayGoOn(const StationUser& u) {
-    return u.extended_s <= 0.0 && u.proof.epochs > 0 && (u.proof.fail & kStationUserBarHold) == 0;
+bool stationQuestionProofMayGoOn(const StationUser& u, double now_s) {
+    return u.extended_s <= 0.0 && u.proof.epochs > 0 && (u.proof.fail & kStationUserBarHold) == 0
+        && u.last_epoch_s >= 0.0 && now_s - u.last_epoch_s <= kStationQuestionFreshS;
 }
 
 void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
@@ -103,6 +105,9 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
     const double pl_now_s = ep.clock.pl_now_s;
     const bool topo = run.config.getNetworkConfig().trace_topology;
     const bool place_test = ctx.knobs.station_place_test;
+    const ChainEpochObs* chain = ep.events.phase_datum.chain.get();
+    // A bar that gives up datum roles: a datum receiver that asks leaves with its data.
+    const bool roles_leave = ctx.knobs.question_roles && stationQuestionBars(ctx.knobs.station_question);
     // ---- End of the bindings ----
     const StationReturnCheckSinks checks{ctx.counters, report, traces, se.time, topo};
     const double now_s = TimeUtils::continuousGpsSeconds(se.time);
@@ -148,13 +153,24 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         const double asked_s = rec.ask.open_s;
+        if (const std::string datum = roles_leave ? chainDatumReceiverOf(chain, name) : std::string(); !datum.empty()) {
+            const double p_ask = rec.ask.p_ask;
+            ++q.datum_out;
+            stationBarEnd(run, se.time, si, rec.ask, "datum_receiver", false);
+            stationAskEnd(run, se.time, topo, si, rec, "datum_receiver");
+            stationVerdictOutByAnswer(run, se.time, si,
+                                      fmt::format("asked while it was the datum receiver of {}: its role and its data leave "
+                                                  "together, {:.0f} min after the question", datum, (now_s - asked_s) / 60.0),
+                                      p_ask, StationAskRule::kAskLevel, "a question to a datum receiver");
+            continue;
+        }
         // A stop of the whole network says nothing about the station: the question stands, its proof begins again.
         if (const auto it = user_set.asked.find(si); it != user_set.asked.end()) {
             if (tally.restart) {
                 ++q.again_gap;
                 again(si, name, "network_gap", asked_s);
             } else if (StationUser& u = *it->second; stationQuestionProofOver(u, now_s)) {
-                if (stationQuestionProofMayGoOn(u)) {
+                if (stationQuestionProofMayGoOn(u, now_s)) {
                     u.extended_s = StationUserRule::kSettleLimitS;
                     ++q.extended;
                     const Eigen::Vector3d& sig = u.proof.last_sigma_enu;
@@ -191,6 +207,7 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
         const std::optional<StationUserEpoch> e = stationUserEpoch(u, obs->second, sol);
         if (!e) continue;
         ++q.epochs;
+        u.last_epoch_s = now_s;
         const std::vector<ConsumerSatRow>& rows = u.engine->consumerSatRows();
         const StationProofWord word = stationQuestionProofRead(checks, name, u, *e, rows, place_test);
         const double minutes = (now_s - asked_s) / 60.0;
@@ -230,6 +247,13 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                                          "adopted, its integers given back, it enters cold at the next epoch", name,
                                          se.time.tow, place, minutes));
             stationReturnAdopt(run, se.time, si, rec, u, (now_s - u.start_s) / 60.0, words);
+            const double pull_read = rec.p_window_max;
+            if (const int over = rec.p_over; stationVerdictPullRestart(rec)) {   // read against the old coordinate
+                ++q.pull_restarted;
+                if (topo)
+                    traces.emitEvent(se.time, "TOPOLOGY", "sta_pull_restarted", "", name, pull_read,
+                                     StationVerdictRule::kPullBar, "restart", fmt::format("cause=adopted;windows_over={}", over));
+            }
             n.given_up += networkRingFixReleaseStationSince(run, ep, si, -1.0);   // decided about the old place, all of them
             tally.window.erase(si);   // its refusals so far belong to the old place: they ask nothing
             stationBarEnd(run, se.time, si, rec.ask, "adopted", false);
@@ -277,11 +301,12 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
                 "start), {} epoch(s) with a solution.  {} question(s) closed at the held place, {:.0f} min after the question "
                 "in the mean; {} at a new place, adopted; {} settled at another place that was not taken; {} proof(s) went on past "
                 "their limit of {:.0f} min, their receiver holding its integers; {} begun again there, {} after a network-wide gap.  {} ended by another out edge, {} by an "
-                "opening; {} put back by a warm resume; {} stand at the end{}{}.  {} wrong first link(s) opened after a "
+                "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data; at {} adoption(s) the pull's "
+                "reading of the old place was dropped; {} stand at the end{}{}.  {} wrong first link(s) opened after a "
                 "closing.  Rule K's own bar named {} time(s) and took nobody out.",
                 q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0,
                 q.adopted, q.elsewhere, q.extended, StationUserRule::kSettleLimitS / 60.0, q.again_limit, q.again_gap, n.overtaken,
-                n.ended_opening, q.restored, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
+                n.ended_opening, q.restored, q.datum_out, q.pull_restarted, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
     if (!stationQuestionBars(ctx.knobs.station_question)) return 0;
     const NetworkRingFix* rf = ctx.carry.ring_fix.get();
     v.log->info("Network (station verdict, the bar): ARMED, datum roles {}.  {} bar(s) begun ({} at a return), {} made the whole "

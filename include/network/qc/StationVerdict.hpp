@@ -446,6 +446,14 @@ void stationVerdictNetVarianceRestart(StationVerdictCounters& c);
 void stationVerdictReturned(net::StationVerdictRecord& rec, double now_s);
 
 /**
+ * @brief Starts the pull's evidence again at a station whose held coordinate moves while it stays in (an adoption by a question's
+ *        proof): its open window's largest pull and its windows in a row were read against the old coordinate.
+ * @param rec The station's record (written).
+ * @return Whether there was any.
+ */
+bool stationVerdictPullRestart(net::StationVerdictRecord& rec);
+
+/**
  * @brief Rule K over one closed window: each station's share of ring-fix rows refused for fraction, less the
  *        median share over the stations with rows (the mean of the two middle ones for an even count), read
  *        when the station had rows in each of the @ref StationVerdictRule::kFractionFirstWindows windows
@@ -588,8 +596,9 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v);
  * @param how     The answer in words, for the report and the event.
  * @param value   The event's value.
  * @param bar     Its threshold.
+ * @param rule    What named it, for the report of a station named again after a return at its held coordinate.
  */
 void stationVerdictOutByAnswer(NetworkRun& run, const GnssTime& time, int station, const std::string& how, double value,
-                               double bar);
+                               double bar, const char* rule = "its own position");
 
 }  // namespace GnssProcessor

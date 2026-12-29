@@ -256,6 +256,12 @@ struct ChainElection {
                 const bool out = v != nullptr && v->state != net::StationVerdictState::In;
                 // A question's bar names constellations (network/qc/StationBar.hpp); network.station_verdict_ask's, all.
                 const bool asked = v != nullptr && ctx_.knobs.question_roles && (v->ask.barred() || v->ask.easing());
+                // While its question stands a station is elected nobody's datum receiver, of the other constellations either:
+                // the role would leave with the bar's widening and the data would stay (network/qc/StationQuestion.hpp).
+                if (v != nullptr && v->ask.open() && ctx_.knobs.question_roles && stationQuestionBars(ctx_.knobs.station_question)) {
+                    if (root_barred.empty()) root_barred.assign(stations.size(), 0);
+                    root_barred[i] = 1;
+                }
                 if (out || asked) {
                     verdict_barred[i] = 1;
                     if (!out && !v->ask.bar_of.empty()) barred_of[i] = v->ask.bar_of;

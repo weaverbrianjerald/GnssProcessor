@@ -465,6 +465,14 @@ struct ChainEpochObs {
     long long bridges{0};                     ///< Shared-side bridge pins.
 };
 
+/**
+ * @brief The constellations whose datum receiver a station is at an epoch: of any component of any family, by letter.
+ * @param obs     The epoch's chain record (null or not armed: none).
+ * @param station The station's name.
+ * @return The letters, each once, in order; empty when it is nobody's.
+ */
+std::string chainDatumReceiverOf(const ChainEpochObs* obs, const std::string& station);
+
 // ---- The chord table ----------------------------------------------------------------------------
 
 /// One chord of the chord table: an arc carried in both bands of a pair family and a chord of both

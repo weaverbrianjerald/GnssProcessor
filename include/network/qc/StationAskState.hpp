@@ -151,6 +151,8 @@ struct StationQuestionCounters {
     long long again_limit = 0;        ///< Proofs begun again: not settled within the limit.
     long long again_gap = 0;          ///< Proofs begun again: a network-wide gap.
     long long restored = 0;           ///< Questions' states a warm resume put back.
+    long long datum_out = 0;          ///< Asked stations that were a constellation's datum receiver: out, role and data together.
+    long long pull_restarted = 0;     ///< Adoptions at which the pull's evidence about the old place was dropped.
     // The bar (network/qc/StationBar.hpp).
     long long bars = 0;               ///< Bars begun: at a question, again while it stands, at a return.
     long long bars_widened = 0;       ///< Bars of some constellations made the whole station's: another one asked, or the proof settled elsewhere.
