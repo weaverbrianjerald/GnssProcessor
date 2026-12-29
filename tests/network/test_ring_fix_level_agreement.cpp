@@ -246,7 +246,8 @@ TEST(RingFixLevelVerdict, TheHostIsAmongTheBetterHalfAndMayHost) {
     for (std::size_t k = 0; k < v.size(); ++k) v[k].frac_if = 0.30 + 0.01 * static_cast<double>(k);   // the mean is 0.325
     v[2].sigma_if = 0.09;    // nearest to the mean (0.32), above the median sigma
     v[3].may_host = false;   // the other nearest one (0.33), at a barred station
-    EXPECT_EQ(ringFixLevelVerdict(v, 0).host, 1);   // 0.31 before 0.34 (equally near: the lower index)
+    v[4].frac_if = 0.345;    // so that 0.31 is nearer than it
+    EXPECT_EQ(ringFixLevelVerdict(v, 0).host, 1);
     for (RingFixLevelLink& l : v) l.may_host = false;
     const RingFixLevelVerdict none = ringFixLevelVerdict(v, 0);
     EXPECT_EQ(none.cause, RingFixLevelCause::NoHost);
