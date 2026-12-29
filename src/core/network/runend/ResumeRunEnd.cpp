@@ -369,12 +369,13 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
         log->info("Network (station memory): write {} / read {}; last snapshot carried {} wind-up record(s); at the "
                   "resume: restored {}, refused {}, absent {}; {} record(s) put back, refused {} for a station not in "
                   "this run, {} malformed, {} at a station without an accumulator; the signal check's warm-up left out {} time(s) (it is where the "
-                  "slip tests have their memory back).",
+                  "slip tests have their memory back); {} arc(s) of the wide-lane tests put back.",
                   config_.networkStateSnapshotStationMemoryCapture() ? "ARMED" : "off",
                   config_.networkResumeStationMemoryRestore() ? "ARMED" : "off", C.snap_station_memory_records_last,
                   C.station_memory_restored, C.station_memory_refused, C.station_memory_absent,
                   C.station_memory_records_restored, C.station_memory_refused_station,
-                  C.station_memory_refused_malformed, C.station_memory_refused_fractional, C.station_memory_warmup_left_out);
+                  C.station_memory_refused_malformed, C.station_memory_refused_fractional, C.station_memory_warmup_left_out,
+                  C.station_memory_wide_lane_arcs_restored);
     }
     // A resume refused whole for the station memory (network/state/StationMemory.hpp): the run started cold.
     if (ctx.counters.station_memory_cold_starts > 0)
@@ -390,6 +391,20 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
                  "Network (clock steps in the state): last snapshot carried {} line(s); at the resume: {} put back, {} malformed; {} start(s) "
                  "refused for a reference clock this run cannot stand on.",
                  C.snap_clock_step_records_last, C.clock_step_records_restored, C.clock_step_records_malformed, C.clock_steps_refused);
+    // The stations' learned positions in the state (network/state/StationPositionMemory.hpp): printed where one was written or read.
+    if (const auto& C = ctx.counters; C.snap_station_positions_last + C.station_positions_restored + C.station_positions_damaged + C.station_positions_refused > 0)
+        log->log(C.station_positions_damaged + C.station_positions_refused > 0 ? spdlog::level::warn : spdlog::level::info,
+                 "Network (station positions in the state): last snapshot carried {} station(s); at the resume: {} went on at the learned position, {} of "
+                 "them held at another coordinate than before, {} begun anew for a damaged line, {} section(s) not read.",
+                 C.snap_station_positions_last, C.station_positions_restored, C.station_positions_moved_held, C.station_positions_damaged,
+                 C.station_positions_refused);
+    // The stations' joint covariances in the state (network/state/StationJointMemory.hpp): printed where one was written or read.
+    if (const auto& C = ctx.counters; C.snap_station_joint_last + C.station_joint_matrices + C.station_joint_refused > 0)
+        log->log(C.station_joint_left_out + C.station_joint_refused + C.snap_station_joint_untied_last > 0 ? spdlog::level::warn : spdlog::level::info,
+                 "Network (stations' joint covariances in the state): last snapshot carried {} record(s), {} value(s) of them without their ties; at the resume: {} matri(x|ces) with {} place(s), {} "
+                 "value(s) put back whole, {} left out, {} section(s) not read.",
+                 C.snap_station_joint_last, C.snap_station_joint_untied_last, C.station_joint_matrices, C.station_joint_places, C.station_joint_whole, C.station_joint_left_out,
+                 C.station_joint_refused);
     // The parked carries (network.state_snapshot_park_capture, network.resume_park_restore), beside the station
     // memory line.  The re-admissions they seed are counted by the READMIT lines of the run.
     if (config_.networkStateSnapshotParkCapture() || config_.networkResumeParkRestore()) {

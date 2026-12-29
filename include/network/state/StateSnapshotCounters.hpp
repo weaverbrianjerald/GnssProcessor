@@ -78,6 +78,7 @@ struct StateSnapshotCounters {
     long long station_memory_records_restored   = 0;   ///< wind-up records put back into a station's model
     long long station_memory_gf_arcs_restored   = 0;   ///< GF arc-jump arcs put back into the slip channel
     long long station_memory_if_chains_restored = 0;   ///< Gradient chains put back into the stations' ionosphere-free slip detectors
+    long long station_memory_wide_lane_arcs_restored = 0;   ///< arcs put back into the stations' wide-lane slip detectors
     long long station_memory_warmup_left_out    = 0;   ///< warm resumes whose signal check needs no warm-up, for the slip tests have their memory back
     long long station_memory_parked_restored = 0;      ///< Constellations that stay parked by the band identity check
     long long station_memory_raw_lines_restored = 0;   ///< raw slip history lines (scales, previous rows, per-signal records) put back
@@ -100,6 +101,20 @@ struct StateSnapshotCounters {
     long long clock_step_records_restored       = 0;   ///< lines of the clocks' steps put back at the start
     long long clock_step_records_malformed      = 0;   ///< such lines that could not be read
     long long clock_steps_refused               = 0;   ///< resumes refused for a reference clock the run cannot stand on
+    // The stations' learned positions in the state (network/state/StationPositionMemory.hpp).
+    long long snap_station_positions_last       = 0;   ///< stations in the last state written
+    long long station_positions_restored        = 0;   ///< stations that went on at their learned position at the start
+    long long station_positions_moved_held      = 0;   ///< of those, stations held at another coordinate than when the state was written
+    long long station_positions_damaged         = 0;   ///< stations with a damaged line: begun anew
+    long long station_positions_refused         = 0;   ///< sections not read: another version, or a damaged line of the parameters
+    // The stations' joint covariances in the state (network/state/StationJointMemory.hpp).
+    long long snap_station_joint_last           = 0;   ///< matrices, places and values in the last state written
+    long long snap_station_joint_untied_last    = 0;   ///< of those values, without their place in a matrix: a regression that cannot be written
+    long long station_joint_matrices            = 0;   ///< matrices put back at the start
+    long long station_joint_places              = 0;   ///< values that have their place in one again
+    long long station_joint_whole               = 0;   ///< receiver biases and phase colours put back whole
+    long long station_joint_left_out            = 0;   ///< values left out: no such station or kind in this run, or not of the matrix's epoch
+    long long station_joint_refused             = 0;   ///< sections left whole: another version, a damaged line, or no regressions
 };
 
 } // namespace GnssProcessor

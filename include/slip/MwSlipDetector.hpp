@@ -1657,6 +1657,42 @@ namespace GnssProcessor {
                               const std::string& sig1,
                               const std::string& sig2) const;
 
+        /** One uncombined pair's raw (undifferenced) MW at an LLI epoch whose sample
+         *  the detector withheld. */
+        struct LliEpochSample {
+            double mw_m{ 0.0 };     ///< Raw MW (m), as @c computeMwMeters forms it.
+            double epoch_s{ 0.0 };  ///< The LLI epoch (continuous GPS seconds).
+        };
+
+        /// What the detector remembers between epochs (for the station memory of the snapshot).  Not in it: what an epoch clears at its
+        /// start, the counts for the run's end, and the two windows of an arc that only another detection reference than the one in force reads
+        /// (@c MwArcStats::td2_window, @c MwArcStats::mw_window; without them the trace's would-be columns begin anew).
+        struct Memory {
+            std::map<std::string, mw::MwArcStats> arcs;                    ///< The arcs' statistics, by arc key.
+            std::map<std::string, std::string> pivots;                     ///< Each group's reference satellite.
+            std::set<std::string> deprioritized;                           ///< Satellites the next choice of a reference avoids.
+            std::map<std::string, double> sigma_pair;                      ///< The noise across satellites, by constellation and pair (m).
+            std::map<std::string, double> sigma_constellation;             ///< The same by constellation (m).
+            double sigma_global{ std::numeric_limits<double>::quiet_NaN() };   ///< The same over all but GLONASS (m); NaN: none yet.
+            std::map<std::string, mw::DemotedArcLevel> demoted;            ///< The levels demoted arcs left behind.
+            std::map<std::string, mw::EstimatedBias> biases;               ///< The in-house phase biases.
+            std::map<std::string, std::set<std::string>> lli_bands;        ///< The last epoch's loss-of-lock bands, by satellite.
+            std::map<std::string, LliEpochSample> lli_mw;                  ///< The samples withheld at them.
+            std::map<std::string, std::set<std::string>> taken_phases;     ///< The phases taken so far, by satellite.
+        };
+
+        /// @brief The detector's memory, after an epoch.
+        /// @return A copy.
+        Memory memory() const;
+
+        /**
+         * @brief Put a saved memory back, before the first @ref detectLargeMwResets call of a resumed run: the next sample of an arc is then
+         *        judged against its own mean and scale, as in the run that was not interrupted.  An arc older than the gap tolerance begins
+         *        anew at its next sample, as there.
+         * @param m The writer's @ref memory.
+         */
+        void restoreMemory(Memory m);
+
     private:
         // --- The per-epoch pair status and its LLI shadow (SPEC_event_harness §14) ---
 
@@ -1682,12 +1718,6 @@ namespace GnssProcessor {
         std::map<std::string, std::set<std::string>> prev_lli_bands_;
         std::map<std::string, std::set<std::string>> cur_lli_bands_;
 
-        /** One uncombined pair's raw (undifferenced) MW at an LLI epoch whose sample
-         *  the detector withheld. */
-        struct LliEpochSample {
-            double mw_m{ 0.0 };     ///< Raw MW (m), as @c computeMwMeters forms it.
-            double epoch_s{ 0.0 };  ///< The LLI epoch (continuous GPS seconds).
-        };
         /** The withheld LLI epoch's own MW samples, arc key ("G19_L1C_L2W") → sample,
          *  for the previous epoch and the one being processed; rotated with the band
          *  memory above.  The first sample after the LLI epoch compares against it:

@@ -34,6 +34,8 @@
  *    @c IC,<station>,<chain>,... per gradient chain, with the epoch, the reference and its gate, and every satellite's last
  *    gradient and wet mapping function (chains without their detector's line are not taken): without them no satellite has a double difference in the first epoch, so the jump test lacks the term that tells
  *    a slip of many cycles from the ionosphere;
+ *  - the wide-lane slip test of every station that has one: lines @c MS, @c ML, @c MA, @c MD, @c MB (network/state/WideLaneMemory.hpp).  Where they are
+ *    taken, the warm-up of @c network.resume_slip_warmup_ep is left out;
  *  - the raw slip history of every station: one line @c RH (the step scales and the LLI credibility),
  *    one line @c RP per satellite (its previous raw row and the epoch it came from) and one line @c RS per
  *    satellite and signal (the per-signal continuity record): without them a satellite whose gap spans the
@@ -52,6 +54,7 @@
  *    evidence of its last edge, with @c station_verdict_return the return's five fields (out edges, adoptions, the
  *    final out, the pending cold entry, the return time) and with @c station_verdict_fraction, @c _pull or @c _variance
  *    whether it returned at its held coordinate.  Without them a station out before the seam would return unchecked.
+ *    Its windows (rule K, the pull, rule V) stand in the lines @c VN, @c VW and @c VV (network/state/VerdictWindowMemory.hpp).
  *    With @c network.station_verdict_retry the way back's eight fields end the line behind the mark @c WB (the final
  *    edge, the next retry, the failed retries, a retry under way, the last three out edges, the operator's coordinate),
  *    so no wait starts again; with @c network.station_verdict_commands one line @c SC, the last command applied;

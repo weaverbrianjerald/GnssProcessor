@@ -60,8 +60,7 @@
  * move of the held coordinate (moveStationHeldCoordinate), which the event injector's station_step
  * also calls: an injected jump re-births nothing.
  *
- * Not built: the snapshot record (the carry is ColdStart: a warm resume rebirths every station at its held
- * coordinate), a rejoin for a station re-born or open by its own entry, and the innovation test.
+ * The saved state holds the carry in a section of its own (network/state/StationPositionMemory.hpp).  Not built: a rejoin for a station re-born or open by its own entry, and the innovation test.
  *
  * Off (the default): the split pins the slots, every step, the harvest, the observer and the
  * report return at once, and the run is byte-identical.

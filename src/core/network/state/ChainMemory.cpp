@@ -9,6 +9,7 @@
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
 #include "network/ar/RingFix.hpp"
+#include "network/ar/RingFixSignMemory.hpp"   // ringFixSignMemoryDone
 #include "network/driver/Run.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/MemoryLines.hpp"  // memory_lines::splitFields
@@ -175,6 +176,7 @@ void networkChainMemoryRestore(NetworkRun& run) {
             if (n_unknown++ == 0) first_unknown = line;
         }
     }
+    if (rf != nullptr) ringFixSignMemoryDone(*rf);
     counters.chain_restore_lines += n_entity + n_ring + n_emitter + static_cast<long long>(latch.size())
                                   + (have_window ? 1 : 0);
     counters.chain_restore_unread += n_unknown;
