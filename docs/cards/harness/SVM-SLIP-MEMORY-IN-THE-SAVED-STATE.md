@@ -406,3 +406,37 @@ The largest difference of any correction is 1e-7 m on the simulator and 1e-5 m o
 - Rows that only report (prior residuals, block tests, detectable errors): their sweeps fall on other epochs.
 
 **A mistake put right:** the table of verdicts had left the counters out as "for a report only". One of them, `redun_epochs`, sets the census's epochs. The table now holds them, and members of the emitter, which is no field of the tables, were read by hand.
+
+## 2026-12-29, 00:15: what a product states beside its corrections, the coordinate screen, and the edges open at a stop (session saved-state-2)
+
+Branch `net/product-memory-in-state-2026-12-28`, on round 57. No setting. Rows of `equal_rows.py`, which compares a network stopped and started with the one that ran on: the held links with their integers, every counter and mark, clocks and biases within 0.1 mm, the stated accuracy within 1e-3, the coordinate screen's table and the events. All under `D:/GnssProcessorSupport/gates/week_1228/saved_state/`: `product/`, `equal/` (`rc_<row>.txt`), forecasts frozen before the runs.
+
+**What the state holds now, and the case that fills it:**
+
+| lines | what | the case | without | with |
+|---|---|---|---|---|
+| `VF`, `VC` | the scale of the stated clock accuracies, the census's phase | any start | accuracy up to 1.81 times off for half an hour (day 146) | 1.0000 |
+| `EDH` | the last two clocks behind the scope of a datum change | a datum change in the first epoch after a stop | 24 satellites declared on every channel | the clocks alone |
+| `DP` | marks still owed to a satellite | stopped in the epoch E33 is re-seeded | one mark fewer for good | the same |
+| `KS` | the coordinate screen's own scale | an earthquake 5 minutes after a start | **16 of 20 moved stations opened** | 20 |
+| `KO` | the window of sweeps after an earthquake | stopped in its epoch | two sweeps missed, the accuracy 1.0e-3 off | the same sweeps |
+| `OP` | a pinned pair of code biases with one leg left | stopped in the epoch a satellite loses a leg | **its code bias walks 0.20, 0.16 and 0.25 m away** (day 146 E18, 153 E18, 143 E14) until the leg is back | within 0.04 mm, through the leg's return |
+| `OA` | a station that is away | a station out by its verdict | its wet delay kept up to a quarter of an hour too long | let go at the same epoch |
+| `OB` | the bands of a line of sight | a band lost before the stop | its return is no return; phase biases 2.2 mm off after 40 epochs (stop at 00:58:30) | the same |
+
+Equal in every point of the bar: quiet (simulator, day 146); ten minutes after an earthquake; a clock's jump (both beds); a station before and after its verdict; a datum handover; a jump found in the epoch of the stop; a satellite parked in it and the two unseen days; 57 minutes after a cold start.
+
+**Forecasts that were missed.** The accuracy in the row stopped in the epoch of an earthquake: 1e-6 was asked; 1.0e-3 with the product's lines alone, 5.3e-5 with all. The rest is one clock 0.18 mm off: a station opened in the epoch of the stop does not restart its arcs born since the event, because the arcs' lives (`ledger`) begin anew. No row shows that `KO` opens a station which would stay closed: a late station that moved half a metre is found without it, one that moved 2.6 cm is found by neither network.
+
+**Cost.** 75 kB more in a state of 28.3 MB (simulator) and 32.1 MB (day 146). A run that reads no state writes the bytes of the record: the first three hours of rerun L, simulator and day 146.
+
+## 2026-12-29: the limit: a network stopped in its first hour does not come back whole
+
+| stopped | bed | clocks, largest | phase biases, largest |
+|---|---|---:|---:|
+| after 13 minutes, a gross line of sight open | day 146 | 20 mm | 46 mm |
+| after 20 minutes, a station away | day 146 | 23 mm | 57 mm |
+| twice, after 13 and 20 minutes | day 146 | 20 mm | 49 mm |
+| after 58 minutes, the lock alarm on | day 146 | 0.02 mm | 0.02 mm |
+
+Beside it the start may declare a datum change of every satellite in its first epoch (`PB_FRAME/resume_seam`): the writer's re-base has no key yet, and a start cannot tell that from a state without the section. The equality set's row of a resumed state, a network ten minutes old, says the same: its clocks are 12.89 mm rms from those of the network that never stopped (12.94 in round 56), its phase biases 54.3 mm (133.9), `D:/GnssProcessorSupport/gates/merge_r57/check_set.log`. The cause is not looked for yet. A state for a service, or for a test, is taken from a network at least an hour old.

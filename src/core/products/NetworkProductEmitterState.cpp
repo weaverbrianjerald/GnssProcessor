@@ -8,6 +8,7 @@
 
 #include <fmt/format.h>
 
+#include <array>
 #include <cerrno>
 #include <cstdlib>
 #include <istream>
@@ -321,6 +322,9 @@ void NetworkProductEmitter::writeHeldValueState(std::ostream& os) const {
     for (const auto& [fam, d] : cg_datum_) os << fmt::format("ECD,{},{},{}\n", fam, d.first, d.second);
     for (const auto& [key, r] : cg_run_) os << fmt::format("ECR,{},{},{}\n", key, r.ref, r.n);
     for (const auto& [key, left] : cg_hold_left_) os << fmt::format("ECH,{},{}\n", key, left);
+    if (datum_mark_clock_scope_)
+        for (const auto& [sat, h] : dms_clock_hist_)
+            os << fmt::format("EDH,{},{},{},{},{},{}\n", sat, dms_clock_hist_n_.at(sat), h[0].first, h[0].second, h[1].first, h[1].second);
 }
 
 bool NetworkProductEmitter::readHeldValueStateLine(const std::vector<std::string>& f) {
@@ -342,6 +346,13 @@ bool NetworkProductEmitter::readHeldValueStateLine(const std::vector<std::string
         if (tag == "ECD" && f.size() == 4) { cg_datum_[f[1]] = {std::stod(f[2]), std::stod(f[3])}; return true; }
         if (tag == "ECR" && f.size() == 4) { cg_run_[f[1]] = GuardRun{std::stod(f[2]), std::stoi(f[3])}; return true; }
         if (tag == "ECH" && f.size() == 3) { cg_hold_left_[f[1]] = std::stoi(f[2]); return true; }
+        if (tag == "EDH" && f.size() == 7) {
+            const int n = std::stoi(f[2]);
+            const std::array<std::pair<double, double>, 2> h{ { { std::stod(f[3]), std::stod(f[4]) }, { std::stod(f[5]), std::stod(f[6]) } } };
+            dms_clock_hist_[f[1]]   = h;
+            dms_clock_hist_n_[f[1]] = n;
+            return true;
+        }
     } catch (const std::exception&) {
         return false;
     }

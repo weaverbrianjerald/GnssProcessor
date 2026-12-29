@@ -4,17 +4,20 @@
 
 - **id:** RSCBU4
 - **topic:** user-ar
-- **status:** open
+- **status:** closed
 - **summary:** A settle test beside the odds of the wide-lane rounding test (card
-  [RSCBU3](RSCBU3-WIDE-LANE-ADMISSION-BY-ROUNDING-PROBABILITY.md)), key
+  [RSCBU3](../../../cards/user-ar/RSCBU3-WIDE-LANE-ADMISSION-BY-ROUNDING-PROBABILITY.md)), key
   `estimation.ambiguity_resolution.wl_rounding_settle_test`, default off. Built because the GPS-only reference user holds
-  two wrong wide lanes at SCRZ on 2026 day 144. The reading rule of its GPS-only row is below.
+  two wrong wide lanes at SCRZ on 2026 day 144. The reading rule of its GPS-only row is below. Run and armed 2026-12-07
+  in the GPS-only reference files; the results are in the key's ledger row.
 - **source:** the managing session's order of 2026-12-06 20:45, from the study
   `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/WL_ROUNDING_GUARD.md`.
 
-**Outcome.** Code and unit cases 2026-12-06, no run yet. An offline replay of logged floats stops 7 of the 8 wrong GPS
-wide lanes the rounding test admits, both held ones among them, and keeps 97 % of the admitted pair-epochs; the form was
-picked after seeing those lanes. Armed nowhere. The GPS-only E26 row and the simulator row decide, by the rule below.
+**Outcome.** Closed 2026-12-28. Offline, the test stops 7 of the 8 wrong GPS wide lanes the rounding test admits. Run on
+85 field and 61 simulator starts with the lock-loss key (engine m1206r24): the two wrong wide lanes held at SCRZ on day
+144 are held right, 0 of 3,503 pairs contradicted against 11 of 3,533, medians unmoved, simulator 0 wrong. Armed
+2026-12-07 in the GPS-only reference files. Limit: every wrong wide lane it stops is one receiver's and one cause's; the
+ledger row still asks for receivers and days the form was not chosen on.
 
 ## 2026-12-06: the key, the code and the unit cases
 

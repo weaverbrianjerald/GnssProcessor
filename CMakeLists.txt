@@ -249,6 +249,9 @@ add_library(gnss_core STATIC
     src/core/network/state/StationPositionMemory.cpp
     src/core/network/state/WideLaneMemory.cpp
     src/core/network/state/VerdictWindowMemory.cpp
+    src/core/network/state/ProductMemory.cpp
+    src/core/network/state/ScreenMemory.cpp
+    src/core/network/state/OpenEdgeMemory.cpp
     src/core/network/state/StationJointMemory.cpp
     src/core/network/state/StationMemory.cpp
     src/core/network/state/BorderPrior.cpp
@@ -942,6 +945,9 @@ add_executable(gnss_tests
     tests/network/test_station_position_memory.cpp
     tests/network/test_wide_lane_memory.cpp
     tests/network/test_verdict_window_memory.cpp
+    tests/network/test_product_memory.cpp
+    tests/network/test_screen_memory.cpp
+    tests/network/test_open_edge_memory.cpp
     tests/network/test_saved_state_verdicts.cpp
     tests/network/test_station_joint_memory.cpp
     tests/network/test_network_station_verdict_back.cpp

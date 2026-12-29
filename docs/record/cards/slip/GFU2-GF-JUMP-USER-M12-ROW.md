@@ -4,7 +4,7 @@
 
 - **id:** GFU2
 - **topic:** slip
-- **status:** open
+- **status:** closed
 - **summary:** Continuation of card [GFU](GFU-GF-JUMP-USER.md) at the 60 KB bar. The engine row at m 12, level 1e-3,
   pre-registered in card GFU (section "2026-12-04 (00:40)") with its rule before the runs, was run on the same engine
   (`gnss_processor_gfu8.exe`, key `estimation.cycle_slip.gf_jump_m` = 12): 16 truth-bed arms and the 85 starts. The bed
@@ -14,7 +14,7 @@
   "slip-like" (offline): of the null law's own flags the classifier calls 15 to 52 % slip-like, by elevation class.
 - **dates in the text:** 2026-12-04 (00:40 to 01:20).
 - **knobs / posture:** `estimation.cycle_slip.gf_jump_m` = 8 armed 2026-12-04 in the GPS-only lineage only (the
-  author's "Yes, arm it"; ledger ARMED; loader default 0); the GPS + Galileo, frozen and BeiDou lineages unarmed. The
+  author's "Yes, arm it"; ledger ARMED; loader default 0); the GPS + Galileo files armed 2026-12-06; frozen and BeiDou lineages unarmed. The
   user reference row is `agu3_r5j` on m1204r5 (section "2026-12-04: armed in the GPS-only lineage").
 - **code:** no code change. Card GFU's branch `qc/gfu-user-gf-jump-2026-12-03` (worktree
   `D:/GnssProcessorSupport/worktrees/gfu`); engine `gnss_processor_gfu8.exe` (the sources of 2682f96 and 7a4e9b6).
@@ -33,6 +33,7 @@ two groups of satellites for 50 minutes, its tail grows (epochs above 20 cm 199 
 against 17.4 cm) and the holds it loses cost 2.4 cm in the median. The form of record is m = 8 at 1e-3. Armed at 8 in
 the GPS-only reference files on 2026-12-04 (merge round 7); a user start made from the regenerated reference equals
 `agu3_r5j` at five of five starts.
+Armed in the GPS + Galileo files on 2026-12-06. Closed 2026-12-28.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 

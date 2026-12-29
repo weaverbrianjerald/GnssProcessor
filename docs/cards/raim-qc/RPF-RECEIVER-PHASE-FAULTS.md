@@ -208,7 +208,7 @@ at minute 27.5 (median), 37.25 with BOR1, and GPS has 5.7 % fewer unsettled sate
 
 - **E29 at WUH2** reads up to 9 cm long on its path from 21 to 36 degrees on days 143 and 153, and not elsewhere in the sky: an error of the
   receiver's side that goes with the direction and is not steady by satellite. The cause is not found (card
-  [DFG3](../user-ar/DFG3-USER-RATIO-THRESHOLD.md)).
+  [DFG3](../../record/cards/user-ar/DFG3-USER-RATIO-THRESHOLD.md)).
 - **Correction to section 2:** "the 05:00 start" is the five-hour start, which begins at 01:00.
 
 ## 2026-12-08, 13:23: the users' starts on the two-system networks without BOR1
@@ -274,7 +274,7 @@ was clean (section 1: no quarter pass in 202 passes of days 128 to 132 of 2024);
 
 By the author's words, "Yes, all four" (2026-12-17, 12:51, relayed by the managing session), in answer to
 `D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md`, decision 2. The same answer armed, on the same branch, `network.closed_loop.keep_test_form` = `applied_iono_free` (card
-[KTF](../user-ar/KTF-KEEP-TEST-FORM.md)), and `processing.ssr_max_age_s` 20 and
+[KTF](../../record/cards/user-ar/KTF-KEEP-TEST-FORM.md)), and `processing.ssr_max_age_s` 20 and
 `estimation.cycle_slip.windup_restart_refloat` for the built-in user (card [U1S2](../user-ar/U1S2-OUTAGE-IS-A-LONG-SKIP.md)).
 
 **Named nowhere else, but elected.** No file names BOR100POL as the clock datum (MBAR00UGA), the built-in user

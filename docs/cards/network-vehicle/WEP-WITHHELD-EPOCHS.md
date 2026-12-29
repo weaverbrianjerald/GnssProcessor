@@ -34,7 +34,7 @@ have them.
 ## 2. The list
 
 Mended before this card: the satellites the chain re-referenced, and the keys a cut release freed (card
-[ALR](ALR-ARC-LIFE-FROM-RETURN.md), its last section).
+[ALR](../../record/cards/network-vehicle/ALR-ARC-LIFE-FROM-RETURN.md), its last section).
 
 | | What is lost | What it does | Mend |
 |---|---|---|---|

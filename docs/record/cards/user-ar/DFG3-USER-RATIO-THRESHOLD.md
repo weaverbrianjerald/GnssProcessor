@@ -4,10 +4,10 @@
 
 - **id:** DFG3
 - **topic:** user-ar
-- **status:** open
-- **summary:** Continuation of card [DFG](DFG-USER-FIXING-GATES-DATA-DRIVEN.md), gate 3. The ratio threshold of the user's integer search,
+- **status:** closed
+- **summary:** Continuation of card [DFG](../../../cards/user-ar/DFG-USER-FIXING-GATES-DATA-DRIVEN.md), gate 3. The ratio threshold of the user's integer search,
   `estimation.ambiguity_resolution.ratio_threshold`, is 4 in place of 5 in the GPS + Galileo and the GPS-only reference files since
-  2026-12-08; GPS-only misses one of its lines narrowly. The value 3 was run with two systems only, and is not armed. Open finding, two
+  2026-12-08; GPS-only misses one of its lines narrowly. The value 3 was run with two systems only, and is not armed. A limit, two
   systems: two wrong sets that no ratio threshold would have kept out, E29 at 143_wuh2 and G30 at 155_pohn.
   E29's is explained: WUH2's own phase error on E29's path, and a ratio that only rounds one float. The fixing mask at 25 and at 30 degrees
   was run and is stopped; it stays at 20. The wide lanes that only the plain cap on the fraction lets in, at SCRZ and UTQI, were read one
@@ -26,8 +26,9 @@
 **Outcome.** The user accepts a set of integers at a ratio of 4, in place of 5, in the GPS + Galileo reference files and in the GPS-only
 ones. No held set reads newly wrong and no start holds later; of 256 starts each, 68 hold sooner with two systems and 74 with GPS alone.
 GPS-only misses one of its lines narrowly: more minutes over three stated sigmas, at two starts. At 3, run with two systems only, wrong
-sets come up to a ratio of 3.00. Open: wrong sets that only the pair tests kept out, so none of those may be loosened. A fixing mask of 25
+sets come up to a ratio of 3.00. Limit: wrong sets that only the pair tests kept out, so none of those may be loosened. A fixing mask of 25
 or 30 degrees is no remedy.
+Closed 2026-12-28. Not run: set A at 4, and the desk study of 145_wtzz at 3; the built-in users run at 4 in every run of the reference files since.
 
 ## 2026-12-08, 10:24: 4 in place of 5
 

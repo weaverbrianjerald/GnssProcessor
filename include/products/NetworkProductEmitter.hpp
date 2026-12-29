@@ -1074,8 +1074,8 @@ public:
     /**
      * @brief Write the emitter's state that depends on the network's held values, for the snapshot's chain memory
      *        section (network.state_snapshot_chain_capture): the step declaration's baselines, its last emission and
-     *        its pending release marks, the unsettled steps' last flags, and the continuity guard's levels, datums,
-     *        runs and holds, one line each (tags @c E*).  The run counters are not written.  The rest of the
+     *        its pending release marks, the unsettled steps' last flags, the continuity guard's levels, datums,
+     *        runs and holds, and the last two clocks behind the scope of a datum change, one line each (tags @c E*).  The run counters are not written.  The rest of the
      *        emitter's cross-epoch state travels in the emitter section (@ref serializeState).
      * @param os The section being written.
      */
@@ -1148,8 +1148,8 @@ private:
     long long code_set_changes_seen_{0};        ///< See codeSetChangesSeen(); not serialized.
     long long code_set_steps_not_declared_{0};  ///< See codeSetStepsNotDeclared(); not serialized.
     /// Purity check history, kept only while the clock scope is armed: "sat" -> the last two
-    /// emitted (product time s, clock c0 m), newest first.  Not part of the serialized state
-    /// (after a resume the first two emits have no history: every-channel marks, safe).
+    /// emitted (product time s, clock c0 m), newest first.  In the saved state among the held values (line EDH); from a
+    /// state without them the first two emits have no history, and a datum change there marks every channel.
     std::map<std::string, std::array<std::pair<double, double>, 2>> dms_clock_hist_;
     std::map<std::string, int> dms_clock_hist_n_;   ///< "sat" -> records in dms_clock_hist_ (0 to 2).
     /// Per-emit scratch of the clock scope: constellations scoped this emit, the satellites
