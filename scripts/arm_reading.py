@@ -23,6 +23,8 @@ Sections:
      GPS satellites), their median distance from the nearest integer by 5 minutes; and the held graph's satellite
      components.
   4. The simulator's truth audit, when the run has one: held link-epochs right and wrong by hour, and the run-end lines.
+     The hours count the held links alone; the tree's links are judged in a run-end line of their own, and no integer is
+     wrong only where both WRONG are 0 ("tree not judged": the run's engine, from before 2026-12-29, has no such line).
 
 Hours count from the run's first network epoch (network_epoch_status.csv, first tow) unless --hour-origin ringfix,
 which counts from the first row of network_ring_fix.csv (the origin of gates/manager_tools/frame_free_pair.py).
@@ -463,7 +465,8 @@ def text(R):
         if T is None:
             L.append(f"  {nm}: no truth in this run (no held row audited right or wrong)")
             continue
-        L.append(f"  {nm}: hour: family right/wrong/no truth")
+        L.append(f"  {nm}: hour: family right/wrong/no truth, the held links alone"
+                 + ("" if any("the tree's links" in ln for ln in T["run_end"]) else "; tree not judged"))
         for h, v in sorted(T["hours"].items()):
             L.append(f"    {h + 1:3d}: " + "; ".join(f"{fam} {x['right']}/{x['wrong']}/{x['no_truth']}"
                                                  for fam, x in sorted(v.items())))

@@ -277,7 +277,7 @@ frozen numbers are constants of `include/network/ar/RingFix.hpp` (`kRingFixWindo
 | cascade tree | the third band's walk takes the pair's trees first | `cascade_tree` | UNVALIDATED | `chainCascadeLead` (`ChainDatum.cpp`), `chainLeadStep` |
 | cascade log | the cascades trace, never hold | `cascade_log` | UNVALIDATED | `networkRingFixDecideCascades` (`RingFixDecide.cpp`) |
 | cascade keep-carry | keep-carry for a third band | `cascade_rehost_keep` | UNVALIDATED | `chainCascadeHeldInteger` (`ChainDatum.cpp`) |
-| truth audit | simulation only: held integers and the tree's links against truth | `truth_root` | UNVALIDATED | `ringFixArmTruth`, `networkRingFixTruthTree`, `networkRingFixDecideAudit` |
+| truth audit | simulation only: held integers and the tree's links against truth, one run-end line each; no integer is wrong only where both say WRONG 0 (`scripts/grading/truth.py runend` prints both and the sum) | `truth_root` | UNVALIDATED | `ringFixArmTruth`, `networkRingFixTruthTree`, `networkRingFixDecideAudit` |
 | oracle phase | simulation only: true integers held for N seconds | `oracle_until_s` | UNVALIDATED | `ringFixDecideStep` |
 | audit file | simulation only: held integers against a target file | `audit_frame_file` | UNVALIDATED | `ringFixReadAuditFile` (`RingFix.cpp`) |
 | slip mask | simulation only: one arc's slip flags masked | `mask_slip_arc`, `mask_slip_tow`, `mask_slip_epochs` | UNVALIDATED | `passASlipMaskApplyStage` (`PassASlipDrains.cpp`) |

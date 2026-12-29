@@ -820,6 +820,7 @@ struct RingFixDecideObs {
     long long truth2{0};               ///< Its true band-2 integer.
     long long tree_off1{0};            ///< Simulation only: what wrong links of the tree put into @ref truth1 (cycles, networkRingFixTruthTree); 0 while they are right.
     long long tree_off2{0};            ///< The same in @ref truth2.
+    bool      truth_tied{false};       ///< Simulation only: a held link named wrong where an equally short answer names others in its place.
 
     /// @brief Whether a pair of integers is right by itself: the true one with the tree's errors taken out.
     /// @param n1 The band-1 integer.
@@ -912,9 +913,11 @@ struct RingFixCounters {
     long long oracle_corrected{0};        ///< Held integers the oracle phase set again (they differed from truth).
     long long truth_right{0};             ///< Held link-epochs the truth audit found right, each by its own integers.
     long long truth_wrong{0};             ///< Held link-epochs the truth audit found wrong.
+    long long truth_tied{0};              ///< Of them, named on a tie (@ref ringFixTruthTies).
     long long truth_none{0};              ///< Held link-epochs without a true integer (no cycle, no truth row).
     long long truth_tree_right{0};        ///< Link-epochs of the tree the truth audit found right.
     long long truth_tree_wrong{0};        ///< Link-epochs of the tree the truth audit found wrong.
+    long long truth_tree_tied{0};         ///< Of them, named on a tie.
     long long truth_tree_open{0};         ///< Link-epochs of the tree that no held link closes: nothing judges them.
     long long decided_truth_wrong{0};     ///< Decisions the truth audit found wrong at the decision.
     long long truth_file_checked{0};      ///< Chord-band-epochs where the truth and the audit file both give an integer.

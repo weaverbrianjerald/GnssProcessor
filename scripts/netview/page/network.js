@@ -592,7 +592,8 @@ function renderOverview(el) {
   if (au.right || au.wrong) {
     hint(el, 'Held whole numbers checked against the integers of the run\'s audit file: ' + (au.right || 0).toLocaleString() +
       ' link-epochs right, ' + (au.wrong || 0).toLocaleString() + ' wrong' +
-      (au.unlisted ? ', ' + au.unlisted.toLocaleString() + ' not in the file' : '') + '.');
+      (au.unlisted ? ', ' + au.unlisted.toLocaleString() + ' not in the file' : '') +
+      '. These are the held links alone: a wrong link of the tree is not among them (the run\'s log counts it).');
   }
 }
 

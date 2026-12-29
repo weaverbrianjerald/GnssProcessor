@@ -13,7 +13,11 @@
  * the held links together.
  *
  * What it does not see: a link that no held link closes (its shift explains any integer); these tree links are counted
- * apart.  Where two answers name equally few links, the shifts of the last epoch decide.
+ * apart.  Where two answers name equally few links, the shifts of the last epoch decide, and the name is partly a choice:
+ * these link-epochs are counted (@ref ringFixTruthTies).  Which links are named is then open; that some are wrong is not.
+ *
+ * No integer is wrong only where the held links' WRONG and the tree's are both 0: a wrong tree link with right links
+ * behind it leaves the held links' count at 0.
  *
  * A decision is judged with the links decided beside it: where a satellite has one link of the tree so far, and that one
  * is wrong, the first right decisions on it disagree with everything held before them.
@@ -47,6 +51,19 @@ struct RingFixDecideReadings;   // network/ar/RingFixDecide.hpp
 std::vector<long long> ringFixTruthSettle(const std::vector<RingFixTruthLink>& links, RingFixTruthShifts& shifts);
 
 /**
+ * @brief The links off that are named on a tie: an answer with as few links off leaves the link right.
+ *
+ * Each link off is held right in turn (its station's shift moved, its satellite's moved, all shifts grown anew from the
+ * two), the others settle, and the links off are counted again.  Above 24 links off the question is not asked, and each
+ * counts as named on a tie.
+ *
+ * @param links  The signal's links of this epoch.
+ * @param shifts Their shifts, as @ref ringFixTruthSettle leaves them.
+ * @return In the order of @p links: true for a link that is off under @p shifts and named on a tie.
+ */
+std::vector<bool> ringFixTruthTies(const std::vector<RingFixTruthLink>& links, const RingFixTruthShifts& shifts);
+
+/**
  * @brief Judges the tree's links and frees the held links' truth from the tree's errors.
  *
  * Runs after the readings and before the audit.  No-op without the truth.
@@ -56,7 +73,8 @@ std::vector<long long> ringFixTruthSettle(const std::vector<RingFixTruthLink>& l
  *                 Read: the ring fix's links, run.setup.stations.
  * @param ep       The epoch: ep.events.phase_datum.chain (the tree's targets), ep.se.time, ep.clock.pl_now_s.
  * @param chain    The chain this epoch (the links' cycles).
- * @param readings Written: each link's @ref RingFixDecideObs::tree_off1 and @ref RingFixDecideObs::tree_off2.
+ * @param readings Written: each link's @ref RingFixDecideObs::tree_off1, @ref RingFixDecideObs::tree_off2 and
+ *                 @ref RingFixDecideObs::truth_tied.
  */
 void networkRingFixTruthTree(NetworkRun& run, const NetworkEpoch& ep, const RingFixDecideChain& chain,
                              RingFixDecideReadings& readings);

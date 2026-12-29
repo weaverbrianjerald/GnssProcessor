@@ -797,6 +797,7 @@ RingFixDecideAudit networkRingFixDecideAudit(NetworkRun& run, const RingFixDecid
             truth_of[id] = right ? RingFixAudit::Right : RingFixAudit::Wrong;
             if (right) ++rf.counters.truth_right;
             else ++rf.counters.truth_wrong;
+            if (!right && o->second->truth_tied) ++rf.counters.truth_tied;
         }
     }
     for (auto& [id, L] : rf.links) {

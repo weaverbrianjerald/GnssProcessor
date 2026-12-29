@@ -12,18 +12,28 @@ the frame-free count of held Galileo chords, and the frame class of every wrong 
 A truth bed is a simulator fixture folder (S*SIM/truth_ambiguities.csv and truth_windup.csv), given as a path or as a
 name under the runs root.
 
-runend   The engine writes three kinds of truth line into logs/main_log.log (RingFixSeams.cpp): the run's truth audit
-         ("ring fix truth audit, in each epoch's frame": held link-epochs right, WRONG, without a true integer;
-         decisions WRONG; branches without a wind-up row), the audit file's line ("ring fix audit, '<file>'", written
-         only when network.ring_fix names an audit file) and one Truth clause per cascade family.  kinds (the
-         default): each kind found, by name.  shell: byte for byte the grading shell's line (grade_c3.sh:16): the run,
-         the last line containing "held link-epochs right" from its first "] " on, cut to 200 characters, and the
-         epochs of products.txt; that rule takes the audit file's line when a run writes one (card GRA, B5).
+runend   The engine writes four kinds of truth line into logs/main_log.log (RingFixSeams.cpp): the run's truth audit
+         of the held links ("ring fix truth audit, each held link by itself": held link-epochs right, WRONG, without a
+         true integer; decisions WRONG; branches without a wind-up row; the WRONG named on a tie), the same audit of
+         the tree's links ("ring fix truth audit, the tree's links": right, WRONG, closed by no held link, named on a
+         tie), the audit file's line ("ring fix audit, '<file>'", written only when network.ring_fix names an audit
+         file) and one Truth clause per cascade family.
+         NO INTEGER IS WRONG ONLY WHERE THE HELD LINKS' WRONG AND THE TREE'S ARE BOTH 0: a wrong tree link with right
+         links behind it leaves the held links' count at 0.  Every view prints the tree's WRONG beside the held one and
+         their sum, and a claim of zero quotes both.  An engine from before 2026-12-29 (the held line says "in each
+         epoch's frame") writes no line on the tree and counts the links behind a wrong tree link as wrong ones: "tree
+         not judged" stands there, never a zero.  Named on a tie: an equally short answer names other links in their
+         place, so that such a count is partly a choice.
+         kinds (the default): each kind found, by name.  shell: byte for byte the grading shell's line (grade_c3.sh:16):
+         the run, the last line containing "held link-epochs right" from its first "] " on, cut to 200 characters, and
+         the epochs of products.txt; that rule takes the audit file's line when a run writes one (card GRA, B5); where
+         the engine judged the tree, its WRONG and the sum follow.
          split: the kinds, then the truth audit split by constellation (card GCB stage 1): held link-epochs right
          and wrong from the ring-fix trace (logs/network_ring_fix.csv, state held, column audit; a held link the
          epoch did not observe is counted by the engine as without a true integer and has no row), decisions
-         right, WRONG and without truth from the RINGFIX hold events (logs/network_events.csv, the truth= token);
-         the sums over constellations are checked against the run-end line.
+         right, WRONG and without truth from the RINGFIX hold events (logs/network_events.csv, the truth= token), the
+         tree's WRONG link-epochs from the RINGFIX truth_tree events (a tree link is wrong from its event "wrong" to
+         its event "end"); the sums over constellations are checked against the run-end lines.
 cover    The frame-free count (frame_free_count.py of the grading folder, card NRF sections 103.3 and 108.4).  At every
          --stride-th epoch of the ring-fix trace (epochs in first-appearance order), every held Galileo chord is
          rebuilt on its fundamental cycle through the chain tree's targets of each band (the tree path found by a
@@ -38,7 +48,8 @@ cover    The frame-free count (frame_free_count.py of the grading folder, card N
          run, bed, stride, order and the sha256 of the run's ring-fix trace (card GRA, defect D6: the old cache was
          keyed by the run's tag alone).
 guard    The truth and frame-free lines of grade_guard_sim.py for each pair, byte for byte under seed0: the truth
-         audit of the guarded run against its control, and the cover's links summed over the sampled epochs per family.
+         audit of the guarded run against its control, and the cover's links summed over the sampled epochs per family;
+         between the two, a line for each run with the tree's WRONG and the sum.
 classes  The frame class of every held chord-epoch the audit column calls wrong, at every --stride-th epoch (1: every
          epoch), by the rules the package held-signature-evidence wrote before any case was looked at
          (gates/day_program_2026-11-19/packages/held-signature-evidence/parts/sim-power-by-class.md, 09:14):
@@ -49,7 +60,9 @@ classes  The frame class of every held chord-epoch the audit column calls wrong,
            O  another shape: (d1, d2) non-zero and not a multiple of (3, 4)
            U  no cycle in both bands, no truth or branch, a cover that leaves the error, or a GPS chord (not rebuilt)
          Each wrong hold (held_integrity.py's holds, graded by --rule) takes the class of the majority of its
-         classified rows (F, I, O), a tie going to I, then O, then F; with none, unclassified.  Printed per run: the
+         classified rows (F, I, O), a tie going to I, then O, then F; with none, unclassified.  The audit column of an
+         engine that judges the tree calls a link wrong by its own integer, so class F is then all but empty and the
+         wrong tree link stands in the line on the tree instead.  Printed per run: that line, the
          wrong chord-epochs by shape and class, the chord-epochs the rebuild finds off where the audit says right, the
          wrong holds by class, the links behind them (the cover link each hold's rows were reduced through most), and
          every isolated wrong hold with its residual (mean, one-sided share, rows, hours).
@@ -69,8 +82,11 @@ import sys
 import runs
 
 SIG2 = {"L1X": "L5X", "L1C": "L5Q"}
-TRUTH = re.compile(r"Network \(ring fix truth audit, in each epoch's frame\): held link-epochs right (\d+), WRONG (\d+), "
-                   r"without a true integer (\d+); decisions WRONG (\d+); (\d+) branch")
+TRUTH = re.compile(r"Network \(ring fix truth audit, (?:in each epoch's frame|each held link by itself)\): held "
+                   r"link-epochs right (\d+), WRONG (\d+), without a true integer (\d+); decisions WRONG (\d+); (\d+) branch"
+                   r"(?:[^;]*; (\d+) of the WRONG named on a tie)?")
+TREE = re.compile(r"Network \(ring fix truth audit, the tree's links\): link-epochs right (\d+), WRONG (\d+), closed by no "
+                  r"held link (\d+)(?:; (\d+) of the WRONG named on a tie)?")
 AUDIT_FILE = re.compile(r"Network \(ring fix audit, '([^']*)'\): decisions right (\d+), WRONG (\d+); held link-epochs "
                         r"right (\d+), WRONG (\d+), not listed (\d+)")
 CASCADE = re.compile(r"Network \(ring fix, cascade (\S+) against (\S+)\):.*Truth: held link-epochs right (\d+), WRONG (\d+);"
@@ -79,14 +95,21 @@ CASCADE = re.compile(r"Network \(ring fix, cascade (\S+) against (\S+)\):.*Truth
 
 # ------------------------------------------------------------------------------------------------------------ runend
 def runend_kinds(run):
-    """{"truth": (right, wrong, none, decisions wrong, branches without wind-up), "audit_file": (...), "cascade":
-    [(family, reference, right, wrong, decisions wrong)]}: the last line of each kind (the cascade lines all kept)."""
-    out = {"cascade": []}
+    """{"truth": (right, wrong, none, decisions wrong, branches without wind-up), "tree": (right, wrong, closed by no held
+    link), "tied": (held, tree) named on a tie, "audit_file": (...), "cascade": [(family, reference, right, wrong,
+    decisions wrong)]}: the last line of each kind (the cascade lines all kept).  A key without a line is absent; "tied"
+    holds None where the engine does not count it."""
+    out, held_tied = {"cascade": []}, None
     path = os.path.join(runs.run_dir(run), "logs", "main_log.log")
     for ln in open(path, encoding="utf-8", errors="replace"):
         m = TRUTH.search(ln)
         if m:
-            out["truth"] = tuple(int(x) for x in m.groups())
+            out["truth"] = tuple(int(x) for x in m.groups()[:5])
+            held_tied = m.group(6)
+        m = TREE.search(ln)
+        if m:
+            out["tree"] = tuple(int(x) for x in m.groups()[:3])
+            out["tied"] = tuple(None if x is None else int(x) for x in (held_tied, m.group(4)))
         m = AUDIT_FILE.search(ln)
         if m:
             out["audit_file"] = (m.group(1),) + tuple(int(x) for x in m.groups()[1:])
@@ -96,9 +119,33 @@ def runend_kinds(run):
     return out
 
 
+def wrong_sum(k):
+    """The held links' WRONG and the tree's together, from runend_kinds; None where the tree was not judged."""
+    return k["truth"][1] + k["tree"][1] if "truth" in k and "tree" in k else None
+
+
+def tree_words(k):
+    """What every count of wrong held links has beside it (from runend_kinds): the tree's links and the sum."""
+    if "truth" not in k:
+        return "no truth audit"
+    if "tree" not in k:
+        return "tree not judged (this engine wrote no line on the tree's links)"
+    tr, tied = k["tree"], k["tied"]
+    return (f"the tree's links: right {tr[0]}, WRONG {tr[1]}, closed by no held link {tr[2]}; held and tree WRONG together "
+            f"{wrong_sum(k)}" + ("" if None in tied else f"; of them named on a tie {tied[0]} held, {tied[1]} tree"))
+
+
+def tree_words_of(run):
+    """tree_words of a run given by path or name, for the graders that count wrong held links from the audit column."""
+    if not os.path.isfile(os.path.join(runs.run_dir(run), "logs", "main_log.log")):
+        return "tree not judged (the run has no logs/main_log.log)"
+    return tree_words(runend_kinds(run))
+
+
 def runend_shell(run, tag):
     """grade_c3.sh:16 byte for byte: tag, the last line holding "held link-epochs right" from its first "] " on (sed
-    's/^.*\\] //' is greedy: from the last "] "), cut to 200 characters, and the products' epoch count."""
+    's/^.*\\] //' is greedy: from the last "] "), cut to 200 characters, and the products' epoch count; where the engine
+    judged the tree, its WRONG and the sum follow."""
     last = ""
     for ln in open(os.path.join(runs.run_dir(run), "logs", "main_log.log"), encoding="utf-8", errors="replace"):
         if "held link-epochs right" in ln:
@@ -107,15 +154,20 @@ def runend_shell(run, tag):
     text = text.encode("utf-8")[:200].decode("utf-8", errors="ignore")
     n = sum(1 for ln in open(os.path.join(runs.run_dir(run), "products.txt"), encoding="utf-8", errors="replace")
             if ln.startswith("E,"))
-    return f"{tag}: {text} | epochs {n}"
+    k = runend_kinds(run)
+    return f"{tag}: {text} | epochs {n}" + ("" if wrong_sum(k) is None else
+                                            f" | tree WRONG {k['tree'][1]}, held and tree together {wrong_sum(k)}")
 
 
 def truth_split(run):
-    """{letter: {"held_right", "held_wrong", "dec_right", "dec_wrong", "dec_none"}}: the truth audit by constellation.
-    Held link-epochs from the ring-fix trace's held rows (audit right / wrong), decisions from the RINGFIX hold events
-    (would_hold events, the log mode, are not decisions)."""
+    """{letter: {"held_right", "held_wrong", "dec_right", "dec_wrong", "dec_none", "tree_wrong"}}: the truth audit by
+    constellation.  Held link-epochs from the ring-fix trace's held rows (audit right / wrong), decisions from the RINGFIX
+    hold events (would_hold events, the log mode, are not decisions), the tree's wrong link-epochs from the RINGFIX
+    truth_tree events over the trace's epochs."""
     out = collections.defaultdict(collections.Counter)
+    epochs, edges = set(), collections.defaultdict(list)
     for r in runs.rows(run, "network_ring_fix.csv"):
+        epochs.add(float(r["tow"]))
         if r.get("state") != "held":
             continue
         a = (r.get("audit") or "").strip().lower()
@@ -125,11 +177,22 @@ def truth_split(run):
     if os.path.exists(path):
         for ln in open(path, encoding="utf-8", errors="replace"):
             f = ln.split(",", 9)
-            if len(f) < 10 or f[2] != "RINGFIX" or f[3] != "hold":
+            if len(f) < 10 or f[2] != "RINGFIX":
+                continue
+            if f[3] == "truth_tree":
+                edges[float(f[1])].append((f[8], f[4], f[5]))
+            if f[3] != "hold":
                 continue
             m = re.search(r"truth=(right|WRONG|none)", f[9])
             if m:
                 out[f[4][:1]]["dec_" + m.group(1).lower()] += 1
+    wrong = set()
+    for t in sorted(epochs | set(edges)):
+        for action, sat, sta in sorted(edges.get(t, ())):        # "end" before "wrong"
+            (wrong.add if action == "wrong" else wrong.discard)((sat, sta))
+        if t in epochs:
+            for sat, _ in wrong:
+                out[sat[:1]]["tree_wrong"] += 1
     return out
 
 
@@ -141,7 +204,9 @@ def split_lines(run):
     lines = []
     for c in sorted(sp):
         v = sp[c]
-        lines.append(f"   {c}: held link-epochs right {v['held_right']}, WRONG {v['held_wrong']}; decisions right "
+        tree = (f"tree WRONG {v['tree_wrong']}, together {v['held_wrong'] + v['tree_wrong']}" if "tree" in k
+                else "tree not judged")
+        lines.append(f"   {c}: held link-epochs right {v['held_right']}, WRONG {v['held_wrong']}; {tree}; decisions right "
                      f"{v['dec_right']}, WRONG {v['dec_wrong']}, without truth {v['dec_none']}")
     hr = sum(v["held_right"] for v in sp.values())
     hw = sum(v["held_wrong"] for v in sp.values())
@@ -150,6 +215,10 @@ def split_lines(run):
         ok = (hr, hw, dw) == (t[0], t[1], t[3])
         lines.append(f"   sums: held right {hr}, WRONG {hw}, decisions WRONG {dw} against the run-end line {t[0]}, {t[1]}, "
                      f"{t[3]}: {'equal' if ok else 'DIFFER'}")
+        if "tree" in k:
+            tw = sum(v["tree_wrong"] for v in sp.values())
+            lines.append(f"   sums: tree WRONG {tw} against the run-end line {k['tree'][1]}: "
+                         f"{'equal' if tw == k['tree'][1] else 'DIFFER'}")
     else:
         lines.append(f"   sums: held right {hr}, WRONG {hw}, decisions WRONG {dw}; no run-end line to check against")
     return lines
@@ -167,6 +236,8 @@ def cmd_runend(a):
         print(f"== {run}: truth audit: " + (f"held link-epochs right {t[0]}, WRONG {t[1]}, without a true integer {t[2]}; "
                                             f"decisions WRONG {t[3]}; branches without a wind-up row {t[4]}"
                                             if t else "no line"))
+        if t:
+            print("   " + tree_words(k))
         f = k.get("audit_file")
         print("   audit file: " + (f"'{f[0]}': decisions right {f[1]}, WRONG {f[2]}; held link-epochs right {f[3]}, "
                                    f"WRONG {f[4]}, not listed {f[5]}" if f else "no line (no audit file named)"))
@@ -434,7 +505,8 @@ def cmd_guard(a):
         return code
     for spec in a.pairs:
         off, on, bed = spec.split(":")
-        k_off, k_on = runend_kinds(off).get("truth"), runend_kinds(on).get("truth")
+        kinds_off, kinds_on = runend_kinds(off), runend_kinds(on)
+        k_off, k_on = kinds_off.get("truth"), kinds_on.get("truth")
         fam = {}
         for tag in (off, on):
             fam[tag] = collections.Counter()
@@ -444,6 +516,8 @@ def cmd_guard(a):
         out.append(f"   truth audit: held link-epochs WRONG {k_on[1] if k_on else None} against {k_off[1] if k_off else None}; "
               f"right {k_on[0] if k_on else None} against {k_off[0] if k_off else None}; decisions WRONG "
               f"{k_on[3] if k_on else None} against {k_off[3] if k_off else None}")
+        out.append(f"   {on}: {tree_words(kinds_on)}")
+        out.append(f"   {off}: {tree_words(kinds_off)}")
         ca, cb = fam[off], fam[on]
         out.append("   frame-free cover (links a cycle off, summed over the sampled epochs): " + ", ".join(
             f"{f} {cb.get(f, 0)} against {ca.get(f, 0)}" for f in sorted(set(ca) | set(cb) | {"L1C", "L1X"})))
@@ -536,7 +610,8 @@ def cmd_classes(a):
             continue
         per_hold[id(h)].append((cls, links, private))
     wrong = [h for h in hs if h.audit == "wrong"]
-    out = [f"== {a.run} (truth {a.bed}; every {a.stride}th epoch; cover order {a.order}; holds by the rule '{a.rule}')"]
+    out = [f"== {a.run} (truth {a.bed}; every {a.stride}th epoch; cover order {a.order}; holds by the rule '{a.rule}')",
+           "   " + tree_words_of(a.run)]
     shp = collections.Counter((r[4], r[5]) for r in rows if r[4] is not None)
     n_priv = sum(1 for r in rows if r[8])
     out.append(f"   held chord-epochs the audit calls wrong at the sampled epochs: {len(rows)}; by shape (d1, d2): "
@@ -600,6 +675,9 @@ def selftest():
         os.environ["RAPID_RUNS_ROOT"] = root
         k = runend_kinds("bed_run")
         check(k.get("truth") == (100, 7, 3, 2, 0), "the truth audit line by kind")
+        check("tree" not in k and wrong_sum(k) is None and tree_words(k).startswith("tree not judged"),
+              "an engine that wrote no line on the tree: not judged, and no zero")
+        check("tree" not in runend_shell("bed_run", "x"), "the shell line of such a run is the shell's, to the byte")
         check(k.get("audit_file") == ("a.csv", 5, 1, 90, 2, 4), "the audit file's line by kind")
         check(len(k["cascade"]) == 1 and k["cascade"][0][2:] == (40, 1, 0), "the cascade's Truth clause")
         check(runend_shell("bed_run", "x").startswith("x: Network (ring fix audit, 'a.csv')"),
@@ -625,6 +703,22 @@ def selftest():
         check(sp["C"]["dec_wrong"] == 1 and sp["G"]["dec_right"] == 1 and sp["E"]["dec_none"] == 1
               and sum(v["dec_right"] for v in sp.values()) == 1, "decisions by constellation; a would_hold is not one")
         check(split_lines("split_run")[-1].endswith(": equal"), "the sums equal the run-end line")
+        check(all("tree not judged" in ln for ln in split_lines("split_run")[:-1]), "and the tree was not judged")
+    with tempfile.TemporaryDirectory() as root:
+        fixture.materialize("g7c_truth_tree.json", root)
+        os.environ["RAPID_RUNS_ROOT"] = root
+        k = runend_kinds("tree_run")
+        check(k["truth"] == (3, 0, 0, 0, 0) and k["tree"] == (5, 3, 1) and k["tied"] == (0, 1) and wrong_sum(k) == 3,
+              "held WRONG 0 with a wrong tree link: the sum is not 0")
+        check("WRONG 3" in tree_words(k) and tree_words(k).endswith("together 3; of them named on a tie 0 held, 1 tree"),
+              "the words quote the tree and the sum")
+        check(runend_shell("tree_run", "x").endswith("| tree WRONG 3, held and tree together 3"), "the shell line as well")
+        check(truth_split("tree_run")["E"]["tree_wrong"] == 2 and truth_split("tree_run")["G"]["tree_wrong"] == 1,
+              "the tree's wrong link-epochs by constellation, from an event to its end")
+        check([ln.endswith(": equal") for ln in split_lines("tree_run")[-2:]] == [True, True], "both sums equal")
+        k = runend_kinds("first_run")
+        check(k["tree"] == (5, 0, 1) and k["tied"] == (None, None) and "tie" not in tree_words(k),
+              "the first engine that judged the tree does not count the ties")
     chords = {("a", "x"): (1, {("a", "x"): 1, ("t", "x"): -1}), ("b", "x"): (1, {("b", "x"): 1, ("t", "x"): -1})}
     steps, resid, used = greedy(chords, "sorted")
     check(steps == [(("t", "x"), -1)] and not any(resid.values()), "the greedy cover takes the shared link")

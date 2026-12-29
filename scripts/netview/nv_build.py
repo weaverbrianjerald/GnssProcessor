@@ -308,7 +308,7 @@ def build_links(ix: Index, chords, ring_fix):
                 'link_sat': np.array(link_sat, np.uint16), 'link_start': np.array(link_start, np.uint32),
                 'link_count': np.array(link_count, np.uint32)})
     # The audit column is written on held rows only: right / wrong against the run's audit file, unlisted when the
-    # run has no audit file or the file lists neither band. Counted in held link-epochs.
+    # run has no audit file or the file lists neither band. Counted in held link-epochs; the tree's links are not in it.
     audits = dict(sorted(Counter(v[8] for v in rf.values() if v[8]).items()))
     return out, audits
 

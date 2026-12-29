@@ -1272,9 +1272,10 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "integer(s) set again, {} hold(s) put off to the next epoch (released, latched, re-levelled or "
                   "cut in the epoch).", rf.oracle_until_s, C.oracle_decided, C.oracle_corrected, C.oracle_waited);
     if (rf.truth)
-        log->warn("Network (ring fix truth audit, in each epoch's frame): held link-epochs right {}, WRONG {}, without "
-                  "a true integer {}; decisions WRONG {}; {} branch(es) started without a wind-up row{}.",
-                  C.truth_right, C.truth_wrong, C.truth_none, C.decided_truth_wrong, rf.truth->arcs_without_windup,
+        log->warn("Network (ring fix truth audit, each held link by itself): held link-epochs right {}, WRONG {}, without "
+                  "a true integer {}; decisions WRONG {}; {} branch(es) started without a wind-up row; {} of the WRONG named "
+                  "on a tie{}.",
+                  C.truth_right, C.truth_wrong, C.truth_none, C.decided_truth_wrong, rf.truth->arcs_without_windup, C.truth_tied,
                   C.truth_file_checked > 0
                       ? fmt::format("; against the audit file {} chord-band-epochs compared, {} differ",
                                     C.truth_file_checked, C.truth_file_mismatch)

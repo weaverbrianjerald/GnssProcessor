@@ -7,8 +7,13 @@
  *    move of the datum;
  *  - a wrong link of the tree is named, and two of them on one satellite, one of which carries a station;
  *  - where two answers are equally short, the link that changed since the last epoch is named;
+ *  - what is named today where the fewest links are not the wrong ones: a satellite's only link is wrong and one right link joins it, the right link
+ *    gives way to another right one, two of three links are wrong alike.  These say how the tie rule acts, not that it is right: a change of the rule
+ *    is seen here;
+ *  - no link is named exactly where shifts explain every link, on small random networks, from no shifts and from any;
+ *  - the names on a tie: with every other link that could stand for the named one, none for a link that many contradict, all above 24 links off;
  *  - the stage: four held links that close through a wrong tree link are right, the tree link is counted and kept by name; a held link wrong by
- *    itself is wrong; a tree link that no held link closes is counted apart; nothing happens without the truth;
+ *    itself is wrong; a tree link that no held link closes is counted apart; the names on a tie are counted; nothing happens without the truth;
  *  - decisions: on a satellite whose one link so far is a wrong one of the tree, two decisions of one epoch are right; one alone, and one against
  *    links that agree, is wrong.
  */
@@ -28,6 +33,8 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <random>
+#include <set>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -64,6 +71,7 @@ struct Bed {
     std::list<ChainChordCycle>               cycles;
     RingFixDecideChain                       chain;
     std::map<std::pair<int, int>, long long> error;   ///< (station, satellite) -> what both integers of the link are off by.
+    std::set<std::pair<int, int>>            floats;  ///< (station, satellite) not held, beside the satellites from n_held_sats on.
 
     explicit Bed(bool with_truth = true) {
         for (int s = 0; s < kSta; ++s) fx.setup().stations.emplace_back().name = "STA" + std::to_string(s);
@@ -125,7 +133,7 @@ struct Bed {
                 }
                 o.have_truth = have[0] && have[1];
                 RingFixLink& L = rf().links[o.id];
-                L.held = v < n_held_sats;
+                L.held = v < n_held_sats && floats.count({s, v}) == 0;
                 L.n1 = imposed(s, v, 0);
                 L.n2 = imposed(s, v, 1);
                 R.links.push_back(o);
@@ -183,6 +191,108 @@ TEST(RingFixTruthTree, OnATieTheLinkThatChangedIsNamed) {
     }
 }
 
+// G09 is seen by station 1 alone, at a wrong integer, before the others come: its shift takes the error, and the links that are right disagree with it.
+TEST(RingFixTruthTree, WhereTheOnlyLinkIsWrongTheRightOneIsNamedUntilAThirdComes) {
+    const auto with = [](const std::vector<int>& right) {
+        std::vector<RingFixTruthLink> L = sky(8, {});
+        L.push_back({1, "G09", L[1 * kSats.size()].off + 4 + 1});
+        for (const int s : right) L.push_back({s, "G09", L[static_cast<std::size_t>(s) * kSats.size()].off + 4});
+        return L;
+    };
+    using Named = std::map<std::pair<int, std::string>, long long>;
+    RingFixTruthShifts shifts;
+    std::vector<RingFixTruthLink> L = with({});
+    EXPECT_TRUE(named(L, ringFixTruthSettle(L, shifts)).empty());         // nothing can tell
+    L = with({3});
+    EXPECT_EQ(named(L, ringFixTruthSettle(L, shifts)), (Named{{{3, "G09"}, -1}}));   // the right one, and on a tie
+    EXPECT_TRUE(ringFixTruthTies(L, shifts).back());
+    L = with({5});
+    EXPECT_EQ(named(L, ringFixTruthSettle(L, shifts)), (Named{{{5, "G09"}, -1}}));   // another right one in its place: the mistake is kept
+    EXPECT_TRUE(ringFixTruthTies(L, shifts).back());
+    L = with({5, 6});
+    EXPECT_EQ(named(L, ringFixTruthSettle(L, shifts)), (Named{{{1, "G09"}, 1}}));    // the third link corrects it
+    const std::vector<bool> tied = ringFixTruthTies(L, shifts);
+    EXPECT_EQ(std::count(tied.begin(), tied.end(), true), 0);
+}
+
+TEST(RingFixTruthTree, TwoOfThreeLinksWrongAlikeNameTheRightOne) {
+    for (const bool warm : {false, true}) {
+        RingFixTruthShifts shifts;
+        std::vector<RingFixTruthLink> L = sky(8, {});
+        const auto add = [&](int s, long long e) { L.push_back({s, "G09", L[static_cast<std::size_t>(s) * kSats.size()].off + 4 + e}); };
+        add(5, 0);
+        if (warm) ringFixTruthSettle(L, shifts);   // the right one was there first
+        add(1, 1);
+        add(3, 1);
+        const std::map<std::pair<int, std::string>, long long> right_one = {{{5, "G09"}, -1}};
+        EXPECT_EQ(named(L, ringFixTruthSettle(L, shifts)), right_one) << warm;
+        const std::vector<bool> tied = ringFixTruthTies(L, shifts);
+        EXPECT_EQ(std::count(tied.begin(), tied.end(), true), 0) << warm;   // one shortest answer: no tie says that it is not the true one
+    }
+}
+
+// The zero of the audit: none is named exactly where a shift of each station and satellite explains every link, whatever shifts the last epoch left.
+TEST(RingFixTruthTree, NoneIsNamedExactlyWhereShiftsExplainEveryLink) {
+    std::mt19937 rng(59);
+    const auto draw = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
+    int explained = 0, not_explained = 0;
+    RingFixTruthShifts shifts;
+    for (int net = 0; net < 400; ++net) {
+        std::vector<RingFixTruthLink> L;
+        for (int s = 0; s < 5; ++s)
+            for (int v = 0; v < 5; ++v)
+                if (draw(2) == 0) L.push_back({s, kSats[static_cast<std::size_t>(v)], (net * s) % 7 - (net * v) % 5});
+        for (int e = draw(3); e > 0 && !L.empty(); --e) L[static_cast<std::size_t>(draw(static_cast<int>(L.size())))].off += 1 + draw(2);
+        // Shifts by walking the links until nothing new is reached, one part of the network after another.
+        std::map<int, long long>         a;
+        std::map<std::string, long long> b;
+        bool all = true;
+        for (const RingFixTruthLink& first : L) {
+            if (a.count(first.station) != 0) continue;
+            a[first.station] = 0;
+            for (bool more = true; more;) {
+                more = false;
+                for (const RingFixTruthLink& l : L) {
+                    const bool s = a.count(l.station) != 0, v = b.count(l.sat) != 0;
+                    if (s && !v) { b[l.sat] = l.off - a[l.station]; more = true; }
+                    if (v && !s) { a[l.station] = l.off - b[l.sat]; more = true; }
+                }
+            }
+        }
+        for (const RingFixTruthLink& l : L) all = all && l.off == a[l.station] + b[l.sat];
+        EXPECT_EQ(named(L, ringFixTruthSettle(L, shifts)).empty(), all) << net;   // the shifts of the network before, of another one
+        ++(all ? explained : not_explained);
+    }
+    EXPECT_GT(explained, 100);
+    EXPECT_GT(not_explained, 100);
+}
+
+TEST(RingFixTruthTree, TheNamesOnATieAreThoseThatAnotherShortestAnswerSpares) {
+    const auto ties = [](const std::vector<RingFixTruthLink>& L, std::size_t n_named) {
+        RingFixTruthShifts shifts;
+        const std::vector<long long> err = ringFixTruthSettle(L, shifts);
+        const std::vector<bool> tied = ringFixTruthTies(L, shifts);
+        EXPECT_EQ(named(L, err).size(), n_named);
+        for (std::size_t i = 0; i < L.size(); ++i) EXPECT_TRUE(err[i] != 0 || !tied[i]);
+        return std::count(tied.begin(), tied.end(), true);
+    };
+    EXPECT_EQ(ties(sky(8, {}), 0), 0);
+    EXPECT_EQ(ties(sky(8, {{{2, "G02"}, -1}, {{7, "G02"}, -1}, {{4, "G05"}, 2}}), 3), 0);
+    // Station 20: two links ask for one shift and two for another.  G08 hangs on it with a station of its own, so that the other answer moves three
+    // ends at once: no move of one end finds it, the shifts grown anew do.
+    std::vector<RingFixTruthLink> L = sky(8, {{{4, "G05"}, 2}});
+    for (const int v : {0, 1, 2, 3}) L.push_back({20, kSats[static_cast<std::size_t>(v)], L[static_cast<std::size_t>(v)].off + (v < 2 ? 0 : 1)});
+    L.push_back({20, "G08", 3});
+    L.push_back({21, "G08", 9});
+    EXPECT_EQ(ties(L, 3), 2);   // station 4's link is wrong in every answer
+    // Every station with one wrong link of its own: up to 24 the question is asked, above it is not.
+    for (const int n : {24, 25}) {
+        std::map<std::pair<int, std::string>, long long> e;
+        for (int s = 0; s < n; ++s) e[{s, kSats[static_cast<std::size_t>(s) % kSats.size()]}] = 1 + s % 3;
+        EXPECT_EQ(ties(sky(32, e), static_cast<std::size_t>(n)), n == 24 ? 0 : 25) << n;
+    }
+}
+
 TEST(RingFixTruthTree, AWrongTreeLinkIsNamedAndTheLinksBehindItAreRight) {
     Bed bed;
     bed.epoch();
@@ -209,7 +319,8 @@ TEST(RingFixTruthTree, AWrongTreeLinkIsNamedAndTheLinksBehindItAreRight) {
     const std::map<std::pair<int, std::string>, std::string> expected = {{{0, "G02"}, "L1C -1 L2W -1"}};
     EXPECT_EQ(bed.rf().truth->tree_wrong, expected);
     EXPECT_EQ(ringFixTruthTreeLine(bed.rf(), {"STA0", "STA1"}),
-              "Network (ring fix truth audit, the tree's links): link-epochs right 15, WRONG 1, closed by no held link 0; wrong: STA0 G02 at 1 epoch(s).");
+              "Network (ring fix truth audit, the tree's links): link-epochs right 15, WRONG 1, closed by no held link 0; 0 of the WRONG named on a tie; "
+              "wrong: STA0 G02 at 1 epoch(s).");
 
     bed.error = {{{3, 2}, 1}};   // the tree right again, one held link wrong by itself
     bed.epoch();
@@ -228,6 +339,34 @@ TEST(RingFixTruthTree, ATreeLinkThatNoHeldLinkClosesIsCountedApart) {
     EXPECT_EQ(C.truth_tree_open, 1);
     EXPECT_EQ(C.truth_tree_right, 7);
     EXPECT_EQ(C.truth_tree_wrong + C.truth_wrong, 0);
+}
+
+// The tree's link of G04 is wrong.  One held link against it is one against one; a second one settles it.
+TEST(RingFixTruthTree, TheNamesOnATieAreCounted) {
+    Bed bed;
+    const RingFixCounters& C = bed.rf().counters;
+    bed.error[{0, 3}] = 2;
+    bed.floats = {{1, 3}, {2, 3}, {3, 3}, {4, 3}};
+    bed.epoch();
+    EXPECT_EQ(C.truth_wrong + C.truth_tree_wrong, 0);
+    bed.floats.erase({1, 3});
+    bed.epoch();
+    EXPECT_EQ(C.truth_wrong, 1);   // the right one is named: it is the new one
+    EXPECT_EQ(C.truth_tied, 1);
+    EXPECT_EQ(C.truth_tree_wrong, 0);
+    bed.floats.erase({2, 3});
+    bed.epoch();
+    EXPECT_EQ(C.truth_wrong, 1);
+    EXPECT_EQ(C.truth_tied, 1);
+    EXPECT_EQ(C.truth_tree_wrong, 1);
+    EXPECT_EQ(C.truth_tree_tied, 0);
+    bed.floats.insert({1, 3});     // one against one again, and the last epoch's shifts keep the tree's link named
+    bed.epoch();
+    EXPECT_EQ(C.truth_wrong, 1);
+    EXPECT_EQ(C.truth_tree_wrong, 2);
+    EXPECT_EQ(C.truth_tree_tied, 1);
+    EXPECT_NE(ringFixTruthTreeLine(bed.rf(), {"STA0"}).find("WRONG 2, closed by no held link 1; 1 of the WRONG named on a tie; wrong: STA0 G04 at 2 epoch(s)."),
+              std::string::npos) << ringFixTruthTreeLine(bed.rf(), {"STA0"});
 }
 
 TEST(RingFixTruthTree, ADecisionIsJudgedWithTheLinksDecidedBesideIt) {

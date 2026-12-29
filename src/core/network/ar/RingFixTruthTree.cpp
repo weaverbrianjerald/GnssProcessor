@@ -91,8 +91,10 @@ void grow(const std::vector<RingFixTruthLink>& links, const Ends& V, Shifts& a) 
 }
 
 /// Moves one vertex's shift at a time, the move that leaves the fewest links off, until none leaves fewer.
+/// @param kept A link whose two ends stay where they are (-1: none).
 /// @return Each link's error under the shifts.
-std::vector<long long> settle(const std::vector<RingFixTruthLink>& links, const Ends& V, Shifts& a) {
+std::vector<long long> settle(const std::vector<RingFixTruthLink>& links, const Ends& V, Shifts& a, int kept = -1) {
+    const std::pair<int, int> fast = kept < 0 ? std::make_pair(-1, -1) : V.of[static_cast<std::size_t>(kept)];
     std::vector<long long> r(links.size());
     for (std::size_t i = 0; i < links.size(); ++i)
         r[i] = links[i].off - *a[static_cast<std::size_t>(V.of[i].first)] - *a[static_cast<std::size_t>(V.of[i].second)];
@@ -101,6 +103,7 @@ std::vector<long long> settle(const std::vector<RingFixTruthLink>& links, const 
         std::size_t best = 0;
         long long   move = 0;
         for (std::size_t u = 0; u < V.at.size(); ++u) {
+            if (static_cast<int>(u) == fast.first || static_cast<int>(u) == fast.second) continue;
             std::map<long long, int> count;
             for (const int i : V.at[u]) ++count[r[static_cast<std::size_t>(i)]];
             const auto zero  = count.find(0);
@@ -115,24 +118,36 @@ std::vector<long long> settle(const std::vector<RingFixTruthLink>& links, const 
     return r;
 }
 
+/// @return How many links are off.
+std::size_t off(const std::vector<long long>& r) {
+    return r.size() - static_cast<std::size_t>(std::count(r.begin(), r.end(), 0LL));
+}
+
+/// @return The shifts by vertex; none where @p shifts has none.
+Shifts byVertex(const Ends& V, const RingFixTruthShifts& shifts) {
+    Shifts a(V.at.size());
+    const std::size_t n_sta = V.station.size();
+    for (std::size_t u = 0; u < n_sta; ++u)
+        if (const auto it = shifts.station.find(V.station[u]); it != shifts.station.end()) a[u] = it->second;
+    for (std::size_t u = 0; u < V.sat.size(); ++u)
+        if (const auto it = shifts.sat.find(V.sat[u]); it != shifts.sat.end()) a[n_sta + u] = it->second;
+    return a;
+}
+
 /// One tree link of the epoch, its signals together.
 struct TreeLink {
     bool        closed{false};   ///< A held link closes through it in one of its signals.
     long long   err{0};          ///< The error of its first wrong signal (cycles).
     std::string wrong;           ///< "L1C -1 L5Q -1"; empty when it is right.
+    bool        sure{false};     ///< Wrong in every shortest answer of one of its signals.
 };
 
 }  // namespace
 
 std::vector<long long> ringFixTruthSettle(const std::vector<RingFixTruthLink>& links, RingFixTruthShifts& shifts) {
     const Ends V = endsOf(links);
-    const auto off = [](const std::vector<long long>& r) { return r.size() - static_cast<std::size_t>(std::count(r.begin(), r.end(), 0LL)); };
     const std::size_t n_sta = V.station.size();
-    Shifts a(V.at.size());
-    for (std::size_t u = 0; u < n_sta; ++u)
-        if (const auto it = shifts.station.find(V.station[u]); it != shifts.station.end()) a[u] = it->second;
-    for (std::size_t u = 0; u < V.sat.size(); ++u)
-        if (const auto it = shifts.sat.find(V.sat[u]); it != shifts.sat.end()) a[n_sta + u] = it->second;
+    Shifts a = byVertex(V, shifts);
     grow(links, V, a);
     std::vector<long long> r = settle(links, V, a);
     if (off(r) > 0) {
@@ -150,6 +165,34 @@ std::vector<long long> ringFixTruthSettle(const std::vector<RingFixTruthLink>& l
     return r;
 }
 
+std::vector<bool> ringFixTruthTies(const std::vector<RingFixTruthLink>& links, const RingFixTruthShifts& shifts) {
+    constexpr std::size_t kAsked = 24;   // links off in a signal above which the question is not asked: three searches a link
+    std::vector<bool> tied(links.size(), false);
+    const Ends   V = endsOf(links);
+    const Shifts a = byVertex(V, shifts);
+    if (std::any_of(a.begin(), a.end(), [](const auto& x) { return !x; })) return tied;   // shifts of other links
+    std::vector<long long> r(links.size());
+    for (std::size_t i = 0; i < links.size(); ++i)
+        r[i] = links[i].off - *a[static_cast<std::size_t>(V.of[i].first)] - *a[static_cast<std::size_t>(V.of[i].second)];
+    const std::size_t named = off(r);
+    for (std::size_t i = 0; i < links.size(); ++i) {
+        if (r[i] == 0) continue;
+        const std::size_t s = static_cast<std::size_t>(V.of[i].first), v = static_cast<std::size_t>(V.of[i].second);
+        Shifts by_station = a, by_sat = a, anew(a.size());
+        *by_station[s] += r[i];
+        *by_sat[v] += r[i];
+        anew[s] = 0;
+        anew[v] = links[i].off;
+        tied[i] = named > kAsked;
+        for (Shifts* b : {&by_station, &by_sat, &anew}) {
+            if (tied[i]) break;
+            grow(links, V, *b);   // the third start alone has shifts to find
+            tied[i] = off(settle(links, V, *b, static_cast<int>(i))) <= named;
+        }
+    }
+    return tied;
+}
+
 void networkRingFixTruthTree(NetworkRun& run, const NetworkEpoch& ep, const RingFixDecideChain& chain,
                              RingFixDecideReadings& readings) {
     if (!run.ctx.carry.ring_fix || !run.ctx.carry.ring_fix->truth) return;   // the gate, before the bindings read the truth
@@ -161,7 +204,7 @@ void networkRingFixTruthTree(NetworkRun& run, const NetworkEpoch& ep, const Ring
     const std::vector<ChainEdgeObs>& edges = ep.events.phase_datum.chain->edges;
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
-    std::vector<RingFixDecideObs>& links = readings.links;   // written: tree_off1, tree_off2
+    std::vector<RingFixDecideObs>& links = readings.links;   // written: tree_off1, tree_off2, truth_tied
     std::vector<RingFixTruthSignal>& signals = readings.truth_signals;   // written
     // ---- End of the bindings ----
     std::vector<std::vector<std::pair<int, SatId>>> closed;   // by signal: the tree links on a held link's cycle (station, satellite)
@@ -201,6 +244,7 @@ void networkRingFixTruthTree(NetworkRun& run, const NetworkEpoch& ep, const Ring
     }
     // The tree's links with an integer target, then each signal's links that are off by themselves.
     std::map<std::pair<int, std::string>, TreeLink> tree;
+    std::map<RingFixLinkId, bool> held_tied;   // a held link named wrong -> on a tie in every signal that names it
     for (std::size_t k = 0; k < signals.size(); ++k) {
         RingFixTruthSignal&                 s = signals[k];
         std::vector<std::pair<int, SatId>>& on_cycle = closed[k];
@@ -216,6 +260,12 @@ void networkRingFixTruthTree(NetworkRun& run, const NetworkEpoch& ep, const Ring
         }
         RingFixTruthShifts& shifts = T.shifts[s.key()];
         const std::vector<long long> err = ringFixTruthSettle(s.links, shifts);
+        const std::vector<bool> tied = off(err) > 0 ? ringFixTruthTies(s.links, shifts) : std::vector<bool>(err.size(), false);
+        for (std::size_t i = 0; i < s.n_held; ++i) {
+            if (err[i] == 0) continue;
+            const auto [it, first] = held_tied.try_emplace(RingFixLinkId{s.links[i].station, s.links[i].sat, s.sig1, s.sig2}, true);
+            it->second = it->second && tied[i];
+        }
         bool tree_wrong = false;
         for (std::size_t i = s.n_held; i < s.links.size(); ++i) {
             const RingFixTruthLink& l = s.links[i];
@@ -224,6 +274,7 @@ void networkRingFixTruthTree(NetworkRun& run, const NetworkEpoch& ep, const Ring
             L.closed = L.closed || (sat && std::binary_search(on_cycle.begin(), on_cycle.end(), std::make_pair(l.station, *sat)));
             if (err[i] == 0) continue;
             tree_wrong = true;
+            L.sure = L.sure || !tied[i];
             if (L.wrong.empty()) L.err = err[i];
             L.wrong += fmt::format("{}{} {:+d}", L.wrong.empty() ? "" : " ", s.signal(), err[i]);
         }
@@ -238,6 +289,8 @@ void networkRingFixTruthTree(NetworkRun& run, const NetworkEpoch& ep, const Ring
             (s.second ? o.tree_off2 : o.tree_off1) = n + a->second + b->second - (s.second ? o.truth2 : o.truth1);
         }
     }
+    for (RingFixDecideObs& o : links)
+        if (const auto it = held_tied.find(o.id); it != held_tied.end()) o.truth_tied = it->second;
     // The counts, and an event at each edge of a wrong tree link.
     std::map<std::pair<int, std::string>, std::string> wrong;
     for (const auto& [key, L] : tree) {
@@ -246,6 +299,7 @@ void networkRingFixTruthTree(NetworkRun& run, const NetworkEpoch& ep, const Ring
             continue;
         }
         ++rf.counters.truth_tree_wrong;
+        if (!L.sure) ++rf.counters.truth_tree_tied;
         ++T.tree_wrong_epochs[key];
         wrong[key] = L.wrong;
         const auto before = T.tree_wrong.find(key);
@@ -313,8 +367,9 @@ std::string ringFixTruthTreeLine(const NetworkRingFix& rf, const std::vector<std
                              sat, -most[i].first);
     }
     if (most.size() > kNamed) named += fmt::format(" and {} more", most.size() - kNamed);
-    return fmt::format("Network (ring fix truth audit, the tree's links): link-epochs right {}, WRONG {}, closed by no held link {}{}.",
-                       rf.counters.truth_tree_right, rf.counters.truth_tree_wrong, rf.counters.truth_tree_open, named);
+    return fmt::format("Network (ring fix truth audit, the tree's links): link-epochs right {}, WRONG {}, closed by no held link {}; "
+                       "{} of the WRONG named on a tie{}.", rf.counters.truth_tree_right, rf.counters.truth_tree_wrong,
+                       rf.counters.truth_tree_open, rf.counters.truth_tree_tied, named);
 }
 
 }  // namespace GnssProcessor
