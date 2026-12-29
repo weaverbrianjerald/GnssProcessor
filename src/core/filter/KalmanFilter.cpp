@@ -131,7 +131,7 @@ static void logInnovationTest(const EpochMeasurement& measurement, const Eigen::
         // Optional file logger (trace mode only)
         try {
             auto kalman_logger = log_manager_.getLogger("kalman_filter");
-            if (kalman_logger && kalman_logger->level() == spdlog::level::trace) {
+            if (config_.writesTraceFiles() && kalman_logger && kalman_logger->level() == spdlog::level::trace) {
                 try {
                     logger_ = std::make_unique<KalmanFilterLogger>("kalman_debug.log");
                     kalman_logger->info("Kalman debug file enabled: kalman_debug.log");
