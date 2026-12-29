@@ -29,7 +29,7 @@ satellite	clock_follow_restless	ColdStart	held	solve	clocks' own section (round 
 satellite	clock_follow_tie_m2	ColdStart	anew	solve	
 satellite	clock_follow_moved	ColdStart	anew	solve	
 satellite	phase_frame_prev	ColdStart	off		no row in the reference run
-satellite	disc_pending	Pending	part	product	marks queued and not yet sent: records R and X hold two of the five causes, not a let-go clock's nor the two of the code biases
+satellite	disc_pending	Pending	held	product	records R and X, station section lines DP: every cause
 satellite	last_if_pin_sel	ColdStart	named	product	the first emission has nothing to compare with
 satellite	code_ref_event_s	ColdStart	held	solve	chain section
 satellite	last_if_pin_hold	ColdStart	report	trace	
@@ -38,7 +38,7 @@ satellite	sbc_active	ColdStart	off		no row in the reference run
 satellite	gl2_down	ColdStart	off		no row in the reference run
 satellite	gl2_since	ColdStart	off		no row in the reference run
 satellite	wire_prune_pending	Pending	off		no row in the reference run
-satellite	gl_mark_owed	Pending	HOLE	product	a mark owed to a user; only after an event
+satellite	gl_mark_owed	Pending	held	product	station section, lines DP
 satellite	datum_reref_pb	ColdStart	off		no row in the reference run
 satellite	datum_reref_amb	ColdStart	off		no row in the reference run
 satellite signal	pb_level_prev	ColdStart	HOLE	solve	target of the S-basis completion; the carried phase biases, which are held, give the same target first; not measured

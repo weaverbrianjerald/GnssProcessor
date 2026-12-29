@@ -3,10 +3,11 @@
  * @brief What the product states beside its corrections, across a stop: the clocks' accuracy scale and the scope of a datum change.
  *
  * Cases:
- *  - the residual classes' running scales and the census's phase come back (network/state/VarianceFactorMemory.hpp), and the next sweep falls where
+ *  - the residual classes' running scales and the census's phase come back (network/state/ProductMemory.hpp), and the next sweep falls where
  *    it falls without a stop; the second write is the first;
  *  - a state without the lines begins both anew, as before; a damaged class line costs its class alone, a damaged network's line all;
  *  - a run without the census writes nothing;
+ *  - the marks still owed to a satellite come back, whatever their cause, beside those the records hold; a line with an unknown cause is refused;
  *  - a datum change in the first epoch after a stop marks the clocks alone, as without the stop, where the emitter has its last two clocks back; from a
  *    state without them it marks every channel.
  */
@@ -20,9 +21,10 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/qc/RedundancyCensus.hpp"
 #include "network/qc/Vcf.hpp"
+#include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/state/StationMemory.hpp"
-#include "network/state/VarianceFactorMemory.hpp"
+#include "network/state/ProductMemory.hpp"
 #include "products/NetworkProductEmitter.hpp"
 #include "products/SsrCorrectionStore.hpp"
 #include "products/StateText.hpp"
@@ -186,6 +188,30 @@ TEST(ProductMemory, NothingWithoutTheCensus) {
     const std::string section = writer.write();
     EXPECT_EQ(section.find("\nVF,"), std::string::npos);
     EXPECT_EQ(section.find("\nVC,"), std::string::npos);
+}
+
+TEST(ProductMemory, TheMarksStillOwedComeBack) {
+    GnssConfig cfg;
+    ASSERT_TRUE(load(cfg, "marks"));
+    Bed writer(cfg);
+    net::NetworkEntities& w = writer.fx.ctx().entities;
+    net::markSat(w, "G05", net::Disc::ClockAnchor);
+    net::markSat(w, "G05", net::Disc::CbReseed);
+    net::markSat(w, "E11", &net::SatelliteState::gl_mark_owed);
+    const std::string section = writer.write();
+    Bed leg(cfg);
+    leg.restore(section);
+    net::NetworkEntities& e = leg.fx.ctx().entities;
+    EXPECT_TRUE(net::hasSat(e.sats, "G05", net::Disc::ClockAnchor));
+    EXPECT_TRUE(net::hasSat(e.sats, "G05", net::Disc::CbReseed));
+    EXPECT_FALSE(net::hasSat(e.sats, "G05", net::Disc::UraRetro));
+    EXPECT_FALSE(net::hasSat(e.sats, "E11", net::Disc::ClockAnchor));
+    EXPECT_EQ(net::satSet(e.sats, &net::SatelliteState::gl_mark_owed), std::set<std::string>{"E11"});
+    EXPECT_EQ(leg.write(), section);
+    Bed bad(cfg);
+    bad.restore(section.substr(0, section.find("\nDP,G05")) + "\nDP,G05,64,0" + section.substr(section.find('\n', section.find("\nDP,G05") + 1)));
+    EXPECT_FALSE(net::hasSat(bad.fx.ctx().entities.sats, "G05", net::Disc::ClockAnchor));
+    EXPECT_EQ(bad.fx.ctx().counters.station_memory_refused_malformed, 1);
 }
 
 TEST(ProductMemory, ADatumChangeInTheFirstEpochMarksTheClocksAlone) {

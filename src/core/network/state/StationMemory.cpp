@@ -21,7 +21,7 @@
 #include "network/slip/GfArcJump.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/MemoryLines.hpp"
-#include "network/state/VarianceFactorMemory.hpp"  // the residual classes' running scales
+#include "network/state/ProductMemory.hpp"  // the accuracy's scale, the marks still owed
 #include "network/state/VerdictWindowMemory.hpp"   // the station verdict's windows
 #include "network/state/WideLaneMemory.hpp"   // the wide-lane slip test's lines
 #include "network/slip/RawObservables.hpp"
@@ -460,8 +460,8 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                  });
     // The windows of rule K, the pull and rule V (VN, VW, VV): begun anew, rule K names nobody for an hour.
     n_records += verdictWindowMemoryWrite(run, os);
-    // The residual classes' running scales and the census's phase (VF, VC): begun anew, every stated clock accuracy is off for half an hour.
-    n_records += varianceFactorMemoryWrite(run, os);
+    // The scale of the stated clock accuracies with the census's phase (VF, VC), and the marks the product still owes (DP).
+    n_records += productMemoryWrite(run, os);
     // The held coordinates the return adopted or the operator gave (SA): the station's coordinate as the run holds it
     // at the snapshot.  Without them the resumed run would hold such a station at its configured coordinate.
     if (config.getNetworkConfig().station_verdict_return)
@@ -574,7 +574,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     // The station verdict, by station, and the held coordinates its return adopted.
     std::map<std::string, net::StationVerdictRecord> sv_by_station;
     VerdictWindowMemory verdict_windows;
-    VarianceFactorMemory variance_factors;
+    ProductMemory product_memory;
     std::map<std::string, Eigen::Vector3d> sa_by_station;
     long long epoch_idx = -1;
     long long n_malformed = 0;
@@ -782,8 +782,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
             if (!verdictWindowMemoryRead(f, verdict_windows) && n_malformed++ == 0) first_malformed = line;
             continue;
         }
-        if (!f.empty() && isVarianceFactorLine(f[0])) {
-            if (!varianceFactorMemoryRead(f, variance_factors) && n_malformed++ == 0) first_malformed = line;
+        if (!f.empty() && isProductMemoryLine(f[0])) {
+            if (!productMemoryRead(f, product_memory) && n_malformed++ == 0) first_malformed = line;
             continue;
         }
         if (!f.empty() && f[0] == "SC") {
@@ -1075,8 +1075,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
     counters.station_memory_verdicts_restored += n_sv;
     if (const long long n = verdictWindowMemoryRestore(run, verdict_windows); n > 0)
         log->info("Network (station memory restore): the windows of rule K, the pull and rule V go on at {} station(s) (network.station_verdict).", n);
-    if (const long long n = varianceFactorMemoryRestore(run, variance_factors); n > 0)
-        log->info("Network (station memory restore): the running scales of {} residual class(es) go on, and the census keeps its epochs (network.vcf).", n);
+    if (const long long n = productMemoryRestore(run, product_memory); n > 0)
+        log->info("Network (station memory restore): the scale of the stated clock accuracies goes on, with the census's epochs and the marks still owed; {} line(s).", n);
     // The adopted held coordinates: each station moved from its configured coordinate to the one the writer held, by
     // the one owner of the move (its model's position and its position slots with it).
     long long n_sa = 0;

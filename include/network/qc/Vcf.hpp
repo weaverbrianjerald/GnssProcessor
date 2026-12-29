@@ -186,7 +186,7 @@ struct NetworkVcfClassState {
  * @brief The variance-factor run state: the epoch accumulator and every class's EWMA.
  *
  * Lives in @c NetworkRunContext::carry.  The saved state's station section holds the scales
- * (network/state/VarianceFactorMemory.hpp); from a state without them a warm-resumed leg re-seeds its EWMAs
+ * (network/state/ProductMemory.hpp); from a state without them a warm-resumed leg re-seeds its EWMAs
  * (stage 2 then applies the a priori scale until @ref kVcfApplyMinSweeps sweeps).
  */
 struct NetworkVcfState {
