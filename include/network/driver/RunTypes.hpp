@@ -711,9 +711,10 @@ struct PlBlockRaw {
 /// equality, so a pair whose two entries point at different blocks (one column
 /// re-harvested later than the other, or a warm-resume-restored entry with no block)
 /// has no valid cross term; it is zeroed and counted at inject.  Released when the
-/// last entry referencing it is re-stashed or pruned.  Not snapshotted, by design:
-/// the first inject after a resume degrades to the diagonal block for one epoch
-/// (visible as pair-miss counts), and the first harvest after the resume rebuilds it.
+/// last entry referencing it is re-stashed or pruned.  The saved state holds the blocks in a
+/// section of its own (network/state/StationJointMemory.hpp).  Without it the first inject after a resume degrades
+/// to the diagonal block (visible as pair-miss counts), and what the block knew comes back only as the filter
+/// learns it again: the stated receiver clocks were still almost a quarter too wide after twenty minutes.
 struct PlHarvestBlock {
     Eigen::MatrixXd C;        ///< n×n conditional cross covariance (m²); NaN rows = failed harvests
     double          stamp_s{0.0}; ///< continuous-GPS seconds of the harvest (diagnostic)

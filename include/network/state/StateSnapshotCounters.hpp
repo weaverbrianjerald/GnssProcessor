@@ -106,6 +106,13 @@ struct StateSnapshotCounters {
     long long station_positions_moved_held      = 0;   ///< of those, stations held at another coordinate than when the state was written
     long long station_positions_damaged         = 0;   ///< stations with a damaged line: begun anew
     long long station_positions_refused         = 0;   ///< sections not read: another version, or a damaged line of the parameters
+    // The stations' joint covariances in the state (network/state/StationJointMemory.hpp).
+    long long snap_station_joint_last           = 0;   ///< matrices, places and values in the last state written
+    long long station_joint_matrices            = 0;   ///< matrices put back at the start
+    long long station_joint_places              = 0;   ///< values that have their place in one again
+    long long station_joint_whole               = 0;   ///< receiver biases and phase colours put back whole
+    long long station_joint_left_out            = 0;   ///< values left out: no such station or kind in this run, or not of the matrix's epoch
+    long long station_joint_refused             = 0;   ///< sections left whole: another version, a damaged line, or no regressions
 };
 
 } // namespace GnssProcessor

@@ -756,7 +756,8 @@ struct StationSignalState {
     /// prior (network/carry/RxPhaseBiasCarry.hpp); the chain's root row reads its value on
     /// either route.
     /// Key: the receiver phase-bias state key ("sys_RPB_signal").  Was
-    /// @c NetworkCarryState::rpb_carry.  ColdStart.
+    /// @c NetworkCarryState::rpb_carry.  ColdStart as a record; the saved state holds it with the stations' joint covariances
+    /// (network/state/StationJointMemory.hpp).
     std::optional<LocalCarry> rpb;
     /// rx-CB carry: carried receiver code-bias posteriors, keyed (station index, CB
     /// state key).  Harvested outside the carry_warm bracket, so that it works without phase leveling, except with
@@ -1251,7 +1252,8 @@ struct LosState {
     /// (network.level_authority_csgf, the level census).  Was @c NetworkCarryState::iono_cs.
     /// ColdStart.
     std::optional<IonoCsState> iono_cs;
-    /// The phase-colour carry.  Was @c NetworkCarryState::pc_carry.  ColdStart.
+    /// The phase-colour carry.  Was @c NetworkCarryState::pc_carry.  ColdStart as a record; the saved state holds it with the stations' joint
+    /// covariances (network/state/StationJointMemory.hpp).
     std::optional<LocalCarry> pc;
     /// Consecutive post-fit RAIM spikes of the arc (network.raim_arc_persist_epochs > 1).
     /// Was @c NetworkCarryState::arc_spike_streak.  ColdStart.
