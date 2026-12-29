@@ -722,6 +722,14 @@ struct NetworkStateSnapshot {
     /// written by @c networkClockStepMemoryWrite and restored by @c networkClockStepMemoryRestore (network/state/ClockStepMemory.hpp): the
     /// values the reference clocks are pinned at, on which the carried clocks stand.  Empty where the run applies no measured step.
     std::string clock_steps;
+    /// Verbatim section of the stations' learned positions (its @c PSMEM header through its @c PSEND terminator, newline-separated), written by
+    /// @c networkStationPositionMemoryWrite and restored by @c networkStationPositionMemoryRestore (network/state/StationPositionMemory.hpp).
+    /// Empty without the station position prior.
+    std::string station_positions;
+    /// Verbatim section of the stations' joint covariances (its @c JCMEM header through its @c JCEND terminator, newline-separated), written by
+    /// @c networkStationJointMemoryWrite and restored by @c networkStationJointMemoryRestore (network/state/StationJointMemory.hpp).  Empty where
+    /// the stations' values are not carried as a block.
+    std::string station_joint;
 };
 
 /**

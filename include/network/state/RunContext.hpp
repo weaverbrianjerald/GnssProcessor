@@ -1429,6 +1429,12 @@ namespace GnssProcessor {
         /// The snapshot's section of the satellite clocks' measured steps, staged by @ref networkTryWarmResume and consumed by
         /// @c networkClockStepMemoryRestore in the driver, after the station memory.  Empty unless a warm resume found one.
         std::string clock_steps;
+        /// The snapshot's section of the stations' learned positions, staged by @ref networkTryWarmResume and consumed by
+        /// @c networkStationPositionMemoryRestore in the driver, after the station memory.  Empty unless a warm resume found one.
+        std::string station_positions;
+        /// The snapshot's section of the stations' joint covariances, staged by @ref networkTryWarmResume and consumed by
+        /// @c networkStationJointMemoryRestore in the driver, after the positions.  Empty unless a warm resume found one.
+        std::string station_joint;
         /// The chain memory restore put back pinned lives of tree edges: the kept row judges each once, at the first
         /// election, on this run's own ledger and flags (@c arcRestoredLifeContinues), and that election clears it.
         /// Set by @c networkChainMemoryRestore, the warm resume's second half, before the first epoch.

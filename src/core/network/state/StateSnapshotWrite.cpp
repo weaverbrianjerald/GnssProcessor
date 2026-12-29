@@ -59,6 +59,8 @@
 #include "network/emit/EmitRebase.hpp"            // eq34 emit re-base frame, written with the snapshot
 #include "network/state/ChainMemory.hpp"     // the chain memory section (network.state_snapshot_chain_capture)
 #include "network/state/ClockStepMemory.hpp"  // networkClockStepMemoryWrite
+#include "network/state/StationJointMemory.hpp"
+#include "network/state/StationPositionMemory.hpp"
 #include "network/state/StationMemory.hpp"   // the station memory section (network.state_snapshot_station_memory_capture)
 #include "network/state/StationParams.hpp"   // the stations' parameter sets: the code-bias linearization points
 #include "network/state/CouplingSnapshotTerm.hpp"   // the QS dictionary and a row's QL entries
@@ -505,6 +507,23 @@ void captureClockSteps(const SnapshotScope& scope) {
 }
 
 /**
+ * @brief Writes the stations' learned positions (network/state/StationPositionMemory.hpp).  Always, where the run estimates them.
+ * @param scope The run, the epoch time and the snapshot being built.
+ */
+void captureStationPositions(const SnapshotScope& scope) {
+    scope.snap.station_positions = networkStationPositionMemoryWrite(scope.run, scope.run.ctx.counters.snap_station_positions_last);
+}
+
+/**
+ * @brief Writes the stations' joint covariances (network/state/StationJointMemory.hpp).  Always, where their values are carried as a block.
+ * @param scope The run, the epoch time and the snapshot being built.
+ */
+void captureStationJoint(const SnapshotScope& scope) {
+    scope.snap.station_joint = networkStationJointMemoryWrite(scope.run, scope.run.ctx.counters.snap_station_joint_last,
+                                                              &scope.run.ctx.counters.snap_station_joint_untied_last);
+}
+
+/**
  * @brief Writes the station layer: the receiver code-bias carries and the per-line-of-sight deviation entries.
  * @param scope The run, the epoch time and the snapshot being built.
  */
@@ -806,6 +825,8 @@ void networkWriteStateSnapshot(NetworkRun& run, const NetworkEpoch& ep) {
         captureChainMemory(scope);
         captureStationMemory(scope);
         captureClockSteps(scope);
+        captureStationPositions(scope);
+        captureStationJoint(scope);
         captureStationLayer(scope);
         captureClockLevel(scope);
         captureCanonicalSignals(scope);
