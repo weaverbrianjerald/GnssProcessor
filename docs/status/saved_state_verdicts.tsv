@@ -1,0 +1,210 @@
+owner	field	class	verdict	acts on	reason, or where it stands in the state
+constellation	elected_pivot	ColdStart	off		no row in the reference run
+constellation	pivot_level	ColdStart	held	solve	clocks' own section (round 56)
+constellation	clock_follow_pivot_m2	ColdStart	anew	solve	
+constellation	phase_frame_g_m	ColdStart	off		no row in the reference run
+constellation	sd_ewl_r0	ColdStart	off		no row in the reference run
+constellation	ar_basis	ColdStart	off		no row in the reference run
+constellation	ddfrac_ref_age	ColdStart	report	trace	
+constellation	ddfrac_ref_prev	ColdStart	report	trace	
+constellation	last_cb_family_partner	ColdStart	off		no row in the reference run
+satellite	clm_info	ColdStart	off		no row in the reference run
+satellite	clm_prev_clk	ColdStart	off		no row in the reference run
+satellite	clm_prev_pidx	ColdStart	off		no row in the reference run
+satellite	block	ColdStart	off		no row in the reference run
+satellite	pb_drift	ColdStart	off		no row in the reference run
+satellite	clm_win	ColdStart	off		no row in the reference run
+satellite	readmit_last_seen_ep	ColdStart	held	solve	seeded for every restored satellite
+satellite	readmit_marg	ColdStart	off		no row in the reference run
+satellite	readmit_seeded_s	ColdStart	off		no row in the reference run
+satellite	cb_exc_prev_clk	ColdStart	off		no row in the reference run
+satellite	nbp_prev_iode	ColdStart	off		no row in the reference run
+satellite	apriori_track_m	ColdStart	off		no row in the reference run
+satellite	apriori_track_paused	ColdStart	off		no row in the reference run
+satellite	clock_step_sizes	ColdStart	held	solve	clocks' own section (round 56)
+satellite	clock_stepped_m	ColdStart	held	solve	clocks' own section (round 56)
+satellite	clock_read_s	ColdStart	held	solve	clocks' own section (round 56)
+satellite	clock_follow_past	ColdStart	held	solve	clocks' own section (round 56)
+satellite	clock_follow_restless	ColdStart	held	solve	clocks' own section (round 56)
+satellite	clock_follow_tie_m2	ColdStart	anew	solve	
+satellite	clock_follow_moved	ColdStart	anew	solve	
+satellite	phase_frame_prev	ColdStart	off		no row in the reference run
+satellite	disc_pending	Pending	part	product	marks queued and not yet sent: records R and X hold two of the five causes, not a let-go clock's nor the two of the code biases
+satellite	last_if_pin_sel	ColdStart	named	product	the first emission has nothing to compare with
+satellite	code_ref_event_s	ColdStart	held	solve	chain section
+satellite	last_if_pin_hold	ColdStart	report	trace	
+satellite	code_pin_leg_edge	ColdStart	HOLE	solve	a pin pair that has lost a leg; only while one is open
+satellite	sbc_active	ColdStart	off		no row in the reference run
+satellite	gl2_down	ColdStart	off		no row in the reference run
+satellite	gl2_since	ColdStart	off		no row in the reference run
+satellite	wire_prune_pending	Pending	off		no row in the reference run
+satellite	gl_mark_owed	Pending	HOLE	product	a mark owed to a user; only after an event
+satellite	datum_reref_pb	ColdStart	off		no row in the reference run
+satellite	datum_reref_amb	ColdStart	off		no row in the reference run
+satellite signal	pb_level_prev	ColdStart	HOLE	solve	target of the S-basis completion; the carried phase biases, which are held, give the same target first; not measured
+satellite signal	pin_bridge	ColdStart	off		no row in the reference run
+satellite signal	phase_basis	ColdStart	off		no row in the reference run
+satellite signal	smh_clone	ColdStart	off		no row in the reference run
+satellite signal	smh_pending	Pending	off		no row in the reference run
+satellite signal	smh_block	ColdStart	off		no row in the reference run
+satellite signal	smh_block_pending	Pending	off		no row in the reference run
+satellite signal	emitted_anchor	ColdStart	held	solve	chain section
+satellite signal	emitted_anchor_s	ColdStart	held	solve	chain section
+satellite signal	eq34_tree_seen	ColdStart	held	solve	chain section
+satellite signal	eq34_tree_root	ColdStart	held	solve	chain section
+station	pos	ColdStart	held	solve	section PSMEM; the case that fills it: moved stations
+station	zwd_edge	ColdStart	HOLE	solve	an open edge of the wet delay; only while one is open
+station	gross_los	ColdStart	held	solve	station section
+station	entry	ColdStart	HOLE	solve	the station's entry record; size not known
+station	verdict	ColdStart	held	solve	station section, lines SV and VW; the stated accuracy of a return, one epoch, is not in it
+station	coupling_absent	ColdStart	HOLE	solve	a station away at the stop: its absence begins anew
+station	cg_event_last	ColdStart	report	trace	
+station	amb_flag_ep	ColdStart	off		no row in the reference run
+station	adm_arc	ColdStart	named	solve	admission records; a restored channel is admitted as restored and tested again
+station	adm_event_last	ColdStart	report	trace	
+station	sba_since	ColdStart	off		no row in the reference run
+station	band_identity	ColdStart	held	solve	station section
+station	level_hold	ColdStart	off		no row in the reference run
+station	rx_gf	ColdStart	off		no row in the reference run
+station	staf_ewma	ColdStart	off		no row in the reference run
+station	staf_updates	ColdStart	off		no row in the reference run
+station	staf_departed	ColdStart	off		no row in the reference run
+station	topo_prev_tie	ColdStart	report	trace	
+station	redun_unobs_active	ColdStart	report	trace	
+station	adm_resume_seen	ColdStart	off		no row in the reference run
+station	sd_ewl_fix	ColdStart	off		no row in the reference run
+station	rx_clk	ColdStart	off		no row in the reference run
+station	rx_clk_rate	ColdStart	off		no row in the reference run
+station	rpb	ColdStart	held	solve	section JCMEM, whole
+station	eq34_tree_seen	ColdStart	held	solve	chain section
+station	eq34_root_rpb_target	ColdStart	held	solve	chain section
+station	eq34_tree_root	ColdStart	held	solve	chain section
+line of sight	si_arc	ColdStart	named	solve	since round 56 without the warm-up where the slip memory is held; its band history begins anew, so an arc that returns in the first three epochs counts as new (about one a start on an observed day). Before: the signal check sees every link as new and for three epochs takes every phase at a hundredth of its weight; without that the first three solves are right (0.6 mm for 0.9, 1.5, 2.1)
+line of sight	pb_drift_arc	ColdStart	off		no row in the reference run
+line of sight	iono_blk	ColdStart	off		no row in the reference run
+line of sight	gross_los	ColdStart	held	solve	station section
+line of sight	gl_event_last	ColdStart	report	trace	
+line of sight	bb_event_last	ColdStart	report	trace	
+line of sight	relevel_pend	ColdStart	HOLE	solve	one or two epochs after a slip
+line of sight	gl_hold_iono_blk	ColdStart	off		no row in the reference run
+line of sight	iono_cs	ColdStart	off		no row in the reference run
+line of sight	pc	ColdStart	held	solve	section JCMEM, whole
+line of sight	arc_spike_streak	ColdStart	off		no row in the reference run
+line of sight	sd_ewl_prev	ColdStart	off		no row in the reference run
+line of sight	topo_prev_kind	ColdStart	report	trace	
+line of sight	prefit_present_prev	ColdStart	report	trace	
+line of sight	prefit_code_flag	ColdStart	HOLE	solve	the admission screen reads the flag of the epoch before; lost for the first epoch after a start
+line of sight	redun_event_last	ColdStart	report	trace	
+line of sight	mdb_event_last	ColdStart	report	trace	
+line of sight	prires_event_last	ColdStart	report	trace	
+line of sight	prefit_event_last	ColdStart	report	trace	
+arc	gl_hold_amb	ColdStart	off		no row in the reference run
+arc	eq34_seed_realized	Latch	anew	solve	
+arc	eq34_pin_life	ColdStart	held	solve	chain section
+arc	anchor_arc_age	ColdStart	held	solve	chain section
+arc	ledger	ColdStart	HOLE	solve	the arcs' lives; a start counts every arc as living since its first epoch, reads the last epoch's arcs once
+run	carry.clock_steps_s	ColdStart	held	solve	clocks' own section (round 56)
+run	carry.clock_steps_dt_s	ColdStart	held	solve	clocks' own section (round 56)
+run	carry.clm_prev_pclk	ColdStart	off		key off in the reference files
+run	carry.clm_prev_s	ColdStart	off		key off in the reference files
+run	carry.readmit_now_s	ColdStart	report	trace	traces, counters or written anew
+run	carry.readmit_prev_stash_s	ColdStart	HOLE	solve	the park stamp of an entry that leaves in the first epoch
+run	carry.eq34_emitted_pdr	ColdStart	named	product	decides whether a contract line is written; the first emission writes it anyway
+run	carry.last_datum_changed	ColdStart	report	trace	traces, counters or written anew
+run	carry.start_anchor_s	ColdStart	report	trace	traces, counters or written anew
+run	carry.pl_prev_now_s	ColdStart	HOLE	solve	the stamp of the last harvest; one epoch
+run	carry.rxclk_prev_now_s	ColdStart	off		key off in the reference files
+run	carry.slip_oracle	ColdStart	off		key off in the reference files
+run	carry.oracle_pin	ColdStart	off		key off in the reference files
+run	carry.ring_fix	ColdStart	held	solve	chain section, by its members
+run	carry.fast_engine	ColdStart	off		key off in the reference files
+run	carry.stop_return	ColdStart	named	solve	the accumulators, which are saved, tell the resumed run
+run	carry.postfit_slip	ColdStart	off		key off in the reference files
+run	carry.postfit_code	ColdStart	off		key off in the reference files
+run	carry.verdict_windows	ColdStart	held	solve	station section, lines VN, VW and VV
+run	carry.station_ask	ColdStart	off		key off in the reference files
+run	carry.station_open	ColdStart	HOLE	solve	the earthquake response's groups and counts; only after an event
+run	carry.station_commands	ColdStart	held	solve	station section
+run	carry.ring_fix.cut_cands	ColdStart	anew	solve	
+run	carry.ring_fix.cascade_settle	ColdStart	off		key off in the reference files
+run	carry.ring_fix.cascade_postfit	ColdStart	off		key off in the reference files
+run	carry.ring_fix.links	ColdStart	held	solve	chain section, lines RL and RSB; the settle start and the window sums belong to tests that are off
+run	carry.ring_fix.last_tree_s	ColdStart	held	solve	chain section
+run	carry.ring_fix.certified_edges	ColdStart	held	solve	chain section
+run	carry.ring_fix.settled_incumbent	ColdStart	held	product	chain section
+run	carry.ring_fix.settled_run	ColdStart	held	product	chain section
+run	carry.ring_fix.cascade_links	ColdStart	off		key off in the reference files
+run	carry.ring_fix.t0_s	ColdStart	held	solve	chain section
+run	carry.ring_fix.prev_targets	ColdStart	held	solve	chain section
+run	carry.ring_fix.untied_since_s	ColdStart	held	solve	chain section
+run	carry.ring_fix.untied_moved_s	ColdStart	held	solve	chain section
+run	carry.ring_fix.untied_last_move_s	ColdStart	held	solve	chain section
+run	carry.ring_fix.nn_mon	ColdStart	report	trace	measure only
+run	carry.ring_fix.window	ColdStart	held	solve	the sign statistic, lines RSG of the chain section; the other monitors of the window only measure
+run	carry.ring_fix.lock	ColdStart	HOLE	alarm	the lock alarm's state; said to be left out nowhere
+run	carry.ring_fix.stop	ColdStart	named	solve	a stop is told from the state's own time
+run	carry.ring_fix.stop_pending	ColdStart	HOLE	solve	only in the aftermath of a stop
+run	carry.ring_fix.stop_edges	ColdStart	HOLE	solve	only in the aftermath of a stop
+run	carry.ring_fix.postfit	ColdStart	off		key off in the reference files
+run	carry.ring_fix.settle	ColdStart	off		key off in the reference files
+run	carry.ring_fix.wl_window	ColdStart	off		key off in the reference files
+run	carry.ring_fix.tree_edge	ColdStart	off		key off in the reference files
+run	carry.ring_fix.counters	ColdStart	report	trace	traces, counters or written anew
+run	carry.ring_fix.cascade_counters	ColdStart	off		key off in the reference files
+run	carry.ring_fix.untied_moves	Latch	held	solve	chain section, hand-off
+run	carry.ring_fix.nn_reopen	Latch	held	solve	chain section, hand-off
+run	carry.pb_hold_dev_abs_m	ColdStart	off		key off in the reference files
+run	carry.pb_hold_frz_total_abs_m	ColdStart	off		key off in the reference files
+run	carry.smh_t_first_s	ColdStart	off		key off in the reference files
+run	carry.ar_suspect	ColdStart	off		key off in the reference files
+run	carry.ar_lattice	ColdStart	off		key off in the reference files
+run	carry.fixed_cycles	ColdStart	off		key off in the reference files
+run	carry.sid_anchor_reentry	ColdStart	off		key off in the reference files
+run	carry.carry_prev_tow	ColdStart	off		key off in the reference files
+run	carry.carry_prev_born	ColdStart	off		key off in the reference files
+run	carry.carry_prev_slipkills	ColdStart	off		key off in the reference files
+run	carry.carry_prev_innov_flags	ColdStart	off		key off in the reference files
+run	carry.carry_prev_innov_retaps	ColdStart	off		key off in the reference files
+run	carry.wh_era_len	ColdStart	off		key off in the reference files
+run	carry.wh_last_loop_ep	ColdStart	off		key off in the reference files
+run	carry.staf_prev_tow	ColdStart	off		key off in the reference files
+run	carry.d5_calib_state_prev	ColdStart	off		key off in the reference files
+run	carry.rhs_attrib_done	ColdStart	report	trace	traces, counters or written anew
+run	carry.sh_a00_was_in_band	ColdStart	off		key off in the reference files
+run	carry.mdb	ColdStart	report	trace	traces, counters or written anew
+run	carry.vcf	ColdStart	HOLE	tests	each class's running scale; 0.149 for 0.172 at the first solve, 0.156 at the fifth; scales the pools of the residual tests
+run	carry.last_vce_hour	ColdStart	report	trace	traces, counters or written anew
+run	carry.first_vce_s	ColdStart	report	trace	traces, counters or written anew
+run	carry.vce_apply	ColdStart	off		key off in the reference files
+run	carry.vce_apply_edges	ColdStart	off		key off in the reference files
+run	carry.vce_apply_trace_hour	ColdStart	off		key off in the reference files
+run	carry.prires_last_flush_hour	ColdStart	report	trace	traces, counters or written anew
+run	carry.bb	ColdStart	report	trace	traces, counters or written anew
+run	carry.cg	ColdStart	HOLE	tests	the congruence screen's run, which the earthquake response reads; size not known
+run	carry.prefit_walk_seeded	ColdStart	report	trace	traces, counters or written anew
+run	carry.prefit_code_flag_ep	ColdStart	HOLE	solve	goes with prefit_code_flag
+run	carry.topo_seeded	ColdStart	report	trace	chain section
+run	carry.rhs_prev_frame	ColdStart	report	trace	traces, counters or written anew
+run	carry.dg_spec	ColdStart	report	trace	traces, counters or written anew
+run	carry.cpa	ColdStart	off		key off in the reference files
+run	carry.ddi_breached	ColdStart	report	trace	traces, counters or written anew
+run	carry.anchor_blocked	ColdStart	off		key off in the reference files
+run	carry.ddfold_degen_prev	ColdStart	off		key off in the reference files
+run	carry.rhs_attrib_loc_warned	ColdStart	report	trace	traces, counters or written anew
+run	carry.topo_prev_cols	ColdStart	report	trace	chain section
+run	carry.rhs_trip_eras	ColdStart	report	trace	traces, counters or written anew
+run	carry.dg_event_last	ColdStart	report	trace	traces, counters or written anew
+run	carry.dg_pred_only_era	ColdStart	report	trace	traces, counters or written anew
+run	carry.clm_seam_q	Pending	off		key off in the reference files
+run	carry.phase_anchor_reref	Pending	HOLE	solve	phase biases left out until the next epoch; one epoch
+run	carry.chain_release_keys	Pending	HOLE	product	keys whose step the next emission declares; one emission
+run	carry.sts_carry_pivot	Pending	anew	solve	
+run	carry.refsat_mark_sats	Pending	off		key off in the reference files
+run	carry.amb_state_rows	Pending	report	trace	
+run	carry.this_epoch_isc_obs	Pending	anew	solve	
+run	carry.this_epoch_isc_pinned	Pending	anew	solve	
+run	carry.pb_hold_coupled_step_m	ColdStart	off		key off in the reference files
+run	carry.pb_hold_frz_step_abs_m	ColdStart	off		key off in the reference files
+run	carry.carry_innov_pending	Latch	off		key off in the reference files
+run	carry.carry_innov_pending_flat	Latch	off		key off in the reference files
+run	carry.redun_escalate_pending	Latch	off		key off in the reference files

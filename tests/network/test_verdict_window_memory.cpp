@@ -85,8 +85,10 @@ void fill(Bed& b) {
     c.sv_last_s = 1.4e9 + 10500.0;
     c.sv_nv_t0  = 1.4e9 + 60.0;
     c.sv_nv.resize(2);
-    c.sv_nv[1] = {.window = 3, .code_z2 = 1.0 / 3.0, .phase_z2 = 2.5, .code_n = 40, .phase_n = 39, .base_code = {0.9, 1.0 / 7.0}, .base_phase = {1.1}, .max_code = 1.2,
-                  .max_phase = 1.3, .max_phase_window = 2, .windows_read = 2, .over = 1};
+    auto& n = c.sv_nv[1];
+    n.window = 3; n.code_z2 = 1.0 / 3.0; n.phase_z2 = 2.5; n.code_n = 40; n.phase_n = 39;
+    n.base_code = {0.9, 1.0 / 7.0}; n.base_phase = {1.1};
+    n.max_code = 1.2; n.max_phase = 1.3; n.max_phase_window = 2; n.windows_read = 2; n.over = 1;
     net::StationVerdictRecord& r = b.rec(0);
     r.calibrated = true;
     r.k_rows = 120; r.k_fraction = 7; r.k_held = 100; r.k_present = 9; r.k_over = 1; r.k_max_signal = 0.1 / 3.0; r.k_max_tow = 270600.0;
