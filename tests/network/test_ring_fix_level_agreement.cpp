@@ -8,7 +8,9 @@
  * lines.  RingFixLevelElection: the chain's election takes a move (the pin, the known step on every carried value, the branch
  * that stays, the branch that follows, the mark for receivers) or leaves the tree as it was and names the cause.
  * RingFixLevelHold: the epoch of the move before PASS B: a held link the step took off its integer is released, the old tie
- * keeps no integer.  RingFixLevelSeam: the decision seam asks once, after ten minutes.  RingFixLevelKey: the loader.
+ * keeps no integer.  RingFixLevelSeam: the decision seam asks once, after ten minutes.  RingFixLevelHost: it asks no station
+ * that the election would refuse as a host, and passes none over that it allows; a missed move is written with its cause.
+ * RingFixLevelKey: the loader.
  */
 #include "common/GnssIdentity.hpp"
 #include "common/GnssTypes.hpp"
@@ -36,6 +38,8 @@
 #include <spdlog/spdlog.h>
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <set>
@@ -89,6 +93,15 @@ const char* const kChainPair =
     "    \"phase_datum_eq34_family\": \"pair\",\n    \"phase_datum_eq34_carry_shift\": true,\n"
     "    \"phase_datum_eq34_event_rows\": [\"kept\", \"returning\", \"rehost\", \"root\", \"slip\", \"merge_split\"],\n";
 
+/// The station verdict and a question that bars; @p roles: its bar takes the station's datum roles too.
+std::string questionKeys(bool roles) {
+    return std::string("    \"raim\": true,\n    \"raim_attribution\": true,\n    \"congruence_screen\": true,\n    \"redundancy_census_stride\": 20,\n"
+                       "    \"station_verdict\": true,\n    \"station_verdict_return\": true,\n    \"station_verdict_fraction\": true,\n"
+                       "    \"station_verdict_question\": \"closing\",\n    \"ring_fix\": { \"enable\": true, \"order\": \"certain\" },\n"
+                       "    \"closed_loop\": { \"consume_network_products\": true },\n    \"station_verdict_question_roles\": ")
+           + (roles ? "true,\n" : "false,\n");
+}
+
 using Arcs = std::vector<std::pair<int, std::string>>;
 
 /// Five stations and the carried state of one hand-built network over two epochs.  A (the root) sees G01 and G02; B hangs
@@ -100,7 +113,8 @@ struct LevelBed {
     std::vector<NetStation>            stations;
     EpochEvents                        events;
 
-    explicit LevelBed(const std::string& tag) : loaded(TestSupport::loadNetworkConfigCapturing("rfla_" + tag, kChainPair)) {
+    explicit LevelBed(const std::string& tag, const std::string& keys = "")
+        : loaded(TestSupport::loadNetworkConfigCapturing("rfla_" + tag, kChainPair + keys)) {
         EXPECT_TRUE(loaded.ok) << loaded.text;
         ctx = std::make_unique<NetworkRunContext>(loaded.config, loaded.config.getNetworkConfig());
         ctx->entities.names.assign(names);
@@ -459,9 +473,14 @@ struct LevelHoldRun {
     NetworkEpoch*                   ep{nullptr};
     double                          now_s{0.0};
 
-    explicit LevelHoldRun(const std::string& tag) : loaded(TestSupport::loadNetworkConfigCapturing("rflh_" + tag, kChainPair)) {
+    /// @p trace_dir: the event table is opened there; empty: no table is.
+    explicit LevelHoldRun(const std::string& tag, const std::string& keys = "", const std::filesystem::path& trace_dir = {})
+        : loaded(TestSupport::loadNetworkConfigCapturing("rflh_" + tag, kChainPair + keys)) {
         EXPECT_TRUE(loaded.ok) << loaded.text;
-        fx = std::make_unique<NetworkTestRun>(loaded.config, quiet());
+        fx = std::make_unique<NetworkTestRun>(loaded.config, quiet(), trace_dir);
+        if (!trace_dir.empty())
+            fx->traces().openAll(loaded.config, loaded.config.getNetworkConfig(), loaded.config.getGlobalVtecShConfig(),
+                                 /*sh_model=*/nullptr, /*cl_trace_armed=*/false, quiet());
         fx->setup().stations.resize(5);
         for (std::size_t i = 0; i < 5; ++i) fx->setup().stations[i].name = std::string(4, static_cast<char>('A' + i)) + "00SIM";
         fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
@@ -606,6 +625,161 @@ TEST(RingFixLevelSeam, AsksOnceAfterTenMinutesOfAgreementAndNamesTheBranchThatSt
     EXPECT_EQ(asked_at, 20);   // ten minutes
     EXPECT_EQ(r.rf().level.counters.requested, 1);
     EXPECT_EQ(r.rf().level.counters.moves_of.at("G03"), 1);
+}
+
+// ---- The host: what the seam asks for and what the election allows ----
+
+namespace {
+
+using VerdictState = net::StationVerdictState;
+
+/// A station's record, and whether it may host a GPS and a Galileo satellite where a question's bar takes the datum roles.
+struct HostCase {
+    const char*  what;
+    VerdictState state;
+    double       barred_s;
+    double       easing_s;
+    const char*  bar_of;
+    bool         hosts_gps;
+    bool         hosts_galileo;
+};
+const HostCase kHostCases[] = {
+    {"no question", VerdictState::In, -1.0, -1.0, "", true, true},
+    {"barred for GPS alone", VerdictState::In, 1.0, -1.0, "G", false, true},
+    {"barred for Galileo alone", VerdictState::In, 1.0, -1.0, "E", true, false},
+    {"barred", VerdictState::In, 1.0, -1.0, "", false, false},
+    {"easing for GPS alone", VerdictState::In, -1.0, 1.0, "G", false, true},
+    {"easing for Galileo alone", VerdictState::In, -1.0, 1.0, "E", true, false},
+    {"easing", VerdictState::In, -1.0, 1.0, "", false, false},
+    {"suspect", VerdictState::Suspect, -1.0, -1.0, "", false, false},
+    {"out", VerdictState::Out, -1.0, -1.0, "", false, false},
+};
+
+void setVerdict(NetworkRunContext& ctx, int station, const HostCase& c) {
+    net::StationVerdictRecord& v = net::put(ctx.entities.stations, StationId{station}, &net::StationState::verdict);
+    v.state = c.state;
+    v.ask.barred_s = c.barred_s;
+    v.ask.easing_s = c.easing_s;
+    v.ask.bar_of = c.bar_of;
+}
+
+/// The host the seam asks for: six free links (stations 5 to 10) of a satellite that hangs on station 1 agree for ten
+/// minutes, and station 7's is the nearest to their common fraction.  @p c is station 7's record.
+int hostAskedFor(const HostCase& c, bool roles, const std::string& ck) {
+    const std::string sat = ck + "03", s2 = ck == "G" ? "L2W" : "L5Q";
+    LevelHoldRun r("host", questionKeys(roles));
+    r.rf().pairs = {{ck, "L1C", s2}};
+    r.fx->setup().stations.resize(12);
+    for (std::size_t i = 5; i < 12; ++i) r.fx->setup().stations[i].name = std::string(4, static_cast<char>('A' + i)) + "00SIM";
+    setVerdict(r.fx->ctx(), 7, c);
+    for (int k = 0; k <= 20; ++k) {
+        r.epoch(259230.0 + 30.0 * k);
+        for (const std::string& sig : {std::string("L1C"), s2})
+            r.ep->events.phase_datum.chain->edges.push_back(edge(1, sat, true, sig));
+        RingFixDecideReadings readings;
+        for (int s = 5; s <= 10; ++s) {
+            RingFixDecideObs o;
+            o.id = RingFixLinkId{s, sat, "L1C", s2};
+            o.have_float = true;
+            o.f1 = 5.0 + s;
+            o.f2 = -7.0;
+            RingFixGate g;
+            g.valid = true;
+            g.wl = 12 + s;
+            g.n1 = 5 + s;
+            g.n_if = static_cast<double>(g.n1) + 0.30 + 0.001 * (s - 7);
+            g.sigma_if = 0.05;
+            r.rf().links[o.id];
+            readings.gate_of[o.id] = g;
+            readings.links.push_back(o);
+        }
+        networkRingFixLevelAgreement(r.fx->run(), *r.ep, readings);
+        if (!r.rf().level.moves.empty()) return r.rf().level.moves.begin()->second.station;
+    }
+    return -1;
+}
+
+/// The rows of @p dir's event table that hold every one of @p parts.
+int eventRows(const std::filesystem::path& dir, const std::vector<std::string>& parts) {
+    std::ifstream f(dir / "network_events.csv");
+    int n = 0;
+    for (std::string line; std::getline(f, line);) {
+        bool all = true;
+        for (const std::string& p : parts) all = all && line.find(p) != std::string::npos;
+        n += all ? 1 : 0;
+    }
+    return n;
+}
+
+}  // namespace
+
+TEST(RingFixLevelHost, AStationBarredForGpsAloneIsAskedAsHostOfAGalileoSatellite) {
+    const HostCase& c = kHostCases[1];
+    EXPECT_EQ(hostAskedFor(c, true, "E"), 7);
+    EXPECT_EQ(hostAskedFor(c, true, "G"), 8);   // the next nearest
+}
+
+TEST(RingFixLevelHost, AStationWhoseBarIsEasingIsNotAskedForSinceTheElectionRefusesIt) {
+    const HostCase& c = kHostCases[6];
+    EXPECT_EQ(hostAskedFor(c, true, "G"), 8);
+    EXPECT_EQ(hostAskedFor(c, true, "E"), 8);
+    // Asked for all the same, the move is missed: the tree stays and the cause is named.
+    LevelBed bed("easing", questionKeys(true));
+    bed.prepare({3});
+    setVerdict(*bed.ctx, 2, c);
+    bed.elect(LevelBed::second());
+    EXPECT_NE(bed.edgeOf(1, "G03"), nullptr);
+    EXPECT_EQ(bed.phaseBiasOf("G03", "L1C"), 1.0);
+    const RingFixLevelAgreement& L = bed.rf().level;
+    ASSERT_EQ(L.outcomes.size(), 2u);
+    EXPECT_FALSE(L.outcomes[0].applied || L.outcomes[1].applied);
+    EXPECT_EQ(L.outcomes[0].cause, "station_barred");
+    EXPECT_EQ(L.counters.missed, 2);
+}
+
+TEST(RingFixLevelHost, TheSeamAsksWhatTheElectionAsks) {
+    for (const bool roles : {true, false})
+        for (const HostCase& c : kHostCases) {
+            SCOPED_TRACE(std::string(c.what) + (roles ? ", the datum roles given up" : ", the datum roles kept"));
+            // A bar that leaves the datum roles bars no host: the verdict's own states alone do.
+            const bool gps = roles ? c.hosts_gps : c.state == VerdictState::In;
+            const bool galileo = roles ? c.hosts_galileo : c.state == VerdictState::In;
+            EXPECT_EQ(hostAskedFor(c, roles, "G"), gps ? 7 : 8);
+            EXPECT_EQ(hostAskedFor(c, roles, "E"), galileo ? 7 : 8);
+            LevelBed bed("table", questionKeys(roles));
+            bed.prepare({3});
+            setVerdict(*bed.ctx, 2, c);
+            bed.elect(LevelBed::second());
+            const std::vector<RingFixLevelOutcome>& out = bed.rf().level.outcomes;
+            ASSERT_EQ(out.size(), 2u);
+            EXPECT_EQ(out[0].applied, gps);
+            EXPECT_EQ(out[0].cause, gps ? "" : "station_barred");
+        }
+}
+
+TEST(RingFixLevelHost, AMissedMoveIsWrittenWithItsCause) {
+    const std::filesystem::path dir = gnss_test::tempDir() / "rfl_missed";
+    std::filesystem::create_directories(dir);
+    {
+        LevelHoldRun r("missed", "    \"trace_events\": true,\n", dir);
+        for (const char* sig : {"L1C", "L2W"}) r.rf().level.outcomes.push_back({"G:L1C/L2W", "G03", sig, 2, false, 0.0, "station_barred"});
+        networkRingFixHoldLevelMoves(r.fx->run(), *r.ep);
+        RingFixLevelMove m;   // asked for, and its family was not elected
+        m.family = "G:L1C/L2W";
+        m.sig1 = "L1C";
+        m.sig2 = "L2W";
+        m.station = 4;
+        r.rf().level.moves["G05"] = m;
+        networkRingFixLevelAgreement(r.fx->run(), *r.ep, RingFixDecideReadings{});
+        EXPECT_TRUE(r.rf().level.moves.empty());
+        EXPECT_EQ(r.rf().level.counters.missed, 2);
+        r.fx->traces().closeAll();
+        EXPECT_EQ(eventRows(dir, {"RINGFIX", "level_missed", "G03", "CCCC00SIM", "cause=station_barred"}), 2);
+        EXPECT_EQ(eventRows(dir, {"RINGFIX", "level_missed", "G05", "EEEE00SIM", "cause=not_elected"}), 1);
+        EXPECT_EQ(eventRows(dir, {"RINGFIX", "level_applied"}), 0);
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
 }
 
 // ---- The key ----

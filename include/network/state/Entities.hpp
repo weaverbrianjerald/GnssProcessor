@@ -931,6 +931,27 @@ struct StationVerdictRecord {
     double v_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
     StationWayBack way;              ///< The way back from a final edge (network.station_verdict_retry).
     StationAskState ask;             ///< The question that stands at the station (network.station_verdict_ask); not in the snapshot.
+
+    /**
+     * @brief Whether the station gives up the datum roles of some constellation.
+     * @param question_roles Whether a question's bar takes the datum roles too (network.station_verdict_question_roles).
+     * @return True for a suspect or out station, and for one that a question bars or whose links come back after the bar.
+     */
+    bool rolesBarred(bool question_roles) const {
+        return state != StationVerdictState::In || (question_roles && (ask.barred() || ask.easing()));
+    }
+    /**
+     * @brief Whether the station gives up the datum roles of one constellation: the one rule for the chain's election
+     *        (network/solve/ChainDatum.cpp), which refuses it a new edge as a host while another station can be, and for
+     *        whoever asks the election for a host (network/ar/RingFixLevelAgreement.cpp).
+     * @param system         The constellation's letter.
+     * @param question_roles Whether a question's bar takes the datum roles too (network.station_verdict_question_roles).
+     * @return True for a suspect or out station in every constellation, and for one under a question where the bar, or the
+     *         easing after it, names the constellation.
+     */
+    bool rolesBarredFor(char system, bool question_roles) const {
+        return state != StationVerdictState::In || (question_roles && ask.rolesBarredFor(system));
+    }
 };
 
 /// A station's entry bookkeeping (network.station_single_band_park, network.station_entry_cold):

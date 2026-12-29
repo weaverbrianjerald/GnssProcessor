@@ -254,18 +254,14 @@ struct ChainElection {
             for (size_t i = 0; i < stations.size(); ++i) {
                 const net::StationVerdictRecord* v =
                     net::get(entities_.stations, StationId{static_cast<int>(i)}, &net::StationState::verdict);
-                const bool out = v != nullptr && v->state != net::StationVerdictState::In;
-                // A question's bar names constellations (network/qc/StationBar.hpp); network.station_verdict_ask's, all.
-                const bool asked = v != nullptr && ctx_.knobs.question_roles && (v->ask.barred() || v->ask.easing());
                 // While its question stands a station is elected nobody's datum receiver, of the other constellations either:
                 // the role would leave with the bar's widening and the data would stay (network/qc/StationQuestion.hpp).
                 if (v != nullptr && v->ask.open() && ctx_.knobs.question_roles && stationQuestionBars(ctx_.knobs.station_question)) {
                     if (root_barred.empty()) root_barred.assign(stations.size(), 0);
                     root_barred[i] = 1;
                 }
-                if (out || asked) {
+                if (v != nullptr && v->rolesBarred(ctx_.knobs.question_roles)) {
                     verdict_barred[i] = 1;
-                    if (!out && !v->ask.bar_of.empty()) barred_of[i] = v->ask.bar_of;
                     any_barred = true;
                 } else if (ctx_.knobs.station_verdict_return && v != nullptr && v->returned_s >= 0.0
                            && now_s - v->returned_s < StationUserRule::kRootBarS) {
@@ -284,8 +280,9 @@ struct ChainElection {
     /// @return True for a suspect or out station under network.station_verdict, and for one a question has barred there.
     bool barred(std::size_t i, System sys) const {
         if (!any_barred || i >= verdict_barred.size() || verdict_barred[i] == 0) return false;
-        const auto of = barred_of.find(i);
-        return of == barred_of.end() || of->second.find(rinexLetter(sys)) != std::string::npos;
+        // A question's bar names constellations (network/qc/StationBar.hpp); network.station_verdict_ask's, all.
+        const net::StationVerdictRecord* v = net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::verdict);
+        return v != nullptr && v->rolesBarredFor(rinexLetter(sys), ctx.knobs.question_roles);
     }
     /// @brief Whether the station verdict bars roster station @p i from the datum-receiver election this epoch.
     /// @param i   The roster index.
@@ -294,8 +291,7 @@ struct ChainElection {
     bool barredAsRoot(std::size_t i, System sys) const {
         return barred(i, sys) || (i < root_barred.size() && root_barred[i] != 0);
     }
-    std::vector<char> verdict_barred;   ///< By roster index: the station verdict bars the station (suspect or out, or barred by a question).
-    std::map<std::size_t, std::string> barred_of;   ///< By roster index: the constellations a question's bar names, where it does not name all.
+    std::vector<char> verdict_barred;   ///< By roster index: the station verdict bars the station in some constellation (suspect or out, or barred by a question).
     bool              any_barred{false};   ///< At least one station is barred this epoch.
     std::vector<char> root_barred;         ///< By roster index: back from the verdict's return for under an hour (empty when none).
 

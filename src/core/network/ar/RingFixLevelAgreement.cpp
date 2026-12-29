@@ -216,6 +216,7 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the rule's state (rf.level)
     NetworkRunTraces& traces = run.traces;          // written: the RINGFIX level events
     const net::StationTable& sta_rows = run.ctx.entities.stations;
+    const auto& knobs = run.ctx.knobs;
     const std::vector<NetStation>& stations = run.setup.stations;
     const ChainEpochObs& obs = *ep.events.phase_datum.chain;
     const GnssTime& t = ep.se.time;
@@ -228,9 +229,13 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
                          "chain", fmt::format("family={} sig={}/{} cause=not_elected", m.family, m.sig1, m.sig2));
     }
     L.moves.clear();
-    const auto mayHost = [&](int station) {   // not barred by the station verdict (the election would refuse it a new edge)
+    // What the next election will ask of the host (ChainElection::barred), by the same rule: a station it would refuse is not
+    // asked for, since the request would be lost and the satellite left alone for the hold-off; one that it allows is.  The
+    // station verdict runs after this step: a bar that begins at this very epoch is met by the election alone.
+    const auto mayHost = [&](int station, char system) {
+        if (!knobs.station_verdict) return true;
         const net::StationVerdictRecord* v = net::get(sta_rows, StationId{station}, &net::StationState::verdict);
-        return v == nullptr || (v->state == net::StationVerdictState::In && !v->ask.barred());
+        return v == nullptr || !v->rolesBarredFor(system, knobs.question_roles);
     };
     for (const auto& [ck, s1, s2] : rf.pairs) {
         const std::string family = ck + ":" + s1 + "/" + s2;
@@ -265,7 +270,7 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
                     if (side.station_branch.count(o->id.station) != 0) continue;
                     const RingFixGate& g = readings.gate_of.at(o->id);
                     links.push_back({o->id.station, g.n_if - static_cast<double>(g.n1), (o->f1 - o->f2) - static_cast<double>(g.wl),
-                                     g.sigma_if, g.n1, g.n1 - g.wl, mayHost(o->id.station)});
+                                     g.sigma_if, g.n1, g.n1 - g.wl, mayHost(o->id.station, ck.front())});
                 }
                 std::size_t n_held = 0;
                 for (const auto& [station, s] : held)
