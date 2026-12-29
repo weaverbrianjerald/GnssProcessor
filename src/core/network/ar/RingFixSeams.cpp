@@ -513,6 +513,20 @@ void ringFixArmLock(NetworkRingFix& rf, const NetworkConfig& nc, const std::shar
               100.0 * kRingFixLockShare, kRingFixLockSigmas);
 }
 
+/// The level agreement (network.ring_fix.level_agreement): its rule named at run start when on.
+void ringFixArmLevel(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+    rf.level.on = nc.ring_fix.level_agreement;
+    if (!rf.level.on) return;
+    log->warn("Network (ring fix): LEVEL AGREEMENT: a satellite with at least {} free links, {} times its held ones or more, whose "
+              "ionosphere-free fractions agree (circular spread under {:.2f} cycle) on a common one over {:.2f} cycle and {:g} median "
+              "stated sigmas, their common wide lane within {:.2f} cycle, for {:.0f} s without a break, is hung at the next election on "
+              "the link nearest that fraction, at that link's integers and by a known step that every carried value of the satellite "
+              "takes; not again within {:.0f} s.  Its held links are decided again, its old tie keeps no integer, receivers get the "
+              "discontinuity mark.  RINGFIX level_* events and a run-end line.",
+              kRingFixLevelMinLinks, kRingFixLevelFreePerHeld, kRingFixLevelMaxSpreadCyc, kRingFixLevelMinOffsetCyc,
+              kRingFixLevelSigmas, kRingFixLevelMaxWlCyc, kRingFixLevelStandS, kRingFixLevelHoldoffS);
+}
+
 /// The window test of a decision's wide lane (network.ring_fix.wl_window_test): its mode and level, named at run start
 /// when on.
 void ringFixArmWlWindow(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
@@ -682,6 +696,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmResume(*rf, nc, log);
     ringFixArmWindow(*rf, nc, run.setup, log);
     ringFixArmLock(*rf, nc, log);
+    ringFixArmLevel(*rf, nc, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
     ringFixArmSign(*rf, nc, run.setup, log);
     ringFixArmLinkIonoScreen(*rf, nc, ctx.knobs.eq34_row_slip, stations.size(), log);
@@ -703,6 +718,7 @@ void networkRingFixHoldEpoch(NetworkRun& run, const NetworkEpoch& ep) {
     const std::set<net::ArcTuple> latched = ringFixLatchedArcs(relevel);
     const std::vector<RingFixCut> cuts = networkRingFixHoldCuts(run, ep, latched);
     networkRingFixHoldThroughCuts(run, ep, latched, cuts);
+    networkRingFixHoldLevelMoves(run, ep);   // no-op without network.ring_fix.level_agreement
     networkRingFixHoldPlantToTree(run, ep, facts);
     networkRingFixHoldToTree(run, ep, facts);
     networkRingFixHoldRoots(run, ep, facts);
@@ -831,6 +847,7 @@ void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep) {
     const std::vector<RingFixEvent> decisions = networkRingFixDecideLinks(run, ep, readings);
     const RingFixDecideCascades cascades = networkRingFixDecideCascades(run, ep, chain, audit);
     networkRingFixDecideTrace(run, ep, readings, audit, decisions, cascades);
+    networkRingFixLevelAgreement(run, ep, readings);         // no-op without the key
     networkRingFixDecideSettled(run, ep, chain, readings, cascades);
     networkRingFixDecideNearNull(run, ep);
 }
@@ -1030,6 +1047,11 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (La.sat_epochs_read == 0)
             log->warn("Network (ring fix, lock alarm): armed and read NOTHING (no satellite had {} float links at any "
                       "epoch; standing invariant 4).", kRingFixLockMinLinks);
+    }
+    if (rf.level.on) {
+        log->warn("Network (ring fix, level agreement): {}", ringFixLevelRunEndText(rf.level));
+        if (rf.level.counters.sat_epochs == 0)
+            log->warn("Network (ring fix, level agreement): armed and read NOTHING (standing invariant 4).");
     }
     if (rf.settle_test) {
         const RingFixSettle& St = rf.settle;

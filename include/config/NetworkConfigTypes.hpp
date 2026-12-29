@@ -2498,6 +2498,16 @@ namespace GnssProcessor {
         /// record ("lock"), a run-end line.  Nothing is released and no product changes.  False (default): off,
         /// byte-identical.
         bool lock_alarm{ false };
+        /// @c network.ring_fix.level_agreement: a satellite's level follows its free links when they agree
+        /// (network/ar/RingFixLevelAgreement.hpp, card SLA).  A satellite that one station ties to the network takes that
+        /// station's error as its phase level and keeps it through a change of the tie.  When 5 or more of its free links,
+        /// 3 times its held ones or more, agree within 0.10 cycle on a common fraction over 0.15 cycle and 3 stated sigmas
+        /// for 10 minutes, the next election hangs it on the link nearest that fraction by a known step that its carried
+        /// values take; its held links are decided again, its old tie keeps no integer, receivers get the discontinuity
+        /// mark; not again within 90 minutes.  Needs @c network.phase_datum_eq34_family "pair",
+        /// @c network.phase_datum_eq34_carry_shift, the rows "kept" and "rehost" and @c network.disc_step_class_pairs;
+        /// refused together with @c reattach.  False (default): off, byte-identical.
+        bool level_agreement{ false };
         /// @c network.ring_fix.link_iono_screen: the link ionosphere screen (network/ar/RingFixScreen.hpp).  Every
         /// epoch, the slant ionosphere of every link with a whole pair (held, a tree edge, or about to be decided, at
         /// the pair it would take) against the surface of its neighbours on the same satellite, the link left out of the

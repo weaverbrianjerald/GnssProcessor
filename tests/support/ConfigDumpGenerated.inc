@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 665 public const getters without arguments; 1739 dump statements.
+// 665 public const getters without arguments; 1740 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1227,6 +1227,7 @@ add("getNetworkConfig.ring_fix.network_stop_test_level", cfg.getNetworkConfig().
 add("getNetworkConfig.ring_fix.network_stop_test_stations", cfg.getNetworkConfig().ring_fix.network_stop_test_stations);
 add("getNetworkConfig.ring_fix.window_monitor", cfg.getNetworkConfig().ring_fix.window_monitor);
 add("getNetworkConfig.ring_fix.lock_alarm", cfg.getNetworkConfig().ring_fix.lock_alarm);
+add("getNetworkConfig.ring_fix.level_agreement", cfg.getNetworkConfig().ring_fix.level_agreement);
 add("getNetworkConfig.ring_fix.link_iono_screen", cfg.getNetworkConfig().ring_fix.link_iono_screen);
 add("getNetworkConfig.ring_fix.link_iono_screen_false_per_day", cfg.getNetworkConfig().ring_fix.link_iono_screen_false_per_day);
 add("getNetworkConfig.ring_fix.link_iono_screen_refuse_at_zero", cfg.getNetworkConfig().ring_fix.link_iono_screen_refuse_at_zero);

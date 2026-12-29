@@ -539,6 +539,10 @@ static_assert(std::is_same_v<decltype(static_cast<SigRingFixWindowMonitor>(&netw
 using SigRingFixLockAlarm = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&,
                                      const RingFixDecideAudit&);   // measure only: network.ring_fix.lock_alarm
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixLockAlarm>(&networkRingFixLockAlarm)), SigRingFixLockAlarm>);
+using SigRingFixLevelAgreement = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&);   // network.ring_fix.level_agreement
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixLevelAgreement>(&networkRingFixLevelAgreement)), SigRingFixLevelAgreement>);
+using SigRingFixHoldLevelMoves = void (*)(NetworkRun&, const NetworkEpoch&);   // network.ring_fix.level_agreement
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldLevelMoves>(&networkRingFixHoldLevelMoves)), SigRingFixHoldLevelMoves>);
 using SigRingFixScreenOpen = RingFixScreenEpoch (*)(const NetworkRun&, const NetworkEpoch&);   // network.ring_fix.link_iono_screen
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixScreenOpen>(&networkRingFixScreenOpen)), SigRingFixScreenOpen>);
 using SigRingFixScreenAct = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixScreenEpoch&,

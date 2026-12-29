@@ -136,6 +136,7 @@ const std::vector<FieldDecl> kRunFields = {
     {"carry.ring_fix.nn_mon", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.window", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.lock", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
+    {"carry.ring_fix.level", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.stop", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.stop_pending", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},
     {"carry.ring_fix.stop_edges", "", Persist::ColdStart, "", "", nullptr, nullptr, nullptr},

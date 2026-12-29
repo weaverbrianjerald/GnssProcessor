@@ -16,6 +16,7 @@
 #include "config/GnssConfig.hpp"
 #include "network/ar/ArcGraph.hpp"    // the group graph, its components and the chain forest
 #include "network/ar/ArcLife.hpp"     // the arcs' life stamps (the kept row's test, the chain's record)
+#include "network/solve/ChainChordTable.hpp"   // chainWavelengthM (the level row's mark)
 #include "network/solve/ChainFrame.hpp"   // ChainEpochObs (the chain's record)
 #include "network/carry/Coupling.hpp"
 #include "network/assembly/Responses.hpp"   // prmRespond / ResponseSite
@@ -389,6 +390,10 @@ struct ChainElection {
     /// (band, datum receiver roster index) -> the old root the receiver's handover was pinned against.  Read by the
     /// satellite edges below that receiver.
     std::map<std::pair<ChainGroupKey, std::size_t>, std::string> root_handed;
+
+    // The level row (network.ring_fix.level_agreement), filled only with a move asked of this election.
+    std::map<std::string, RingFixLevelMove> level_now;   ///< Satellite -> its move, for every move this election can take.
+    std::map<std::string, int>              level_arc;   ///< Satellite -> the chosen arc in the family's graph (one family at a time).
 
     // The merge and split row, filled only with the row armed.
     /// Ambiguity key of every satellite of this election's trees -> its component's datum receiver;
@@ -858,6 +863,59 @@ int untiedMoveArc(const ChainElection& el, const ChainGraph& cg, const ChainFami
     return arc;
 }
 
+/// The moves the level agreement asks of this election for one family (network.ring_fix.level_agreement): each that can be
+/// taken in both bands goes to @c level_now with its arc; any other is recorded as missed with its cause.  A move can be
+/// taken when its link is an arc of this election's graph on both bands, not slipped, its station not barred, and both bands'
+/// floats are carried.
+void takeLevelMoves(ChainElection& el, const ChainFamily& fam, const ChainGraph& cg) {
+    el.level_arc.clear();
+    NetworkRingFix* rf = el.ctx.carry.ring_fix.get();
+    if (rf == nullptr || !rf->level.on || rf->level.moves.empty() || !fam.pair()) return;
+    RingFixLevelAgreement& L = rf->level;
+    for (auto it = L.moves.begin(); it != L.moves.end();) {
+        const std::string& sat = it->first;
+        const RingFixLevelMove& m = it->second;
+        const bool mine = systemOfSat(sat) == fam.sys && fam.bands.size() == 2
+                       && ((fam.bands[0].signal == m.sig1 && fam.bands[1].signal == m.sig2)
+                           || (fam.bands[0].signal == m.sig2 && fam.bands[1].signal == m.sig1));
+        if (!mine) { ++it; continue; }
+        const char* cause = nullptr;
+        int arc = -1;
+        if (m.station < 0 || static_cast<std::size_t>(m.station) >= el.stations.size()) {
+            cause = "station_unknown";
+        } else {
+            const auto ni = cg.slot_of_name.find(el.stations[static_cast<std::size_t>(m.station)].name);
+            const auto ki = cg.slot_of_sat.find(sat);
+            if (ni != cg.slot_of_name.end() && ki != cg.slot_of_sat.end()) arc = arcgraph::arcIndex(cg.graph, ni->second, ki->second);
+            if (arc < 0 || cg.graph.rows[static_cast<std::size_t>(arc)].present != fam.mask()) cause = "no_arc";
+            else if (arcgraph::slippedIn(cg.graph, arc, fam.mask())) cause = "slipped";
+            else if (el.barred(static_cast<std::size_t>(m.station))) cause = "station_barred";
+            else
+                for (const ChainBand& band : fam.bands) {
+                    const ChainEdgeKeys k = chainEdgeKeys(el, band, static_cast<std::size_t>(m.station), sat);
+                    const LocalCarry* lc = net::getArc(el.entities.arcs, std::make_tuple(m.station, sat, k.arc_signal), &net::ArcState::amb);
+                    if (lc == nullptr || !std::isfinite(lc->value_abs) || !(band.lambda_m > 0.0)) cause = "no_carry";
+                    else if (chainArcLatched(el, static_cast<std::size_t>(m.station), k.arc)) cause = "freed";
+                }
+        }
+        if (cause != nullptr) {
+            for (const std::string& sig : {m.sig1, m.sig2}) L.outcomes.push_back({m.family, sat, sig, m.station, false, 0.0, cause});
+            L.counters.missed += 2;
+        } else {
+            el.level_arc[sat] = arc;
+            el.level_now[sat] = m;
+        }
+        it = L.moves.erase(it);
+    }
+}
+
+/// Whether a station's edge to its parent satellite is given up with that satellite's move: a held link ties its branch to
+/// the rest of the network (ringFixLevelUnseat).
+bool levelUnseats(const ChainElection& el, const std::string& sat, int station) {
+    if (el.level_arc.count(sat) == 0) return false;
+    return el.level_now.at(sat).unseat.count(station) != 0;
+}
+
 /// Sticky-tree seed (spec D2 step 3): the incumbent tree edges (satellite-side parents in
 /// anchor_incumbent, one per (satellite, signal); receiver-side parents in eq34_rx_parent, one per
 /// station and band ("G|L1C")) that are still live this epoch (the station is in the
@@ -914,6 +972,7 @@ ChainSeeds seedIncumbents(ChainElection& el, const ChainFamily& fam, const Chain
             }
             // The re-attachment (network.ring_fix.reattach): a move's chosen arc replaces the satellite's incumbent.
             if (untiedMoveArc(el, cg, fam, band.signal, net::satKey(sid.sat)) >= 0) continue;
+            if (!el.level_arc.empty() && el.level_arc.count(net::satKey(sid.sat)) != 0) continue;   // the level row's move
             seedEdge(sta, net::satKey(sid.sat), true);
         }
         // The receiver-side parents of this band, in station-name order (O3: the order of the
@@ -922,6 +981,10 @@ ChainSeeds seedIncumbents(ChainElection& el, const ChainFamily& fam, const Chain
                            [&](const StationId& id, const net::StationState&) {
             const std::string* sat = net::get(el.entities.stations, id, &net::StationState::signals, band.text,
                                               &net::StationSignalState::eq34_rx_parent);
+            if (sat && !el.level_arc.empty() && levelUnseats(el, *sat, id.index)) {
+                if (b == 0) ++el.ctx.carry.ring_fix->level.counters.unseated;
+                return;
+            }
             if (sat) seedEdge(el.entities.names.names[id.index], *sat, false);
         });
     }
@@ -1950,6 +2013,41 @@ void applyRehostRow(ChainElection& el, const ChainBand& band, std::size_t ri, co
     d.frame_shiftable = false;
 }
 
+/// The level row (network.ring_fix.level_agreement), applied to a satellite's edge after the as-built draft and the earlier
+/// rows.  The edge on the chosen link of a move takes that link's own integer, and its step is the known one that takes the
+/// link's carried float onto it, so the shift walk moves every carried value of the satellite and of what hangs below it and
+/// nothing is erased.  An edge an earlier row decided, or whose step is unknown for another reason (a root handover), is left
+/// to its row and recorded as missed.  The draft's facts are kept in @c d.as_built for the observatory.
+void applyLevelRow(ChainElection& el, const ChainBand& band, std::size_t ri, const std::string& sat, const ChainEdgeKeys& k,
+                   PinDraft& d) {
+    const auto it = el.level_now.find(sat);
+    if (it == el.level_now.end()) return;
+    const RingFixLevelMove& m = it->second;
+    if (band.signal != m.sig1 && band.signal != m.sig2) return;
+    RingFixLevelAgreement& L = el.ctx.carry.ring_fix->level;
+    RingFixLevelOutcome o{m.family, sat, band.signal, m.station, false, 0.0, ""};
+    const LocalCarry* lc = net::getArc(el.entities.arcs, std::make_tuple(static_cast<int>(ri), sat, k.arc_signal), &net::ArcState::amb);
+    if (static_cast<int>(ri) != m.station)                      o.cause = "other_link";
+    else if (d.held)                                            o.cause = "other_row";
+    else if (!d.known)                                          o.cause = "unknown_step";
+    else if (lc == nullptr || !std::isfinite(lc->value_abs))    o.cause = "no_carry";
+    else {
+        d.as_built = asBuilt(d);
+        d.held = true;
+        d.target = static_cast<double>(band.signal == m.sig1 ? m.n1 : m.n2) * band.lambda_m;
+        d.pinmove = d.target - lc->value_abs;
+        d.frame_shiftable = false;
+        if (d.seed_deferred) {   // the fold would round the state again: the link's integer stands
+            el.stations[ri].pinned_amb_seed_lambda.erase(k.arc);
+            d.seed_deferred = false;
+        }
+        o.applied = true;
+        o.step_m = -d.pinmove;
+    }
+    ++(o.applied ? L.counters.applied : L.counters.missed);
+    L.outcomes.push_back(std::move(o));
+}
+
 /// Count an edge the slip row acted on under each cause the latch holds for its key.
 /// @return The bits (0: the latch names the arc on the family's other band only, or a requested cut took the seat).
 std::uint16_t tallySlipCause(ChainElection& el, const std::pair<int, std::string>& key) {
@@ -2318,6 +2416,7 @@ TreeStep recordTreeEdge(ChainElection& el, const ChainFamily& fam, const ChainGr
     if (el.kept_row) applyKeptRow(el, band, plan, ri, sat, k, sat_is_child, cut, d);
     if (el.returning_row) applyReturningRow(el, fam.sys, band, ri, k, sat_is_child, d);
     if (el.remembersTrees()) noteTreeVertices(el, band, ri, k.band);
+    if (sat_is_child && !el.level_now.empty()) applyLevelRow(el, band, ri, sat, k, d);
     if (el.rehost_row) applyRehostRow(el, band, ri, sat, k, sat_is_child, d);
     if (el.slip_row) applySlipRow(el, fam.sys, band, ri, sat, k, sat_is_child, cut, d);
     notePin(el, ri, k.arc, sat_is_child, d);
@@ -2817,6 +2916,7 @@ void tallyUntiedMoves(ChainElection& el, const ChainGraph& cg, const ChainFamily
 /// counts band by band, each in the order a one-band family has.
 void electFamily(ChainElection& el, const ChainGroups& groups, const ChainFamily& fam) {
     const ChainGraph cg = buildChainGraph(el, groups, fam);
+    takeLevelMoves(el, fam, cg);   // network.ring_fix.level_agreement: before the seed, which leaves out what a move replaces
     const ChainSeeds seeds = seedIncumbents(el, fam, cg);
     const std::vector<int> chain_rank = arcgraph::chainVertexRank(cg.graph);
     std::vector<int> station_rank;   // per station slot: the coverage
@@ -2825,6 +2925,11 @@ void electFamily(ChainElection& el, const ChainGroups& groups, const ChainFamily
     const ChainCascadeLead lead = chainCascadeLead(el, fam, cg, seeds);   // empty unless a cascade's third band
     std::vector<char> lead_rank = lead.rank;
     const std::vector<UntiedLead> untied = untiedLeads(el, fam, cg, lead_rank);   // network.ring_fix.reattach
+    for (const auto& [sat, arc] : el.level_arc) {   // a move's arc is taken as soon as its station is attached
+        (void)sat;
+        if (lead_rank.empty()) lead_rank.assign(cg.graph.rows.size(), 0);
+        lead_rank[static_cast<std::size_t>(arc)] = 1;
+    }
     const ChainFamilyPlan plan = planChainFamily(el, fam, cg, seeds, chain_rank, station_rank, lead_rank);
     if (lead.cascade != nullptr) {
         std::set<int> untied_arcs;
@@ -3240,6 +3345,20 @@ void keepMarksUntilStored(ChainElection& el) {
     carry.phase_anchor_reref.insert(el.eq34_reref.begin(), el.eq34_reref.end());
     const std::set<std::pair<std::string, std::string>> released = chainDeclaredKeys(el.chain_obs);
     carry.chain_release_keys.insert(released.begin(), released.end());
+    // A level the level row moved: every satellite whose carried phase bias took a part of a cycle with it.
+    if (el.level_now.empty()) return;
+    RingFixLevelAgreement& L = el.ctx.carry.ring_fix->level;
+    std::set<System> moved;
+    for (const RingFixLevelOutcome& o : L.outcomes)
+        if (o.applied) moved.insert(systemOfSat(o.sat));
+    for (const auto& [key, step] : el.shift_sat) {
+        const double lambda = chainWavelengthM(key.first, key.second);
+        if (moved.count(systemOfSat(key.first)) == 0 || !(lambda > 0.0)) continue;
+        const double cyc = step / lambda;
+        if (std::abs(cyc - std::round(cyc)) <= kRingFixLevelStepTolCyc) continue;
+        carry.chain_release_keys.insert(key);
+        ++L.counters.marked;
+    }
 }
 
 /// The last step of the election: the rank cross-check, the carry hygiene (the re-reference erase,
@@ -3282,6 +3401,8 @@ void networkElectChainDatum(NetworkRunContext& ctx,
     chain_obs.armed = true;
     ChainElection el(ctx, config_, log, stations, present, cnd, hyg, carry_slipped_ambs, events,
                      entities, sta_rows, chain_obs, now_s);
+
+    if (ctx.carry.ring_fix) ctx.carry.ring_fix->level.outcomes.clear();   // the last election's (network.ring_fix.level_agreement)
 
     // Eq-34 / de Jonge single-receiver-chain datum.  Per family (a constellation's signal, or
     // with network.phase_datum_eq34_family "pair" two signals of different bands) connected

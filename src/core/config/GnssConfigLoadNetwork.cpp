@@ -2328,6 +2328,7 @@ namespace GnssProcessor {
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
             rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
+            rf.level_agreement = jval<bool>(json, "network.ring_fix.level_agreement", "network_ring_fix_level_agreement", false);
             rf.link_iono_screen = jval<bool>(json, "network.ring_fix.link_iono_screen",
                                              "network_ring_fix_link_iono_screen", false);
             rf.link_iono_screen_false_per_day = jval<double>(json, "network.ring_fix.link_iono_screen_false_per_day",
@@ -13235,6 +13236,20 @@ namespace GnssProcessor {
                 throw std::runtime_error(
                     "network.ring_fix.network_stop_test_level needs the chain's slip row (\"slip\" in "
                     "network.phase_datum_eq34_event_rows): a tree edge the test names is unseated by that row.");
+            if (network_config_->ring_fix.level_agreement) {
+                if (network_config_->ring_fix.reattach)
+                    throw std::runtime_error("network.ring_fix.level_agreement and network.ring_fix.reattach both move the tie "
+                                             "of a satellite: arm one of them.");
+                if (networkPhaseDatumEq34Family() != "pair" || !network_phase_datum_eq34_carry_shift_
+                    || !networkPhaseDatumEq34EventRowArmed("kept") || !networkPhaseDatumEq34EventRowArmed("rehost"))
+                    throw std::runtime_error(
+                        "network.ring_fix.level_agreement moves a satellite's tie in both bands by a known step: it needs "
+                        "network.phase_datum_eq34_family \"pair\", network.phase_datum_eq34_carry_shift and the rows \"kept\" "
+                        "and \"rehost\" of network.phase_datum_eq34_event_rows.");
+                if (network_config_->disc_step_class_pairs.empty())
+                    throw std::runtime_error("network.ring_fix.level_agreement declares its steps to receivers through the step "
+                                             "declaration: it needs network.disc_step_class_pairs.");
+            }
             const std::string& af = network_config_->ring_fix.audit_frame_file;
             if (!af.empty() && !std::filesystem::exists(af))
                 throw std::runtime_error("network.ring_fix.audit_frame_file ('" + af + "') does not exist.");
@@ -13300,6 +13315,7 @@ namespace GnssProcessor {
             note(rx.network_stop_test_stations, "network_stop_test_stations");
             note(rx.window_monitor, "window_monitor");
             note(rx.lock_alarm, "lock_alarm");
+            note(rx.level_agreement, "level_agreement");
             note(rx.link_iono_screen, "link_iono_screen");
             note(rx.sign_release, "sign_release");
             note(rx.postfit_monitor, "postfit_monitor");
