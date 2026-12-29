@@ -909,7 +909,7 @@ struct StationVerdictRecord {
     /// in the SV line with network.station_verdict_fraction, network.station_verdict_pull or
     /// network.station_verdict_variance.
     bool returned_held{false};
-    // Rule K (network.station_verdict_fraction); untouched with it off.  Not in the snapshot.
+    // Rule K (network.station_verdict_fraction); untouched with it off.  In the station section's line VW.
     long long k_rows{0};             ///< Its ring-fix rows in the open window.
     long long k_fraction{0};         ///< Of them, refused for fraction.
     long long k_held{0};             ///< Of them, held or decided.
@@ -917,13 +917,13 @@ struct StationVerdictRecord {
     int    k_over{0};                ///< Read windows in a row at or over the bar (network.station_verdict_fraction_windows).
     double k_max_signal{0.0};        ///< The largest signal read (0 before one is read).
     double k_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
-    // The pull (network.station_verdict_pull); untouched with it off.  Not in the snapshot.
+    // The pull (network.station_verdict_pull); untouched with it off.  In the station section's line VW.
     double p_window_max{-1.0};       ///< Its largest pull in the open window (-1: none read).
     std::array<double, 3> p_window_enu{0.0, 0.0, 0.0};   ///< The carried offset at that pull (east, north, up; m).
     int    p_over{0};                ///< Closed windows in a row at or over the bar and past the return's moved floors.
     double p_max_signal{0.0};        ///< The largest pull read in a closed window (0 before one is read).
     double p_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
-    // Rule V (network.station_verdict_variance); untouched with it off.  Not in the snapshot.
+    // Rule V (network.station_verdict_variance); untouched with it off.  In the station section's line VW.
     int    v_over{0};                ///< Read windows of the network variance ratio in a row at both of rule V's bars.
     int    v_last_window{-1};        ///< The last such window's index (-1: none): the next counts on only if it follows.
     double v_max_signal{0.0};        ///< The largest reading of a read window, min(phase ratio / 4, code ratio / 5).

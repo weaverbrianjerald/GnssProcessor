@@ -1658,6 +1658,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"resumeRxCbLinearization", "network/state/WarmResume.cpp", "stations"},
     {"networkChainMemoryRestore", "network/state/ChainMemory.cpp", "all"},
     {"networkStationMemoryRestore", "network/state/StationMemory.cpp", "all"},
+    {"verdictWindowMemoryRestore", "network/state/VerdictWindowMemory.cpp", "stations"},
     {"networkClockStepMemoryRestore", "network/state/ClockStepMemory.cpp", "all"},
     {"networkStationPositionMemoryRestore", "network/state/StationPositionMemory.cpp", "stations"},
 };

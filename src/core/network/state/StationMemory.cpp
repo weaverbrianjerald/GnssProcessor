@@ -21,6 +21,7 @@
 #include "network/slip/GfArcJump.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/MemoryLines.hpp"
+#include "network/state/VerdictWindowMemory.hpp"   // the station verdict's windows
 #include "network/state/WideLaneMemory.hpp"   // the wide-lane slip test's lines
 #include "network/slip/RawObservables.hpp"
 #include "network/state/RunContext.hpp"
@@ -456,6 +457,8 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      os << '\n';
                      ++n_records;
                  });
+    // The windows of rule K, the pull and rule V (VN, VW, VV): begun anew, rule K names nobody for an hour.
+    n_records += verdictWindowMemoryWrite(run, os);
     // The held coordinates the return adopted or the operator gave (SA): the station's coordinate as the run holds it
     // at the snapshot.  Without them the resumed run would hold such a station at its configured coordinate.
     if (config.getNetworkConfig().station_verdict_return)
@@ -567,6 +570,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     std::map<std::string, net::GrossLosStationState> gt_by_station;
     // The station verdict, by station, and the held coordinates its return adopted.
     std::map<std::string, net::StationVerdictRecord> sv_by_station;
+    VerdictWindowMemory verdict_windows;
     std::map<std::string, Eigen::Vector3d> sa_by_station;
     long long epoch_idx = -1;
     long long n_malformed = 0;
@@ -768,6 +772,10 @@ void networkStationMemoryRestore(NetworkRun& run) {
             r.chronic_reported = chronic != 0;
             r.planted = planted != 0;
             sv_by_station[f[1]] = r;
+            continue;
+        }
+        if (!f.empty() && isVerdictWindowLine(f[0])) {
+            if (!verdictWindowMemoryRead(f, verdict_windows) && n_malformed++ == 0) first_malformed = line;
             continue;
         }
         if (!f.empty() && f[0] == "SC") {
@@ -1057,6 +1065,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
         }
     }
     counters.station_memory_verdicts_restored += n_sv;
+    if (const long long n = verdictWindowMemoryRestore(run, verdict_windows); n > 0)
+        log->info("Network (station memory restore): the windows of rule K, the pull and rule V go on at {} station(s) (network.station_verdict).", n);
     // The adopted held coordinates: each station moved from its configured coordinate to the one the writer held, by
     // the one owner of the move (its model's position and its position slots with it).
     long long n_sa = 0;
