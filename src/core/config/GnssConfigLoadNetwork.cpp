@@ -9574,7 +9574,8 @@ namespace GnssProcessor {
             vnc.station_verdict_question =
                 jval<std::string>(json, "network.station_verdict_question", "station_verdict_question", "off");
             if (!stationQuestionFormOf(vnc.station_verdict_question))
-                throw std::runtime_error("network.station_verdict_question must be \"off\" or \"proof\", got \""
+                throw std::runtime_error("network.station_verdict_question must be \"off\", \"proof\", \"closing\", "
+                                         "\"quiet\" or \"near\", got \""
                                          + vnc.station_verdict_question + "\".");
             if (vnc.station_verdict_question != "off") {
                 if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_verdict_fraction)
@@ -9587,8 +9588,17 @@ namespace GnssProcessor {
                 log->info("Network: network.station_verdict_question \"{}\": rule K takes nobody out.  A station with more "
                           "refused links than the other stations' rate explains, by constellation, is asked: it gives back "
                           "what it decided since its last ordinary window and stays in, while a still receiver of its own "
-                          "proves its place beside the network; no bar on new integers.", vnc.station_verdict_question);
+                          "proves its place beside the network; {}.", vnc.station_verdict_question,
+                          vnc.station_verdict_question == "proof"
+                              ? "no bar on new integers"
+                              : "the constellations that asked get no new integer meanwhile");
+                if (vnc.station_verdict_question != "proof" && (!vnc.ring_fix.enable || vnc.ring_fix.order != "certain"))
+                    throw std::runtime_error("network.station_verdict_question with a bar requires network.ring_fix.enable "
+                                             "and network.ring_fix.order \"certain\": after the bar the links come back one "
+                                             "an epoch, the most certain first.");
             }
+            vnc.station_verdict_question_roles =
+                jval<bool>(json, "network.station_verdict_question_roles", "station_verdict_question_roles", true);
             // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
             vnc.station_way_back = loadNetworkStationWayBackConfig(json);
             if (vnc.station_way_back->armed()) {

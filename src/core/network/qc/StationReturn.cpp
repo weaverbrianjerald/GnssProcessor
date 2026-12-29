@@ -15,6 +15,7 @@
 #include "network/driver/Run.hpp"          // NetworkRun
 #include "network/driver/RunTypes.hpp"     // NetStation, moveStationHeldCoordinate
 #include "network/driver/SetupResult.hpp"
+#include "network/qc/StationBar.hpp"         // stationBarOfReturn
 #include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend, stationPlaceProven, stationPlaceWords
 #include "network/qc/StationVerdict.hpp"   // stationVerdictReturned, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
@@ -539,6 +540,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             }
         }
         stationVerdictReturned(rec, now_s);
+        stationBarOfReturn(run, se.time, si, rec);   // network.station_verdict_question with a bar: back under it; else inert
         user_set.users.erase(si);
     }
 }

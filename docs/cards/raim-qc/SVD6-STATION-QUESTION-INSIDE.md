@@ -7,20 +7,21 @@
 - **status:** open
 - **summary:** Rule K of the station verdict took 19 stations out in eight whole days, none of which had moved. New behind a key,
   default off: the count of refused links asks, by constellation, and the return's proof runs beside the network while the station
-  stays in. Nobody goes out for want of an answer. Built so far: the count, the proof with its four ends, the saved state's line. The bar
-  on new integers is not built.
+  stays in. Nobody goes out for want of an answer. While the question stands the constellations that asked get no new integer. Built with
+  three ends of that bar as values; not run.
 - **dates in the text:** 2026-12-28
-- **knobs / posture:** `network.station_verdict_question` ("off", "proof"), default "off", not armed.
-- **code:** `network/qc/StationQuestion`; the count in `network/qc/StationAsk`; the adoption in `network/qc/StationReturn`
+- **knobs / posture:** `network.station_verdict_question` ("off", "proof", "closing", "quiet", "near"), default "off", and
+  `network.station_verdict_question_roles`, default true, read with a bar only. Not armed.
+- **code:** `network/qc/StationQuestion`, `network/qc/StationBar`; the count in `network/qc/StationAsk`; the adoption in `network/qc/StationReturn`
   (`stationReturnAdopt`); the line SQ in `network/state/StationMemory`.
 - **run dirs:** none yet.
-- **source:** the managing session's order of 2026-12-28 and its ruling 01. Gate folder `D:/GnssProcessorSupport/gates/station_question_1228/`
+- **source:** the managing session's order of 2026-12-28 and its rulings 01 and 02. Gate folder `D:/GnssProcessorSupport/gates/station_question_1228/`
   (`DESIGN.md`; desk counts `desk/RESULT_desk.md`, `desk/RESULT_variants.md`, each with its forecast frozen before the count).
 
-**Outcome.** Not run. The parts every form of the bar shares are built and covered by unit cases. Two desk counts on finished networks chose
+**Outcome.** Not run. Built and covered by unit cases. Two desk counts on finished networks chose
 between forms of the bar: the bar by constellation costs 0.66 of what rule K's removals cost in today's network, 1.22 with GPS L5 and 0.79
 with BeiDou, and it is the only form under rule K's ratios of one side alone for both signals. A bar that begins only at rule K's naming
-is cheaper and begins 100 minutes late at a station 50 cm off. Which form is built is the managing session's ruling.
+is cheaper and begins 100 minutes late at a station 50 cm off; it was dropped. The bar by constellation is built (ruling 02).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -44,7 +45,21 @@ settles 2 to 4 cm off.
 | settled elsewhere, taken | the return's adoption, its integers given back, a cold entry at the next epoch |
 | settled elsewhere, not taken | it stays in, an event says so, the proof goes on |
 | not settled in three hours, or a stop of the whole network | the question stands, a new proof begins |
-| a restart from a saved state | the question stands (line SQ), a new proof begins |
+| a restart from a saved state | the question and its bar stand (line SQ), a new proof begins |
+
+**The bar** (`network/qc/StationBar`), with the values "closing", "quiet" and "near":
+
+| part | rule |
+|---|---|
+| whom | the constellations whose own count is not ordinary; the whole station when another one asks, or when the proof settles elsewhere and is not taken |
+| what | no new integer (refused after the fraction test), no integer for a link that leaves the tree, and with `network.station_verdict_question_roles` no datum role |
+| at its begin | what these constellations decided since the last ordinary window is given back |
+| ends, "closing" | the question's closing |
+| ends, "quiet" | also a window without a refused link of theirs, with evidence: at least half of the links it holds back came as far as the fraction test |
+| ends, "near" | also the station's receiver excluding a place 20 cm off at three stated sigmas |
+| while the question stands | the next window that would ask bars again; with "near" not while the receiver excludes a far place |
+| after it | the links come back one an epoch, the most certain first; the datum roles with the first ordinary window with evidence |
+| a returned station | back under a bar on the whole station to its first ordinary window with evidence, two hours at the latest |
 
 **What a wrong place costs before any question** (desk, four networks of the simulator with a coordinate wrong from the first epoch): with 5 cm next to nothing,
 with 50 cm thousands of wrong link-epochs, most of those at other stations decided before the question.

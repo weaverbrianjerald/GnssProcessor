@@ -231,6 +231,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     // The question the return's proof answers shares the count, the giving back and the first link's test, by system.
     k.station_question = stationQuestionFormOf(config_.getNetworkConfig().station_verdict_question).value_or(StationQuestionForm::Off);
     if (k.station_question != StationQuestionForm::Off) k.station_ask = StationAskForm::BySystem;
+    k.question_roles = k.station_question == StationQuestionForm::Off || config_.getNetworkConfig().station_verdict_question_roles;
     if (const auto& wb = config_.getNetworkConfig().station_way_back; wb && wb->armed()) {
         k.station_way_back = true;
         k.way_back_retry_s = wb->retry_s;

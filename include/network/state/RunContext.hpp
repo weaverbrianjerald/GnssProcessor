@@ -517,6 +517,7 @@ namespace GnssProcessor {
         bool station_verdict_variance{};   ///< Rule V: a station whose post-fit rows grew noisier than its own start goes out (network.station_verdict_variance).
         StationAskForm station_ask{StationAskForm::Off};   ///< The question to a station that stays in, in place of rule K's out edge (network.station_verdict_ask; BySystem with network.station_verdict_question).
         StationQuestionForm station_question{StationQuestionForm::Off};   ///< That question answered by the return's own proof (network.station_verdict_question).
+        bool question_roles{true};   ///< Its bar gives up the station's datum roles of the barred constellations too (network.station_verdict_question_roles).
         bool   station_way_back{};           ///< The way back: a station out for good is proven again after a wait (network.station_verdict_retry).
         double way_back_retry_s{86400.0};    ///< Its first wait (s; network.station_verdict_retry_s).
         double way_back_every_s{0.0};        ///< After the third failed retry: the wait before each further try (s; network.station_verdict_retry_every_s; 0: given up).

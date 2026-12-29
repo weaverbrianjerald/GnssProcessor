@@ -57,7 +57,8 @@
  *    so no wait starts again; with @c network.station_verdict_commands one line @c SC, the last command applied;
  *  - the questions to stations that stay in (@c network.station_verdict_question): one line
  *    @c SQ,<station>,<open since>,<barred since>,<no new question before>,<probability>,<asked>,<last ordinary window>,
- *    <first link opened>,<constellation to start anew> per station with one of them: without them a restart would forget a
+ *    <first link opened>,<constellation to start anew>,<constellations barred, - for all>,<easing since>,<what set the bar>
+ *    per station with one of them: without them a restart would forget a
  *    standing question, and the next one would take back every integer the station holds.  Its proof is not saved, it
  *    begins again;
  *  - the held coordinates the return adopted (@c network.station_verdict_return) or the operator gave: one line

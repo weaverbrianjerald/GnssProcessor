@@ -4820,7 +4820,8 @@ namespace GnssProcessor {
          */
         std::string station_verdict_ask{ "off" };
         /**
-         * @brief The question answered by the return's own proof (@c network.station_verdict_question): "off" or "proof".
+         * @brief The question answered by the return's own proof (@c network.station_verdict_question): "off", "proof", "closing",
+         *        "quiet" or "near".
          *
          * On, rule K takes no station out.  A station whose refused links are improbable by constellation at the other
          * stations' rate in the same ten minutes is asked, a satellite that most other stations refuse left out.  It
@@ -4828,11 +4829,19 @@ namespace GnssProcessor {
          * own proves its place beside the network with the return's bars.  Settled at the held place, the question is
          * closed; settled elsewhere and taken as the return takes it, the station enters cold at the new place; settled
          * elsewhere and not taken, or not settled in three hours, it stays in and the proof goes on or begins again.  No
-         * station goes out for want of an answer.  "proof" sets no bar on new integers.  Requires
+         * station goes out for want of an answer.  "proof" sets no bar.  The three others bar new integers of the
+         * constellations that asked while the question stands (the whole station when another one asks as well), and name
+         * what ends the bar: the closing alone ("closing"), also a window with evidence and without a refused link
+         * ("quiet"), and also the station's receiver excluding a place 20 cm off at three stated sigmas ("near")
+         * (network/qc/StationBar.hpp); they need network.ring_fix in the order "certain".  Requires
          * @c network.station_verdict, @c network.station_verdict_return and @c network.station_verdict_fraction, and not
          * together with @c network.station_verdict_ask.  Default "off", to the byte (network/qc/StationQuestion.hpp).
          */
         std::string station_verdict_question{ "off" };
+        /// The bar of @c network.station_verdict_question gives up the station's datum roles of the barred constellations as
+        /// well (@c network.station_verdict_question_roles, default true): it is neither a component's datum receiver nor a
+        /// satellite's host there while another station can be.  False: new integers alone.  Read with a bar only.
+        bool station_verdict_question_roles{ true };
         /// The earthquake response (@c network.station_open_*; the fields and their defaults are in
         /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
         /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.

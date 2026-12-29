@@ -31,12 +31,14 @@
  * After a closing at the held place a new question within @ref StationAskRule::kAgainS needs a less probable count, and
  * the search for a wrong first link runs, both as after "not moved" (network/qc/StationAsk.hpp).
  *
- * **Not here:** a bar on new integers and datum roles while the question stands.  The form "proof" sets none.
+ * **The bar** on new integers and datum roles while the question stands is network/qc/StationBar.hpp: the form "proof" sets
+ * none, "closing", "quiet" and "near" bar the constellations that asked and name what ends it.
  *
  * Edges, events of @c network.trace_topology with the station's identity: @c sta_asked and @c sta_ask_ended
- * (network/qc/StationAsk.cpp), @c sta_question_proof (a proof begun, or its receiver failed), @c sta_question_elsewhere,
+ * (network/qc/StationAsk.cpp), the bar's own, @c sta_question_proof (a proof begun, or its receiver failed), @c sta_question_elsewhere,
  * @c sta_question_again (cause limit or network_gap), @c sta_question_closed, @c sta_adopted; measure only:
- * @c sta_question_window (a closed window's offset, sigma, ratios and failing bars).
+ * @c sta_question_window (a closed window's offset, sigma, ratios and failing bars) and @c sta_question_near (the receiver
+ * came to exclude a place 20 cm off, or no longer does).
  *
  * A restart from a saved state keeps the question (station memory, line SQ) and begins its proof again.
  *
@@ -61,10 +63,14 @@ struct StationUserEpoch;
 
 /**
  * @brief The configured form by name.
- * @param name "off" or "proof".
+ * @param name "off", "proof", "closing", "quiet" or "near".
  * @return The form, or nothing for another name.
  */
 std::optional<StationQuestionForm> stationQuestionFormOf(const std::string& name);
+
+/// @param f A form.
+/// @return Its name in the configuration.
+const char* stationQuestionFormName(StationQuestionForm f);
 
 /// What an epoch of its proof says to a question.
 enum class StationProofWord {

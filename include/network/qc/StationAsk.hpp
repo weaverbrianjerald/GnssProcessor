@@ -146,6 +146,15 @@ std::vector<double> stationAskPmf(int n, const StationAskRate& rate);
  */
 double stationAskProbability(StationAskForm form, const StationAskLinks& own, const std::vector<StationAskLinks>& others);
 
+/**
+ * @brief The constellations that ask: those whose own count, read alone by @ref stationAskProbability, is not ordinary
+ *        (@ref StationAskRule::kOrdinary or under); where none is, the least probable one.
+ * @param own    The station's links by constellation.
+ * @param others The other stations' links.
+ * @return Their letters in order; empty without a counted link.
+ */
+std::string stationAskSystems(const StationAskLinks& own, const std::vector<StationAskLinks>& others);
+
 /// What a receiver's epoch did to a question.
 enum class StationAskAnswer { None, Moved, NotMoved };
 
@@ -203,7 +212,8 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
 
 /**
  * @brief Ends a question: its receiver dropped, the station's runs emptied; what later questions read stays (how often it
- *        was asked, the last probability, its last ordinary window, and after "not_moved" the bar).
+ *        was asked, the last probability, its last ordinary window, after "not_moved" the bar and after "held" the bar's
+ *        easing).
  * @param run     The run (written: the receivers of the questions, the traces).
  * @param time    The epoch.
  * @param topo    @c network.trace_topology.
