@@ -328,6 +328,7 @@ Setting & Default & Reference & Effect \\
 \texttt{estimate\_sat\_code\_bias} & off & on & satellite code biases as shared parameters \\
 \texttt{w6\_iono\_constraint} & \texttt{auto} & \texttt{none} & no ionosphere map as a constraint \\
 \texttt{sat\_gf\_datum} & \texttt{none} & \texttt{broadcast\_tgd} & value of the geometry-free pin \\
+\texttt{sat\_gf\_latch} & \texttt{window} & \texttt{start} & records from which the group delay of the pin is taken \\
 \texttt{code\_datum\_time\_linked}, \texttt{sat\_gf\_datum\_time\_linked} & off & on & targets of the code-bias rows from the last accepted epoch \\
 \texttt{code\_pin\_single\_leg\_hold} & off & on & response to the loss of one signal of the pair \\
 \addlinespace
@@ -486,7 +487,7 @@ combination is $\sLight\,T_{\mathrm{GD}}$, so the two pins agree.
 The setup reads one group delay per satellite and keeps it for the whole run. By default
 (\texttt{network.sat\_gf\_latch} = \texttt{window}) this is the median of the satellite's healthy records with a clock
 epoch inside the processing window. Without such a record it is the healthy record in force at the start of the window.
-The value \texttt{start} takes the record that a receiver holds at the start of the run, so the datum does not depend on
+The value \texttt{start}, set in the reference configurations, takes the record that a receiver holds at the start of the run, so the datum does not depend on
 the length of the run. Both rules prefer the F/NAV records of Galileo.
 
 \paragraph{Level of a signal.}
