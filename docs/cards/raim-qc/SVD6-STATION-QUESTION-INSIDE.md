@@ -14,14 +14,14 @@
   `network.station_verdict_question_roles`, default true, read with a bar only. Not armed.
 - **code:** `network/qc/StationQuestion`, `network/qc/StationBar`; the count in `network/qc/StationAsk`; the adoption in `network/qc/StationReturn`
   (`stationReturnAdopt`); the line SQ in `network/state/StationMemory`.
-- **run dirs:** `D:/GnssProcessorSupport/gates/cluster_drop/done/sq_planted1` and `sq_check1` (Linux).
+- **run dirs:** `D:/GnssProcessorSupport/gates/cluster_drop/done/sq_planted1` and `sq_check1` (Linux), `D:/GnssProcessorSupport/runs_sq2` (Windows).
 - **source:** the managing session's order of 2026-12-28 and its rulings 01 to 04. Gate folder `D:/GnssProcessorSupport/gates/station_question_1228/`
   (`DESIGN.md`; desk counts `desk/RESULT_desk.md`, `desk/RESULT_variants.md`, each with its forecast frozen before the count).
 
-**Outcome.** Tried on twelve planted wrong coordinates of the simulator (5 to 50 cm, six stations). With "quiet" nothing was decided wrong between
-the question and its answer, at the station or elsewhere, and every place adopted lies within 1 cm of the true one. It costs 0 to 0.6 % of the
-held links beside rule K, and gains 1 % where rule K takes a station at rest out with the wrong one. Two proofs were cut off at three hours, one of
-them three minutes early; since then a proof that holds its integers goes on once. The end "near" was taken out. Observed days, BeiDou and GPS L5 are not run.
+**Outcome.** Tried on nineteen planted wrong coordinates of the simulator (5 to 50 cm, thirteen stations), three sets, each with its forecast frozen first.
+Every station but two was answered; a mend made for those two (a proof that holds its integers goes on once past three hours) answered both, and one unseen
+station that needed 204 minutes. Every adopted place lies within 11 mm of the true one. Beside rule K the form holds 1.1 % fewer to 1.0 % more links, and counted
+without a frame it leaves about a third of the wrong integers. Observed days, BeiDou and GPS L5 are not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -97,3 +97,30 @@ right place.
 
 **The datum roles.** Kept, they changed no wrong integer, but the level of that satellite stayed off for 89 minutes at 20 cm where it was right
 after 20 with the roles given up.
+
+## 5. A new draw with the proof that goes on (2026-12-29)
+
+Seven unseen stations (S15 7.7 cm, S32 24.0, S26 48.2 from 00:00:30; S44 16.7, S30 5.7, S31 20.4, S02 14.5 from 12:00:30), the two proofs that had been cut off, and no
+fault at both hours; "quiet" beside rule K, both on one Windows engine. Forecast `FORECAST_draw2.md` in the gate folder, frozen before the runs.
+
+| bar | came |
+|---|---|
+| every asked station adopted by the end | seven of seven; S02 after the pull had taken it out, by the return |
+| adopted within 2 cm of the truth | largest 10.4 mm |
+| nothing decided wrong at another station between question and answer | **missed: 15,957 link-epochs at S02** (see below) |
+| nothing decided wrong at the station under its bar; no quiet end before the answer | 0; none |
+| no fault: nothing wrong, nobody out | 0 wrong of 538,249 and 538,446; three questions and none |
+| no adoption over 2 cm off by a proof that went on; S15, S36 and S05 answered | 4.4, 1.3 and 6.0 mm, after 204, 180 and 180 minutes |
+
+**The missed bar is a matter of the audit's frame** (found after the fact). S02 was the datum receiver of Galileo. The engine's truth audit reads every held integer in the frame of
+the present chain, and after a change of root whole satellites count as wrong at every station. Counted without a frame (against the network without a fault, a
+whole-cycle shift a station and a satellite taken out; `read/recount.py` in the gate folder) one link was decided wrong elsewhere, S07 on E02, held for 3.5 minutes. The
+built-in user has the same error in both forms and without the fault. The counts of section 4 were made with the engine's audit; counted without a frame their zeros
+stay zeros, and the wrong links they name at other stations before a question are none.
+
+**Beside rule K,** the seventeen planted cases run in both forms, counted without a frame: 2,640 wrong link-epochs for 7,300, fewer in sixteen and as many in one; at other
+stations 10 for 1,020. Rule K's stand at stations at rest that it had taken out.
+
+**What else was seen.** A question bars one constellation, and a station that is another one's datum receiver keeps that role until its count asks too (S02: 40 minutes). S26,
+adopted 10.4 mm from the truth, was taken out by the pull ten minutes later: under a return's bar it has no integers, and its carried position went 20.1 mm off for a floor
+of 20 (one of 47 adoptions and returns). One in a hundred station-hours at rest has a proof that needs over three hours.
