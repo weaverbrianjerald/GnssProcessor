@@ -10,10 +10,11 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_gps/_rap_e26l5c_{s,n143,n144,n145,n146,n147}_6`, users `_rap_agu3_e26l5c_<doy>_<site>` and `_rap_agu3_e26l5cd_<doy>_<site>`; tools and readings `D:/GnssProcessorSupport/gates/gl5/e26c/`.
 - **2026-12-27:** engine `gnss_processor_m1227r51.exe` (sha256[:16] b50ee597a135b7da); runs `D:/GnssProcessorSupport/runs_l5/`; tools, frozen forecasts and readings `D:/GnssProcessorSupport/gates/full_network_1227/signals/`.
 - **2026-12-28:** branches `fix/third-carrier-handover-states-2026-12-28` and, above it, `user/receiver-bands-2026-12-28`; engine `gnss_processor_l5pivot1228c.exe` (sha256[:16] 608de19592a27749); tools and forecasts in the same folder, the cluster's tables `D:/GnssProcessorSupport/gates/hpc_1227/results/`.
+- **2026-12-28, 48 whole days:** the reference files of 6573892 (on `main` with 8f3cee2), the cluster's engine r56g (sha256[:16] 0a60e4938b9fb17b); tables `D:/GnssProcessorSupport/gates/hpc_1227/batch48/`, frozen forecast, programs and result `D:/GnssProcessorSupport/gates/full_network_1227/signals/batch48/`.
 - **2026-12-28, whole days and mends:** branch `fix/third-signal-restart-after-gap-2026-12-28`; the cluster's traces and tables `D:/GnssProcessorSupport/gates/hpc_1227/l5_24h/`, `hpc_1227/results/`.
 - **source:** [GL5C part 2](GL5C_gps_l5_cascade_2026-12-02_part2.md) (the drift estimate, the E26 row `e26l5`, the cut certification); the managing session's orders of 2026-12-03 21:13 (item B) and 23:40 (the reading of the wrong-looking holds).
 
-**Outcome.** The network side of L5 is sound over six hours: 0 wrong integers on the simulator, no pair integer changed on any observed day, its phase stated three times weaker (`network.extra_band_phase_sigma_scale` 3); the receivers stay on two bands (`network.closed_loop.frequency_mode` "dual"), because L5 in them brings late first fixes. **2026-12-28, eight whole days** (last section): two defects of a network with a third signal found and mended without a setting; no wrong number more than today's network and no harm at the receivers, but two frozen lines missed, mostly by the hour at which the station test takes a disturbed station out. Not armed: the station test is mended first, then L5 is measured again.
+**Outcome.** The network side of L5 is sound over six hours: 0 wrong integers on the simulator, no pair integer changed on any observed day, its phase stated three times weaker (`network.extra_band_phase_sigma_scale` 3); the receivers stay on two bands (`network.closed_loop.frequency_mode` "dual"), because L5 in them brings late first fixes. **2026-12-28, eight whole days** (last section): two defects of a network with a third signal found and mended without a setting; no wrong number more than today's network and no harm at the receivers, but two frozen lines missed, mostly by the hour at which the station test takes a disturbed station out. Not armed. **Measured again beside three harmless changes (last section):** a hint of harm, not shown. The next form of the station test comes first, then L5 on days it was never read.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -545,3 +546,59 @@ Branch `fix/third-signal-restart-after-gap-2026-12-28`, code fca3892, no setting
   arc anew in the same epoch, and its stated variance a minute later is that of a new start.
 
 The mends address their cases, and no harm was measured. They carry no key, because the record stays equal to the byte.
+
+## 2026-12-28, 12:07: the two sides of day 144 had different engines; the numbers stay
+
+The section "eight whole days with L5" compares two networks that differ in more than L5. The side with L5 was made with a trial tree of
+round 54 (d3d6f54 with the mends), the side without it with round 53's engine. Between them lies the choice of a receiver's phase on the
+stream's biases (2f9b620), which a station's own receiver uses as well. The two engines give the same networks on seven of the eight days
+(card PLB, the cluster's whole days). On day 144 KIT300UZB is out from 20:00 to midnight with the older engine and back at 21:00 with
+round 54's; with L5 it is out from 21:00 to 22:15.
+
+Day 144 counted again with round 54's network as the side without L5 (`gates/hpc_1227/kit3_144/r54`; first count by the session
+regional-loss, the lines marked * also by the owner of this card with a program of its own):
+
+| | older engine without L5 | round 54 without L5 |
+|---|---|---|
+| minutes off the phase, station in on both sides, eight days | 1.093 | 1.093 |
+| over all epochs | 1.173 | 1.173 |
+| one side alone has a station out, eight days | 1,726 minutes | 1,698 |
+| of these on day 144* | 209 | 180.5 |
+| links one side alone holds there, day 144* | 1,486 link-minutes | 974 |
+
+The minutes off the phase do not move because KIT300UZB's two holds that end far off with L5 (E31 to 20:09, G14 to 20:29)* lie in the hour
+in which it is out in both networks without L5. The ruling stands: not armed. The next reading goes by
+`gates/full_network_1227/signals/MEASURE_next_L5_BeiDou_f.md`.
+
+## 2026-12-28, 17:34: L5 and BeiDou beside three harmless changes, eight whole days
+
+**The question.** Is what L5 changed in the eight whole days more than a change without any meaning brings? 48 networks on one engine, days 143
+to 147 and 153 to 155: today's two systems, the same with L5, with BeiDou's integers, and without one far station (MRC100USA, CEBR00ESP or
+ULAB00MNG). Measure and forecast were frozen before (`MEASURE_next_L5_BeiDou_f.md`, `batch48/FORECAST_batch48.md`), and so was the
+condition that the batch arms nothing, because the days were known. The result was counted by two programs written apart; they agree to the
+half minute.
+
+| against today's network | minutes off the phase, ratio | as large by chance, of 100 | links used by one side alone (new, old) | link-minutes a day lost by one side alone |
+|---|---:|---:|---|---:|
+| L5 | 1.099 | 5.7 | 8, 5 | 1,825 |
+| BeiDou | 0.989 | 57 | 4, 6 | 2,008 |
+| without MRC100USA | 1.021 | 30 | 0, 1 | 246 |
+| without CEBR00ESP | 0.987 | 60 | 0, 1 | 700 |
+| without ULAB00MNG | 0.970 | 81 | 0, 1 | 363 |
+
+- **L5: a hint of harm, not shown.** It stands above all three harmless changes; "shown" asked for under 5 of 100 as well. The 1.093 of the night
+  before comes from the same days, so 1.099 is a repetition and no second witness. The excess is 172 minutes in eight days; the
+  links that one side alone holds make up about a third of it (224 minutes for 170).
+- **BeiDou: not told apart from a harmless change.**
+- **The measure is steady:** the harmless changes move it by 3 % at most; over 15 % would have refuted it. The network without MRC100USA
+  differs at 15 station days where 20 were asked; without it the answers are the same.
+- **The station test reacts to a new signal far more than to a harmless change:** 2.6 times the largest of the three with L5, 2.9 times with
+  BeiDou; at most 1.5 had been forecast. With L5 it takes stations out 15 times, in the other networks 17 to 23 times.
+- **Forecast:** eight of the fourteen lines came as written or as expected and four were missed, all because the harmless changes were smaller
+  than thought. Two had been left open at 50 %: L5 does stand above the three, and a harmless change did bring another whole number (next line).
+- **Beside it:** REYK00ISL E27 on day 153 is held for four hours on a wrong pair (3 and 4 cycles off) with and without L5; three of the other
+  networks hold the right one. The near-null monitor names it in every network that holds it wrong and in none that holds it right
+  (`batch48/RESULT_batch48.md`).
+
+**L5 stays off.** Another count of these eight days cannot settle it. Next: the station test's next form, then L5 with three harmless changes
+beside it on days it was never read.
