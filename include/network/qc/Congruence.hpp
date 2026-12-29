@@ -704,6 +704,19 @@ public:
         return out;
     }
 
+    /// @return The running scale's estimate as it stands after the last epoch, for the saved state (network/state/ScreenMemory.hpp).
+    NetworkCarryVce::Estimate scale() const { return inflation_.estimate(kCongruenceFamily, std::string()); }
+
+    /**
+     * @brief Puts a saved running scale back before the first epoch, so that its sweeps are read against the writer's scale.
+     * @param variance The running robust variance (> 0).
+     * @param n_eff    The effective number of station-epochs behind it (> 0).
+     * @param n_rows   The station-epochs behind it, undecayed (report only).
+     */
+    void seedScale(double variance, double n_eff, long long n_rows) {
+        if (armed_) inflation_.seedRobustFloor(kCongruenceFamily, std::string(), variance, n_eff, n_rows);
+    }
+
     // --- readout ----------------------------------------------------------
     /** @brief The network-wide @f$\hat\sigma_0@f$ frozen for this epoch. @return Dimensionless scale that standardizes @f$T_i@f$ into @f$t_i@f$; 1.0 while below warm-up. */
     double    sigma0() const      { return sigma0_; }

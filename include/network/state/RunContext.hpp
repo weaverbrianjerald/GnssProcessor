@@ -1950,15 +1950,16 @@ namespace GnssProcessor {
         PostFitCodeState postfit_code;
         /// The windows of rule K and the pull (network.station_verdict_fraction, network.station_verdict_pull;
         /// network/qc/StationVerdict.hpp): their origin and the open one.  Unused with both keys off.  Not
-        /// snapshotted: a resumed leg starts its windows at its first epoch.
+        /// a snapshot record: the station section's line VN (network/state/VerdictWindowMemory.hpp).
         StationVerdictWindows verdict_windows;
         /// The links behind the question to a station that stays in (network.station_verdict_ask,
         /// network/qc/StationAsk.hpp): the open window's, by station and satellite, and this epoch's.  Empty with the key
         /// off.  Not snapshotted: a resumed leg starts its windows, and no question stands.
         StationAskTally station_ask;
         /// The earthquake response (network.station_open_response, network/qc/StationOpen.hpp): route B's window,
-        /// route A's group and reading, the run counters.  Unused with the key off.  Not snapshotted: a resumed leg
-        /// starts with no window open (the openings themselves are in the stations' position records).
+        /// route A's group and reading, the run counters.  Unused with the key off.  In the saved state while the
+        /// window is open: the station section's line KO (network/state/ScreenMemory.hpp); the openings themselves are in the
+        /// stations' position records.
         StationOpenState station_open;
         /// The operator's commands (network.station_verdict_commands, network/qc/StationCommands.hpp): the last one
         /// applied, those read and waiting, the run's tallies.  Unused with no file.  The last applied number
