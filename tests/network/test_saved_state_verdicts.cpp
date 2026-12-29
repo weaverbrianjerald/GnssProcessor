@@ -47,7 +47,7 @@ std::map<Key, Verdict> readTable() {
     return out;
 }
 
-/// The declared fields whose class alone does not say what a start does with them.  Counters serve reports.
+/// The declared fields whose class alone does not say what a start does with them.  Counters too: one of them sets the epochs of the census.
 std::map<Key, std::string> declared() {
     std::map<Key, std::string> out;
     const std::pair<const char*, const std::vector<net::FieldDecl>*> tables[] = {
@@ -56,7 +56,7 @@ std::map<Key, std::string> declared() {
     for (const auto& [owner, fields] : tables)
         for (const net::FieldDecl& f : *fields) {
             const bool asks = f.persist == net::Persist::ColdStart || f.persist == net::Persist::Pending || f.persist == net::Persist::Latch;
-            if (asks && std::string(f.name).rfind("counters.", 0) != 0) out[{owner, f.name}] = net::persistName(f.persist);
+            if (asks) out[{owner, f.name}] = net::persistName(f.persist);
         }
     return out;
 }

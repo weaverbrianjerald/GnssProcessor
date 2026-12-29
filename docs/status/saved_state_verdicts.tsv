@@ -172,7 +172,7 @@ run	carry.d5_calib_state_prev	ColdStart	off		key off in the reference files
 run	carry.rhs_attrib_done	ColdStart	report	trace	traces, counters or written anew
 run	carry.sh_a00_was_in_band	ColdStart	off		key off in the reference files
 run	carry.mdb	ColdStart	report	trace	traces, counters or written anew
-run	carry.vcf	ColdStart	HOLE	tests	each class's running scale; 0.149 for 0.172 at the first solve, 0.156 at the fifth; scales the pools of the residual tests
+run	carry.vcf	ColdStart	HOLE	tests	each class's running scale, fed by the census: with both begun anew sigma0 is up to 3 % off at every epoch and a stated clock accuracy up to 5 %; the solve the same
 run	carry.last_vce_hour	ColdStart	report	trace	traces, counters or written anew
 run	carry.first_vce_s	ColdStart	report	trace	traces, counters or written anew
 run	carry.vce_apply	ColdStart	off		key off in the reference files
@@ -195,6 +195,75 @@ run	carry.topo_prev_cols	ColdStart	report	trace	chain section
 run	carry.rhs_trip_eras	ColdStart	report	trace	traces, counters or written anew
 run	carry.dg_event_last	ColdStart	report	trace	traces, counters or written anew
 run	carry.dg_pred_only_era	ColdStart	report	trace	traces, counters or written anew
+run	counters.clm_win_ep	ColdStart	report	trace	the clock level's window of the trace
+run	counters.pv_win_ep	ColdStart	report		
+run	counters.pv_win_nis_sum	ColdStart	report		
+run	counters.pv_win_nis_n	ColdStart	report		
+run	counters.pv_win_e2_sum	ColdStart	report		
+run	counters.pv_win_su_sum	ColdStart	report		
+run	counters.eq34_reref_total	ColdStart	report		
+run	counters.eq34_erase_total	ColdStart	report		
+run	counters.eq34_shift_total	ColdStart	report		
+run	counters.eq34_cpl_sprev_total	ColdStart	report		
+run	counters.eq34_gap_repin_total	ColdStart	report		
+run	counters.eq34_mismatch_epochs	ColdStart	report		
+run	counters.pa_reref_total	ColdStart	report		
+run	counters.pa_reref_erase_total	ColdStart	report		
+run	counters.gl_seq	ColdStart	report	trace	spaces the event rows of a line of sight
+run	counters.carry_glonass_warned	ColdStart	report		
+run	counters.carry_epochs	ColdStart	report		
+run	counters.carry_born_total	ColdStart	report		
+run	counters.carry_marg_total	ColdStart	report		
+run	counters.carry_merges_total	ColdStart	report		
+run	counters.carry_splits_total	ColdStart	report		
+run	counters.carry_swaps_total	ColdStart	report		
+run	counters.carry_zdim_last	ColdStart	report		
+run	counters.carry_slipkills_total	ColdStart	report		
+run	counters.carry_dropped_total	ColdStart	report		
+run	counters.carry_innov_flags_total	ColdStart	report		
+run	counters.carry_innov_retaps_total	ColdStart	report		
+run	counters.carry_innov_map_miss	ColdStart	report		
+run	counters.carry_innov_kill_suppressed	ColdStart	report		
+run	counters.pf_epochs_total	ColdStart	report		
+run	counters.pf_empty_logged	ColdStart	report		
+run	counters.pf_rows_written	ColdStart	report		
+run	counters.pf_rows_code	ColdStart	report		
+run	counters.pf_rows_phase	ColdStart	report		
+run	counters.pf_rows_no_elev	ColdStart	report		
+run	counters.pf_rows_unattributed	ColdStart	report		
+run	counters.pf_rows_no_signal	ColdStart	report		
+run	counters.sb_rows_written	ColdStart	report		
+run	counters.sb_epochs_written	ColdStart	report		
+run	counters.sb_stations_skipped	ColdStart	report		
+run	counters.sb_decomp_failed	ColdStart	report		
+run	counters.sb_last_emitted	ColdStart	report		
+run	counters.h_sig0_census_nonzero	ColdStart	report		
+run	counters.sh_spectrum_epochs	ColdStart	report		
+run	counters.sh_spectrum_fail_logged	ColdStart	report		
+run	counters.cb_exc_trips	ColdStart	report		
+run	counters.cb_exc_reinits	ColdStart	report		
+run	counters.cb_exc_bumps	ColdStart	report		
+run	counters.cb_exc_nonpivot_would	ColdStart	report		
+run	counters.cb_exc_max_median	ColdStart	report		
+run	counters.cb_exc_max_median_tow	ColdStart	report		
+run	counters.shdev_warm_total	ColdStart	report		
+run	counters.shdev_cold_total	ColdStart	report		
+run	counters.shdev_slip_resets_total	ColdStart	report		
+run	counters.shdev_nodata_total	ColdStart	report		
+run	counters.shdev_demean_epochs_total	ColdStart	report		
+run	counters.shdev_demean_sta_total	ColdStart	report		
+run	counters.shdev_demean_abs_g_sum	ColdStart	report		
+run	counters.shdev_d5_keeps_total	ColdStart	report		
+run	counters.redun_epochs	ColdStart	HOLE	tests	the census sweeps every tenth epoch counted from the start; its sweeps feed carry.vcf
+run	counters.redun_cov_warned	ColdStart	report		
+run	counters.redun_closure_warned	ColdStart	report		
+run	counters.mdb_seq	ColdStart	report	trace	spaces the event rows of a line of sight
+run	counters.mdb_join_warned	ColdStart	report		
+run	counters.prires_trunc_warned	ColdStart	report		
+run	counters.s0g_approx_warned	ColdStart	report		
+run	counters.s0g_nodata_warned	ColdStart	report		
+run	counters.prefit_empty_logged	ColdStart	report		
+run	counters.rhs_prev_oversize_logged	ColdStart	report		
 run	carry.clm_seam_q	Pending	off		key off in the reference files
 run	carry.phase_anchor_reref	Pending	HOLE	solve	phase biases left out until the next epoch; one epoch
 run	carry.chain_release_keys	Pending	HOLE	product	keys whose step the next emission declares; one emission

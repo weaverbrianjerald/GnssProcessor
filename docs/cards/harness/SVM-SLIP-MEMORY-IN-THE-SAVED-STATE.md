@@ -381,4 +381,4 @@ The test flags the same links at the same epochs as in the process that waited: 
 
 **3. The station verdict's windows** (lines `VN`, `VW`, `VV` of the station section, `network/state/VerdictWindowMemory`): the open window and its origin, the counts of rule K, the pull and rule V. Without them rule K, which reads a station only after six windows, names nobody for an hour after a start.
 
-**A new field needs a verdict.** `docs/status/saved_state_verdicts.tsv` has a line for each of the 209 declared fields that live across epochs and that no snapshot record holds: held by the state, off, for a report only, begun anew without harm, or a hole with what it costs. The suite (`SavedStateVerdicts`) fails when a field is declared without a line, or a line outlives its field.
+**A new field needs a verdict.** `docs/status/saved_state_verdicts.tsv` has a line for each of the 278 declared fields that live across epochs and that no snapshot record holds: held by the state, off, for a report only, begun anew without harm, or a hole with what it costs. The suite (`SavedStateVerdicts`) fails when a field is declared without a line, or a line outlives its field.
