@@ -21,6 +21,7 @@
 #include "network/slip/GfArcJump.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/MemoryLines.hpp"
+#include "network/state/OpenEdgeMemory.hpp"  // the edges open at the end of an epoch
 #include "network/state/ProductMemory.hpp"  // the accuracy's scale, the marks still owed
 #include "network/state/ScreenMemory.hpp"   // the coordinate screen's scale, the window after an earthquake
 #include "network/state/VerdictWindowMemory.hpp"   // the station verdict's windows
@@ -465,6 +466,8 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
     n_records += productMemoryWrite(run, os);
     // The coordinate screen's own scale (KS), and the window after an earthquake while it is open (KO).
     n_records += screenMemoryWrite(run, os);
+    // The edges that stand open (OP a pinned pair with one leg, OA a station away, OB the bands of a line of sight).
+    n_records += openEdgeMemoryWrite(run, os);
     // The held coordinates the return adopted or the operator gave (SA): the station's coordinate as the run holds it
     // at the snapshot.  Without them the resumed run would hold such a station at its configured coordinate.
     if (config.getNetworkConfig().station_verdict_return)
@@ -579,6 +582,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     VerdictWindowMemory verdict_windows;
     ProductMemory product_memory;
     ScreenMemory screen_memory;
+    OpenEdgeMemory open_edges;
     std::map<std::string, Eigen::Vector3d> sa_by_station;
     long long epoch_idx = -1;
     long long n_malformed = 0;
@@ -788,6 +792,10 @@ void networkStationMemoryRestore(NetworkRun& run) {
         }
         if (!f.empty() && isProductMemoryLine(f[0])) {
             if (!productMemoryRead(f, product_memory) && n_malformed++ == 0) first_malformed = line;
+            continue;
+        }
+        if (!f.empty() && isOpenEdgeMemoryLine(f[0])) {
+            if (!openEdgeMemoryRead(f, open_edges) && n_malformed++ == 0) first_malformed = line;
             continue;
         }
         if (!f.empty() && isScreenMemoryLine(f[0])) {
@@ -1085,6 +1093,9 @@ void networkStationMemoryRestore(NetworkRun& run) {
         log->info("Network (station memory restore): the windows of rule K, the pull and rule V go on at {} station(s) (network.station_verdict).", n);
     if (const long long n = productMemoryRestore(run, product_memory); n > 0)
         log->info("Network (station memory restore): the scale of the stated clock accuracies goes on, with the census's epochs and the marks still owed; {} line(s).", n);
+    if (openEdgeMemoryRestore(run, open_edges) > 0)
+        log->info("Network (station memory restore): {} pinned pair(s) with one leg, {} station(s) away and the bands of {} line(s) of sight go on.",
+                  open_edges.pin_legs.size(), open_edges.absent.size(), open_edges.bands.size());
     if (screenMemoryRestore(run, screen_memory) > 0)
         log->info("Network (station memory restore): the coordinate screen's scale goes on{}.",
                   screen_memory.window ? fmt::format("; the window after an earthquake stays open for {} epoch(s), {} station(s) in the event's group",

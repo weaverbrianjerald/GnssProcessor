@@ -33,7 +33,7 @@ satellite	disc_pending	Pending	held	product	records R and X, station section lin
 satellite	last_if_pin_sel	ColdStart	named	product	the first emission has nothing to compare with
 satellite	code_ref_event_s	ColdStart	held	solve	chain section
 satellite	last_if_pin_hold	ColdStart	report	trace	
-satellite	code_pin_leg_edge	ColdStart	HOLE	solve	a pin pair that has lost a leg; only while one is open
+satellite	code_pin_leg_edge	ColdStart	held	solve	station section, line OP; without it a code bias walks, 0.20 m in 18 minutes on day 146
 satellite	sbc_active	ColdStart	report	trace	ends in an event and a counter
 satellite	gl2_down	ColdStart	off		no row in the reference run
 satellite	gl2_since	ColdStart	off		no row in the reference run
@@ -57,7 +57,7 @@ station	zwd_edge	ColdStart	HOLE	solve	an open edge of the wet delay; only while 
 station	gross_los	ColdStart	held	solve	station section
 station	entry	ColdStart	HOLE	solve	the station's entry record; size not known
 station	verdict	ColdStart	held	solve	station section, lines SV and VW; the stated accuracy of a return, one epoch, is not in it
-station	coupling_absent	ColdStart	HOLE	solve	a station away at the stop: its absence begins anew
+station	coupling_absent	ColdStart	held	solve	station section, line OA
 station	cg_event_last	ColdStart	report	trace	
 station	amb_flag_ep	ColdStart	off		no row in the reference run
 station	adm_arc	ColdStart	named	solve	admission records; a restored channel is admitted as restored and tested again
@@ -79,13 +79,13 @@ station	rpb	ColdStart	held	solve	section JCMEM, whole
 station	eq34_tree_seen	ColdStart	held	solve	chain section
 station	eq34_root_rpb_target	ColdStart	held	solve	chain section
 station	eq34_tree_root	ColdStart	held	solve	chain section
-line of sight	si_arc	ColdStart	named	solve	since round 56 without the warm-up where the slip memory is held; its band history begins anew, so an arc that returns in the first three epochs counts as new (about one a start on an observed day). Before: the signal check sees every link as new and for three epochs takes every phase at a hundredth of its weight; without that the first three solves are right (0.6 mm for 0.9, 1.5, 2.1)
+line of sight	si_arc	ColdStart	held	solve	the band history: station section, lines OB
 line of sight	pb_drift_arc	ColdStart	off		no row in the reference run
 line of sight	iono_blk	ColdStart	off		no row in the reference run
 line of sight	gross_los	ColdStart	held	solve	station section
 line of sight	gl_event_last	ColdStart	report	trace	
 line of sight	bb_event_last	ColdStart	report	trace	
-line of sight	relevel_pend	ColdStart	HOLE	solve	one or two epochs after a slip
+line of sight	relevel_pend	ColdStart	HOLE	solve	one or two epochs after a slip; no effect in the row o_slip
 line of sight	gl_hold_iono_blk	ColdStart	off		no row in the reference run
 line of sight	iono_cs	ColdStart	off		no row in the reference run
 line of sight	pc	ColdStart	held	solve	section JCMEM, whole
@@ -102,7 +102,7 @@ arc	gl_hold_amb	ColdStart	off		no row in the reference run
 arc	eq34_seed_realized	Latch	anew	solve	
 arc	eq34_pin_life	ColdStart	held	solve	chain section
 arc	anchor_arc_age	ColdStart	held	solve	chain section
-arc	ledger	ColdStart	HOLE	solve	the arcs' lives; a start counts every arc as living since its first epoch, reads the last epoch's arcs once
+arc	ledger	ColdStart	HOLE	solve	the arcs' lives; a start counts every arc as living since its first epoch.  Measured once: a station opened in the epoch of the stop does not restart its arcs born since the event, 0.2 mm in one clock
 run	carry.clock_steps_s	ColdStart	held	solve	clocks' own section (round 56)
 run	carry.clock_steps_dt_s	ColdStart	held	solve	clocks' own section (round 56)
 run	carry.clm_prev_pclk	ColdStart	off		key off in the reference files
@@ -266,7 +266,7 @@ run	counters.prefit_empty_logged	ColdStart	report
 run	counters.rhs_prev_oversize_logged	ColdStart	report		
 run	carry.clm_seam_q	Pending	off		key off in the reference files
 run	carry.phase_anchor_reref	Pending	anew	solve	every stored epoch empties it before the state is written
-run	carry.chain_release_keys	Pending	HOLE	product	keys whose step the next emission declares; one emission
+run	carry.chain_release_keys	Pending	HOLE	product	keys whose step the next emission declares; no effect in the row s_hand
 run	carry.sts_carry_pivot	Pending	anew	solve	
 run	carry.refsat_mark_sats	Pending	off		key off in the reference files
 run	carry.amb_state_rows	Pending	report	trace	

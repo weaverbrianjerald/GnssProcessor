@@ -56,7 +56,8 @@
  *    whether it returned at its held coordinate.  Without them a station out before the seam would return unchecked.
  *    Its windows (rule K, the pull, rule V) stand in the lines @c VN, @c VW and @c VV (network/state/VerdictWindowMemory.hpp).
  *    The residual classes' running scales and the census's phase stand in @c VF and @c VC, the marks still owed in @c DP (network/state/ProductMemory.hpp),
- *    the coordinate screen's scale in @c KS and the open window after an earthquake in @c KO (network/state/ScreenMemory.hpp);
+ *    the coordinate screen's scale in @c KS and the open window after an earthquake in @c KO (network/state/ScreenMemory.hpp), the edges open at
+ *    the end of an epoch in @c OP, @c OA and @c OB (network/state/OpenEdgeMemory.hpp);
  *    With @c network.station_verdict_retry the way back's eight fields end the line behind the mark @c WB (the final
  *    edge, the next retry, the failed retries, a retry under way, the last three out edges, the operator's coordinate),
  *    so no wait starts again; with @c network.station_verdict_commands one line @c SC, the last command applied;
