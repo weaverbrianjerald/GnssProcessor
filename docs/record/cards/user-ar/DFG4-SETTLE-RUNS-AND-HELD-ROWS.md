@@ -4,14 +4,14 @@
 
 - **id:** DFG4
 - **topic:** user-ar
-- **status:** open
-- **summary:** Continuation of card [DFG2](DFG2-USER-IDENTIFICATION-STEP.md) (its file is at the size limit). Two defects of the documentation list of 2026-12-22, mended without a key: slip_ar-7, the settle test compared a new arc with the one before an outage; wire_rt-3, a forced change of the reference satellite let rows back in that were held out of the update.
+- **status:** closed
+- **summary:** Continuation of card [DFG2](../../../cards/user-ar/DFG2-USER-IDENTIFICATION-STEP.md) (its file is at the size limit). Two defects of the documentation list of 2026-12-22, mended without a key: slip_ar-7, the settle test compared a new arc with the one before an outage; wire_rt-3, a forced change of the reference satellite let rows back in that were held out of the update.
 - **dates:** 2026-12-26 and 27.
 - **code:** `AmbiguityResolver::countPairCall_`, `stepPairRuns_`; `exclusionsAtPivotChange`, `satellitesWithHeldRows` (`src/core/app/EpochUpdateSupport.cpp`), `avoid_sats` of `PivotManager::requestForcedHandover`; unit cases `tests/test_ar_wl_fallback.cpp`, `tests/test_epoch_update_support.cpp`, `tests/test_pivot_avoided_satellites.cpp`; branch `fix/list-mends-2026-12-26`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_uszs` (`_rap_LM_*`, `_rap_S7V_*`, `_rap_HE_*`; copies of the record's starts are listed with their hashes in `D:/GnssProcessorSupport/gates/userside_1221/list/KEPT_LIST_receiver_starts.tsv` and deleted), engines `gnss_processor_list1227b_eq.exe` (b7f7b82873e6cd18, the settle test) and `gnss_processor_list1227c_eq.exe` (4c3a6a04722bc755, both).
 - **source:** `D:/GnssProcessorSupport/gates/latex_docs_1222/CODE_FINDINGS_2.md`; forecasts and readings `D:/GnssProcessorSupport/gates/userside_1221/list/FORECAST_list.md`; second reader newuser-fixes, `READER_newuser.md` in that folder.
 
-**Outcome.** Both mended, no key. The settle test: on 442 of the record's 868 receiver starts 436 are the same bytes as rerun E's and six differ in the resolver's log and, at two, in the settle test's own count of refusals (last section), with no fix, hold or position moved; in planted outages 2 of 8 met cases fix 1.5 minutes sooner. The held rows: a planted case at BAKE shows the fault (a reference without its code bias puts ten differences 2 m off for the epoch) and its end; the record's four starts with a forced change are the same bytes. Small faults, seldom met.
+**Outcome.** Both mended, no key. The settle test: on 442 of the record's 868 receiver starts 436 are the same bytes as rerun E's and six differ in the resolver's log and, at two, in the settle test's own count of refusals (last section), with no fix, hold or position moved; in planted outages 2 of 8 met cases fix 1.5 minutes sooner. The held rows: a planted case at BAKE shows the fault (a reference without its code bias puts ten differences 2 m off for the epoch) and its end; the record's four starts with a forced change are the same bytes. Small faults, seldom met. Closed 2026-12-28.
 
 > Results are appended TO THIS FILE, below the text.
 

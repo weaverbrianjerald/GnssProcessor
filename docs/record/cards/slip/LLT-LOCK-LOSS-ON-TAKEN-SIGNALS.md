@@ -4,15 +4,15 @@
 
 - **id:** LLT
 - **topic:** slip
-- **status:** open
-- **summary:** A loss-of-lock bit on a signal the user does not take (Galileo E6 under an E1 / E5a user, for example) resets every phase ambiguity of that satellite in the user's filter. The key `estimation.cycle_slip.lli_taken_signals_only` (default off) makes only the bits on signals taken count. Built 2026-12-06, armed nowhere; the user rows are owed.
+- **status:** closed
+- **summary:** A loss-of-lock bit on a signal the user does not take (Galileo E6 under an E1 / E5a user, for example) resets every phase ambiguity of that satellite in the user's filter. The key `estimation.cycle_slip.lli_taken_signals_only` (default off) makes only the bits on signals taken count. Built and armed 2026-12-06 in the GPS + Galileo reference files, 2026-12-07 in the GPS-only ones; the results are in the key's ledger row.
 - **dates in the text:** 2026-12-06
-- **knobs / posture:** `estimation.cycle_slip.lli_taken_signals_only`, default false, in no reference file.
+- **knobs / posture:** `estimation.cycle_slip.lli_taken_signals_only`, default false; true in the 14 reference files (GPS + Galileo since 2026-12-06, GPS-only since 2026-12-07, there with the wide-lane settle test).
 - **code:** `src/core/slip/MwSlipDetectorPairs.cpp` (`phaseLockLossCounts_`), `src/core/slip/MwSlipDetectorEpoch.cpp` (`noteTakenPhases_`, `noteLockLossScope_`, the two band memories), `include/slip/MwSlipDetector.hpp` (`applyUserLockLossScope`), the owners `src/core/realtime/RealTimeEngineInit.cpp` and `src/core/slip/CycleSlipManager.cpp`; `tests/test_mw_taken_lock_loss.cpp`. Branch `slip/untaken-lock-loss-2026-12-06`.
 - **run dirs:** none of this card. The evidence: `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md` section 19, `grade_lli.txt`, `grade_dav1gf.txt`.
 - **source:** found by the wet-delay rows of the GPS and Galileo port (order P); the managing session's order U of 2026-12-06.
 
-**Outcome.** Open. Over the 85 long two-system starts, 576 satellite-epochs carry a loss-of-lock bit only on signals the user does not take, and 151 of them end a hold; at DAV1 on day 146 of 2026 the position is 3.2 m off for one epoch. With the key on, such a bit resets nothing; a bit on a signal taken resets the satellite as before. The network's detectors never read the key. Built and unit-tested, default off; not yet run.
+**Outcome.** Closed 2026-12-28. Over the 85 long two-system starts, 576 satellite-epochs carry a loss-of-lock bit only on signals the user does not take, and 151 of them end a hold; at DAV1 on day 146 of 2026 the position is 3.2 m off for one epoch. With the key on, such a bit resets nothing; a bit on a signal taken resets the satellite as before. The network's detectors never read the key. Run 2026-12-06 on 85 field starts of 5 h and 85 of 3 h: holds ended by a bit on a signal not taken go from 154 to 0, DAV1's epoch from 3.24 m to 0.45 cm, medians unmoved. Armed 2026-12-06 and 12-07; the one-band case is card LLO.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 

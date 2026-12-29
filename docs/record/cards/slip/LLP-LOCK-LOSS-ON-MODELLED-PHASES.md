@@ -4,15 +4,15 @@
 
 - **id:** LLP
 - **topic:** slip
-- **status:** open
-- **summary:** Pre-registered 2026-12-22. A receiver writes a loss-of-lock digit for every signal of its file. The network's scan asked every phase, so a digit on a signal the network does not model (Galileo E6 beside E1 and E5a) left the satellite's wide lanes untested at that epoch. The key `network.cycle_slip.lli_modelled_signals_only` (default off) makes every place ask only the phases the station's model takes. Built with unit cases; the pair of runs is as forecast and moves no product.
+- **status:** closed
+- **summary:** Pre-registered 2026-12-22. A receiver writes a loss-of-lock digit for every signal of its file. The network's scan asked every phase, so a digit on a signal the network does not model (Galileo E6 beside E1 and E5a) left the satellite's wide lanes untested at that epoch. The key `network.cycle_slip.lli_modelled_signals_only` (default off) makes every place ask only the phases the station's model takes. Built with unit cases; the pair of runs is as forecast and moves no product. Armed 2026-12-27.
 - **dates:** 2026-12-22
-- **knobs / posture:** `network.cycle_slip.lli_modelled_signals_only`, default false, in no reference file. The user's own key for the same rule is `estimation.cycle_slip.lli_taken_signals_only` (card [LLT](LLT-LOCK-LOSS-ON-TAKEN-SIGNALS.md)), armed.
+- **knobs / posture:** `network.cycle_slip.lli_modelled_signals_only`, default false; armed 2026-12-27 in the 14 GPS + Galileo and GPS-only reference files. The user's own key for the same rule is `estimation.cycle_slip.lli_taken_signals_only` (card [LLT](LLT-LOCK-LOSS-ON-TAKEN-SIGNALS.md)), armed.
 - **code:** branch `net/lock-loss-modelled-signals-2026-12-22`: `include/network/slip/LossOfLock.hpp` (which phases are asked), `include/slip/MwSlipDetector.hpp` (`applyStationLockLossScope`), its callers in `src/core/network/slip/`; unit cases `tests/network/test_loss_of_lock_digit.cpp`, `tests/network/test_network_slip_qc.cpp`, `tests/test_mw_taken_lock_loss.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_alr`; forecast `D:/GnssProcessorSupport/gates/refactor_monoliths_2026-12-21/arc_life/FORECAST.md`.
 - **source:** the documentation session's second list, point slip_ar-3 (`D:/GnssProcessorSupport/gates/latex_docs_1222/CODE_FINDINGS_2.md`); the managing session's order of 2026-12-22.
 
-**Outcome.** The pair of runs is as forecast: 133 satellite-epochs of 6 h are tested again, and no product, flag, held integer or user error moves (section of 2026-12-26). On 2026 day 147 the case is mended: a second freeing of an answered slip is gone (E36 at WARK00NZL), receivers equal. Off, ready to be armed. The key gives the wide-lane test back 127 to 214 satellite-epochs of 6 h in the two-system files of the 2026 days (0.03 % of all samples), so little can move: a slip on such an epoch is seen one epoch earlier. At a station whose receiver flags such a signal most of the time the test is gone most of the time (MAC100AUS on 2024 day 129: 62 % of its Galileo samples).
+**Outcome.** The pair of runs is as forecast: 133 satellite-epochs of 6 h are tested again, and no product, flag, held integer or user error moves (section of 2026-12-26). On 2026 day 147 the case is mended: a second freeing of an answered slip is gone (E36 at WARK00NZL), receivers equal. Armed 2026-12-27 in the 14 reference files; closed 2026-12-28. The key gives the wide-lane test back 127 to 214 satellite-epochs of 6 h in the two-system files of the 2026 days (0.03 % of all samples), so little can move: a slip on such an epoch is seen one epoch earlier. At a station whose receiver flags such a signal most of the time the test is gone most of the time (MAC100AUS on 2024 day 129: 62 % of its Galileo samples).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 

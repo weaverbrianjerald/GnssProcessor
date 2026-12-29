@@ -5,7 +5,7 @@
 - **id:** WLN
 - **topic:** user-ar
 - **status:** open
-- **summary:** The settle test of card [RSCBU4](RSCBU4-WIDE-LANE-SETTLE-TEST.md) for a newcomer to a held set, on the
+- **summary:** The settle test of card [RSCBU4](../../record/cards/user-ar/RSCBU4-WIDE-LANE-SETTLE-TEST.md) for a newcomer to a held set, on the
   signal pairs whose narrow lane cannot tell a wrong wide lane (today Galileo E1/E5a). Key
   `estimation.ambiguity_resolution.wl_newcomer_settle_test`, on in the GPS + Galileo reference files.
 - **source:** the managing session's order of 2026-12-07 08:12, from the study

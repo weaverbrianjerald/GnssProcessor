@@ -266,7 +266,7 @@ Found while the forecast for the record's rerun was made (`gates/regional_loss_1
 
 The two keys are those of card [ZSS2](../cards/network-vehicle/ZSS2-CLOCKS-HELD-THROUGH-A-PIVOT-CHANGE.md). They are not armed: that question is with the author. Until then the 1.43 points of day 318 stay lost.
 
-**Of the 19 gross declarations of rerun E, at least ten are the fault of this card.** The screen of gross lines of sight (card [GLT](../cards/raim-qc/GLT-GROSS-LOS-TESTED-EDGES.md)) looks for wrong code. At nine of the ten the raw data show that the phase had broken and the old level was kept; at E27 they are not conclusive. With the key none of the ten is declared.
+**Of the 19 gross declarations of rerun E, at least ten are the fault of this card.** The screen of gross lines of sight (card [GLT](../record/cards/raim-qc/GLT-GROSS-LOS-TESTED-EDGES.md)) looks for wrong code. At nine of the ten the raw data show that the phase had broken and the old level was kept; at E27 they are not conclusive. With the key none of the ten is declared.
 
 | Declared in rerun E | Declarations | L1C phase less code before and after the break | With the key |
 |---|---|---|---|

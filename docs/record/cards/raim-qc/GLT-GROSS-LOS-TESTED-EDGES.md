@@ -4,15 +4,15 @@
 
 - **id:** GLT
 - **topic:** raim-qc
-- **status:** open
-- **summary:** The gross line-of-sight screen declares a wrong code row after the solve that used it. With `network.gross_los_tested_edges` the declaring epoch is solved again without the row, a release counts tested epochs only, and a hold-off grows with every new declaration. Mends its case on the simulator and at PARK00AUS on 2026 day 146; no harm on thirteen networks and 30 receivers.
+- **status:** closed
+- **summary:** The gross line-of-sight screen declares a wrong code row after the solve that used it. With `network.gross_los_tested_edges` the declaring epoch is solved again without the row, a release counts tested epochs only, and a hold-off grows with every new declaration. Mends its case on the simulator and at PARK00AUS on 2026 day 146; no harm on thirteen networks and 30 receivers. Armed 2026-12-27 in the 14 reference files.
 - **dates in the text:** 2026-12-18 (design, build); 2026-12-22 (the planted pair); 2026-12-26 and 12-27 (on the armed record)
 - **knobs / posture:** `network.gross_los_tested_edges`, default off, ARMED since 2026-12-27 in the 14 GPS and Galileo and GPS-only reference files. Needs `network.gross_los_screen`.
 - **code:** branch `qc/gross-los-tested-edges-2026-12-18`, on the integration branch since round 45; `src/core/network/qc/GrossLos.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_fr/_rap_FC2{n,e}`, `_rap_FC3{n,e}` (the planted pair), `_rap_FC{G,B}_*` (the armed record with the key); scripts and outputs `D:/GnssProcessorSupport/gates/forgotten_1222/`.
 - **source:** the managing session's order of 2026-12-18 (a finding on day 146); its orders of 2026-12-22 (row C of `orders/forgotten_three_rows.md`) and 2026-12-26 (`orders/night_1226.md`, section 5).
 
-**Outcome.** The screen finds a wrong code row by its size after the solve, so the declaring epoch goes out with the row at full weight. With the key that epoch is solved again without it. On the simulator, planted code errors of 20 to 75 m reach the satellites' clocks with 94, 7 and 6 mm at the most in place of 267, 132 and 12. At PARK00AUS on day 146 the clock step of E33 goes from -100 to +9 mm. Phase users feel nothing either way. On thirteen networks of the armed record no held integer changes, and 30 receivers move by 0.75 mm at the most. Armed 2026-12-27 (section 6).
+**Outcome.** The screen finds a wrong code row by its size after the solve, so the declaring epoch goes out with the row at full weight. With the key that epoch is solved again without it. On the simulator, planted code errors of 20 to 75 m reach the satellites' clocks with 94, 7 and 6 mm at the most in place of 267, 132 and 12. At PARK00AUS on day 146 the clock step of E33 goes from -100 to +9 mm. Phase users feel nothing either way. On thirteen networks of the armed record no held integer changes, and 30 receivers move by 0.75 mm at the most. Armed 2026-12-27 (section 6). Closed 2026-12-28.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
