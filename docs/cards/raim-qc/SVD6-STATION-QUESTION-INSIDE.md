@@ -15,13 +15,13 @@
 - **code:** `network/qc/StationQuestion`, `network/qc/StationBar`; the count in `network/qc/StationAsk`; the adoption in `network/qc/StationReturn`
   (`stationReturnAdopt`); the line SQ in `network/state/StationMemory`.
 - **run dirs:** `D:/GnssProcessorSupport/gates/cluster_drop/done/sq_planted1` and `sq_check1` (Linux), `D:/GnssProcessorSupport/runs_sq2` (Windows).
-- **source:** the managing session's order of 2026-12-28 and its rulings 01 to 04. Gate folder `D:/GnssProcessorSupport/gates/station_question_1228/`
+- **source:** the managing session's order of 2026-12-28, its rulings 01 to 04, and ruling 01 to the second reader (2026-12-29). Gate folder `D:/GnssProcessorSupport/gates/station_question_1228/`
   (`DESIGN.md`; desk counts `desk/RESULT_desk.md`, `desk/RESULT_variants.md`, each with its forecast frozen before the count).
 
-**Outcome.** Tried on nineteen planted wrong coordinates of the simulator (5 to 50 cm, thirteen stations), three sets, each with its forecast frozen first.
-Every station but two was answered; a mend made for those two (a proof that holds its integers goes on once past three hours) answered both, and one unseen
-station that needed 204 minutes. Every adopted place lies within 11 mm of the true one. Beside rule K the form holds 1.1 % fewer to 1.0 % more links, and counted
-without a frame it leaves about a third of the wrong integers. Observed days, BeiDou and GPS L5 are not run.
+**Outcome.** Tried on nineteen planted wrong coordinates of the simulator (5 to 50 cm, thirteen stations); every adopted place lies within 11 mm of the true
+one. A second reading (section 6) found that the form harms the network when the station that asks is a constellation's datum receiver, and corrected the counts of
+section 5: beside rule K 2,510 wrong link-epochs for 4,620, and none of rule K's held links at stations at rest is wrong. Two mends follow and are judged on a new
+draw. Not armed. Observed days, BeiDou and GPS L5 are not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -124,3 +124,21 @@ stations 10 for 1,020. Rule K's stand at stations at rest that it had taken out.
 **What else was seen.** A question bars one constellation, and a station that is another one's datum receiver keeps that role until its count asks too (S02: 40 minutes). S26,
 adopted 10.4 mm from the truth, was taken out by the pull ten minutes later: under a return's bar it has no integers, and its carried position went 20.1 mm off for a floor
 of 20 (one of 47 adoptions and returns). One in a hundred station-hours at rest has a proof that needs over three hours.
+
+## 6. Corrections to section 5 from a second reading (2026-12-29)
+
+Section 5 stays as written; these statements of it do not hold. The reading is `SECOND_READING_station-reader.md` in the gate folder. It sets every integer the network
+imposes, held links and the links of the datum's tree, beside the simulator's truth (`reader2/closure.py`).
+
+| section 5 says | corrected |
+|---|---|
+| the missed bar at S02 is a matter of the audit's frame; one link was decided wrong elsewhere | **a real miss.** After the question G06 was decided wrong at S19 and S37 and E02 at S07. The two on G06 became links of the tree and stayed wrong until 15:58 and 16:30. Of the marks between question and answer 97 % are GPS links, whose datum receiver (S13) never changed: right integers that hang on the two wrong links |
+| the built-in user has the same error in both forms | its median, yes. Twelve receivers at rest on the products from 13:51 to 16:30: 14.4 mm in the middle for 4.2 under rule K and 4.5 without a fault; eight are worse than under rule K by over 5 mm |
+| 2,640 wrong link-epochs for 7,300 | **2,510 for 4,620.** A station that goes out and returns starts its links anew, and its integers change by the whole cycle of the wind-up; the recount took that for a wrong integer, 2,680 times under rule K |
+| at other stations 10 for 1,020 | **10 for 0** (held links) |
+| seventeen planted cases run in both forms | seven ran the code with the proof that goes on (1fba0ac). Ten ran 3a4612f, and four of those (S05 and S48 at 20 and 50 cm) ran the form "near" |
+| held links 1.0 % more at the most (Outcome before this date; the ledger) | +1.04 % is a run of "near" (S05, 20 cm). "quiet" itself reached +0.42 % (S15) |
+| S26 went out by the pull because it has no integers under a return's bar | **no.** At its new place it stood within 0.1 mm of its held coordinate. The 20.1 mm were read in the epoch of the adoption, before the move, against the old coordinate |
+
+**The truth audit** (`network/ar/RingFixDecide.cpp`) closes each held link through the tree and judges held links only: one wrong link of the tree marks every link behind it
+and is never named. Counts of wrong integers for this card are made with `closure.py` from here on.
