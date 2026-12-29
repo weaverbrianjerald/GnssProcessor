@@ -73,7 +73,9 @@ void stationBarBegin(NetworkRun& run, const NetworkEpoch& ep, int station, const
         return given;
     };
     if (q.barred()) {
+        // A question that opens under a return's bar takes it over: its own ends count from here.
         if (elsewhere) q.bar_by = StationBarBy::Elsewhere;
+        else if (q.bar_by == StationBarBy::Return) q.bar_by = StationBarBy::Question;
         if (q.bar_of.empty()) return;   // the whole station already
         if (!elsewhere && std::all_of(systems.begin(), systems.end(), [&q](char c) { return q.names(c); })) return;
         const long long given = giveBack();

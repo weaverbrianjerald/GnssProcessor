@@ -334,6 +334,17 @@ TEST(StationBarReturn, ToTheFirstOrdinaryWindowWithEvidenceOrTwoHours) {
     EXPECT_FALSE(out.q().barred() || out.q().easing());
     EXPECT_EQ(out.n().ended_other, 1);
 
+    BarRun taken("closing", "back_asked");   // asked while that bar stands: the question's own end counts
+    taken.run(7 * 20, 0, 0);
+    t.tow = 261060.0 + 30.0 * taken.epoch;
+    stationBarOfReturn(taken.fx->run(), t, 3, taken.rec());
+    taken.run(21, 5, 0);
+    ASSERT_TRUE(taken.q().open());
+    EXPECT_TRUE(taken.q().bar_of.empty());
+    EXPECT_EQ(taken.q().bar_by, StationBarBy::Question);
+    taken.run(3 * 20, 0, 0);
+    EXPECT_TRUE(taken.q().barred());
+
     BarRun none("proof", "back_none");   // a form without a bar: nothing
     stationBarOfReturn(none.fx->run(), t, 3, none.rec());
     EXPECT_FALSE(none.q().barred());

@@ -30,7 +30,8 @@
  * which ends the easing.
  *
  * **A station that returns** from a removal, or enters at a new place its proof was adopted at, comes back under a bar on
- * the whole station to its first ordinary window with evidence, two hours at the latest.
+ * the whole station to its first ordinary window with evidence, two hours at the latest.  A question that opens meanwhile
+ * takes the bar over, with its own ends.
  *
  * A bar is an event at both edges with the station's identity (tier TOPOLOGY): @c sta_barred, @c sta_bar_widened,
  * @c sta_bar_ended, @c sta_bar_eased.  It is kept in the station memory of a saved state (line SQ).
