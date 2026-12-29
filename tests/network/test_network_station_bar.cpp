@@ -359,7 +359,7 @@ TEST(StationBarRingFix, OneNewIntegerAnEpochTheMostCertainFirst) {
         o.lambda2 = 0.24421021342456825;
         o.have_float = true;
         o.f1 = 11.0 + frac;
-        o.f2 = 7.0 + frac * (o.lambda2 / o.lambda1);
+        o.f2 = 7.0 + frac;   // the same on both bands: the ionosphere-free integer's own distance
         o.q11 = 1e-5;
         o.q12 = 0.9e-5;
         o.q22 = 1e-5;
