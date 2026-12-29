@@ -1071,7 +1071,7 @@ const std::vector<FieldDecl> kLosFields = {
     {"gl_hold_iono_blk", "gl_hold_iono_blk", Persist::ColdStart, "", "", nullptr, nullptr,
      &losRows<&L::gl_hold_iono_blk>},
     {"iono_cs", "iono_cs", Persist::ColdStart, "", "", nullptr, nullptr, &losRows<&L::iono_cs>},
-    {"pc", "pc_carry", Persist::ColdStart, "", "", nullptr, nullptr, &losRows<&L::pc>},
+    {"pc", "pc_carry", Persist::ColdStart, "", "", nullptr, nullptr, &losRows<&L::pc>},   // carried with the joint covariances (state/StationJointMemory.hpp)
     {"arc_spike_streak", "arc_spike_streak", Persist::ColdStart, "", "", nullptr, nullptr,
      &losRows<&L::arc_spike_streak>},
     {"sh_dev", "sh_dev_carry", Persist::Record, "SD", "",
@@ -1661,6 +1661,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"verdictWindowMemoryRestore", "network/state/VerdictWindowMemory.cpp", "stations"},
     {"networkClockStepMemoryRestore", "network/state/ClockStepMemory.cpp", "all"},
     {"networkStationPositionMemoryRestore", "network/state/StationPositionMemory.cpp", "stations"},
+    {"networkStationJointMemoryRestore", "network/state/StationJointMemory.cpp", "arcs los stations"},
 };
 
 }  // namespace GnssProcessor::net

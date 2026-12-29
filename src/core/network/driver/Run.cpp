@@ -8,6 +8,7 @@
 #include "network/state/ChainMemory.hpp"   // networkChainMemoryRestore (network.resume_chain_restore)
 #include "network/state/ClockStepMemory.hpp" // networkClockStepMemoryRestore
 #include "network/state/StationPositionMemory.hpp" // networkStationPositionMemoryRestore
+#include "network/state/StationJointMemory.hpp" // networkStationJointMemoryRestore
 #include "network/state/StationMemory.hpp" // networkStationMemoryRestore (network.resume_station_memory_restore)
 #include "network/driver/Epoch.hpp"          // NetworkEpoch (the readout's epoch)
 #include "network/driver/ProcessTime.hpp"    // processCpuMs (beside the wall of each sub-block)
@@ -347,6 +348,9 @@ void networkRunArm(NetworkRun& run, LogManager& log_manager_) {
     // Puts back the position each station had learned, about the coordinate it is held at: after the station memory, which moves an
     // adopted station's.  A no-op when nothing was staged.
     networkStationPositionMemoryRestore(run);
+    // Puts back the stations' joint covariances and the receiver phase biases and phase colours: last, for it gives the values the parts
+    // before have put back their places in the matrices.  A no-op when nothing was staged.
+    networkStationJointMemoryRestore(run);
     // Event harness: arms the scripted-fault schedule.  It
     // comes after the warm resume because the injector is outside the resume
     // fingerprint, and its "ARMED" banner must not be mistaken for restored state.

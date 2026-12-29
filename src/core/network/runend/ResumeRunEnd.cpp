@@ -398,6 +398,13 @@ static int networkResumeSnapshotRunEnd(const NetworkRunEndView& v) {
                  "them held at another coordinate than before, {} begun anew for a damaged line, {} section(s) not read.",
                  C.snap_station_positions_last, C.station_positions_restored, C.station_positions_moved_held, C.station_positions_damaged,
                  C.station_positions_refused);
+    // The stations' joint covariances in the state (network/state/StationJointMemory.hpp): printed where one was written or read.
+    if (const auto& C = ctx.counters; C.snap_station_joint_last + C.station_joint_matrices + C.station_joint_refused > 0)
+        log->log(C.station_joint_left_out + C.station_joint_refused > 0 ? spdlog::level::warn : spdlog::level::info,
+                 "Network (stations' joint covariances in the state): last snapshot carried {} record(s); at the resume: {} matri(x|ces) with {} place(s), {} "
+                 "value(s) put back whole, {} left out, {} section(s) not read.",
+                 C.snap_station_joint_last, C.station_joint_matrices, C.station_joint_places, C.station_joint_whole, C.station_joint_left_out,
+                 C.station_joint_refused);
     // The parked carries (network.state_snapshot_park_capture, network.resume_park_restore), beside the station
     // memory line.  The re-admissions they seed are counted by the READMIT lines of the run.
     if (config_.networkStateSnapshotParkCapture() || config_.networkResumeParkRestore()) {

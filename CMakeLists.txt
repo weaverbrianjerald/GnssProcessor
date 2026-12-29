@@ -249,6 +249,7 @@ add_library(gnss_core STATIC
     src/core/network/state/StationPositionMemory.cpp
     src/core/network/state/WideLaneMemory.cpp
     src/core/network/state/VerdictWindowMemory.cpp
+    src/core/network/state/StationJointMemory.cpp
     src/core/network/state/StationMemory.cpp
     src/core/network/state/BorderPrior.cpp
     src/core/network/state/BorderStash.cpp
@@ -512,6 +513,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixSeams.cpp
     src/core/network/ar/RingFixHold.cpp
     src/core/network/ar/RingFixWindow.cpp
+    src/core/network/ar/RingFixSignMemory.cpp
     src/core/network/ar/RingFixLock.cpp
     src/core/network/ar/RingFixScreen.cpp
     src/core/network/ar/RingFixStop.cpp
@@ -940,6 +942,7 @@ add_executable(gnss_tests
     tests/network/test_station_position_memory.cpp
     tests/network/test_wide_lane_memory.cpp
     tests/network/test_verdict_window_memory.cpp
+    tests/network/test_station_joint_memory.cpp
     tests/network/test_network_station_verdict_back.cpp
     tests/network/test_network_station_verdict_week_roll.cpp
     tests/network/test_network_station_position_pull.cpp
@@ -1388,6 +1391,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_nn_families.cpp
     tests/network/test_ring_fix_plant.cpp
     tests/network/test_ring_fix_sign_release.cpp
+    tests/network/test_ring_fix_sign_memory.cpp
     tests/network/test_ring_fix_sign_class.cpp
     tests/network/test_ring_fix_frac_bound.cpp
     tests/network/test_ring_fix_window.cpp

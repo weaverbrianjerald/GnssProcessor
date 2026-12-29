@@ -1936,6 +1936,7 @@ void networkTryWarmResume(NetworkRunContext& ctx, const GnssConfig& config_,
     resumeStationMemoryHandoff(in);
     in.ctx.carry.resume.clock_steps = in.snap.clock_steps;   // put back by networkClockStepMemoryRestore in the driver
     in.ctx.carry.resume.station_positions = in.snap.station_positions;   // put back by networkStationPositionMemoryRestore there
+    in.ctx.carry.resume.station_joint = in.snap.station_joint;   // put back by networkStationJointMemoryRestore there, last
     resumeClockLevel(in);
     resumeStationLayer(in);
     resumeCanonicalSignals(in);

@@ -278,6 +278,12 @@ void NetworkStateSnapshotIO::serialize(std::ostream& os, const NetworkStateSnaps
         std::string pl;
         while (std::getline(ps, pl)) put(pl);
     }
+    // The stations' joint covariances: verbatim lines from networkStationJointMemoryWrite (JCMEM header .. JCEND).
+    if (!snap.station_joint.empty()) {
+        std::istringstream js(snap.station_joint);
+        std::string jl;
+        while (std::getline(js, jl)) put(jl);
+    }
     // Emitter blob: verbatim, already newline-terminated lines from
     // NetworkProductEmitter::serializeState (EMITTER header .. EEND).
     {
@@ -310,6 +316,7 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
     bool in_stmem = false, stmem_done = false;
     bool in_ckmem = false, ckmem_done = false;
     bool in_psmem = false, psmem_done = false;
+    bool in_jcmem = false, jcmem_done = false;
     // The §18.12 coupling records are staged and spliced after the loop, so the record
     // dispatch stays independent of line order (a QL may legally precede its L row).
     // Resolving a QL into s.local_carry inline would make correctness depend on the
@@ -368,6 +375,14 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
             if (line == "PSEND") { in_psmem = false; psmem_done = true; }
             continue;
         }
+        if (in_jcmem) {
+            // Verbatim section of the stations' joint covariances through its JCEND terminator.
+            ++n_lines;
+            s.station_joint += line;
+            s.station_joint += '\n';
+            if (line == "JCEND") { in_jcmem = false; jcmem_done = true; }
+            continue;
+        }
         if (line.rfind("END,", 0) == 0) {
             unsigned long long expect = 0;
             if (!parseU(line.substr(4), expect)) return fail("malformed END line");
@@ -418,6 +433,13 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
             in_psmem = true;
             s.station_positions += line;
             s.station_positions += '\n';
+            continue;
+        }
+        if (line.rfind("JCMEM,", 0) == 0) {   // the stations' joint covariances
+            if (jcmem_done) return fail("duplicate section of the stations' joint covariances");
+            in_jcmem = true;
+            s.station_joint += line;
+            s.station_joint += '\n';
             continue;
         }
         const std::vector<std::string> f = splitCsv(line);
@@ -821,6 +843,7 @@ bool NetworkStateSnapshotIO::parse(std::istream& is, NetworkStateSnapshot& out,
     if (in_stmem)   return fail("truncated station memory section (no SMEND)");
     if (in_ckmem)   return fail("truncated section of the clocks' steps (no CKEND)");
     if (in_psmem)   return fail("truncated section of the stations' positions (no PSEND)");
+    if (in_jcmem)   return fail("truncated section of the stations' joint covariances (no JCEND)");
     if (!saw_end)   return fail("missing END terminator (truncated file)");
     if (!saw_meta || !saw_counters || !saw_ramp)
         return fail("missing mandatory metadata (M/N/U) line");
