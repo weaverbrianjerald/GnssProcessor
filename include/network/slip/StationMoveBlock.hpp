@@ -10,8 +10,10 @@
  *
  * Read once for each stop, at the network's first epoch after it, on the values that the unit has formed
  * (@ref EpochEvents, @c slip.stop_values).  There is no response of its own.  A station named here enters route D's readings as read,
- * with its group's displacement in place of its own (@ref stationMoveTakeBlock); route D keeps or restarts its arcs, asks the
- * guards and the frame's floor, opens it and follows it until it settles.
+ * with its group's displacement in place of its own (@ref stationMoveTakeBlock); route D asks the guards and the frame's floor,
+ * opens it and follows it until it settles.  What counts is who is opened: over a stop route D keeps and restarts no arc, the
+ * values left with that displacement held are dropped, and the test of the held integers after the stop
+ * (network/ar/RingFixStopTest.hpp) reads each opened station's move anew.
  *
  * The two edges: the opening is route D's event at this epoch, beside one @c block_read event a group and one @c block_station event
  * for each station of a group that is not the one at rest; the way back is route D's own (the opened sigmas, the settling, the

@@ -2499,7 +2499,7 @@ namespace GnssProcessor {
         /// byte-identical.
         bool lock_alarm{ false };
         /// @c network.ring_fix.level_agreement: a satellite's level follows its free links when they agree
-        /// (network/ar/RingFixLevelAgreement.hpp, card SLA).  A satellite that one station ties to the network takes that
+        /// (network/ar/RingFixLevelAgreement.hpp).  A satellite that one station ties to the network takes that
         /// station's error as its phase level and keeps it through a change of the tie.  When 5 or more of its free links,
         /// 3 times its held ones or more, agree within 0.10 cycle on a common fraction over 0.15 cycle and 3 stated sigmas
         /// for 10 minutes, the next election hangs it on the link nearest that fraction by a known step that its carried

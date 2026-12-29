@@ -103,3 +103,19 @@ minutes after an agreement began moves E30 at the same epoch, onto the same stat
 
 **What the truth reader cannot see:** a GPS reading is ambiguous by 0.53 cycle, one wide-lane cycle, and is settled by the free links where five agree. A GPS error of 0.38 to 0.5 cycle without
 five agreeing links would read as small. Galileo has no such band.
+
+## 6. 2026-12-29: a correction and the host test, with round 59
+
+**Correction to the table of section 5, row E.** "The same epoch in all 24" is wrong for one simulation. In D14 the planted
+station is taken out ten minutes sooner with the key (time of week 315,630 s against 316,230 s). The bar was 10 minutes, so it
+is met at its edge. Found by the second reading, which names no other simulation
+(`D:/GnssProcessorSupport/gates/week_1228/sat_level/SECOND_READING_reader-59.md`).
+
+**The host test asks the election's rule.** Beside the station question (`network.station_verdict_question`, card SVD6) the
+rule and the election did not ask the same of a host. The rule passed over a station barred for one constellation when it was
+asked as host of another's satellite. It asked for a station whose links came back after a bar, which the election refuses:
+the move was missed and the satellite left alone for 90 minutes. Both now ask `StationVerdictRecord::rolesBarredFor`. With
+either key off nothing changes. Seen in no run; found by reading
+(`D:/GnssProcessorSupport/gates/week_1228/pair/JOIN_HOST_TEST.md`). A bar that begins at the epoch of the request itself is
+still met by the election alone, since the station verdict runs after the rule: that move is missed with the cause
+`station_barred`.
