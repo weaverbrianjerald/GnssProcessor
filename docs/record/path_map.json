@@ -271,6 +271,7 @@
  "docs/cards/slip/IFTD-REF-GATE.md": "docs/record/cards/slip/IFTD-REF-GATE.md",
  "docs/cards/slip/LANE-SLIP-RESPONSE.md": "docs/record/cards/slip/LANE-SLIP-RESPONSE.md",
  "docs/cards/slip/LANE-SNAP-RUNG3.md": "docs/record/cards/slip/LANE-SNAP-RUNG3.md",
+ "docs/cards/slip/LLO-LOCK-LOSS-AT-ONE-BAND.md": "docs/record/cards/slip/LLO-LOCK-LOSS-AT-ONE-BAND.md",
  "docs/cards/slip/LLP-LOCK-LOSS-ON-MODELLED-PHASES.md": "docs/record/cards/slip/LLP-LOCK-LOSS-ON-MODELLED-PHASES.md",
  "docs/cards/slip/LLT-LOCK-LOSS-ON-TAKEN-SIGNALS.md": "docs/record/cards/slip/LLT-LOCK-LOSS-ON-TAKEN-SIGNALS.md",
  "docs/cards/slip/REF-ARC-CLAUSE.md": "docs/record/cards/slip/REF-ARC-CLAUSE.md",
