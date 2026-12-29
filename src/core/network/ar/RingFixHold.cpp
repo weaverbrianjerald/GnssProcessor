@@ -753,6 +753,18 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
                                  fmt::format("sig1={} sig2={} k1={:.3f} k2={:.3f}", s1, s2, sigs.at(s1), sigs.at(s2)));
                 continue;
             }
+            // An old tree edge of a satellite that the level agreement moved (network.ring_fix.level_agreement): its pin belongs
+            // to the level that was given up, so the link keeps no integer and its float is opened.
+            if (rf.level.movedNow(sat, s1) || rf.level.movedNow(sat, s2)) {
+                const RingFixLinkId id{sta, sat, s1, s2};
+                networkRingFixReopenCarry(run, ep, id, s1, std::numeric_limits<double>::infinity());
+                networkRingFixReopenCarry(run, ep, id, s2, std::numeric_limits<double>::infinity());
+                ++rf.level.counters.not_inherited;
+                traces.emitEvent(t, "RINGFIX", "not_inherited", sat, ringFixStationName(stations, sta), std::nullopt,
+                                 std::nullopt, "level",
+                                 fmt::format("sig1={} sig2={} k1={:.3f} k2={:.3f}", s1, s2, sigs.at(s1), sigs.at(s2)));
+                continue;
+            }
             const double k1 = sigs.at(s1), k2 = sigs.at(s2);
             if (std::abs(k1 - std::round(k1)) > 1e-6 || std::abs(k2 - std::round(k2)) > 1e-6) continue;
             RingFixInheritCand c;

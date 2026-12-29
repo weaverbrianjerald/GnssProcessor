@@ -51,6 +51,7 @@
 #include "network/diag/BoundedTally.hpp"   // BoundedTally (the names behind the run-end counts)
 #include "network/driver/TimeWindows.hpp"  // the time windows of the rule (kNetworkTimeWindows)
 #include "network/qc/CrossSectionTest.hpp"   // CrossSectionPool (the post-fit monitor's tail estimates)
+#include "network/ar/RingFixLevelAgreement.hpp"   // RingFixLevelAgreement (the level agreement's state)
 #include "network/ar/RingFixLock.hpp"      // RingFixLockAlarm (the lock alarm's state)
 #include "network/ar/RingFixStop.hpp"      // RingFixStopState (the stops of the whole network)
 #include "network/ar/RingFixWideLaneWindows.hpp"   // RingFixWlSums, RingFixWlVerdict (the window test of the wide lane)
@@ -1707,6 +1708,7 @@ struct NetworkRingFix {
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
     bool lock_alarm{false};                 ///< network.ring_fix.lock_alarm: the lock alarm (measure only).
     RingFixLockAlarm lock;                  ///< Its state and counters (empty with it off).
+    RingFixLevelAgreement level;            ///< network.ring_fix.level_agreement: its switch, clocks, requests and counters (empty with it off).
     bool link_iono_screen{false};           ///< network.ring_fix.link_iono_screen: a pair off its neighbours' ionosphere is refused or released (network/ar/RingFixScreen.hpp).
     double link_iono_screen_false_per_day{1.6};   ///< network.ring_fix.link_iono_screen_false_per_day: the refusals a day accepted.
     bool link_iono_screen_refuse_at_zero{false};  ///< network.ring_fix.link_iono_screen_refuse_at_zero: a decision is refused as soon as zero is.
