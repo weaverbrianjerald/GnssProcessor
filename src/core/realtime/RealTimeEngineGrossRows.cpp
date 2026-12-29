@@ -12,7 +12,6 @@
 #include "common/SignalBand.hpp"
 #include "filter/StateKeySchema.hpp"            // makeAmbiguityKey (the phase half)
 #include "math/TimeUtils.hpp"
-#include "logging/TraceFile.hpp"
 #include "measurement/ObservationEquation.hpp"   // kSatBiasSign (the prefits)
 #include "products/SsrCorrectionStore.hpp"
 #include "realtime/GrossRowTest.hpp"
@@ -24,7 +23,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <filesystem>
 #include <fstream>
 #include <set>
 #include <string>
@@ -233,17 +231,12 @@ void RealTimeEngine::writeGrossRowTrace_(const GnssTime& current_time, const std
                                          const gross_row::EpochVerdict& verdict,
                                          const std::set<std::string>& abstaining,
                                          const std::vector<std::string>& action) {
-    auto log = log_manager_.getLogger("rt_engine");
     if (!gross_rows_.trace_tried) {
         gross_rows_.trace_tried = true;
-        std::error_code ec;
-        const std::filesystem::path log_dir{ "logs" };
-        std::filesystem::create_directories(log_dir, ec);
-        openTraceFile(gross_rows_.trace, log_dir / "gross_row_test.csv", *log,
-                      "Real-time engine: failed to open the gross-row trace",
-                      "week,tow,sat,sys,elev_deg,n_bands,bands_u_m,has_amb,has_iono,was_ref,geom_sd_m,"
-                      "tested,range_m,centre_m,sigma_m,robust_m,T,resid_dof,resid_chi2,resid_crit,over,"
-                      "declared,abstained,phase_tested,phase_d_m,phase_scale_m,phase_T,phase_over,action\n");
+        openTrace_(gross_rows_.trace, "gross_row_test.csv", "Real-time engine: failed to open the gross-row trace",
+                   "week,tow,sat,sys,elev_deg,n_bands,bands_u_m,has_amb,has_iono,was_ref,geom_sd_m,"
+                   "tested,range_m,centre_m,sigma_m,robust_m,T,resid_dof,resid_chi2,resid_crit,over,"
+                   "declared,abstained,phase_tested,phase_d_m,phase_scale_m,phase_T,phase_over,action\n");
     }
     if (gross_rows_.trace) {
         for (std::size_t i = 0; i < in.size(); ++i) {

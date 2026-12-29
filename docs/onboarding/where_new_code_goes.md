@@ -84,6 +84,10 @@ its concern:
 - **New RTCM ingest step** → `RealTimeEngineIngest.cpp`. The obs-buffering loop
   and ephemeris push stay in the driver on purpose: they call the file-local
   anon-namespace helpers `isSystemActive` / `refreshGlonassSlots`.
+- **New trace file of the engine** → opened with `RealTimeEngine::openTrace_`, nowhere else (`tests/test_receiver_trace_files.cpp`
+  reads the sources for it). The names in `logs/` are fixed, so one receiver of a process writes them: beside the
+  built-in user runs the receiver of every station the network put out, and its configuration writes none
+  (`GnssConfig::writesTraceFiles`).
 - **Also in a file of its own**: the code-bias gap response `RealTimeEngineCodeBiasGap.cpp`, the observe-mode
   integer search `RealTimeEngineArObserve.cpp`, the user's cadence and its 1 s carry `RealTimeEngineCarry.cpp`, the
   snapshot of the filter state `RealTimeEngineStateSnap.cpp`.

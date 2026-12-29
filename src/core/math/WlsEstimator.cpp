@@ -27,7 +27,7 @@ WlsEstimator::WlsEstimator(const GnssConfig& config, StateManager& state_manager
       wls_logger_(nullptr) {
     try {
         if (auto main_logger = log_manager_.getLogger("main_log"))
-            if (main_logger->level() == spdlog::level::debug)
+            if (config_.writesTraceFiles() && main_logger->level() == spdlog::level::debug)
                 wls_logger_ = std::make_unique<WlsLogger>("wls_debug.log");
     }
     catch (...) {

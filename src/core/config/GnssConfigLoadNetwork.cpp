@@ -16351,6 +16351,8 @@ namespace GnssProcessor {
         // The proof is about the network's own observations of the station, so the network's mask holds here whatever the
         // user's own is (network.closed_loop.elevation_mask_deg).
         c.elevation_mask_deg_ = elevation_mask_deg_;
+        // It runs beside the built-in user, whose trace files have the same names.
+        c.writes_trace_files_ = false;
         return c;
     }
 

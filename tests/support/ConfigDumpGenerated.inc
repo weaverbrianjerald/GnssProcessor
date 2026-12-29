@@ -4,7 +4,7 @@
 // Included inside configMemberDump() (tests/support/ConfigDump.hpp), where `cfg` is the
 // loaded GnssConfig and `add(name, value)` appends one "name=value" line.
 //
-// 665 public const getters without arguments; 1742 dump statements.
+// 666 public const getters without arguments; 1743 dump statements.
 //
 // Vectors of structs (their size, then every element field by field):
 //   getBaselineConfig.rovers (std::vector<StationConfig>: size, then each element)
@@ -1828,3 +1828,4 @@ add("getLoggingConfig.enable_turbo_edit_trace", cfg.getLoggingConfig().enable_tu
 add("getLoggingConfig.enable_windup_trace", cfg.getLoggingConfig().enable_windup_trace);
 add("getLoggingConfig.kalman_filter_concise_log", cfg.getLoggingConfig().kalman_filter_concise_log);
 add("getLoggingConfig.per_logger_levels", cfg.getLoggingConfig().per_logger_levels);
+add("writesTraceFiles", cfg.writesTraceFiles());
