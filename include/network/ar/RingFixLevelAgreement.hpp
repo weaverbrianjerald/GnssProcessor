@@ -75,8 +75,9 @@ inline constexpr double kRingFixLevelMaxSpreadCyc = 0.10;
 inline constexpr double kRingFixLevelMinOffsetCyc = 0.15;
 /// The common fraction exceeds this many times the median stated sigma of the free links.
 inline constexpr double kRingFixLevelSigmas = 3.0;
-/// The largest common wide-lane fraction, and the largest one of the chosen link (cycles).
-inline constexpr double kRingFixLevelMaxWlCyc = 0.15;
+/// The largest common wide-lane fraction, and the largest one of the chosen link (cycles): the bound within which the reference
+/// files let a link's wide lane be decided (network.ring_fix.wl_frac_max), so that the pair's wide lane is the right whole number.
+inline constexpr double kRingFixLevelMaxWlCyc = 0.25;
 /// Two links whose distances from the common fraction differ by less than this are equally near (cycles): above a double's rounding.
 inline constexpr double kRingFixLevelTieCyc = 1e-9;
 /// How long the agreement stands without a break before the move is asked for (s).

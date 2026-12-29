@@ -239,6 +239,8 @@ TEST(RingFixLevelVerdict, DisagreementAConvergingLevelAndAWideLaneOffAreLeftAlon
     std::vector<RingFixLevelLink> wl = links(8, 0.3);
     for (RingFixLevelLink& l : wl) l.frac_wl = 0.30;
     EXPECT_EQ(ringFixLevelVerdict(wl, 0).cause, RingFixLevelCause::WideLane);
+    for (RingFixLevelLink& l : wl) l.frac_wl = -0.18;   // G04 on 2026 day 146
+    EXPECT_EQ(ringFixLevelVerdict(wl, 0).cause, RingFixLevelCause::Agree);
 }
 
 TEST(RingFixLevelVerdict, TheHostIsAmongTheBetterHalfAndMayHost) {
