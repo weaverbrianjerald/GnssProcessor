@@ -1,16 +1,14 @@
 /**
  * @file test_network_station_bar.cpp
  * @brief The bar on new integers at a station under a question, by constellation (network/qc/StationBar.hpp,
- *        network.station_verdict_question "closing", "quiet", "near").
+ *        network.station_verdict_question "closing", "quiet").
  *
  * Covered:
- *   - the keys: the three values and the datum roles; refused without the ring fix's certain order; "proof" bars nobody;
+ *   - the keys: the two values and the datum roles; refused without the ring fix's certain order; "proof" bars nobody;
  *   - whom: the constellations whose own count is not ordinary; another one asking widens it to the whole station and gives
  *     back what that one decided; the giving back at the question is by constellation;
- *   - the end: "closing" ignores a window without a refused link, "quiet" and "near" end there, not without evidence and
- *     not in the window the bar began in; the bar begins again at the next window that asks, with "near" not while the
- *     receiver excludes a far place; a proof settled elsewhere bars the whole station and no window ends that;
- *   - the receiver's word: offset and three stated sigmas together under 20 cm, nothing without a sigma;
+ *   - the end: "closing" ignores a window without a refused link, "quiet" ends there, not without evidence and
+ *     not in the window the bar began in; the bar begins again at the next window that asks; a proof settled elsewhere bars the whole station and no window ends that;
  *   - after it: the easing keeps the datum roles given up to the first ordinary window with evidence;
  *   - a return: the whole station, to the first ordinary window with evidence, two hours at the latest; dropped at an out
  *     edge;
@@ -18,7 +16,7 @@
  *     station, the most certain first, and the persistence count of those that wait is kept;
  *   - the saved state carries the bar.
  *
- * Suite names StationBarKey, StationBarWhom, StationBarEnds, StationBarNear, StationBarReturn, StationBarRingFix and
+ * Suite names StationBarKey, StationBarWhom, StationBarEnds, StationBarReturn, StationBarRingFix and
  * StationBarState are owned solely by this file.
  */
 
@@ -142,19 +140,11 @@ struct BarRun {
     }
 };
 
-StationUserEpoch at(double east, double north, double sigma) {
-    StationUserEpoch e;
-    e.offset_enu = {east, north, 0.0};
-    e.sigma_enu = {sigma, 0.5 * sigma, 2.0 * sigma};
-    return e;
-}
-
 }  // namespace
 
-TEST(StationBarKey, ThreeValuesNeedTheCertainOrderAndTheRolesAreGivenUp) {
+TEST(StationBarKey, TwoValuesNeedTheCertainOrderAndTheRolesAreGivenUp) {
     GnssConfig cfg;
-    for (const auto& [name, form] : {std::pair{"closing", StationQuestionForm::Closing}, std::pair{"quiet", StationQuestionForm::Quiet},
-                                     std::pair{"near", StationQuestionForm::Near}}) {
+    for (const auto& [name, form] : {std::pair{"closing", StationQuestionForm::Closing}, std::pair{"quiet", StationQuestionForm::Quiet}}) {
         const auto arm = [&, value = std::string(name)](nlohmann::json& j) { j["network"]["station_verdict_question"] = value; };
         GnssConfig on, ring;
         ASSERT_TRUE(loadWith(arm, on, name)) << name;
@@ -257,7 +247,7 @@ TEST(StationBarEnds, AWindowWithoutARefusalEndsItWithEvidenceAlone) {
 }
 
 TEST(StationBarEnds, AProofSettledElsewhereBarsTheWholeStationToTheClosing) {
-    BarRun r("near", "elsewhere");
+    BarRun r("quiet", "elsewhere");
     r.ask(5, 0);
     ASSERT_EQ(r.q().bar_of, "G");
     SyncedEpoch se;
@@ -274,29 +264,6 @@ TEST(StationBarEnds, AProofSettledElsewhereBarsTheWholeStationToTheClosing) {
     EXPECT_TRUE(r.q().easing());
     EXPECT_EQ(r.q().bar_by, StationBarBy::Question);
     EXPECT_EQ(r.n().ended_closing, 1);
-}
-
-TEST(StationBarNear, OffsetAndThreeSigmasUnderTwentyCentimeters) {
-    EXPECT_TRUE(stationBarNear(at(0.03, 0.04, 0.0499)));    // 5 cm off and 14.97 cm
-    EXPECT_FALSE(stationBarNear(at(0.03, 0.04, 0.0501)));
-    EXPECT_FALSE(stationBarNear(at(0.20, 0.0, 0.001)));
-    EXPECT_FALSE(stationBarNear(at(0.0, 0.0, 0.0)));        // no stated sigma, no word
-    StationUserEpoch e = at(0.0, 0.0, 0.01);
-    e.sigma_enu.x() = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_FALSE(stationBarNear(e));
-    // While the receiver excludes a far place the trouble does not bar again; when it no longer does, it bars.
-    BarRun r("near", "near_again");
-    r.ask(5, 0);
-    stationBarEnd(r.fx->run(), GnssTime{}, 3, r.q(), "near", true);
-    auto u = std::make_unique<StationUser>();
-    u->start_s = r.now();
-    u->near = true;
-    r.fx->setup().station_users.asked[3] = std::move(u);
-    r.run(20, 5, 0);
-    EXPECT_FALSE(r.q().barred());
-    r.fx->setup().station_users.asked.at(3)->near = false;
-    r.run(20, 5, 0);
-    EXPECT_TRUE(r.q().barred());
 }
 
 TEST(StationBarReturn, ToTheFirstOrdinaryWindowWithEvidenceOrTwoHours) {

@@ -28,12 +28,11 @@ enum class StationQuestionForm {
     Proof,     ///< "proof": the question starts the proof beside the network; the station is not barred.
     Closing,   ///< "closing": and bars new integers of the constellations that asked, until the proof closes it (network/qc/StationBar.hpp).
     Quiet,     ///< "quiet": that bar also ends at a window with evidence and without a refused link.
-    Near,      ///< "near": and also when the station's receiver excludes a place 20 cm off.
 };
 
 /// @return Whether a form of the question bars new integers.
 inline bool stationQuestionBars(StationQuestionForm f) {
-    return f == StationQuestionForm::Closing || f == StationQuestionForm::Quiet || f == StationQuestionForm::Near;
+    return f == StationQuestionForm::Closing || f == StationQuestionForm::Quiet;
 }
 
 /// What set a station's bar (network/qc/StationBar.hpp).
@@ -148,6 +147,7 @@ struct StationQuestionCounters {
     long long held = 0;               ///< Closed at the held place.
     long long adopted = 0;            ///< Closed at another place, taken: the station enters cold there.
     long long elsewhere = 0;          ///< Proofs that settled at another place not taken: the station stays in, the proof goes on.
+    long long extended = 0;           ///< Proofs that went on past the limit, their receiver holding its integers.
     long long again_limit = 0;        ///< Proofs begun again: not settled within the limit.
     long long again_gap = 0;          ///< Proofs begun again: a network-wide gap.
     long long restored = 0;           ///< Questions' states a warm resume put back.
@@ -158,13 +158,10 @@ struct StationQuestionCounters {
     long long bar_given_up = 0;       ///< Integers given back at a bar's begin or widening after the question.
     long long ended_closing = 0;      ///< Bars ended by the closing.
     long long ended_quiet = 0;        ///< Bars ended by a window with evidence and without a refused link.
-    long long ended_near = 0;         ///< Bars ended by the receiver's word that the station is not far off.
     long long ended_ordinary = 0;     ///< Bars of a return ended by an ordinary window with evidence.
     long long ended_limit = 0;        ///< Bars of a return ended by their limit.
     long long ended_other = 0;        ///< Bars dropped: an out edge, an opening.
     long long eased = 0;              ///< Easings ended by an ordinary window with evidence.
-    long long near = 0;               ///< Proofs whose receiver came to exclude a place 20 cm off.
-    long long near_lost = 0;          ///< Of them, that word taken back later.
     double    bar_minutes = 0.0;      ///< Minutes barred, of the bars ended.
     double    held_minutes = 0.0;     ///< Minutes from the question to its closing at the held place, summed.
 };

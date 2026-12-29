@@ -4820,20 +4820,20 @@ namespace GnssProcessor {
          */
         std::string station_verdict_ask{ "off" };
         /**
-         * @brief The question answered by the return's own proof (@c network.station_verdict_question): "off", "proof", "closing",
-         *        "quiet" or "near".
+         * @brief The question answered by the return's own proof (@c network.station_verdict_question): "off", "proof", "closing"
+         *        or "quiet".
          *
          * On, rule K takes no station out.  A station whose refused links are improbable by constellation at the other
          * stations' rate in the same ten minutes is asked, a satellite that most other stations refuse left out.  It
          * gives back the integers it decided since its last ordinary window and stays in, while a still receiver of its
          * own proves its place beside the network with the return's bars.  Settled at the held place, the question is
          * closed; settled elsewhere and taken as the return takes it, the station enters cold at the new place; settled
-         * elsewhere and not taken, or not settled in three hours, it stays in and the proof goes on or begins again.  No
-         * station goes out for want of an answer.  "proof" sets no bar.  The three others bar new integers of the
+         * elsewhere and not taken, it stays in and the proof goes on.  A proof not settled in three hours goes on once for as
+         * long again while its receiver holds its integers, and begins again otherwise.  No
+         * station goes out for want of an answer.  "proof" sets no bar.  The two others bar new integers of the
          * constellations that asked while the question stands (the whole station when another one asks as well), and name
-         * what ends the bar: the closing alone ("closing"), also a window with evidence and without a refused link
-         * ("quiet"), and also the station's receiver excluding a place 20 cm off at three stated sigmas ("near")
-         * (network/qc/StationBar.hpp); they need network.ring_fix in the order "certain".  Requires
+         * what ends the bar: the closing alone ("closing"), or also a window with evidence and without a refused link
+         * ("quiet") (network/qc/StationBar.hpp); they need network.ring_fix in the order "certain".  Requires
          * @c network.station_verdict, @c network.station_verdict_return and @c network.station_verdict_fraction, and not
          * together with @c network.station_verdict_ask.  Default "off", to the byte (network/qc/StationQuestion.hpp).
          */

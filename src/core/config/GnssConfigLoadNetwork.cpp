@@ -9574,8 +9574,8 @@ namespace GnssProcessor {
             vnc.station_verdict_question =
                 jval<std::string>(json, "network.station_verdict_question", "station_verdict_question", "off");
             if (!stationQuestionFormOf(vnc.station_verdict_question))
-                throw std::runtime_error("network.station_verdict_question must be \"off\", \"proof\", \"closing\", "
-                                         "\"quiet\" or \"near\", got \""
+                throw std::runtime_error("network.station_verdict_question must be \"off\", \"proof\", \"closing\" "
+                                         "or \"quiet\", got \""
                                          + vnc.station_verdict_question + "\".");
             if (vnc.station_verdict_question != "off") {
                 if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_verdict_fraction)

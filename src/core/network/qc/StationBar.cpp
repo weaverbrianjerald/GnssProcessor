@@ -12,7 +12,7 @@
 #include "network/driver/Run.hpp"          // NetworkRun
 #include "network/driver/RunTypes.hpp"     // NetStation
 #include "network/driver/SetupResult.hpp"
-#include "network/qc/StationReturn.hpp"    // StationUser, StationUserEpoch
+#include "network/qc/StationReturn.hpp"    // StationUser, for the destructor of the setup's set
 #include "network/qc/StationVerdict.hpp"   // StationVerdictRule, StationVerdictCounters
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
@@ -34,12 +34,6 @@ std::string namedText(const net::StationAskState& q) { return q.bar_of.empty() ?
 
 }  // namespace
 
-bool stationBarNear(const StationUserEpoch& e) {
-    const double s = std::max(e.sigma_enu.x(), e.sigma_enu.y());
-    if (!(e.sigma_enu.x() > 0.0) || !(e.sigma_enu.y() > 0.0) || !std::isfinite(s)) return false;
-    return std::hypot(e.offset_enu.x(), e.offset_enu.y()) + StationBarRule::kNearSigmas * s < StationBarRule::kNearM;
-}
-
 bool stationBarEvidence(const StationAskTally& tally, int station, const net::StationAskState& q) {
     const auto it = tally.window.find(station);
     if (it == tally.window.end()) return false;
@@ -57,7 +51,6 @@ void stationBarBegin(NetworkRun& run, const NetworkEpoch& ep, int station, const
     if (!stationQuestionBars(ctx.knobs.station_question)) return;
     // ---- From the run and the epoch ----
     net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
-    const StationUserSet& user_set = run.setup.station_users;
     StationQuestionCounters& n = ctx.counters.question;     // written
     const std::string& name = run.setup.stations[static_cast<std::size_t>(station)].name;
     const GnssTime& time = ep.se.time;
@@ -88,11 +81,6 @@ void stationBarBegin(NetworkRun& run, const NetworkEpoch& ep, int station, const
                                              elsewhere ? "elsewhere" : "another_system", before, systems, given));
         return;
     }
-    if (again) {
-        // "near": while its receiver excludes a far place there is nothing the bar would insure against.
-        const auto u = user_set.asked.find(station);
-        if (ctx.knobs.station_question == StationQuestionForm::Near && u != user_set.asked.end() && u->second->near) return;
-    }
     const long long given = giveBack();
     q.barred_s = TimeUtils::continuousGpsSeconds(time);
     q.easing_s = -1.0;
@@ -113,7 +101,6 @@ void stationBarEnd(NetworkRun& run, const GnssTime& time, int station, net::Stat
         n.bar_minutes += minutes;
         ++(why == "closing"    ? n.ended_closing
            : why == "quiet"    ? n.ended_quiet
-           : why == "near"     ? n.ended_near
            : why == "ordinary" ? n.ended_ordinary
            : why == "limit"    ? n.ended_limit
                                : n.ended_other);

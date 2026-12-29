@@ -248,6 +248,18 @@ TEST(StationQuestionProof, HeldTakenElsewhereAndOpen) {
     held.start_s = kStart;
     EXPECT_FALSE(stationQuestionProofOver(held, kStart + R::kSettleLimitS - 30.0));
     EXPECT_TRUE(stationQuestionProofOver(held, kStart + R::kSettleLimitS));
+
+    EXPECT_TRUE(stationQuestionProofMayGoOn(held));   // held pairs at every epoch it has seen
+    held.proof.fail = kStationUserBarSigma | kStationUserBarSteady | kStationUserBarIntegers;
+    EXPECT_TRUE(stationQuestionProofMayGoOn(held));
+    held.proof.fail |= kStationUserBarHold;
+    EXPECT_FALSE(stationQuestionProofMayGoOn(held));
+    held.proof.fail = kStationUserBarSigma;
+    held.extended_s = R::kSettleLimitS;               // once
+    EXPECT_FALSE(stationQuestionProofMayGoOn(held));
+    EXPECT_FALSE(stationQuestionProofOver(held, kStart + 2.0 * R::kSettleLimitS - 30.0));
+    EXPECT_TRUE(stationQuestionProofOver(held, kStart + 2.0 * R::kSettleLimitS));
+    EXPECT_FALSE(stationQuestionProofMayGoOn(StationUser{}));   // no epoch with a solution
 }
 
 TEST(StationQuestionRun, NobodyGoesOutAndNobodyIsBarred) {
@@ -314,6 +326,37 @@ TEST(StationQuestionRun, TheLimitAndAStopBeginTheProofAgainAndTheQuestionStands)
     r.step(0);
     EXPECT_TRUE(r.underProof());
     EXPECT_EQ(r.q().again_gap, 1);
+}
+
+TEST(StationQuestionRun, AtTheLimitAProofThatHoldsItsIntegersGoesOnOnce) {
+    for (const bool holds : {true, false}) {
+        QuestionRun r(holds ? "goes_on" : "no_integers");
+        r.run(7 * 20 + 1, 6);
+        ASSERT_TRUE(r.rec().ask.open());
+        r.proofSince(R::kSettleLimitS - 30.0);
+        const auto user = [&r]() -> StationUser& { return *r.fx->setup().station_users.asked.at(3); };
+        user().proof.epochs = 360;
+        user().proof.held_run = holds ? 305 : R::kHoldEpochs - 1;
+        user().proof.fail = holds ? kStationUserBarSigma : kStationUserBarSigma | kStationUserBarHold;
+        r.step(6);
+        EXPECT_EQ(r.q().extended, 0);   // not before the limit
+        r.step(6);
+        EXPECT_EQ(r.q().extended, holds ? 1 : 0);
+        EXPECT_EQ(r.q().again_limit, holds ? 0 : 1);
+        EXPECT_EQ(r.underProof(), holds);
+        EXPECT_TRUE(r.rec().ask.open());
+        if (!holds) continue;
+        EXPECT_EQ(user().proof.epochs, 360);   // the same proof
+        user().start_s = r.now() - (2.0 * R::kSettleLimitS - 30.0);
+        r.step(6);
+        EXPECT_TRUE(r.underProof());
+        r.step(6);   // the second limit: once is once, whatever it holds
+        EXPECT_FALSE(r.underProof());
+        EXPECT_EQ(r.q().extended, 1);
+        EXPECT_EQ(r.q().again_limit, 1);
+        EXPECT_TRUE(r.rec().ask.open());
+        EXPECT_EQ(r.rec().state, S::In);
+    }
 }
 
 TEST(StationQuestionRun, AnotherOutEdgeAndAnOpeningEndIt) {

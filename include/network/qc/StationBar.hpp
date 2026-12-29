@@ -2,7 +2,7 @@
 /**
  * @file StationBar.hpp
  * @brief The bar on new integers at a station under a question, by constellation
- *        (@c network.station_verdict_question "closing", "quiet", "near").
+ *        (@c network.station_verdict_question "closing", "quiet").
  *
  * While a question stands (network/qc/StationQuestion.hpp) the station may stand at a wrong place, and what it decides
  * then is wrong.  The bar keeps it from deciding; what it held before stays under the monitors that release holds.
@@ -14,16 +14,15 @@
  * proof settles at another place that is not taken, the whole station is barred.  At its begin a bar gives back what the
  * barred constellations decided since the station's last ordinary window.
  *
- * **What ends it**, by the key's value, each with the earlier ones:
+ * **What ends it**, by the key's value, the second with the first:
  *
  * | value | the bar ends |
  * |---|---|
  * | "closing" | when the question is closed |
  * | "quiet" | at a window without a refused link of the barred constellations, and with evidence (@ref stationBarEvidence) |
- * | "near" | when the station's receiver excludes a place @ref StationBarRule::kNearM off at @ref StationBarRule::kNearSigmas stated sigmas (@ref stationBarNear): what does harm stands far off, and that is known long before the proof settles |
  *
- * The question and its proof go on after an early end.  At the next window that would ask, the bar begins again; not while
- * the receiver excludes a far place ("near").  A bar for a proof that settled elsewhere is ended by the closing alone.
+ * The question and its proof go on after an early end.  At the next window that would ask, the bar begins again.  A bar for
+ * a proof that settled elsewhere is ended by the closing alone.
  *
  * **After it the links come back one an epoch** (easing), the most certain first: ten epochs of their own after the bar's
  * end would otherwise give them all back at one.  The datum roles come back with the first ordinary window with evidence,
@@ -42,20 +41,6 @@
 #include "network/qc/StationAsk.hpp"   // StationAskLinks, StationAskTally, net::StationAskState
 
 namespace GnssProcessor {
-
-/// The bar's numbers.
-struct StationBarRule {
-    static constexpr double kNearM = 0.20;        ///< "near": the distance across that is excluded (m).
-    static constexpr double kNearSigmas = 3.0;    ///< At this many of the receiver's stated sigmas.
-};
-
-/**
- * @brief Whether a receiver's epoch excludes a place @ref StationBarRule::kNearM off, across: its offset and
- *        @ref StationBarRule::kNearSigmas of its larger stated sigma together under that distance.
- * @param e The epoch.
- * @return False without a stated sigma.
- */
-bool stationBarNear(const StationUserEpoch& e);
 
 /**
  * @brief Whether the open window says anything about the links a bar holds back: of the station's counted links of the

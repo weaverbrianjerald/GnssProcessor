@@ -301,13 +301,12 @@ struct StationUser {
     std::unique_ptr<RealTimeEngine> engine;   ///< The user engine; null when its initialization failed.
     Eigen::Vector3d held_arp{Eigen::Vector3d::Zero()};   ///< The held coordinate at the antenna reference point (ECEF, m).
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
-    double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s).
+    double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s, or a question's proof that holds its integers: network/qc/StationQuestion.hpp).
     std::string     signals_named;            ///< The signals its last sta_user_signals row named.
     StationUserProof proof;                   ///< The settle test.
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).
     long long       place_next_epoch = 0;     ///< The proof's epoch from which the next one may be read.
     double          place_chance = 1.0;       ///< The last one's chance.
-    bool            near = false;             ///< A question's proof: its receiver excludes a place 20 cm off (network/qc/StationBar.hpp).
     bool            elsewhere = false;        ///< A question's proof: settled at another place that is not taken, said once (network/qc/StationQuestion.hpp).
 };
 

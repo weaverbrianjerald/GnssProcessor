@@ -54,7 +54,6 @@ std::optional<StationQuestionForm> stationQuestionFormOf(const std::string& name
     if (name == "proof") return StationQuestionForm::Proof;
     if (name == "closing") return StationQuestionForm::Closing;
     if (name == "quiet") return StationQuestionForm::Quiet;
-    if (name == "near") return StationQuestionForm::Near;
     return std::nullopt;
 }
 
@@ -64,7 +63,6 @@ const char* stationQuestionFormName(StationQuestionForm f) {
         case StationQuestionForm::Proof: return "proof";
         case StationQuestionForm::Closing: return "closing";
         case StationQuestionForm::Quiet: return "quiet";
-        case StationQuestionForm::Near: return "near";
     }
     return "off";
 }
@@ -81,7 +79,11 @@ StationProofWord stationQuestionProofRead(const StationReturnCheckSinks& sinks, 
 }
 
 bool stationQuestionProofOver(const StationUser& u, double now_s) {
-    return u.start_s >= 0.0 && now_s - u.start_s >= StationUserRule::kSettleLimitS - 1e-6;
+    return u.start_s >= 0.0 && now_s - u.start_s >= StationUserRule::kSettleLimitS + u.extended_s - 1e-6;
+}
+
+bool stationQuestionProofMayGoOn(const StationUser& u) {
+    return u.extended_s <= 0.0 && u.proof.epochs > 0 && (u.proof.fail & kStationUserBarHold) == 0;
 }
 
 void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
@@ -151,9 +153,25 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
             if (tally.restart) {
                 ++q.again_gap;
                 again(si, name, "network_gap", asked_s);
-            } else if (stationQuestionProofOver(*it->second, now_s)) {
-                ++q.again_limit;
-                again(si, name, "limit", asked_s);
+            } else if (StationUser& u = *it->second; stationQuestionProofOver(u, now_s)) {
+                if (stationQuestionProofMayGoOn(u)) {
+                    u.extended_s = StationUserRule::kSettleLimitS;
+                    ++q.extended;
+                    const Eigen::Vector3d& sig = u.proof.last_sigma_enu;
+                    report.push_back(fmt::format("PROOF GOES ON {} at tow {:.1f}: not settled in {:.0f} min, its receiver holds its "
+                                                 "integers for {} epoch(s), failing: {}; it goes on for {:.0f} min at most, once",
+                                                 name, se.time.tow, (now_s - u.start_s) / 60.0, u.proof.held_run,
+                                                 stationUserBarsText(u.proof.fail), u.extended_s / 60.0));
+                    if (topo)
+                        traces.emitEvent(se.time, "TOPOLOGY", "sta_question_extended", "", name, (now_s - u.start_s) / 60.0,
+                                         u.extended_s / 60.0, "prove",
+                                         fmt::format("fail={};held_run={};epochs={};sigma={:.4f},{:.4f},{:.4f};minutes={:.1f}",
+                                                     stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, sig.x(),
+                                                     sig.y(), sig.z(), (now_s - asked_s) / 60.0));
+                } else {
+                    ++q.again_limit;
+                    again(si, name, "limit", asked_s);
+                }
             }
         }
         const auto obs = se.by_station.find(name);
@@ -182,20 +200,6 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                              fmt::format("{};var_code={:.4f};var_phase={:.4f};fail={};held_run={};epochs={};minutes={:.1f}",
                                          enuText(e->offset_enu, e->sigma_enu), u.proof.var_code, u.proof.var_phase,
                                          stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, minutes));
-        // Far off or not: what a receiver knows long before its proof settles.
-        if (const bool near = stationBarNear(*e); near != u.near) {
-            u.near = near;
-            ++(near ? q.near : q.near_lost);
-            if (topo)
-                traces.emitEvent(se.time, "TOPOLOGY", "sta_question_near", "", name,
-                                 std::hypot(e->offset_enu.x(), e->offset_enu.y()), StationBarRule::kNearM,
-                                 near ? "excludes" : "excludes_no_longer",
-                                 fmt::format("{};minutes={:.1f};held_run={}", enuText(e->offset_enu, e->sigma_enu), minutes,
-                                             u.proof.held_run));
-        }
-        if (ctx.knobs.station_question == StationQuestionForm::Near && u.near && rec.ask.barred()
-            && rec.ask.bar_by == StationBarBy::Question && (word == StationProofWord::Open))
-            stationBarEnd(run, se.time, si, rec.ask, "near", true);
         if (word == StationProofWord::Open) continue;
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double across = std::hypot(off.x(), off.y());
@@ -217,9 +221,9 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
         if (topo)
             traces.emitEvent(se.time, "TOPOLOGY", "sta_question_closed", "", name, across, StationUserRule::kFloorHM,
                              adopt ? "adopt" : "keep",
-                             fmt::format("at={};{};minutes={:.1f};var_code={:.4f};var_phase={:.4f}{}",
-                                         adopt ? "adopted" : "held", enuText(off, sig), minutes, u.proof.var_code,
-                                         u.proof.var_phase, words));
+                             fmt::format("at={};{};minutes={:.1f};extended={};var_code={:.4f};var_phase={:.4f}{}",
+                                         adopt ? "adopted" : "held", enuText(off, sig), minutes, u.extended_s > 0.0 ? 1 : 0,
+                                         u.proof.var_code, u.proof.var_phase, words));
         if (adopt) {
             ++q.adopted;
             report.push_back(fmt::format("NEW PLACE {} at tow {:.1f}: its proof settled at {}, {:.0f} min after the question; "
@@ -271,25 +275,22 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
                 n.not_asked_shield, n.given_up);
     v.log->info("Network (station verdict, the question answered by the proof): {} proof(s) begun ({} receiver(s) failed to "
                 "start), {} epoch(s) with a solution.  {} question(s) closed at the held place, {:.0f} min after the question "
-                "in the mean; {} at a new place, adopted; {} settled at another place that was not taken; {} proof(s) begun "
-                "again after {:.0f} min unsettled, {} after a network-wide gap.  {} ended by another out edge, {} by an "
+                "in the mean; {} at a new place, adopted; {} settled at another place that was not taken; {} proof(s) went on past "
+                "their limit of {:.0f} min, their receiver holding its integers; {} begun again there, {} after a network-wide gap.  {} ended by another out edge, {} by an "
                 "opening; {} put back by a warm resume; {} stand at the end{}{}.  {} wrong first link(s) opened after a "
                 "closing.  Rule K's own bar named {} time(s) and took nobody out.",
                 q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0,
-                q.adopted, q.elsewhere, q.again_limit, StationUserRule::kSettleLimitS / 60.0, q.again_gap, n.overtaken,
+                q.adopted, q.elsewhere, q.extended, StationUserRule::kSettleLimitS / 60.0, q.again_limit, q.again_gap, n.overtaken,
                 n.ended_opening, q.restored, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
-    v.log->info("Network (station verdict, the question answered by the proof): {} receiver(s) came to exclude a place {:g} m off "
-                "at {:g} stated sigmas, {} took that word back later.", q.near, StationBarRule::kNearM,
-                StationBarRule::kNearSigmas, q.near_lost);
     if (!stationQuestionBars(ctx.knobs.station_question)) return 0;
     const NetworkRingFix* rf = ctx.carry.ring_fix.get();
     v.log->info("Network (station verdict, the bar): ARMED, datum roles {}.  {} bar(s) begun ({} at a return), {} made the whole "
-                "station's; {:.0f} min barred in the bars ended: {} at the closing, {} at a window without a refused link, {} by the "
-                "receiver's word, {} at an ordinary window after a return, {} at that bar's limit, {} dropped for another actor.  "
+                "station's; {:.0f} min barred in the bars ended: {} at the closing, {} at a window without a refused link, "
+                "{} at an ordinary window after a return, {} at that bar's limit, {} dropped for another actor.  "
                 "{} link-epoch(s) refused by a bar, {} link-epoch(s) waited for their turn after one, {} easing(s) ended at an "
                 "ordinary window; {} integer(s) given back at a bar's later begin, {} link(s) that left the tree under a bar kept "
                 "none.", ctx.knobs.question_roles ? "given up too" : "kept", q.bars, q.bars_return, q.bars_widened, q.bar_minutes,
-                q.ended_closing, q.ended_quiet, q.ended_near, q.ended_ordinary, q.ended_limit, q.ended_other,
+                q.ended_closing, q.ended_quiet, q.ended_ordinary, q.ended_limit, q.ended_other,
                 rf != nullptr ? rf->counters.refused[static_cast<std::size_t>(RingFixRefuse::Asked)] : 0,
                 rf != nullptr ? rf->counters.refused_one_an_epoch : 0, q.eased, q.bar_given_up, n.not_inherited);
     return 0;

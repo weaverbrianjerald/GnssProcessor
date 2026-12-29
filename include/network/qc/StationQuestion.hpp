@@ -19,7 +19,11 @@
  * | settles at the held place | closed | stays in |
  * | settles at another place, taken | closed | the return's adoption (@ref stationReturnAdopt): new held coordinate, its integers given back, a cold entry at the next epoch |
  * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
- * | is not settled after @ref StationUserRule::kSettleLimitS | stands | stays in, a new proof begins |
+ * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
+ * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
+ *
+ * A receiver that holds its integers lacks time and nothing else: its stated sigma falls with every epoch, and a new proof
+ * would begin without them.  One that holds none may hang on a wrong satellite or a wrong integer, and begins anew.
  *
  * No station goes out for want of an answer.  Taken or not is the return's own rule, unchanged: past the floors of "moved"
  * (@ref stationUserMoveOf), and under 4 cm only on the place test's word.
@@ -32,13 +36,13 @@
  * the search for a wrong first link runs, both as after "not moved" (network/qc/StationAsk.hpp).
  *
  * **The bar** on new integers and datum roles while the question stands is network/qc/StationBar.hpp: the form "proof" sets
- * none, "closing", "quiet" and "near" bar the constellations that asked and name what ends it.
+ * none, "closing" and "quiet" bar the constellations that asked and name what ends it.
  *
  * Edges, events of @c network.trace_topology with the station's identity: @c sta_asked and @c sta_ask_ended
  * (network/qc/StationAsk.cpp), the bar's own, @c sta_question_proof (a proof begun, or its receiver failed), @c sta_question_elsewhere,
- * @c sta_question_again (cause limit or network_gap), @c sta_question_closed, @c sta_adopted; measure only:
- * @c sta_question_window (a closed window's offset, sigma, ratios and failing bars) and @c sta_question_near (the receiver
- * came to exclude a place 20 cm off, or no longer does).
+ * @c sta_question_extended (a proof goes on past the limit), @c sta_question_again (cause limit or network_gap),
+ * @c sta_question_closed, @c sta_adopted; measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
+ * failing bars).
  *
  * A restart from a saved state keeps the question (station memory, line SQ) and begins its proof again.
  *
@@ -63,7 +67,7 @@ struct StationUserEpoch;
 
 /**
  * @brief The configured form by name.
- * @param name "off", "proof", "closing", "quiet" or "near".
+ * @param name "off", "proof", "closing" or "quiet".
  * @return The form, or nothing for another name.
  */
 std::optional<StationQuestionForm> stationQuestionFormOf(const std::string& name);
@@ -95,11 +99,20 @@ StationProofWord stationQuestionProofRead(const StationReturnCheckSinks& sinks, 
                                           bool place_test);
 
 /**
- * @brief Whether a question's proof has run for @ref StationUserRule::kSettleLimitS without settling.
- * @param u     The receiver (its start).
+ * @brief Whether a question's proof has reached its limit without settling: @ref StationUserRule::kSettleLimitS after its
+ *        begin, and the extension it was given.
+ * @param u     The receiver (its start, its extension).
  * @param now_s The epoch (continuous GPS seconds).
  */
 bool stationQuestionProofOver(const StationUser& u, double now_s);
+
+/**
+ * @brief Whether a question's proof at its limit may go on: once, for @ref StationUserRule::kSettleLimitS more, while its
+ *        receiver holds its integers (the settle test's bar "hold": held pairs at each of the last
+ *        @ref StationUserRule::kHoldEpochs epochs).
+ * @param u The receiver (its proof, the extension it was given).
+ */
+bool stationQuestionProofMayGoOn(const StationUser& u);
 
 /**
  * @brief The questions that stand, at one epoch: each station's still receiver steps with the station's observations on
