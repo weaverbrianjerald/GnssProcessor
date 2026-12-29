@@ -172,7 +172,7 @@ run	carry.d5_calib_state_prev	ColdStart	off		key off in the reference files
 run	carry.rhs_attrib_done	ColdStart	report	trace	traces, counters or written anew
 run	carry.sh_a00_was_in_band	ColdStart	off		key off in the reference files
 run	carry.mdb	ColdStart	report	trace	traces, counters or written anew
-run	carry.vcf	ColdStart	HOLE	product	each class's running scale, fed by the census: with both begun anew every stated clock accuracy is off, on day 146 up to 1.8 times for half an hour; the corrections the same
+run	carry.vcf	ColdStart	held	product	station section, lines VF and VC; the tables by hour and the counts of rows begin anew, for a report
 run	carry.last_vce_hour	ColdStart	report	trace	traces, counters or written anew
 run	carry.first_vce_s	ColdStart	report	trace	traces, counters or written anew
 run	carry.vce_apply	ColdStart	off		key off in the reference files
@@ -254,7 +254,7 @@ run	counters.shdev_demean_epochs_total	ColdStart	report
 run	counters.shdev_demean_sta_total	ColdStart	report		
 run	counters.shdev_demean_abs_g_sum	ColdStart	report		
 run	counters.shdev_d5_keeps_total	ColdStart	report		
-run	counters.redun_epochs	ColdStart	HOLE	tests	the census sweeps every tenth epoch counted from the start; its sweeps feed carry.vcf
+run	counters.redun_epochs	ColdStart	held	tests	station section, line VF
 run	counters.redun_cov_warned	ColdStart	report		
 run	counters.redun_closure_warned	ColdStart	report		
 run	counters.mdb_seq	ColdStart	report	trace	spaces the event rows of a line of sight
