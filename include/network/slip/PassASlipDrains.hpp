@@ -89,10 +89,11 @@ void passAIfTdStage(const PassAView& v, RelevelEpochState* relevel_ptr,
  * Sited first of the readings of those values: a station read as moved is left out of the
  * satellites' steps (@ref passASatelliteStepStage).  Nothing is acted on here.
  *
- * @param v The PASS A view of the epoch (the detectors' published jumps and the modelled rows are read).
+ * @param v         The PASS A view of the epoch (the detectors' published jumps and the modelled rows are read).
+ * @param over_stop The jumps span a stop of the network (@ref stationMoveReadings).
  * @return The readings and the stations read as moved; empty, not @c armed, with the key off.
  */
-StationMoveEpoch passAStationMoveReadStage(const PassAView& v);
+StationMoveEpoch passAStationMoveReadStage(const PassAView& v, bool over_stop = false);
 
 /**
  * @brief Settles the epoch's moves and answers them: route D of the earthquake response.
@@ -116,7 +117,8 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
  *
  * With the test of the held integers the slip detectors start anew there (@ref networkStopReturn), and the epoch's own
  * readings are empty.  The detectors as they were before the stop are run on the epoch's observations, the moves are read from
- * them and answered as at any other epoch (@ref passAStationMoveSettleStage), and the copies are dropped.  Only the openings
+ * them and answered as at any other epoch (@ref passAStationMoveSettleStage), and the copies are dropped.  A chain whose
+ * reference changed over the stop gets back what the detector moved it by (@ref stationMoveReadings).  Only the openings
  * and their records stay: the stations' own detectors, their resets and the epoch's readings are left as they were, so no
  * arc is restarted for a difference that spans the stop.  The test of the held integers takes the stations opened here as
  * moved (network/ar/RingFixStopStation.hpp).

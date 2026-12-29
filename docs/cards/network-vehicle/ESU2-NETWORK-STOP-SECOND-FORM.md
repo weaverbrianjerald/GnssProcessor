@@ -454,3 +454,29 @@ Where a block of stations moves by only 5 cm inside a stop and all return togeth
 - **What is built against it and not on `main`:** the noise scale that the stations share (`net/station-move-shared-scale-2026-12-28`, card RDS); by its offer 254 wrong link-epochs for 1,579 in this case.
 
 The arming of this morning stands (the managing session). Found and counted by the session netstop-next.
+
+## 2026-12-28: route D keeps the row of a chain whose reference changed over the stop
+
+Route D of the earthquake response reads a station's move from the slip test's values over the stop. When a chain's reference satellite had changed, the detector had moved
+the chain by a median of its own, and route D left the chain's offset free, which costs the fit a row. Over an hour's stop that is 50 to 60 % of the chains of a global network.
+The amount is known where the new reference was tracked before the stop: it is that satellite's own value with its sign turned. It is now put back and the offset keeps its prior.
+No key; only over a stop. An epoch without a stop before it reads as it did.
+
+Branch `net/lost-row-over-stop-2026-12-28` (858d081), engine bb9f1e2f39d942bc against `int` 10941e0 (3da756bd564b645b), the same files on both sides. Forecast frozen before the code:
+`D:/GnssProcessorSupport/gates/earthquake_r46/lost_row/FORECAST.md` (reader of the form: netstop-next). Runs `runs_bf/_rap_LW_*`.
+
+| an hour's stop, common return | chains whose reference changed | read as moved, before and now | at rest read | products |
+|---|---:|---|---|---|
+| simulator, 20 of 60 moved by 2 to 52 cm | 65 of 120 | 2, **8** | none | equal to the byte before the stop; after it 0 wrong integers, held link-epochs 62,347 and 62,104 |
+| Oregon, 30 of 45 moved by 20 cm | 4 of 85 | 27, 27 | P39200USA, as before | equal to the byte |
+| Oregon, by 50 cm | 4 of 85 | 28, 28 | P39200USA, as before | equal to the byte |
+| days 146, 147, 154, 155, nothing moved | 48 to 63 of 104 to 108 | 0, 0 | none | equal to the byte |
+| the record's stop run (`runs_rK/_rap_GE20_simstop`) | | 2, **8** | none | equal to the byte before the stop; the same 13 stations opened; 0 wrong of 234,950 (235,205 before) |
+| the equality set's stop with GPS alone (`_rap_AR_gps146_stop`) | | the response is off | | equal to the byte |
+
+- **What it gives today is small.** At a common return route A opens the same 13 stations at the same epoch. The row matters where a station is judged by itself: at a late return and with
+  the shared scale (card RDS).
+- **Forecast, missed:** S43000SIM reads 6.0 for a forecast of 6.6, LKVW00USA 7.9 for 7.4 and 10.0 for 9.5. The five others are within 0.2.
+- **0.4 % fewer links held on the simulator, explained.** Four stations are opened by route D in place of route A. The test of the held integers then takes them as moved with the place free,
+  where route A's opening comes with a solved offset. S53000SIM, with six arcs, has four integers that cannot be proven in place of two and loses 236 link-epochs. A remedy would hand route D's
+  own displacement and its covariance to that test. Not built.
