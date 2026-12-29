@@ -182,3 +182,31 @@ before the new draw was frozen, was missed by the form with the first two mends 
 So with a bar that word ends the question: the station goes out by the verdict's out edge (`sta_out`, `sta_ask_ended` with cause `far`, counted), and its receiver goes along, so that the proof loses no time
 and keeps its one extension past three hours. Four centimetres is the distance from which the return adopts a settled place without the place test: the word anticipates that proof and overrules nothing.
 What the form is for stays: a station at rest is not taken out on a count of refused links. Rule K did that four times in the 23 planted runs read.
+
+## 8. The proof of the three mends, on one code (2026-12-29)
+
+Code 999d85103, Linux, "quiet" beside rule K, 58 runs. Forecast `draw4/FORECAST_draw4.md` in the gate folder (ffc5a0e1563e8526), frozen before the nine new cases were run. New: datum receivers S03 and S10
+(Galileo), S07, S13 and S01 (GPS), 7.3 to 9.9 cm, from 00:00:30, 12:00:30 and 16:00:30; S16 6.0 cm, S34 33.5, S12 6.5, S14 27.3. The seventeen known cases ran again. Wrong integers by `closure4.py`: held links and the
+tree's links beside the simulator's truth, every epoch.
+
+| bar | nine new cases | all 26 |
+|---|---|---|
+| three datum receivers asked, both systems, two hours or more | five, three hours | six |
+| every asked station proven by the end | 9 of 9 | 26 of 26 (rule K: S15 and S36 not) |
+| adopted within 2 cm of the truth | largest 6.3 mm | 6.3 mm |
+| 0 wrong at stations at rest from question to answer | **missed by the letter:** 2 link-epochs at S03, in the question's own epoch, in both forms alike; "quiet" ends them there | the same two |
+| no gross line at a datum receiver that asked | 0 | 0 |
+| nobody out for good after its return | nobody | nobody |
+| receivers: the middle within 2 mm of rule K's, none worse by over 5 | **missed at S03:** one 17.5 mm worse, two never fix. Met at eight | met at S02, S32 and S26 |
+| no fault, three hours: 0 wrong, nobody adopted or out | 0; nobody | |
+
+| beside rule K | nine new cases | all 26 |
+|---|---|---|
+| held links | -0.56 %; **S03 -7.9 %**, the others -0.3 to +1.9 | -0.14 %; without S03 +0.15 % (-0.5 to +1.9) |
+| wrong link-epochs at the planted station, held and tree | 3,256 for 5,202 | 7,608 for 13,339 |
+| at stations at rest | 218 for 229 | 218 for 229 |
+| stations at rest taken out | 0 for 3 | **0 for 7** (47 were asked) |
+
+**S03.** Its 9.9 cm had put five Galileo satellites 0.24 to 0.41 cycle off for the whole network before it was asked, in both forms. After it left at 01:20 E09 and E18 stayed off and E25 came to 0.49; three satellites
+stood locked for three hours. Under rule K, where S03 stayed until 03:20, all were right from 03:00. It is the level of a satellite that hung on one station (card SLA, `network.ring_fix.level_agreement`), which acts under
+either form; here the early handover met it at its worst. The other four datum receivers were free of it within the hour.
