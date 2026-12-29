@@ -288,8 +288,8 @@ struct StationVerdictCounters {
     long long sv_v_dropped = 0;            ///< Open windows of a station out dropped (rows from before its out edge, never read).
     long long sv_v_ref_restarts = 0;       ///< References started again at an adoption or an operator's coordinate.
     // The verdict's start at a network-wide gap (stationVerdictRestartDue).
-    double    sv_last_s = -1.0;            ///< The last epoch the verdict read (continuous GPS seconds; -1: none, as after a warm resume).
-    bool      sv_resumed = false;          ///< The verdict's states were put back by a warm resume: its windows started again there.
+    double    sv_last_s = -1.0;            ///< The last epoch the verdict read (continuous GPS seconds; -1: none).  In the saved state (line VN).
+    bool      sv_resumed = false;          ///< The verdict's states were put back by a warm resume from a state without its windows: they started again there.
     long long sv_restarts = 0;             ///< Epochs at which the network's epochs resumed after a gap longer than the guard.
     double    sv_restart_max_gap_s = 0.0;  ///< The longest of those gaps (s).
     long long sv_restart_cleared = 0;      ///< Suspect stations cleared at them.
@@ -409,7 +409,8 @@ StationVerdictEdges stationVerdictStep(net::StationVerdictRecord& rec, const Sta
 
 /**
  * @brief The time since the last epoch the verdict read (s): the gap @ref stationVerdictRestartDue tests.  0 at the
- *        verdict's first epoch, a warm resume's included.  Read before networkStationVerdict writes this epoch, by
+ *        verdict's first epoch; after a warm resume the stop counts, but from a state without the verdict's windows
+ *        (line VN) it is 0 there too.  Read before networkStationVerdict writes this epoch, by
  *        networkPostfitSigma0 and networkStationReturn, which run before it at the same epochs.
  * @param c     The counters (their last epoch).
  * @param now_s This epoch (continuous GPS seconds).

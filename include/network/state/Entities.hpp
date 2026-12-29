@@ -866,8 +866,8 @@ struct StationWayBack {
 
 /// One station's verdict (network.station_verdict).  Written by networkStationVerdict (after the FrameDiag observers),
 /// the return, the way back and the operator's commands; read at the next epoch by networkStationVerdictWithhold (Out)
-/// and the chain's election (not In).  Carried across a warm resume in the station memory section (SV lines), but for
-/// the windows of rule K, the pull and rule V (started again), the shield's flag, the gap time, the planted return time,
+/// and the chain's election (not In).  Carried across a warm resume in the station memory section (SV lines; the windows
+/// of rule K, the pull and rule V in the lines VW), but for the shield's flag, the gap time, the planted return time,
 /// adopted_* and return_sigma_enu.  Clocks: continuous GPS seconds, across the week's roll; *_max_tow: times of week.
 struct StationVerdictRecord {
     StationVerdictState state{StationVerdictState::In};   ///< The current state.
