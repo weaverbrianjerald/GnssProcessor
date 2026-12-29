@@ -4,7 +4,7 @@
 
 - **id:** WLW
 - **topic:** network-vehicle
-- **status:** open
+- **status:** closed
 - **summary:** Registered 2026-12-22. Only the code measures a link's wide lane, and the ring fix takes every epoch's code error as new. Errors at low elevation last for tens of minutes, so 36 decisions of sixteen observed days stood a whole lane off at odds of better than a million to one. The test reads the lane's variance from the link's own arc (five windows, Student's t) and refuses a decision whose pair does not beat every other one by 1,000 to one. Built default off. On three days nobody had seen it refuses 16 of 16 wrong decisions and averts 14 (desk), at 1.4 points of the Galileo held share; in the running network the price was 2.1 points. The link ionosphere screen (card LIS) averts more on the same days and costs no held integer, so this test stays off (ruling of 2026-12-22). Beside the screen it adds 34 minutes without a wrong lane in three days and costs 622 right link-minutes for each, and it locks satellites out that the screen alone keeps, two of them for more than two hours.
 - **dates in the text:** 2026-12-21 to 2026-12-22
 - **knobs / posture:** `network.ring_fix.wl_window_test` (`off`, `count`, `refuse`; default `off`), `network.ring_fix.wl_window_level` (default 1). UNVALIDATED and PARAM, in no reference file.
@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_wl1` (Oregon days 315, 317 and 319 without the test, and the unseen days 314, 313 and 311 on `count`), `D:/GnssProcessorSupport/runs_wlwin` (days 315, 317 and 319 on `count` and on `refuse`), `D:/GnssProcessorSupport/runs_bed` (the simulator bed), `D:/GnssProcessorSupport/runs_lis` (the screen alone and both keys).
 - **source:** the managing session's order of 2026-12-21 (`gates/week_1221/orders/wide_lane_window_test_order.md`) and its rulings of 2026-12-22; desk page `gates/orbit_design_1221/WIDE_LANE_SIGMA.md`; reports `orbit-design_02.md`, `_04.md`, `_05.md`, `_07.md` to `_10.md` and `_13.md`, and `regional-loss_04.md`, in `gates/week_1221/reports/`.
 
-**Outcome.** The test does what it was built for and stays off. On three observed days nobody had seen it refuses all 16 wrong decisions, on a simulator day it averts 15 of 19. But it loses 21 right link-minutes for each wrong one it averts, and the link ionosphere screen (card LIS) averts more of the same faults and loses none. Beside the screen it adds 34 minutes without a wrong lane in three days and costs 622 right link-minutes for each, and it locks satellites out that the screen alone keeps, two of them for more than two hours (section 14). Its place is a network whose stations have bad code and no neighbours. Neither test sees an error all stations share.
+**Outcome.** The test does what it was built for and stays off. On three observed days nobody had seen it refuses all 16 wrong decisions, on a simulator day it averts 15 of 19. But it loses 21 right link-minutes for each wrong one it averts, and the link ionosphere screen (card LIS) averts more of the same faults and loses none. Beside the screen it adds 34 minutes without a wrong lane in three days and costs 622 right link-minutes for each, and it locks satellites out that the screen alone keeps, two of them for more than two hours (section 14). Its place is a network whose stations have bad code and no neighbours. Neither test sees an error all stations share. Closed 2026-12-28; nothing is owed for the reference files.
 
 ## 1. The fault
 
@@ -87,7 +87,7 @@ Both misses of the three days are at FWBD on day 315 (E32 and E27). The code sto
 the birth to the decision, 46 and 47 epochs. No spread of windows shows an error that does not change.
 
 The neighbours' ionosphere, averaged over the whole arc, names both, as it names all eight. The link ionosphere screen (card
-[LIS](LIS-LINK-IONOSPHERE-SCREEN.md)) has one epoch. Its desk test on the same days names five of the eight at the decision,
+[LIS](../../../cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md)) has one epoch. Its desk test on the same days names five of the eight at the decision,
 MDMT E02 6.5 minutes later, ONAB E21 after 29 minutes and FWBD E27 after 69, because a rough ionosphere leaves them untestable
 at first. **On paper the two tests together stop seven of the eight at the decision.** They belong together: this one for a
 network without neighbours, the screen where there are neighbours, and neither alone.
@@ -120,7 +120,7 @@ Oregon days 315, 317 and 319, 24 hours, round 50d's engine (7d47f39e620c72e4), t
 Every forecast below was frozen before its runs. Engine of round 50d (7d47f39e620c72e4), five windows at 1 in 1,000.
 
 **Three days nobody had seen** (Oregon days 314, 313 and 311, `count`, report 09). The wrong decisions were named and the list closed
-before the test was applied. A second reader (card [LIS](LIS-LINK-IONOSPHERE-SCREEN.md)) named 13 of the 16 on its own and accepts the other three.
+before the test was applied. A second reader (card [LIS](../../../cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md)) named 13 of the 16 on its own and accepts the other three.
 
 | | Forecast (range) | Result |
 |---|---|---|
@@ -169,7 +169,7 @@ test, 16 of them at the twelve stations with bad code. The test averts 15. One p
 **The engine's audit line counts too many** once a wrong link is an edge of the tree: 120 wrong decisions for the 19, 5 for the 4 with the
 test. The count free of frames is `gates/manager_tools/audit_free_of_frames.py`.
 
-**Beside the link ionosphere screen** (card [LIS](LIS-LINK-IONOSPHERE-SCREEN.md)), days 315, 317 and 319 in the running network, eight wrong decisions:
+**Beside the link ionosphere screen** (card [LIS](../../../cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md)), days 315, 317 and 319 in the running network, eight wrong decisions:
 
 | | Refused at the decision | Minutes on a wrong lane | Galileo held share lost |
 |---|---|---|---|
@@ -186,7 +186,7 @@ test. The count free of frames is `gates/manager_tools/audit_free_of_frames.py`.
 ## 11. Both tests together
 
 Days 315, 317 and 319, `runs_lis/_rap_LB_n<day>_24`, engine of round 50e, both forecasts frozen before. This card's session and card
-[LIS](LIS-LINK-IONOSPHERE-SCREEN.md)'s read them apart and agree.
+[LIS](../../../cards/network-vehicle/LIS-LINK-IONOSPHERE-SCREEN.md)'s read them apart and agree.
 
 | | Refused at the decision | Minutes on a wrong lane | Galileo held share lost | Satellites locked out |
 |---|---|---|---|---|
@@ -258,4 +258,4 @@ From `gates/week_1221/reports/cards-census_08.md`, each point checked at its sou
   8.6 points of held share after the first hour, and 4 of the 12 wrong decisions known on 2026-12-21 still end on the wrong lane (desk,
   `gates/orbit_design_1221/out/wl_cost.txt` and `out/wl_cases.txt`, reading F2 at 1 in 1,000,000).
 - **For a network without neighbours the third frequency is what is left.** It has been an open question to the author since 2026-11-19 (card
-  [THI](../tooling/THI_threshold_inventory_2026-11-19.md), decisions for the author, point 4).
+  [THI](../../../cards/tooling/THI_threshold_inventory_2026-11-19.md), decisions for the author, point 4).

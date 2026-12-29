@@ -210,7 +210,7 @@ Order of the managing session. A desk reading on the networks of Oregon days 314
 stood. List B (515f052) changed the reference files afterwards. The rows run again on them (`runs_rB/_rap_{GE11,BA11}_*_6`) equal the earlier
 ones to the byte in the products and in every link's ionosphere, 18 of 18, so the screen would read the same input.
 
-**Together with the wide-lane window test** ([WLW](WLW-WIDE-LANE-WINDOW-TEST.md)), days 315, 317 and 319, engine m1222r50e,
+**Together with the wide-lane window test** ([WLW](../../record/cards/network-vehicle/WLW-WIDE-LANE-WINDOW-TEST.md)), days 315, 317 and 319, engine m1222r50e,
 `D:/GnssProcessorSupport/runs_lis/_rap_LB_n{315,317,319}_24`. Forecast: `gates/link_iono_screen_1221/FORECAST_both_keys.md`, frozen before the runs. Full
 text: `gates/week_1221/reports/vrs-rover_09.md`; the session `orbit-design` read its own side separately and comes to the same recommendation.
 
