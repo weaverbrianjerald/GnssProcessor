@@ -18,10 +18,10 @@
 - **source:** the managing session's order of 2026-12-28, its rulings 01 to 04, and ruling 01 to the second reader (2026-12-29). Gate folder `D:/GnssProcessorSupport/gates/station_question_1228/`
   (`DESIGN.md`; desk counts `desk/RESULT_desk.md`, `desk/RESULT_variants.md`, each with its forecast frozen before the count).
 
-**Outcome.** Tried on nineteen planted wrong coordinates of the simulator (5 to 50 cm, thirteen stations); every adopted place lies within 11 mm of the true
-one. A second reading (section 6) found that the form harms the network when the station that asks is a constellation's datum receiver, and corrected the counts of
-section 5: beside rule K 2,510 wrong link-epochs for 4,620, and none of rule K's held links at stations at rest is wrong. Two mends follow and are judged on a new
-draw. Not armed. Observed days, BeiDou and GPS L5 are not run.
+**Outcome.** A station whose links are refused is asked and stays in while its own receiver proves its place; one that is a constellation's datum receiver, or that its receiver finds more
+than 4 cm off, goes out at once. On 26 planted stations of the simulator (section 8) all are proven within 6.3 mm, 47 questions at stations at rest take nobody out where rule K took out seven, and wrong integers fall from
+13,339 to 7,608 link-epochs. **One frozen bar is missed, at one datum receiver (S03):** satellites it had shifted stayed off, receivers there did not fix. A trial with the level agreement of card SLA cures most of that. Not
+armed. Observed days, BeiDou and GPS L5 are not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -210,3 +210,16 @@ tree's links beside the simulator's truth, every epoch.
 **S03.** Its 9.9 cm had put five Galileo satellites 0.24 to 0.41 cycle off for the whole network before it was asked, in both forms. After it left at 01:20 E09 and E18 stayed off and E25 came to 0.49; three satellites
 stood locked for three hours. Under rule K, where S03 stayed until 03:20, all were right from 03:00. It is the level of a satellite that hung on one station (card SLA, `network.ring_fix.level_agreement`), which acts under
 either form; here the early handover met it at its worst. The other four datum receivers were free of it within the hour.
+
+**With the level agreement, a trial** (development, no proof: S03 is known; both branches merged in a scratch tree, `network.ring_fix.level_agreement` true on both sides; forecast 33e794ed8bdbb7a8).
+
+| | without the key | with it |
+|---|---|---|
+| S03, held links beside rule K | -7.9 % | **+2.9 %** |
+| S03, the lock alarm after the handover | three hours | 90 minutes |
+| S03, receivers: middle beside rule K; worst | 8.9 for 7.2 mm; 17.5 mm worse, two never fix | 7.1 for 6.4 mm; **12.2 mm worse at S30, which fixes 20 minutes later** |
+| S02, S05 at 10 cm, S30 at 5.7 cm: held links with the key beside without | | +1.7, +0.8, +1.5 % |
+| no fault from 00:00:30 | | the same product, no move |
+
+By its own refutation line the trial is missed as well: one receiver is over 5 mm worse. The two branches merge without a conflict in the code and do not compile together: `ChainElection::barred` asks for the constellation here
+(one call in the level agreement's host test, `solve/ChainDatum.cpp`).
