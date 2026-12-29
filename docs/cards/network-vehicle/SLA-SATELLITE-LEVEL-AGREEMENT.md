@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_sl`; tools, forecasts and outputs `D:/GnssProcessorSupport/gates/week_1228/sat_level/`.
 - **source:** row 69 of the open defects (satellite E30 with station S05 planted 10 cm off); the managing session's order and ruling of 2026-12-29 (`gates/week_1228/orders/sat_level.md`, `sat_level_ruling_01.md`).
 
-**Outcome.** Built, not yet run. At the desk, on the tables of 42 networks, the rule asks for no move on eight fault-free simulator networks, for G04 on 2026 day 146 alone on the observed ones, and names the right step in 17 of 18 moves on networks with a planted station. A floor on the level's stated error, the structural alternative, does not help where no second tie exists and stops ordinary first holds.
+**Outcome.** Built and run on 2026-12-29, default off. On 24 newly planted simulator networks all ten moves are right, long level errors fall from 750 to 89 satellite-minutes, no integer differs free of frames and the held links rise by 0.5 %. On the record only 2026 day 146 moves: G04 is held from 01:01 and 01:11 where it was from 03:01 and 03:19. **One frozen bar is missed:** of 146 receiver readings three are over 5 mm worse (30 over 5 mm better), all at receivers not yet settled. By its own words that refutes arming the rule as it stands; the decision is open.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -64,3 +64,42 @@ Not proposed.
 
 `FORECAST_mend.md` (9bf75ecd05cb7c4e), `FORECAST_mend_2.md` (c8b2c530ec0321de) and `FORECAST_mend_rx.md` (acd817de114a0532, the
 receivers' bar), with `frozen.txt` beside them.
+
+## 5. 2026-12-29: built and run
+
+Engines `gnss_processor_sla1229a.exe` (commit `be39714`) and `gnss_processor_sla1229b.exe` (c14438370176bc1d, `fb6b385`, the final form). Tables and readers in
+`gates/week_1228/sat_level/`.
+
+**What changed after the first runs.** The first build held the rule back when the common wide lane was over 0.15 cycle, a bound the frozen forecast does not have. G04 on day 146 stands at
+-0.17, so its move came at 02:01 for a forecast of 00:50 to 01:15. The bound is now 0.25, the one within which the reference files let a wide lane be decided. N1 to N4 had run before
+the change, so a new draw of 24 networks decides (`FORECAST_draw3.md`, 346826417c2a28f0).
+
+| draw of 24 planted networks (`draw3_grade.txt`) | bar | came | |
+|---|---|---|---|
+| A, long errors without the key | 5 networks or more | 7 | met; six are one natural case, below |
+| B, moves right 5 to 30 minutes after | 9 of 10 | 10 of 10, largest error 0.078 cycle | met |
+| C, satellite-minutes in long errors | a quarter or less | 750 to 89 (12 %) | met |
+| D, held link-epochs; integers unlike free of frames | more; none | +0.49 %, no network fewer; 0 | met |
+| E, removal of the planted station | within 10 minutes | the same epoch in all 24 | met |
+| F, networks without a move | the same bytes | 15 of 15 | met |
+| R1, no receiver worse by over 5 mm | | S27 in D14, 6.3 mm; DARW and SOLO on day 146 with GPS alone, 28.5 and 9.1 | **missed** |
+| R2, the middle not worse by over 1 mm | | worst of 14 moves +0.5 mm | met |
+
+**The fault needs no planted station.** E21 stands 0.27 to 0.50 cycle off for 90 minutes in all six networks started at 09:00, whichever station was planted, and is moved in all six.
+
+**The record** (18 networks and the stop, `sl_record2`): 17 of 19 products are the same bytes; day 146 differs in both rows by one move of G04, at 00:56:30 with two systems and 01:06:30 with GPS
+alone. Five links are held from 01:01 and 01:11 (03:01 and 03:19 without the key), at the integers that the record decides two hours later. With two systems the held link-epochs of the six
+hours fall by 0.12 %, for a forecast of more: G04's link at its old host GUAM00GUM is now refused for its fraction, GUAM's share of refused links reaches 0.353, and rule K takes the station
+out from 01:50 to 03:10. With GPS alone they rise by 0.86 %. One link looks different after GUAM's return (E26, one cycle on both bands): its wind-up is counted a whole turn
+apart, and the phases agree to a millimetre.
+
+**The receivers that missed R1** were still converging at the move. With the satellite usable they fix 5 to 40 minutes sooner, and the height takes 15 to 45 minutes more to settle. Of the 23 readings at
+receivers that held integers at the move none is worse by over 5 mm. SOLO and DARW end where they end without the key (`longer_read.py`). This was read after the bar was missed and does not mend it.
+
+**The edges.** Held links on a moved satellite are released and decided again, the old tie keeps no integer, the mark goes out (unit cases). The clocks are in the saved state: a network started four and a half
+minutes after an agreement began moves E30 at the same epoch, onto the same station, as the one that ran on, and 0 of 45,443 held integers differ in 40 minutes.
+
+**Known cases** (`sl_known1`): eight of eight moves right. E02 with S02 planted, the one wrong step of the desk's reading (0.19 cycle), does not come up: E08's move at 12:51 changes the network before it.
+
+**What the truth reader cannot see:** a GPS reading is ambiguous by 0.53 cycle, one wide-lane cycle, and is settled by the free links where five agree. A GPS error of 0.38 to 0.5 cycle without
+five agreeing links would read as small. Galileo has no such band.
