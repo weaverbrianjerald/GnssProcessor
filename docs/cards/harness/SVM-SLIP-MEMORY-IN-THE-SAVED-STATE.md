@@ -444,3 +444,15 @@ Beside it the start may declare a datum change of every satellite in its first e
 ## 2026-12-29, correction: three clocks, not one (session product-reader)
 
 The section of 00:15 says that the rest of the row stopped in the epoch of an earthquake is one clock 0.18 mm off. Counted again on the same runs (`equal/runs_c`, 41 epochs) with another reader (`D:/GnssProcessorSupport/gates/week_1228/product_reader/last.py`): **three clocks are over 0.1 mm, E15 0.184, G28 0.162 and E25 0.125 mm**; 54 of 57 are over 0.02 mm, and E15 is 0.09 mm off at the last epoch. The cause stands: at S37000SIM the event `pos_restart` names two arcs in the network that ran on and none in the start. No integer, link, counter or mark is unlike. The second reading: `D:/GnssProcessorSupport/gates/clock_follow_1228/SECOND_READING_product-reader_product_memory.md`.
+
+## 2026-12-29: the row that shows the window after an earthquake (session product-reader)
+
+The section of 00:15 says that no row shows the line `KO` opening a station. In its rows `s_late` and `s_late2` the regular sweep of the coordinate screen falls on the late station's own epoch, so the line could not decide. Row `s_late3`: the wave reaches 19 stations at 270330, an epoch of the regular sweep, and S37000SIM one epoch later, moved by 3.5 cm; the network is stopped in between. Engine `gnss_processor_m1229r58.exe`, the reference file's own settings. All under `D:/GnssProcessorSupport/gates/week_1228/window_row/`: the tool `row.py` (bar of `equal_rows.py`, unchanged), `read_row.txt`, the forecast frozen at 10:07:23 before any run.
+
+| network | S37000SIM | the screen's t for it (bar 10) |
+|---|---|---|
+| the one that ran on | opened by route B at 270360 | 16.3 at 270360 |
+| stopped and started | **the same** | 16.3 at 270360 |
+| the same start without the line `KO`, `KS` kept | **never opened** in 41 epochs | no sweep at 270360; 5.0 at the next regular one, 270630; 1.2 at 271230 |
+
+Links, integers, counters, marks and events of the start are those of the network that ran on (41 epochs, 26,982 link-epochs), clocks within 1e-5 mm, the stated accuracy within 4e-10. Without the line the clocks are up to 2.4 mm off, and one link of S37000SIM (E13) is held two epochs sooner. So the line finds a station that a start would miss: after five minutes the network has taken the move into its other unknowns, and the screen no longer sees it.
