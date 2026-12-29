@@ -87,7 +87,7 @@ RingFixLevelVerdict ringFixLevelVerdict(const std::vector<RingFixLevelLink>& lin
         const RingFixLevelLink& l = links[k];
         if (!l.may_host || l.sigma_if > v.sigma_if || !(std::abs(l.frac_wl) <= kRingFixLevelMaxWlCyc)) continue;
         const double d = std::abs(levelWrap(l.frac_if - v.common_if));
-        if (d < best) {
+        if (d < best - kRingFixLevelTieCyc) {   // links as near as each other: the lower index, on every platform
             best = d;
             v.host = static_cast<int>(k);
         }

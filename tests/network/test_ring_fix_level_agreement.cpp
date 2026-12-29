@@ -248,6 +248,8 @@ TEST(RingFixLevelVerdict, TheHostIsAmongTheBetterHalfAndMayHost) {
     v[3].may_host = false;   // the other nearest one (0.33), at a barred station
     v[4].frac_if = 0.345;    // so that 0.31 is nearer than it
     EXPECT_EQ(ringFixLevelVerdict(v, 0).host, 1);
+    v[4].frac_if = 0.34;     // 0.31 and 0.34 equally near the mean (0.325), but for rounding: the lower index
+    EXPECT_EQ(ringFixLevelVerdict(v, 0).host, 1);
     for (RingFixLevelLink& l : v) l.may_host = false;
     const RingFixLevelVerdict none = ringFixLevelVerdict(v, 0);
     EXPECT_EQ(none.cause, RingFixLevelCause::NoHost);

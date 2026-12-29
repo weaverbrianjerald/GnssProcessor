@@ -77,6 +77,8 @@ inline constexpr double kRingFixLevelMinOffsetCyc = 0.15;
 inline constexpr double kRingFixLevelSigmas = 3.0;
 /// The largest common wide-lane fraction, and the largest one of the chosen link (cycles).
 inline constexpr double kRingFixLevelMaxWlCyc = 0.15;
+/// Two links whose distances from the common fraction differ by less than this are equally near (cycles): above a double's rounding.
+inline constexpr double kRingFixLevelTieCyc = 1e-9;
 /// How long the agreement stands without a break before the move is asked for (s).
 inline constexpr double kRingFixLevelStandS = 600.0;
 /// A time without a reading longer than this breaks the agreement (s).
