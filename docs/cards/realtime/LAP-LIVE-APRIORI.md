@@ -269,3 +269,27 @@ Forecast, script and output: `D:/GnssProcessorSupport/gates/card_census_1222/loc
 - **What it does not see:** a satellite stuck by its wide lane alone (E05, day 319, in the run that refuses wide lanes) and one held on wrong integers (G08, day 317). Its end says nothing about the satellite: on day 146 it ended once because 7 float links were left and once because two newly risen links with wide sigmas joined, while the seven old ones stood as before. The first integer came 25 minutes later.
 
 Its limits are fixed sizes. The release of design A (section 4, item 2) must not take them over without a test at a stated level.
+
+## 2026-12-28: `network.sat_gf_latch` at "start" in the reference files
+
+Armed in the 14 GPS + Galileo and GPS-only reference files by the managing session, on the author's rule of 2026-12-27
+("adopt everything that is helpful"). The frozen and BeiDou lineages and the loader default (`window`) are unchanged.
+
+Under `window` the pinned group delays are those of the run's own window, so runs of unlike length give other values, and a
+network without end has no window. `start` pins the value in force at the start and keeps it across a restart.
+
+| | |
+|---|---|
+| cost on the record | none: at the record's start and length both rules give every GPS, Galileo and BeiDou satellite the same bits (eight days, the simulator and its stop run) |
+| outside the record | a six-hour run from 00:00 on days 307 to 320 of 2026 takes other values for 20 to 29 Galileo satellites |
+| limit, to be mended before any live network | a producer that starts before a satellite's record has been sent pins that satellite at zero for good |
+| limit, the same | a refused restore of the held values, or a state without the section, is only a warning |
+| limit, under either rule | a satellite that enters on one band is pinned at about two thirds of the broadcast level (E18 of day 145 at about half) |
+| seen at such an entry | code and clock of a `start` run and a `window` run differ by 25 to 38 mm for 6 to 12 minutes; what one rule alone does to a user is not measured |
+
+The saved state: the key is in no fingerprint, and the values travel in the chain memory. At the windows of the saved states
+`start` and `window` take the same values, so the library of saved states need not be written anew.
+
+Proof: `gates/week_1228/SAT_GROUP_DELAY.md`, `SAT_GROUP_DELAY_RUNS.md` (runs A, B, C),
+`SECOND_READING_state-reader_group_delay.md`, `group_delay/bits.txt`. The unit suite and the arming's own set of the 18
+networks, the simulator's stop and the receiver starts are read on the cluster.
