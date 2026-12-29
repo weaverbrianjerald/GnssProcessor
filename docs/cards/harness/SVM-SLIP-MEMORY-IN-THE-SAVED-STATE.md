@@ -382,3 +382,27 @@ The test flags the same links at the same epochs as in the process that waited: 
 **3. The station verdict's windows** (lines `VN`, `VW`, `VV` of the station section, `network/state/VerdictWindowMemory`): the open window and its origin, the counts of rule K, the pull and rule V. Without them rule K, which reads a station only after six windows, names nobody for an hour after a start.
 
 **A new field needs a verdict.** `docs/status/saved_state_verdicts.tsv` has a line for each of the 278 declared fields that live across epochs and that no snapshot record holds: held by the state, off, for a report only, begun anew without harm, or a hole with what it costs. The suite (`SavedStateVerdicts`) fails when a field is declared without a line, or a line outlives its field.
+
+## 2026-12-28, 22:25: all pieces together: stopped equals never stopped (session saved-state)
+
+Branch of the positions, the joint covariances, the wide-lane memory, the sign statistic and the verdict's windows; the reference files' own settings, no key of a tool. One network runs on from its own state of 02:59:30, one is stopped after an epoch and started from the state it wrote there. `D:/GnssProcessorSupport/gates/week_1228/saved_state/whole/` (`rows.py`, forecasts frozen before the runs).
+
+| row | stopped | solves | what a receiver applies, off, rms | links | other integers |
+|---|---|---:|---:|---|---:|
+| simulator, quiet | after 5 minutes | 50 | 0.00 mm | the same at every epoch | 0 of 32,763 |
+| day 146, quiet | after 5 minutes | 50 | 0.00 | the same | 0 of 32,034 |
+| 20 stations moved, 16 opened | in the epoch of the earthquake | 50 | 0.00 | the same | 0 of 32,723 |
+| the same | 10 minutes after it | 50 | 0.00 | the same; the same 3 stations settle at the same epoch | 0 of 32,171 |
+| a clock jumps by 0.30 m, simulator | in the epoch of the jump | 50 | 0.00 | the same | 0 of 32,763 |
+| the same, day 146 | in the epoch of the jump | 50 | 0.00 | the same | 0 of 32,034 |
+| a station moves, no earthquake response | 11 minutes before its verdict | 41 | 0.00 | the same; **rule K takes it out at the same epoch with the same share (0.516)** | 0 of 25,969 |
+| the same | 4 minutes after its verdict | 41 | 0.00 | the same; it stays out | 0 of 26,241 |
+
+The largest difference of any correction is 1e-7 m on the simulator and 1e-5 m on day 146. **Every product line and every table was then compared, value by value** (`fields.py`, `tables.py`). What still differs:
+
+- **The stated clock accuracy.** On day 146 the start states up to 1.8 times the accuracy of the network that runs on, for half an hour: the scale's running mean and the epochs of the census that feeds it begin anew.
+- **The scope of a datum change in the first epoch after the stop.** The start marks every channel of the constellation, the network that runs on the clocks alone: the emitter has not its last two clocks.
+- The sigma0 of the H line, by 1 to 3 %: stated from the residuals before the solve, about another point of linearisation. Nothing acts on it.
+- Rows that only report (prior residuals, block tests, detectable errors): their sweeps fall on other epochs.
+
+**A mistake put right:** the table of verdicts had left the counters out as "for a report only". One of them, `redun_epochs`, sets the census's epochs. The table now holds them, and members of the emitter, which is no field of the tables, were read by hand.
