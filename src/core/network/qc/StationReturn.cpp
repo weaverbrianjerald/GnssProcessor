@@ -397,6 +397,8 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         const auto running = user_set.users.find(si);
         StationUser* const u_now = running != user_set.users.end() ? running->second.get() : nullptr;
         const double extended_s = u_now != nullptr ? u_now->extended_s : 0.0;
+        // A receiver that went out with its station brings its own clock: the out edge has cleared the record's.
+        if (u_now != nullptr && u_now->from_question && rec.way.proof_s < 0.0) rec.way.proof_s = u_now->start_s;
         if (stationUserSettleLimitReached(rec, now_s, ctx.knobs.station_way_back, extended_s)
             && !stationProofExtend(checks, sta.name, u_now, ctx.knobs.proof_extend_s)
             && !(u_now != nullptr && u_now->from_question

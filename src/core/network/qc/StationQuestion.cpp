@@ -246,7 +246,6 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                                       far_m, kStationQuestionFarM, "its own receiver, far");
             if (rec.final_out == net::StationVerdictFinal::None) {   // its proof goes on where it stands
                 receiver->from_question = true;
-                rec.way.proof_s = receiver->start_s;
                 user_set.users[si] = std::move(receiver);
             }
             continue;

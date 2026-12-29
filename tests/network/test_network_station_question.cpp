@@ -500,6 +500,30 @@ TEST(StationQuestionFar, ItsProofKeepsTheOneExtensionWhereTheStationIsOut) {
     }
 }
 
+TEST(StationQuestionFar, ItsProofHasItsLimitWhereRetriesAreArmed) {
+    QuestionRun r("out_clock", [](nlohmann::json& j) {
+        armQuiet(j);
+        j["network"]["station_verdict_retry"] = true;
+    });
+    ASSERT_TRUE(r.fx->ctx().knobs.station_way_back);
+    r.rec().state = S::Out;
+    r.rec().out_s = r.now() - 9000.0;
+    r.rec().way.proof_s = -1.0;             // as the epoch's end leaves it at an out edge
+    auto u = std::make_unique<StationUser>();
+    u->start_s = r.now() - R::kSettleLimitS;
+    u->proof.epochs = 360;
+    u->proof.fail = kStationUserBarHold;    // no integers: it does not go on
+    u->from_question = true;
+    r.fx->setup().station_users.users[3] = std::move(u);
+    SyncedEpoch se;
+    se.time.week = 2444;
+    se.time.tow = 261060.0;
+    NetworkEpoch ep(se);
+    ep.clock.pl_now_s = r.now();
+    networkStationReturn(r.fx->run(), ep, {});
+    EXPECT_EQ(r.rec().final_out, net::StationVerdictFinal::Unsettled);
+}
+
 TEST(StationQuestionPull, WhatWasReadOfTheOldPlaceIsDropped) {
     net::StationVerdictRecord rec;
     EXPECT_FALSE(stationVerdictPullRestart(rec));   // nothing read
