@@ -2395,9 +2395,9 @@ namespace GnssProcessor {
         NetworkMdbEpoch mdb;                   ///< this epoch's per-(constellation x class) accumulation.
 
         // --- Per-class variance factor ---
-        // Snapshot: exempt (cold start).  Observer state under network.vcf alone; under
+        // Snapshot: the station section's lines VF and VC (network/state/VarianceFactorMemory.hpp).  Observer state under network.vcf alone; under
         // network.vcf_apply its code scale feeds the URA and, with vcf_apply_phase, its phase scale the two RAIM pools;
-        // a warm-resumed leg then reads the a priori scale until the EWMAs re-seed (kVcfApplyMinSweeps sweeps).
+        // from a state without the lines a leg reads the a priori scale until the EWMAs re-seed (kVcfApplyMinSweeps sweeps).
         // Stamped, not cleared by the driver, like the MDB accumulator above.
         NetworkVcfState vcf;                   ///< the epoch accumulator and every class's EWMA.
         // mdb_seq: moved to NetworkServiceCounters (decision D6).

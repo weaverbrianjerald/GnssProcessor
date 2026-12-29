@@ -55,6 +55,7 @@
  *    final out, the pending cold entry, the return time) and with @c station_verdict_fraction, @c _pull or @c _variance
  *    whether it returned at its held coordinate.  Without them a station out before the seam would return unchecked.
  *    Its windows (rule K, the pull, rule V) stand in the lines @c VN, @c VW and @c VV (network/state/VerdictWindowMemory.hpp).
+ *    The residual classes' running scales and the census's phase stand in @c VF and @c VC (network/state/VarianceFactorMemory.hpp);
  *    With @c network.station_verdict_retry the way back's eight fields end the line behind the mark @c WB (the final
  *    edge, the next retry, the failed retries, a retry under way, the last three out edges, the operator's coordinate),
  *    so no wait starts again; with @c network.station_verdict_commands one line @c SC, the last command applied;
