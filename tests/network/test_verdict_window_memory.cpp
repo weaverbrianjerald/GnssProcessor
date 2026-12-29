@@ -171,5 +171,6 @@ TEST(VerdictWindowMemory, NothingWithoutTheVerdict) {
     ASSERT_TRUE(load(cfg, "off", false));
     Bed writer(cfg, {"AAAA", "BBBB"});
     fill(writer);
-    EXPECT_EQ(writer.write().find("\nV"), std::string::npos);
+    const std::string section = writer.write();
+    for (const char* line : {"\nVN,", "\nVW,", "\nVV,"}) EXPECT_EQ(section.find(line), std::string::npos) << line;
 }

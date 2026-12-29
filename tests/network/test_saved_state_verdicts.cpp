@@ -1,11 +1,14 @@
 /**
  * @file test_saved_state_verdicts.cpp
- * @brief Every field of the network that lives across epochs and that no snapshot record holds has a verdict about the saved state.
+ * @brief Every declared field of the network that lives across epochs and that no snapshot record holds has a verdict about the saved state.
  *
  * A network that is stopped, saved and started again must give what the network that never stopped gives.  A new field that begins anew at a
  * start breaks that without a sign: a pair of quiet runs is blind to what only an event fills.  So each declared field of the classes ColdStart,
  * Pending and Latch has a line in docs/status/saved_state_verdicts.tsv that says whether the state holds it, and if not, why that is right or what
  * it costs.  A failure here asks for that line, not for a change of this test.
+ *
+ * What the suite cannot see: a value that no table declares (a service counter that decides something, a member of the emitter), and a new member
+ * of a record whose field has its line.  The known ones have lines too, under the owner "not declared".
  */
 
 #include "network/state/Entities.hpp"
@@ -83,7 +86,9 @@ TEST(SavedStateVerdicts, EveryFieldThatLivesAcrossEpochsHasOne) {
 
 TEST(SavedStateVerdicts, NoLineOutlivesItsField) {
     const std::map<Key, std::string> fields = declared();
-    for (const auto& [key, v] : readTable())
+    for (const auto& [key, v] : readTable()) {
+        if (key.first == "not declared") continue;
         EXPECT_TRUE(fields.count(key)) << "docs/status/saved_state_verdicts.tsv names the " << key.first << "'s field '" << key.second
                                        << "', which is not declared, is held by a record now, or lives for one epoch only";
+    }
 }

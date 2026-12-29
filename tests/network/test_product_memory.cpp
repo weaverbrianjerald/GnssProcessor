@@ -51,7 +51,10 @@ bool load(GnssConfig& cfg, const std::string& tag, int stride = 10) {
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
     gnss_test::withoutStationKeys(j);
     j["network"]["redundancy_census_stride"] = stride;
-    if (stride == 0) j["network"]["redundancy_escalate_sigma"] = 0.0;
+    if (stride == 0) {   // the census off, and with it what the loader refuses without its sweeps
+        j["network"]["redundancy_escalate_sigma"] = 0.0;
+        for (const char* reader : {"mdb", "vcf", "vcf_apply", "block_baarda", "block_baarda_corroborate", "block_baarda_estimable", "congruence_screen"}) j["network"][reader] = false;
+    }
     const fs::path p = gnss_test::tempDir() / ("gnss_pm_" + tag + ".json");
     { std::ofstream out(p); out << j.dump(2); }
     LogManager log;
