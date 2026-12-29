@@ -373,8 +373,8 @@ height alone.
 
 \paragraph{Place test.}
 The stated standard deviations of the proof treat its epochs as independent, so they are far too small to separate a move
-from an error that lasts. With \texttt{network.station\_verdict\_place\_test} (default off) the network therefore asks one
-epoch before it takes a new coordinate less than \SI{4}{cm} away. It takes a larger offset at once. The limit is about five
+from an error that lasts. With \texttt{network.station\_verdict\_place\_test} (default off, on in the reference configurations) the
+network therefore asks one epoch before it takes a new coordinate less than \SI{4}{cm} away. It takes a larger offset at once. The limit is about five
 times the measured error of the proof across, \SI{8.4}{mm}. It uses the ionosphere-free phases of the $n$ satellites with fixed ambiguities on two
 bands. Let $S_0$ be their weighted sum of squared residuals at the held coordinate, and $S_1$ the sum with east and north
 free. Both solutions also estimate one receiver clock for each constellation, the zenith wet delay, its two horizontal gradients,
@@ -384,7 +384,9 @@ coordinate, the probability of a larger gain is the tail of $F(2,\nu)$,
   p = \left(\frac{S_1}{S_0}\right)^{\nu/2}.
 \end{equation}
 The size of the phase errors cancels in \eqref{eq:sta-place}, only the ratios of the stated variances matter. The network takes the settled position
-when $p<10^{-3}$. Otherwise the proof continues, and the network repeats the test after 60 epochs.
+when $p<10^{-3}$. Otherwise the proof continues, and the network repeats the test after 60 epochs. The probability holds for
+independent phase errors. Disturbed air pushes the settled position and the position of one epoch in the same direction, so the
+test then confirms a wrong move more often. Without the test the network takes every such move.
 
 \paragraph{Fresh start.}
 A returning station starts without memory. The network erases its carried states and removes its edges from the tree of
@@ -522,7 +524,7 @@ Setting & Default & Reference & Meaning \\
 \texttt{station\_verdict\_ask}               & off & off & question in place of the rule on refused integers \\
 \texttt{station\_verdict\_pull}              & off & on & rule on the pull \\
 \texttt{station\_verdict\_return}            & off & on & proof and return of a station \\
-\texttt{station\_verdict\_place\_test}       & off & off & \Cref{eq:sta-place} before a new coordinate \\
+\texttt{station\_verdict\_place\_test}       & off & on & \Cref{eq:sta-place} before a new coordinate \\
 \texttt{station\_verdict\_retry}             & off & on & new proofs after a final exit \\
 \texttt{station\_verdict\_retry\_s}          & 86400 & 7200 & wait before the first retry, in seconds \\
 \texttt{station\_verdict\_retry\_every\_s}   & 0, off & 0, off & interval of further tries, in seconds \\
