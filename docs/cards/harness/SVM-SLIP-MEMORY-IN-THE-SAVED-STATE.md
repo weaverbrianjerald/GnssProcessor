@@ -356,3 +356,29 @@ The bar: with 5 every held slipped link is let go at the epoch of the process th
 | **day 146, epochs 2 to 5, both kinds of sizes** | **15 of 16** | 16 | 3 |
 
 GAMB00PYF G01, a slip of (7, 9) cycles at the second epoch: the waiting process finds it with the wide-lane test, the start with 5 only reports it and lets the link go an epoch later by the jump test. So neither value of the key gives the process that did not stop. The wide-lane test's memory in the state does (`net/wide-lane-memory-in-state-2026-12-28`).
+
+## 2026-12-28, 22:10: the wide-lane test, the sign statistic and the verdict's windows remember across a stop (session saved-state)
+
+Three pieces without a setting. Each is written by a run whose settings arm its test, and read where the settings that shape it are the same. Runs, scripts and frozen forecasts: `D:/GnssProcessorSupport/gates/week_1228/saved_state/`.
+
+**1. The wide-lane test's memory** (lines `MS`, `ML`, `MA`, `MD`, `MB` of the station section, `network/state/WideLaneMemory`): each arc's mean, scale and window, the groups' reference satellites, the noise across satellites, the last epoch's loss of lock. Where a state holds it, the warm-up of `network.resume_slip_warmup_ep` is left out, whatever the key says. The draws of the section before, on the new engine:
+
+| slips after a stop of 150 s, let go at the epoch of the process that waited | key 5, without the memory | key 0, without it | **with it, either value** | good links lost with 0: without, **with** |
+|---|---:|---:|---:|---:|
+| simulator, 12 | 12 | 12 | **12** | 30, **0** |
+| simulator, 16 of all sizes | 16 | 15 | **16** | 29, **0** |
+| **day 146, 16** | **15** | 16 | **16** | 3, **0** |
+
+The test flags the same links at the same epochs as in the process that waited: 1, 1 and 26 flags in 20 epochs. A start without a stop, key at 0: no link held at the stop is lost, 0 other integers. 0.81 MB more in a state. A run without a state gives the bytes of the engine of record (120, 379 and 381 epochs). What no run fills: a demoted arc's level (`MD`) and an in-house bias (`MB`).
+
+**2. The sign statistic of the held links** (lines `RSB`, `RSG` of the chain section, `network/ar/RingFixSignMemory`): the window in which a hold's phase contradicts it, and the time until which a released link is barred. With the joint covariances day 146 is then within 0.01 mm of the network that did not stop over 41 solves (0.42 before), the links equal at every epoch. The case that fills the bar, a start nine epochs after URUM00CHN G19 was released:
+
+| 33 minutes after the start | no stop | with the lines | without them |
+|---|---:|---:|---:|
+| releases by the statistic | 6 | 6, the same epochs | 1 |
+| URUM00CHN G19 | stays barred | stays barred | **held again after 10 minutes** |
+| what a receiver applies, off, last solve | | 0.01 mm | 0.94 mm |
+
+**3. The station verdict's windows** (lines `VN`, `VW`, `VV` of the station section, `network/state/VerdictWindowMemory`): the open window and its origin, the counts of rule K, the pull and rule V. Without them rule K, which reads a station only after six windows, names nobody for an hour after a start.
+
+**A new field needs a verdict.** `docs/status/saved_state_verdicts.tsv` has a line for each of the 209 declared fields that live across epochs and that no snapshot record holds: held by the state, off, for a report only, begun anew without harm, or a hole with what it costs. The suite (`SavedStateVerdicts`) fails when a field is declared without a line, or a line outlives its field.
