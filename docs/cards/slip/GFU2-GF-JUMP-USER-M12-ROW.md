@@ -5,7 +5,7 @@
 - **id:** GFU2
 - **topic:** slip
 - **status:** open
-- **summary:** Continuation of card [GFU](GFU-GF-JUMP-USER.md) at the 60 KB bar. The engine row at m 12, level 1e-3,
+- **summary:** Continuation of card [GFU](../../record/cards/slip/GFU-GF-JUMP-USER.md) at the 60 KB bar. The engine row at m 12, level 1e-3,
   pre-registered in card GFU (section "2026-12-04 (00:40)") with its rule before the runs, was run on the same engine
   (`gnss_processor_gfu8.exe`, key `estimation.cycle_slip.gf_jump_m` = 12): 16 truth-bed arms and the 85 starts. The bed
   passes. The 85 starts fail conditions (b), (c) and (e). At 143_utqi m 12 holds a (1,1) offset between two groups of
