@@ -463,7 +463,7 @@ unchanged. No code changes.
 
 By the author's words, "Yes, all four" (2026-12-17, 12:51, relayed by the managing session), in answer to
 `D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md`, decision 3 (the age) and section 2 (the response). The same answer armed, on the same branch, `network.closed_loop.keep_test_form` = `applied_iono_free` (card
-[KTF](KTF-KEEP-TEST-FORM.md)) and station BOR100POL out of the networks (card
+[KTF](../../record/cards/user-ar/KTF-KEEP-TEST-FORM.md)) and station BOR100POL out of the networks (card
 [RPF](../raim-qc/RPF-RECEIVER-PHASE-FAULTS.md)).
 
 **Verified by:**

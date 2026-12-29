@@ -274,7 +274,7 @@ was clean (section 1: no quarter pass in 202 passes of days 128 to 132 of 2024);
 
 By the author's words, "Yes, all four" (2026-12-17, 12:51, relayed by the managing session), in answer to
 `D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md`, decision 2. The same answer armed, on the same branch, `network.closed_loop.keep_test_form` = `applied_iono_free` (card
-[KTF](../user-ar/KTF-KEEP-TEST-FORM.md)), and `processing.ssr_max_age_s` 20 and
+[KTF](../../record/cards/user-ar/KTF-KEEP-TEST-FORM.md)), and `processing.ssr_max_age_s` 20 and
 `estimation.cycle_slip.windup_restart_refloat` for the built-in user (card [U1S2](../user-ar/U1S2-OUTAGE-IS-A-LONG-SKIP.md)).
 
 **Named nowhere else, but elected.** No file names BOR100POL as the clock datum (MBAR00UGA), the built-in user

@@ -4,15 +4,15 @@
 
 - **id:** KTF
 - **topic:** user-ar
-- **status:** open
+- **status:** closed
 - **summary:** Pre-registered 2026-12-16 on the managing session's order. The user's datum test (card DHH) and mark test (card SMK) were built on clock plus phase bias; the phase row applies the bias less the clock. One setting, `network.closed_loop.keep_test_form`, names what both read: `clock_plus_bias` (default, as built), `applied`, `applied_iono_free`. The last tests a marked satellite's pair on the ionosphere-free step of the applied correction, with a floor from the user's own stochastic model, and on its wide-lane step. Built default off. Run 2026-12-16 on 105 starts (round 33 part C, `applied_iono_free`): E1 refused as forecast, the 12 controls equal to the byte, 170 of 170 verdicts as forecast, 0 of 846,625 held link-epochs at another integer; misses at 143_pohn (a kept low hold carries a 4.84 mm step under its floor: +0.95 cm settled), 153_utqi (2.0 and 5.5 min later), E2 (the step returns through the refix) and E3 (the planted offset stays in the product). Armed 2026-12-17 in the 14 reference files that arm the keep tests, by the author's words "Yes, all four" (last heading).
 - **dates:** 2026-12-16 (pre-registered and built; the design and its floor table in `KEEP_TEST_IF_SPEC.md`, written before any run of the form); 2026-12-16 evening (round 33 part C, the 105 runs; results below); 2026-12-17 (armed in the reference files).
 - **knobs / posture:** `network.closed_loop.keep_test_form` (default `clock_plus_bias`, byte-identical; any other value is refused at load); replaces the boolean `network.closed_loop.keep_tests_applied_correction` (2026-12-07, armed nowhere). Armed since 2026-12-17 at `applied_iono_free` in the 14 reference files that arm the two keep tests (not in the frozen and BeiDou lineages). Read by the consumer engine only, and only where `datum_change_keep_holds` or `mark_keep_unstepped` is armed.
 - **code:** `include/realtime/AppliedCorrection.hpp` (the form, its names, the correction each form reads), `include/realtime/MarkKeep.hpp` and `src/core/realtime/MarkKeep.cpp` (`decideMarkKeepIonoFree`, the refusal `wide_lane`), `src/core/realtime/RealTimeEngineSsrBreaks.cpp` (both seams), `include/config/NetworkConfigTypes.hpp` and the loader; branch `user/keep-test-form-2026-12-16`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_ktf` (105 runs, engine `gnss_processor_m1216r33.exe`, sha256[:16] 2b1777d92b3f5f59, int fa9d826), against round 31 part C's `D:/GnssProcessorSupport/runs_r31/_rap_c_*`. The plan: `D:\GnssProcessorSupport\gates\ge_port_2026-12-06\KEEP_TEST_IF_SPEC.md` section 7.5, the list `b8_out\kif_plan.csv`; the results: `KEEP_TEST_IF_RESULTS.md` in the same folder.
-- **source:** the managing session's orders of 2026-12-16 (the specification, then "Three changes, then the code"); `KEEP_TEST_IF_SPEC.md` sections 1 to 7; the 53 users of card [SMK](SMK-SINGLE-SATELLITE-MARK-KEEP.md) section 9; cards [DHH](DHH-DATUM-HANDOVER-HOLDS.md) and [SMK](SMK-SINGLE-SATELLITE-MARK-KEEP.md).
+- **source:** the managing session's orders of 2026-12-16 (the specification, then "Three changes, then the code"); `KEEP_TEST_IF_SPEC.md` sections 1 to 7; the 53 users of card [SMK](../../../cards/user-ar/SMK-SINGLE-SATELLITE-MARK-KEEP.md) section 9; cards [DHH](../../../cards/user-ar/DHH-DATUM-HANDOVER-HOLDS.md) and [SMK](../../../cards/user-ar/SMK-SINGLE-SATELLITE-MARK-KEEP.md).
 
-**Outcome.** Run on 105 starts (2026-12-16, round 33 part C). The form `applied_iono_free` keeps 112 verdicts that the as-built test refuses although the user's own states take them, and moves no held integer (0 of 846,625 link-epochs): at the 90 starts where a verdict changes, 9 hold sooner, 78 the same, 2 later. It refuses the opposite clock and bias step E1, which the as-built test keeps (3.2 cm). Its price: at POHN day 143 a kept low hold carries a 4.84 mm step under its floor (+0.95 cm settled). No form protects against a one-band step under a tenth of a cycle; the next fix takes it back (E2). Armed in the reference files on 2026-12-17.
+**Outcome.** Run on 105 starts (2026-12-16, round 33 part C). The form `applied_iono_free` keeps 112 verdicts that the as-built test refuses although the user's own states take them, and moves no held integer (0 of 846,625 link-epochs): at the 90 starts where a verdict changes, 9 hold sooner, 78 the same, 2 later. It refuses the opposite clock and bias step E1, which the as-built test keeps (3.2 cm). Its price: at POHN day 143 a kept low hold carries a 4.84 mm step under its floor (+0.95 cm settled). No form protects against a one-band step under a tenth of a cycle; the next fix takes it back (E2). Armed in the reference files on 2026-12-17. Closed 2026-12-28; the delays at 143_pohn and 153_utqi and the one-band step (E2) stand as limits, and two control runs were not made.
 
 > Results are appended TO THIS FILE, below the text.
 
@@ -99,8 +99,8 @@ through the manifest and the generator (branch `arm/four-2026-12-17`). The froze
 
 By the author's words, "Yes, all four" (2026-12-17, 12:51, relayed by the managing session), in answer to
 `D:/GnssProcessorSupport/gates/FOR_THE_AUTHOR_1217.md`, decision 1. The same answer armed, on the same branch, station BOR100POL out of the networks (card
-[RPF](../raim-qc/RPF-RECEIVER-PHASE-FAULTS.md)), and `processing.ssr_max_age_s` 20 and
-`estimation.cycle_slip.windup_restart_refloat` for the built-in user (card [U1S2](U1S2-OUTAGE-IS-A-LONG-SKIP.md)).
+[RPF](../../../cards/raim-qc/RPF-RECEIVER-PHASE-FAULTS.md)), and `processing.ssr_max_age_s` 20 and
+`estimation.cycle_slip.windup_restart_refloat` for the built-in user (card [U1S2](../../../cards/user-ar/U1S2-OUTAGE-IS-A-LONG-SKIP.md)).
 
 **Verified by** the 105 runs of the heading of 2026-12-16, 19:22 (round 33 part C, m1216r33, sha256[:16]
 2b1777d92b3f5f59; `D:/GnssProcessorSupport/runs_ktf`; `KEEP_TEST_IF_RESULTS.md`):
