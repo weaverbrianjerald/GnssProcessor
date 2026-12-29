@@ -95,9 +95,10 @@ void endBar(NetworkRun& run, const GnssTime& time, bool topo, int station, net::
     q.barred_s = -1.0;
 }
 
-/// A question ended without an answer: its receiver dropped, the station's runs emptied.
-void endQuestion(NetworkRun& run, const GnssTime& time, bool topo, int station, net::StationVerdictRecord& rec,
-                 const char* cause) {
+}  // namespace
+
+void stationAskEnd(NetworkRun& run, const GnssTime& time, bool topo, int station, net::StationVerdictRecord& rec,
+                   const char* cause) {
     if (topo)
         run.traces.emitEvent(time, "TOPOLOGY", "sta_ask_ended", "", run.setup.stations[static_cast<std::size_t>(station)].name,
                              (TimeUtils::continuousGpsSeconds(time) - rec.ask.open_s) / 60.0, std::nullopt, "drop",
@@ -114,13 +115,47 @@ void endQuestion(NetworkRun& run, const GnssTime& time, bool topo, int station, 
     rec.ask.ordinary_s = ordinary_s;
 }
 
-}  // namespace
-
 std::optional<StationAskForm> stationAskFormOf(const std::string& name) {
     if (name == "off") return StationAskForm::Off;
     if (name == "links") return StationAskForm::Links;
     if (name == "by_system") return StationAskForm::BySystem;
     return std::nullopt;
+}
+
+std::map<int, StationAskLinks> stationAskCount(const StationAskTally& tally, bool leave_shared_out, long long* left_out) {
+    using Link = StationAskTally::Link;
+    const auto speaks = [&tally](const Link& l) { return 2 * (l.refused + l.held) >= tally.epochs; };
+    const auto refuses = [&tally](const Link& l) { return 2 * l.refused >= tally.epochs; };
+    std::map<std::string, std::pair<int, int>> says;   // satellite -> its links that have a say, and those that refuse
+    if (leave_shared_out)
+        for (const auto& [station, sats] : tally.window)
+            for (const auto& [sat, l] : sats) {
+                if (!speaks(l)) continue;
+                std::pair<int, int>& nk = says[sat];
+                ++nk.first;
+                if (refuses(l)) ++nk.second;
+            }
+    std::map<int, StationAskLinks> links;
+    for (const auto& [station, sats] : tally.window)
+        for (const auto& [sat, l] : sats) {
+            if (2 * l.rows < tally.epochs || sat.empty()) continue;
+            if (leave_shared_out) {
+                const auto it = says.find(sat);
+                auto [n, k] = it != says.end() ? it->second : std::pair<int, int>{0, 0};
+                if (speaks(l)) {   // the station's own link has no say about itself
+                    --n;
+                    if (refuses(l)) --k;
+                }
+                if (n >= StationAskRule::kSharedLinks && 2 * k > n) {
+                    if (left_out != nullptr) ++*left_out;
+                    continue;
+                }
+            }
+            std::pair<int, int>& nk = links[station][sat.front()];
+            ++nk.first;
+            if (2 * l.refused >= l.rows) ++nk.second;
+        }
+    return links;
 }
 
 StationAskRate stationAskRate(const std::vector<std::pair<int, int>>& links) {
@@ -281,6 +316,8 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
     const GnssTime& time = ep.se.time;
     const long long now_window = ctx.carry.verdict_windows.open;
     const bool topo = run.config.getNetworkConfig().trace_topology;
+    // Answered by the return's own proof (network/qc/StationQuestion.hpp): shared satellites left out, no bar.
+    const bool proof = ctx.knobs.station_question != StationQuestionForm::Off;
     // ---- End of the bindings ----
     using R = StationAskRule;
     const double now_s = TimeUtils::continuousGpsSeconds(time);
@@ -327,14 +364,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
     }
     if (tally.open >= 0 && now_window > tally.open && tally.epochs > 0) {
         ++n.windows;
-        std::map<int, StationAskLinks> links;
-        for (const auto& [station, sats] : tally.window)
-            for (const auto& [sat, l] : sats) {
-                if (2 * l.rows < tally.epochs || sat.empty()) continue;
-                std::pair<int, int>& nk = links[station][sat.front()];
-                ++nk.first;
-                if (2 * l.refused >= l.rows) ++nk.second;
-            }
+        const std::map<int, StationAskLinks> links = stationAskCount(tally, proof, &ctx.counters.question.shared);
         for (const auto& [station, own] : links) {
             const net::StationVerdictRecord* seen = net::get(sta_rows, StationId{station}, &net::StationState::verdict);
             if (seen == nullptr || seen->state == net::StationVerdictState::Out
@@ -384,7 +414,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             net::StationVerdictRecord& rec = net::put(sta_rows, StationId{station}, &net::StationState::verdict);
             const int asked = rec.ask.asked + 1;
             const double ordinary_s = rec.ask.ordinary_s;
-            const double barred_s = rec.ask.barred() ? rec.ask.barred_s : now_s;
+            const double barred_s = rec.ask.barred() ? rec.ask.barred_s : proof ? -1.0 : now_s;
             rec.ask = net::StationAskState{};
             rec.ask.barred_s = barred_s;
             rec.ask.ordinary_s = ordinary_s;
@@ -397,9 +427,11 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             n.given_up += given_up;
             ctx.counters.sv_report.push_back(fmt::format("ASKED {} at tow {:.1f}: refused links {} ({:.1e} at the other "
                                                          "stations' rate, at or under {:g}); {} integer(s) decided since its "
-                                                         "last ordinary window given up; it stays in, with no new integer "
-                                                         "and no datum role, until its own receiver answers",
-                                                         name, time.tow, counts, p, R::kAskLevel, given_up));
+                                                         "last ordinary window given up; it stays in, {}",
+                                                         name, time.tow, counts, p, R::kAskLevel, given_up,
+                                                         proof ? "and its own still receiver proves its place beside the network"
+                                                               : "with no new integer and no datum role, until its own "
+                                                                 "receiver answers"));
             if (topo)
                 run.traces.emitEvent(time, "TOPOLOGY", "sta_asked", "", name, p, R::kAskLevel, "ask",
                                      fmt::format("refused={};question={};given_up={};ordinary={:.1f}", counts, asked,
@@ -418,13 +450,14 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
         StationAskTally::Link& l = tally.window[r.station][r.sat];
         ++l.rows;
         if (r.refused) ++l.refused;
+        if (r.held) ++l.held;
     }
     tally.epoch.clear();
 }
 
 void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
     NetworkRunContext& ctx = run.ctx;
-    if (ctx.knobs.station_ask == StationAskForm::Off) return;
+    if (ctx.knobs.station_ask == StationAskForm::Off || ctx.knobs.station_question != StationQuestionForm::Off) return;
     // ---- From the run and the epoch ----
     net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
     const std::vector<NetStation>& stations = run.setup.stations;
@@ -461,18 +494,18 @@ void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
         if (rec.state == net::StationVerdictState::Out || rec.final_out != net::StationVerdictFinal::None
             || rec.return_pending) {
             ++n.overtaken;
-            endQuestion(run, se.time, topo, si, rec, "out_by_another");
+            stationAskEnd(run, se.time, topo, si, rec, "out_by_another");
             continue;
         }
         const net::StationPositionCarry* pc = net::get(sta_rows, StationId{si}, &net::StationState::pos);
         if (pc != nullptr && pc->opening && pc->opening->standsAt(ep.clock.pl_now_s)) {
             ++n.ended_opening;
-            endQuestion(run, se.time, topo, si, rec, "station_opened");
+            stationAskEnd(run, se.time, topo, si, rec, "station_opened");
             continue;
         }
         if (ctx.carry.station_ask.restart) {
             ++n.ended_gap;
-            endQuestion(run, se.time, topo, si, rec, "network_gap");
+            stationAskEnd(run, se.time, topo, si, rec, "network_gap");
             continue;
         }
         const double minutes = (now_s - rec.ask.open_s) / 60.0;
@@ -480,7 +513,7 @@ void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
             ++n.no_answer;
             const long long epochs = rec.ask.epochs;
             const int held = rec.ask.held_run;
-            endQuestion(run, se.time, topo, si, rec, "no_answer");
+            stationAskEnd(run, se.time, topo, si, rec, "no_answer");
             stationVerdictOutByAnswer(run, se.time, si,
                                       fmt::format("no answer: its own receiver had none {:.0f} min after the question "
                                                   "({} epoch(s) with a solution, integers held at the last {})",
@@ -522,7 +555,7 @@ void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
                                               e->offset_enu.x(), e->offset_enu.y(), e->sigma_enu.x(), e->sigma_enu.y());
         if (answer == StationAskAnswer::Moved) {
             ++n.moved;
-            endQuestion(run, se.time, topo, si, rec, "moved");
+            stationAskEnd(run, se.time, topo, si, rec, "moved");
             stationVerdictOutByAnswer(run, se.time, si,
                                       fmt::format("its own position: {}, contradicted at {:g} for {} epochs in a row, "
                                                   "{:.0f} min after the question", where, R::kAnswerLevel,
@@ -534,7 +567,7 @@ void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
         ctx.counters.sv_report.push_back(fmt::format("NOT MOVED {} at tow {:.1f}: {}, {:.0f} min after the question; it "
                                                      "stays in, no new question for {:.0f} min", name, se.time.tow, where,
                                                      minutes, R::kAgainS / 60.0));
-        endQuestion(run, se.time, topo, si, rec, "not_moved");   // opened_first is cleared with it: one opening an answer
+        stationAskEnd(run, se.time, topo, si, rec, "not_moved");   // opened_first is cleared with it: one opening an answer
         rec.ask.again_s = now_s + R::kAgainS;
     }
     ctx.carry.station_ask.restart = false;
@@ -542,7 +575,7 @@ void networkStationAsk(NetworkRun& run, const NetworkEpoch& ep) {
 
 int networkStationAskRunEnd(const NetworkRunEndView& v) {
     const NetworkRunContext& ctx = v.ctx;
-    if (ctx.knobs.station_ask == StationAskForm::Off) return 0;
+    if (ctx.knobs.station_ask == StationAskForm::Off || ctx.knobs.station_question != StationQuestionForm::Off) return 0;
     const StationAskCounters& n = ctx.counters.ask;
     long long standing = 0;
     std::string names;

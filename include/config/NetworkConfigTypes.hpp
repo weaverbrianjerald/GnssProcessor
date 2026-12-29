@@ -4819,6 +4819,20 @@ namespace GnssProcessor {
          * Default "off": rule K's own out edge, to the byte (network/qc/StationAsk.hpp).
          */
         std::string station_verdict_ask{ "off" };
+        /**
+         * @brief The question answered by the return's own proof (@c network.station_verdict_question): "off" or "proof".
+         *
+         * On, rule K takes no station out.  A station whose refused links are improbable by constellation at the other
+         * stations' rate in the same ten minutes is asked, a satellite that most other stations refuse left out.  It
+         * gives back the integers it decided since its last ordinary window and stays in, while a still receiver of its
+         * own proves its place beside the network with the return's bars.  Settled at the held place, the question is
+         * closed; settled elsewhere and taken as the return takes it, the station enters cold at the new place; settled
+         * elsewhere and not taken, or not settled in three hours, it stays in and the proof goes on or begins again.  No
+         * station goes out for want of an answer.  "proof" sets no bar on new integers.  Requires
+         * @c network.station_verdict, @c network.station_verdict_return and @c network.station_verdict_fraction, and not
+         * together with @c network.station_verdict_ask.  Default "off", to the byte (network/qc/StationQuestion.hpp).
+         */
+        std::string station_verdict_question{ "off" };
         /// The earthquake response (@c network.station_open_*; the fields and their defaults are in
         /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
         /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.

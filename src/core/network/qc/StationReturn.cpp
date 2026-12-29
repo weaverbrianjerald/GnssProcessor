@@ -270,7 +270,7 @@ void stationPlantedBackStartProof(net::StationVerdictRecord& rec, double now_s) 
 
 void networkStationUsersArm(NetworkRun& run, LogManager& log_manager) {
     if (!run.ctx.knobs.station_verdict_return) return;
-    if (run.ctx.knobs.station_ask != StationAskForm::Off
+    if (run.ctx.knobs.station_ask != StationAskForm::Off && run.ctx.knobs.station_question == StationQuestionForm::Off
         && !(run.config.deriveStationUserConfig({}, /*still=*/false).getProcessNoise().position > 0.0))
         throw std::runtime_error("network.station_verdict_ask needs filter.process_noise.position_q above 0: the station's "
                                  "receiver takes a new position at every epoch, and one held still states far less than "
@@ -279,6 +279,59 @@ void networkStationUsersArm(NetworkRun& run, LogManager& log_manager) {
     users.log_manager = &log_manager;
     const std::filesystem::path& prod = run.setup.prod_path;
     users.csv_path = (prod.empty() ? run.log_dir : prod.parent_path()) / "station_adopted.csv";
+}
+
+void stationReturnAdopt(NetworkRun& run, const GnssTime& time, int si, net::StationVerdictRecord& rec, const StationUser& u,
+                        double minutes, const std::string& words) {
+    NetworkRunContext& ctx = run.ctx;
+    // ---- From the run ----
+    NetStation& sta = run.setup.stations[static_cast<std::size_t>(si)];   // written: the held coordinate
+    NetworkRunTraces& traces = run.traces;
+    const std::shared_ptr<spdlog::logger>& log = run.log;
+    const bool topo = run.config.getNetworkConfig().trace_topology;
+    // ---- End of the bindings ----
+    StationVerdictCounters& c = ctx.counters;
+    using R = StationUserRule;
+    const double tow = time.tow;
+    const double now_s = TimeUtils::continuousGpsSeconds(time);   // the verdict's clock
+    const Eigen::Vector3d pos = u.engine->getPosition();
+    const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
+    const Eigen::Vector3d old_ecef = sta.ecef;
+    // The learned position becomes the held one: the move is taken against the held coordinate as it stands
+    // now (an injected step during the proof moves it), so the station is held where its user settled.
+    moveStationHeldCoordinate(sta, pos - heldArp(run.config, *run.setup.sync, sta));
+    ++rec.adoptions;
+    // The adoption's time, in the record only: the position prior learns of the return at the cold entry.
+    rec.adopted_s = now_s;
+    // Rule V: the station's noise is read against windows after the move.
+    if (ctx.knobs.station_verdict_variance) stationVerdictVarianceRestartReference(c, rec, si);
+    rec.adopted_shift_ecef = {sta.ecef.x() - old_ecef.x(), sta.ecef.y() - old_ecef.y(), sta.ecef.z() - old_ecef.z()};
+    rec.adopted_sigma_enu = {sig.x(), sig.y(), sig.z()};
+    rec.returned_held = false;
+    rec.return_sigma_enu = rec.adopted_sigma_enu;   // the position prior's re-birth at the cold entry
+    ++c.sv_adopted;
+    c.sv_adoption_rows.push_back(fmt::format(
+        "{},{},{:.1f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{}",
+        sta.name, time.week, tow, old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
+        sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(), rec.adoptions));
+    c.sv_report.push_back(fmt::format("ADOPTED {} at tow {:.1f} (count {}): settled {:.1f} min after its "
+                                      "station-user's start at offset E {:.4f} N {:.4f} U {:.4f} m (sigma "
+                                      "{:.4f} {:.4f} {:.4f}); its held coordinate replaced; returns cold",
+                                      sta.name, tow, rec.adoptions, minutes, off.x(), off.y(), off.z(), sig.x(),
+                                      sig.y(), sig.z()));
+    log->warn("Network (station verdict): {} ADOPTED at tow {:.1f}: held coordinate ({:.4f}, {:.4f}, {:.4f}) "
+              "replaced by ({:.4f}, {:.4f}, {:.4f}), offset E {:.4f} N {:.4f} U {:.4f} m, count {}.", sta.name,
+              tow, old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(), sta.ecef.z(), off.x(),
+              off.y(), off.z(), rec.adoptions);
+    if (topo)
+        traces.emitEvent(time, "TOPOLOGY", "sta_adopted", "", sta.name, std::hypot(off.x(), off.y()),
+                         R::kFloorHM, "recouple",
+                         fmt::format("old={:.4f},{:.4f},{:.4f};new={:.4f},{:.4f},{:.4f};enu={:.4f},{:.4f},{:.4f};"
+                                     "sigma={:.4f},{:.4f},{:.4f};count={};minutes={:.1f};var_code={:.4f};"
+                                     "var_phase={:.4f}{}",
+                                     old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
+                                     sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(),
+                                     rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase, words));
 }
 
 void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const StationVerdictWithheld& withheld) {
@@ -403,7 +456,6 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         }
         if (!solved) continue;
         const StationUserEpoch& e = *solved;
-        const Eigen::Vector3d pos = u.engine->getPosition();
         ++c.sv_user_epochs;
         c.sv_var_code_rows += e.code_n;
         c.sv_var_phase_rows += e.phase_n;
@@ -454,42 +506,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         if (ctx.knobs.station_place_test)
             words += stationPlaceWords(ctx.counters, u, u.engine->consumerSatRows(), move.adopt);
         if (move.adopt) {
-            const Eigen::Vector3d old_ecef = sta.ecef;
-            // The learned position becomes the held one: the move is taken against the held coordinate as it stands
-            // now (an injected step during the proof moves it), so the station is held where its user settled.
-            moveStationHeldCoordinate(sta, pos - heldArp(run.config, *run.setup.sync, sta));
-            ++rec.adoptions;
-            // The adoption's time, in the record only: the position prior learns of the return at the cold entry.
-            rec.adopted_s = now_s;
-            // Rule V: the station's noise is read against windows after the move.
-            if (ctx.knobs.station_verdict_variance) stationVerdictVarianceRestartReference(c, rec, si);
-            rec.adopted_shift_ecef = {sta.ecef.x() - old_ecef.x(), sta.ecef.y() - old_ecef.y(), sta.ecef.z() - old_ecef.z()};
-            rec.adopted_sigma_enu = {sig.x(), sig.y(), sig.z()};
-            rec.returned_held = false;
-            rec.return_sigma_enu = rec.adopted_sigma_enu;   // the position prior's re-birth at the cold entry
-            ++c.sv_adopted;
-            c.sv_adoption_rows.push_back(fmt::format(
-                "{},{},{:.1f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{}",
-                sta.name, se.time.week, tow, old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
-                sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(), rec.adoptions));
-            c.sv_report.push_back(fmt::format("ADOPTED {} at tow {:.1f} (count {}): settled {:.1f} min after its "
-                                              "station-user's start at offset E {:.4f} N {:.4f} U {:.4f} m (sigma "
-                                              "{:.4f} {:.4f} {:.4f}); its held coordinate replaced; returns cold",
-                                              sta.name, tow, rec.adoptions, minutes, off.x(), off.y(), off.z(), sig.x(),
-                                              sig.y(), sig.z()));
-            log->warn("Network (station verdict): {} ADOPTED at tow {:.1f}: held coordinate ({:.4f}, {:.4f}, {:.4f}) "
-                      "replaced by ({:.4f}, {:.4f}, {:.4f}), offset E {:.4f} N {:.4f} U {:.4f} m, count {}.", sta.name,
-                      tow, old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(), sta.ecef.z(), off.x(),
-                      off.y(), off.z(), rec.adoptions);
-            if (topo)
-                traces.emitEvent(se.time, "TOPOLOGY", "sta_adopted", "", sta.name, std::hypot(off.x(), off.y()),
-                                 R::kFloorHM, "recouple",
-                                 fmt::format("old={:.4f},{:.4f},{:.4f};new={:.4f},{:.4f},{:.4f};enu={:.4f},{:.4f},{:.4f};"
-                                             "sigma={:.4f},{:.4f},{:.4f};count={};minutes={:.1f};var_code={:.4f};"
-                                             "var_phase={:.4f}{}",
-                                             old_ecef.x(), old_ecef.y(), old_ecef.z(), sta.ecef.x(), sta.ecef.y(),
-                                             sta.ecef.z(), off.x(), off.y(), off.z(), sig.x(), sig.y(), sig.z(),
-                                             rec.adoptions, minutes, u.proof.var_code, u.proof.var_phase, words));
+            stationReturnAdopt(run, se.time, si, rec, u, minutes, words);
         } else {
             ++c.sv_returned_held;
             rec.returned_held = true;

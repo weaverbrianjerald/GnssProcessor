@@ -58,6 +58,7 @@
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
 #include "network/qc/StationAsk.hpp"      // stationAskFormOf
+#include "network/qc/StationQuestion.hpp"   // stationQuestionFormOf
 #include "network/qc/StationPlaceTest.hpp"   // kStationPlaceLevel
 #include "network/carry/CarryVce.hpp"       // parseComponents (prior-residual census family list)
 #include "network/carry/CarryVceApply.hpp"  // familySlot (M2 v2 apply-family validation)
@@ -9569,6 +9570,24 @@ namespace GnssProcessor {
                           "and no datum role, while its own receiver answers with a new position at every epoch; out when "
                           "the position contradicts the held coordinate, or without an answer in 3 hours.",
                           vnc.station_verdict_ask);
+            }
+            vnc.station_verdict_question =
+                jval<std::string>(json, "network.station_verdict_question", "station_verdict_question", "off");
+            if (!stationQuestionFormOf(vnc.station_verdict_question))
+                throw std::runtime_error("network.station_verdict_question must be \"off\" or \"proof\", got \""
+                                         + vnc.station_verdict_question + "\".");
+            if (vnc.station_verdict_question != "off") {
+                if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_verdict_fraction)
+                    throw std::runtime_error("network.station_verdict_question requires network.station_verdict, "
+                                             "network.station_verdict_return and network.station_verdict_fraction: it reads "
+                                             "rule K's rows in the verdict's windows, and the return's proof answers it.");
+                if (vnc.station_verdict_ask != "off")
+                    throw std::runtime_error("network.station_verdict_question and network.station_verdict_ask are two "
+                                             "answers to one question: arm one of them.");
+                log->info("Network: network.station_verdict_question \"{}\": rule K takes nobody out.  A station with more "
+                          "refused links than the other stations' rate explains, by constellation, is asked: it gives back "
+                          "what it decided since its last ordinary window and stays in, while a still receiver of its own "
+                          "proves its place beside the network; no bar on new integers.", vnc.station_verdict_question);
             }
             // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
             vnc.station_way_back = loadNetworkStationWayBackConfig(json);

@@ -21,10 +21,18 @@ enum class StationAskForm {
     BySystem,  ///< "by_system": every link against its own constellation's rate at the other stations.
 };
 
+/// What a question does when the return's own proof answers it (@c network.station_verdict_question,
+/// network/qc/StationQuestion.hpp).
+enum class StationQuestionForm {
+    Off,     ///< "off": no such question.
+    Proof,   ///< "proof": the question starts the proof beside the network; the station is not barred.
+};
+
 namespace net {
 
-/// A station's question: open while its own receiver answers and the station stays in.  Not in the snapshot: after a
-/// warm resume no question stands, and the count asks again.
+/// A station's question: open while its own receiver answers and the station stays in.  With
+/// @c network.station_verdict_ask it is not in the snapshot: after a warm resume no question stands, and the count asks
+/// again.  With @c network.station_verdict_question the station memory carries it (line SQ, network/state/StationMemory.hpp).
 struct StationAskState {
     double open_s{-1.0};      ///< When the question was opened (continuous GPS seconds; -1: none stands).
     double barred_s{-1.0};    ///< Since when it gets no new integer and no datum role (continuous GPS seconds; -1: not barred).
@@ -57,6 +65,7 @@ struct StationAskTally {
     struct Link {
         int rows = 0;      ///< Rows.
         int refused = 0;   ///< Of them, refused for their fraction.
+        int held = 0;      ///< Of them, held or decided.
     };
     /// One row of this epoch.
     struct Row {
@@ -99,6 +108,21 @@ struct StationAskCounters {
     long long ended_gap = 0;           ///< Ended by a network-wide gap.
     double    smallest_p = 1.0;        ///< The smallest probability read.
     std::string smallest_at;           ///< Its station and window.
+};
+
+/// What the proofs of the questions did in the run (@c network.station_verdict_question).
+struct StationQuestionCounters {
+    long long shared = 0;             ///< Station-links left out of the count: most other stations refuse the satellite too.
+    long long proofs = 0;             ///< Proofs begun beside the network, those begun again too.
+    long long receivers_failed = 0;   ///< Receivers that did not start.
+    long long epochs = 0;             ///< Their epochs with a solution.
+    long long held = 0;               ///< Closed at the held place.
+    long long adopted = 0;            ///< Closed at another place, taken: the station enters cold there.
+    long long elsewhere = 0;          ///< Proofs that settled at another place not taken: the station stays in, the proof goes on.
+    long long again_limit = 0;        ///< Proofs begun again: not settled within the limit.
+    long long again_gap = 0;          ///< Proofs begun again: a network-wide gap.
+    long long restored = 0;           ///< Questions' states a warm resume put back.
+    double    held_minutes = 0.0;     ///< Minutes from the question to its closing at the held place, summed.
 };
 
 }  // namespace GnssProcessor

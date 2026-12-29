@@ -55,6 +55,11 @@
  *    With @c network.station_verdict_retry the way back's eight fields end the line behind the mark @c WB (the final
  *    edge, the next retry, the failed retries, a retry under way, the last three out edges, the operator's coordinate),
  *    so no wait starts again; with @c network.station_verdict_commands one line @c SC, the last command applied;
+ *  - the questions to stations that stay in (@c network.station_verdict_question): one line
+ *    @c SQ,<station>,<open since>,<barred since>,<no new question before>,<probability>,<asked>,<last ordinary window>,
+ *    <first link opened>,<constellation to start anew> per station with one of them: without them a restart would forget a
+ *    standing question, and the next one would take back every integer the station holds.  Its proof is not saved, it
+ *    begins again;
  *  - the held coordinates the return adopted (@c network.station_verdict_return) or the operator gave: one line
  *    @c SA,<station>,<x>,<y>,<z> per such station, the coordinate the run holds at the snapshot:
  *    without them the resumed run would hold the station at the configured coordinate it left.  The return's

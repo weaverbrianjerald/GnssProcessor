@@ -246,6 +246,7 @@ struct StationVarianceReading {
 struct StationVerdictCounters {
     // The question to a station that stays in (network.station_verdict_ask; network/qc/StationAsk.hpp).
     StationAskCounters ask;                ///< What the questions did.
+    StationQuestionCounters question;      ///< What their proofs did (network.station_verdict_question; network/qc/StationQuestion.hpp).
     long long sv_namings = 0;              ///< Station-epochs RAIM named over the suspect bar and the verdict read.
     long long sv_guarded = 0;              ///< Station-epochs named over the bar, or swept over the out bar, that the guard did not read.
     long long sv_fit = 0;                  ///< Station-epochs over the suspect bar whose phases fit their noise: not named.

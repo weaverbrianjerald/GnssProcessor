@@ -1,0 +1,388 @@
+/**
+ * @file test_network_station_question.cpp
+ * @brief The question to a station that stays in, answered by the return's own proof (network.station_verdict_question,
+ *        network/qc/StationQuestion.hpp), and the count it shares with network/qc/StationAsk.hpp.
+ *
+ * Covered:
+ *   - the key: "off" by default; "proof" with the verdict, its return and rule K, counting by constellation; refused
+ *     without one of them, beside network.station_verdict_ask and for another word;
+ *   - the count: a satellite that more than half of at least three links at other stations refuse is left out, not at
+ *     half, not with two others, and a station's own refusal has no say; without the rule the count is the old one;
+ *   - the proof's four words: held, taken past 4 cm or without the place test, elsewhere said once, open; a proof that
+ *     falls back under the floors is held; the settle limit from the receiver's start;
+ *   - the run: rule K and the missing answer take nobody out, no bar; the integers since the last ordinary window are
+ *     given back; another out edge and an opening end the question; the settle limit and a stop of the whole network begin
+ *     its proof again and leave it standing; off, nothing of it is read;
+ *   - the saved state: a standing question crosses a warm resume to the bit, by station name; a run without the key
+ *     refuses the section and its own section has no such line.
+ *
+ * Suite names StationQuestionKey, StationQuestionCount, StationQuestionProof, StationQuestionRun and StationQuestionState
+ * are owned solely by this file.
+ */
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "logging/LogManager.hpp"
+#include "network/ar/RingFix.hpp"
+#include "network/driver/Epoch.hpp"
+#include "network/driver/Run.hpp"
+#include "network/driver/RunTypes.hpp"
+#include "network/driver/SetupResult.hpp"
+#include "network/qc/StationAsk.hpp"
+#include "network/qc/StationQuestion.hpp"
+#include "network/qc/StationReturn.hpp"
+#include "network/qc/StationReturnChecks.hpp"
+#include "network/qc/StationVerdict.hpp"
+#include "network/state/Entities.hpp"
+#include "network/state/RunContext.hpp"
+#include "network/state/StationMemory.hpp"
+#include "realtime/ConsumerSatTrace.hpp"
+#include "realtime/RealTimeEngine.hpp"
+#include "rinex/MultiRinexSync.hpp"
+
+#include "../support/NetworkTestRun.hpp"
+#include "../support/ReferenceWithoutStationKeys.hpp"
+#include "../support/TestTempDir.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace GnssProcessor;
+
+namespace {
+
+using S = net::StationVerdictState;
+using R = StationUserRule;
+constexpr double kStart = 2444.0 * 604800.0 + 261060.0;
+
+bool loadWith(const std::function<void(nlohmann::json&)>& edit, GnssConfig& cfg, const std::string& tag) {
+    std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
+    nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
+    gnss_test::withoutStationKeys(j);
+    edit(j);
+    const fs::path p = gnss_test::tempDir() / ("gnss_question_" + tag + ".json");
+    { std::ofstream out(p); out << j.dump(2); }
+    LogManager log;
+    bool ok = false;
+    try { ok = cfg.loadFromJson(p, log); } catch (const std::exception&) { ok = false; }
+    std::error_code ec;
+    fs::remove(p, ec);
+    return ok;
+}
+
+void arm(nlohmann::json& j) {
+    j["network"]["station_verdict"] = true;
+    j["network"]["station_verdict_return"] = true;
+    j["network"]["station_verdict_fraction"] = true;
+    j["network"]["station_verdict_question"] = "proof";
+}
+
+/// Twelve stations with ten links each, stepped one 30 s epoch at a time; no observations, so no receiver has a solution.
+struct QuestionRun {
+    GnssConfig cfg;
+    std::unique_ptr<NetworkTestRun> fx;
+    int epoch = 0;
+
+    explicit QuestionRun(const std::string& tag, const std::function<void(nlohmann::json&)>& edit = arm) {
+        if (!loadWith(edit, cfg, tag)) throw std::runtime_error("the question's posture did not load");
+        fx = std::make_unique<NetworkTestRun>(cfg);
+        for (int i = 0; i < 12; ++i) {
+            fx->setup().stations.emplace_back();
+            fx->setup().stations.back().name = "ST" + std::to_string(10 + i);
+        }
+    }
+    double now() const { return kStart + 30.0 * epoch; }   // of the next epoch
+    /// One epoch: station 3 has @p refused of its ten links refused for their fraction, the others none.
+    void step(int refused) {
+        StationVerdictCounters& c = fx->ctx().counters;
+        const bool on = fx->ctx().knobs.station_ask != StationAskForm::Off;
+        for (int s = 0; s < 12; ++s)
+            for (int k = 0; k < 10; ++k) {
+                const bool f = s == 3 && k < refused;
+                stationVerdictTallyLink(c, s, f, !f);
+                if (on) stationAskTallyLink(fx->ctx().carry.station_ask, s, "G" + std::to_string(10 + k), f, !f);
+            }
+        SyncedEpoch se;
+        se.time.week = 2444;
+        se.time.tow = 261060.0 + 30.0 * epoch;
+        NetworkEpoch ep(se);
+        ep.clock.pl_now_s = now();
+        networkStationVerdict(fx->run(), ep);
+        networkStationAsk(fx->run(), ep);
+        networkStationQuestion(fx->run(), ep);
+        ++epoch;
+    }
+    void run(int epochs, int refused) {
+        for (int i = 0; i < epochs; ++i) step(refused);
+    }
+    /// A proof under way at station 3, begun @p ago_s before the next epoch.
+    void proofSince(double ago_s) {
+        auto u = std::make_unique<StationUser>();
+        u->start_s = now() - ago_s;
+        fx->setup().station_users.asked[3] = std::move(u);
+    }
+    bool underProof() { return fx->setup().station_users.asked.count(3) > 0; }
+    net::StationVerdictRecord& rec(int s = 3) {
+        return net::put(fx->ctx().entities.stations, StationId{s}, &net::StationState::verdict);
+    }
+    StationAskCounters& n() { return fx->ctx().counters.ask; }
+    StationQuestionCounters& q() { return fx->ctx().counters.question; }
+};
+
+/// A window of twenty epochs: a satellite's link is refused or held at every epoch at the stations named, else a float.
+StationAskTally windowOf(const std::string& sat, const std::vector<int>& refused_at, const std::vector<int>& held_at,
+                         const std::vector<int>& float_at = {}) {
+    StationAskTally t;
+    t.epochs = 20;
+    for (const int s : refused_at) t.window[s][sat] = {20, 20, 0};
+    for (const int s : held_at) t.window[s][sat] = {20, 0, 20};
+    for (const int s : float_at) t.window[s][sat] = {20, 0, 0};
+    return t;
+}
+
+/// The settled position of a still receiver, fed epoch by epoch until its bars hold.
+StationUserEpoch settledAt(double north) {
+    StationUserEpoch e;
+    e.offset_enu = {0.0, north, 0.0};
+    e.sigma_enu = {0.002, 0.002, 0.006};
+    e.held = true;
+    e.phase_n = e.code_n = 20;
+    e.phase_z2 = e.code_z2 = 2.0;
+    return e;
+}
+
+/// Reads @p epochs epochs at @p north and returns the last word.
+StationProofWord read(const StationReturnCheckSinks& sinks, StationUser& u, double north, int epochs, bool place_test) {
+    StationProofWord w = StationProofWord::Open;
+    for (int i = 0; i < epochs; ++i) w = stationQuestionProofRead(sinks, "ST13", u, settledAt(north), {}, place_test);
+    return w;
+}
+
+}  // namespace
+
+TEST(StationQuestionKey, OffByDefaultProofCountsBySystemRefusedWithoutWhatItReads) {
+    GnssConfig off, on, bad;
+    ASSERT_TRUE(loadWith([](nlohmann::json&) {}, off, "off"));
+    EXPECT_EQ(off.getNetworkConfig().station_verdict_question, "off");
+    EXPECT_EQ(NetworkTestRun(off).ctx().knobs.station_question, StationQuestionForm::Off);
+    EXPECT_EQ(NetworkTestRun(off).ctx().knobs.station_ask, StationAskForm::Off);
+    ASSERT_TRUE(loadWith(arm, on, "on"));
+    EXPECT_EQ(NetworkTestRun(on).ctx().knobs.station_question, StationQuestionForm::Proof);
+    EXPECT_EQ(NetworkTestRun(on).ctx().knobs.station_ask, StationAskForm::BySystem);
+    const auto refused = [&](const char* tag, const std::function<void(nlohmann::json&)>& edit) {
+        return !loadWith([&](nlohmann::json& j) { arm(j); edit(j); }, bad, tag);
+    };
+    EXPECT_TRUE(refused("word", [](nlohmann::json& j) { j["network"]["station_verdict_question"] = "yes"; }));
+    EXPECT_TRUE(refused("no_k", [](nlohmann::json& j) { j["network"]["station_verdict_fraction"] = false; }));
+    EXPECT_TRUE(refused("both", [](nlohmann::json& j) { j["network"]["station_verdict_ask"] = "links"; }));
+    EXPECT_FALSE(loadWith([](nlohmann::json& j) { j["network"]["station_verdict_question"] = "proof"; }, bad, "alone"));
+}
+
+TEST(StationQuestionCount, ASatelliteMostOtherStationsRefuseIsLeftOut) {
+    using Links = std::map<int, StationAskLinks>;
+    long long left = 0;
+    // Refused at stations 0 to 3, held at 4 and 5: of the others 3 of 5 refuse at a refusing station, 4 of 5 at a holding one.
+    const StationAskTally most = windowOf("C38", {0, 1, 2, 3}, {4, 5});
+    EXPECT_EQ(stationAskCount(most, true, &left), Links{});
+    EXPECT_EQ(left, 6);
+    const Links old = stationAskCount(most, false);
+    ASSERT_EQ(old.size(), 6u);
+    EXPECT_EQ(old.at(0), (StationAskLinks{{'C', {1, 1}}}));
+    EXPECT_EQ(old.at(5), (StationAskLinks{{'C', {1, 0}}}));
+    // Three refuse, two hold: a refusing station sees 2 of 4, which is not most; a holding one sees 3 of 4.
+    const Links half = stationAskCount(windowOf("C38", {0, 1, 2}, {3, 4}), true);
+    ASSERT_EQ(half.size(), 3u);
+    EXPECT_EQ(half.at(1), (StationAskLinks{{'C', {1, 1}}}));
+    // Two other links are too few to judge a satellite, and a float has no say.
+    EXPECT_EQ(stationAskCount(windowOf("C38", {0, 1, 2}, {}), true).size(), 3u);
+    EXPECT_EQ(stationAskCount(windowOf("C38", {0, 1, 2}, {}, {3, 4, 5}), true).size(), 3u);
+}
+
+TEST(StationQuestionCount, ALinkNeedsHalfOfTheWindowToHaveASay) {
+    StationAskTally t = windowOf("C38", {0, 1, 2, 3}, {4, 5});
+    t.window[2]["C38"] = {20, 9, 0};   // refused in under half of the epochs: no say, and not a refused link
+    t.window[3]["C38"] = {20, 9, 0};
+    const std::map<int, StationAskLinks> links = stationAskCount(t, true);
+    // Four links have a say, two of them refuse: nowhere more than half of the others but at the two that hold (2 of 3).
+    EXPECT_EQ(links.count(0), 1u);
+    EXPECT_EQ(links.count(4), 0u);
+    EXPECT_EQ(links.at(2), (StationAskLinks{{'C', {1, 0}}}));
+    t.window[0]["G05"] = {9, 9, 0};   // rows in under half of the epochs: no counted link
+    EXPECT_EQ(stationAskCount(t, true).at(0).count('G'), 0u);
+}
+
+TEST(StationQuestionProof, HeldTakenElsewhereAndOpen) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadWith([](nlohmann::json& j) { arm(j); j["network"]["station_verdict_place_test"] = true; }, cfg, "words"));
+    NetworkTestRun fx(cfg);
+    GnssTime time;
+    time.week = 2444;
+    time.tow = 261060.0;
+    std::vector<std::string> report;
+    const StationReturnCheckSinks sinks{fx.ctx().counters, report, fx.run().traces, time, false};
+    const int settles = R::kWindowEpochs * R::kWindows + 1;   // the epoch that closes the sixth window
+
+    StationUser held;
+    EXPECT_EQ(read(sinks, held, 0.012, settles - 1, true), StationProofWord::Open);
+    EXPECT_EQ(read(sinks, held, 0.012, 1, true), StationProofWord::Held);
+    StationUser far;   // from 4 cm on it is taken without the place test
+    EXPECT_EQ(read(sinks, far, 0.05, settles, true), StationProofWord::Adopt);
+    StationUser alone;   // without the key the settled proof alone takes it
+    EXPECT_EQ(read(sinks, alone, 0.025, settles, false), StationProofWord::Adopt);
+    StationUser near;   // under 4 cm, and no satellite to read the place test from: said once, and the proof goes on
+    EXPECT_EQ(read(sinks, near, 0.025, settles, true), StationProofWord::Elsewhere);
+    EXPECT_EQ(read(sinks, near, 0.025, 1, true), StationProofWord::Open);
+    EXPECT_NE(near.proof.fail & kStationUserBarPlace, 0u);
+    EXPECT_EQ(read(sinks, near, 0.019, 1, true), StationProofWord::Held);   // back under the floor of "moved"
+
+    EXPECT_FALSE(stationQuestionProofOver(held, 1e9));   // not begun
+    held.start_s = kStart;
+    EXPECT_FALSE(stationQuestionProofOver(held, kStart + R::kSettleLimitS - 30.0));
+    EXPECT_TRUE(stationQuestionProofOver(held, kStart + R::kSettleLimitS));
+}
+
+TEST(StationQuestionRun, NobodyGoesOutAndNobodyIsBarred) {
+    QuestionRun r("run");
+    r.run(7 * 20, 6);
+    EXPECT_FALSE(r.rec().ask.open());
+    r.step(6);
+    ASSERT_TRUE(r.rec().ask.open());
+    EXPECT_FALSE(r.rec().ask.barred());
+    EXPECT_EQ(r.n().opened, 1);
+    const double asked_s = r.rec().ask.open_s;
+    r.run(400, 6);   // over three hours without a solution, rule K naming all the while
+    EXPECT_EQ(r.rec().state, S::In);
+    EXPECT_EQ(r.rec().out_edges, 0);
+    EXPECT_GE(r.n().k_not_acting, 1);
+    EXPECT_EQ(r.n().no_answer, 0);
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_DOUBLE_EQ(r.rec().ask.open_s, asked_s);
+    EXPECT_EQ(r.n().opened, 1);
+}
+
+TEST(StationQuestionRun, WhatItDecidedSinceItsLastOrdinaryWindowIsGivenBack) {
+    QuestionRun r("give_back");
+    r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    NetworkRingFix& rf = *r.fx->ctx().carry.ring_fix;
+    r.run(7 * 20, 0);
+    r.step(6);
+    const double ordinary = r.rec().ask.ordinary_s;
+    ASSERT_GT(ordinary, 0.0);
+    for (const auto& [sat, decided_s] : {std::pair{"G05", ordinary - 600.0}, std::pair{"G07", ordinary + 60.0}}) {
+        RingFixLink& L = rf.links[{3, sat, "L1C", "L2W"}];
+        L.held = true;
+        L.decided_s = decided_s;
+    }
+    r.run(20, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    EXPECT_TRUE(rf.links.at({3, "G05", "L1C", "L2W"}).held);
+    EXPECT_FALSE(rf.links.at({3, "G07", "L1C", "L2W"}).held);
+    EXPECT_EQ(r.n().given_up, 1);
+}
+
+TEST(StationQuestionRun, TheLimitAndAStopBeginTheProofAgainAndTheQuestionStands) {
+    QuestionRun r("again");
+    r.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    r.proofSince(R::kSettleLimitS - 30.0);
+    r.step(6);
+    EXPECT_TRUE(r.underProof());
+    EXPECT_EQ(r.q().again_limit, 0);
+    r.step(6);
+    EXPECT_FALSE(r.underProof());   // the next one begins with the station's next observations
+    EXPECT_EQ(r.q().again_limit, 1);
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_EQ(r.rec().state, S::In);
+
+    r.proofSince(600.0);
+    r.epoch += 60;   // the whole network stops for half an hour
+    r.step(0);
+    EXPECT_FALSE(r.underProof());
+    EXPECT_EQ(r.q().again_gap, 1);
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_EQ(r.n().ended_gap, 0);
+    r.proofSince(30.0);   // the stop is answered once
+    r.step(0);
+    EXPECT_TRUE(r.underProof());
+    EXPECT_EQ(r.q().again_gap, 1);
+}
+
+TEST(StationQuestionRun, AnotherOutEdgeAndAnOpeningEndIt) {
+    QuestionRun out("overtaken");
+    out.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(out.rec().ask.open());
+    out.proofSince(600.0);
+    out.rec().state = S::Out;
+    out.step(0);
+    EXPECT_FALSE(out.rec().ask.open());
+    EXPECT_FALSE(out.underProof());
+    EXPECT_EQ(out.n().overtaken, 1);
+
+    QuestionRun opened("opened");
+    opened.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(opened.rec().ask.open());
+    net::StationPositionCarry& pc = net::put(opened.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos);
+    pc.opening = net::StationPositionOpening{};
+    pc.opening->open_s = kStart;
+    opened.step(6);
+    EXPECT_FALSE(opened.rec().ask.open());
+    EXPECT_EQ(opened.n().ended_opening, 1);
+}
+
+TEST(StationQuestionRun, OffRuleKActsAndNothingIsRead) {
+    QuestionRun r("off_acts", [](nlohmann::json& j) { arm(j); j["network"]["station_verdict_question"] = "off"; });
+    r.run(7 * 20 + 1, 6);
+    EXPECT_EQ(r.rec().state, S::Out);
+    EXPECT_FALSE(r.rec().ask.open());
+    EXPECT_TRUE(r.fx->ctx().carry.station_ask.window.empty());
+    EXPECT_EQ(r.n().windows, 0);
+    EXPECT_EQ(r.q().proofs + r.q().again_gap + r.q().again_limit, 0);
+}
+
+TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefusesIt) {
+    QuestionRun w("state");
+    w.run(7 * 20, 0);
+    w.run(21, 6);
+    ASSERT_TRUE(w.rec().ask.open());
+    w.rec().ask.again_s = kStart + 7200.0 / 7.0;
+    w.rec().ask.opened_first = true;
+    w.rec().ask.restart_system = 'G';
+    const net::StationAskState a = w.rec().ask;
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(w.fx->run(), n);
+    ASSERT_NE(text.find("SQ,ST13,"), std::string::npos) << text;
+
+    QuestionRun r("state_leg");
+    std::swap(r.fx->setup().stations[3], r.fx->setup().stations[8]);   // another roster order: matched by name
+    r.fx->ctx().carry.resume.station_memory = text;
+    networkStationMemoryRestore(r.fx->run());
+    EXPECT_EQ(r.fx->ctx().counters.station_memory_refused_malformed, 0);
+    EXPECT_EQ(r.q().restored, 12);   // the others' last ordinary windows with it
+    const net::StationAskState& b = r.rec(8).ask;
+    EXPECT_TRUE(b.open());
+    EXPECT_EQ(b.open_s, a.open_s);
+    EXPECT_EQ(b.barred_s, a.barred_s);
+    EXPECT_EQ(b.again_s, a.again_s);
+    EXPECT_EQ(b.p_ask, a.p_ask);
+    EXPECT_EQ(b.asked, a.asked);
+    EXPECT_EQ(b.ordinary_s, a.ordinary_s);
+    EXPECT_EQ(b.opened_first, a.opened_first);
+    EXPECT_EQ(b.restart_system, a.restart_system);
+    EXPECT_FALSE(r.rec(3).ask.open());
+    EXPECT_EQ(r.rec(3).ask.ordinary_s, w.rec(8).ask.ordinary_s);
+
+    QuestionRun off("state_off", [](nlohmann::json& j) { arm(j); j["network"]["station_verdict_question"] = "off"; });
+    EXPECT_FALSE(networkStationMemorySectionRefusal(text, off.cfg).empty());
+    EXPECT_TRUE(networkStationMemorySectionRefusal(text, w.cfg).empty());
+    off.run(2, 0);
+    EXPECT_EQ(networkStationMemoryWrite(off.fx->run(), n).find("SQ,"), std::string::npos);
+}

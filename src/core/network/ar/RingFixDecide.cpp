@@ -1442,6 +1442,8 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
     StationAskTally& ask_tally = run.ctx.carry.station_ask;     // written: the question's tally of the epoch
     const bool fraction_on = run.ctx.knobs.station_verdict_fraction;
     const bool ask_on = run.ctx.knobs.station_ask != StationAskForm::Off;
+    // Answered by the return's proof (network.station_verdict_question) the count reads the pairs alone.
+    const bool ask_third = ask_on && run.ctx.knobs.station_question == StationQuestionForm::Off;
     // ---- End of the bindings ----
     std::map<RingFixLinkId, const RingFixEvent*> event_of;
     for (const RingFixEvent& ev : decisions) event_of[ev.id] = &ev;
@@ -1486,7 +1488,7 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
         for (const RingFixCascadeTraceRow& tr : cascade_trace) {
             const bool fraction = tr.state == "refused" && tr.cause == "fraction";
             stationVerdictTallyLink(verdict_tally, tr.id.station, fraction, ringFixStateInteger(tr.state));
-            if (ask_on) stationAskTallyLink(ask_tally, tr.id.station, tr.id.sat, fraction, ringFixStateInteger(tr.state));
+            if (ask_third) stationAskTallyLink(ask_tally, tr.id.station, tr.id.sat, fraction, ringFixStateInteger(tr.state));
         }
     }
     if (!traces.ring_fix_trace.is_open()) return;

@@ -103,6 +103,7 @@ class GnssConfig;
 class LogManager;
 class RealTimeEngine;
 struct RinexObservation;
+struct GnssTime;          // math/TimeUtils.hpp
 struct ConsumerSatRow;   // realtime/ConsumerSatTrace.hpp
 namespace net { struct StationVerdictRecord; }   // network/state/Entities.hpp
 
@@ -306,6 +307,7 @@ struct StationUser {
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).
     long long       place_next_epoch = 0;     ///< The proof's epoch from which the next one may be read.
     double          place_chance = 1.0;       ///< The last one's chance.
+    bool            elsewhere = false;        ///< A question's proof: settled at another place that is not taken, said once (network/qc/StationQuestion.hpp).
 };
 
 /// The run's station-users, by roster index, and what they need to be made.
@@ -349,6 +351,21 @@ using StationVerdictWithheld = std::map<std::string, std::vector<RinexObservatio
  * @param log_manager The application's logging manager.
  */
 void networkStationUsersArm(NetworkRun& run, LogManager& log_manager);
+
+/**
+ * @brief Adopts the position a station's still receiver settled at: the held coordinate replaced
+ *        (@ref moveStationHeldCoordinate), the adoption written into the station's record, the counters, the report and
+ *        the event @c sta_adopted.  The station's return (@c stationVerdictReturned) is the caller's.
+ * @param run     The run (written: the station's held coordinate, the counters, the traces).
+ * @param time    The epoch.
+ * @param si      The station's roster index.
+ * @param rec     Its verdict record (written: the adoption).
+ * @param u       Its receiver, settled at this epoch.
+ * @param minutes Minutes since the receiver's start, for the report.
+ * @param words   What the caller adds to the event (starting with ';', or empty).
+ */
+void stationReturnAdopt(NetworkRun& run, const GnssTime& time, int si, net::StationVerdictRecord& rec, const StationUser& u,
+                        double minutes, const std::string& words);
 
 /**
  * @brief The return at one epoch: every station out under proof steps its station-user with the
