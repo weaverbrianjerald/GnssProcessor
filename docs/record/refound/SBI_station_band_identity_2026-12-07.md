@@ -4,15 +4,15 @@
 
 - **id:** SBI
 - **topic:** network producer
-- **status:** open
-- **summary:** A network station can write another band's measurements in a band's columns. One did on 2026 days 154 and 155, and it corrupted the stream without a mark. The check compares each satellite's Doppler on two bands with the two frequencies; for Galileo, a second trigger compares the phases of three bands (part C). It is an instrument (`network.band_identity.trace`) and a response (`network.band_identity.response` park: the station's constellation leaves the network until it reads sound again). All default off. Written and run 2026-12-07 (merge round 27): the bar passes; armed nowhere.
+- **status:** closed
+- **summary:** A network station can write another band's measurements in a band's columns. One did on 2026 days 154 and 155, and it corrupted the stream without a mark. The check compares each satellite's Doppler on two bands with the two frequencies; for Galileo, a second trigger compares the phases of three bands (part C). It is an instrument (`network.band_identity.trace`) and a response (`network.band_identity.response` park: the station's constellation leaves the network until it reads sound again). All default off in the loader. Written and run 2026-12-07 (merge round 27): the bar passes; armed that day in the GPS + Galileo reference files (trace, response park, third band).
 - **dates in the text:** 2026-12-07
-- **knobs / posture:** `network.band_identity.trace`, `response`, `doppler_bound`, `min_doppler_hz`, `fail_span_s`, `return_span_s`, `doppler`, `third_band`, `third_band_bound`; in no reference file.
+- **knobs / posture:** `network.band_identity.trace`, `response`, `doppler_bound`, `min_doppler_hz`, `fail_span_s`, `return_span_s`, `doppler`, `third_band`, `third_band_bound`; `trace`, `response` park and `third_band` armed 2026-12-07 in the GPS + Galileo reference files.
 - **code:** `src/core/network/assembly/BandIdentity.cpp` and `BandIdentityThird.cpp` (headers in `include/network/assembly/`), `include/config/BandIdentityConfig.hpp`; the constellation form of `networkStationColdDrop` (`src/core/network/solve/StationEntry.cpp`); `ringFixForgetStation` (`src/core/network/ar/RingFix.cpp`); the injector's `doppler_scale` (`src/core/network/carry/Inject.cpp`); tests `test_network_band_identity.cpp`, `test_band_identity_third.cpp`, `test_band_identity_config.cpp`, `test_ring_fix_forget.cpp`, `test_inject_doppler_scale.cpp` (`tests/network/`). Branch `net/station-band-identity-2026-12-07`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_ge/_rap_{BIT,BID,BIP,BI3,BIJ}_*_6`, against `_rap_GED_*_6_e27` and `_rap_GEH_*_6_e27`; record `D:/GnssProcessorSupport/gates/merge_1207r27/record.md`.
 - **source:** the managing session's order of 2026-12-07; the studies `STATION_FAULT.md` and `THIRD_BAND_CHECK.md` in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/`.
 
-**Outcome.** Open: built, run and passed on 2026-12-07 (engine m1207r27), armed in no reference file. From 02:39 on 2026 day 154 the station HKSL00HKG delivers E6 measurements as E5a, and Galileo phase corrections moved by up to 0.9 cycle. The check names that station alone, on 154 and 155, and none on six sound days, whose products stay identical. With the response its Galileo leaves 90 seconds into the fault, and no correction then stands a quarter of a cycle off for five minutes. For Galileo only PALM00ATA is covered by neither trigger.
+**Outcome.** Built, run and passed on 2026-12-07 (engine m1207r27) and armed that day in the GPS + Galileo reference files. From 02:39 on 2026 day 154 the station HKSL00HKG delivers E6 measurements as E5a, and Galileo phase corrections moved by up to 0.9 cycle. The check names that station alone, on 154 and 155, and none on six sound days, whose products stay identical. With the response its Galileo leaves 90 seconds into the fault, and no correction then stands a quarter of a cycle off for five minutes. For Galileo only PALM00ATA is covered by neither trigger. Closed 2026-12-28.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -301,7 +301,7 @@ The two satellites that hung on DJIG were re-hosted at the park's own epoch (E08
 
 A reading of the code (finding other-3, `D:/GnssProcessorSupport/gates/latex_docs_1222/CODE_FINDINGS_2.md`) noted that the park of a whole station erases everything the station carries but its position offset (`network.station_position_prior`), and proposed to erase it too. **It gets no mend.**
 
-- The ruling of 2026-12-18 (card [SPC](../cards/network-vehicle/SPC-STATION-POSITION-CONSTRAINT.md), "the re-birth serves every return of a station to the solve") says that the position comes back at the coordinate it had, held plus learned. The position belongs to the station, not to the measurements that left.
+- The ruling of 2026-12-18 (card [SPC](../../cards/network-vehicle/SPC-STATION-POSITION-CONSTRAINT.md), "the re-birth serves every return of a station to the solve") says that the position comes back at the coordinate it had, held plus learned. The position belongs to the station, not to the measurements that left.
 - The size speaks for it as well (`gates/week_1221/reports/cards-census_19.md`): the one fault traced moved the offset by 0.01 mm, and erasing it would lose the 2.5 mm that the station had learned.
 - No run read parks a whole station. The parks on record are Galileo's alone.
 
