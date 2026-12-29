@@ -9,6 +9,7 @@
 #include "network/slip/ThreeCarrier.hpp"       // networkSlipDrainThreeCarrier
 #include "network/slip/SlipQc.hpp"             // the drain seams
 #include "network/slip/HeldSide.hpp"           // the values over a stop
+#include "network/slip/StationMoveBlock.hpp"  // neighbours read together over a stop
 #include "network/assembly/Responses.hpp"     // prmRespond, ResponseSite
 #include "network/assembly/SignalRoster.hpp"  // signalRosterModelledArcs
 #include "network/state/ArcLedger.hpp"        // ArcReentryEpoch, the re-entry population
@@ -185,7 +186,8 @@ std::string stationMoveDetail(const StationMoveReading& r, const NetStation& st)
     return fmt::format("east_m={:.4f};north_m={:.4f};up_m={:.4f};rms_m={:.4f};worst={:.3f};dof={};global_p={:.2g};arcs={};"
                        "over_bar={};left_out={};values={}",
                        enu.x(), enu.y(), enu.z(), f.rms_m, f.worst, f.dof, f.globalP(), r.in.rows.size(),
-                       r.in.over_bar, out.empty() ? "none" : out, r.steps_out ? "satellite_steps_out" : "own");
+                       r.in.over_bar, out.empty() ? "none" : out, r.steps_out ? "satellite_steps_out" : "own")
+           + (r.say.by_block ? ";read=block" : "");
 }
 
 /// The level of one reading of the epoch: with the satellites' steps taken out of the slip test there are two.
@@ -207,8 +209,8 @@ StationMoveEpoch passAStationMoveReadStage(const PassAView& v, bool over_stop) {
     return out;
 }
 
-void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves) {
-    if (!moves.armed) return;
+StationOpenDecision passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves) {
+    if (!moves.armed) return {};
     NetworkRunContext& ctx = v.ctx;
     StationOpenCounters& c = ctx.carry.station_open.counters;   // written
     const std::vector<NetStation>& stations = v.stations;
@@ -266,6 +268,7 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
               fmt::format(";arcs_kept={};arcs_slipped={};references_kept={};references_added={}", kept, slipped, refs_kept,
                           refs_added));
     }
+    return d;
 }
 
 /// The slip test's values over the stop, from the detectors that were run on it (@p own names their stations).
@@ -283,6 +286,56 @@ static std::vector<HeldSideValue> stopValues(const PassAView& v, const std::map<
         }
     }
     return out;
+}
+
+/// One row for a group and one for each of its stations: what was read of them with their neighbours.
+static void blockEvents(const PassAView& v, const StationMoveBlockInput& in, const PatchReading& r) {
+    const auto name = [&](int k) { return v.stations[static_cast<std::size_t>(in.station[static_cast<std::size_t>(k)])].name; };
+    for (std::size_t j = 0; j < r.groups.size(); ++j) {
+        const PatchGroup& g = r.groups[j];
+        std::string members;
+        for (std::size_t k = 0; j > 0 && k < g.stations.size(); ++k)
+            if (g.stations[k]) members += (members.empty() ? "" : "+") + name(static_cast<int>(k));
+        v.traces.emitEvent(v.se.time, "STATION_OPEN", "block_read", "", "", g.beyond, std::nullopt, patchVerdictName(g.verdict),
+                           fmt::format("group={};stations={};east_m={:.4f};north_m={:.4f};up_m={:.4f};sigma_across_m={:.4f};"
+                                       "rest_weight={:.3g};asked={};arcs={};sat_spread_m={:.4f};dof={};members={}",
+                                       j, std::count(g.stations.begin(), g.stations.end(), char{1}), g.move.x(), g.move.y(),
+                                       g.move.z(), g.sigma_across_m, g.rest_weight, r.stations, r.arcs, r.part_spread_m, r.dof,
+                                       members.empty() ? "the_others" : members));
+    }
+    for (const PatchStationRead& s : r.read)
+        v.traces.emitEvent(v.se.time, "STATION_OPEN", "block_station", "", name(s.station), s.evidence + s.odds, r.needed,
+                           patchStationVerdictName(s.verdict),
+                           fmt::format("group={};evidence={:.2f};odds={:.2f};other_move={:.2f}", s.group, s.evidence, s.odds, s.other));
+}
+
+std::set<int> passAStationMoveBlockStage(const PassAView& v, StationMoveEpoch& moves) {
+    if (!v.ctx.knobs.open_move_block || v.slip_ev.stop_values.empty()) return {};
+    StationOpenCounters& c = v.ctx.carry.station_open.counters;   // written
+    const StationMoveBlockInput in = stationMoveBlockInput(v.slip_ev.stop_values, moves.read, v.modeled, v.stations, v.dt);
+    const PatchReading r = patchScan(in.in, v.config_.getNetworkConfig().ring_fix.network_stop_test_level, v.ctx.knobs.open_group_min);
+    ++c.block_stops;
+    for (std::size_t j = 1; j < r.groups.size(); ++j) {
+        ++c.block_groups;
+        ++c.block_verdicts[patchVerdictName(r.groups[j].verdict)];
+    }
+    blockEvents(v, in, r);
+
+    std::set<int> named;
+    for (const PatchStationRead& s : r.read) {
+        if (s.verdict != PatchStationVerdict::Moved) continue;
+        const int i = in.station[static_cast<std::size_t>(s.station)];
+        const auto it = moves.read.station.find(i);
+        if (it == moves.read.station.end()) continue;
+        const Coordinates::Llh llh = Coordinates::ecefToLlh(v.stations[static_cast<std::size_t>(i)].ecef);
+        if (it->second.say.moved()) ++c.block_named_too;
+        stationMoveTakeBlock(it->second, Coordinates::enuToEcefMatrix(llh.lat_rad, llh.lon_rad) * r.groups[static_cast<std::size_t>(s.group)].move,
+                             (s.evidence + s.odds) / std::log(10.0), r.needed / std::log(10.0));
+        moves.displaced.insert(i);
+        named.insert(i);
+    }
+    c.block_named += static_cast<long long>(named.size());
+    return named;
 }
 
 void passAStopMoveStage(const PassAView& v) {
@@ -316,7 +369,11 @@ void passAStopMoveStage(const PassAView& v) {
                 if (chain.ref_known) ++c.d_stop_refs_known;
                 if (chain.free) ++c.d_stop_chains_free;
             }
-        passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
+        const std::set<int> named = passAStationMoveBlockStage(v, moves);
+        const StationOpenDecision taken = passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
+        for (const int s : taken.open) c.block_opened += named.count(s);
+        for (const auto& [s, refusal] : taken.refused)
+            if (named.count(s)) ++c.block_refused[stationOpenRefusalName(refusal)];
     }
     for (auto& [i, detector] : own) {
         std::unique_ptr<IfPhaseSlipDetector>& at = v.stations[static_cast<std::size_t>(i)].if_slip;
