@@ -1,0 +1,225 @@
+# SVD6: the question to a station that stays in, answered by the return's own proof (continuation of card SVD4)
+
+**STATUS**
+
+- **id:** SVD6
+- **topic:** raim-qc
+- **status:** open
+- **summary:** Rule K of the station verdict took 19 stations out in eight whole days, none of which had moved. New behind a key,
+  default off: the count of refused links asks, by constellation, and the return's proof runs beside the network while the station
+  stays in. Nobody goes out for want of an answer. While the question stands the constellations that asked get no new integer. Tried on
+  planted stations of the simulator; observed days not run.
+- **dates in the text:** 2026-12-28, 2026-12-29
+- **knobs / posture:** `network.station_verdict_question` ("off", "proof", "closing", "quiet"), default "off", and
+  `network.station_verdict_question_roles`, default true, read with a bar only. Not armed.
+- **code:** `network/qc/StationQuestion`, `network/qc/StationBar`; the count in `network/qc/StationAsk`; the adoption in `network/qc/StationReturn`
+  (`stationReturnAdopt`); the line SQ in `network/state/StationMemory`.
+- **run dirs:** `D:/GnssProcessorSupport/gates/cluster_drop/done/sq_planted1` and `sq_check1` (Linux), `D:/GnssProcessorSupport/runs_sq2` (Windows).
+- **source:** the managing session's order of 2026-12-28, its rulings 01 to 04, and ruling 01 to the second reader (2026-12-29). Gate folder `D:/GnssProcessorSupport/gates/station_question_1228/`
+  (`DESIGN.md`; desk counts `desk/RESULT_desk.md`, `desk/RESULT_variants.md`, each with its forecast frozen before the count).
+
+**Outcome.** A station whose links are refused is asked and stays in while its own receiver proves its place; one that is a constellation's datum receiver, or that its receiver finds more
+than 4 cm off, goes out at once. On 26 planted stations of the simulator (section 8) all are proven within 6.3 mm, 47 questions at stations at rest take nobody out where rule K took out seven, and wrong integers fall from
+13,339 to 7,608 link-epochs. **One frozen bar is missed, at one datum receiver (S03):** satellites it had shifted stayed off, receivers there did not fix. A trial with the level agreement of card SLA cures most of that. Not
+armed. Observed days, BeiDou and GPS L5 are not run.
+
+> Results are appended TO THIS FILE, below the text, under dated headings.
+
+---
+
+## 1. Why
+
+Card [SVD4](SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md), sections 7.4 and 7.5: the question answered by a receiver with a new position
+at every epoch called two stations at rest "moved" and took six out for want of an answer. The still receiver of the return was right in 23 of
+23 proofs there, but it ran only after the station was out. Card [SVD5](SVD5-RETURN-PROOF-PLACE-TEST.md) added the place test for a proof that
+settles 2 to 4 cm off.
+
+## 2. The form
+
+| part | rule |
+|---|---|
+| the count | network/qc/StationAsk: ten-minute windows, by constellation, 1e-3, from a station's seventh window in a row. Pairs only. A satellite that more than half of at least three links at other stations refuse does not count at the station |
+| at the question | the station gives back the integers it decided since its last ordinary window and stays in |
+| the proof | the return's still receiver and settle test, with the place test when armed, beside the network |
+| settled at the held place | the question is closed; for two hours a new one needs a less probable count, and the search for a wrong first link runs |
+| settled elsewhere, taken | the return's adoption, its integers given back, a cold entry at the next epoch |
+| settled elsewhere, not taken | it stays in, an event says so, the proof goes on |
+| not settled in three hours, or a stop of the whole network | the question stands, a new proof begins |
+| a restart from a saved state | the question and its bar stand (line SQ), a new proof begins |
+
+**The bar** (`network/qc/StationBar`), with the values "closing", "quiet" and "near":
+
+| part | rule |
+|---|---|
+| whom | the constellations whose own count is not ordinary; the whole station when another one asks, or when the proof settles elsewhere and is not taken |
+| what | no new integer (refused after the fraction test), no integer for a link that leaves the tree, and with `network.station_verdict_question_roles` no datum role |
+| at its begin | what these constellations decided since the last ordinary window is given back |
+| ends, "closing" | the question's closing |
+| ends, "quiet" | also a window without a refused link of theirs, with evidence: at least half of the links it holds back came as far as the fraction test |
+| ends, "near" | also the station's receiver excluding a place 20 cm off at three stated sigmas |
+| while the question stands | the next window that would ask bars again; with "near" not while the receiver excludes a far place |
+| after it | the links come back one an epoch, the most certain first; the datum roles with the first ordinary window with evidence |
+| a returned station | back under a bar on the whole station to its first ordinary window with evidence, two hours at the latest |
+
+**What a wrong place costs before any question** (desk, four networks of the simulator with a coordinate wrong from the first epoch): with 5 cm next to nothing,
+with 50 cm thousands of wrong link-epochs, most of those at other stations decided before the question.
+
+## 3. Which moves reach this test
+
+An antenna that jumps in a running network is opened by route D of the earthquake response at the epoch of the jump (card
+[SPC2](../network-vehicle/SPC2-EARTHQUAKE-RESPONSE-46B.md), section 9: 77 % at 5 cm, 99 % at 11 cm, all from 24 cm on, for one station with two systems), and an opened station is not
+asked. Left for this test: a coordinate wrong from the start, a jump of about 5 cm or less that route D misses, a jump in a station's first ten minutes.
+
+## 4. Planted stations, two sets (2026-12-28 and 2026-12-29)
+
+A held coordinate wrong from the first epoch, five and a half hours of the record's simulator file, each forecast frozen before its runs
+(`sq_planted1`: S05 and S48 at 5, 10, 20, 50 cm; `sq_check1`: S29, S36, S42, S27 at 6.2, 7.0, 8.4, 15.2 cm, held back as the check). Wrong: held
+link-epochs the simulator's truth calls wrong.
+
+| between question and answer | "quiet" | "near" |
+|---|---|---|
+| decided wrong at the station, 5, 20 and 50 cm | 0 | 0 |
+| decided wrong at the station, the six cases of 6 to 15 cm | 0 | 3,683 |
+| decided wrong at another station | 0 | 0 |
+
+**"near" is taken out** (the row of section 2 and what it says of a far place no longer hold). It ended the bar when the station's receiver
+excluded a place 20 cm off, 18 to 38 minutes after the question: a station 6 to 15 cm off was let go and decided wrong integers. A limit of 5 cm would
+not have come before the answer at any station 6 cm off or more, and saves next to nothing where a station stands at its place, since "quiet" ends such a bar
+within about half an hour.
+
+**A proof at its limit.** Two of the twelve places were not answered by "quiet": S36 at 7.0 cm held right integers from the eighteenth minute on
+and stood at 1.01 cm of stated height sigma for a bar of 1.0 when three hours were over; S05 at 10 cm got its integers after two and a half hours, because
+a satellite that hung on the network through its own link stood a quarter cycle off for every station (a defect of the datum's handover on `main`, under
+rule K as well; not this card's). New: at the limit a proof whose receiver holds its integers (the settle test's bar "hold") goes on once, for three
+hours at most, with the event `sta_question_extended`; one without integers begins again as before. Card
+[SVD3](SVD3-STATION-VERDICT-UP-AT-RETURN.md) tried the like for the return, with the height sigma alone open: nine proofs went on, all came back at the
+right place.
+
+**The datum roles.** Kept, they changed no wrong integer, but the level of that satellite stayed off for 89 minutes at 20 cm where it was right
+after 20 with the roles given up.
+
+## 5. A new draw with the proof that goes on (2026-12-29)
+
+Seven unseen stations (S15 7.7 cm, S32 24.0, S26 48.2 from 00:00:30; S44 16.7, S30 5.7, S31 20.4, S02 14.5 from 12:00:30), the two proofs that had been cut off, and no
+fault at both hours; "quiet" beside rule K, both on one Windows engine. Forecast `FORECAST_draw2.md` in the gate folder, frozen before the runs.
+
+| bar | came |
+|---|---|
+| every asked station adopted by the end | seven of seven; S02 after the pull had taken it out, by the return |
+| adopted within 2 cm of the truth | largest 10.4 mm |
+| nothing decided wrong at another station between question and answer | **missed: 15,957 link-epochs at S02** (see below) |
+| nothing decided wrong at the station under its bar; no quiet end before the answer | 0; none |
+| no fault: nothing wrong, nobody out | 0 wrong of 538,249 and 538,446; three questions and none |
+| no adoption over 2 cm off by a proof that went on; S15, S36 and S05 answered | 4.4, 1.3 and 6.0 mm, after 204, 180 and 180 minutes |
+
+**The missed bar is a matter of the audit's frame** (found after the fact). S02 was the datum receiver of Galileo. The engine's truth audit reads every held integer in the frame of
+the present chain, and after a change of root whole satellites count as wrong at every station. Counted without a frame (against the network without a fault, a
+whole-cycle shift a station and a satellite taken out; `read/recount.py` in the gate folder) one link was decided wrong elsewhere, S07 on E02, held for 3.5 minutes. The
+built-in user has the same error in both forms and without the fault. The counts of section 4 were made with the engine's audit; counted without a frame their zeros
+stay zeros, and the wrong links they name at other stations before a question are none.
+
+**Beside rule K,** the seventeen planted cases run in both forms, counted without a frame: 2,640 wrong link-epochs for 7,300, fewer in sixteen and as many in one; at other
+stations 10 for 1,020. Rule K's stand at stations at rest that it had taken out.
+
+**What else was seen.** A question bars one constellation, and a station that is another one's datum receiver keeps that role until its count asks too (S02: 40 minutes). S26,
+adopted 10.4 mm from the truth, was taken out by the pull ten minutes later: under a return's bar it has no integers, and its carried position went 20.1 mm off for a floor
+of 20 (one of 47 adoptions and returns). One in a hundred station-hours at rest has a proof that needs over three hours.
+
+## 6. Corrections to section 5 from a second reading (2026-12-29)
+
+Section 5 stays as written; these statements of it do not hold. The reading is `SECOND_READING_station-reader.md` in the gate folder. It sets every integer the network
+imposes, held links and the links of the datum's tree, beside the simulator's truth (`reader2/closure.py`).
+
+| section 5 says | corrected |
+|---|---|
+| the missed bar at S02 is a matter of the audit's frame; one link was decided wrong elsewhere | **a real miss.** After the question G06 was decided wrong at S19 and S37 and E02 at S07. The two on G06 became links of the tree and stayed wrong until 15:58 and 16:30. Of the marks between question and answer 97 % are GPS links, whose datum receiver (S13) never changed: right integers that hang on the two wrong links |
+| the built-in user has the same error in both forms | its median, yes. Twelve receivers at rest on the products from 13:51 to 16:30: 14.4 mm in the middle for 4.2 under rule K and 4.5 without a fault; eight are worse than under rule K by over 5 mm |
+| 2,640 wrong link-epochs for 7,300 | **2,510 for 4,620.** A station that goes out and returns starts its links anew, and its integers change by the whole cycle of the wind-up; the recount took that for a wrong integer, 2,680 times under rule K |
+| at other stations 10 for 1,020 | **10 for 0** (held links) |
+| seventeen planted cases run in both forms | seven ran the code with the proof that goes on (1fba0ac). Ten ran 3a4612f, and four of those (S05 and S48 at 20 and 50 cm) ran the form "near" |
+| held links 1.0 % more at the most (Outcome before this date; the ledger) | +1.04 % is a run of "near" (S05, 20 cm). "quiet" itself reached +0.42 % (S15) |
+| S26 went out by the pull because it has no integers under a return's bar | **no.** At its new place it stood within 0.1 mm of its held coordinate. The 20.1 mm were read in the epoch of the adoption, before the move, against the old coordinate |
+
+**The truth audit** (`network/ar/RingFixDecide.cpp`) closes each held link through the tree and judges held links only: one wrong link of the tree marks every link behind it
+and is never named. Counts of wrong integers for this card are made with `closure.py` from here on.
+
+## 7. Two mends and the ends of a question (2026-12-29)
+
+**A datum receiver that asks goes out, role and data in the same epoch.** What happened at S02: at 13:51 the bar took Galileo's datum role from it while its data stayed. A
+barred station keeps no integer for a link that leaves the tree, so every Galileo link of S02 was opened at once and nothing tied its carried values to the new frame: its code
+stood up to 41 m off for four and a half minutes, 81 carried values were begun again, and G06 shifted for the whole network. Two forms were possible: the role and the data leave together, or the
+question waits until the role is handed over. The first is taken, for three reasons. The verdict's out edge is that handover already, on `main` and without a gross line in the
+same case (rule K, 14:00:30). The station is the one whose wrong coordinate the whole constellation is read against, so it should leave first and not last: S02 kept the role for 40
+minutes after its question. And waiting would need a new re-coupling path of its own. **The price:** a datum receiver at rest that is asked goes out until the return has proven it, as under rule K; there is
+one a constellation among all stations. The edge is `sta_ask_ended` (cause `datum_receiver`) and `sta_out` with the station and the constellations, counted at the run's end. A station under a
+question is elected nobody's datum receiver, of the other constellations either. With `network.station_verdict_question_roles` false, and with "proof", no role leaves and nothing changes.
+
+**An adoption drops what the pull had read of the old place.** S26 did not go out for want of integers. The pull reads a station's carried offset in ten-minute windows and leaves a station's first
+hour after a re-birth out. S26 was adopted in the epoch that opened a window: that one epoch, read before the move, gave 20.1 mm against the old coordinate, the window before it had counted as
+well, and the close named it as two in a row. A station that goes out has its windows cleared; an adoption by a question's proof has no out edge. Now it clears them, with the event `sta_pull_restarted`.
+
+**The ends.**
+
+| what has no end, or forgets | mend, or why it is right |
+|---|---|
+| the proof begins again after six hours, and again | **right.** Each beginning is an event with its cause and is counted. An end without an answer would either take the station out, which is what the question is there to avoid, or let it fix integers at a place nobody has proven |
+| a bar set by a question has no time limit | **right.** It does not stand on its age: every ten minutes it is read again, and it ends at the first window in which none of the links it holds back is refused. A limit in hours would end it while they are still refused |
+| a restart forgets that a proof had gone on | **right.** Both limits count the time of a receiver, and after a restart that receiver begins cold. Remembering the extension would give a cold receiver less time than any other |
+| "holds its integers" was read from the last epoch with a solution, however old | **mended:** that epoch may be ten minutes old at most (one window of the count), or the proof begins again |
+
+**What a wrong station costs while it stays in.** S32, 24 cm off, stayed in for 174 minutes with its links open. Its data drew the satellites' levels along (0.08 cycle root mean square in the narrow lane for 0.04
+under rule K, which had taken it out), and the built-in user stood 3 to 8 mm from the run without a fault; after the adoption that faded to 2 mm. It is the price of staying in and not a fault of an edge.
+
+**A third mend: a station far from its place goes out at its receiver's word.** The ruling's bar on receivers (the middle within 2 mm of rule K's, none worse by over 5 mm), read on the known cases
+before the new draw was frozen, was missed by the form with the first two mends alone: S32 (24 cm) 8.6 mm in the middle for 6.1 and one receiver 17.0 for 3.9, S26 (48 cm) 8.2 for 6.8 and one 16.2 for
+7.4. The price named above is too high for a station that far off. Its own receiver knows it long before it has settled. In all runs with a question read so far:
+
+| the receiver holds its integers and stands more than 4 cm across, by five of its stated sigmas | planted stations | stations at rest |
+|---|---|---|
+| ever, at a ten-minute reading | 33 of 33 questions | 0 of 33 (the farthest 1.1 cm) |
+| how long after the question | 30 within 55 minutes, 26 of them within 35; three after 160 to 210 (S05 and its late integers) | |
+
+So with a bar that word ends the question: the station goes out by the verdict's out edge (`sta_out`, `sta_ask_ended` with cause `far`, counted), and its receiver goes along, so that the proof loses no time
+and keeps its one extension past three hours. Four centimetres is the distance from which the return adopts a settled place without the place test: the word anticipates that proof and overrules nothing.
+What the form is for stays: a station at rest is not taken out on a count of refused links. Rule K did that four times in the 23 planted runs read.
+
+## 8. The proof of the three mends, on one code (2026-12-29)
+
+Code 999d85103, Linux, "quiet" beside rule K, 58 runs. Forecast `draw4/FORECAST_draw4.md` in the gate folder (ffc5a0e1563e8526), frozen before the nine new cases were run. New: datum receivers S03 and S10
+(Galileo), S07, S13 and S01 (GPS), 7.3 to 9.9 cm, from 00:00:30, 12:00:30 and 16:00:30; S16 6.0 cm, S34 33.5, S12 6.5, S14 27.3. The seventeen known cases ran again. Wrong integers by `closure4.py`: held links and the
+tree's links beside the simulator's truth, every epoch.
+
+| bar | nine new cases | all 26 |
+|---|---|---|
+| three datum receivers asked, both systems, two hours or more | five, three hours | six |
+| every asked station proven by the end | 9 of 9 | 26 of 26 (rule K: S15 and S36 not) |
+| adopted within 2 cm of the truth | largest 6.3 mm | 6.3 mm |
+| 0 wrong at stations at rest from question to answer | **missed by the letter:** 2 link-epochs at S03, in the question's own epoch, in both forms alike; "quiet" ends them there | the same two |
+| no gross line at a datum receiver that asked | 0 | 0 |
+| nobody out for good after its return | nobody | nobody |
+| receivers: the middle within 2 mm of rule K's, none worse by over 5 | **missed at S03:** one 17.5 mm worse, two never fix. Met at eight | met at S02, S32 and S26 |
+| no fault, three hours: 0 wrong, nobody adopted or out | 0; nobody | |
+
+| beside rule K | nine new cases | all 26 |
+|---|---|---|
+| held links | -0.56 %; **S03 -7.9 %**, the others -0.3 to +1.9 | -0.14 %; without S03 +0.15 % (-0.5 to +1.9) |
+| wrong link-epochs at the planted station, held and tree | 3,256 for 5,202 | 7,608 for 13,339 |
+| at stations at rest | 218 for 229 | 218 for 229 |
+| stations at rest taken out | 0 for 3 | **0 for 7** (47 were asked) |
+
+**S03.** Its 9.9 cm had put five Galileo satellites 0.24 to 0.41 cycle off for the whole network before it was asked, in both forms. After it left at 01:20 E09 and E18 stayed off and E25 came to 0.49; three satellites
+stood locked for three hours. Under rule K, where S03 stayed until 03:20, all were right from 03:00. It is the level of a satellite that hung on one station (card SLA, `network.ring_fix.level_agreement`), which acts under
+either form; here the early handover met it at its worst. The other four datum receivers were free of it within the hour.
+
+**With the level agreement, a trial** (development, no proof: S03 is known; both branches merged in a scratch tree, `network.ring_fix.level_agreement` true on both sides; forecast 33e794ed8bdbb7a8).
+
+| | without the key | with it |
+|---|---|---|
+| S03, held links beside rule K | -7.9 % | **+2.9 %** |
+| S03, the lock alarm after the handover | three hours | 90 minutes |
+| S03, receivers: middle beside rule K; worst | 8.9 for 7.2 mm; 17.5 mm worse, two never fix | 7.1 for 6.4 mm; **12.2 mm worse at S30, which fixes 20 minutes later** |
+| S02, S05 at 10 cm, S30 at 5.7 cm: held links with the key beside without | | +1.7, +0.8, +1.5 % |
+| no fault from 00:00:30 | | the same product, no move |
+
+By its own refutation line the trial is missed as well: one receiver is over 5 mm worse. The two branches merge without a conflict in the code and do not compile together: `ChainElection::barred` asks for the constellation here
+(one call in the level agreement's host test, `solve/ChainDatum.cpp`).

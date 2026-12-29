@@ -254,8 +254,18 @@ struct ChainElection {
             for (size_t i = 0; i < stations.size(); ++i) {
                 const net::StationVerdictRecord* v =
                     net::get(entities_.stations, StationId{static_cast<int>(i)}, &net::StationState::verdict);
-                if (v != nullptr && (v->state != net::StationVerdictState::In || v->ask.barred())) {
+                const bool out = v != nullptr && v->state != net::StationVerdictState::In;
+                // A question's bar names constellations (network/qc/StationBar.hpp); network.station_verdict_ask's, all.
+                const bool asked = v != nullptr && ctx_.knobs.question_roles && (v->ask.barred() || v->ask.easing());
+                // While its question stands a station is elected nobody's datum receiver, of the other constellations either:
+                // the role would leave with the bar's widening and the data would stay (network/qc/StationQuestion.hpp).
+                if (v != nullptr && v->ask.open() && ctx_.knobs.question_roles && stationQuestionBars(ctx_.knobs.station_question)) {
+                    if (root_barred.empty()) root_barred.assign(stations.size(), 0);
+                    root_barred[i] = 1;
+                }
+                if (out || asked) {
                     verdict_barred[i] = 1;
+                    if (!out && !v->ask.bar_of.empty()) barred_of[i] = v->ask.bar_of;
                     any_barred = true;
                 } else if (ctx_.knobs.station_verdict_return && v != nullptr && v->returned_s >= 0.0
                            && now_s - v->returned_s < StationUserRule::kRootBarS) {
@@ -268,17 +278,24 @@ struct ChainElection {
         }
     }
 
-    /// @brief Whether the station verdict bars roster station @p i from the datum roles this epoch.
-    /// @param i The roster index.
-    /// @return True for a suspect or out station under network.station_verdict.
-    bool barred(std::size_t i) const { return any_barred && i < verdict_barred.size() && verdict_barred[i] != 0; }
-    /// @brief Whether the station verdict bars roster station @p i from the datum-receiver election this epoch.
-    /// @param i The roster index.
-    /// @return True when @ref barred, or for a station in its first hour back from the verdict's return.
-    bool barredAsRoot(std::size_t i) const {
-        return barred(i) || (i < root_barred.size() && root_barred[i] != 0);
+    /// @brief Whether the station verdict bars roster station @p i from a constellation's datum roles this epoch.
+    /// @param i   The roster index.
+    /// @param sys The constellation of the family being elected.
+    /// @return True for a suspect or out station under network.station_verdict, and for one a question has barred there.
+    bool barred(std::size_t i, System sys) const {
+        if (!any_barred || i >= verdict_barred.size() || verdict_barred[i] == 0) return false;
+        const auto of = barred_of.find(i);
+        return of == barred_of.end() || of->second.find(rinexLetter(sys)) != std::string::npos;
     }
-    std::vector<char> verdict_barred;   ///< By roster index: the station verdict bars the station (suspect or out).
+    /// @brief Whether the station verdict bars roster station @p i from the datum-receiver election this epoch.
+    /// @param i   The roster index.
+    /// @param sys The constellation of the family being elected.
+    /// @return True when @ref barred, or for a station in its first hour back from the verdict's return.
+    bool barredAsRoot(std::size_t i, System sys) const {
+        return barred(i, sys) || (i < root_barred.size() && root_barred[i] != 0);
+    }
+    std::vector<char> verdict_barred;   ///< By roster index: the station verdict bars the station (suspect or out, or barred by a question).
+    std::map<std::size_t, std::string> barred_of;   ///< By roster index: the constellations a question's bar names, where it does not name all.
     bool              any_barred{false};   ///< At least one station is barred this epoch.
     std::vector<char> root_barred;         ///< By roster index: back from the verdict's return for under an hour (empty when none).
 
@@ -815,7 +832,7 @@ ChainGraph buildChainGraph(ChainElection& el, const ChainGroups& groups, const C
                 // A new edge at a station the verdict bars is refused in the first pass, as a hygiene-ineligible
                 // host is; hygiene's own eligibility is read only while its refusal is in force.
                 row.eligible_host = !el.any_barred ? el.hyg.eligibleHost(i, k.arc)
-                                  : el.barred(i) ? false
+                                  : el.barred(i, fam.sys) ? false
                                   : (el.hyg.active && el.hyg.min_arc_ep > 0) ? el.hyg.eligibleHost(i, k.arc)
                                                                             : true;
                 rows.push_back(row);
@@ -889,7 +906,7 @@ void takeLevelMoves(ChainElection& el, const ChainFamily& fam, const ChainGraph&
             if (ni != cg.slot_of_name.end() && ki != cg.slot_of_sat.end()) arc = arcgraph::arcIndex(cg.graph, ni->second, ki->second);
             if (arc < 0 || cg.graph.rows[static_cast<std::size_t>(arc)].present != fam.mask()) cause = "no_arc";
             else if (arcgraph::slippedIn(cg.graph, arc, fam.mask())) cause = "slipped";
-            else if (el.barred(static_cast<std::size_t>(m.station))) cause = "station_barred";
+            else if (el.barred(static_cast<std::size_t>(m.station), fam.sys)) cause = "station_barred";
             else
                 for (const ChainBand& band : fam.bands) {
                     const ChainEdgeKeys k = chainEdgeKeys(el, band, static_cast<std::size_t>(m.station), sat);
@@ -965,7 +982,7 @@ ChainSeeds seedIncumbents(ChainElection& el, const ChainFamily& fam, const Chain
             // The station verdict's bar: a satellite hosted by a barred station is not seeded there.
             if (el.any_barred) {
                 const auto bi = el.chain_index_of.find(sta);
-                if (bi != el.chain_index_of.end() && el.barred(static_cast<std::size_t>(bi->second))) {
+                if (bi != el.chain_index_of.end() && el.barred(static_cast<std::size_t>(bi->second), fam.sys)) {
                     ++el.ctx.counters.sv_host_barred;
                     continue;
                 }
@@ -1007,7 +1024,7 @@ std::size_t electDatumReceiver(const ChainElection& el, System sys, const ChainB
     std::vector<size_t> unbarred;
     if (el.any_barred || !el.root_barred.empty())
         for (size_t i : all_rx)
-            if (!el.barredAsRoot(i)) unbarred.push_back(i);
+            if (!el.barredAsRoot(i, sys)) unbarred.push_back(i);
     const bool use_unbarred = !unbarred.empty() && unbarred.size() < all_rx.size();
     if (use_unbarred) ++el.ctx.counters.sv_root_barred;
     const std::vector<size_t>& rx_list = use_unbarred ? unbarred : all_rx;
@@ -2653,7 +2670,7 @@ void electBandComponent(ChainElection& el, const ChainFamily& fam, const ChainGr
         // A new edge on a non-eligible host is an unavoidable cold pin (the second pass admitted it); one the
         // station verdict's bar made ineligible is not hygiene's.
         if (edge.ineligible_host
-            && !el.barred(static_cast<std::size_t>(cg.graph.rows[static_cast<std::size_t>(edge.arc)].station.index)))
+            && !el.barred(static_cast<std::size_t>(cg.graph.rows[static_cast<std::size_t>(edge.arc)].station.index), fam.sys))
             ++el.ctx.counters.hyg.cold_fallback_pins;
         if (el.slip_row) walk.tree_arcs.insert(edge.arc);
         order.push_back(recordTreeEdge(el, fam, cg, band, plan, comp_index, edge, walk));
@@ -2692,7 +2709,7 @@ void extendPairTrees(ChainElection& el, const ChainFamily& fam, const ChainGraph
     std::vector<TreeStep> order;
     for (const arcgraph::TreeEdge& edge : forest.edges) {
         if (edge.ineligible_host
-            && !el.barred(static_cast<std::size_t>(cg.graph.rows[static_cast<std::size_t>(edge.arc)].station.index)))
+            && !el.barred(static_cast<std::size_t>(cg.graph.rows[static_cast<std::size_t>(edge.arc)].station.index), fam.sys))
             ++el.ctx.counters.hyg.cold_fallback_pins;
         const auto arc = static_cast<size_t>(edge.arc);
         const int sv = arcgraph::stationVertex(cg.graph, cg.graph.row_station[arc]);

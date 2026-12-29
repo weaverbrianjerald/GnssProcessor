@@ -743,7 +743,8 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
             // trouble, however old it is, so the link keeps no integer and its float is opened.
             const net::StationVerdictRecord* verdict = net::get(sta_rows, StationId{sta}, &net::StationState::verdict);
             const auto own = rf.links.find(RingFixLinkId{sta, sat, s1, s2});
-            if (verdict != nullptr && verdict->ask.barred() && (own == rf.links.end() || !own->second.held)) {
+            if (verdict != nullptr && !sat.empty() && verdict->ask.barredFor(sat.front())
+                && (own == rf.links.end() || !own->second.held)) {
                 const RingFixLinkId id{sta, sat, s1, s2};
                 networkRingFixReopenCarry(run, ep, id, s1, std::numeric_limits<double>::infinity());
                 networkRingFixReopenCarry(run, ep, id, s2, std::numeric_limits<double>::infinity());
@@ -830,7 +831,8 @@ long long networkRingFixForgetStation(NetworkRun& run, const GnssTime& t, int st
     return static_cast<long long>(released.size());
 }
 
-long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch& ep, int station, double since_s) {
+long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch& ep, int station, double since_s,
+                                            const std::string& systems) {
     if (!run.ctx.carry.ring_fix) return 0;   // the gate, before the bindings read the ring fix's state
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the release counters
@@ -839,7 +841,7 @@ long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch&
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
-    const std::vector<RingFixLinkId> released = ringFixReleaseStationSince(rf, station, since_s, now_s);
+    const std::vector<RingFixLinkId> released = ringFixReleaseStationSince(rf, station, since_s, now_s, systems);
     for (const RingFixLinkId& id : released) {
         const RingFixLink& L = rf.links.at(id);
         networkRingFixReopenCarry(run, ep, id, id.sig1, L.stamp1);

@@ -1043,11 +1043,15 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
             return a.first->id < b.first->id;
         });
         int decided_now = 0;
+        std::set<int> eased_now;   // stations whose links come back after a bar and that have their integer of this epoch
         for (auto& [o, ev] : eligible) {
             RingFixLink& L = rf.links[o->id];
-            if (rf.max_decisions_per_epoch <= 0 || decided_now < rf.max_decisions_per_epoch) {
+            const bool waits = o->one_an_epoch && eased_now.count(o->id.station) != 0;
+            if (waits) ++C.refused_one_an_epoch;
+            if (!waits && (rf.max_decisions_per_epoch <= 0 || decided_now < rf.max_decisions_per_epoch)) {
                 hold(L, *o, ev);
                 ++decided_now;
+                if (o->one_an_epoch) eased_now.insert(o->id.station);
             } else {
                 ev.kind = RingFixEvent::Kind::Refuse;
                 ev.refuse = RingFixRefuse::Cap;
@@ -1287,10 +1291,12 @@ std::vector<RingFixForgottenLink> ringFixForgetStation(NetworkRingFix& rf, int s
     return released;
 }
 
-std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s) {
+std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s,
+                                                      const std::string& systems) {
     std::vector<RingFixLinkId> released;
     for (auto& [id, L] : rf.links) {
         if (id.station != station || !L.held || L.decided_s < since_s - 1e-6) continue;
+        if (!systems.empty() && (id.sat.empty() || systems.find(id.sat.front()) == std::string::npos)) continue;
         ringFixUnholdLink(L, now_s, RingFixUnholdKind::Release);
         ++rf.counters.released[static_cast<std::size_t>(RingFixRelease::Opening)];
         released.push_back(id);

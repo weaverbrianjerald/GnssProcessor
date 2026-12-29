@@ -796,7 +796,8 @@ struct RingFixDecideObs {
     double    q22{0.0};                ///< Band-2 variance (cycles^2).
     int       ring{-1};                ///< Its ring this epoch.
     bool      candidate{false};        ///< Its ring's turn has come.
-    bool      asked{false};            ///< A question stands at its station (network.station_verdict_ask): no new integer.
+    bool      asked{false};            ///< A question stands at its station (network.station_verdict_ask, network.station_verdict_question): no new integer.
+    bool      one_an_epoch{false};     ///< Its station's links come back after a bar (network/qc/StationBar.hpp): one new integer an epoch there, the most certain first.
     std::string root;                  ///< Its component's root receiver this epoch.
     bool      have_lat1{false};        ///< The lattice implies band 1's integer.
     bool      have_lat2{false};        ///< The lattice implies band 2's integer.
@@ -885,6 +886,7 @@ struct RingFixCounters {
     long long held_link_epochs{0};        ///< Held links present at an epoch's decision.
     long long released[kRingFixReleaseCount]{};  ///< Releases by cause.
     long long refused[kRingFixRefuseCount]{};    ///< Link-epochs refused, by cause.
+    long long refused_one_an_epoch{0};    ///< Of cause cap: another link of the station had its integer of the epoch after a bar (network/qc/StationBar.hpp).
     long long rows_offered{0};            ///< Hold-table hits in PASS B: rows_injected + rows_gauge_skipped + the three without a column.
     long long rows_injected{0};           ///< Hold rows folded in PASS B.
     long long rows_gauge_skipped{0};      ///< Table hits on a gauge-pinned (tree) arc, never folded.
@@ -2050,9 +2052,11 @@ std::vector<RingFixForgottenLink> ringFixForgetStation(NetworkRingFix& rf, int s
  * @param station The station's roster index.
  * @param since_s The event's epoch (continuous GPS seconds).
  * @param now_s   The epoch (continuous GPS seconds).
+ * @param systems The constellations released, by letter; empty: every one.
  * @return The links released, in the table's order.
  */
-std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s);
+std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s,
+                                                      const std::string& systems = {});
 
 // ---- The response to a tracking break of the link's own (network.ring_fix.resume_response) ----
 

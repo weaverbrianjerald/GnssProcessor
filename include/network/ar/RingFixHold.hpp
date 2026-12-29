@@ -395,8 +395,10 @@ long long networkRingFixForgetStation(NetworkRun& run, const GnssTime& t, int st
  * @param ep      The epoch (its time and clock).
  * @param station The station's roster index.
  * @param since_s The event's epoch (continuous GPS seconds).
+ * @param systems The constellations released, by letter; empty: every one.
  * @return The held links released.
  */
-long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch& ep, int station, double since_s);
+long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch& ep, int station, double since_s,
+                                            const std::string& systems = {});
 
 } // namespace GnssProcessor

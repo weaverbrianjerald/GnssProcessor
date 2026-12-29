@@ -70,6 +70,7 @@ struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
 struct StationUserEpoch;   // network/qc/StationReturn.hpp
+struct GnssTime;           // math/TimeUtils.hpp
 namespace net { struct StationVerdictRecord; }   // network/state/Entities.hpp
 
 /// The question's numbers.
@@ -87,6 +88,7 @@ struct StationAskRule {
     static constexpr int    kShiftLinks = 3;        ///< Free links a common shift needs.
     static constexpr int    kShiftRefused = 2;      ///< Of them, refused for their fraction at the same epoch.
     static constexpr int    kShiftOthersHeld = 2;   ///< Links held in the other constellations that it needs.
+    static constexpr int    kSharedLinks = 3;       ///< Links at other stations that a satellite needs to be judged shared (@ref stationAskCount).
 };
 
 /// A rate of refused links over stations: a beta-binomial's mean and correlation.
@@ -105,6 +107,20 @@ using StationAskLinks = std::map<char, std::pair<int, int>>;
  * @return The form, or nothing for another name.
  */
 std::optional<StationAskForm> stationAskFormOf(const std::string& name);
+
+/**
+ * @brief The links of the open window by station and constellation: a link counts with rows in at least half of the
+ *        window's epochs, and as refused with at least half of its rows refused for their fraction.
+ * @param tally            The window.
+ * @param leave_shared_out A satellite that more than half of at least @ref StationAskRule::kSharedLinks links at OTHER
+ *                         stations refuse does not count at the station: its trouble is the satellite's.  A link has a
+ *                         say when it is held or refused for its fraction in at least half of the window's epochs, and
+ *                         refuses when it is refused in at least half.
+ * @param left_out         Added to: the station-links left out so (may be null).
+ * @return Each station's (links, refused) by constellation; a station without a counted link has no entry.
+ */
+std::map<int, StationAskLinks> stationAskCount(const StationAskTally& tally, bool leave_shared_out,
+                                               long long* left_out = nullptr);
 
 /**
  * @brief The rate of refused links over stations by the method of moments (unequal numbers of links).
@@ -129,6 +145,15 @@ std::vector<double> stationAskPmf(int n, const StationAskRate& rate);
  * @return The probability; 1 without a refused link, or without @ref StationAskRule::kMinOthers other stations.
  */
 double stationAskProbability(StationAskForm form, const StationAskLinks& own, const std::vector<StationAskLinks>& others);
+
+/**
+ * @brief The constellations that ask: those whose own count, read alone by @ref stationAskProbability, is not ordinary
+ *        (@ref StationAskRule::kOrdinary or under); where none is, the least probable one.
+ * @param own    The station's links by constellation.
+ * @param others The other stations' links.
+ * @return Their letters in order; empty without a counted link.
+ */
+std::string stationAskSystems(const StationAskLinks& own, const std::vector<StationAskLinks>& others);
 
 /// What a receiver's epoch did to a question.
 enum class StationAskAnswer { None, Moved, NotMoved };
@@ -186,9 +211,23 @@ void stationAskTallyLink(StationAskTally& tally, int station, const std::string&
 void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector<bool>& shielded);
 
 /**
+ * @brief Ends a question: its receiver dropped, the station's runs emptied; what later questions read stays (how often it
+ *        was asked, the last probability, its last ordinary window, after "not_moved" the bar and after "held" the bar's
+ *        easing).
+ * @param run     The run (written: the receivers of the questions, the traces).
+ * @param time    The epoch.
+ * @param topo    @c network.trace_topology.
+ * @param station The roster index.
+ * @param rec     The station's verdict record (written: its question).
+ * @param cause   Why, for the event @c sta_ask_ended.
+ */
+void stationAskEnd(NetworkRun& run, const GnssTime& time, bool topo, int station, net::StationVerdictRecord& rec,
+                   const char* cause);
+
+/**
  * @brief The questions that stand, at one epoch: each station's receiver steps with the station's observations on this
  *        epoch's products, and its answer keeps the station in or takes it out.  Runs after the verdict's step.  Gated on
- *        @c ctx.knobs.station_ask.
+ *        @c ctx.knobs.station_ask, and inert with @c ctx.knobs.station_question, whose proof answers (network/qc/StationQuestion.hpp).
  * @param run The run (written: the station table, the receivers, the counters, the traces).
  * @param ep  The epoch, read: se, prep.sol.
  */
