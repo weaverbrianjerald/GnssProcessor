@@ -208,7 +208,7 @@ at minute 27.5 (median), 37.25 with BOR1, and GPS has 5.7 % fewer unsettled sate
 
 - **E29 at WUH2** reads up to 9 cm long on its path from 21 to 36 degrees on days 143 and 153, and not elsewhere in the sky: an error of the
   receiver's side that goes with the direction and is not steady by satellite. The cause is not found (card
-  [DFG3](../user-ar/DFG3-USER-RATIO-THRESHOLD.md)).
+  [DFG3](../../record/cards/user-ar/DFG3-USER-RATIO-THRESHOLD.md)).
 - **Correction to section 2:** "the 05:00 start" is the five-hour start, which begins at 01:00.
 
 ## 2026-12-08, 13:23: the users' starts on the two-system networks without BOR1

@@ -17,7 +17,7 @@
   G1 adopted at integration (2026-12-02). G3 (the search's success rate in place of the position-sigma gate) met its
   short checks 2026-12-02 (section 13) and went to integration.
   The identification step: continued in card [DFG2](DFG2-USER-IDENTIFICATION-STEP.md) at the 60 KB bar
-  (2026-12-02). Gate 3's ratio threshold: continued in card [DFG3](DFG3-USER-RATIO-THRESHOLD.md) (2026-12-08).
+  (2026-12-02). Gate 3's ratio threshold: continued in card [DFG3](../../record/cards/user-ar/DFG3-USER-RATIO-THRESHOLD.md) (2026-12-08).
 - **dates in the text:** 2026-12-01; 2026-12-02 (G3's short checks; continued in card DFG2); 2026-12-08 (gate 3 continued
   in card DFG3)
 - **knobs / posture:** `estimation.ambiguity_resolution.no_ratio_upper_bound`, `nl_pair_sigma_test`,
@@ -608,7 +608,7 @@ bar. Further results of card DFG's items go there.
 
 ## 2026-12-08: gate 3 continued in card DFG3
 
-The ratio threshold is 4 in place of 5 in the GPS + Galileo reference files (card [DFG3](DFG3-USER-RATIO-THRESHOLD.md)).
+The ratio threshold is 4 in place of 5 in the GPS + Galileo reference files (card [DFG3](../../record/cards/user-ar/DFG3-USER-RATIO-THRESHOLD.md)).
 The floor of 0.04 cycle stays.
 
 Later the same day 4 also went into the GPS-only reference files (card DFG3, its last section).
