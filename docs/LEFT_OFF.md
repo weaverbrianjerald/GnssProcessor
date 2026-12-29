@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-29: **ready 1 (oldest 2 days), with the author 1 (oldest 2 days), one run missing 16 (oldest 73 days), in hand 15 (oldest 7 days), found and not mended 9 (oldest 52 days).** Waiting too long: 2 in hand for over 3 days.
+As of 2026-12-29: **ready 1 (oldest 2 days), with the author 1 (oldest 2 days), one run missing 15 (oldest 73 days), in hand 15 (oldest 7 days), found and not mended 9 (oldest 52 days).** Waiting too long: 2 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -18,7 +18,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | branch `fix/new-user-first-faults-2026-12-27 (61fa12a)` | repair | fixed size | 2026-12-27 | 2 | Merge this branch into main? Six faults of a new user, the false tide grid in the four starting files among them (it replaces fix/starting-configs-ocean-loading-2026-12-07): ready, read twice, whole suite passed (page newuser_fixes_1222/FOR_THE_AUTHOR.md). No word of his on the merge yet. | twice |  |
 
-## One run missing (16)
+## One run missing (15)
 
 | what | kind | its test | since | days | the run: days, base, bar | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -26,7 +26,6 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `realtime.tcp_silent_timeout_s` | repair | fixed size | 2026-10-17 | 73 | When live work returns: the live user on COVL's 1 s file (2026 day 316, 03:00, 20 min, speed 1) from a small TCP server, silent for good from minute 14, limit 20 s against 0. Bar: the stream back within 30 s, the holds kept, and no further epoch without the limit. | twice | [CAF-COMMENT-AUDIT-FINDINGS](record/cards/queues/CAF-COMMENT-AUDIT-FINDINGS.md) |
 | branch `net/gps-beidou-2026-11-22` | repair | none | 2026-11-23 | 36 | 2026 day 143: golden_field_n143_refound with BeiDou in active_systems and no signal list, 10 epochs, beside the unchanged file, on int plus the loader part of 85ef18e. Bar: one warning that names BeiDou; none in the unchanged file, its products equal. No key needed. | twice |  |
 | `network.second_band_admission` | new check | fixed size | 2026-11-23 | 36 | Simulator, golden_sim_refound, 2 h, key off and on, L5Q of S01000SIM taken out over the first 24 epochs (gates/station_entry/make_arms_s2s.py). Bar: its latch names E1 and E5a, its Galileo links held from minute 60, 0 wrong; then the adoption rule (it withholds a constellation). | twice | [BDG](record/refound/BDG_beidou_third_golden_2026-11-02.md) |
-| `network.sat_gf_latch` | repair | none | 2026-12-17 | 12 | 2026 day 153: the arm of runs_rB/_rap_GE11_n153_6 with the key at start and max_duration_s 86400, ended by hand after six hours of data. Bar: its 720 epochs equal that row's products to the byte. No row of the record moves (0 of 18 at the desk). | twice | [LAP-LIVE-APRIORI](cards/realtime/LAP-LIVE-APRIORI.md) |
 | `network.ring_fix.nn_guard_release` | new check | fixed size | 2026-12-22 | 7 | The simulator day with real code errors, both keys, against runs_bed/_rap_BEDref_day (27 min). Bar: the 11 wrong holds it names come back right, no new wrong hold. If met: a small build (limits in the spread of the epoch's other links), day 146, then the adoption rule. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part17.md) |
 | branch `fix/ppp-week-roll-and-event-records-2026-12-18 (c12a6f6)` | repair | none | 2026-12-27 | 2 | Nobody has it. The kept run past midnight with the day's last bias value held, in place of 0 with a warning (built). Bar: 00:00:30 within 1 cm of 23:59:30; today 3.8 cm becomes 50.7. If missed: read the next day's file (a build). Asked of the author on 12-18 and 12-21, now under the rule. | twice |  |
 | branch `net/whole-solve-resume-2026-11-23` | repair | none | 2026-12-27 | 2 | Nobody has it. One restart on 2026 day 144 with today's files, then the merge with its keys off. Bar: clocks within 0.2 mm at 95 % of the run that never stopped, no integer different. A saved state grows to 47 to 56 MB. Only a live network gains. | twice |  |
