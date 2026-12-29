@@ -440,3 +440,7 @@ Equal in every point of the bar: quiet (simulator, day 146); ten minutes after a
 | after 58 minutes, the lock alarm on | day 146 | 0.02 mm | 0.02 mm |
 
 Beside it the start may declare a datum change of every satellite in its first epoch (`PB_FRAME/resume_seam`): the writer's re-base has no key yet, and a start cannot tell that from a state without the section. The equality set's row of a resumed state, a network ten minutes old, says the same: its clocks are 12.89 mm rms from those of the network that never stopped (12.94 in round 56), its phase biases 54.3 mm (133.9), `D:/GnssProcessorSupport/gates/merge_r57/check_set.log`. The cause is not looked for yet. A state for a service, or for a test, is taken from a network at least an hour old.
+
+## 2026-12-29, correction: three clocks, not one (session product-reader)
+
+The section of 00:15 says that the rest of the row stopped in the epoch of an earthquake is one clock 0.18 mm off. Counted again on the same runs (`equal/runs_c`, 41 epochs) with another reader (`D:/GnssProcessorSupport/gates/week_1228/product_reader/last.py`): **three clocks are over 0.1 mm, E15 0.184, G28 0.162 and E25 0.125 mm**; 54 of 57 are over 0.02 mm, and E15 is 0.09 mm off at the last epoch. The cause stands: at S37000SIM the event `pos_restart` names two arcs in the network that ran on and none in the start. No integer, link, counter or mark is unlike. The second reading: `D:/GnssProcessorSupport/gates/clock_follow_1228/SECOND_READING_product-reader_product_memory.md`.
