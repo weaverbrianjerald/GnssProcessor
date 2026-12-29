@@ -196,12 +196,12 @@ double stationMoveReadingLevel(const PassAView& v) {
 
 }  // namespace
 
-StationMoveEpoch passAStationMoveReadStage(const PassAView& v) {
+StationMoveEpoch passAStationMoveReadStage(const PassAView& v, bool over_stop) {
     StationMoveEpoch out;
     if (!v.ctx.knobs.open_move) return out;
     out.armed = true;
     out.read = stationMoveReadings(v.stations, v.present, v.modeled, v.i_lo, v.n_sta_total, v.config_,
-                                   /*steps=*/nullptr, stationMoveReadingLevel(v));
+                                   /*steps=*/nullptr, stationMoveReadingLevel(v), over_stop);
     for (const auto& [s, r] : out.read.station)
         if (r.say.moved()) out.displaced.insert(s);
     return out;
@@ -308,7 +308,14 @@ void passAStopMoveStage(const PassAView& v) {
     }
     v.slip_ev.stop_values = stopValues(v, own);   // written
     if (v.ctx.knobs.open_move) {
-        StationMoveEpoch moves = passAStationMoveReadStage(v);
+        StationMoveEpoch moves = passAStationMoveReadStage(v, /*over_stop=*/true);
+        StationOpenCounters& c = v.ctx.carry.station_open.counters;   // written
+        for (const auto& [s, r] : moves.read.station)
+            for (const StationMoveChain& chain : r.in.chains) {
+                ++c.d_stop_chains;
+                if (chain.ref_known) ++c.d_stop_refs_known;
+                if (chain.free) ++c.d_stop_chains_free;
+            }
         passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
     }
     for (auto& [i, detector] : own) {
