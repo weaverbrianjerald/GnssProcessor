@@ -282,6 +282,9 @@ struct StationOpenCounters {
     long long d_arcs_slipped{0};    ///< Arcs at opened stations over their bars after the move is taken out.
     long long d_refs_kept{0};       ///< References the detector's gate fired on that the move explains: not reset.
     long long d_refs_slipped{0};    ///< References that slipped on top of a move: reset.
+    long long d_stop_chains{0};       ///< Chains read over stops of the network.
+    long long d_stop_refs_known{0};   ///< ... whose reference changed over the stop, with what that moved them by put back.
+    long long d_stop_chains_free{0};  ///< ... whose offset stayed free (the new reference was not there before the stop).
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
     long long prom_mismatch{0};     ///< Of those, epochs where a station's two prominences differ.
     double    prom_max_diff{0.0};   ///< The largest difference seen (0 expected).

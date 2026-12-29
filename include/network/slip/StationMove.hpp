@@ -21,8 +21,10 @@
  * Per station and epoch: the displacement (3 unknowns) and one offset per chain, by least squares with the slip test's
  * own scales (@ref GnssProcessor::ifTdShrunkScale "ifTdShrunkScale" times the elevation map).  The offset is the
  * reference satellite's own change, common to its chain, with the reference's own scale as its prior; it is free on a chain
- * whose reference changed at the epoch, because the detector then moved the chain by a median of its own.  A step the
- * detector's reference gate has taken out of a chain is put back first, so the reference is tested like every other arc.
+ * whose reference changed at the epoch, because the detector then moved the chain by a median of its own.  Over a stop of the
+ * network, where half of the chains or more change their reference, that amount is put back: it is the new reference's own
+ * value with its sign turned.  The offset is then free only where the new reference was not tracked before the stop.  A step
+ * the detector's reference gate has taken out of a chain is put back first, so the reference is tested like every other arc.
  * With the satellites' own steps out of the values (below) their share of that step is not put back; it is known when the
  * reference's own step was read, and where it was not the offset is free.
  *
@@ -94,10 +96,12 @@ struct StationMoveChain {
     double      ref_sigma_m{0.0};   ///< The reference's own scale (m): the prior of the chain's offset.
     double      ref_thr_m{0.0};     ///< The reference's own bar (m).
     bool        first{true};        ///< The satellites' first pair: the chain the fit reads.
-    /// The offset has no prior: the reference changed at the epoch, or the gate moved the chain, its values have lost the
-    /// satellites' steps and the reference's own step was not read.  Its reference is then not tested.
+    /// The offset has no prior: the reference changed at the epoch and what the detector moved the chain by is not put back
+    /// (@ref ref_known), or the gate moved the chain, its values have lost the satellites' steps and the reference's own step
+    /// was not read.  Its reference is then not tested.
     bool        free{false};
     bool        fired{false};       ///< The detector's reference gate fired on it at the epoch.
+    bool        ref_known{false};   ///< Its reference changed over a stop, and what the detector moved it by is put back.
 };
 
 /// @brief One arc of a station at one epoch.
@@ -106,7 +110,7 @@ struct StationMoveRow {
     std::string     pair;             ///< Its signal pair.
     int             chain{-1};        ///< Its chain (index into @ref StationMoveInput::chains).
     Eigen::Vector3d design{Eigen::Vector3d::Zero()};   ///< -(e_sat - e_ref): what a displacement of 1 m does to the value.
-    double          y_m{0.0};         ///< The value about the pool's median, the reference gate's step put back (m).
+    double          y_m{0.0};         ///< The value about the pool's median, with what the detector took out of the chain put back (m).
     double          seen_m{0.0};      ///< The value about the pool's median as the slip test has it (m).
     double          sigma_m{0.0};     ///< The arc's scale (m).
     double          thr_m{0.0};       ///< The arc's bar in the slip test (m).
@@ -237,12 +241,14 @@ void stationMoveDecide(std::map<int, StationMoveReading>& station, double level)
  * @param config      The slip test's keys.
  * @param steps       The satellites' own steps to take out of the values first, or nullptr.
  * @param level       The level of this reading (@ref stationMoveLevel).
+ * @param over_stop   The values span a stop of the network: a chain whose reference changed gets back what the detector
+ *                    moved it by.  Only on the values as they are (@p steps null).
  * @return The readings.
  */
 StationMoveReadings stationMoveReadings(const std::vector<NetStation>& stations, const std::vector<bool>& present,
                                         const std::vector<std::vector<PppObservation>>& modeled, int i_lo,
                                         int n_sta_total, const GnssConfig& config, const SatelliteStepEpoch* steps,
-                                        double level);
+                                        double level, bool over_stop = false);
 
 /**
  * @brief Settle the epoch's readings with the ones taken without the satellites' steps: every station takes the second,
