@@ -480,8 +480,7 @@ TEST(StationQuestionFar, ItsProofKeepsTheOneExtensionWhereTheStationIsOut) {
     for (const bool from_question : {true, false}) {
         QuestionRun r(from_question ? "out_goes_on" : "out_unsettled", armQuiet);
         r.rec().state = S::Out;
-        r.rec().out_s = r.now() - 9000.0;
-        r.rec().way.proof_s = r.now() - R::kSettleLimitS;
+        r.rec().out_s = r.now() - R::kSettleLimitS;   // the limit counts from the out edge without the way back
         auto u = std::make_unique<StationUser>();
         u->start_s = r.now() - R::kSettleLimitS;
         u->last_epoch_s = r.now() - 30.0;
@@ -489,7 +488,6 @@ TEST(StationQuestionFar, ItsProofKeepsTheOneExtensionWhereTheStationIsOut) {
         u->proof.fail = kStationUserBarSigma;
         u->from_question = from_question;
         r.fx->ctx().counters.sv_last_s = r.now() - 30.0;
-        r.fx->ctx().knobs.station_way_back = true;
         r.fx->setup().station_users.users[3] = std::move(u);
         SyncedEpoch se;
         se.time.week = 2444;
