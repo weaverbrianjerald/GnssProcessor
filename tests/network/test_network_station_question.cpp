@@ -15,12 +15,14 @@
  *     its proof again and leave it standing; off, nothing of it is read;
  *   - a datum receiver: whose a station is; one that asks, or becomes one while its question stands, goes out in the same
  *     epoch; another station, one whose roles are kept and the form without a bar stay in;
+ *   - far: a receiver with its integers held past 4 cm and five stated sigmas, not without them; a proof that went out with its
+ *     station goes on once at its limit there, another is unsettled;
  *   - an adoption: what the pull read of the old place is dropped, and would have named the station;
  *   - the saved state: a standing question crosses a warm resume to the bit, by station name; a run without the key
  *     refuses the section and its own section has no such line.
  *
  * Suite names StationQuestionKey, StationQuestionCount, StationQuestionProof, StationQuestionRun, StationQuestionDatum,
- * StationQuestionPull and StationQuestionState are owned solely by this file.
+ * StationQuestionFar, StationQuestionPull and StationQuestionState are owned solely by this file.
  */
 
 #include <gtest/gtest.h>
@@ -455,6 +457,49 @@ TEST(StationQuestionDatum, OneThatBecomesItWhileTheQuestionStandsGoesOut) {
     r.step(6);
     EXPECT_EQ(r.q().datum_out, 1);
     EXPECT_EQ(r.rec().state, S::Out);
+}
+
+TEST(StationQuestionFar, HeldIntegersFarFromThePlaceAndPastTheirSigma) {
+    StationUserProof p;
+    StationUserEpoch e = settledAt(0.05);
+    EXPECT_FALSE(stationQuestionFar(p, e));   // no epoch
+    p.epochs = 60;
+    p.fail = kStationUserBarSigma | kStationUserBarSteady;
+    EXPECT_TRUE(stationQuestionFar(p, e));    // not settled, and far
+    p.fail |= kStationUserBarHold;
+    EXPECT_FALSE(stationQuestionFar(p, e));   // without its integers it says nothing
+    p.fail = 0;
+    EXPECT_FALSE(stationQuestionFar(p, settledAt(kStationQuestionFarM)));   // the place test's distances are the proof's
+    e.sigma_enu = {0.011, 0.002, 0.006};
+    EXPECT_FALSE(stationQuestionFar(p, e));   // 5 cm at 1.1 cm stated
+    e.offset_enu = {-0.04, 0.04, 0.5};        // across, any direction
+    EXPECT_TRUE(stationQuestionFar(p, e));
+}
+
+TEST(StationQuestionFar, ItsProofKeepsTheOneExtensionWhereTheStationIsOut) {
+    for (const bool from_question : {true, false}) {
+        QuestionRun r(from_question ? "out_goes_on" : "out_unsettled", armQuiet);
+        r.rec().state = S::Out;
+        r.rec().out_s = r.now() - 9000.0;
+        r.rec().way.proof_s = r.now() - R::kSettleLimitS;
+        auto u = std::make_unique<StationUser>();
+        u->start_s = r.now() - R::kSettleLimitS;
+        u->last_epoch_s = r.now() - 30.0;
+        u->proof.epochs = 360;
+        u->proof.fail = kStationUserBarSigma;
+        u->from_question = from_question;
+        r.fx->ctx().counters.sv_last_s = r.now() - 30.0;
+        r.fx->ctx().knobs.station_way_back = true;
+        r.fx->setup().station_users.users[3] = std::move(u);
+        SyncedEpoch se;
+        se.time.week = 2444;
+        se.time.tow = 261060.0;
+        NetworkEpoch ep(se);
+        ep.clock.pl_now_s = r.now();
+        networkStationReturn(r.fx->run(), ep, {});
+        EXPECT_EQ(r.q().extended, from_question ? 1 : 0);
+        EXPECT_EQ(r.rec().final_out, from_question ? net::StationVerdictFinal::None : net::StationVerdictFinal::Unsettled);
+    }
 }
 
 TEST(StationQuestionPull, WhatWasReadOfTheOldPlaceIsDropped) {

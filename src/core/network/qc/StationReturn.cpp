@@ -16,6 +16,7 @@
 #include "network/driver/RunTypes.hpp"     // NetStation, moveStationHeldCoordinate
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationBar.hpp"         // stationBarOfReturn
+#include "network/qc/StationQuestion.hpp"    // stationQuestionProofExtend
 #include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend, stationPlaceProven, stationPlaceWords
 #include "network/qc/StationVerdict.hpp"   // stationVerdictReturned, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
@@ -397,7 +398,9 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         StationUser* const u_now = running != user_set.users.end() ? running->second.get() : nullptr;
         const double extended_s = u_now != nullptr ? u_now->extended_s : 0.0;
         if (stationUserSettleLimitReached(rec, now_s, ctx.knobs.station_way_back, extended_s)
-            && !stationProofExtend(checks, sta.name, u_now, ctx.knobs.proof_extend_s)) {
+            && !stationProofExtend(checks, sta.name, u_now, ctx.knobs.proof_extend_s)
+            && !(u_now != nullptr && u_now->from_question
+                 && stationQuestionProofExtend(run, se.time, sta.name, *u_now, (now_s - u_now->start_s) / 60.0))) {
             rec.final_out = net::StationVerdictFinal::Unsettled;
             ++c.sv_unsettled;
             const double limit_s = R::kSettleLimitS + extended_s;
@@ -448,6 +451,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         }
         StationUser& u = *slot;
         const std::optional<StationUserEpoch> solved = stationUserEpoch(u, w->second, sol);
+        if (solved) u.last_epoch_s = now_s;
         // The signals its receiver has taken: once at the proof's start, again where a constellation is decided later.
         if (std::string signals = u.engine ? u.engine->chosenSignalsText() : std::string();
             topo && !signals.empty() && signals != u.signals_named) {

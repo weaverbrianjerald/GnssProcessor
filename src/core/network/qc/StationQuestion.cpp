@@ -29,6 +29,7 @@
 #include <fmt/format.h>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -86,6 +87,32 @@ bool stationQuestionProofOver(const StationUser& u, double now_s) {
 bool stationQuestionProofMayGoOn(const StationUser& u, double now_s) {
     return u.extended_s <= 0.0 && u.proof.epochs > 0 && (u.proof.fail & kStationUserBarHold) == 0
         && u.last_epoch_s >= 0.0 && now_s - u.last_epoch_s <= kStationQuestionFreshS;
+}
+
+bool stationQuestionFar(const StationUserProof& p, const StationUserEpoch& e) {
+    const double across = std::hypot(e.offset_enu.x(), e.offset_enu.y());
+    return p.epochs > 0 && (p.fail & kStationUserBarHold) == 0 && across > kStationQuestionFarM
+        && across > kStationQuestionFarSigmas * std::max(e.sigma_enu.x(), e.sigma_enu.y());
+}
+
+bool stationQuestionProofExtend(NetworkRun& run, const GnssTime& time, const std::string& name, StationUser& u, double minutes) {
+    const double now_s = TimeUtils::continuousGpsSeconds(time);
+    if (!stationQuestionProofMayGoOn(u, now_s)) return false;
+    u.extended_s = StationUserRule::kSettleLimitS;
+    ++run.ctx.counters.question.extended;
+    const Eigen::Vector3d& sig = u.proof.last_sigma_enu;
+    run.ctx.counters.sv_report.push_back(
+        fmt::format("PROOF GOES ON {} at tow {:.1f}: not settled in {:.0f} min, its receiver holds its "
+                    "integers for {} epoch(s), failing: {}; it goes on for {:.0f} min at most, once",
+                    name, time.tow, (now_s - u.start_s) / 60.0, u.proof.held_run,
+                    stationUserBarsText(u.proof.fail), u.extended_s / 60.0));
+    if (run.config.getNetworkConfig().trace_topology)
+        run.traces.emitEvent(time, "TOPOLOGY", "sta_question_extended", "", name, (now_s - u.start_s) / 60.0,
+                             u.extended_s / 60.0, "prove",
+                             fmt::format("fail={};held_run={};epochs={};sigma={:.4f},{:.4f},{:.4f};minutes={:.1f}",
+                                         stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, sig.x(),
+                                         sig.y(), sig.z(), minutes));
+    return true;
 }
 
 void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
@@ -170,21 +197,7 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                 ++q.again_gap;
                 again(si, name, "network_gap", asked_s);
             } else if (StationUser& u = *it->second; stationQuestionProofOver(u, now_s)) {
-                if (stationQuestionProofMayGoOn(u, now_s)) {
-                    u.extended_s = StationUserRule::kSettleLimitS;
-                    ++q.extended;
-                    const Eigen::Vector3d& sig = u.proof.last_sigma_enu;
-                    report.push_back(fmt::format("PROOF GOES ON {} at tow {:.1f}: not settled in {:.0f} min, its receiver holds its "
-                                                 "integers for {} epoch(s), failing: {}; it goes on for {:.0f} min at most, once",
-                                                 name, se.time.tow, (now_s - u.start_s) / 60.0, u.proof.held_run,
-                                                 stationUserBarsText(u.proof.fail), u.extended_s / 60.0));
-                    if (topo)
-                        traces.emitEvent(se.time, "TOPOLOGY", "sta_question_extended", "", name, (now_s - u.start_s) / 60.0,
-                                         u.extended_s / 60.0, "prove",
-                                         fmt::format("fail={};held_run={};epochs={};sigma={:.4f},{:.4f},{:.4f};minutes={:.1f}",
-                                                     stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, sig.x(),
-                                                     sig.y(), sig.z(), (now_s - asked_s) / 60.0));
-                } else {
+                if (!stationQuestionProofExtend(run, se.time, name, u, (now_s - asked_s) / 60.0)) {
                     ++q.again_limit;
                     again(si, name, "limit", asked_s);
                 }
@@ -217,6 +230,27 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                              fmt::format("{};var_code={:.4f};var_phase={:.4f};fail={};held_run={};epochs={};minutes={:.1f}",
                                          enuText(e->offset_enu, e->sigma_enu), u.proof.var_code, u.proof.var_phase,
                                          stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, minutes));
+        // Far from its held place, its integers held: the coordinate is wrong, and it leaves with its receiver.
+        if (word == StationProofWord::Open && u.proof.window_closed && stationQuestionBars(ctx.knobs.station_question)
+            && stationQuestionFar(u.proof, *e)) {
+            const double far_m = std::hypot(e->offset_enu.x(), e->offset_enu.y());
+            std::unique_ptr<StationUser> receiver = std::move(slot);
+            ++q.far_out;
+            stationBarEnd(run, se.time, si, rec.ask, "far", false);
+            stationAskEnd(run, se.time, topo, si, rec, "far");
+            stationVerdictOutByAnswer(run, se.time, si,
+                                      fmt::format("far from its held place, {:.0f} min after the question: its own receiver holds "
+                                                  "its integers for {} epoch(s) at E {:.4f} N {:.4f} m (stated {:.4f} {:.4f} m)", minutes,
+                                                  receiver->proof.held_run, e->offset_enu.x(), e->offset_enu.y(),
+                                                  e->sigma_enu.x(), e->sigma_enu.y()),
+                                      far_m, kStationQuestionFarM, "its own receiver, far");
+            if (rec.final_out == net::StationVerdictFinal::None) {   // its proof goes on where it stands
+                receiver->from_question = true;
+                rec.way.proof_s = receiver->start_s;
+                user_set.users[si] = std::move(receiver);
+            }
+            continue;
+        }
         if (word == StationProofWord::Open) continue;
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double across = std::hypot(off.x(), off.y());
@@ -301,12 +335,12 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
                 "start), {} epoch(s) with a solution.  {} question(s) closed at the held place, {:.0f} min after the question "
                 "in the mean; {} at a new place, adopted; {} settled at another place that was not taken; {} proof(s) went on past "
                 "their limit of {:.0f} min, their receiver holding its integers; {} begun again there, {} after a network-wide gap.  {} ended by another out edge, {} by an "
-                "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data; at {} adoption(s) the pull's "
+                "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data, {} station(s) whose receiver stood far from the held place; at {} adoption(s) the pull's "
                 "reading of the old place was dropped; {} stand at the end{}{}.  {} wrong first link(s) opened after a "
                 "closing.  Rule K's own bar named {} time(s) and took nobody out.",
                 q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0,
                 q.adopted, q.elsewhere, q.extended, StationUserRule::kSettleLimitS / 60.0, q.again_limit, q.again_gap, n.overtaken,
-                n.ended_opening, q.restored, q.datum_out, q.pull_restarted, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
+                n.ended_opening, q.restored, q.datum_out, q.far_out, q.pull_restarted, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
     if (!stationQuestionBars(ctx.knobs.station_question)) return 0;
     const NetworkRingFix* rf = ctx.carry.ring_fix.get();
     v.log->info("Network (station verdict, the bar): ARMED, datum roles {}.  {} bar(s) begun ({} at a return), {} made the whole "

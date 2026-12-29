@@ -169,3 +169,16 @@ well, and the close named it as two in a row. A station that goes out has its wi
 
 **What a wrong station costs while it stays in.** S32, 24 cm off, stayed in for 174 minutes with its links open. Its data drew the satellites' levels along (0.08 cycle root mean square in the narrow lane for 0.04
 under rule K, which had taken it out), and the built-in user stood 3 to 8 mm from the run without a fault; after the adoption that faded to 2 mm. It is the price of staying in and not a fault of an edge.
+
+**A third mend: a station far from its place goes out at its receiver's word.** The ruling's bar on receivers (the middle within 2 mm of rule K's, none worse by over 5 mm), read on the known cases
+before the new draw was frozen, was missed by the form with the first two mends alone: S32 (24 cm) 8.6 mm in the middle for 6.1 and one receiver 17.0 for 3.9, S26 (48 cm) 8.2 for 6.8 and one 16.2 for
+7.4. The price named above is too high for a station that far off. Its own receiver knows it long before it has settled. In all runs with a question read so far:
+
+| the receiver holds its integers and stands more than 4 cm across, by five of its stated sigmas | planted stations | stations at rest |
+|---|---|---|
+| ever, at a ten-minute reading | 33 of 33 questions | 0 of 33 (the farthest 1.1 cm) |
+| how long after the question | 30 within 55 minutes, 26 of them within 35; three after 160 to 210 (S05 and its late integers) | |
+
+So with a bar that word ends the question: the station goes out by the verdict's out edge (`sta_out`, `sta_ask_ended` with cause `far`, counted), and its receiver goes along, so that the proof loses no time
+and keeps its one extension past three hours. Four centimetres is the distance from which the return adopts a settled place without the place test: the word anticipates that proof and overrules nothing.
+What the form is for stays: a station at rest is not taken out on a count of refused links. Rule K did that four times in the 23 planted runs read.

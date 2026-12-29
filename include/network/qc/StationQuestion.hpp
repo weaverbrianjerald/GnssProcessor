@@ -18,6 +18,7 @@
  * |---|---|---|
  * | settles at the held place | closed | stays in |
  * | settles at another place, taken | closed | the return's adoption (@ref stationReturnAdopt): new held coordinate, its integers given back, a cold entry at the next epoch |
+ * | not settled yet, its integers held, far from the held place (@ref stationQuestionFar) | closed | goes out; the proof goes on there with the same receiver |
  * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
  * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
@@ -30,6 +31,11 @@
  *
  * A receiver that holds its integers lacks time and nothing else: its stated sigma falls with every epoch, and a new proof
  * would begin without them.  One that holds none may hang on a wrong satellite or a wrong integer, and begins anew.
+ *
+ * **Far is an answer** (with a bar).  A receiver that holds its integers more than @ref kStationQuestionFarM across from the held
+ * place, by @ref kStationQuestionFarSigmas of its stated sigmas, has said that the coordinate is wrong before it has settled where
+ * the station is.  Kept in for the rest of the proof, the wrong coordinate drew the satellites' levels along for hours.  From this
+ * distance on a settled proof is adopted without the place test, so the word anticipates the proof and overrules nothing.
  *
  * No station goes out for want of an answer: a proof that begins again for the second time says so in its event, and what the
  * question withholds meanwhile rests on the last ten minutes' refusals and not on its age (network/qc/StationBar.hpp).  Taken or not is the return's own rule, unchanged: past the floors of "moved"
@@ -49,7 +55,7 @@
  * (network/qc/StationAsk.cpp), the bar's own, @c sta_question_proof (a proof begun, or its receiver failed), @c sta_question_elsewhere,
  * @c sta_question_extended (a proof goes on past the limit), @c sta_question_again (cause limit or network_gap),
  * @c sta_question_closed, @c sta_adopted, @c sta_pull_restarted (at an adoption: what the pull had read of the old place is
- * dropped), @c sta_out (a datum receiver that asks); measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
+ * dropped), @c sta_out (a datum receiver that asks, a station far from its place); measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
  * failing bars).
  *
  * A restart from a saved state keeps the question (station memory, line SQ) and begins its proof again, with the whole limit
@@ -62,7 +68,8 @@
 #include <string>
 #include <vector>
 
-#include "network/qc/StationAskState.hpp"   // StationQuestionForm
+#include "network/qc/StationAskState.hpp"      // StationQuestionForm
+#include "network/qc/StationReturnChecks.hpp"   // kStationPlaceAskedUnderM
 
 namespace GnssProcessor {
 
@@ -73,6 +80,8 @@ struct ConsumerSatRow;             // realtime/ConsumerSatTrace.hpp
 struct StationReturnCheckSinks;    // network/qc/StationReturnChecks.hpp
 struct StationUser;                // network/qc/StationReturn.hpp
 struct StationUserEpoch;
+struct StationUserProof;
+struct GnssTime;                  // math/TimeUtils.hpp
 
 /**
  * @brief The configured form by name.
@@ -123,6 +132,31 @@ bool stationQuestionProofOver(const StationUser& u, double now_s);
  * @param now_s The epoch (continuous GPS seconds).
  */
 bool stationQuestionProofMayGoOn(const StationUser& u, double now_s);
+
+/**
+ * @brief At its limit a question's proof goes on once when it may (@ref stationQuestionProofMayGoOn): written, reported, counted.
+ *        For a question that stands and for a proof that went out with its station.
+ * @param run     The run (written: the counters, the report, the traces).
+ * @param time    The epoch.
+ * @param name    The station.
+ * @param u       The receiver (written: its extension).
+ * @param minutes Minutes since the question, or since the receiver's start where the station is out.
+ * @return Whether it goes on.
+ */
+bool stationQuestionProofExtend(NetworkRun& run, const GnssTime& time, const std::string& name, StationUser& u, double minutes);
+
+/// From this distance across a settled proof is adopted without the place test (m): @ref stationQuestionFar.
+inline constexpr double kStationQuestionFarM = kStationPlaceAskedUnderM;
+/// And by this many of the larger stated horizontal sigma.
+inline constexpr double kStationQuestionFarSigmas = 5.0;
+
+/**
+ * @brief Whether a question's receiver says that the station is far from its held place: its integers held at each of the last
+ *        @ref StationUserRule::kHoldEpochs epochs, and past both bounds above.
+ * @param p The proof after the epoch.
+ * @param e The epoch.
+ */
+bool stationQuestionFar(const StationUserProof& p, const StationUserEpoch& e);
 
 /// How old the last epoch with a solution may be for "holds its integers" to be said of now (s): one window of the count.
 inline constexpr double kStationQuestionFreshS = 600.0;
