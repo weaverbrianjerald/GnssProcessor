@@ -38,9 +38,10 @@ struct NetworkRun;
  * @brief The section of this run's stations.
  * @param run       The run, after an epoch.
  * @param n_records Written: the matrices, places and values in the section.
+ * @param n_untied  Written, where given: the values that lost their place in a matrix, for their regression cannot be written.
  * @return The section; empty where the stations' values are not carried as a block (NetworkKnobs::pl_blk_on).
  */
-std::string networkStationJointMemoryWrite(const NetworkRun& run, long long& n_records);
+std::string networkStationJointMemoryWrite(const NetworkRun& run, long long& n_records, long long* n_untied = nullptr);
 
 /**
  * @brief Put the staged section back, before the first epoch and after every other part of the state that holds a station's values (a no-op

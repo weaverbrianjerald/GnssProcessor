@@ -519,7 +519,8 @@ void captureStationPositions(const SnapshotScope& scope) {
  * @param scope The run, the epoch time and the snapshot being built.
  */
 void captureStationJoint(const SnapshotScope& scope) {
-    scope.snap.station_joint = networkStationJointMemoryWrite(scope.run, scope.run.ctx.counters.snap_station_joint_last);
+    scope.snap.station_joint = networkStationJointMemoryWrite(scope.run, scope.run.ctx.counters.snap_station_joint_last,
+                                                              &scope.run.ctx.counters.snap_station_joint_untied_last);
 }
 
 /**

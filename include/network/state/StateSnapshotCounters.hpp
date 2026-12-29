@@ -109,6 +109,7 @@ struct StateSnapshotCounters {
     long long station_positions_refused         = 0;   ///< sections not read: another version, or a damaged line of the parameters
     // The stations' joint covariances in the state (network/state/StationJointMemory.hpp).
     long long snap_station_joint_last           = 0;   ///< matrices, places and values in the last state written
+    long long snap_station_joint_untied_last    = 0;   ///< of those values, without their place in a matrix: a regression that cannot be written
     long long station_joint_matrices            = 0;   ///< matrices put back at the start
     long long station_joint_places              = 0;   ///< values that have their place in one again
     long long station_joint_whole               = 0;   ///< receiver biases and phase colours put back whole

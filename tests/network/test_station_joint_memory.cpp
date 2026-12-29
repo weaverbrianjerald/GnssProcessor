@@ -253,6 +253,30 @@ TEST(StationJointMemory, WhatDoesNotFitIsLeftOutAndCounted) {
     EXPECT_EQ(net::getLos(leg.e().los, 0, "G05", &net::LosState::pc), nullptr);
 }
 
+// The matrix is conditional on the parameters of a value's regression: a value that loses the one has no place in the other.
+TEST(StationJointMemory, AValueWhoseRegressionCannotBeWrittenLosesItsPlaceToo) {
+    GnssConfig cfg;
+    ASSERT_TRUE(load(cfg, "untied"));
+    Bed writer(cfg, {"AAAA"});
+    fillWriter(writer.e(), 0);
+    LocalCarry& pc = *net::getLos(writer.e().los, 0, "G05", &net::LosState::pc);
+    pc.coupling[1].coeff = std::numeric_limits<double>::infinity();
+    long long n = 0, untied = 0;
+    const std::string section = networkStationJointMemoryWrite(writer.fx.run(), n, &untied);
+    EXPECT_EQ(untied, 1);
+    Bed leg(cfg, {"AAAA"});
+    fillHeldElsewhere(leg.e(), 0);
+    leg.restore(section);
+    const LocalCarry* back = net::getLos(leg.e().los, 0, "G05", &net::LosState::pc);
+    ASSERT_NE(back, nullptr);
+    EXPECT_EQ(back->value_abs, pc.value_abs);
+    EXPECT_TRUE(back->coupling.empty());
+    EXPECT_EQ(back->blk, nullptr);
+    const LocalCarry* bias = net::get(leg.e().stations, StationId{0}, &net::StationState::signals, "GPS_CB_C1C", &net::StationSignalState::rx_cb);
+    ASSERT_NE(bias, nullptr);
+    EXPECT_NE(bias->blk, nullptr);   // the others keep theirs
+}
+
 TEST(StationJointMemory, ADamagedSectionIsLeftWhole) {
     GnssConfig cfg, no_regressions;
     ASSERT_TRUE(load(cfg, "damage"));

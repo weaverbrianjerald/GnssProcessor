@@ -191,8 +191,9 @@ LocalCarry* carriedValue(net::ArcTable& arcs, net::StationTable& rows, const Sav
 
 }  // namespace
 
-std::string networkStationJointMemoryWrite(const NetworkRun& run, long long& n_records) {
+std::string networkStationJointMemoryWrite(const NetworkRun& run, long long& n_records, long long* n_untied) {
     n_records = 0;
+    if (n_untied != nullptr) *n_untied = 0;
     if (!run.ctx.knobs.pl_blk_on) return {};
     const std::vector<NetStation>& stations = run.setup.stations;
     std::vector<Carried<const LocalCarry>> values;
@@ -249,10 +250,14 @@ std::string networkStationJointMemoryWrite(const NetworkRun& run, long long& n_r
             lines << fmt::format("JP,{},{},{},{},{},{},{}\n", v.kind, name, v.key1, v.key2, lc.var_birth, number, row);
         } else {
             if (!couplingSnapshotPack(lc.coupling, dict, params, terms)) terms.clear();
+            // A regression with a number that is not finite is not written.  The matrix is conditional on the parameters it names, so the value then
+            // has no place in it either: it comes back with its own variance and no tie, as the restore does with the other kinds.
+            const bool untied = in_matrix && terms.empty() && !lc.coupling.empty();
+            if (untied && n_untied != nullptr) ++*n_untied;
             coeff.clear();
             for (const auto& [id, value] : terms) coeff.push_back(value);
             lines << fmt::format("JE,{},{},{},{},{},{},{},{},{},{},{},{},{}\n", v.kind, name, v.key1, v.key2, lc.value_abs, sharedHistoryMarginalVar(lc),
-                                 lc.last_seen_s, lc.var_first, lc.var_birth, number, row, rangesOf(terms), packed(coeff));
+                                 lc.last_seen_s, lc.var_first, lc.var_birth, untied ? -1 : number, untied ? -1 : row, rangesOf(terms), packed(coeff));
         }
         ++n_records;
     }
