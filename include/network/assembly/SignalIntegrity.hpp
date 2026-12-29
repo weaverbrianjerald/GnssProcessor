@@ -140,11 +140,12 @@ const char* signalIntegrityStateName(SignalIntegrityState s);
  * of evidence as evidence.  The per-band bookkeeping that is still needed (which
  * reference band is missing, and since when) lives inside the record.
  *
- * The record is not saved in the state snapshot, so a resumed leg's first epoch sees
- * every line of sight as a first sighting and re-vets it.  That is the conservative
- * direction: no time-difference detector can operate across a resume.  The anchor
- * arc-age map takes the opposite rule and seeds arcs as mature on resume, because
- * blocking every reattach for `eq34_anchor_min_arc_ep` epochs would do harm.
+ * The saved state holds the record (the station section's lines OB,
+ * network/state/OpenEdgeMemory.hpp): a band lost before a stop is still lost after it, and
+ * its return is a return.  From a state without the lines a resumed leg's first epoch sees
+ * every line of sight as a first sighting and re-vets it, the conservative direction.  The
+ * anchor arc-age map seeds arcs as mature on resume, because blocking every reattach for
+ * `eq34_anchor_min_arc_ep` epochs would do harm.
  */
 struct SignalIntegrityArc {
     /// The vetted reference phase signals ("L1C", "L2W", ...).  Reset to the present

@@ -1751,9 +1751,9 @@ namespace GnssProcessor {
         // present line of sight is demoted regardless of its own band state.  A resume restores tight carries; without
         // the slip tests' memory the first epochs have no working test anywhere in the network against fully warm
         // state.  Where the station memory section brings that memory back, the restore sets this to 0.  That is the
-        // flicker hazard at scale, and the one case the per-arc rule cannot see, because
-        // every arc looks like a first sighting to an empty si_arc.  0 on every cold start,
-        // so cold starts are exempt.
+        // flicker hazard at scale, and the one case the per-arc rule cannot see: it reads the
+        // arcs' band history, which comes back with the state (lines OB), and not whether a test
+        // works.  0 on every cold start, so cold starts are exempt.
         int si_resume_warmup_ep = 0;   ///< epochs left of the post-resume warm-up during which every present line of sight is demoted; 0 on a cold start
 
         // --- product-referenced measurement admission ---

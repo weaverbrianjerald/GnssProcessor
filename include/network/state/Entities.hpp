@@ -479,8 +479,8 @@ struct SatelliteState {
     /// The satellite's open single-leg edge (network.code_pin_single_leg_hold): the pin pair
     /// lost one leg and the surviving column is held at its pre-edge value until the parked leg returns, or the edge is
     /// abandoned: the other leg leaves too, or another pair comes back (NetworkSbasis::CodePinLegEdge).  Advanced on
-    /// kept epochs only, by networkCodePinLegKeptEpoch.  Not snapshotted: a warm resume starts with no edge open.
-    /// ColdStart.
+    /// kept epochs only, by networkCodePinLegKeptEpoch.  ColdStart in the generic snapshot; carried in the station
+    /// memory section (lines OP): an edge open at a stop stays open.
     std::optional<NetworkSbasis::CodePinLegEdge> code_pin_leg_edge;
     /// The satellite participates in a datum direction constrained last epoch (the
     /// completion rows, standing invariant #7): present here but in no direction this epoch
@@ -1083,7 +1083,8 @@ struct StationState {
     std::optional<StationVerdictRecord> verdict;
     /// The station's current absence as the absent update of its carried rows sees it (the struct
     /// documents it).  Present only with network.coupling_absent_update, while the station is out of
-    /// the solve with carried rows, and at its return epoch.  ColdStart.
+    /// the solve with carried rows, and at its return epoch.  ColdStart in the generic snapshot; its origin and
+    /// length are carried in the station memory section (lines OA), its counts of rows begin anew.
     std::optional<StationAbsentCarry> coupling_absent;
     /// --- Slow channel of the declared per-station variance factor (QUEUE item 4 R2):
     /// an EWMA over emitted epochs.  The seam runs only after acceptance, so the factor
@@ -1217,9 +1218,9 @@ struct LosState {
     /// @c NetworkCarryState::eq34_prev_el.  Record EQE.
     std::optional<double> eq34_prev_el;
     /// The signal-integrity arc record (flicker/gap signal integrity).  Empty unless
-    /// ctx.knobs.sig_integrity_on.  Not serialized: a resumed leg's first epoch sees every
-    /// LOS as a first sighting and re-vets it, the conservative direction.  Was
-    /// @c NetworkCarryState::si_arc.  ColdStart.
+    /// ctx.knobs.sig_integrity_on.  ColdStart in the generic snapshot; carried in the station
+    /// memory section (lines OB).  From a state without them a resumed leg's first epoch sees
+    /// every LOS as a first sighting and re-vets it.  Was @c NetworkCarryState::si_arc.
     std::optional<SignalIntegrityArc> si_arc;
     /// The line of sight's arc of the three-carrier combination for the band-5 drift estimate
     /// (network.sat_phase_bias_drift; network/carry/PhaseBiasDrift.hpp).  Written and read only by
