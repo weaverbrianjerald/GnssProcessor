@@ -54,8 +54,8 @@ std::vector<long long> ringFixTruthSettle(const std::vector<RingFixTruthLink>& l
  * @brief The links off that are named on a tie: an answer with as few links off leaves the link right.
  *
  * Each link off is held right in turn (its station's shift moved, its satellite's moved, all shifts grown anew from the
- * two), the others settle, and the links off are counted again.  Above 24 links off the question is not asked, and each
- * counts as named on a tie.
+ * two), the others settle, and the links off are counted again.  A tie counted is one; the search can miss one.  Above 24
+ * links off the question is not asked, and each counts as named on a tie.
  *
  * @param links  The signal's links of this epoch.
  * @param shifts Their shifts, as @ref ringFixTruthSettle leaves them.
