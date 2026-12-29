@@ -104,13 +104,13 @@ void networkSignalIntegrity(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
     auto& ctr  = ctx.counters.sig;
     ++ctr.epochs;
 
-    // Resume warm-up.  A warm resume restores tight carries but no detector state, so
-    // for the first revet_ep epochs the whole network is warm and unmonitored at once.
-    // The per-arc rule below cannot see this: with no band history every arc looks
-    // like a first sighting, and a first sighting is exempt from demotion.  The
-    // warm-resume restore therefore sets a countdown (si_resume_warmup_ep) that
-    // overrides the per-arc verdict while it runs.  It is zero on a cold start, so
-    // cold starts stay exempt by rule, not by a special case.
+    // Resume warm-up.  From a saved state without the slip tests' memory a warm resume has
+    // tight carries but no detector state, so for the first revet_ep epochs the whole network
+    // is warm and unmonitored at once.  The per-arc rule below cannot see this: it reads the
+    // band history (which the state holds, lines OB), not whether a test works.  The restore
+    // then leaves a countdown (si_resume_warmup_ep) that overrides the per-arc verdict while
+    // it runs.  It is zero with the memory back, and on a cold start, so cold starts stay
+    // exempt by rule, not by a special case.
     const bool resume_warmup = ctx.carry.si_resume_warmup_ep > 0;
     if (resume_warmup) --ctx.carry.si_resume_warmup_ep;
 
