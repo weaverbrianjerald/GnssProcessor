@@ -241,9 +241,10 @@ void networkRingFixTreeEdgeTest(NetworkRun& run, const NetworkEpoch& ep, const R
             ++(same ? T.decided_same : T.decided_new);
             std::string truth = "unknown";
             if (reading != nullptr && reading->have_truth) {
-                const bool right = L->n1 == reading->truth1 && L->n2 == reading->truth2;
+                const bool right = reading->trueAt(L->n1, L->n2);
                 ++(right ? T.decided_right : T.decided_wrong);
-                truth = right ? std::string("right") : fmt::format("wrong ({}/{})", reading->truth1, reading->truth2);
+                truth = right ? std::string("right") : fmt::format("wrong ({}/{})", reading->truth1 + reading->tree_off1,
+                                                                       reading->truth2 + reading->tree_off2);
             }
             traces.emitEvent(t, "TREE_EDGE", "decide", sat, name(station), std::nullopt, std::nullopt,
                              same ? "barred_integers" : "new_integers",

@@ -393,7 +393,7 @@
     "runend",
     "h40_off"
    ],
-   "sha256": "4f6ba3baefe07a52eb496949d587a58d49a39ba15775d40ac1c6a013be8ed861"
+   "sha256": "09f5db9ebf601ba2575ad8b0f9c5eb3685c045e76e244f7dc40487a628f20990"
   },
   {
    "root": "grader_fixtures_2026-11-19b",
@@ -440,7 +440,7 @@
     "--list",
     "10"
    ],
-   "sha256": "5d9970ecdfb83735b18a14706ba985e175dde75f036d7f76262c7805a1d684c9"
+   "sha256": "f05d1702517620f9d020dc46e1ee788d8273ef8363e49041640b717310cb69d6"
   }
  ],
  "compare_runs.py": [

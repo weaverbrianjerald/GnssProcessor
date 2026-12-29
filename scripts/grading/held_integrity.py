@@ -40,7 +40,8 @@ The sub-commands:
              the class of more than half of its rows, else mixed, the scout's rule of 2026-11-19), rows before
              --from-s of the day dropped (the simulator is graded from 00:30:15); per run the holds by truth with their residual
              statistics, the signature's catch and false rate on them, and the window rule's catch, false trips and
-             delay on them
+             delay on them.  The holds are held links alone: the line on the tree's links beside them says whether a
+             link of the tree is wrong (truth.py, runend)
 """
 import argparse
 import bisect
@@ -462,6 +463,7 @@ def truth_holds(run, from_s, rule="any"):
 
 
 def cmd_truth(a):
+    import truth
     windows = [int(x) for x in a.windows.split(",")]
     mms = [float(x) for x in a.mm.split(",")]
     out = []
@@ -473,6 +475,7 @@ def cmd_truth(a):
         out.append(f"== {label_of(run)}: holds from {a.from_s:g} s of the day {len(hs)}, graded by the rule "
                    f"'{a.rule}': "
                    + ", ".join(f"{k} {len(v)}" for k, v in sorted(by.items())))
+        out.append(f"   held links alone; {truth.tree_words_of(run)}")
         for k, v in sorted(by.items()):
             m = sorted(abs(h.mean) for h in v)
             ones = [h.one for h in v]
