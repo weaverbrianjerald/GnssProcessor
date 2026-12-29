@@ -14,6 +14,8 @@
 **Outcome.** With the whole memory a start gives every answer of the jump test in the same epoch and with the same statistic as the run without a stop, on four observed networks for 20 minutes each. Without it, as saved states were until now, every one of the four judged some slip otherwise: good links let go, slipped
 ones kept. A constellation that the band identity check had parked stays parked. A state of the version before is still read. Built, tested and offered for round 55.
 
+**How a restart is judged.** A pair of quiet runs is blind to what only an event fills: both sides are then empty alike. So every value of the state is judged in the case that fills it, and the proof of a restart has quiet pairs and pairs with an event before the stop (a moved station, a station out under a verdict, a clock's jump). The judge is the network that did not stop, never the last engine.
+
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
 ---
@@ -249,3 +251,48 @@ Order of the managing session: first mend of the table, decided by what the stat
 - Two Galileo links with one cycle on both bands are missed at 150 s, by the waiting process too: the slip test's bar is one narrow-lane wavelength, the size of just that slip (`network.cycle_slip.if_phase_td_floor_frac` 1.0). In four networks of the record 11 to 16 of 282,000 differences lie between 0.75 of the bar and the bar. A finding for a card of its own.
 - The warm-up weakened the stop unit's test: two wrong links for four epochs with it after 510 s, none without.
 - The mended engine gives the bytes of the runs with the setting off, and for an older state those with it on.
+
+### The decision, 2026-12-28, 13:25: the warm-up is left out
+
+By the managing session. The bar of the forecast, "every planted slip is found at the first epoch back, or its link holds no integer", is **missed at 150 s by two links,** S04000SIM E11 and S06000SIM E10. They stay written as missed. Cause: the slip test's bar has the size of a slip of one cycle on both bands. The departure from the letter of the forecast is granted for three reasons:
+
+1. The process that waited misses the same two, so the miss is not the restart's.
+2. The restart without the warm-up equals the waiting process link by link and epoch by epoch, which is the property this work is for.
+3. The warm-up mends neither of the two and costs two wrong links of its own at 510 s.
+
+The slip test's bar has an owner, netstop-next, with these two links as its first case.
+
+**One row of the equality set moves,** `_rap_state_r`, which starts from a network ten minutes old and without integers: by up to 9 mm in the clocks, 0.27 m in the phase biases, no flag. Neither version is nearer to that network run on without a stop (80 and 84 mm). The gain is shown for settled networks.
+
+### 2026-12-28, 13:35: what the proofs had hidden, and the reading of the mend
+
+Second reading of the warm-up's mend by slipmove-r50b (`SECOND_READING_slipmove_warmup.md`): agreed for round 56. Two findings beside it:
+
+**1. A service that restarts from a reference file loses good links at its second epoch.** The wide-lane test starts without memory. `warm_start.py` sets `network.resume_slip_warmup_ep` to 5, so that its flags free nothing for five epochs; the reference files leave the key at 0. So no proof of the saved state until now had the settings of a service. Run with 0 (forecast and runs `gates/clock_follow_1228/service/`):
+
+| start without a stop | wide-lane flags at epoch 2 | links held at epoch 2: no stop, with 5, **with 0** | at the last epoch |
+|---|---:|---|---|
+| simulator, 20 epochs | 52 | 549, 540, **505** | 622, 614, **576** |
+| day 146, 40 epochs | 2 | 577, 573, **571** | 566, 566, 565 |
+
+No integer differs for it, and the first solves are the same. On the observed day the cost is small. The table now names the detector's memory as a hole, and the bar gets a start with the reference file's own settings.
+
+**2. The signal check's band history is not in the state.** An arc that was away in the last epoch before the stop and is back in the first three after it is a re-entry to the waiting process (a hundredth of its weight) and new to the started one (full weight). The warm-up had covered that by chance. About one arc a start on an observed day; the gap response on the restored slip history still judges it.
+
+## 2026-12-28, 13:40: the stations' positions are part of the state
+
+Order of the managing session; code ded287e (`network/state/StationPositionMemory`), no setting. A section of its own holds each station's offsets with variance and regression, its opening by the earthquake response, its re-birth, and the coordinate the offsets are stated about. Where a station is held elsewhere than when the state was written, the offset takes up the difference and the antenna stays in its place. A damaged line costs its station alone. Forecast and runs: `D:/GnssProcessorSupport/gates/clock_follow_1228/positions/`.
+
+| simulator and day 146, restart against the network that did not stop | what a receiver applies, mm rms, solves 1, 5, 40 | other integers | places |
+|---|---|---:|---|
+| 20 stations moved, all settled, 82 minutes later | 0.13, 0.27, 0.22 (**before the mend 0.4, 8.5, 17.4**) | 0 (61) | S48 441.4 mm east for 441.7 (5) |
+| the same, restarted 20 minutes after the earthquake, 18 still open | 0.18, 0.26, 0.14 | 0 (53) | S48 441.6 for 441.2; heights jump by 2.3 mm rms |
+| one station moved alone, opened, settled | 0.15, 0.33, 0.26 | 0 | S48 203.3 for 203.0 |
+| one station adopted at its new place, 55 minutes later | 0.14, 0.20, 0.11 | 0 | held at the adopted coordinate, 0.2059 m from the configured one; offset 0.1 mm for 0.1 |
+| quiet, simulator (21 solves) | 0.57, 0.77, 0.57 | 0 | as before the mend |
+| quiet, day 146 | 0.59, 0.72, 0.67 | 0 | as before the mend |
+
+- **The links let go after the restart are those of the network that did not stop** in the first case: 46 releases in both (100 before).
+- **Two lines of the forecast are missed.** The heights at the first row differ by up to 7 mm (under 0.5 had been expected; east and north are within 0.6 mm). And of the four stations that settle in the second case within 20 minutes only one does after the restart. The settling test asks for 30 minutes within one stated sigma, and the heights jump by up to one sigma at the start. Such a station stays open longer, the safe side. The likely cause is the matrix of cross terms that the state does not hold yet; not shown by a run.
+- The state of day 146 grows from 19.5 to 21.0 MB, for the regressions.
+- **The adopted station.** With today's settings the earthquake response opens a single moved station and nothing is adopted, so this case has the response off: S48's antenna moves by 20 cm at 02:00, the verdict takes the station out and adopts it at 03:59:00, restart at 05:00. After the start and 20 minutes later the verdict's line, the adopted coordinate and the birth sigma of the return are the same to the last digit; no second adoption.

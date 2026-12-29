@@ -1051,9 +1051,8 @@ struct StationState {
     /// networkHarvestRxPosition, networkStationPositionRebirth (a verdict's return) and the earthquake response, its
     /// coupling terms also by the walks that move a carried reference (network/state/CarrySites.hpp);
     /// read by it, by the next block (networkStationPositionBlockCols), its birth step, the verdict and the trace.
-    /// ColdStart: a warm resume rebirths every station at its roster coordinate (the frame is
-    /// unchanged, each learned offset is learned again); the snapshot fingerprint refuses a
-    /// snapshot written without the prior.
+    /// ColdStart as a record; the saved state holds it in a section of its own (network/state/StationPositionMemory.hpp).
+    /// The snapshot fingerprint refuses a snapshot written without the prior.
     std::optional<StationPositionCarry> pos;
     /// Per-station ZWD carry (B9): persistent across epochs, keyed by station index (one
     /// ZWD per station).  Solve-inert unless network.carry_zwd (every-epoch inject) or a

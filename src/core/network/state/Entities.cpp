@@ -894,7 +894,7 @@ void rxcbFromSnapshot(const NetworkStateSnapshot& snap, NetworkRunContext& ctx) 
 
 const std::vector<FieldDecl> kStationFields = {
     // name, was, persistence, record, fingerprint, to_snapshot, from_snapshot, rows
-    {"pos", "", Persist::ColdStart, "", "",   // no former member: new with network.station_position_prior
+    {"pos", "", Persist::ColdStart, "", "",   // carried in a section of its own (state/StationPositionMemory.hpp)
      nullptr, nullptr, &stationRows<&S::pos>},
     {"zwd", "zwd_carry", Persist::Record, "Z", "",
      &zwdToSnapshot, &zwdFromSnapshot, &stationRows<&S::zwd>},
@@ -1659,6 +1659,7 @@ const std::vector<EntityWriterRow> kEntityWriters = {
     {"networkChainMemoryRestore", "network/state/ChainMemory.cpp", "all"},
     {"networkStationMemoryRestore", "network/state/StationMemory.cpp", "all"},
     {"networkClockStepMemoryRestore", "network/state/ClockStepMemory.cpp", "all"},
+    {"networkStationPositionMemoryRestore", "network/state/StationPositionMemory.cpp", "stations"},
 };
 
 }  // namespace GnssProcessor::net
