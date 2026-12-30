@@ -313,6 +313,24 @@ TEST(RingFixLevelClock, AsksAfterTenMinutesOnceAndABreakBeginsAgain) {
     EXPECT_GT(s.counters.held_off, 0);
 }
 
+TEST(RingFixLevelClock, ALastingCauseIsAskedForOnceInTenMinutesAndNotAtEveryEpoch) {
+    RingFixLevelAgreement s;
+    RingFixLevelMove m;
+    m.family = "E:L1C/L5Q";
+    const std::pair<std::string, std::string> key{m.family, "E30"};
+    bool began = false, ended = false;
+    std::vector<double> asked;
+    for (double t = 0.0; t < kRingFixLevelHoldoffS; t += 30.0)
+        if (ringFixLevelClock(s, key, true, t, began, ended)) {
+            asked.push_back(t);
+            ringFixLevelGiveBack(s, m, "E30");   // turned down every time
+        }
+    ASSERT_EQ(asked.size(), 8u);   // in the ninety minutes that one missed move used to cost
+    for (std::size_t k = 1; k < asked.size(); ++k) EXPECT_EQ(asked[k] - asked[k - 1], kRingFixLevelStandS + 30.0);
+    EXPECT_EQ(s.counters.held_off, 0);
+    EXPECT_EQ(s.counters.given_back, 8);
+}
+
 TEST(RingFixLevelClock, ATimeWithoutAReadingBreaksTheAgreement) {
     RingFixLevelAgreement s;
     const std::pair<std::string, std::string> key{"E:L1C/L5Q", "E30"};
@@ -449,6 +467,24 @@ TEST(RingFixLevelElection, AMoveThatCannotBeTakenLeavesTheTreeAndNamesItsCause) 
     net::dropArc(cold.ctx->entities.arcs, std::make_tuple(2, std::string("G03"), std::string("L2W")), &net::ArcState::amb);
     cold.elect(LevelBed::second());
     expectMissed(cold, "no_carry");
+}
+
+TEST(RingFixLevelElection, ARequestThatMovedNothingGivesTheHoldOffBackAndAMoveKeepsIt) {
+    const std::pair<std::string, std::string> key{"G:L1C/L2W", "G03"}, other{"G:L1C/L2W", "G04"};
+    LevelBed missed("given_back");
+    missed.prepare({3});
+    missed.rf().level.last_move_s = {{key, 1000.0}, {other, 1000.0}};
+    missed.elect(LevelBed::first());   // no_arc
+    EXPECT_EQ(missed.rf().level.last_move_s.count(key), 0u);
+    EXPECT_EQ(missed.rf().level.last_move_s.count(other), 1u);
+    EXPECT_EQ(missed.rf().level.counters.given_back, 1);
+    LevelBed moved("kept");
+    moved.prepare({3});
+    moved.rf().level.last_move_s = {{key, 1000.0}};
+    moved.elect(LevelBed::second());
+    ASSERT_TRUE(moved.rf().level.movedNow("G03", "L1C"));
+    EXPECT_EQ(moved.rf().level.last_move_s.count(key), 1u);
+    EXPECT_EQ(moved.rf().level.counters.given_back, 0);
 }
 
 TEST(RingFixLevelElection, WithTheRuleOffARequestIsNotRead) {
@@ -770,8 +806,10 @@ TEST(RingFixLevelHost, AMissedMoveIsWrittenWithItsCause) {
         m.sig2 = "L2W";
         m.station = 4;
         r.rf().level.moves["G05"] = m;
+        r.rf().level.last_move_s[{m.family, "G05"}] = 259200.0;
         networkRingFixLevelAgreement(r.fx->run(), *r.ep, RingFixDecideReadings{});
         EXPECT_TRUE(r.rf().level.moves.empty());
+        EXPECT_TRUE(r.rf().level.last_move_s.empty());   // and gives its hold-off back
         EXPECT_EQ(r.rf().level.counters.missed, 2);
         r.fx->traces().closeAll();
         EXPECT_EQ(eventRows(dir, {"RINGFIX", "level_missed", "G03", "CCCC00SIM", "cause=station_barred"}), 2);
