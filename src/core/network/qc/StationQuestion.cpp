@@ -46,12 +46,31 @@ std::string placeText(const StationUserProof& p) {
     return fmt::format("E {:.4f} N {:.4f} U {:.4f} m (sigma {:.4f} {:.4f} {:.4f})", o.x(), o.y(), o.z(), s.x(), s.y(), s.z());
 }
 
+/// A receiver's sigma against the place it is read from: with the network's own where the station is carried away from its held place.
+Eigen::Vector3d sigmaFromPlace(const StationUser& u, const Eigen::Vector3d& sigma_enu) {
+    if (u.place_sigma_enu.isZero(0.0)) return sigma_enu;
+    return (sigma_enu.cwiseAbs2() + u.place_sigma_enu.cwiseAbs2()).cwiseSqrt();
+}
+
 /// "enu=...;sigma=..." of an epoch or a settled proof, for the events.
 std::string enuText(const Eigen::Vector3d& o, const Eigen::Vector3d& s) {
     return fmt::format("enu={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f},{:.4f}", o.x(), o.y(), o.z(), s.x(), s.y(), s.z());
 }
 
 }  // namespace
+
+std::optional<StationCarriedPlace> stationCarriedPlace(const NetworkRunContext& ctx, int station) {
+    if (!ctx.knobs.open_move_field) return std::nullopt;
+    const net::StationPositionCarry* pc = net::get(ctx.entities.stations, StationId{station}, &net::StationState::pos);
+    if (pc == nullptr || !pc->opening || pc->opening->joined_s < 0.0 || !pc->enu[0] || !pc->enu[1]) return std::nullopt;
+    StationCarriedPlace p;
+    for (std::size_t a = 0; a < 3; ++a) {
+        if (!pc->enu[a]) continue;
+        p.enu(static_cast<Eigen::Index>(a)) = pc->enu[a]->value_abs;
+        p.sigma_enu(static_cast<Eigen::Index>(a)) = std::sqrt(std::max(0.0, pc->enu[a]->var));
+    }
+    return p;
+}
 
 std::optional<StationQuestionForm> stationQuestionFormOf(const std::string& name) {
     if (name == "off") return StationQuestionForm::Off;
@@ -75,7 +94,7 @@ StationProofWord stationQuestionProofRead(const StationReturnCheckSinks& sinks, 
                                           const StationUserEpoch& e, const std::vector<ConsumerSatRow>& rows,
                                           bool place_test) {
     if (!stationUserProofStep(u.proof, e)) return StationProofWord::Open;
-    if (!stationUserMoveOf(u.proof.at.offset_enu, u.proof.at.sigma_enu).adopt) return StationProofWord::Held;
+    if (!stationUserMoveOf(u.proof.at.offset_enu, sigmaFromPlace(u, u.proof.at.sigma_enu)).adopt) return StationProofWord::Held;
     if (!stationWordStands(sinks, name, u, e)) return StationProofWord::Moved;
     if (!place_test || stationPlaceProven(sinks, name, u, rows)) return StationProofWord::Adopt;
     if (u.elsewhere) return StationProofWord::Open;
@@ -133,11 +152,12 @@ void stationQuestionOut(NetworkRun& run, const GnssTime& time, int station, net:
     std::unique_ptr<StationUser> said;
     if (const auto it = user_set.asked.find(station); it != user_set.asked.end()) said = std::move(it->second);
     const std::string how =
-        fmt::format("{} its held place, {:.0f} min after the question: its own receiver holds its integers for {} epoch(s) "
+        fmt::format("{} its {} place, {:.0f} min after the question: its own receiver holds its integers for {} epoch(s) "
                     "at E {:.4f} N {:.4f} m (stated {:.4f} {:.4f} m)",
                     settled ? "settled away from"
                     : drifts ? "without a receiver that stands still, the second one dropped, not shown to be at"
                              : "far from",
+                    said && !said->place_enu.isZero(0.0) ? "carried" : "held",
                     (now_s - rec.ask.open_s) / 60.0, said ? said->proof.held_run : 0, e.offset_enu.x(), e.offset_enu.y(),
                     e.sigma_enu.x(), e.sigma_enu.y());
     ++(settled ? c.question.settled_out : drifts ? c.question.no_witness_out : c.question.far_out);
@@ -180,7 +200,7 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
     const GnssTime& time = ep.se.time;
     const bool barred = rec.ask.barred();
     // Refused again after its place was found right, and refused still: the cause may be the station's own state in the solve.
-    const bool afresh = rec.ask.again && barred;
+    const bool afresh = rec.ask.again && barred && !stationCarriedPlace(run.ctx, station);
     if (barred) stationBarEnd(run, time, station, rec.ask, "closing", !afresh);
     stationAskEnd(run, time, run.config.getNetworkConfig().trace_topology, station, rec, "held");
     rec.ask.again_s = TimeUtils::continuousGpsSeconds(time) + StationAskRule::kAgainS;
@@ -291,6 +311,8 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                                              slot->held_arp.z()));
         }
         StationUser& u = *slot;
+        const std::optional<StationCarriedPlace> carried = stationCarriedPlace(ctx, si);
+        if (carried) stationUserMeasureFrom(u, carried->enu, carried->sigma_enu);
         const std::optional<StationUserEpoch> e = stationUserEpoch(u, obs->second, sol);
         if (!e) continue;
         ++q.epochs;
@@ -301,12 +323,15 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
         if (topo && u.proof.window_closed)
             traces.emitEvent(se.time, "TOPOLOGY", "sta_question_window", "", name, u.proof.var_phase,
                              StationUserRule::kVarPhaseMax, "measure_only",
-                             fmt::format("{};var_code={:.4f};var_phase={:.4f};fail={};held_run={};epochs={};minutes={:.1f}",
+                             fmt::format("{};var_code={:.4f};var_phase={:.4f};fail={};held_run={};epochs={};minutes={:.1f}{}",
                                          enuText(e->offset_enu, e->sigma_enu), u.proof.var_code, u.proof.var_phase,
-                                         stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, minutes));
+                                         stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, minutes,
+                                         carried ? ";carried_" + enuText(carried->enu, carried->sigma_enu) : std::string()));
         // Far from its held place, its integers held: the coordinate or the receiver is wrong, and a new receiver tells which.
+        StationUserEpoch from_place = *e;
+        from_place.sigma_enu = sigmaFromPlace(u, e->sigma_enu);
         const bool far = word == StationProofWord::Open && u.proof.window_closed
-                         && stationQuestionBars(ctx.knobs.station_question) && stationQuestionFar(u.proof, *e);
+                         && stationQuestionBars(ctx.knobs.station_question) && stationQuestionFar(u.proof, from_place);
         if (far && stationWordStands(checks, name, u, *e)) {
             stationQuestionOut(run, se.time, si, rec, *e, StationQuestionLeaves::Far);   // the receiver is gone: u and rows end here
             continue;

@@ -394,3 +394,27 @@ The trial on 183659c met eleven of twelve conditions; day 143 held 1.31 % fewer 
 Not reached either: S38, S49 and S50 of the draw, faulty data at a right place, give the same products as 183659c (`sp_m7`).
 
 Tasks `sp_m1` to `sp_m8`, `sp_m6c`, `sp_rec_new`, `sp_rec_old`, `sp_off_m` to `sp_off_o`, `sp_arm_n`, `sp_arm_o`; forecasts `FORECAST_m1.md` to `FORECAST_m7.md`, `FORECAST_m1c.md`, `FORECAST_mg.md` to `FORECAST_mg3.md`, frozen before their runs.
+
+## 14. A question reads an opened station from where the network carries it (2026-12-30)
+
+Found in the frame's draw (`gates/week_1228/reports/frame-proof_02.md`, bar H10): with the field of moved stations and their places on, the question took JUNT and P375 out, 1 and 3 mm from their true places. Order: `gates/week_1228/orders/question_place.md`. No new key; with `network.station_open_move_field` off nothing changes.
+
+**Traced before any change** (`gates/week_1228/question_place/TRACE.md`). An opening lets a station's coordinate go: the move is carried as an offset, the held coordinate stays, and the question read its receiver from there. When JUNT and P375 went out the network carried them 1.6 and 3.4 mm from their own receivers' places. Two more, KFRC and PSPT on observed days, had been opened without having been read over the stop: the network carried them 51 and 121 mm from their receivers and said that it knew the place to 17 to 28 mm.
+
+**The rule.** A station whose opening has ended is read from the carried place, at every epoch the present one, all offsets of its proof moved along, so that the settle test and the drift see the receiver alone. "Far" and "settled away" are said in the root sum of squares of the receiver's sigma and the network's. Such a station does not begin afresh, since that puts a station back to its held coordinate. A station out is read from its held coordinate as before: two receivers have to agree there, whatever the network carried, and an adoption moves the coordinate.
+
+| case, frame keys on both sides | mend tip 39fd8aa | now |
+|---|---|---|
+| JUNT, P375 | out as "far" | in; right links +0.24 % and +0.18 % |
+| KFRC (qore_2), PSPT (qore_5) | out as "far" | in |
+| KFRC (qore_4) | out as "far" | the same: never opened, held 49 mm from its receiver |
+| the other 31 of 36 cases | | the same products |
+| 23 simulator cases: wrong links, held and tree | 9 and 0 | 9 and 0 |
+
+**With 2.5 hours more:** the cases' data end 15 to 35 minutes after the old removal, so no question closes in them. At their last windows JUNT and P375 stand 2.0 and 1.3 mm from the carried place, their stated sigma the only bar left (P375 steadiness too); right links +0.44 % and +0.35 %. The network's place of KFRC has come from 121 mm to 42 mm from its receiver's, with 19 mm stated.
+
+**The bytes with the frame keys off,** beside the mend tip: 19 of 19 networks as armed, six cases of the trial, all products and tables the same; 8,001 unit cases, 7,946 passed, 55 skipped, 0 failed.
+
+**Not mended here.** KFRC at qore_4 stays in on today's rule, whose route B opened it. With the field on 17 stations were over its limit where 18 are needed, and KFRC was not opened: that is the field's reading. And today's rule has the same fault at stations opened without the field: PSPT in rsim_3 went out while the network carried it with 40 mm stated. It is left, for the bytes of the armed posture have to stay.
+
+Tasks `qp_r1`, `qp_q1`, `qp_o1`, `qp_same1`, `qp_long1`; forecasts `FORECAST_a.md`, `FORECAST_a2.md` in `gates/week_1228/question_place/`.
