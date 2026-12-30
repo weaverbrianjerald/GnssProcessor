@@ -686,7 +686,7 @@ TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone
         t.week = 2444;
         t.tow = 261060.0 + 30.0 * r.epoch;
         StationUserEpoch e = settledAt(0.08);
-        stationQuestionOut(r.fx->run(), t, 3, r.rec(), e, /*settled=*/false);
+        stationQuestionOut(r.fx->run(), t, 3, r.rec(), e, StationQuestionLeaves::Far);
         EXPECT_EQ(r.rec().state, S::Out);
         EXPECT_EQ(r.q().far_out, 1);
         EXPECT_FALSE(r.rec().first_proof.standsFor(r.rec().out_s));   // "far" is no proof: nothing to agree with
@@ -800,6 +800,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     w.rec().ask.opened_first = true;
     w.rec().ask.fresh_s = kStart + 1.0 / 7.0;
     w.rec().ask.again = true;
+    w.rec().ask.dropped = 1;
     w.rec().ask.restart_system = 'G';
     const net::StationAskState a = w.rec().ask;
     long long n = 0;
@@ -822,6 +823,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     EXPECT_EQ(b.ordinary_s, a.ordinary_s);
     EXPECT_EQ(b.fresh_s, a.fresh_s);
     EXPECT_TRUE(b.again);
+    EXPECT_EQ(b.dropped, 1);
     EXPECT_FALSE(r.rec(3).ask.again);
     EXPECT_EQ(b.opened_first, a.opened_first);
     EXPECT_EQ(b.restart_system, a.restart_system);

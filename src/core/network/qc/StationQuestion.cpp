@@ -119,28 +119,33 @@ bool stationQuestionProofExtend(NetworkRun& run, const GnssTime& time, const std
 }
 
 void stationQuestionOut(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
-                        const StationUserEpoch& e, bool settled) {
+                        const StationUserEpoch& e, StationQuestionLeaves why) {
     // ---- From the run ----
     StationUserSet& user_set = run.setup.station_users;     // written: the question's receiver dropped, the proof's made
     StationVerdictCounters& c = run.ctx.counters;           // written
     const bool topo = run.config.getNetworkConfig().trace_topology;
     // ---- End of the bindings ----
     const double now_s = TimeUtils::continuousGpsSeconds(time);
-    const char* const cause = settled ? "settled_away" : "far";
+    const bool settled = why == StationQuestionLeaves::SettledAway;
+    const bool drifts = why == StationQuestionLeaves::NoWitness;
+    const char* const cause = settled ? "settled_away" : drifts ? "no_witness" : "far";
     // The receiver that said so goes with the question; what it settled at is written down first.
     std::unique_ptr<StationUser> said;
     if (const auto it = user_set.asked.find(station); it != user_set.asked.end()) said = std::move(it->second);
     const std::string how =
         fmt::format("{} its held place, {:.0f} min after the question: its own receiver holds its integers for {} epoch(s) "
-                    "at E {:.4f} N {:.4f} m (stated {:.4f} {:.4f} m)", settled ? "settled away from" : "far from",
+                    "at E {:.4f} N {:.4f} m (stated {:.4f} {:.4f} m)",
+                    settled ? "settled away from"
+                    : drifts ? "without a receiver that stands still, the second one dropped, not shown to be at"
+                             : "far from",
                     (now_s - rec.ask.open_s) / 60.0, said ? said->proof.held_run : 0, e.offset_enu.x(), e.offset_enu.y(),
                     e.sigma_enu.x(), e.sigma_enu.y());
-    ++(settled ? c.question.settled_out : c.question.far_out);
+    ++(settled ? c.question.settled_out : drifts ? c.question.no_witness_out : c.question.far_out);
     stationBarEnd(run, time, station, rec.ask, cause, false);
     stationAskEnd(run, time, topo, station, rec, cause);
     stationVerdictOutByAnswer(run, time, station, how, std::hypot(e.offset_enu.x(), e.offset_enu.y()),
                               settled ? StationUserRule::kFloorHM : kStationQuestionFarM,
-                              settled ? "its own receiver, settled away" : "its own receiver, far");
+                              settled ? "its own receiver, settled away" : drifts ? "its own receivers, moving" : "its own receiver, far");
     if (settled && said) stationFirstProofWrite(run, time, station, rec, *said);
     if (rec.final_out != net::StationVerdictFinal::None) return;   // no proof now: the way back begins one
     stationProofBeginNew(run, time, station, rec, cause);
@@ -303,7 +308,7 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
         const bool far = word == StationProofWord::Open && u.proof.window_closed
                          && stationQuestionBars(ctx.knobs.station_question) && stationQuestionFar(u.proof, *e);
         if (far && stationWordStands(checks, name, u, *e)) {
-            stationQuestionOut(run, se.time, si, rec, *e, /*settled=*/false);   // the receiver is gone: u and rows end here
+            stationQuestionOut(run, se.time, si, rec, *e, StationQuestionLeaves::Far);   // the receiver is gone: u and rows end here
             continue;
         }
         const bool drifts = !far && word == StationProofWord::Open && stationQuestionBars(ctx.knobs.station_question)
@@ -311,6 +316,10 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
         if (drifts) (void)stationWordStands(checks, name, u, *e);   // says so, as at a word
         if (far || drifts || word == StationProofWord::Moved) {   // one that moves by more than it states is no witness, later either
             ++q.again_moved;
+            if (++rec.ask.dropped >= kStationQuestionReceivers && stationQuestionBars(ctx.knobs.station_question)) {
+                stationQuestionOut(run, se.time, si, rec, *e, StationQuestionLeaves::NoWitness);   // u and rows end here
+                continue;
+            }
             again(si, name, "moved", asked_s);          // u and rows end here
             continue;
         }
@@ -339,7 +348,7 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                                          away ? "away" : "held", enuText(off, sig), minutes, u.extended_s > 0.0 ? 1 : 0,
                                          u.proof.var_code, u.proof.var_phase, words));
         if (away) {   // one proof moves nobody: the station goes out, and a second receiver has to agree
-            stationQuestionOut(run, se.time, si, rec, u.proof.at, /*settled=*/true);   // the receiver is gone: u and rows end here
+            stationQuestionOut(run, se.time, si, rec, u.proof.at, StationQuestionLeaves::SettledAway);   // the receiver is gone: u and rows end here
             continue;
         }
         ++q.held;
@@ -380,12 +389,12 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
                 "start), {} epoch(s) with a solution.  {} question(s) closed at the held place, {:.0f} min after the question "
                 "in the mean; {} fresh start(s) of a station asked again within the wait after such a closing, {} of them at once, without a second question ({} integer(s) given back); {} at a new place, taken out for a second proof; {} settled at another place that was not taken; {} proof(s) went on past "
                 "their limit of {:.0f} min, their receiver holding its integers; {} begun again there, {} after a network-wide gap, {} for a receiver that moved by more than it states.  {} ended by another out edge, {} by an "
-                "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data, {} station(s) whose receiver stood far from the held place went out and began a new proof; "
+                "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data, {} station(s) whose receiver stood far from the held place went out and began a new proof, {} whose second receiver moved too; "
                 "{} stand at the end{}{}.  {} wrong first link(s) opened after a "
                 "closing.  Rule K's own bar named {} time(s) and took nobody out.",
                 q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0, q.fresh, q.fresh_at_once, q.fresh_links,
                 q.settled_out, q.elsewhere, q.extended, StationUserRule::kSettleLimitS / 60.0, q.again_limit, q.again_gap, q.again_moved, n.overtaken,
-                n.ended_opening, q.restored, q.datum_out, q.far_out, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
+                n.ended_opening, q.restored, q.datum_out, q.far_out, q.no_witness_out, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
     v.log->info("Network (station verdict, the second proof): ARMED.  {} proof(s) settled away from the held place and moved nobody, a new "
                 "receiver begun; {} time(s) it settled at the same place ({:.0f} min later in the mean) and the station was adopted there, "
                 "{} time(s) at a third place, {} time(s) at the held place, where the station returned; {} word(s) did "

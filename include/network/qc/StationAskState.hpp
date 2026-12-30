@@ -73,6 +73,7 @@ struct StationAskState {
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
     double fresh_s{-1.0};     ///< When a closing at the held place last gave it a fresh start: no datum receiver for an hour, as after a return (continuous GPS seconds; -1: none).
     bool   again{false};      ///< The question that stands was asked within the wait after a closing at the held place, and no fresh start was given in this row of questions.
+    int    dropped{0};        ///< Receivers of the question that stands dropped for moving by more than they state (network/qc/StationSecondProof.hpp).
     double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
     double ordinary_s{-1.0};  ///< The end of its last window with an ordinary count (continuous GPS seconds; -1: none yet).
@@ -175,6 +176,7 @@ struct StationQuestionCounters {
     long long restored = 0;           ///< Questions' states a warm resume put back.
     long long datum_out = 0;          ///< Asked stations that were a constellation's datum receiver: out, role and data together.
     long long far_out = 0;            ///< Asked stations whose own receiver stood far from the held place, its integers held: out.
+    long long no_witness_out = 0;     ///< Asked stations whose second receiver moved by more than it states too: out.
     // The second proof (network/qc/StationSecondProof.hpp).
     long long second_asked = 0;       ///< Proofs settled away from the held place and written down: a new receiver begun.
     long long second_agreed = 0;      ///< New receivers that settled where the one before had: adopted.

@@ -471,10 +471,10 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                          const std::size_t i = static_cast<std::size_t>(si.index);
                          const net::StationAskState& q = r.ask;
                          if (i >= stations.size() || (q.asked == 0 && q.ordinary_s < 0.0 && !q.barred() && !q.easing())) return;
-                         os << fmt::format("SQ,{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n", stations[i].name, q.open_s, q.barred_s,
+                         os << fmt::format("SQ,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n", stations[i].name, q.open_s, q.barred_s,
                                            q.again_s, q.p_ask, q.asked, q.ordinary_s, q.opened_first ? 1 : 0,
                                            static_cast<int>(q.restart_system), q.bar_of.empty() ? "-" : q.bar_of, q.easing_s,
-                                           static_cast<int>(q.bar_by), q.fresh_s, q.again ? 1 : 0);
+                                           static_cast<int>(q.bar_by), q.fresh_s, q.again ? 1 : 0, q.dropped);
                          ++n_records;
                      });
     // The proof a second one has to agree with (SF, the same key), at a station out.
@@ -819,8 +819,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
         }
         if (!f.empty() && f[0] == "SQ") {
             net::StationAskState q;
-            long long asked = 0, first = 0, system = 0, by = 0, again = 0;
-            const bool ok = f.size() == 15 && parseExact(f[13], q.fresh_s) && parseInt(f[14], again) && !f[1].empty() && parseExact(f[2], q.open_s) && parseExact(f[3], q.barred_s)
+            long long asked = 0, first = 0, system = 0, by = 0, again = 0, dropped = 0;
+            const bool ok = f.size() == 16 && parseExact(f[13], q.fresh_s) && parseInt(f[14], again) && parseInt(f[15], dropped) && dropped >= 0 && !f[1].empty() && parseExact(f[2], q.open_s) && parseExact(f[3], q.barred_s)
                          && parseExact(f[4], q.again_s) && parseExact(f[5], q.p_ask) && parseInt(f[6], asked) && asked >= 0
                          && parseExact(f[7], q.ordinary_s) && parseInt(f[8], first) && parseInt(f[9], system) && system >= 0
                          && system < 128 && !f[10].empty() && parseExact(f[11], q.easing_s) && parseInt(f[12], by) && by >= 0
@@ -832,6 +832,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
             q.asked = static_cast<int>(asked);
             q.opened_first = first != 0;
             q.again = again != 0;
+            q.dropped = static_cast<int>(dropped);
             q.restart_system = static_cast<char>(system);
             if (f[10] != "-") q.bar_of = f[10];
             q.bar_by = static_cast<StationBarBy>(by);
