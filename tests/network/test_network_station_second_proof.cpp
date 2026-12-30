@@ -286,6 +286,25 @@ TEST(StationSecondProofStill, TheChangeOverHalfAnHourInTheSigmaStatedThen) {
     EXPECT_TRUE(p.marks.empty());
 }
 
+TEST(StationSecondProofStill, AReceiverThatDriftsIsReadAtEveryCloseOnceItsIntegersStoodForTheHalfHour) {
+    StationUserProof p;
+    StationUserEpoch e;
+    int first = 0;
+    for (int i = 0; i < 200 && first == 0; ++i) {   // 1.5 mm in five minutes, 1 mm stated: over five of them after half an hour
+        stationUserProofStep(p, e = at(1.5e-4 * i, 0.001));
+        if (stationReceiverDrifts(p, e)) first = i + 1;
+    }
+    EXPECT_EQ(first, R::kIntegerEpochs + 1);         // the first close with the integers held at sixty epochs
+    EXPECT_FALSE(stationQuestionFar(p, e));          // 9 mm off: it has no word
+    stationUserProofStep(p, e);
+    EXPECT_FALSE(stationReceiverDrifts(p, e));       // read at a close only
+    StationUserProof q;
+    for (int i = 0; i < 200; ++i) {                  // the same drift, stated: no more than it says of itself
+        stationUserProofStep(q, e = at(1.5e-4 * i, 0.003));
+        EXPECT_FALSE(stationReceiverDrifts(q, e));
+    }
+}
+
 TEST(StationSecondProofStill, ADriftWithholdsANewPlaceAndHeldDoesNotWait) {
     ProofRun r("still");
     std::vector<std::string> report;

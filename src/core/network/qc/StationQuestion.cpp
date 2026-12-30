@@ -306,7 +306,10 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
             stationQuestionOut(run, se.time, si, rec, *e, /*settled=*/false);   // the receiver is gone: u and rows end here
             continue;
         }
-        if (far || word == StationProofWord::Moved) {   // a receiver that moves by more than it states is no witness, later either
+        const bool drifts = !far && word == StationProofWord::Open && stationQuestionBars(ctx.knobs.station_question)
+                            && stationReceiverDrifts(u.proof, *e);
+        if (drifts) (void)stationWordStands(checks, name, u, *e);   // says so, as at a word
+        if (far || drifts || word == StationProofWord::Moved) {   // one that moves by more than it states is no witness, later either
             ++q.again_moved;
             again(si, name, "moved", asked_s);          // u and rows end here
             continue;

@@ -30,6 +30,10 @@
  * stated then.  Else the word is withheld and the receiver dropped, and a new one begins: left to run, that one stood still 54 mm off half
  * an hour later, and the next found the held place to 0.4 mm.  "At the held place" needs no such reading.
  *
+ * **A question's receiver is read so at every window's close, word or not** (@ref stationReceiverDrifts).  One that drifted
+ * by 6.4 of its stated sigmas never came to a word: its phases misfitted for hours, and its station held no link from the evening
+ * to midnight.  With integers held for the whole half hour, of 2,794 closes on file 31 were over five, all at two such receivers.
+ *
  * **What it does not see.**  A fault that both receivers begin in, or a network that is itself wrong at the station: two receivers
  * of the same products agree on that.
  *
@@ -102,6 +106,14 @@ double stationWordMoved(const StationUserProof& p, const StationUserEpoch& e);
  * @param e     Its epoch.
  */
 bool stationWordStands(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& u, const StationUserEpoch& e);
+
+/**
+ * @brief Whether a receiver that has said nothing yet is no witness: at a window's close, its integers held for the whole half hour
+ *        that is read (@ref StationUserRule::kIntegerEpochs), its estimate has moved by more than it stated (@ref stationWordMoved).
+ * @param p The proof after the epoch.
+ * @param e The epoch.
+ */
+bool stationReceiverDrifts(const StationUserProof& p, const StationUserEpoch& e);
 
 /// @param u A receiver whose proof has settled.
 /// @return Where it settled (ECEF, antenna reference point, m).

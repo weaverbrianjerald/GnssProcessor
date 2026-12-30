@@ -87,6 +87,10 @@ bool stationWordStands(const StationReturnCheckSinks& sinks, const std::string& 
     return false;
 }
 
+bool stationReceiverDrifts(const StationUserProof& p, const StationUserEpoch& e) {
+    return p.window_closed && (p.fail & kStationUserBarIntegers) == 0 && stationWordMoved(p, e) > kStationQuestionFarSigmas;
+}
+
 Eigen::Vector3d stationSettledPlace(const StationUser& u) {
     return u.held_arp + Coordinates::enuToEcef(u.proof.at.offset_enu, Coordinates::ecefToLlh(u.held_arp));
 }
