@@ -7,6 +7,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "math/TimeUtils.hpp"   // TimeUtils::continuousGpsSeconds (the verdict's clock)
 #include "network/ar/RingFixHold.hpp"      // networkRingFixReleaseStationSince
+#include "network/ar/RingFixLevelGuard.hpp"   // networkRingFixLevelGuardBegin, networkRingFixLevelGuardProven
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"        // NetworkEpoch
 #include "network/driver/Run.hpp"          // NetworkRun
@@ -213,7 +214,9 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         const double asked_s = rec.ask.open_s;
-        if (const std::string datum = roles_leave ? chainDatumReceiverOf(chain, name) : std::string(); !datum.empty()) {
+        const std::string datum = chainDatumReceiverOf(chain, name);
+        if (!datum.empty()) networkRingFixLevelGuardBegin(run, ep, si, asked_s);   // no-op without network.ring_fix.level_agreement
+        if (roles_leave && !datum.empty()) {
             const double p_ask = rec.ask.p_ask;
             ++q.datum_out;
             stationBarEnd(run, se.time, si, rec.ask, "datum_receiver", false);
@@ -316,6 +319,7 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
         }
         ++q.held;
         q.held_minutes += minutes;
+        networkRingFixLevelGuardProven(run, ep, si);   // no-op without a guard
         report.push_back(fmt::format("AT ITS PLACE {} at tow {:.1f}: its proof settled at {}, {:.0f} min after the question; no "
                                      "new question for {:.0f} min but at a less probable count", name, se.time.tow, place,
                                      minutes, StationAskRule::kAgainS / 60.0));

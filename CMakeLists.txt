@@ -527,6 +527,7 @@ add_library(gnss_core STATIC
     src/core/network/ar/RingFixSignMemory.cpp
     src/core/network/ar/RingFixLock.cpp
     src/core/network/ar/RingFixLevelAgreement.cpp
+    src/core/network/ar/RingFixLevelGuard.cpp
     src/core/network/ar/RingFixScreen.cpp
     src/core/network/ar/RingFixStop.cpp
     src/core/network/ar/RingFixStopTest.cpp
@@ -1422,6 +1423,7 @@ add_executable(gnss_tests
     tests/network/test_ring_fix_window.cpp
     tests/network/test_network_ring_fix_lock.cpp
     tests/network/test_ring_fix_level_agreement.cpp
+    tests/network/test_ring_fix_level_guard.cpp
     tests/network/test_network_ring_fix_stop.cpp
     tests/network/test_network_stop_return.cpp
     tests/network/test_ring_fix_stop_test.cpp

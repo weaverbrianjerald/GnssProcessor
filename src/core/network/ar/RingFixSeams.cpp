@@ -522,7 +522,8 @@ void ringFixArmLevel(NetworkRingFix& rf, const NetworkConfig& nc, const std::sha
               "stated sigmas, their common wide lane within {:.2f} cycle, for {:.0f} s without a break, is hung at the next election on "
               "the link nearest that fraction, at that link's integers and by a known step that every carried value of the satellite "
               "takes; not again within {:.0f} s.  Its held links are decided again, its old tie keeps no integer, receivers get the "
-              "discontinuity mark.  RINGFIX level_* events and a run-end line.",
+              "discontinuity mark.  While a datum receiver is in question, votes that rest on it count neither for a move nor against one.  RINGFIX level_* events and a "
+              "run-end line.",
               kRingFixLevelMinLinks, kRingFixLevelFreePerHeld, kRingFixLevelMaxSpreadCyc, kRingFixLevelMinOffsetCyc,
               kRingFixLevelSigmas, kRingFixLevelMaxWlCyc, kRingFixLevelStandS, kRingFixLevelHoldoffS);
 }

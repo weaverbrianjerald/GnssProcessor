@@ -27,6 +27,7 @@
 #include "network/ar/RingFixDecide.hpp"   // the decision's stages
 #include "network/ar/RingFixHold.hpp"     // the hold epoch's stages
 #include "network/ar/RingFixWindow.hpp"   // the windowed residual monitor
+#include "network/ar/RingFixLevelGuard.hpp"   // the level agreement's guard
 #include "network/ar/RingFixLock.hpp"     // the lock alarm
 #include "network/ar/RingFixScreen.hpp"   // the link ionosphere screen
 #include "network/ar/RingFixStop.hpp"     // the stop of the whole network
@@ -544,6 +545,10 @@ using SigRingFixLockAlarm = void (*)(NetworkRun&, const NetworkEpoch&, const Rin
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixLockAlarm>(&networkRingFixLockAlarm)), SigRingFixLockAlarm>);
 using SigRingFixLevelAgreement = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixDecideReadings&);   // network.ring_fix.level_agreement
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixLevelAgreement>(&networkRingFixLevelAgreement)), SigRingFixLevelAgreement>);
+using SigRingFixLevelGuardEpoch = void (*)(NetworkRun&, const NetworkEpoch&, const std::string&, const RingFixLevelTies&);   // network.ring_fix.level_agreement
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixLevelGuardEpoch>(&networkRingFixLevelGuardEpoch)), SigRingFixLevelGuardEpoch>);
+using SigRingFixLevelGuardBegin = void (*)(NetworkRun&, const NetworkEpoch&, int, double);   // network.ring_fix.level_agreement
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixLevelGuardBegin>(&networkRingFixLevelGuardBegin)), SigRingFixLevelGuardBegin>);
 using SigRingFixHoldLevelMoves = void (*)(NetworkRun&, const NetworkEpoch&);   // network.ring_fix.level_agreement
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldLevelMoves>(&networkRingFixHoldLevelMoves)), SigRingFixHoldLevelMoves>);
 using SigRingFixScreenOpen = RingFixScreenEpoch (*)(const NetworkRun&, const NetworkEpoch&);   // network.ring_fix.link_iono_screen
