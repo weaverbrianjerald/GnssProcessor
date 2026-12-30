@@ -2146,12 +2146,16 @@ namespace GnssProcessor {
         /// end, a positive one puts the antenna back at @ref tow + @ref duration_s.  The honest form of a station that
         /// moves, where @c station_step moves the model instead)
         /// | @c withhold (the epoch ends without a stored or emitted solution, through the exit of the solve that
-        /// @ref mode names: every epoch from @ref tow for @ref duration_s, or the one epoch at @ref tow when 0).
+        /// @ref mode names: every epoch from @ref tow for @ref duration_s, or the one epoch at @ref tow when 0)
+        /// | @c field_misread (at the first stop read as a smooth field from @ref tow on, network.station_open_move_field, what the
+        /// reading says of @ref station is falsified: (@ref east_m, @ref north_m, @ref up_m) is added to its estimate, and a station
+        /// that was not read, as where nothing moved, is taken as read and moved by that vector at the stated sigma @ref sigma_m.
+        /// The data are not touched.  A wrong reading for the judge of network.station_open_field_place).
         std::string kind;
         /// GPS seconds-of-week at which the event starts.  The run's week is implied
         /// (a leg never spans a rollover); matched with a +/-0.25 s half-epoch guard.
         double      tow{ -1.0 };
-        std::string station;        ///< Station name (slip, outage, arc_erase, rx_clock_step, fixed_cycle_plant, ring_fix_plant, station_step, code_step, doppler_scale, noise, antenna_move).
+        std::string station;        ///< Station name (slip, outage, arc_erase, rx_clock_step, fixed_cycle_plant, ring_fix_plant, station_step, code_step, doppler_scale, noise, antenna_move, field_misread).
         /// Satellite id, e.g. "G05" (every kind but a station-wide one); @c outage also
         /// takes "all", every satellite of the station (a whole-station outage).  @c code_step and
         /// @c noise take "all" or a constellation's letter ("G") as well; @c noise reads an empty
@@ -2248,6 +2252,7 @@ namespace GnssProcessor {
         /// @c oracle_pin only: the pin prior's sigma in metres (default 1e-4 m
         /// ≈ 0.0005 cyc, weight 1e8).  Stiff, but two decades below the 1e10 datum
         /// pins, so the gauge stays with the anchors.  Must be > 0.
+        /// @c field_misread: the sigma across (m) stated for a station that was not read, 0.001 or more.
         double      sigma_m{ 1.0e-4 };
     };
 

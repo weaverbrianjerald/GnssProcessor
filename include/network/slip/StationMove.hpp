@@ -197,11 +197,20 @@ struct StationMoveReadings {
     std::map<std::string, double>     median_m;  ///< By signal pair.
 };
 
+/// @brief The new place that a reading of the whole network gives a station (network/slip/StationMovePlace.hpp).
+struct StationMovePlace {
+    bool            known{false};                    ///< False: opened about its old place at the response's opened sigmas.
+    Eigen::Vector3d move{Eigen::Vector3d::Zero()};   ///< From the old place: east, north, up (m).
+    double          sigma_across_m{0.0};             ///< Its stated sigma, one axis across (m).
+};
+
 /// @brief What the PASS A stages hand on (empty with @c network.station_open_move off).
 struct StationMoveEpoch {
     bool                armed{false};
     StationMoveReadings read;
     std::set<int>       displaced;   ///< Stations read as moved on the values as they are.
+    /// The stations opened without asking the frame's floor, with their new places (@c network.station_open_field_place); else empty.
+    std::map<int, StationMovePlace> places;
     /// The values the slip test reads in place of its own, by (station index, satellite, signal pair) (m).
     std::map<std::tuple<int, std::string, std::string>, double> left_m;
 };

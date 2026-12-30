@@ -68,6 +68,21 @@ void putOpening(std::ostream& os, const std::string& station, const net::Station
                       o.marks.size());
     for (const std::array<double, 3>& m : o.marks) putThree(os, m);
     os << '\n';
+    if (!o.given) return;
+    os << "PP," << station;
+    putThree(os, o.given->old_enu);
+    putThree(os, o.given->move_enu);
+    os << fmt::format(",{},{},{},{}\n", o.given->sigma_across_m, o.given->asked, o.given->pending ? 1 : 0, o.given->back ? 1 : 0);
+}
+
+bool readGiven(FieldReader& r, net::StationPositionGiven& g) {
+    g.old_enu        = readThree(r);
+    g.move_enu       = readThree(r);
+    g.sigma_across_m = r.number();
+    g.asked          = static_cast<int>(r.whole());
+    g.pending        = r.flag();
+    g.back           = r.flag();
+    return r.atEnd() && g.sigma_across_m > 0.0;
 }
 
 bool readOpening(FieldReader& r, net::StationPositionOpening& o) {
@@ -109,6 +124,7 @@ bool readStationLine(const std::vector<std::string>& f, std::size_t n_params, Sa
         return s.has_station_line;
     }
     if (f[0] == "PO") return readOpening(r, s.pos.opening.emplace());
+    if (f[0] == "PP") return s.pos.opening && readGiven(r, s.pos.opening->given.emplace());
     const long long axis = r.whole();   // PA
     const double value = r.number(), var = r.number(), seen_s = r.number(), var_first = r.number();
     if (!r.ok || axis < 0 || axis > 2 || !(var > 0.0)) return false;
@@ -154,6 +170,7 @@ void shiftOffsets(net::StationPositionCarry& pos, const Eigen::Vector3d& d_enu) 
         if (pos.enu[a]) pos.enu[a]->value_abs += d_enu(static_cast<Eigen::Index>(a));
     if (!pos.opening) return;
     if (pos.opening->joined_s >= 0.0) shift(pos.opening->joined_enu);
+    if (pos.opening->given) shift(pos.opening->given->old_enu);
     for (std::array<double, 3>& m : pos.opening->marks) shift(m);
 }
 
@@ -223,7 +240,7 @@ void networkStationPositionMemoryRestore(NetworkRun& run) {
             continue;
         }
         const std::string station = f.size() > 1 ? f[1] : std::string{};
-        const bool known = f[0] == "PS" || f[0] == "PA" || f[0] == "PO";
+        const bool known = f[0] == "PS" || f[0] == "PA" || f[0] == "PO" || f[0] == "PP";
         if (!known || station.empty() || !readStationLine(f, params.size(), saved[station])) damaged.insert(station);
     }
     if (!params_ok) {   // the regressions' numbers count these lines

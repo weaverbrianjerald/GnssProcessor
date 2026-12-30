@@ -742,6 +742,15 @@ namespace GnssProcessor {
                                              "station_open_move_false_per_day", 0.0288);
         p->move_block = jval<bool>(json, "network.station_open_move_block", "station_open_move_block", false);
         p->move_field = jval<bool>(json, "network.station_open_move_field", "station_open_move_field", false);
+        p->field_place = jval<bool>(json, "network.station_open_field_place", "station_open_field_place", false);
+        p->field_place_share =
+            jval<double>(json, "network.station_open_field_place_share", "station_open_field_place_share", 0.40);
+        p->field_place_sigmas =
+            jval<double>(json, "network.station_open_field_place_sigmas", "station_open_field_place_sigmas", 1.6);
+        p->field_place_judge_min = jval<std::vector<double>>(json, "network.station_open_field_place_judge_min",
+                                                             "station_open_field_place_judge_min", { 30.0, 45.0, 60.0 });
+        p->field_place_judge_margin = jval<double>(json, "network.station_open_field_place_judge_margin",
+                                                   "station_open_field_place_judge_margin", 0.15);
         p->misfit_test = jval<bool>(json, "network.station_misfit_test", "station_misfit_test", false);
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
@@ -766,6 +775,19 @@ namespace GnssProcessor {
         need(!p->move_field || p->move, "move_field requires network.station_open_move: route D opens the stations it reads");
         need(!p->move_field || !p->move_block,
              "move_field does not run with network.station_open_move_block: a stop has one reading of the neighbours");
+        need(!p->field_place || p->move_field,
+             "field_place requires network.station_open_move_field (and with it not network.station_open_move_block): it opens "
+             "the stations about the places that reading gives them");
+        need(std::isfinite(p->field_place_share) && p->field_place_share > 0.0 && p->field_place_share <= 1.0,
+             "field_place_share must be above 0 and at most 1 (of the stations read)");
+        need(std::isfinite(p->field_place_sigmas) && p->field_place_sigmas > 0.0,
+             "field_place_sigmas must be above 0 (stated sigmas of the estimate)");
+        need(std::isfinite(p->field_place_judge_margin) && p->field_place_judge_margin > 0.0,
+             "field_place_judge_margin must be above 0");
+        const std::vector<double>& ask = p->field_place_judge_min;
+        need(!ask.empty() && ask.front() > 0.0 && ask.back() <= 120.0
+                 && std::adjacent_find(ask.begin(), ask.end(), [](double a, double b) { return !(a < b); }) == ask.end(),
+             "field_place_judge_min must be a list of minutes, ascending, above 0 and at most 120");
         need(std::isfinite(p->move_false_per_day) && p->move_false_per_day > 0.0,
              "move_false_per_day must be above 0 (false openings a day over the network)");
         return p;
@@ -9711,6 +9733,14 @@ namespace GnssProcessor {
                                   "one smooth field of displacements, and those that it shows to have moved by over {:g} mm go to "
                                   "route D, each with its own; only where {:g} percent of the stations have {} others within "
                                   "{:g} km.", 1000.0 * kFieldToleranceM, 100.0 * kFieldDenseShare, kFieldNear, kFieldReachM / 1000.0);
+                    if (so.field_place)
+                        log->info("Network: network.station_open_field_place ON: where {:g} percent of the stations read or more are "
+                                  "estimated to have moved by over {:g} stated sigmas, every one of them is opened about its old place "
+                                  "plus the estimate, at the stated sigma, without the frame's floor; {:g} to {:g} minutes after the "
+                                  "return the network's shape is asked {} time(s) at most (margin {:g}), and the stations go back where "
+                                  "it fits the old places better.", 100.0 * so.field_place_share, so.field_place_sigmas,
+                                  so.field_place_judge_min.front(), so.field_place_judge_min.back(), so.field_place_judge_min.size(),
+                                  so.field_place_judge_margin);
                     if (so.move_block) {
                         log->info("Network: network.station_open_move_block ON: over a stop of the network neighbours are read "
                                   "together, and those that moved alike go to route D with their group's displacement (for "
@@ -16484,12 +16514,13 @@ namespace GnssProcessor {
                     && ev.kind != "ring_fix_plant"
                     && ev.kind != "sat_health" && ev.kind != "station_step"
                     && ev.kind != "code_step" && ev.kind != "doppler_scale"
-                    && ev.kind != "noise" && ev.kind != "antenna_move" && ev.kind != "withhold") {
+                    && ev.kind != "noise" && ev.kind != "antenna_move" && ev.kind != "withhold"
+                    && ev.kind != "field_misread") {
                     log->error("Config: {}.kind '{}' is not one of slip | outage | "
                                "anchor_handover | arc_erase | sat_clock_step | "
                                "rx_clock_step | oracle_pin | fixed_cycle_plant | "
                                "ring_fix_plant | sat_health | station_step | code_step | "
-                               "doppler_scale | noise | antenna_move | withhold.",
+                               "doppler_scale | noise | antenna_move | withhold | field_misread.",
                                where, ev.kind);
                     return false;
                 }
@@ -16658,6 +16689,17 @@ namespace GnssProcessor {
                     }
                     if (!need(ev.duration_s >= 0.0 && std::isfinite(ev.duration_s),
                               "a duration_s >= 0 (0 = the antenna stays moved to the run end)")) return false;
+                } else if (ev.kind == "field_misread") {
+                    // What the field read over a stop says of one station is falsified; the data are not touched.
+                    if (!need(!ev.station.empty(), "a station")) return false;
+                    if (!need(ev.sat.empty() && ev.signal.empty(),
+                              "no 'sat' and no 'signal' (the estimate is the station's)")) return false;
+                    if (!need(std::isfinite(ev.east_m) && std::isfinite(ev.north_m) && std::isfinite(ev.up_m),
+                              "finite east_m / north_m / up_m (metres)")) return false;
+                    if (!need(std::isfinite(ev.sigma_m) && ev.sigma_m >= 0.001,
+                              "a sigma_m of 0.001 or more (the sigma stated for a station that was not read)")) return false;
+                    if (!need(network_config_->station_open && network_config_->station_open->move_field,
+                              "network.station_open_move_field (the reading it falsifies)")) return false;
                 } else if (ev.kind == "anchor_handover") {
                     if (!need(!ev.sat.empty(), "a sat")) return false;
                     if (ev.signal.empty()) ev.signal = "all";

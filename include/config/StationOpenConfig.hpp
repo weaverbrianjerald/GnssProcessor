@@ -16,6 +16,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <memory>
+#include <vector>
 
 namespace GnssProcessor {
 
@@ -90,6 +91,22 @@ namespace GnssProcessor {
         /// moved by 3 to 5 cm is not read, a move of 1 to 3 cm hardly, a station near the fault is left to route D.  Refused
         /// together with @ref move_block, whose needs it shares.  False: byte-identical.
         bool move_field{ false };
+        /// @c network.station_open_field_place (default false): where the smooth field of @ref move_field reads a move and a large share of the
+        /// stations is estimated to have moved, every station read is opened about its old place plus the field's estimate, at the estimate's
+        /// stated sigma, and the frame's floor is not asked (network/slip/StationMovePlace.hpp).  Later the network's own shape is asked whether
+        /// it fits the old places better; if so, the stations go back.  Under that share the field answers as without the key.  Needs
+        /// @ref move_field, refused with @ref move_block.  False: byte-identical.
+        bool field_place{ false };
+        /// @c network.station_open_field_place_share (default 0.40): the share of the stations read that has to be over the limit.  In (0, 1].
+        double field_place_share{ 0.40 };
+        /// @c network.station_open_field_place_sigmas (default 1.6): that limit across, in stated sigmas of the estimate.  Above 0.
+        double field_place_sigmas{ 1.6 };
+        /// @c network.station_open_field_place_judge_min (default 30, 45, 60): when the network's shape is asked, minutes after the return;
+        /// the first time with the margin met decides.  Ascending, above 0, at most 120 (an opening stands no longer).
+        std::vector<double> field_place_judge_min{ 30.0, 45.0, 60.0 };
+        /// @c network.station_open_field_place_judge_margin (default 0.15): by how much one set of places has to fit better, the difference
+        /// of the two mean squares over the mean square that the estimates state.  Above 0.
+        double field_place_judge_margin{ 0.15 };
         /// @c network.station_misfit_test (default false): a station that stands far from the others by RAIM's ratio is named
         /// only if its phase residuals are larger than their own stated noise allows (stationMisfitStands,
         /// network/qc/Raim.hpp).  Read by route A of this response and by the station verdict's first rule.  The ratio is over
