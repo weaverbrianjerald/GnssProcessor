@@ -23,6 +23,12 @@
  *
  * **Agree** is written in the two proofs' own stated sigmas: across and up, @ref kStationQuestionFarSigmas of their root sum of squares.
  *
+ * **A word counts only while the estimate stands still** (@ref stationWordMoved), "far" (network/qc/StationQuestion.hpp) as well as a
+ * new place.  A still receiver's estimate settles: from one epoch to a later one it changes by no more than it stated at the first.
+ * One station at rest drifted from 9 to 41 mm in an hour while it stated 1.7 mm, and its word "far" took it out.  So over the closes of
+ * the last half hour with integers held the estimate may have changed, across, by at most @ref kStationQuestionFarSigmas of the sigma it
+ * stated then.  Else the word is withheld and the proof goes on, to its limit at the most.  "At the held place" needs no such word.
+ *
  * **What it does not see.**  A fault that both receivers begin in, or a network that is itself wrong at the station: two receivers
  * of the same products agree on that.
  *
@@ -34,7 +40,7 @@
  *
  * Edges, events of @c network.trace_topology: @c sta_second_proof with the action "prove" (a proof written down, a new receiver
  * asked), "agrees", "differs" or "held" (what the new receiver said of the one before it), and @c sta_adopted, whose words name the
- * number of proofs.  Each names @c code_worst, the largest five-minute code ratio of the proof in its own sigmas
+ * number of proofs; @c sta_word_withheld (a word that did not count, said once until the estimate stands).  Each second proof names @c code_worst, the largest five-minute code ratio of the proof in its own sigmas
  * (@ref StationUserProof::code_worst): measured only.
  *
  * Off with @c network.station_verdict_question "off": one proof adopts, to the byte.
@@ -48,7 +54,10 @@ namespace GnssProcessor {
 
 struct GnssTime;
 struct NetworkRun;
+struct StationReturnCheckSinks;   // network/qc/StationReturnChecks.hpp
 struct StationUser;
+struct StationUserEpoch;
+struct StationUserProof;
 namespace net {
 struct StationFirstProof;      // network/qc/StationAskState.hpp
 struct StationVerdictRecord;   // network/state/Entities.hpp
@@ -74,6 +83,24 @@ struct StationPlacesApart {
  */
 StationPlacesApart stationPlacesAgree(const Eigen::Vector3d& first, const Eigen::Vector3d& first_enu,
                                       const Eigen::Vector3d& later, const Eigen::Vector3d& later_enu);
+
+/**
+ * @brief How far a proof's estimate has moved over the closes of its last half hour with integers held.
+ * @param p The proof (its marks).
+ * @param e The epoch.
+ * @return The largest change across from one of those closes to this epoch, in the sigma stated at that close; 0 without one.
+ */
+double stationWordMoved(const StationUserProof& p, const StationUserEpoch& e);
+
+/**
+ * @brief Whether a word of a receiver, "far" or a new place, counts at this epoch: its estimate stands.  If not, the proof is not settled,
+ *        its bar "still" fails, and the withheld word is counted and said once.
+ * @param sinks The counters, the report, the traces and the epoch.
+ * @param name  The station.
+ * @param u     The receiver (written as said).
+ * @param e     Its epoch.
+ */
+bool stationWordStands(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& u, const StationUserEpoch& e);
 
 /// @param u A receiver whose proof has settled.
 /// @return Where it settled (ECEF, antenna reference point, m).

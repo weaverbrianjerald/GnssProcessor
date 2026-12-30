@@ -17,7 +17,7 @@
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationBar.hpp"         // stationBarOfReturn
 #include "network/qc/StationQuestion.hpp"    // stationQuestionProofExtend
-#include "network/qc/StationSecondProof.hpp"   // stationSecondProofAgrees, stationSecondProofHeld
+#include "network/qc/StationSecondProof.hpp"   // stationSecondProofAgrees, stationSecondProofHeld, stationWordStands
 #include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend, stationPlaceProven, stationPlaceWords
 #include "network/qc/StationVerdict.hpp"   // stationVerdictReturned, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
@@ -53,6 +53,7 @@ std::string stationUserBarsText(std::uint32_t fail) {
         {kStationUserBarHold, "hold"},         {kStationUserBarSigma, "sigma"},
         {kStationUserBarSteady, "steady"},     {kStationUserBarIntegers, "integers"},
         {kStationUserBarVariance, "variance"}, {kStationUserBarPlace, "place"},
+        {kStationUserBarStill, "still"},
     };
     std::string s;
     for (const auto& [bit, name] : kNames) {
@@ -107,6 +108,11 @@ bool stationUserProofStep(StationUserProof& p, const StationUserEpoch& e) {
     p.held_run = e.held ? p.held_run + 1 : 0;
     const bool lasting_hold = p.held_run >= R::kHoldEpochs;
     const bool integers = p.held_run >= R::kIntegerEpochs;
+    if (!e.held) p.marks.clear();
+    if (p.window_closed && e.held) {
+        p.marks.push_back({e.offset_enu, std::max(e.sigma_enu.x(), e.sigma_enu.y())});
+        if (p.marks.size() > static_cast<std::size_t>(R::kWindows) + 1) p.marks.pop_front();
+    }
     // (b) the stated sigma.
     p.last_sigma_enu = e.sigma_enu;
     const bool sigma = e.sigma_enu.x() <= R::kSigmaHM && e.sigma_enu.y() <= R::kSigmaHM && e.sigma_enu.z() <= R::kSigmaUM;
@@ -492,6 +498,9 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double minutes = (now_s - u.start_s) / 60.0;
         const StationUserMove move = stationUserMoveOf(off, sig);
+        // A new place counts only while the estimate stands (network.station_verdict_question): else the proof goes on.
+        if (ctx.knobs.station_question != StationQuestionForm::Off && move.adopt && !stationWordStands(checks, sta.name, u, e))
+            continue;
         // The place test (network.station_verdict_place_test): without the epoch's own word the proof goes on.
         if (ctx.knobs.station_place_test && move.adopt
             && !stationPlaceProven(checks, sta.name, u, u.engine->consumerSatRows()))

@@ -35,7 +35,8 @@
  * **Far is an answer** (with a bar).  A receiver that holds its integers more than @ref kStationQuestionFarM across from the held
  * place, by @ref kStationQuestionFarSigmas of its stated sigmas, has said that the coordinate is wrong before it has settled where
  * the station is.  Kept in for the rest of the proof, the wrong coordinate drew the satellites' levels along for hours.  From this
- * distance on a settled proof is taken without the place test, so the word anticipates the proof and overrules nothing.
+ * distance on a settled proof is taken without the place test, so the word anticipates the proof and overrules nothing.  It counts
+ * only while the estimate stands still (network/qc/StationSecondProof.hpp).
  *
  * **The proof after "far" begins with a new receiver**, as after every other out edge.  The receiver that said "far" was begun
  * at the question, so inside whatever made the station's links refused.  Where that was a fault of the station's code and not

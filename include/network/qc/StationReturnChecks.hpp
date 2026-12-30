@@ -86,6 +86,7 @@ struct StationReturnCheckCounters {
     long long rc_place_unread = 0;      ///< Epochs of such a proof with too few held satellites to read the test.
     long long rc_place_waited = 0;      ///< Epochs such a proof went on for want of the test's word.
     long long rc_place_held_read = 0;   ///< Place tests read at proofs settled under the floors: written, not acted on.
+    long long rc_word_withheld = 0;     ///< Epochs at which "far" or a new place did not count: the estimate still moved (network/qc/StationSecondProof.hpp).
     long long rc_place_held_low = 0;    ///< Of them, under the level.
 };
 

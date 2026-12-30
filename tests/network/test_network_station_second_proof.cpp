@@ -11,11 +11,13 @@
  *   - a proof of an earlier removal is not agreed with;
  *   - the new receiver has a whole settle limit of its own, with the way back and without, and the question's one extension;
  *   - a question's own settled proof takes its station out with the proof written down, and begins no receiver where the out edge is final;
+ *   - a word counts only while the estimate stands: read against the last half hour's closes with integers held, in the sigma stated then;
+ *     a drift withholds a new place, says so once, and lets it count when the drift has ended; "held" does not wait;
  *   - the saved state: the proof crosses a warm resume to the bit, by station name; a station that is in has none; the receiver made
  *     after the resume is a second one;
  *   - the worst five minutes of codes: in the window's own sigmas, never below 0.
  *
- * Suite names StationSecondProofAgree, StationSecondProofRun and StationSecondProofState are owned solely by this file.
+ * Suite names StationSecondProofAgree, StationSecondProofRun, StationSecondProofStill and StationSecondProofState are owned solely by this file.
  */
 
 #include <gtest/gtest.h>
@@ -30,12 +32,14 @@
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationQuestion.hpp"
 #include "network/qc/StationReturn.hpp"
+#include "network/qc/StationReturnChecks.hpp"
 #include "network/qc/StationSecondProof.hpp"
 #include "network/qc/StationVerdict.hpp"
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/state/StationMemory.hpp"
 #include "products/ProductParser.hpp"
+#include "realtime/ConsumerSatTrace.hpp"
 #include "realtime/RealTimeEngine.hpp"
 #include "rinex/MultiRinexSync.hpp"
 
@@ -49,6 +53,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 using namespace GnssProcessor;
@@ -246,6 +251,62 @@ TEST(StationSecondProofRun, AQuestionsSettledProofTakesItsStationOutAndIsWritten
         EXPECT_EQ(r.users().count(2), final_out ? 0u : 1u);
         EXPECT_TRUE(r.word(0.052));          // a retry's receiver, where the edge was final, is a second one too
     }
+}
+
+namespace {
+
+/// One epoch of a receiver at @p east with integers held or not.
+StationUserEpoch at(double east, double sigma, bool held = true) {
+    StationUserEpoch e;
+    e.offset_enu = {east, 0.0, 0.0};
+    e.sigma_enu = {sigma, 0.5 * sigma, 0.006};
+    e.held = held;
+    e.phase_n = e.code_n = 20;
+    e.phase_z2 = e.code_z2 = 2.0;
+    return e;
+}
+
+}  // namespace
+
+TEST(StationSecondProofStill, TheChangeOverHalfAnHourInTheSigmaStatedThen) {
+    StationUserProof p;
+    for (int i = 0; i < 40; ++i) stationUserProofStep(p, at(0.5, 0.05, /*held=*/false));   // a float: its closes do not count
+    EXPECT_EQ(stationWordMoved(p, at(0.09, 0.002)), 0.0);
+    // Day 153, KIT300UZB: 9 mm for half an hour, then to 41 mm within the next, 1.7 mm stated.
+    const double mm[] = {8, 8, 9, 9, 9, 9, 12, 15, 21, 26, 30, 34, 37, 39, 41};
+    StationUserEpoch e;
+    for (const double x : mm)
+        for (int i = 0; i < R::kWindowEpochs; ++i) stationUserProofStep(p, e = at(1e-3 * x, 0.0017));
+    EXPECT_GT(stationWordMoved(p, e), 8.0);
+    EXPECT_TRUE(stationQuestionFar(p, at(0.041, 0.0016)));       // far it says, and does not stand
+    // Stood for half an hour: it counts.
+    for (int i = 0; i < R::kWindowEpochs * (R::kWindows + 1); ++i) stationUserProofStep(p, at(0.041, 0.0016));
+    EXPECT_EQ(stationWordMoved(p, at(0.041, 0.0016)), 0.0);
+    stationUserProofStep(p, at(0.041, 0.0016, /*held=*/false));   // integers lost: nothing to read against
+    EXPECT_TRUE(p.marks.empty());
+}
+
+TEST(StationSecondProofStill, ADriftWithholdsANewPlaceSaysSoOnceAndHeldDoesNotWait) {
+    ProofRun r("still");
+    std::vector<std::string> report;
+    const GnssTime t = r.time();
+    const StationReturnCheckSinks sinks{r.fx->ctx().counters, report, r.fx->run().traces, t, false};
+    const auto feed = [&](StationUser& u, double from, double per_window, int windows) {
+        StationProofWord w = StationProofWord::Open;
+        for (int k = 0; k < windows; ++k)
+            for (int i = 0; i < R::kWindowEpochs; ++i)
+                w = stationQuestionProofRead(sinks, "ST12", u, at(from + per_window * k, 0.0005), {}, false);
+        return w;
+    };
+    StationUser u;   // 0.7 mm in five minutes: within the settle test's 5 mm, and far over the 0.5 mm it states
+    EXPECT_EQ(feed(u, 0.050, 0.0007, 8), StationProofWord::Open);
+    EXPECT_NE(u.proof.fail & kStationUserBarStill, 0u);
+    EXPECT_FALSE(u.proof.settled);
+    EXPECT_EQ(report.size(), 1u);
+    EXPECT_GT(r.fx->ctx().counters.rc_word_withheld, 1);
+    EXPECT_EQ(feed(u, 0.0549, 0.0, 8), StationProofWord::Adopt);   // it stands: the word counts
+    StationUser held;
+    EXPECT_EQ(feed(held, 0.000, 0.0007, 8), StationProofWord::Held);
 }
 
 TEST(StationSecondProofState, TheProofCrossesAWarmResumeToTheBit) {

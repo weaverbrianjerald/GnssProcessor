@@ -142,13 +142,14 @@ enum StationUserBar : std::uint32_t {
     kStationUserBarSteady = 4u,     ///< (c) the spread of the window means (or fewer complete windows).
     kStationUserBarIntegers = 8u,   ///< (d) held pairs at every epoch of the integer test.
     kStationUserBarVariance = 16u,  ///< (e) the variance ratios (or fewer complete windows).
+    kStationUserBarStill = 64u,     ///< Settled away from the held place, or far from it, while the estimate still moves by more than it states (network/qc/StationSecondProof.hpp).
     kStationUserBarPlace = 32u,     ///< Settled past the floors of "moved" and not proven by the place test (network.station_verdict_place_test).
 };
 
 /**
  * @brief The bars of a mask, by name.
  * @param fail The bars (@ref StationUserBar bits).
- * @return "hold,sigma,steady,integers,variance,place" in that order for the bits set; "none" for 0.
+ * @return "hold,sigma,steady,integers,variance,place,still" in that order for the bits set; "none" for 0.
  */
 std::string stationUserBarsText(std::uint32_t fail);
 
@@ -171,6 +172,12 @@ struct StationUserVarWindow {
     long long phase_n = 0;      ///< Phase rows.
 };
 
+/// Where a receiver stood at the close of a window, its integers held.
+struct StationUserMark {
+    Eigen::Vector3d offset_enu{Eigen::Vector3d::Zero()};   ///< Its offset then (m).
+    double          sigma_across = 0.0;                    ///< Its stated sigma then, the larger of east and north (m).
+};
+
 /// The proof's running state: pure arithmetic on the station-user's epochs.
 struct StationUserProof {
     long long epochs = 0;     ///< Epochs with a solution.
@@ -182,6 +189,7 @@ struct StationUserProof {
     std::deque<StationUserVarWindow> window_vars;          ///< The last complete windows' sums (at most kWindows).
     double    var_code = std::numeric_limits<double>::quiet_NaN();    ///< Code ratio over the last complete windows (NaN: fewer than kWindows, or no code row).
     double    var_phase = std::numeric_limits<double>::quiet_NaN();   ///< Phase ratio over them (NaN likewise).
+    std::deque<StationUserMark> marks;                     ///< The last window closes with integers held at each since (at most kWindows + 1, half an hour): what a word is read against (network/qc/StationSecondProof.hpp).
     double    code_worst = 0.0;                            ///< The largest closed window's code ratio above 1, in its own sigmas, (ratio - 1) sqrt(rows / 2); measured only.
     bool      window_closed = false;                       ///< The last step closed a window (its sums are window_vars.back()).
     std::uint32_t fail = 0;                                ///< The bars that failed at the last epoch (@ref StationUserBar).
@@ -311,6 +319,7 @@ struct StationUser {
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).
     long long       place_next_epoch = 0;     ///< The proof's epoch from which the next one may be read.
     double          place_chance = 1.0;       ///< The last one's chance.
+    bool            still_said = false;       ///< A word of it did not count for an estimate that still moved, said once until it stands.
     bool            elsewhere = false;        ///< A question's proof: settled at another place that is not taken, said once (network/qc/StationQuestion.hpp).
 };
 

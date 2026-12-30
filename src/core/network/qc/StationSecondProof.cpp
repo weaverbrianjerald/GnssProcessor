@@ -13,6 +13,7 @@
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationQuestion.hpp"  // kStationQuestionFarSigmas
 #include "network/qc/StationReturn.hpp"    // StationUser, makeStationUser
+#include "network/qc/StationReturnChecks.hpp"   // StationReturnCheckSinks
 #include "network/qc/StationVerdict.hpp"   // stationVerdictTowOf, StationVerdictCounters
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
@@ -59,6 +60,36 @@ StationPlacesApart stationPlacesAgree(const Eigen::Vector3d& first, const Eigen:
     a.across_bar_m = kStationQuestionFarSigmas * std::hypot(across(first_enu), across(later_enu));
     a.up_bar_m = kStationQuestionFarSigmas * std::hypot(first_enu.z(), later_enu.z());
     return a;
+}
+
+double stationWordMoved(const StationUserProof& p, const StationUserEpoch& e) {
+    double worst = 0.0;
+    for (const StationUserMark& m : p.marks)
+        if (m.sigma_across > 0.0)
+            worst = std::max(worst, std::hypot(e.offset_enu.x() - m.offset_enu.x(), e.offset_enu.y() - m.offset_enu.y()) / m.sigma_across);
+    return worst;
+}
+
+bool stationWordStands(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& u, const StationUserEpoch& e) {
+    const double moved = stationWordMoved(u.proof, e);
+    if (moved <= kStationQuestionFarSigmas) {
+        u.still_said = false;
+        return true;
+    }
+    u.proof.settled = false;
+    u.proof.fail |= kStationUserBarStill;
+    ++sinks.counters.rc_word_withheld;
+    if (u.still_said) return false;
+    u.still_said = true;
+    const Eigen::Vector3d& o = e.offset_enu;
+    sinks.report.push_back(fmt::format("WORD WITHHELD {} at tow {:.1f}: its receiver stands at E {:.4f} N {:.4f} m and has moved by {:.1f} of "
+                                       "its stated sigmas within half an hour (at most {:g}); its proof goes on", name, sinks.time.tow, o.x(),
+                                       o.y(), moved, kStationQuestionFarSigmas));
+    if (sinks.topo)
+        sinks.traces.emitEvent(sinks.time, "TOPOLOGY", "sta_word_withheld", "", name, moved, kStationQuestionFarSigmas, "prove",
+                               fmt::format("enu={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f},{:.4f};held_run={}", o.x(), o.y(), o.z(),
+                                           e.sigma_enu.x(), e.sigma_enu.y(), e.sigma_enu.z(), u.proof.held_run));
+    return false;
 }
 
 Eigen::Vector3d stationSettledPlace(const StationUser& u) {

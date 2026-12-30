@@ -17,7 +17,7 @@
 #include "network/qc/StationBar.hpp"
 #include "network/qc/StationReturn.hpp"    // StationUser, stationUserProofStep
 #include "network/qc/StationReturnChecks.hpp"   // stationPlaceProven, stationPlaceWords
-#include "network/qc/StationSecondProof.hpp"   // stationFirstProofWrite, stationProofBeginNew
+#include "network/qc/StationSecondProof.hpp"   // stationFirstProofWrite, stationProofBeginNew, stationWordStands
 #include "network/qc/StationVerdict.hpp"   // stationVerdictOutByAnswer, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
 #include "network/solve/ChainFrame.hpp"     // ChainEpochObs, chainDatumReceiverOf
@@ -75,6 +75,7 @@ StationProofWord stationQuestionProofRead(const StationReturnCheckSinks& sinks, 
                                           bool place_test) {
     if (!stationUserProofStep(u.proof, e)) return StationProofWord::Open;
     if (!stationUserMoveOf(u.proof.at.offset_enu, u.proof.at.sigma_enu).adopt) return StationProofWord::Held;
+    if (!stationWordStands(sinks, name, u, e)) return StationProofWord::Open;
     if (!place_test || stationPlaceProven(sinks, name, u, rows)) return StationProofWord::Adopt;
     if (u.elsewhere) return StationProofWord::Open;
     u.elsewhere = true;
@@ -263,7 +264,7 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                                          stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, minutes));
         // Far from its held place, its integers held: the coordinate or the receiver is wrong, and a new receiver tells which.
         if (word == StationProofWord::Open && u.proof.window_closed && stationQuestionBars(ctx.knobs.station_question)
-            && stationQuestionFar(u.proof, *e)) {
+            && stationQuestionFar(u.proof, *e) && stationWordStands(checks, name, u, *e)) {
             stationQuestionOut(run, se.time, si, rec, *e, /*settled=*/false);   // the receiver is gone: u and rows end here
             continue;
         }
@@ -343,9 +344,10 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
                 n.ended_opening, q.restored, q.datum_out, q.far_out, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
     v.log->info("Network (station verdict, the second proof): ARMED.  {} proof(s) settled away from the held place and moved nobody, a new "
                 "receiver begun; {} time(s) it settled at the same place ({:.0f} min later in the mean) and the station was adopted there, "
-                "{} time(s) at a third place, {} time(s) at the held place, where the station returned.",
+                "{} time(s) at a third place, {} time(s) at the held place, where the station returned; {} epoch(s) at which a word did "
+                "not count, the estimate still moving.",
                 q.second_asked, q.second_agreed, q.second_agreed > 0 ? q.second_minutes / static_cast<double>(q.second_agreed) : 0.0,
-                q.second_differed, q.second_held);
+                q.second_differed, q.second_held, ctx.counters.rc_word_withheld);
     if (!stationQuestionBars(ctx.knobs.station_question)) return 0;
     const NetworkRingFix* rf = ctx.carry.ring_fix.get();
     v.log->info("Network (station verdict, the bar): ARMED, datum roles {}.  {} bar(s) begun ({} at a return), {} made the whole "
