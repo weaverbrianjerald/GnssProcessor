@@ -14,9 +14,11 @@
 #include "network/driver/RunTypes.hpp"     // NetStation
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationBar.hpp"       // stationBarWindow, stationBarBegin
+#include "network/qc/StationQuestion.hpp"  // stationQuestionBeginAfresh
 #include "network/qc/StationReturn.hpp"    // StationUser, makeStationUser, stationUserEpoch
 #include "network/qc/StationVerdict.hpp"   // StationVerdictCounters, stationVerdictOutByAnswer
 #include "network/runend/RunEnd.hpp"
+#include "network/solve/ChainFrame.hpp"     // ChainEpochObs, chainDatumReceiverOf
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "realtime/RealTimeEngine.hpp"
@@ -440,6 +442,26 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             for (const auto& [letter, nk] : own)
                 counts += fmt::format("{}{}:{}/{}", counts.empty() ? "" : ",", letter, nk.second, nk.first);
             net::StationVerdictRecord& rec = net::put(sta_rows, StationId{station}, &net::StationState::verdict);
+            // A question asked past the wait begins a new row of questions: what an old fresh start did is forgotten.
+            if (!waiting && now_s - rec.ask.fresh_s >= R::kAgainS) rec.ask.fresh_s = -1.0;
+            // Refused again under the easing its closing at the held place left it with: no second proof of the same place, it
+            // begins afresh now.  A datum receiver takes the question's way (out with its data).
+            if (bars && waiting && rec.ask.fresh_s < 0.0 && rec.ask.easesSince(rec.ask.again_s - R::kAgainS)
+                && chainDatumReceiverOf(ep.events.phase_datum.chain.get(), name).empty()) {
+                const int asked = rec.ask.asked;
+                const double ordinary_s = rec.ask.ordinary_s;
+                rec.ask = net::StationAskState{};
+                rec.ask.asked = asked;
+                rec.ask.ordinary_s = ordinary_s;
+                rec.ask.p_ask = p;
+                rec.ask.again_s = now_s + R::kAgainS;
+                ++ctx.counters.question.fresh_at_once;
+                // Its proof settled minutes ago, so its place is known to the settle test's bars at least.
+                stationQuestionBeginAfresh(run, ep, station, rec,
+                                           {StationUserRule::kSigmaHM, StationUserRule::kSigmaHM, StationUserRule::kSigmaUM},
+                                           fmt::format("asked_again;refused={};p={:.1e}", counts, p));
+                continue;
+            }
             const int asked = rec.ask.asked + 1;
             const double ordinary_s = rec.ask.ordinary_s, fresh_s = rec.ask.fresh_s;
             const std::string systems = proof ? stationAskSystems(own, others) : std::string();
@@ -452,7 +474,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             rec.ask.bar_by = bar_by;
             rec.ask.ordinary_s = ordinary_s;
             rec.ask.fresh_s = fresh_s;
-            rec.ask.again = waiting;
+            rec.ask.again = waiting && fresh_s < 0.0;   // never twice in a row: a fresh start that did not help is not repeated
             rec.ask.open_s = now_s;
             rec.ask.p_ask = p;
             rec.ask.asked = asked;
