@@ -9,10 +9,10 @@
   default off: the count of refused links asks, by constellation, and the return's proof runs beside the network while the station
   stays in. Nobody goes out for want of an answer. While the question stands the constellations that asked get no new integer. Tried on
   planted stations of the simulator; observed days not run.
-- **dates in the text:** 2026-12-28, 2026-12-29
+- **dates in the text:** 2026-12-28, 2026-12-29, 2026-12-30
 - **knobs / posture:** `network.station_verdict_question` ("off", "proof", "closing", "quiet"), default "off", and
   `network.station_verdict_question_roles`, default true, read with a bar only. Not armed.
-- **code:** `network/qc/StationQuestion`, `network/qc/StationBar`; the count in `network/qc/StationAsk`; the adoption in `network/qc/StationReturn`
+- **code:** `network/qc/StationQuestion`, `network/qc/StationBar`, `network/qc/StationSecondProof` (sections 10 and 11); the count in `network/qc/StationAsk`; the adoption in `network/qc/StationReturn`
   (`stationReturnAdopt`); the line SQ in `network/state/StationMemory`.
 - **run dirs:** `D:/GnssProcessorSupport/gates/cluster_drop/done/sq_planted1` and `sq_check1` (Linux), `D:/GnssProcessorSupport/runs_sq2` (Windows).
 - **source:** the managing session's order of 2026-12-28, its rulings 01 to 04, and ruling 01 to the second reader (2026-12-29). Gate folder `D:/GnssProcessorSupport/gates/station_question_1228/`
@@ -20,8 +20,8 @@
 
 **Outcome.** A station whose links are refused is asked and stays in while its own receiver proves its place; one that is a constellation's datum receiver, or that its receiver finds more
 than 4 cm off, goes out at once. On 26 planted stations of the simulator (section 8) all are proven within 6.3 mm, 47 questions at stations at rest take nobody out where rule K took out seven, and wrong integers fall from
-13,339 to 7,608 link-epochs. **One frozen bar is missed, at one datum receiver (S03):** satellites it had shifted stayed off, receivers there did not fix. A trial with the level agreement of card SLA cures most of that. Not
-armed. Observed days, BeiDou and GPS L5 are not run.
+13,339 to 7,608 link-epochs. **One frozen bar is missed, at one datum receiver (S03):** satellites it had shifted stayed off, receivers there did not fix. A trial with the level agreement of card SLA cures most of that. An
+adoption needs two proofs (section 10): no adoption 12 cm off at S38, time out doubled at stations that moved. Two misses on observed days are mended (section 11). Not armed. Observed days, BeiDou and GPS L5 are not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -250,3 +250,74 @@ The wrong links of the network at S05 and S40 are the same ones as before; none 
 **The price:** a station that moved gives up what its proof had done since the question. At 19 of the 20 known stations that went out by "far" that is 30 to 55 minutes (middle 35), at one 160.
 
 **Not mended here:** the return's proof itself accepts a receiver with wrong integers when it begins inside the fault, under rule K as well (S05 with 2.4 m, adopted 8.5 cm off).
+
+## 10. An adoption needs two proofs (2026-12-30)
+
+The second joint draw (`gates/week_1228/reports/pair-judge_08.md`, bar 25) refused the pair, among others, on this case: the codes of S38, a station at rest, point 2.4 m away for four hours. It is asked at 08:10
+and goes out "far" at 08:50. Its new receiver (section 9) begins inside the fault, settles after the fault has ended, and the station is adopted 12.4 cm off at 12:16. Section 9 did not take a second receiver that has to agree
+**before the station goes out**. This one comes after that edge: a station that moved is out as early as before and comes back later.
+
+**The rule** (`network/qc/StationSecondProof`, inside `network.station_verdict_question`, no new key). A proof that settles away from the held place is written down and moves nobody. A new receiver begins at the next epoch. Where it settles decides:
+
+| the new receiver settles | the station |
+|---|---|
+| at the place written down | is adopted there |
+| at a third place | stays out; that proof is written down instead, one more receiver begins |
+| at the held place | returns there at once |
+
+- "Away" is the return's own test (2 cm and three stated sigmas; under 4 cm the place test, at each of the two). "Agree" is five times the root sum of squares of the two proofs' stated sigmas, across and up apart; it came to 14 to 20 mm across.
+- It holds for every station out while the key is on, whatever took it out. A question whose own proof settles at a new place takes its station out by the same way; before, such a station was adopted while it stayed in.
+- What is written down belongs to one out edge, crosses a restart (station memory, line SF) and is dropped at an operator's coordinate. The receiver under way is not saved and begins again.
+- Edges: event `sta_second_proof` (prove, agrees, differs, held), a line at the run's end.
+
+**Why not the cheaper form.** The first receiver's own codes could say whether it lived through a fault, and only then ask for a second. On the simulator that parts the cases: the worst five minutes of codes stand at most 4.7 of their own
+sigmas above their stated variance at 27 stations that moved, and 48 at S38. On observed days it says nothing: ten settled proofs read 0.10 to 0.41 of the stated variance, so codes with half as much noise again would still pass everywhere. The number stands in the events (`code_worst`) and decides nothing.
+
+**Runs.** Simulator, both keys of the pair on, code 70b53d2 beside 6a6e1f4, Linux; tasks `sp_arms_a`, `sp_arms_b`, `sp_hard_a`, `sp_long_a`, `sp_off_a`. Known cases, a trial. Forecasts frozen before the runs: `gates/week_1228/second_proof/FORECAST.md` (59c63ddd99908368) and `FORECAST_hard.md`.
+
+- **S38, four hours of wrong codes:** the first proof settles 12.4 cm off at 12:16 and moves nobody. The run ends at 14:30 before the second does. In the same case with a longer run the second settles at 14:35, 0.8 mm from the held place, and the station returns there. Before: adopted 12.4 cm off.
+- **S38, two hours:** the same products, links and events; the led S49 and S50 with four hours have the same products and events too.
+- **29 planted stations of the two draws that moved:** every first proof settles at the epoch at which one proof adopted. The second agrees at all 28 whose run lasts long enough, 0.2 to 9.2 mm apart. No third was needed.
+
+| 27 stations back within their own run | one proof | two proofs |
+|---|---|---|
+| hours out, middle | 2.1 | 4.2 |
+| hours out, sum | 57.4 | 114.9 |
+| from the true place, middle and largest | 2.1, 5.4 mm | 2.6, 6.9 mm |
+
+**The price:** the time out doubles, 1.5 to 3.2 hours more a station. Two of the 29 (S31 07:00 and 18:30) are not back when their run ends. The second proof makes no place better: all 29 first proofs were within 6.0 mm. Held links of the network fall by 0.3 to 1.4 % at the stations that moved,
+wrong ones are unchanged in every network compared (22, among them four led ones). In one network (S32) a station at rest, S33, is asked at 21:40 as a datum receiver and is out for 1.9 hours, which did not happen with one proof.
+
+**Harder cases of the builder's own** (codes 2.4 m off for four hours at S05, S12, S23, S40, S43, for six at S05, S38, S40): nobody is adopted, but no first proof settles away from its place either, so they do not try the rule. Six of the eight end one proof or more unsettled and three are not back after ten or
+twelve hours. **The rule rests on one case, S38, and its unit cases.**
+
+**Key off:** 19 of 19 networks the same bytes in the products and every table; 7,966 unit cases, 7,909 passed, 57 skipped, 0 failed. Four undoings (agreement, settle limit, operator's coordinate, saved line) are each caught by a case.
+
+**Not shown:** two receivers that both begin inside one fault; a network that is itself wrong at the station (both would agree); observed days, where a still receiver's place errs by 8.4 mm and its stated sigma may be too small for "agree", so that a third proof is asked more often; a restart between the two proofs in a run; receivers.
+
+## 11. A receiver that moves is no witness, and a station asked again begins afresh (2026-12-30)
+
+Two misses of the second draw on observed days (`gates/week_1228/reports/pair-judge_09.md`, points 3 and 4). `main` b0cb278 is taken in. No new key, no new constant.
+
+**A word counts only while the estimate stands.** On day 153 the receiver of KIT3, a station at rest, drifted from 9 to 41 mm in an hour while it stated 1.7 mm, and its word "far" took the station out. "Far" and a new place are now read against the closes of the last half hour with
+integers held: the estimate may have changed across by five of the sigma stated at each. In runs already there KIT3's word stands at 8.0, every other "far" at most at 2.4, stations that moved at most at 1.3.
+
+- *First form: the word withheld, the receiver left to run.* It stood still 54.5 mm off half an hour later, and "far" took KIT3 out at 11:40. The next receiver found the held place to 0.4 mm.
+- *The form kept: the receiver is dropped at the withheld word* (event `sta_word_withheld`, `sta_question_again` with `cause=moved`) and a new one begins, for a question as for a station out.
+
+**Asked again within two hours of a closing at the held place, a station begins afresh when that question closes there too:** its integers given back, a cold entry, the bar of a return, no datum role for an hour (event `sta_fresh_start`). It has not been out, so a later naming is a first one.
+
+- *First form, as ordered: at every closing at the held place.* It cured MBAR and cost more than it gave: held links of the seven observed networks 0.82 % fewer together, 1.56 % in the worst; of the simulator's networks without a fault up to 0.63 %. Most stations go on well after a first closing.
+- It also halved the wrong links of S38 with 1.2 m for two hours (743 for 1,563). The form kept does not, since S38 is asked once there.
+
+| known case, both keys | section 10's code or the draw's | now |
+|---|---|---|
+| KIT3, day 153 | out 10:50, not back when the run ends at 12:00 | never out; closed at its held place at 11:59 (run to 15:00) |
+| MBAR, day 143 | asked three times, 2,810 held link-epochs | asked twice, afresh at 21:15, 4,464; 13 links and more from 22:00 |
+| held links, seven observed networks | 2,668,280 | 2,669,292 (+0.04 %), the worst -0.06 %; four of the seven the same bytes |
+| 15 simulator cases, among them S38, S49, S50, four without a fault | | the same products as before the two changes wherever there is a run to compare (14) |
+
+Tasks `sp_obs_c`, `sp_sim_c` (every closing), `sp_kit_a` (the first form of the drift rule alone), `sp_obs_d`, `sp_sim_d` (the second form of the fresh start), `sp_fin_e` (both as kept: nine cases, eight the same products as `_d`, KIT3 the ninth). Forecasts `FORECAST_2.md` to `FORECAST_4.md`, each frozen before its runs; missed: the
+cost of the wide fresh start (I had 0.3 %).
+
+**Not shown:** each rule acts at one station of one day. Why KIT3's receiver drifts and what in MBAR's state makes its links refused is not known. YKRO on day 143 stays as it was: its question is not closed before midnight. No run restarts inside a question that was asked again; a unit case carries the saved line.

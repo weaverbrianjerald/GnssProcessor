@@ -263,9 +263,9 @@ struct ChainElection {
                 if (v != nullptr && v->rolesBarred(ctx_.knobs.question_roles)) {
                     verdict_barred[i] = 1;
                     any_barred = true;
-                } else if (ctx_.knobs.station_verdict_return && v != nullptr && v->returned_s >= 0.0
-                           && now_s - v->returned_s < StationUserRule::kRootBarS) {
-                    // A station back from the verdict has no carried receiver phase bias: not a datum receiver
+                } else if (ctx_.knobs.station_verdict_return && v != nullptr
+                           && v->beganAfresh(now_s, StationUserRule::kRootBarS)) {
+                    // A station back from the verdict, or begun afresh where a question closed, has no carried receiver phase bias: not a datum receiver
                     // for its first hour back (its hosts are elected as first sightings by its cold entry).
                     if (root_barred.empty()) root_barred.assign(stations.size(), 0);
                     root_barred[i] = 1;

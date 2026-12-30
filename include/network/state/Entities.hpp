@@ -930,8 +930,18 @@ struct StationVerdictRecord {
     double v_max_signal{0.0};        ///< The largest reading of a read window, min(phase ratio / 4, code ratio / 5).
     double v_max_tow{-1.0};          ///< The epoch that closed that window (-1: none read).
     StationWayBack way;              ///< The way back from a final edge (network.station_verdict_retry).
+    StationFirstProof first_proof;   ///< The proof a second one has to agree with (network.station_verdict_question; line SF).
     StationAskState ask;             ///< The question that stands at the station (network.station_verdict_ask); not in the snapshot.
 
+    /**
+     * @brief Whether the station began afresh within some time: by a return, or where a repeated question closed at its held place.
+     * @param now_s    The epoch (continuous GPS seconds).
+     * @param within_s The time (s).
+     */
+    bool beganAfresh(double now_s, double within_s) const {
+        const double since_s = returned_s > ask.fresh_s ? returned_s : ask.fresh_s;
+        return since_s >= 0.0 && now_s - since_s < within_s;
+    }
     /**
      * @brief Whether the station gives up the datum roles of some constellation.
      * @param question_roles Whether a question's bar takes the datum roles too (network.station_verdict_question_roles).

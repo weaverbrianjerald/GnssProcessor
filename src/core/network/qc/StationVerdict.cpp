@@ -555,24 +555,20 @@ void stationVerdictNetVarianceRestart(StationVerdictCounters& c) {
     }
 }
 
-void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
+void stationVerdictFreshStart(net::StationVerdictRecord& r) {
     r.state = net::StationVerdictState::In;
     r.return_pending = true;
-    r.returned_s = now_s;
     r.first_swept_s = -1.0;   // the guard starts again from the station's first sweep back
     r.suspect_since_s = -1.0;
     r.last_named_s = -1.0;
     r.chronic_reported = false;
-    r.planted = false;
-    r.planted_back_s = -1.0;
 }
 
-bool stationVerdictPullRestart(net::StationVerdictRecord& r) {
-    const bool had = r.p_over > 0 || r.p_window_max >= 0.0;
-    r.p_window_max = -1.0;
-    r.p_window_enu = {0.0, 0.0, 0.0};
-    r.p_over = 0;
-    return had;
+void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
+    stationVerdictFreshStart(r);
+    r.returned_s = now_s;
+    r.planted = false;
+    r.planted_back_s = -1.0;
 }
 
 std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
