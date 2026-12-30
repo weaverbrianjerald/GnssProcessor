@@ -8,7 +8,7 @@
 - **summary:** After a stop of a dense network during which most stations moved, the posture before this card keeps a part of them at their old places at 1 mm, which spoils the frame. With
   `network.station_open_field_place` every station that the smooth field read is opened about its old place plus the field's estimate, at the stated sigma, without the frame's floor. Some time later the network's own
   shape is asked whether the reading was right; if not, every station goes back. Built, default off, in no reference file.
-- **knobs / posture:** `network.station_open_field_place` (default false) with `_share` 0.40, `_sigmas` 1.6, `_judge_min` [30, 45, 60], `_judge_margin` 0.15. Needs `network.station_open_move_field`; refused without it and
+- **knobs / posture:** `network.station_open_field_place` (default false) with `_share` 0.40, `_sigmas` 1.6, `_judge_min` [30, 45, 60], `_judge_margin` 0.50, `_hold_one` false. Needs `network.station_open_move_field`; refused without it and
   so beside `network.station_open_move_block`.
 - **code:** `include/network/slip/StationMovePlace.hpp`, the stage `passAStationMoveFieldStage`, route D (`networkStationOpenRouteD`), `net::StationPositionGiven`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_ff/`; pages and tools `D:/GnssProcessorSupport/gates/week_1228/frame_floor/`, cluster pages `gates/cluster_drop/done/ff_*`.
@@ -16,7 +16,7 @@
 
 **Outcome.** Open; built 2026-12-29, off. With most stations of a dense network moved during a stop the harm comes from the moved stations that stay held, not from the number that leaves. On spent stops the built engine opens
 all 45 about the field's places: no wrong link-epoch at 22 true fields (today's posture: 6,564), three false fields of three given back, the field's own bytes where few stations moved. The rule for when it acts and the judge
-were chosen on these stops, so neither is proven, and the judge's first time has little room: at 20 minutes it keeps one false field of three. An arming waits for a second reading and a draw on new stops.
+were chosen on these stops, so neither is proven. The judge closes nothing before its last time, and nobody that was read is held (last heading). An arming waits for a second reading and a draw on new stops.
 
 ## The rule
 
@@ -82,3 +82,37 @@ where a part moved and the key acts. That this is the cause is by reading: nothi
 
 At 30 minutes the true fields lead by 1.3 to 5.1 for the given places, the false ones by 0.22, 1.16 and 2.49 for the old. The thinnest false one led by 0.4 for the wrong side five minutes earlier. A margin of 0.50 would ask
 again in such a case where 0.15 may keep a false field for good; it was not taken, because it was seen on these stops only.
+
+## 2026-12-30, later: the judge, one station held or nobody, and stations that were not read
+
+Four changes, all reached only with the key on (commits d9326cc and 958d6dd; the managing session's word of 01:34 and the second reader's points of 01:47). They take the place of what the sections above say on the same points.
+
+**The judge closes nothing early.** At each of its times the stations go back if the old places lead by the margin. A lead for the given places closes nothing before the last time, since they stand anyway; there the judge says
+"keep" or "undecided". The margin is 0.50 for 0.15. The lead every five minutes (`frame_floor/fb_leads5.txt`, `fb_lead_sum.txt`; above 0 the old places fit better):
+
+| minutes after the return | 10 | 20 | 30 | 45 | 60 |
+|---|---:|---:|---:|---:|---:|
+| 22 true fields, the nearest to the old places | -1.15 | -1.40 | -1.33 | -1.38 | -1.41 |
+| the thinnest false field (psim_2) | -1.85 | -1.01 | 0.21 | 1.62 | gone back |
+| the two others | 0.83, 0.20 | 1.87, 0.64 | 2.47, 1.15 | gone back | |
+
+psim_2's false field now goes back at 45 minutes; the 15 minutes more cost it 196 wrong link-epochs for 34.
+
+**Its minutes are minutes with data.** A further stop of more than five minutes, or a restart's gap, defers the times still ahead. A new reading still ends the question about the one before, with its event.
+
+**One station held, or nobody** (`_hold_one`; `ff_hold_a`, `ff_hold_b`; `fb_hold.txt`, `fb_heldvec.txt`). Held is the station whose estimate across is the smallest in its stated sigmas, if it is under the limit of 1.6.
+
+| two hours after the return | nobody held | one held |
+|---|---:|---:|
+| three quarters moved, 10 stops: right links against the posture of the day; wrong | +3.5 %; 0 | +4.2 %; 0 |
+| the same: stations over 2 cm, of 450; largest shift of the network | 6; 16 mm | **50; 24 mm** |
+| a field with a shape, 3 stops: right links; wrong; over 2 cm; largest shift | +21.3 %; 0; 0; 6 mm | +22.1 %; 0; 0; 5 mm |
+| false fields, 3 stops: right links; wrong | -7.0 %; 196 | -6.6 %; 185 |
+
+The default is nobody, by the rule frozen before the runs (one held only without more than five stations more over 2 cm). The gain in right links is real and confirms the reading in the section above. The shift hardly gains: one at rest
+moves the network by 0 to 2 mm. In one stop of thirteen (tsim_b) the station with the smallest estimate, 0.14 sigma, had moved by 49 mm; it pulled the network 12 mm further off, to 24, and all 45 stations with it. No number that the field states tells such a
+station. **A moved station held alone, planted** (its estimate falsified to zero, 50 and 49 mm of true move): the network goes 6 and 4 mm further off, its shape stays at 1.6 and 1.9 mm, no wrong link. The error of the one held bounds the shift;
+the stated sigmas of the 44 others keep it between a twelfth and a quarter of that.
+
+**A station that was not read** has a carried position and no reading: no record or no value at the first epoch, out of the field's reach, or too few satellites. Where the key acts it is opened at 20 cm about its old place, with a `field_place_open` row "unread".
+Its opening begins anew at each epoch until the station is seen again, so that it stands its full two hours from then on. None of the runs had one: unit cases only.
