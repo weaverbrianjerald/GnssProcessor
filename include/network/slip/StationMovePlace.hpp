@@ -39,7 +39,12 @@
  * (@c network.station_open_field_place_judge_margin) for the old places the stations go back, at whichever time.  A lead for the given places closes nothing before the last time: they
  * stand anyway, and a false field may still look right early (one led for the wrong side at 20 minutes and for the right one at 45).  At the last time the
  * judge says that they are kept, or that it is undecided.  Where the old places fit better every station with a given place goes back to its old one, at the prior's own sigmas.
- * One opened without a place stands about its old place already and is left to settle.
+ *
+ * A give-back hands the whole frame back.  The frame's condition holds the mean of the stations in the frame, whatever they are: with the
+ * given ones out, a few opened without a place would hold it alone.  Such a station passes the test for the frame at a stated sigma of
+ * centimetres, since that sigma is the test's own tolerance, and goes on settling by as much; with its mean held, the whole network walks by
+ * that amount instead (80 mm at one stop).  So the stations without a place leave the frame with the given ones, at the offsets and variances they have, and
+ * while one that went back is still settling (two hours at the most) nobody but those that went back enters the frame, by the test or by the limit.
  *
  * Its minutes are minutes with data: a further stop (a step of more than @ref kPlaceStopS) defers the times still ahead, a restart's gap as well.
  *
@@ -53,7 +58,8 @@
  *
  * Events, all under STATION_OPEN: @c field_place (the count at each stop with a field, whether it acts), @c field_place_open (each station's place and
  * sigma; @c place, @c loose or @c unread), @c field_place_held (the one that stays), @c field_judge (each time asked: both numbers and what follows), @c field_place_back (each station that goes back).  The way back into the frame is
- * the response's own (@c position_settled, @c frame_joined).
+ * the response's own (@c position_settled, @c frame_joined).  At a give-back @c field_place_rest names each station without a place: it
+ * @c leaves the frame or @c waits outside it.
  *
  * Off (the default) nothing is read or written and every output is unchanged to the byte.
  */
@@ -77,7 +83,7 @@ struct NetworkKnobs;
 struct NetworkRunContext;
 struct NetworkRunTraces;
 struct StationMovePlace;
-namespace net { struct StationPositionCarry; }
+namespace net { struct StationPositionCarry; struct StationPositionOpening; }
 
 /// The sigma up of a station opened about a given place (m).  The field reads the up too small by about a centimetre in the middle.
 inline constexpr double kPlaceSigmaUpM = 0.020;
@@ -186,6 +192,18 @@ void networkStationPlaceOvertake(NetworkRunContext& ctx, const std::vector<NetSt
  */
 void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time,
                               double now_s);
+
+/// @return Whether an opening is the one a station went back to its old place with.
+bool stationPlaceWentBack(const net::StationPositionOpening& o);
+
+/**
+ * @brief Whether a station that went back to its old place is still settling there: until none is, only those that went back enter the frame.
+ * @param ctx      The run context.
+ * @param stations The roster.
+ * @param now_s    The epoch (continuous GPS seconds).
+ * @return False without the key.
+ */
+bool networkStationPlaceSettlesBack(const NetworkRunContext& ctx, const std::vector<NetStation>& stations, double now_s);
 
 /**
  * @brief The lines of the run's end (part of @ref networkStationOpenRunEnd); no-op without the key.

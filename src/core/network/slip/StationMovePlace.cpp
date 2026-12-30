@@ -42,7 +42,59 @@ bool takesPart(const NetworkRunContext& ctx, int station, const net::StationPosi
     return pc.enu[0] && pc.enu[1] && !(pc.reborn_s >= pc.opening->open_s) && (rec == nullptr || rec->state != net::StationVerdictState::Out);
 }
 
+/// The other half of a give-back: the stations opened over the stop without a place in the question leave the frame with the given ones, or
+/// go on waiting outside it.  Their offsets and variances stay: nobody knows their place better than their own data.
+/// @param asked_of The stations that the judge asked about; @param return_s the return whose openings are handed back.
+void handBackTheRest(NetworkRunContext& ctx, const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time, double now_s,
+                     double return_s, const std::vector<int>& asked_of) {
+    net::StationTable& sta_rows = ctx.entities.stations;        // written: stations
+    StationOpenCounters& c = ctx.carry.station_open.counters;   // written
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        const int s = static_cast<int>(i);
+        net::StationPositionCarry* pc = net::get(sta_rows, StationId{s}, &net::StationState::pos);
+        if (pc == nullptr || !pc->opening || std::find(asked_of.begin(), asked_of.end(), s) != asked_of.end()) continue;
+        net::StationPositionOpening& o = *pc->opening;
+        const net::StationVerdictRecord* rec = net::get(sta_rows, StationId{s}, &net::StationState::verdict);
+        if (o.closed_by_plant || o.closed_by_verdict || pc->reborn_s >= o.open_s || (rec != nullptr && rec->state == net::StationVerdictState::Out))
+            continue;   // out by somebody else's word
+        const bool joined = o.joined_s >= 0.0;
+        if (joined && o.joined_s < return_s) continue;   // an opening that ended before the stop
+        const double in_frame_min = joined ? (now_s - o.joined_s) / 60.0 : 0.0;
+        if (joined) {   // the opening goes on: no variance is added, and the test for the frame begins anew
+            o.joined_s = -1.0;
+            o.joined_enu = {0.0, 0.0, 0.0};
+            o.joined_sigma_enu = {0.0, 0.0, 0.0};
+            o.closed_by_limit = false;
+            o.window_end_s = -1.0;
+            o.marks.clear();
+        }
+        if (!o.given) {
+            o.given.emplace();
+            o.given->pending = false;
+            o.given->placed  = false;
+            for (std::size_t a = 0; a < 3; ++a) o.given->old_enu[a] = pc->enu[a] ? pc->enu[a]->value_abs : 0.0;
+        }
+        if (!o.given->placed) o.given->back = true;
+        ++(joined ? c.place_rest_left : c.place_rest_waits);
+        const double sigma_m = pc->enu[0] && pc->enu[1] ? std::sqrt(std::max(0.0, pc->enu[0]->var) + std::max(0.0, pc->enu[1]->var)) : 0.0;
+        traces.emitEvent(time, "STATION_OPEN", "field_place_rest", "", stations[i].name, sigma_m, std::nullopt, joined ? "leaves" : "waits",
+                         fmt::format("route={};in_frame_min={:.1f};open_min={:.1f}", o.route, in_frame_min, (now_s - o.open_s) / 60.0));
+    }
+}
+
 }  // namespace
+
+bool networkStationPlaceSettlesBack(const NetworkRunContext& ctx, const std::vector<NetStation>& stations, double now_s) {
+    if (!ctx.knobs.open_field_place) return false;
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        const net::StationPositionCarry* pc = net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::pos);
+        if (pc != nullptr && pc->opening && stationPlaceWentBack(*pc->opening) && pc->opening->standsAt(now_s) && !(pc->reborn_s >= pc->opening->open_s))
+            return true;
+    }
+    return false;
+}
+
+bool stationPlaceWentBack(const net::StationPositionOpening& o) { return o.given && o.given->placed && o.given->back; }
 
 FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double share) {
     FieldPlaceCount c;
@@ -228,6 +280,7 @@ void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStati
                          fmt::format("moved_enu_m={:.4f},{:.4f},{:.4f};sigma_h_m={:g};sigma_u_m={:g};count={}", moved[0], moved[1], moved[2],
                                      o.sigma_h_m, o.sigma_u_m, o.count));
     }
+    handBackTheRest(ctx, stations, traces, time, now_s, return_s, asked_of);
 }
 
 void networkStationPlaceRunEnd(const NetworkRunContext& ctx, const std::vector<NetStation>& stations, const std::shared_ptr<spdlog::logger>& log) {
@@ -244,6 +297,10 @@ void networkStationPlaceRunEnd(const NetworkRunContext& ctx, const std::vector<N
               "{} closed by the limit.  0 stops with a field and a stop in the run is a network at rest or not dense.",
               c.place_stops, c.place_acted, c.place_opened, c.place_opened_loose, c.place_unread, c.place_refused, c.place_held, judged.empty() ? "not asked" : judged, c.place_overtaken,
               waiting, c.place_back, c.place_rejoined, c.place_back_rejoined, c.place_closed_limit);
+    if (c.place_back > 0)
+        log->info("Network (earthquake response, the frame at a give-back): {} station(s) without a given place left the frame with the {} that went back, "
+                  "{} more waited outside it; {} of them hold it again.",
+                  c.place_rest_left, c.place_back, c.place_rest_waits, c.place_rest_rejoined);
 }
 
 }  // namespace GnssProcessor

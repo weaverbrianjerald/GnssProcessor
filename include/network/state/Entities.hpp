@@ -988,7 +988,9 @@ struct StationPositionGiven {
     double last_s{-1.0};                             ///< The last epoch the judge has counted (continuous GPS seconds); -1: none yet.
     double stopped_s{0.0};                           ///< Seconds of further stops since the opening: they do not count toward the judge's times.
     bool   pending{true};                            ///< The judge has not decided yet.
-    bool   back{false};                              ///< The station went back to its old place; the opening is the one it went back with.
+    /// The station went back to its old place; the opening is the one it went back with.  With @c placed false: its opening stood outside the
+    /// frame, or left it, when the others went back.
+    bool   back{false};
     /// False: the station could not be read over the stop.  It is opened about its old place and nothing is asked of it; until it is
     /// seen again the opening begins anew at each epoch, so that it stands its full time from then on (@c networkStationOpenAfterSolve).
     bool   placed{true};

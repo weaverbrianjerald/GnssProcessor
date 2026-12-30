@@ -642,6 +642,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
     // The rejoin's stability test, at each window end of a standing opening.
     const int axes = ctx.knobs.pos_sigma_u_m > 0.0 ? 3 : 2;
     const double last_harvest_s = stationPositionLastHarvestS(ctx);
+    const bool settles_back = networkStationPlaceSettlesBack(ctx, stations, now_s);   // a given-back frame is not whole yet
     for (std::size_t i = 0; i < stations.size(); ++i) {
         net::StationPositionCarry* pc = net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
         if (pc == nullptr || !pc->opening) continue;
@@ -657,13 +658,15 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
             o.open_s = now_s;
             continue;
         }
+        const bool waits = settles_back && !stationPlaceWentBack(o);
         // The limit: an opening the stability test has not ended in 2 hours is closed whatever its state, as at a
         // rejoin, about the offsets carried now (the verdict's shield ended an hour after the opening's start).
-        if (now_s >= o.open_s + kOpenLimitS - 1e-6) {
+        if (!waits && now_s >= o.open_s + kOpenLimitS - 1e-6) {
             const std::array<double, 3> off = stationOpenEnds(*pc, now_s);
             o.closed_by_limit = true;
             ++c.closed_limit;
             if (o.given && o.given->placed) ++c.place_closed_limit;
+            else if (o.given && o.given->back) ++c.place_rest_rejoined;
             const double minutes = (now_s - o.open_s) / 60.0;
             run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_closed", "", stations[i].name, minutes,
                                  kOpenLimitS / 60.0, "close",
@@ -686,10 +689,11 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
             sig[ua] = std::sqrt(std::max(0.0, pc->enu[ua]->var));
         }
         if (!fresh) continue;   // the mark waits for the station's next harvest
-        if (stationOpenRejoinStable(o.marks, est, sig, axes)) {
+        if (!waits && stationOpenRejoinStable(o.marks, est, sig, axes)) {
             stationOpenEnds(*pc, now_s);
             ++c.rejoined;
             if (o.given && o.given->placed) ++(o.given->back ? c.place_back_rejoined : c.place_rejoined);
+            else if (o.given && o.given->back) ++c.place_rest_rejoined;
             const double minutes = (now_s - o.open_s) / 60.0;
             const double h = std::hypot(est[0], est[1]);
             run.traces.emitEvent(ep.se.time, "STATION_OPEN", "position_settled", "", stations[i].name, h, std::nullopt,

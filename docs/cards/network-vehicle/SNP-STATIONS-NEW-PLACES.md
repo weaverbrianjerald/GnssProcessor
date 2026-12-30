@@ -116,3 +116,16 @@ the stated sigmas of the 44 others keep it between a twelfth and a quarter of th
 
 **A station that was not read** has a carried position and no reading: no record or no value at the first epoch, out of the field's reach, or too few satellites. Where the key acts it is opened at 20 cm about its old place, with a `field_place_open` row "unread".
 Its opening begins anew at each epoch until the station is seen again, so that it stands its full two hours from then on. None of the runs had one: unit cases only.
+
+## 2026-12-30, 12:20: a give-back hands the whole frame back
+
+Found by the engine on a natural quiet stop of two hours (Oregon, 2026 day 307, 19:00; `gates/cluster_drop/done/fq_quiet5/uore_1_rest_m_new`): the judge gave a false field back at 45 minutes and the whole network then walked 79 mm and stayed there.
+
+**Traced** (`gates/cluster_drop/done/fg_trace1`; report `gates/week_1228/reports/frame-giveback_00.md`). The solve did not move the network. The frame's condition removes the mean change of the stations in the frame from every station. The give-back took
+the 39 given stations out of the frame and left three that had not been read, opened at 20 cm. They had passed the test for the frame at a stated sigma of 7 cm, which is the test's own tolerance, and stood 80 mm off in the mean. With their mean
+held, their settling went to the network with the opposite sign: 43 mm and 71 mm were removed from all in 75 minutes, while the other stations' own change stayed under 1 mm.
+
+**The rule.** At a give-back every station opened over the stop without a given place leaves the frame with the given ones, or goes on waiting outside it (`field_place_rest`, action `leaves` or `waits`). Its opening goes on: no variance is added and its
+offset is kept. While a station that went back is still settling, two hours at the most, only those that went back enter the frame, by the test or by the limit. No new key; where every station had a place nothing changes.
+
+**Not touched:** without a give-back a loose station still enters the frame at a stated sigma of centimetres and takes its share in the mean, diluted by the others.
