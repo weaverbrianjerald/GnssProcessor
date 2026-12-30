@@ -418,3 +418,30 @@ Found in the frame's draw (`gates/week_1228/reports/frame-proof_02.md`, bar H10)
 **Not mended here.** KFRC at qore_4 stays in on today's rule, whose route B opened it. With the field on 17 stations were over its limit where 18 are needed, and KFRC was not opened: that is the field's reading. And today's rule has the same fault at stations opened without the field: PSPT in rsim_3 went out while the network carried it with 40 mm stated. It is left, for the bytes of the armed posture have to stay.
 
 Tasks `qp_r1`, `qp_q1`, `qp_o1`, `qp_same1`, `qp_long1`; forecasts `FORECAST_a.md`, `FORECAST_a2.md` in `gates/week_1228/question_place/`.
+
+## 15. What a question lets go: links decided shortly before it, and while it stood (2026-12-30)
+
+A station with faulty data whose place is right is kept in by the question and held more wrong links than where it had been taken out: 4,238 for 1,602 in seven cases of the second draw, whole network, held links and the tree's (`gates/week_1228/reports/second-proof_03.md`). `pair-judge` found two holes (`gates/week_1228/reports/open-level_02.md`). Order: `gates/week_1228/orders/question_place.md`, piece B. No new key.
+
+**a. At a question** the integers decided in the hour before it go, in every constellation, beside those since the last ordinary window in the constellations that asked. The hour is the judge's count: half an hour leaves half of the wrong links, an hour and a half takes no more.
+
+**b. At its closing at the held place** the integers decided while it stood go and are decided again, in the constellations the bar never held back.
+
+- *First form (94ca866): in every constellation.* Of 130 links let go at 21 led stations 106 were of constellations the bar had held back, which got new integers only after a window without a refused link: none wrong. All 8 wrong ones were among the other 24. On the observed days it cost 0.30 % of the held links.
+
+| wrong link-epochs, held + tree | without the question | 39fd8aa | a | a and b, first form | as kept |
+|---|---|---|---|---|---|
+| the seven cases | 1,602 | 4,238 | 2,529 | 1,633 | 1,633 |
+| the other 14 led cases | 13,338 | 5,367 | | 3,027 | 3,027 |
+
+Right links at the 21 led cases: 10,942,441 for 10,937,634. **Eight observed days:** held links -0.16 % beside 39fd8aa (a alone -0.12 %). Beside today day 143 comes from -0.89 to -0.69 %, days 144 and 154 from -0.92 and -0.93 to -1.06 and -1.07 %, all eight together from -0.37 to -0.51 %.
+
+**Eighteen planted stations** go out and come back at the same minutes but one (five minutes sooner out), the places at most 6.0 mm off as before, wrong held links 2,541 for 2,602.
+
+**Receivers.** 702 receivers of the observed days and the planted cases with 1,837 settled hours on both products: none moves by over 3 mm, 2.4 mm at most (WUH2, closer to its place), no first lasting fix more than ten minutes later or sooner.
+
+**The record,** as armed beside 39fd8aa: ten of 19 networks the same bytes, the nine others 0.07 to 0.49 % fewer held links, no wrong link on the simulator; 8,003 unit cases, 0 failed. **With the three keys forced off:** 19 of 19 networks the same bytes as `main` 203d5cf.
+
+**Not shown:** a fault that outlives its question; a restart inside a question, after which it is not known what the bar held back and every constellation is let go; which integers are wrong on observed days.
+
+Tasks `qh_a1`, `qh_ab1`, `qh_ab2`, `qh_c1` to `qh_c3`, `qh_rx1`, `qh_rx2`; forecasts `FORECAST_b.md`, `FORECAST_b2.md`, `FORECAST_rx.md` in `gates/week_1228/question_holes/`.
