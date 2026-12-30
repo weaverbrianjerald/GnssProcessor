@@ -111,3 +111,9 @@ faulty data have the same bytes in every table), 88 level moves in both. Two net
 first proof passed at 15:16 without the key, five minutes before its limit of three hours; with it the stated sigma is still over the bar at the limit, the
 next proof begins two hours later, and the station is not taken back inside the run (17:05 without the key). The moved stations are out for 5,795 minutes for 5,711, and 16 are
 taken back at their new place inside the run for 17.
+
+**A restart while satellites are told open** (`restart.py`, Windows engine `gnss_processor_lf1230.exe`, 53e82de64c9db40f). S31 07:00 with the key on, saved after 08:56 with G19 told by its free links since 08:50
+and G14 waiting for its flag, and started again from that state: over the 34 minutes to 09:30 all 10,880 phase-bias records carry the same flags as in the run that did not stop, and G14's rise
+(09:04:30) and G30's telling (09:19:30) come at the same epochs. A guard that stood at a restart is held by the unit case alone.
+
+**Key off** (task `lf_off_1`, commit 265f63a beside 203d5cf): 19 of 19 networks of the standard set are the same bytes in every table and product, and so are 4,340 of 4,340 receivers.
