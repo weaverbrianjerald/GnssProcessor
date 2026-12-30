@@ -183,3 +183,8 @@ network follows well (`fp_est_a`).
 
 No wrong link-epoch in a field or a fault, nobody at rest opened by it, no receiver that loses its fix. **It refuses** at the second stop with three quarters moved, where the field names too few to stand back. Of ten such stops
 met so far it named 22 or fewer at four.
+
+## 2026-12-30: two harms of the second simulator's half, asked for by the second reading
+
+At the second new stop with three quarters moved the field has 35 wrong link-epochs, the key off and the answer by hand none, and 18 of 24 receivers are worse by over 5 mm (opened by hand 18 as well)
+(`gates/week_1228/reports/field-proof_05.md`; `gates/week_1228/field_build/SECOND_READING_4_reader-c.md`, remark 1).
