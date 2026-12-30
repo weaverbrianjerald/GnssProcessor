@@ -27,6 +27,8 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <string>
+#include <utility>
 #include <vector>
 
 using namespace GnssProcessor;
@@ -318,8 +320,8 @@ TEST(FieldRead, WhereTheNetworkIsNotDenseNothingIsRead) {
     moveAll(w, [](double, double) { return Eigen::Vector3d(0.10, -0.10, 0.0); });
     const FieldReading r = fieldRead(make(w), kLevel);
     EXPECT_EQ(r.verdict, FieldVerdict::NotDense);
-    EXPECT_EQ(r.near, 0);
-    EXPECT_EQ(r.far, 30);
+    EXPECT_EQ(r.in_reach, 0);
+    EXPECT_EQ(r.out_of_reach, 30);
     EXPECT_EQ(r.stations, 0);
     EXPECT_TRUE(r.read.empty());
     EXPECT_EQ(fieldRead({}, kLevel).verdict, FieldVerdict::NotDense);
@@ -332,7 +334,7 @@ TEST(FieldRead, AStationFarFromTheOthersIsLeftOutAndTheRestAreRead) {
     in.position[29] += Eigen::Vector3d(0.0, 4.0e6, 0.0);
     const FieldReading r = fieldRead(in, kLevel);
     EXPECT_EQ(r.verdict, FieldVerdict::Moved);
-    EXPECT_EQ(r.far, 1);
+    EXPECT_EQ(r.out_of_reach, 1);
     EXPECT_EQ(r.stations, 29);
     for (const FieldStationRead& s : r.read) EXPECT_NE(s.station, 29);
 }
@@ -383,8 +385,8 @@ TEST(FieldNetwork, WhichNetworksAreDense) {
     chain.emplace_back(5.0e5 + 5.5e5, 0.0, 0.0);   // near the last column's two and one more
     chain.emplace_back(5.0e5 + 1.1e6, 0.0, 0.0);
     const FieldNetwork ends = fieldNetwork(chain);
-    EXPECT_EQ(ends.near[13], 0);
-    EXPECT_EQ(ends.count, 12 + ends.near[12]);
+    EXPECT_EQ(ends.in_reach[13], 0);
+    EXPECT_EQ(ends.count, 12 + ends.in_reach[12]);
 }
 
 /// Not a condition: the times are printed.  A stop is read once, at the network's first epoch after it.

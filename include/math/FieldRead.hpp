@@ -105,8 +105,8 @@ struct FieldReading {
     FieldVerdict verdict{FieldVerdict::NotDense};
     int    stations{0};          ///< Stations that took part.
     int    arcs{0};              ///< Their arcs.
-    int    near{0};              ///< Stations with others near by; the rest are left out.
-    int    far{0};               ///< Those left out.
+    int    in_reach{0};          ///< Stations with others near by.
+    int    out_of_reach{0};      ///< Those without: left out.
     double gain{0.0};            ///< What the best field is worth over "everybody at rest" (ln).
     double needed{0.0};          ///< What it has to be worth.
     double size_m{0.0};          ///< The best field's size across (one sigma).
@@ -117,7 +117,7 @@ struct FieldReading {
 
 /// Which stations of a network have others near by.
 struct FieldNetwork {
-    PatchSet near;            ///< One entry a station.
+    PatchSet in_reach;        ///< One entry a station: 1 where it has.
     int      count{0};        ///< How many.
     bool     dense{false};    ///< Enough of them: these are read.
 };

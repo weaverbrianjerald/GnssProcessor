@@ -100,7 +100,7 @@ TEST(StationMoveField, AFieldThatFallsOffIsOpenedByRouteDEachStationWithItsOwnDi
     long long stations = 0;
     for (const auto& [verdict, count] : c.field_stations) stations += count;
     EXPECT_EQ(stations, 12) << "every station has its verdict, the ones that stay among them";
-    EXPECT_EQ(n.rows({"field_read", ",moved,", "near=12;far=0;"}), 1);
+    EXPECT_EQ(n.rows({"field_read", ",moved,", "in_reach=12;out_of_reach=0;"}), 1);
     EXPECT_EQ(n.rows({"field_station", ",moved,"}), static_cast<int>(open.size()));
     EXPECT_EQ(n.rows({"station_move", "read=field"}), static_cast<int>(open.size()));
     EXPECT_EQ(n.rows({"pos_open", "route=D"}), static_cast<int>(open.size()));
@@ -147,7 +147,7 @@ TEST(StationMoveField, ANetworkThatIsNotDenseIsNotReadAndIsAnsweredAsWithoutTheK
 }
 
 TEST(StationMoveField, TheRunSaysAtItsStartWhetherTheNetworkIsDense) {
-    MoveNet dense("field_start", fieldKeys(true), region()), far("field_start_far", fieldKeys(true)), off("field_start_off", fieldKeys(false), region());
+    MoveNet dense("field_start", fieldKeys(true), region()), wide("field_start_wide", fieldKeys(true)), off("field_start_off", fieldKeys(false), region());
     const auto said = [](MoveNet& n) {
         std::ostringstream text;
         n.log->sinks().push_back(std::make_shared<spdlog::sinks::ostream_sink_mt>(text));
@@ -156,7 +156,7 @@ TEST(StationMoveField, TheRunSaysAtItsStartWhetherTheNetworkIsDense) {
         return text.str();
     };
     EXPECT_NE(said(dense).find("DENSE: 12 of its 12 stations have 3 others within 600 km"), std::string::npos);
-    EXPECT_NE(said(far).find("NOT DENSE"), std::string::npos);
+    EXPECT_NE(said(wide).find("NOT DENSE"), std::string::npos);
     EXPECT_TRUE(said(off).empty());
 }
 

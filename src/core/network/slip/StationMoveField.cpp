@@ -8,7 +8,9 @@
 #include "math/Coordinates.hpp"
 #include "network/driver/Run.hpp"
 #include "network/driver/RunTypes.hpp"   // NetStation
+#include "network/driver/SetupResult.hpp"
 #include "network/slip/StationMoveBlock.hpp"
+#include "network/state/RunContext.hpp"
 
 #include <spdlog/spdlog.h>
 

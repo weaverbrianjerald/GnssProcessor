@@ -329,14 +329,14 @@ double across(const Eigen::MatrixXd& x, int i) { return std::hypot(x(i, 0), x(i,
 /// not go far beyond them.
 bool movedBeside(const Asked& q, const std::vector<int>& alone, const std::vector<FieldStationRead>& read, const Eigen::MatrixXd& field,
                  const Eigen::MatrixXd& own, int i) {
-    std::vector<int> near;
+    std::vector<int> closest;
     for (int j = 0; j < q.size(); ++j)
-        if (j != i && std::find(alone.begin(), alone.end(), j) == alone.end()) near.push_back(j);
-    std::stable_sort(near.begin(), near.end(), [&](int j, int k) { return q.distance_m(i, j) < q.distance_m(i, k); });
-    near.resize(std::min<std::size_t>(near.size(), 3));
+        if (j != i && std::find(alone.begin(), alone.end(), j) == alone.end()) closest.push_back(j);
+    std::stable_sort(closest.begin(), closest.end(), [&](int j, int k) { return q.distance_m(i, j) < q.distance_m(i, k); });
+    closest.resize(std::min<std::size_t>(closest.size(), 3));
     double most = kBesideLeastM;
-    for (const int j : near) most = std::max(most, across(field, j));
-    const auto moved = std::count_if(near.begin(), near.end(), [&](int j) { return read[static_cast<std::size_t>(j)].verdict == FieldStationVerdict::Moved; });
+    for (const int j : closest) most = std::max(most, across(field, j));
+    const auto moved = std::count_if(closest.begin(), closest.end(), [&](int j) { return read[static_cast<std::size_t>(j)].verdict == FieldStationVerdict::Moved; });
     return moved >= 2 && across(own, i) < kBesideTimes * most;
 }
 
@@ -377,9 +377,9 @@ std::vector<FieldStationRead> stationsOf(const Asked& q, const Answer& a, double
 }
 
 /// The values without the stations that have no others near by.
-PatchInput nearOnly(const PatchInput& in, const PatchSet& near) {
+PatchInput inReachOnly(const PatchInput& in, const PatchSet& in_reach) {
     PatchInput out = in;
-    out.arcs.erase(std::remove_if(out.arcs.begin(), out.arcs.end(), [&](const PatchArc& a) { return !near[static_cast<std::size_t>(a.station)]; }),
+    out.arcs.erase(std::remove_if(out.arcs.begin(), out.arcs.end(), [&](const PatchArc& a) { return !in_reach[static_cast<std::size_t>(a.station)]; }),
                    out.arcs.end());
     return out;
 }
@@ -409,18 +409,18 @@ const char* fieldStationVerdictName(FieldStationVerdict v) {
 
 FieldNetwork fieldNetwork(const std::vector<Eigen::Vector3d>& position) {
     FieldNetwork out;
-    out.near.assign(position.size(), char{1});
+    out.in_reach.assign(position.size(), char{1});
     for (bool left_out = true; left_out;) {
-        const PatchSet asked = out.near;
+        const PatchSet asked = out.in_reach;
         for (std::size_t i = 0; i < position.size(); ++i) {
-            int near = 0;
+            int others = 0;
             for (std::size_t j = 0; j < position.size(); ++j)
-                near += j != i && asked[j] && (position[i] - position[j]).norm() <= kFieldReachM ? 1 : 0;
-            if (near < kFieldNear) out.near[i] = 0;
+                others += j != i && asked[j] && (position[i] - position[j]).norm() <= kFieldReachM ? 1 : 0;
+            if (others < kFieldNear) out.in_reach[i] = 0;
         }
-        left_out = out.near != asked;
+        left_out = out.in_reach != asked;
     }
-    out.count = static_cast<int>(std::count(out.near.begin(), out.near.end(), char{1}));
+    out.count = static_cast<int>(std::count(out.in_reach.begin(), out.in_reach.end(), char{1}));
     out.dense = out.count >= kFieldStations && out.count >= kFieldDenseShare * static_cast<double>(position.size());
     return out;
 }
@@ -437,10 +437,10 @@ FieldAnswer fieldAnswer(const PatchModel& m, double length_s, double size_m, dou
 FieldReading fieldRead(const PatchInput& in, double level, int threads) {
     FieldReading out;
     const FieldNetwork network = fieldNetwork(in.position);
-    out.near = network.count;
-    out.far = static_cast<int>(in.position.size()) - network.count;
+    out.in_reach = network.count;
+    out.out_of_reach = static_cast<int>(in.position.size()) - network.count;
     if (!network.dense) return out;
-    PatchModel m = patchModel(nearOnly(in, network.near));
+    PatchModel m = patchModel(inReachOnly(in, network.in_reach));
     patchScreen(m);
     out.verdict = FieldVerdict::Nothing;
     out.needed = std::log(1.0 / level);

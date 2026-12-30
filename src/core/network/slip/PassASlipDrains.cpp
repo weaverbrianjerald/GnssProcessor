@@ -350,9 +350,9 @@ static void fieldEvents(const PassAView& v, const StationMoveBlockInput& in, con
     };
     using Say = FieldStationVerdict;
     v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_read", "", "", r.gain, r.needed, fieldVerdictName(r.verdict),
-                       fmt::format("stations={};near={};far={};arcs={};size_m={:g};length_km={:g};sat_spread_m={:.4f};moved={};at_rest={};"
+                       fmt::format("stations={};in_reach={};out_of_reach={};arcs={};size_m={:g};length_km={:g};sat_spread_m={:.4f};moved={};at_rest={};"
                                    "between={};alone={}",
-                                   r.stations, r.near, r.far, r.arcs, r.size_m, r.length_m / 1000.0, r.part_spread_m,
+                                   r.stations, r.in_reach, r.out_of_reach, r.arcs, r.size_m, r.length_m / 1000.0, r.part_spread_m,
                                    named({Say::Moved, Say::MovedBeside}), named({Say::AtRest}), named({Say::Between}), named({Say::Alone})));
     for (const FieldStationRead& s : r.read)
         if (s.moved() || s.verdict == Say::Alone)
