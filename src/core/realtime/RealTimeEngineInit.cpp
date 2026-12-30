@@ -465,9 +465,7 @@ void RealTimeEngine::initNetworkIonoFile_() {
                   b.amp_min > 0.0 ? fmt::format(" the floor {:g},", b.amp_min) : std::string());
     }
     // The per-satellite trace, in the run's logs folder (the process's ./logs, as every trace of the run).
-    std::filesystem::create_directories("logs");
-    openTraceFile(iono_supply_.trace, std::filesystem::path("logs") / "iono_file_trace.csv", *log,
-                  "Network iono file: failed to open its trace",
+    openTrace_(iono_supply_.trace, "iono_file_trace.csv", "Network iono file: failed to open its trace",
                   std::string("week,tow,sat,elev_user_deg,elev_net_deg,valid,cause,corr_m,x_m,var_m2,sigma_m,"
                               "innov_m,bound_m,tested,active,reference,applied")
                   + (settings.sigma_form == IonoFileSigmaForm::Epoch
@@ -556,6 +554,18 @@ void RealTimeEngine::seedInitialState() {
     state_manager_->syncPppStateToStateVector(ppp_state_);
 }
 
+bool RealTimeEngine::openTrace_(std::ofstream& out, std::string_view name, std::string_view cannot,
+                                std::string_view header) {
+    if (!config_.writesTraceFiles()) {
+        out.setstate(std::ios::failbit);
+        return false;
+    }
+    std::error_code ec;
+    const std::filesystem::path log_dir{ "logs" };
+    std::filesystem::create_directories(log_dir, ec);
+    return openTraceFile(out, log_dir / name, *log_manager_.getLogger("rt_engine"), cannot, header);
+}
+
 /**
  * @brief TraceLogger, the SSR-consumer trace (L10) and the slip-detector traces.
  *
@@ -563,7 +573,7 @@ void RealTimeEngine::seedInitialState() {
  * (frozen lines 349-373); see scripts/rt_seam_verify.py.
  */
 void RealTimeEngine::initTraceLoggers() {
-    auto log = log_manager_.getLogger("rt_engine");
+    if (!config_.writesTraceFiles()) return;   // another receiver of this process writes the files of these names
 
     const bool is_ppp_rtk = (config_.getProcessingMode() == ProcessingMode::PPP_RTK);
     std::filesystem::path log_dir{"logs"};
@@ -573,14 +583,10 @@ void RealTimeEngine::initTraceLoggers() {
     // Consumer-side SSR-application trace (network.trace_ssr_consumer, L10).  It
     // uses the same "logs" dir as the producer traces; both dirs are hard-coded,
     // so in the closed loop they coincide.
-    if (config_.getNetworkConfig().trace_ssr_consumer) {
-        std::error_code ec;
-        std::filesystem::create_directories(log_dir, ec);
-        openTraceFile(ssr_consumer_trace_, log_dir / "ssr_consumer_trace.csv", *log,
-                      "Real-time engine: failed to open SSR-consumer trace",
-                      "week,tow,sat,ssr_age_s,clk_applied,c0_m,ura_m,r_add_var_m2,"
-                      "pb_age_s,n_pb,clk_disc,pb_disc_max,cb_disc_max,pb_fresh\n");
-    }
+    if (config_.getNetworkConfig().trace_ssr_consumer)
+        openTrace_(ssr_consumer_trace_, "ssr_consumer_trace.csv", "Real-time engine: failed to open SSR-consumer trace",
+                   "week,tow,sat,ssr_age_s,clk_applied,c0_m,ura_m,r_add_var_m2,"
+                   "pb_age_s,n_pb,clk_disc,pb_disc_max,cb_disc_max,pb_fresh\n");
 
     if (logging_cfg.enable_mw_slip_trace) {
         mw_slip_detector_->enableTracing(log_dir);

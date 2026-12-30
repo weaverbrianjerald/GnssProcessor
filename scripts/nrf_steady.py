@@ -7,13 +7,18 @@ From <run>/logs/network_ring_fix.csv (one row per pair-family chord and epoch). 
 row at or after the cut-over, or at its first row after a release (a row that is not held after one that was);
 it ends at its first held or decided row.  Printed, by ring: the links born after the cut-over, how many were held,
 the minutes from birth to hold (median, p90); the share of chord link-epochs held after the cut-over; the held
-link-epochs the trace's audit reads wrong after the cut-over.
+link-epochs the trace's audit reads wrong after the cut-over, the held links alone, and beside them the tree's links
+over the whole run (scripts/grading/truth.py: no integer is wrong only where both counts are 0).
 """
 import argparse
 import collections
 import csv
 import json
 import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "grading"))
+import truth  # noqa: E402
 
 RUNS = os.environ.get("RAPID_RUNS_ROOT") or "D:/GnssProcessorSupport/runs_nom"
 
@@ -64,9 +69,10 @@ def main():
             prev_held = is_held
     res = {"run": run, "cutover_tow": a.cutover_tow, "by_ring": {}, "chord_link_epochs": chord_eps,
            "held_link_epochs": held_eps, "held_share": held_eps / chord_eps if chord_eps else None,
-           "wrong_held_link_epochs": wrong_eps}
+           "wrong_held_link_epochs": wrong_eps, "tree_links": truth.tree_words_of(run)}
     print("== %s, after TOW %.0f: chord link-epochs %d, held %d (%.1f %%), wrong held %d" % (
         run, a.cutover_tow, chord_eps, held_eps, 100.0 * held_eps / max(chord_eps, 1), wrong_eps))
+    print("   whole run: " + res["tree_links"])
     for ring in sorted(born):
         w = waits[ring]
         res["by_ring"][str(ring)] = {"born": born[ring], "held": held_n[ring], "wait_p50_min": pct(w, 0.5),

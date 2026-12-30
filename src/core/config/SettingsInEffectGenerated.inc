@@ -858,6 +858,7 @@ add("network.ring_fix.form_configured_pairs", "network_ring_fix_form_configured_
 add("network.ring_fix.gate", "network_ring_fix_gate", network_config_->ring_fix.gate, "\"sigma\"");
 add("network.ring_fix.held_first", "network_ring_fix_held_first", network_config_->ring_fix.held_first, "false");
 add("network.ring_fix.held_first_by_life", "network_ring_fix_held_first_by_life", network_config_->ring_fix.held_first_by_life, "false");
+add("network.ring_fix.level_agreement", "network_ring_fix_level_agreement", network_config_->ring_fix.level_agreement, "false");
 add("network.ring_fix.link_iono_screen", "network_ring_fix_link_iono_screen", network_config_->ring_fix.link_iono_screen, "false");
 add("network.ring_fix.link_iono_screen_false_per_day", "network_ring_fix_link_iono_screen_false_per_day", network_config_->ring_fix.link_iono_screen_false_per_day, "1.6");
 add("network.ring_fix.link_iono_screen_refuse_at_zero", "network_ring_fix_link_iono_screen_refuse_at_zero", network_config_->ring_fix.link_iono_screen_refuse_at_zero, "false");

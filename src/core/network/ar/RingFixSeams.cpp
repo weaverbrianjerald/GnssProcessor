@@ -13,6 +13,7 @@
 #include "network/ar/RingFixWindow.hpp"         // the window monitor (measure only) and the sign release
 #include "network/ar/RingFixLock.hpp"           // the lock alarm (measure only)
 #include "network/ar/RingFixTreeEdge.hpp"       // the tree-edge test
+#include "network/ar/RingFixTruthTree.hpp"      // the truth audit of the tree's links (simulation only)
 #include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
 #include "network/qc/CrossSectionTest.hpp"         // the post-fit monitor's cross-section constants
 
@@ -512,6 +513,20 @@ void ringFixArmLock(NetworkRingFix& rf, const NetworkConfig& nc, const std::shar
               100.0 * kRingFixLockShare, kRingFixLockSigmas);
 }
 
+/// The level agreement (network.ring_fix.level_agreement): its rule named at run start when on.
+void ringFixArmLevel(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+    rf.level.on = nc.ring_fix.level_agreement;
+    if (!rf.level.on) return;
+    log->warn("Network (ring fix): LEVEL AGREEMENT: a satellite with at least {} free links, {} times its held ones or more, whose "
+              "ionosphere-free fractions agree (circular spread under {:.2f} cycle) on a common one over {:.2f} cycle and {:g} median "
+              "stated sigmas, their common wide lane within {:.2f} cycle, for {:.0f} s without a break, is hung at the next election on "
+              "the link nearest that fraction, at that link's integers and by a known step that every carried value of the satellite "
+              "takes; not again within {:.0f} s.  Its held links are decided again, its old tie keeps no integer, receivers get the "
+              "discontinuity mark.  RINGFIX level_* events and a run-end line.",
+              kRingFixLevelMinLinks, kRingFixLevelFreePerHeld, kRingFixLevelMaxSpreadCyc, kRingFixLevelMinOffsetCyc,
+              kRingFixLevelSigmas, kRingFixLevelMaxWlCyc, kRingFixLevelStandS, kRingFixLevelHoldoffS);
+}
+
 /// The window test of a decision's wide lane (network.ring_fix.wl_window_test): its mode and level, named at run start
 /// when on.
 void ringFixArmWlWindow(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
@@ -681,6 +696,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmResume(*rf, nc, log);
     ringFixArmWindow(*rf, nc, run.setup, log);
     ringFixArmLock(*rf, nc, log);
+    ringFixArmLevel(*rf, nc, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
     ringFixArmSign(*rf, nc, run.setup, log);
     ringFixArmLinkIonoScreen(*rf, nc, ctx.knobs.eq34_row_slip, stations.size(), log);
@@ -702,6 +718,7 @@ void networkRingFixHoldEpoch(NetworkRun& run, const NetworkEpoch& ep) {
     const std::set<net::ArcTuple> latched = ringFixLatchedArcs(relevel);
     const std::vector<RingFixCut> cuts = networkRingFixHoldCuts(run, ep, latched);
     networkRingFixHoldThroughCuts(run, ep, latched, cuts);
+    networkRingFixHoldLevelMoves(run, ep);   // no-op without network.ring_fix.level_agreement
     networkRingFixHoldPlantToTree(run, ep, facts);
     networkRingFixHoldToTree(run, ep, facts);
     networkRingFixHoldRoots(run, ep, facts);
@@ -820,7 +837,8 @@ void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep) {
     if (!ctx.carry.ring_fix || obs_rec == nullptr || !obs_rec->armed) return;
     networkRingFixDecideReports(run, ep);
     const RingFixDecideChain chain = networkRingFixDecideChain(run, ep);
-    const RingFixDecideReadings readings = networkRingFixDecideReadings(run, ep, chain);
+    RingFixDecideReadings readings = networkRingFixDecideReadings(run, ep, chain);
+    networkRingFixTruthTree(run, ep, chain, readings);       // simulation only: the tree's links against truth
     const RingFixDecideAudit audit = networkRingFixDecideAudit(run, readings);
     networkRingFixDecideLiveHolds(run, ep, readings, audit);
     networkRingFixWindowMonitor(run, ep, readings, audit);   // window_monitor measures; sign_release trips held links
@@ -829,6 +847,7 @@ void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep) {
     const std::vector<RingFixEvent> decisions = networkRingFixDecideLinks(run, ep, readings);
     const RingFixDecideCascades cascades = networkRingFixDecideCascades(run, ep, chain, audit);
     networkRingFixDecideTrace(run, ep, readings, audit, decisions, cascades);
+    networkRingFixLevelAgreement(run, ep, readings);         // no-op without the key
     networkRingFixDecideSettled(run, ep, chain, readings, cascades);
     networkRingFixDecideNearNull(run, ep);
 }
@@ -1028,6 +1047,11 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (La.sat_epochs_read == 0)
             log->warn("Network (ring fix, lock alarm): armed and read NOTHING (no satellite had {} float links at any "
                       "epoch; standing invariant 4).", kRingFixLockMinLinks);
+    }
+    if (rf.level.on) {
+        log->warn("Network (ring fix, level agreement): {}", ringFixLevelRunEndText(rf.level));
+        if (rf.level.counters.sat_epochs == 0)
+            log->warn("Network (ring fix, level agreement): armed and read NOTHING (standing invariant 4).");
     }
     if (rf.settle_test) {
         const RingFixSettle& St = rf.settle;
@@ -1270,13 +1294,19 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
                   "integer(s) set again, {} hold(s) put off to the next epoch (released, latched, re-levelled or "
                   "cut in the epoch).", rf.oracle_until_s, C.oracle_decided, C.oracle_corrected, C.oracle_waited);
     if (rf.truth)
-        log->warn("Network (ring fix truth audit, in each epoch's frame): held link-epochs right {}, WRONG {}, without "
-                  "a true integer {}; decisions WRONG {}; {} branch(es) started without a wind-up row{}.",
-                  C.truth_right, C.truth_wrong, C.truth_none, C.decided_truth_wrong, rf.truth->arcs_without_windup,
+        log->warn("Network (ring fix truth audit, each held link by itself): held link-epochs right {}, WRONG {}, without "
+                  "a true integer {}; decisions WRONG {}; {} branch(es) started without a wind-up row; {} of the WRONG named "
+                  "on a tie{}.",
+                  C.truth_right, C.truth_wrong, C.truth_none, C.decided_truth_wrong, rf.truth->arcs_without_windup, C.truth_tied,
                   C.truth_file_checked > 0
                       ? fmt::format("; against the audit file {} chord-band-epochs compared, {} differ",
                                     C.truth_file_checked, C.truth_file_mismatch)
                       : std::string());
+    if (rf.truth) {
+        std::vector<std::string> names;
+        for (const NetStation& s : v.setup.stations) names.push_back(s.name);
+        log->warn("{}", ringFixTruthTreeLine(rf, names));
+    }
     if (rf.audit.empty())
         log->warn("Network (ring fix audit): no audit file; nothing was compared against truth.");
     else

@@ -14,6 +14,7 @@
  *   networkRingFixDecideChain       the chain this epoch: tree arcs, groups, roots,       RingFixDecideChain
  *                                   chords, rings and the latch
  *   networkRingFixDecideReadings    every pair-family chord with its readings              RingFixDecideReadings
+ *   (here networkRingFixTruthTree, network/ar/RingFixTruthTree.hpp: simulation only, the tree's links against truth)
  *   networkRingFixDecideAudit       the audit of every held link                          RingFixDecideAudit
  *   networkRingFixDecideLiveHolds   the live record's note of the links and held links
  *   (here networkRingFixWindowMonitor, networkRingFixLockAlarm, networkRingFixTreeEdgeTest, each in its own header)
@@ -73,11 +74,12 @@ struct RingFixDecideChain {
 struct RingFixDecideReadings {
     std::vector<RingFixDecideObs> links;            ///< The considered chords, station by station in roster order.
     std::map<RingFixLinkId, RingFixGate> gate_of;   ///< The gate reading of each chord with a float (trace, monitors).
+    std::vector<RingFixTruthSignal> truth_signals;  ///< Simulation only: the held and tree links beside the truth (networkRingFixTruthTree).
 };
 
 /// The audit of the links held in this epoch's solve (networkRingFixDecideAudit).
 struct RingFixDecideAudit {
-    std::map<RingFixLinkId, RingFixAudit> truth_of;  ///< Simulation only: each held link against truth in this epoch's frame.
+    std::map<RingFixLinkId, RingFixAudit> truth_of;  ///< Simulation only: each held link's own integers against truth.
     std::map<RingFixLinkId, RingFixAudit> audit_of;  ///< Each held link against the audit file (Unlisted without one).
     std::map<RingFixLinkId, bool> held_before;       ///< Every considered chord: held before this epoch's decisions.
 };
@@ -149,8 +151,8 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
                                                    const RingFixDecideChain& chain);
 
 /**
- * @brief The audit of every link held in this epoch's solve: against truth in this epoch's frame
- *        when it is armed (simulation only) and against the audit file; each held link's flag of a
+ * @brief The audit of every link held in this epoch's solve: its own integers against truth, a wrong link of the tree
+ *        taken out, when it is armed (simulation only) and against the audit file; each held link's flag of a
  *        wrong integer.  Also which considered chords were held before the decisions.
  *
  * Reads no epoch group.

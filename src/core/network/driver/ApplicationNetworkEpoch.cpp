@@ -89,6 +89,7 @@
 #include "network/carry/Inject.hpp"
 #include "network/qc/StationVerdict.hpp"   // networkStationVerdict, networkStationVerdictWithhold
 #include "network/qc/StationAsk.hpp"      // networkStationAsk
+#include "network/qc/StationQuestion.hpp"   // networkStationQuestion
 #include "network/qc/StationReturn.hpp"    // networkStationReturn, networkStationVerdictColdReturn
 #include "network/qc/StationWayBack.hpp"   // networkStationWayBackOpen, networkStationWayBackClose
 #include "network/qc/StationCommands.hpp"  // networkStationCommands
@@ -689,6 +690,7 @@ Application::LoopSignal Application::networkProcessEpoch_(NetworkRun& run,
     networkStationReturn(run, ep, verdict_withheld);
     networkStationVerdict(run, ep);   // RAIM's naming and the congruence sweep of this epoch; acts from the next
     networkStationAsk(run, ep);       // the questions that stand: a station's own receiver answers while it stays in
+    networkStationQuestion(run, ep);  // the same, answered by the return's own proof beside the network
     networkStationWayBackClose(run, ep);   // this epoch's final edges, from the two steps above: the next wait
     networkSubBegin(run, SB_STASH_STATUS); // carry re-stash + VCE fold + epoch-status QC
     networkStashStatus(run, ep, ep.events);

@@ -51,6 +51,7 @@
 #include "network/diag/BoundedTally.hpp"   // BoundedTally (the names behind the run-end counts)
 #include "network/driver/TimeWindows.hpp"  // the time windows of the rule (kNetworkTimeWindows)
 #include "network/qc/CrossSectionTest.hpp"   // CrossSectionPool (the post-fit monitor's tail estimates)
+#include "network/ar/RingFixLevelAgreement.hpp"   // RingFixLevelAgreement (the level agreement's state)
 #include "network/ar/RingFixLock.hpp"      // RingFixLockAlarm (the lock alarm's state)
 #include "network/ar/RingFixStop.hpp"      // RingFixStopState (the stops of the whole network)
 #include "network/ar/RingFixWideLaneWindows.hpp"   // RingFixWlSums, RingFixWlVerdict (the window test of the wide lane)
@@ -795,7 +796,8 @@ struct RingFixDecideObs {
     double    q22{0.0};                ///< Band-2 variance (cycles^2).
     int       ring{-1};                ///< Its ring this epoch.
     bool      candidate{false};        ///< Its ring's turn has come.
-    bool      asked{false};            ///< A question stands at its station (network.station_verdict_ask): no new integer.
+    bool      asked{false};            ///< A question stands at its station (network.station_verdict_ask, network.station_verdict_question): no new integer.
+    bool      one_an_epoch{false};     ///< Its station's links come back after a bar (network/qc/StationBar.hpp): one new integer an epoch there, the most certain first.
     std::string root;                  ///< Its component's root receiver this epoch.
     bool      have_lat1{false};        ///< The lattice implies band 1's integer.
     bool      have_lat2{false};        ///< The lattice implies band 2's integer.
@@ -818,6 +820,15 @@ struct RingFixDecideObs {
     bool      have_truth{false};       ///< Simulation only: the link's true integers in this epoch's frame are known.
     long long truth1{0};               ///< Its true band-1 integer.
     long long truth2{0};               ///< Its true band-2 integer.
+    long long tree_off1{0};            ///< Simulation only: what wrong links of the tree put into @ref truth1 (cycles, networkRingFixTruthTree); 0 while they are right.
+    long long tree_off2{0};            ///< The same in @ref truth2.
+    bool      truth_tied{false};       ///< Simulation only: a held link named wrong where an equally short answer names others in its place.
+
+    /// @brief Whether a pair of integers is right by itself: the true one with the tree's errors taken out.
+    /// @param n1 The band-1 integer.
+    /// @param n2 The band-2 integer.
+    /// @return True when both are; read with @ref have_truth.
+    bool trueAt(long long n1, long long n2) const { return n1 == truth1 + tree_off1 && n2 == truth2 + tree_off2; }
 };
 
 /// A held link's resumption at one epoch as the release reads it (network.ring_fix.resume_response).
@@ -875,6 +886,7 @@ struct RingFixCounters {
     long long held_link_epochs{0};        ///< Held links present at an epoch's decision.
     long long released[kRingFixReleaseCount]{};  ///< Releases by cause.
     long long refused[kRingFixRefuseCount]{};    ///< Link-epochs refused, by cause.
+    long long refused_one_an_epoch{0};    ///< Of cause cap: another link of the station had its integer of the epoch after a bar (network/qc/StationBar.hpp).
     long long rows_offered{0};            ///< Hold-table hits in PASS B: rows_injected + rows_gauge_skipped + the three without a column.
     long long rows_injected{0};           ///< Hold rows folded in PASS B.
     long long rows_gauge_skipped{0};      ///< Table hits on a gauge-pinned (tree) arc, never folded.
@@ -902,9 +914,14 @@ struct RingFixCounters {
     long long stamps_rebased{0};          ///< Stamp rebases at the release step (RingFixLink::rebase_stamps).
     long long oracle_decided{0};          ///< Links held by the oracle phase.
     long long oracle_corrected{0};        ///< Held integers the oracle phase set again (they differed from truth).
-    long long truth_right{0};             ///< Held link-epochs the truth audit found right.
+    long long truth_right{0};             ///< Held link-epochs the truth audit found right, each by its own integers.
     long long truth_wrong{0};             ///< Held link-epochs the truth audit found wrong.
+    long long truth_tied{0};              ///< Of them, named on a tie (@ref ringFixTruthTies).
     long long truth_none{0};              ///< Held link-epochs without a true integer (no cycle, no truth row).
+    long long truth_tree_right{0};        ///< Link-epochs of the tree the truth audit found right.
+    long long truth_tree_wrong{0};        ///< Link-epochs of the tree the truth audit found wrong.
+    long long truth_tree_tied{0};         ///< Of them, named on a tie.
+    long long truth_tree_open{0};         ///< Link-epochs of the tree that no held link closes: nothing judges them.
     long long decided_truth_wrong{0};     ///< Decisions the truth audit found wrong at the decision.
     long long truth_file_checked{0};      ///< Chord-band-epochs where the truth and the audit file both give an integer.
     long long truth_file_mismatch{0};     ///< Of them, where they differ.
@@ -1707,6 +1724,7 @@ struct NetworkRingFix {
     bool window_monitor{false};             ///< network.ring_fix.window_monitor: the windowed residual monitor (measure only).
     bool lock_alarm{false};                 ///< network.ring_fix.lock_alarm: the lock alarm (measure only).
     RingFixLockAlarm lock;                  ///< Its state and counters (empty with it off).
+    RingFixLevelAgreement level;            ///< network.ring_fix.level_agreement: its switch, clocks, requests and counters (empty with it off).
     bool link_iono_screen{false};           ///< network.ring_fix.link_iono_screen: a pair off its neighbours' ionosphere is refused or released (network/ar/RingFixScreen.hpp).
     double link_iono_screen_false_per_day{1.6};   ///< network.ring_fix.link_iono_screen_false_per_day: the refusals a day accepted.
     bool link_iono_screen_refuse_at_zero{false};  ///< network.ring_fix.link_iono_screen_refuse_at_zero: a decision is refused as soon as zero is.
@@ -2034,9 +2052,11 @@ std::vector<RingFixForgottenLink> ringFixForgetStation(NetworkRingFix& rf, int s
  * @param station The station's roster index.
  * @param since_s The event's epoch (continuous GPS seconds).
  * @param now_s   The epoch (continuous GPS seconds).
+ * @param systems The constellations released, by letter; empty: every one.
  * @return The links released, in the table's order.
  */
-std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s);
+std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s,
+                                                      const std::string& systems = {});
 
 // ---- The response to a tracking break of the link's own (network.ring_fix.resume_response) ----
 
@@ -2412,6 +2432,38 @@ std::vector<RingFixEvent> ringFixInherit(NetworkRingFix& rf, const std::vector<R
 
 // ---- Truth (simulation only) ----------------------------------------------------------------------
 
+/// One link of a signal beside the truth (network/ar/RingFixTruthTree.hpp).
+struct RingFixTruthLink {
+    int         station{-1};   ///< Roster index.
+    std::string sat;           ///< Satellite.
+    long long   off{0};        ///< The integer the network imposes less the arc's true one (cycles).
+};
+
+/// The links of one signal of one pair family at one epoch beside the truth.
+struct RingFixTruthSignal {
+    std::string                   sys;             ///< Constellation letter.
+    std::string                   sig1;            ///< The pair's first signal.
+    std::string                   sig2;            ///< The pair's second signal.
+    bool                          second{false};   ///< The signal is the pair's second.
+    std::vector<RingFixTruthLink> links;           ///< The links held in this epoch's solve, then the tree's.
+    std::size_t                   n_held{0};       ///< How many of them are held links.
+
+    /// @return The signal.
+    const std::string& signal() const { return second ? sig2 : sig1; }
+    /// @return The key of its shifts ("E|L1C/L5Q|L5Q").
+    std::string key() const { return sys + "|" + sig1 + "/" + sig2 + "|" + signal(); }
+    /// @param id A link.
+    /// @return True when the link is of this pair family.
+    bool holds(const RingFixLinkId& id) const { return id.sat.compare(0, 1, sys) == 0 && id.sig1 == sig1 && id.sig2 == sig2; }
+};
+
+/// The whole-cycle shifts of the stations and satellites between the network's integers and the true ones, in one signal
+/// (network/ar/RingFixTruthTree.hpp).
+struct RingFixTruthShifts {
+    std::map<int, long long>         station;   ///< Roster index -> cycles.
+    std::map<std::string, long long> sat;       ///< Satellite -> cycles.
+};
+
 /**
  * @brief The fixture's truth as the ring fix reads it: each arc's integer and slips, each receiver's
  *        wind-up per satellite, and the producer's wind-up branch of each arc.
@@ -2436,6 +2488,11 @@ struct RingFixTruth {
     std::map<std::pair<int, std::string>, std::map<double, double>> windup; ///< (station, sat) -> tow -> cycles.
     std::map<std::pair<int, std::string>, std::vector<Branch>> branches;   ///< (station, sat) -> its branches.
     long long arcs_without_windup{0};   ///< Branches started without a wind-up row (k = 0).
+    /// The last audited epoch's shifts, by pair family and signal ("E|L1C/L5Q|L5Q").
+    std::map<std::string, RingFixTruthShifts> shifts;
+    /// The tree's links wrong at the last audited epoch: (station, satellite) -> their errors ("L1C -1 L5Q -1").
+    std::map<std::pair<int, std::string>, std::string> tree_wrong;
+    std::map<std::pair<int, std::string>, long long> tree_wrong_epochs;   ///< Each tree link that was wrong -> at how many epochs.
 };
 
 /// A gap above this ends a (receiver, satellite) arc for the wind-up branch (s).

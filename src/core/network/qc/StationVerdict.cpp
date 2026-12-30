@@ -567,6 +567,14 @@ void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
     r.planted_back_s = -1.0;
 }
 
+bool stationVerdictPullRestart(net::StationVerdictRecord& r) {
+    const bool had = r.p_over > 0 || r.p_window_max >= 0.0;
+    r.p_window_max = -1.0;
+    r.p_window_enu = {0.0, 0.0, 0.0};
+    r.p_over = 0;
+    return had;
+}
+
 std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
                                                                  const std::vector<long long>& fraction,
                                                                  const std::vector<int>& present_before,
@@ -942,13 +950,13 @@ const SyncedEpoch& networkStationVerdictWithhold(NetworkRun& run, const SyncedEp
 }
 
 void stationVerdictOutByAnswer(NetworkRun& run, const GnssTime& time, int station, const std::string& how, double value,
-                               double bar) {
+                               double bar, const char* rule) {
     // ---- From the run ----
     net::StationTable& sta_rows = run.ctx.entities.stations;   // written: stations
     // ---- End of the bindings ----
     net::StationVerdictRecord& rec = net::put(sta_rows, StationId{station}, &net::StationState::verdict);
     windowRuleOut(run.ctx.counters, run.traces, time, run.config.getNetworkConfig().trace_topology, rec,
-                  run.setup.stations[static_cast<std::size_t>(station)].name, /*by_pull=*/false, "its own position", how,
+                  run.setup.stations[static_cast<std::size_t>(station)].name, /*by_pull=*/false, rule, how,
                   value, bar);
 }
 

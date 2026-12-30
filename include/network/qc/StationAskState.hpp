@@ -21,13 +21,39 @@ enum class StationAskForm {
     BySystem,  ///< "by_system": every link against its own constellation's rate at the other stations.
 };
 
+/// What a question does when the return's own proof answers it (@c network.station_verdict_question,
+/// network/qc/StationQuestion.hpp).
+enum class StationQuestionForm {
+    Off,     ///< "off": no such question.
+    Proof,     ///< "proof": the question starts the proof beside the network; the station is not barred.
+    Closing,   ///< "closing": and bars new integers of the constellations that asked, until the proof closes it (network/qc/StationBar.hpp).
+    Quiet,     ///< "quiet": that bar also ends at a window with evidence and without a refused link.
+};
+
+/// @return Whether a form of the question bars new integers.
+inline bool stationQuestionBars(StationQuestionForm f) {
+    return f == StationQuestionForm::Closing || f == StationQuestionForm::Quiet;
+}
+
+/// What set a station's bar (network/qc/StationBar.hpp).
+enum class StationBarBy : int {
+    Question = 0,    ///< A question: ended by its form's ends.
+    Return = 1,      ///< A return from a removal or to a new place: to the first ordinary window with evidence.
+    Elsewhere = 2,   ///< Its proof settled at another place that is not taken: to the closing alone.
+};
+
 namespace net {
 
-/// A station's question: open while its own receiver answers and the station stays in.  Not in the snapshot: after a
-/// warm resume no question stands, and the count asks again.
+/// A station's question: open while its own receiver answers and the station stays in.  With
+/// @c network.station_verdict_ask it is not in the snapshot: after a warm resume no question stands, and the count asks
+/// again.  With @c network.station_verdict_question the station memory carries it (line SQ, network/state/StationMemory.hpp).
 struct StationAskState {
     double open_s{-1.0};      ///< When the question was opened (continuous GPS seconds; -1: none stands).
     double barred_s{-1.0};    ///< Since when it gets no new integer and no datum role (continuous GPS seconds; -1: not barred).
+    // The bar by constellation (network.station_verdict_question, network/qc/StationBar.hpp); untouched without it.
+    std::string bar_of;       ///< The constellations barred, by letter; empty: every one.
+    double easing_s{-1.0};    ///< Since when its bar has ended and its links come back one an epoch, its datum roles still given up (continuous GPS seconds; -1: no).
+    StationBarBy bar_by{StationBarBy::Question};   ///< What set the bar.
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
     double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
@@ -47,6 +73,15 @@ struct StationAskState {
     /// @return Whether the station is barred from new integers and datum roles: from a question to its first quiet window
     ///         (network/qc/StationAsk.hpp).
     bool barred() const { return barred_s >= 0.0; }
+    /// @return Whether the station's links come back after a bar, one an epoch.
+    bool easing() const { return easing_s >= 0.0; }
+    /// @param system A constellation's letter.
+    /// @return Whether the bar, or the easing after it, names the constellation.
+    bool names(char system) const { return bar_of.empty() || bar_of.find(system) != std::string::npos; }
+    /// @return Whether the constellation gets no new integer at the station.
+    bool barredFor(char system) const { return barred() && names(system); }
+    /// @return Whether the station gives up the constellation's datum roles: under the bar and while it eases.
+    bool rolesBarredFor(char system) const { return (barred() || easing()) && names(system); }
 };
 
 }  // namespace net
@@ -57,6 +92,8 @@ struct StationAskTally {
     struct Link {
         int rows = 0;      ///< Rows.
         int refused = 0;   ///< Of them, refused for their fraction.
+        int held = 0;      ///< Of them, held or decided.
+        int tested = 0;    ///< Of them, come as far as the fraction test: held, decided, or refused there or after it.
     };
     /// One row of this epoch.
     struct Row {
@@ -99,6 +136,37 @@ struct StationAskCounters {
     long long ended_gap = 0;           ///< Ended by a network-wide gap.
     double    smallest_p = 1.0;        ///< The smallest probability read.
     std::string smallest_at;           ///< Its station and window.
+};
+
+/// What the proofs of the questions did in the run (@c network.station_verdict_question).
+struct StationQuestionCounters {
+    long long shared = 0;             ///< Station-links left out of the count: most other stations refuse the satellite too.
+    long long proofs = 0;             ///< Proofs begun beside the network, those begun again too.
+    long long receivers_failed = 0;   ///< Receivers that did not start.
+    long long epochs = 0;             ///< Their epochs with a solution.
+    long long held = 0;               ///< Closed at the held place.
+    long long adopted = 0;            ///< Closed at another place, taken: the station enters cold there.
+    long long elsewhere = 0;          ///< Proofs that settled at another place not taken: the station stays in, the proof goes on.
+    long long extended = 0;           ///< Proofs that went on past the limit, their receiver holding its integers.
+    long long again_limit = 0;        ///< Proofs begun again: not settled within the limit.
+    long long again_gap = 0;          ///< Proofs begun again: a network-wide gap.
+    long long restored = 0;           ///< Questions' states a warm resume put back.
+    long long datum_out = 0;          ///< Asked stations that were a constellation's datum receiver: out, role and data together.
+    long long far_out = 0;            ///< Asked stations whose own receiver stood far from the held place, its integers held: out.
+    long long pull_restarted = 0;     ///< Adoptions at which the pull's evidence about the old place was dropped.
+    // The bar (network/qc/StationBar.hpp).
+    long long bars = 0;               ///< Bars begun: at a question, again while it stands, at a return.
+    long long bars_widened = 0;       ///< Bars of some constellations made the whole station's: another one asked, or the proof settled elsewhere.
+    long long bars_return = 0;        ///< Of the bars, at a return.
+    long long bar_given_up = 0;       ///< Integers given back at a bar's begin or widening after the question.
+    long long ended_closing = 0;      ///< Bars ended by the closing.
+    long long ended_quiet = 0;        ///< Bars ended by a window with evidence and without a refused link.
+    long long ended_ordinary = 0;     ///< Bars of a return ended by an ordinary window with evidence.
+    long long ended_limit = 0;        ///< Bars of a return ended by their limit.
+    long long ended_other = 0;        ///< Bars dropped: an out edge, an opening.
+    long long eased = 0;              ///< Easings ended by an ordinary window with evidence.
+    double    bar_minutes = 0.0;      ///< Minutes barred, of the bars ended.
+    double    held_minutes = 0.0;     ///< Minutes from the question to its closing at the held place, summed.
 };
 
 }  // namespace GnssProcessor

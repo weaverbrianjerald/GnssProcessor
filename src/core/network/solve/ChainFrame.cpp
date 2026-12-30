@@ -1411,4 +1411,14 @@ std::set<std::pair<std::string, std::string>> chainDeclaredKeys(const ChainEpoch
     return out;
 }
 
+std::string chainDatumReceiverOf(const ChainEpochObs* obs, const std::string& station) {
+    std::string out;
+    if (obs == nullptr || !obs->armed) return out;
+    for (const ChainComponentObs& c : obs->comps)
+        if (c.r1 == station && c.stations.size() > 1 && !c.sys.empty() && out.find(c.sys.front()) == std::string::npos)
+            out += c.sys.front();
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 } // namespace GnssProcessor

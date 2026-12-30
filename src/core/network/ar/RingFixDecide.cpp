@@ -12,6 +12,7 @@
 #include "network/ar/ArcGraph.hpp"            // arcgraph::Dsu, CycleTerm, CycleLattice
 #include "network/ar/RingFixHold.hpp"           // networkRingFixTraceResumeEdges (the suspensions' second edges)
 #include "network/ar/RingFixScreen.hpp"         // the link ionosphere screen
+#include "network/ar/RingFixTruthTree.hpp"      // ringFixTruthDecisions (simulation only)
 #include "network/ar/RingFixWindow.hpp"         // ringFixSignNarrowLane, ringFixWindowResolution (the sign release)
 #include "network/assembly/Contributions.hpp" // ContributionKind (the phase rows of a residual)
 #include "network/assembly/RowClassify.hpp"   // rowTagAt, rowClassOfKind, rowObservationCode (the guard's code rows)
@@ -626,7 +627,6 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
             run.ctx.knobs.station_ask != StationAskForm::Off
                 ? net::get(run.ctx.entities.stations, StationId{ii}, &net::StationState::verdict)
                 : nullptr;
-        const bool asked = verdict != nullptr && verdict->ask.barred();
         Eigen::VectorXd resid;
         bool resid_formed = false;
         // Near-null code rows (network.ring_fix.nn_guard, monitor, re-validation): (satellite, band) -> O - C (m).
@@ -648,7 +648,8 @@ RingFixDecideReadings networkRingFixDecideReadings(NetworkRun& run, const Networ
             }
             RingFixDecideObs o;
             o.id = {ii, r.sat, r.sig1, r.sig2};
-            o.asked = asked;
+            o.asked = verdict != nullptr && !r.sat.empty() && verdict->ask.barredFor(r.sat.front());
+            o.one_an_epoch = verdict != nullptr && !r.sat.empty() && verdict->ask.easing() && verdict->ask.names(r.sat.front());
             o.lambda1 = k.lambda1;
             o.lambda2 = k.lambda2;
             o.have_float = station_ok && filled[r_i] != 0;
@@ -792,10 +793,11 @@ RingFixDecideAudit networkRingFixDecideAudit(NetworkRun& run, const RingFixDecid
             if (!L.held) continue;
             const auto o = obs_of.find(id);
             if (o == obs_of.end() || !o->second->have_truth) { ++rf.counters.truth_none; continue; }
-            const bool right = L.n1 == o->second->truth1 && L.n2 == o->second->truth2;
+            const bool right = o->second->trueAt(L.n1, L.n2);
             truth_of[id] = right ? RingFixAudit::Right : RingFixAudit::Wrong;
             if (right) ++rf.counters.truth_right;
             else ++rf.counters.truth_wrong;
+            if (!right && o->second->truth_tied) ++rf.counters.truth_tied;
         }
     }
     for (auto& [id, L] : rf.links) {
@@ -851,6 +853,7 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
     std::vector<RingFixEvent> events = ringFixDecideStep(rf, links, now_s, &resume_edges, &screen);
     networkRingFixTraceResumeEdges(run, ep, resume_edges);
     networkRingFixScreenAct(run, ep, screen, events);
+    const std::map<RingFixLinkId, bool> right = ringFixTruthDecisions(rf, readings, events);   // simulation only, else empty
     for (const RingFixEvent& ev : events) {
         if (ev.wl_due)   // network.ring_fix.wl_window_test: a decision due by the other tests starts to wait
             traces.emitEvent(t, "RINGFIX", "wl_window_wait", ev.id.sat, ringFixStationName(stations, ev.id.station),
@@ -868,20 +871,15 @@ std::vector<RingFixEvent> networkRingFixDecideLinks(NetworkRun& run, const Netwo
         }
         std::string truth_tok;
         if (rf.truth) {
-            for (const RingFixDecideObs& o : links)
-                if (o.id < ev.id || ev.id < o.id) continue;
-                else {
-                    const bool off = o.have_truth && (o.truth1 != ev.gate.n1 || o.truth2 != ev.gate.n2);
-                    if (ev.log_only) {
-                        if (o.have_truth) ++(off ? rf.counters.log_truth_wrong : rf.counters.log_truth_right);
-                    } else if (off) {
-                        ++rf.counters.decided_truth_wrong;
-                    }
-                    truth_tok = o.have_truth ? ((o.truth1 == ev.gate.n1 && o.truth2 == ev.gate.n2) ? " truth=right"
-                                                                                                 : " truth=WRONG")
-                                             : " truth=none";
-                    break;
-                }
+            const auto r = right.find(ev.id);
+            const bool known = r != right.end();
+            const bool off = known && !r->second;
+            if (ev.log_only) {
+                if (known) ++(off ? rf.counters.log_truth_wrong : rf.counters.log_truth_right);
+            } else if (off) {
+                ++rf.counters.decided_truth_wrong;
+            }
+            truth_tok = !known ? " truth=none" : off ? " truth=WRONG" : " truth=right";
         }
         traces.emitEvent(t, "RINGFIX", ev.log_only ? "would_hold" : "hold", ev.id.sat, name, ev.gate.sigma_if,
                          kRingFixMaxSigmaCyc, ev.oracle ? "oracle" : "decide",
@@ -1110,7 +1108,6 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
         // A question bars the station's new integers to its first ordinary window, third signals too (network.station_verdict_ask).
         const net::StationVerdictRecord* verdict =
             ask_on ? net::get(station_rows, StationId{ii}, &net::StationState::verdict) : nullptr;
-        const bool asked = verdict != nullptr && verdict->ask.barred();
         std::vector<char> filled;
         Eigen::VectorXd xr;
         const bool ok = chainChordFloats(est, static_cast<std::size_t>(est_index_of[i]), x_s, plan.shared_datum,
@@ -1182,7 +1179,7 @@ RingFixDecideCascades networkRingFixDecideCascades(NetworkRun& run, const Networ
                 ++CC.refused_consistency;
                 tr.state = "refused";
                 tr.cause = "consistency";
-            } else if (asked) {
+            } else if (verdict != nullptr && !id.sat.empty() && verdict->ask.barredFor(id.sat.front())) {
                 CL.streak = 0;
                 ++CC.refused_asked;
                 tr.state = "refused";
@@ -1442,6 +1439,8 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
     StationAskTally& ask_tally = run.ctx.carry.station_ask;     // written: the question's tally of the epoch
     const bool fraction_on = run.ctx.knobs.station_verdict_fraction;
     const bool ask_on = run.ctx.knobs.station_ask != StationAskForm::Off;
+    // Answered by the return's proof (network.station_verdict_question) the count reads the pairs alone.
+    const bool ask_third = ask_on && run.ctx.knobs.station_question == StationQuestionForm::Off;
     // ---- End of the bindings ----
     std::map<RingFixLinkId, const RingFixEvent*> event_of;
     for (const RingFixEvent& ev : decisions) event_of[ev.id] = &ev;
@@ -1486,7 +1485,7 @@ void networkRingFixDecideTrace(NetworkRun& run, const NetworkEpoch& ep, const Ri
         for (const RingFixCascadeTraceRow& tr : cascade_trace) {
             const bool fraction = tr.state == "refused" && tr.cause == "fraction";
             stationVerdictTallyLink(verdict_tally, tr.id.station, fraction, ringFixStateInteger(tr.state));
-            if (ask_on) stationAskTallyLink(ask_tally, tr.id.station, tr.id.sat, fraction, ringFixStateInteger(tr.state));
+            if (ask_third) stationAskTallyLink(ask_tally, tr.id.station, tr.id.sat, fraction, ringFixStateInteger(tr.state));
         }
     }
     if (!traces.ring_fix_trace.is_open()) return;

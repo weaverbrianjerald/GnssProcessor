@@ -209,6 +209,8 @@ std::vector<std::string> networkStationMemoryFingerprintTokens(const GnssConfig&
     if (gnc.station_verdict_pull) t.push_back("station_verdict_pull=1");
     // Rule V: the same field, the same rule of a station named again.  Only when on.
     if (gnc.station_verdict_variance) t.push_back("station_verdict_variance=1");
+    // The question the return's proof answers: its lines (SQ) mean nothing to a run without it.  Only when on.
+    if (gnc.station_verdict_question != "off") t.push_back("station_verdict_question=1");
     // The way back: a final station waits for a retry, so the verdict lines carry its waits and its last out edges.
     // The wait's length is not a token: a saved retry time holds under another wait.  Only when on.
     if (gnc.station_way_back && gnc.station_way_back->armed()) t.push_back("station_verdict_retry=1");
@@ -248,7 +250,7 @@ std::string stationMemoryTokenDifference(const std::string& saved, const std::ve
     // One on/off token the writer had and this run does not, at any place.
     for (const char* extra : {"station_verdict=1", "station_verdict_return=1", "station_verdict_fraction=1",
                               "station_verdict_pull=1", "station_verdict_variance=1",
-                              "station_verdict_retry_every=1"}) {
+                              "station_verdict_question=1", "station_verdict_retry_every=1"}) {
         if (std::find(tokens.begin(), tokens.end(), extra) != tokens.end()) continue;
         for (std::size_t i = 0; i <= tokens.size(); ++i) {
             std::vector<std::string> t = tokens;
@@ -460,6 +462,21 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                      os << '\n';
                      ++n_records;
                  });
+    // The questions (SQ, network.station_verdict_question): what stands at a station and what its next question reads.
+    // Without them a restart would forget a question, and the next one would take back every integer the station holds.
+    // The proof itself is not saved: it begins again, as a returning station's does.  Only with the key on.
+    if (config.getNetworkConfig().station_verdict_question != "off")
+        net::forEach(entities.stations, &net::StationState::verdict,
+                     [&](const StationId& si, const net::StationVerdictRecord& r) {
+                         const std::size_t i = static_cast<std::size_t>(si.index);
+                         const net::StationAskState& q = r.ask;
+                         if (i >= stations.size() || (q.asked == 0 && q.ordinary_s < 0.0 && !q.barred() && !q.easing())) return;
+                         os << fmt::format("SQ,{},{},{},{},{},{},{},{},{},{},{},{}\n", stations[i].name, q.open_s, q.barred_s,
+                                           q.again_s, q.p_ask, q.asked, q.ordinary_s, q.opened_first ? 1 : 0,
+                                           static_cast<int>(q.restart_system), q.bar_of.empty() ? "-" : q.bar_of, q.easing_s,
+                                           static_cast<int>(q.bar_by));
+                         ++n_records;
+                     });
     // The windows of rule K, the pull and rule V (VN, VW, VV): begun anew, rule K names nobody for an hour.
     n_records += verdictWindowMemoryWrite(run, os);
     // The scale of the stated clock accuracies with the census's phase (VF, VC), and the marks the product still owes (DP).
@@ -579,6 +596,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     std::map<std::string, net::GrossLosStationState> gt_by_station;
     // The station verdict, by station, and the held coordinates its return adopted.
     std::map<std::string, net::StationVerdictRecord> sv_by_station;
+    std::map<std::string, net::StationAskState> sq_by_station;
     VerdictWindowMemory verdict_windows;
     ProductMemory product_memory;
     ScreenMemory screen_memory;
@@ -784,6 +802,26 @@ void networkStationMemoryRestore(NetworkRun& run) {
             r.chronic_reported = chronic != 0;
             r.planted = planted != 0;
             sv_by_station[f[1]] = r;
+            continue;
+        }
+        if (!f.empty() && f[0] == "SQ") {
+            net::StationAskState q;
+            long long asked = 0, first = 0, system = 0, by = 0;
+            const bool ok = f.size() == 13 && !f[1].empty() && parseExact(f[2], q.open_s) && parseExact(f[3], q.barred_s)
+                         && parseExact(f[4], q.again_s) && parseExact(f[5], q.p_ask) && parseInt(f[6], asked) && asked >= 0
+                         && parseExact(f[7], q.ordinary_s) && parseInt(f[8], first) && parseInt(f[9], system) && system >= 0
+                         && system < 128 && !f[10].empty() && parseExact(f[11], q.easing_s) && parseInt(f[12], by) && by >= 0
+                         && by <= static_cast<long long>(StationBarBy::Elsewhere);
+            if (!ok) {
+                if (n_malformed++ == 0) first_malformed = line;
+                continue;
+            }
+            q.asked = static_cast<int>(asked);
+            q.opened_first = first != 0;
+            q.restart_system = static_cast<char>(system);
+            if (f[10] != "-") q.bar_of = f[10];
+            q.bar_by = static_cast<StationBarBy>(by);
+            sq_by_station[f[1]] = q;
             continue;
         }
         if (!f.empty() && isVerdictWindowLine(f[0])) {
@@ -1089,6 +1127,22 @@ void networkStationMemoryRestore(NetworkRun& run) {
         }
     }
     counters.station_memory_verdicts_restored += n_sv;
+    // The questions, after the verdicts whose records hold them: a standing one goes on, its proof begins again.
+    long long n_sq = 0;
+    for (const auto& [name, q] : sq_by_station) {
+        const auto it = std::find_if(stations.begin(), stations.end(), [&](const NetStation& s) { return s.name == name; });
+        if (it == stations.end()) {
+            ++n_unknown;
+            if (first_unknown.empty()) first_unknown = name;
+            continue;
+        }
+        net::put(entities.stations, StationId{static_cast<int>(it - stations.begin())}, &net::StationState::verdict).ask = q;
+        ++n_sq;
+    }
+    counters.question.restored += n_sq;
+    if (n_sq > 0)
+        log->info("Network (station memory restore): the questions' state restored at {} station(s) "
+                  "(network.station_verdict_question): a standing question goes on, its proof begins again.", n_sq);
     if (const long long n = verdictWindowMemoryRestore(run, verdict_windows); n > 0)
         log->info("Network (station memory restore): the windows of rule K, the pull and rule V go on at {} station(s) (network.station_verdict).", n);
     if (const long long n = productMemoryRestore(run, product_memory); n > 0)

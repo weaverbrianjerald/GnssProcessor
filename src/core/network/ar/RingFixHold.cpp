@@ -743,13 +743,26 @@ void networkRingFixHoldInherit(NetworkRun& run, const NetworkEpoch& ep, const Ri
             // trouble, however old it is, so the link keeps no integer and its float is opened.
             const net::StationVerdictRecord* verdict = net::get(sta_rows, StationId{sta}, &net::StationState::verdict);
             const auto own = rf.links.find(RingFixLinkId{sta, sat, s1, s2});
-            if (verdict != nullptr && verdict->ask.barred() && (own == rf.links.end() || !own->second.held)) {
+            if (verdict != nullptr && !sat.empty() && verdict->ask.barredFor(sat.front())
+                && (own == rf.links.end() || !own->second.held)) {
                 const RingFixLinkId id{sta, sat, s1, s2};
                 networkRingFixReopenCarry(run, ep, id, s1, std::numeric_limits<double>::infinity());
                 networkRingFixReopenCarry(run, ep, id, s2, std::numeric_limits<double>::infinity());
                 ++ask.not_inherited;
                 traces.emitEvent(t, "RINGFIX", "not_inherited", sat, ringFixStationName(stations, sta), std::nullopt,
                                  std::nullopt, "asked",
+                                 fmt::format("sig1={} sig2={} k1={:.3f} k2={:.3f}", s1, s2, sigs.at(s1), sigs.at(s2)));
+                continue;
+            }
+            // An old tree edge of a satellite that the level agreement moved (network.ring_fix.level_agreement): its pin belongs
+            // to the level that was given up, so the link keeps no integer and its float is opened.
+            if (rf.level.movedNow(sat, s1) || rf.level.movedNow(sat, s2)) {
+                const RingFixLinkId id{sta, sat, s1, s2};
+                networkRingFixReopenCarry(run, ep, id, s1, std::numeric_limits<double>::infinity());
+                networkRingFixReopenCarry(run, ep, id, s2, std::numeric_limits<double>::infinity());
+                ++rf.level.counters.not_inherited;
+                traces.emitEvent(t, "RINGFIX", "not_inherited", sat, ringFixStationName(stations, sta), std::nullopt,
+                                 std::nullopt, "level",
                                  fmt::format("sig1={} sig2={} k1={:.3f} k2={:.3f}", s1, s2, sigs.at(s1), sigs.at(s2)));
                 continue;
             }
@@ -818,7 +831,8 @@ long long networkRingFixForgetStation(NetworkRun& run, const GnssTime& t, int st
     return static_cast<long long>(released.size());
 }
 
-long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch& ep, int station, double since_s) {
+long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch& ep, int station, double since_s,
+                                            const std::string& systems) {
     if (!run.ctx.carry.ring_fix) return 0;   // the gate, before the bindings read the ring fix's state
     // ---- From the run and the epoch ----
     NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the links, the release counters
@@ -827,7 +841,7 @@ long long networkRingFixReleaseStationSince(NetworkRun& run, const NetworkEpoch&
     const GnssTime& t = ep.se.time;
     const double now_s = ep.clock.pl_now_s;
     // ---- End of the bindings ----
-    const std::vector<RingFixLinkId> released = ringFixReleaseStationSince(rf, station, since_s, now_s);
+    const std::vector<RingFixLinkId> released = ringFixReleaseStationSince(rf, station, since_s, now_s, systems);
     for (const RingFixLinkId& id : released) {
         const RingFixLink& L = rf.links.at(id);
         networkRingFixReopenCarry(run, ep, id, id.sig1, L.stamp1);

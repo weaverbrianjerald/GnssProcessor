@@ -17,12 +17,16 @@ All statistics are over the epochs L emits (U is cut to them).
    (station, satellite, sig1, sig2), with the integers (n1, n2).  Counted: held in both with the same
    integers, both with other integers (split into the whole-turn class, an equal shift on both bands,
    and other), held in U only, held in L only.  Truth audit (simulation): 'right' and 'WRONG' rows of
-   each run.
+   each run, the held links alone; the lines below the table give the tree's links of each whole run
+   (scripts/grading/truth.py: no integer is wrong only where both counts are 0).
 3. Built-in user: pos_err_3d_m of the closed-loop trace, median per bin per run, and the number of
    fixed ambiguities.
 """
-import argparse, csv, json, math, os, statistics as st
+import argparse, csv, json, math, os, statistics as st, sys
 from collections import defaultdict
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'grading'))
+import truth  # noqa: E402
 
 LAMBDA = {  # metres
     'L1C': 0.19029367279836487, 'L1X': 0.19029367279836487, 'L1W': 0.19029367279836487,
@@ -254,6 +258,8 @@ def main():
     for b in range(nb):
         h = held.get(b, {})
         lines.append(f"{b:3d}  | {h.get('U',0):7d} {h.get('L',0):7d} | {h.get('same',0):7d} {h.get('turn',0):5d} {h.get('other',0):5d} {h.get('U_only',0):7d} {h.get('L_only',0):7d} | {h.get('U_right',0):7d}/{h.get('U_wrong',0):<5d} | {h.get('L_right',0):7d}/{h.get('L_wrong',0):<6d} | {h.get('satframe',0)}")
+    for tag, run in (('U', a.u), ('L', a.l)):
+        lines.append(f'truth audit {tag}, whole run: {truth.tree_words_of(run)}')
     lines.append('')
     lines.append('bin  | user 3D median m  U       L       L-U    | fixed median U  L')
     for b in range(nb):

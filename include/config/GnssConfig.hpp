@@ -215,7 +215,7 @@ namespace GnssProcessor {
          * @param rinex_path The station's RINEX observation file (its header seeds the antenna).
          * @param still      One position for the whole proof; false: the built-in user's position process noise, a new
          *                   position at every epoch (the question's receiver, network/qc/StationAsk.hpp).
-         * @return A PPP-RTK consumer @c GnssConfig, its position process noise 0 when @p still, with the file's elevation mask.
+         * @return A PPP-RTK consumer @c GnssConfig, its position process noise 0 when @p still, with the file's elevation mask, that writes no trace files.
          */
         GnssConfig deriveStationUserConfig(const std::filesystem::path& rinex_path, bool still = true) const;
 
@@ -11290,6 +11290,18 @@ namespace GnssProcessor {
         const LoggingConfig& getLoggingConfig() const { return logging_config_; }
 
         /**
+         * @brief Whether a receiver under this configuration writes trace files.
+         *
+         * Their names are fixed (logs/gross_row_test.csv), so one receiver of a process may write them: a second one
+         * empties the first one's file and both write into it.  No key: true for every loaded configuration, false for
+         * the receiver of a station the network put out (@ref deriveStationUserConfig), which runs beside the built-in
+         * user.
+         *
+         * @return True when it opens and writes them.
+         */
+        bool writesTraceFiles() const { return writes_trace_files_; }
+
+        /**
          * @brief Override the observation path (used by auto-download).
          * @param path New observation RINEX path.
          */
@@ -12216,6 +12228,7 @@ namespace GnssProcessor {
         std::vector<std::string> ar_active_systems_; ///< Constellations eligible for AR (empty = all).
 
         LoggingConfig logging_config_;             ///< Logger and trace file enable/disable flags.
+        bool writes_trace_files_{ true };          ///< A receiver under this configuration writes trace files; no key.
     };
 
 } // namespace GnssProcessor

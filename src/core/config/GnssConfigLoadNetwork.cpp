@@ -56,8 +56,10 @@
 #include "config/UserZwdPriorConfig.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
+#include "math/PatchScan.hpp"            // kPatchNeighbourM
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
 #include "network/qc/StationAsk.hpp"      // stationAskFormOf
+#include "network/qc/StationQuestion.hpp"   // stationQuestionFormOf
 #include "network/qc/StationPlaceTest.hpp"   // kStationPlaceLevel
 #include "network/carry/CarryVce.hpp"       // parseComponents (prior-residual census family list)
 #include "network/carry/CarryVceApply.hpp"  // familySlot (M2 v2 apply-family validation)
@@ -737,6 +739,7 @@ namespace GnssProcessor {
         p->move = jval<bool>(json, "network.station_open_move", "station_open_move", false);
         p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
                                              "station_open_move_false_per_day", 0.0288);
+        p->move_block = jval<bool>(json, "network.station_open_move_block", "station_open_move_block", false);
         p->misfit_test = jval<bool>(json, "network.station_misfit_test", "station_misfit_test", false);
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
@@ -757,6 +760,7 @@ namespace GnssProcessor {
         need(!p->route_c_scale || p->move,
              "route_c_scale requires network.station_open_move: where most stations move, route C with the scale stays "
              "quiet and only route D opens them");
+        need(!p->move_block || p->move, "move_block requires network.station_open_move: route D opens the stations it reads");
         need(std::isfinite(p->move_false_per_day) && p->move_false_per_day > 0.0,
              "move_false_per_day must be above 0 (false openings a day over the network)");
         return p;
@@ -2325,6 +2329,7 @@ namespace GnssProcessor {
             rf.window_monitor = jval<bool>(json, "network.ring_fix.window_monitor", "network_ring_fix_window_monitor",
                                            false);
             rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
+            rf.level_agreement = jval<bool>(json, "network.ring_fix.level_agreement", "network_ring_fix_level_agreement", false);
             rf.link_iono_screen = jval<bool>(json, "network.ring_fix.link_iono_screen",
                                              "network_ring_fix_link_iono_screen", false);
             rf.link_iono_screen_false_per_day = jval<double>(json, "network.ring_fix.link_iono_screen_false_per_day",
@@ -9570,6 +9575,34 @@ namespace GnssProcessor {
                           "the position contradicts the held coordinate, or without an answer in 3 hours.",
                           vnc.station_verdict_ask);
             }
+            vnc.station_verdict_question =
+                jval<std::string>(json, "network.station_verdict_question", "station_verdict_question", "off");
+            if (!stationQuestionFormOf(vnc.station_verdict_question))
+                throw std::runtime_error("network.station_verdict_question must be \"off\", \"proof\", \"closing\" "
+                                         "or \"quiet\", got \""
+                                         + vnc.station_verdict_question + "\".");
+            if (vnc.station_verdict_question != "off") {
+                if (!vnc.station_verdict || !vnc.station_verdict_return || !vnc.station_verdict_fraction)
+                    throw std::runtime_error("network.station_verdict_question requires network.station_verdict, "
+                                             "network.station_verdict_return and network.station_verdict_fraction: it reads "
+                                             "rule K's rows in the verdict's windows, and the return's proof answers it.");
+                if (vnc.station_verdict_ask != "off")
+                    throw std::runtime_error("network.station_verdict_question and network.station_verdict_ask are two "
+                                             "answers to one question: arm one of them.");
+                log->info("Network: network.station_verdict_question \"{}\": rule K takes nobody out.  A station with more "
+                          "refused links than the other stations' rate explains, by constellation, is asked: it gives back "
+                          "what it decided since its last ordinary window and stays in, while a still receiver of its own "
+                          "proves its place beside the network; {}.", vnc.station_verdict_question,
+                          vnc.station_verdict_question == "proof"
+                              ? "no bar on new integers"
+                              : "the constellations that asked get no new integer meanwhile");
+                if (vnc.station_verdict_question != "proof" && (!vnc.ring_fix.enable || vnc.ring_fix.order != "certain"))
+                    throw std::runtime_error("network.station_verdict_question with a bar requires network.ring_fix.enable "
+                                             "and network.ring_fix.order \"certain\": after the bar the links come back one "
+                                             "an epoch, the most certain first.");
+            }
+            vnc.station_verdict_question_roles =
+                jval<bool>(json, "network.station_verdict_question_roles", "station_verdict_question_roles", true);
             // The way back (network/qc/StationWayBack.hpp): it proves a final station again by the return's own proof.
             vnc.station_way_back = loadNetworkStationWayBackConfig(json);
             if (vnc.station_way_back->armed()) {
@@ -9657,6 +9690,19 @@ namespace GnssProcessor {
                               "epoch are one displacement is opened at that epoch, and its arcs keep their integers "
                               "unless they slipped as well; {:g} false opening(s) a day allowed for over the network.",
                               so.move_false_per_day);
+                    if (so.move_block) {
+                        if (!vnc.ring_fix.network_stop_test_stations)
+                            throw std::runtime_error("network.station_open_move_block requires "
+                                                     "network.ring_fix.network_stop_test_stations: only that forms the slip "
+                                                     "test's values over a stop of the network.");
+                        if (!vnc.slip_qc.if_phase_td_wet_delay)
+                            throw std::runtime_error("network.station_open_move_block requires "
+                                                     "network.cycle_slip.if_phase_td_wet_delay: the wet delay's change over the "
+                                                     "stop looks like a displacement that all stations share.");
+                        log->info("Network: network.station_open_move_block ON: over a stop of the network neighbours are read "
+                                  "together, and those that moved alike go to route D with their group's displacement (for "
+                                  "stations with another of the group within {:g} km).", kPatchNeighbourM / 1000.0);
+                    }
                 }
             }
             // The misfit test of a station's phases (stationMisfitStands, network/qc/Raim.hpp).
@@ -13219,6 +13265,20 @@ namespace GnssProcessor {
                 throw std::runtime_error(
                     "network.ring_fix.network_stop_test_level needs the chain's slip row (\"slip\" in "
                     "network.phase_datum_eq34_event_rows): a tree edge the test names is unseated by that row.");
+            if (network_config_->ring_fix.level_agreement) {
+                if (network_config_->ring_fix.reattach)
+                    throw std::runtime_error("network.ring_fix.level_agreement and network.ring_fix.reattach both move the tie "
+                                             "of a satellite: arm one of them.");
+                if (networkPhaseDatumEq34Family() != "pair" || !network_phase_datum_eq34_carry_shift_
+                    || !networkPhaseDatumEq34EventRowArmed("kept") || !networkPhaseDatumEq34EventRowArmed("rehost"))
+                    throw std::runtime_error(
+                        "network.ring_fix.level_agreement moves a satellite's tie in both bands by a known step: it needs "
+                        "network.phase_datum_eq34_family \"pair\", network.phase_datum_eq34_carry_shift and the rows \"kept\" "
+                        "and \"rehost\" of network.phase_datum_eq34_event_rows.");
+                if (network_config_->disc_step_class_pairs.empty())
+                    throw std::runtime_error("network.ring_fix.level_agreement declares its steps to receivers through the step "
+                                             "declaration: it needs network.disc_step_class_pairs.");
+            }
             const std::string& af = network_config_->ring_fix.audit_frame_file;
             if (!af.empty() && !std::filesystem::exists(af))
                 throw std::runtime_error("network.ring_fix.audit_frame_file ('" + af + "') does not exist.");
@@ -13284,6 +13344,7 @@ namespace GnssProcessor {
             note(rx.network_stop_test_stations, "network_stop_test_stations");
             note(rx.window_monitor, "window_monitor");
             note(rx.lock_alarm, "lock_alarm");
+            note(rx.level_agreement, "level_agreement");
             note(rx.link_iono_screen, "link_iono_screen");
             note(rx.sign_release, "sign_release");
             note(rx.postfit_monitor, "postfit_monitor");
@@ -16290,6 +16351,8 @@ namespace GnssProcessor {
         // The proof is about the network's own observations of the station, so the network's mask holds here whatever the
         // user's own is (network.closed_loop.elevation_mask_deg).
         c.elevation_mask_deg_ = elevation_mask_deg_;
+        // It runs beside the built-in user, whose trace files have the same names.
+        c.writes_trace_files_ = false;
         return c;
     }
 

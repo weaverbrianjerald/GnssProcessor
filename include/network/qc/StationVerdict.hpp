@@ -246,6 +246,7 @@ struct StationVarianceReading {
 struct StationVerdictCounters {
     // The question to a station that stays in (network.station_verdict_ask; network/qc/StationAsk.hpp).
     StationAskCounters ask;                ///< What the questions did.
+    StationQuestionCounters question;      ///< What their proofs did (network.station_verdict_question; network/qc/StationQuestion.hpp).
     long long sv_namings = 0;              ///< Station-epochs RAIM named over the suspect bar and the verdict read.
     long long sv_guarded = 0;              ///< Station-epochs named over the bar, or swept over the out bar, that the guard did not read.
     long long sv_fit = 0;                  ///< Station-epochs over the suspect bar whose phases fit their noise: not named.
@@ -446,6 +447,14 @@ void stationVerdictNetVarianceRestart(StationVerdictCounters& c);
 void stationVerdictReturned(net::StationVerdictRecord& rec, double now_s);
 
 /**
+ * @brief Starts the pull's evidence again at a station whose held coordinate moves while it stays in (an adoption by a question's
+ *        proof): its open window's largest pull and its windows in a row were read against the old coordinate.
+ * @param rec The station's record (written).
+ * @return Whether there was any.
+ */
+bool stationVerdictPullRestart(net::StationVerdictRecord& rec);
+
+/**
  * @brief Rule K over one closed window: each station's share of ring-fix rows refused for fraction, less the
  *        median share over the stations with rows (the mean of the two middle ones for an even count), read
  *        when the station had rows in each of the @ref StationVerdictRule::kFractionFirstWindows windows
@@ -588,8 +597,9 @@ int networkStationVerdictRunEnd(const NetworkRunEndView& v);
  * @param how     The answer in words, for the report and the event.
  * @param value   The event's value.
  * @param bar     Its threshold.
+ * @param rule    What named it, for the report of a station named again after a return at its held coordinate.
  */
 void stationVerdictOutByAnswer(NetworkRun& run, const GnssTime& time, int station, const std::string& how, double value,
-                               double bar);
+                               double bar, const char* rule = "its own position");
 
 }  // namespace GnssProcessor

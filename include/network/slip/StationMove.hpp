@@ -171,6 +171,7 @@ struct StationMoveDecision {
     double           stat{0.0};    ///< -log10 of that probability, its choice of rows paid for.
     double           bar{0.0};     ///< What @c stat had to reach at the epoch (the step-up over its stations).
     StationMoveCause cause{StationMoveCause::NoDisplacement};
+    bool             by_block{false};   ///< Read with its neighbours (network/slip/StationMoveBlock.hpp): the fit's displacement is its group's.
 
     /// @return The displacement explains the values: the station moved.
     bool moved() const { return cause == StationMoveCause::None; }
@@ -205,6 +206,24 @@ struct StationMoveEpoch {
  * @return The fit; every row of @p in has its value left, the rows left out and the further chains included.
  */
 StationMoveFit stationMoveFit(const StationMoveInput& in, const StationMoveOut& out = {});
+
+/**
+ * @brief The same with the displacement known: only the chains' offsets are read.
+ * @param in     The station's arcs and chains.
+ * @param d_ecef The displacement (m), in the axes of the lines of sight.
+ * @param out    The rows and references to leave out.
+ * @return The fit; @c solved with a row in it, its degrees of freedom without the displacement's three.
+ */
+StationMoveFit stationMoveFitAt(const StationMoveInput& in, const Eigen::Vector3d& d_ecef, const StationMoveOut& out = {});
+
+/**
+ * @brief Adds to @p out the row or the reference whose leaving out takes most off the residuals of @p f.
+ * @param in  The station's arcs and chains.
+ * @param f   A fit of them.
+ * @param out Written: the rows and references left out so far, with one more.
+ * @return False when nothing is left to take out.
+ */
+bool stationMoveLeaveOneMore(const StationMoveInput& in, const StationMoveFit& f, StationMoveOut& out);
 
 /**
  * @brief The level of one reading of an epoch: the chance of any false opening it may take.

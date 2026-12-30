@@ -97,6 +97,7 @@
 #include <optional>
 #include <deque>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace GnssProcessor {
@@ -1233,6 +1234,7 @@ private:
     friend struct FixingReadoutTestAccess;  ///< Fills a fixing step's result and rows ahead of an epoch that is turned away.
     friend struct CovarianceGuardTestAccess;  ///< Hands the guard of the covariance a damaged matrix and reads its counters.
     friend struct CodeBiasGapAntennaTestAccess;  ///< Drives the code-bias gap's two seams on hand-built observations and holds.
+    friend struct ReceiverTraceFilesTestAccess;  ///< Runs the steps that open trace files, of two engines in one process.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
 
@@ -1711,6 +1713,19 @@ private:
     void applyReceiverClassScales(AmbiguityResolverConfig& ar_config) const;
     void seedInitialState();            ///< initializeState + the Earth-centred a-priori fallback.
     void initTraceLoggers();            ///< TraceLogger, the L10 SSR-consumer trace, slip traces.
+    /**
+     * @brief Opens a trace file of this engine in logs/: the one place where the engine does so by a name of its own.
+     *
+     * Under a configuration that writes no trace files (@ref GnssConfig::writesTraceFiles) nothing is opened or
+     * created, and the stream is left failed, as after a file that cannot be opened: its writers test it.
+     *
+     * @param out    The stream.
+     * @param name   The file's name in logs/.
+     * @param cannot The warning up to the path (@ref openTraceFile).
+     * @param header The file's first lines, line ends included.
+     * @return Whether the file is open.
+     */
+    bool openTrace_(std::ofstream& out, std::string_view name, std::string_view cannot, std::string_view header);
 
     // =====================================================================
     // The user's cadence and 1 s carry (RealTimeEngineCarry.cpp, card U1S)

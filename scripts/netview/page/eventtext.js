@@ -8,6 +8,7 @@ const EVENT_TEXT = {
   'RINGFIX/hold': 'whole numbers decided (held from the next epoch)',
   'RINGFIX/release': 'released',
   'RINGFIX/to_tree': 'became a tree link',
+  'RINGFIX/truth_tree': 'simulator: a tree link against the true whole numbers (wrong, or the end of it)',
   'RINGFIX/reattach': 'the tree re-formed through this held link',
   'CHAIN/rehost': 'tree re-formed: a node moved to a new parent',
   'CHAIN/cut_release': 'tree cut: the moved side lets go of its links',

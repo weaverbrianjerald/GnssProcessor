@@ -12,6 +12,7 @@
  * Called by `Application::networkPassASlipScan_`, in the order of its body and not of this file.
  */
 
+#include "network/qc/StationOpen.hpp"         // StationOpenDecision
 #include "network/slip/PassASlipScan.hpp"
 #include "network/slip/SatelliteStep.hpp"
 #include "network/slip/StationMove.hpp"
@@ -109,8 +110,23 @@ StationMoveEpoch passAStationMoveReadStage(const PassAView& v, bool over_stop = 
  * @param v     The PASS A view of the epoch.
  * @param steps The satellites' steps when the slip test takes them out, else nullptr.
  * @param moves The epoch's readings (@ref passAStationMoveReadStage); written: settled, with the values left.
+ * @return Route D's decision: the stations opened and the refusals.
  */
-void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves);
+StationOpenDecision passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* steps, StationMoveEpoch& moves);
+
+/**
+ * @brief Reads the stations of a stop together with their neighbours and hands those that moved to route D
+ *        (@c network.station_open_move_block; network/slip/StationMoveBlock.hpp).
+ *
+ * Sited between route D's reading over a stop and its settling.  Reads the epoch's values over the stop.  Writes the readings of
+ * the stations named, one @c block_read event a group, one @c block_station event for each station of a group that is not the one at
+ * rest, and the run-end counters.
+ *
+ * @param v     The PASS A view of the epoch.
+ * @param moves Route D's readings over the stop; written: the stations named, as read.
+ * @return The stations named; none with the key off or without values.
+ */
+std::set<int> passAStationMoveBlockStage(const PassAView& v, StationMoveEpoch& moves);
 
 /**
  * @brief At the first epoch after a stop of the whole network: route D reads the stations' moves over the stop.
@@ -122,6 +138,9 @@ void passAStationMoveSettleStage(const PassAView& v, const SatelliteStepEpoch* s
  * and their records stay: the stations' own detectors, their resets and the epoch's readings are left as they were, so no
  * arc is restarted for a difference that spans the stop.  The test of the held integers takes the stations opened here as
  * moved (network/ar/RingFixStopStation.hpp).
+ *
+ * With @c network.station_open_move_block the stations are read together with their neighbours in between, and those of a group
+ * that moved are answered as read, with the group's displacement (network/slip/StationMoveBlock.hpp).
  *
  * @param v The PASS A view of the epoch.
  */

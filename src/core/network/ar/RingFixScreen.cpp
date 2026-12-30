@@ -82,7 +82,7 @@ void ringFixScreenAdd(RingFixScreenEpoch& s, const RingFixDecideObs& o, RingFixS
         l.iono_m += linkIonoPairMove(o.lambda1, o.lambda2, Constants::GPS_L1_WAVELENGTH, o.f1 - static_cast<double>(n1),
                                      o.f2 - static_cast<double>(n2));
     l.have_truth = o.have_truth;
-    l.right = o.have_truth && o.truth1 == n1 && o.truth2 == n2;
+    l.right = o.have_truth && o.trueAt(n1, n2);
     s.links.push_back(std::move(l));
 }
 

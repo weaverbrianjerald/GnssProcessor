@@ -14,6 +14,7 @@
 #include "network/state/RunContext.hpp"
 #include "network/qc/PrefitCensus.hpp"   // parseDataClassMask (the prefit census class masks)
 #include "network/qc/StationAsk.hpp"      // stationAskFormOf
+#include "network/qc/StationQuestion.hpp"   // stationQuestionFormOf
 
 #include "config/GnssConfig.hpp"
 #include "config/NetworkConfigTypes.hpp"
@@ -227,6 +228,10 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
     k.station_verdict_pull = config_.getNetworkConfig().station_verdict_pull;
     k.station_verdict_variance = config_.getNetworkConfig().station_verdict_variance;
     k.station_ask = stationAskFormOf(config_.getNetworkConfig().station_verdict_ask).value_or(StationAskForm::Off);
+    // The question the return's proof answers shares the count, the giving back and the first link's test, by system.
+    k.station_question = stationQuestionFormOf(config_.getNetworkConfig().station_verdict_question).value_or(StationQuestionForm::Off);
+    if (k.station_question != StationQuestionForm::Off) k.station_ask = StationAskForm::BySystem;
+    k.question_roles = k.station_question == StationQuestionForm::Off || config_.getNetworkConfig().station_verdict_question_roles;
     if (const auto& wb = config_.getNetworkConfig().station_way_back; wb && wb->armed()) {
         k.station_way_back = true;
         k.way_back_retry_s = wb->retry_s;
@@ -258,6 +263,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
             k.open_c_since_event = so->route_c_since_event;
             k.open_c_scale = so->route_c_scale;
             k.open_move = so->move;
+            k.open_move_block = so->move && so->move_block;
         }
     }
     k.rx_cb_q = config_.networkRxCbCarryQ();

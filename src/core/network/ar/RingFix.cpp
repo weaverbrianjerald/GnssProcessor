@@ -498,7 +498,7 @@ void ringFixWlFeed(RingFixWlWindow& W, RingFixLink& L, const RingFixDecideObs& o
 /// 1 when a pair is the link's true one, 2 when it is not, 0 when the truth is not known.
 int ringFixTruthOf(const RingFixDecideObs& o, long long n1, long long n2) {
     if (!o.have_truth) return 0;
-    return o.truth1 == n1 && o.truth2 == n2 ? 1 : 2;
+    return o.trueAt(n1, n2) ? 1 : 2;
 }
 
 /// Reads the window test for a link that passed every other test of the epoch and keeps its two runs: the epochs in a
@@ -1043,11 +1043,15 @@ std::vector<RingFixEvent> ringFixDecideStep(NetworkRingFix& rf,
             return a.first->id < b.first->id;
         });
         int decided_now = 0;
+        std::set<int> eased_now;   // stations whose links come back after a bar and that have their integer of this epoch
         for (auto& [o, ev] : eligible) {
             RingFixLink& L = rf.links[o->id];
-            if (rf.max_decisions_per_epoch <= 0 || decided_now < rf.max_decisions_per_epoch) {
+            const bool waits = o->one_an_epoch && eased_now.count(o->id.station) != 0;
+            if (waits) ++C.refused_one_an_epoch;
+            if (!waits && (rf.max_decisions_per_epoch <= 0 || decided_now < rf.max_decisions_per_epoch)) {
                 hold(L, *o, ev);
                 ++decided_now;
+                if (o->one_an_epoch) eased_now.insert(o->id.station);
             } else {
                 ev.kind = RingFixEvent::Kind::Refuse;
                 ev.refuse = RingFixRefuse::Cap;
@@ -1287,10 +1291,12 @@ std::vector<RingFixForgottenLink> ringFixForgetStation(NetworkRingFix& rf, int s
     return released;
 }
 
-std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s) {
+std::vector<RingFixLinkId> ringFixReleaseStationSince(NetworkRingFix& rf, int station, double since_s, double now_s,
+                                                      const std::string& systems) {
     std::vector<RingFixLinkId> released;
     for (auto& [id, L] : rf.links) {
         if (id.station != station || !L.held || L.decided_s < since_s - 1e-6) continue;
+        if (!systems.empty() && (id.sat.empty() || systems.find(id.sat.front()) == std::string::npos)) continue;
         ringFixUnholdLink(L, now_s, RingFixUnholdKind::Release);
         ++rf.counters.released[static_cast<std::size_t>(RingFixRelease::Opening)];
         released.push_back(id);
@@ -1507,6 +1513,7 @@ void ringFixWriteMemory(const NetworkRingFix& rf, std::ostream& os) {
             os << fmt::format("RX,{},{},{},{},{},{},{},{},{},{},{},{}\n", id.station, id.sat, id.sig1, id.sig2,
                               L.crossing.since_s, static_cast<int>(L.crossing.cls), b(L.crossing.carry_fresh),
                               L.crossing.n1, L.crossing.n2, L.crossing.agree, L.crossing.epochs, L.crossing.d_gf_m);
+    ringFixWriteLevelMemory(rf.level, os);   // nothing with network.ring_fix.level_agreement off
     ringFixWriteSignMemory(rf, os);
 }
 
@@ -1518,6 +1525,10 @@ bool ringFixReadMemoryLine(NetworkRingFix& rf, const std::vector<std::string>& f
     const auto D = [&](std::size_t i) { return std::stod(f[i]); };
     const auto B = [&](std::size_t i) { return f[i] == "1"; };
     if (tag == "RSB" || tag == "RSG") return ringFixReadSignLine(rf, f);
+    if (tag == "RAA" || tag == "RAL" || tag == "RAM" || tag == "RAU") {
+        RingFixLevelAgreement unread;   // a run without the rule reads its lines and drops them
+        return ringFixReadLevelLine(rf.level.on ? rf.level : unread, f) || (!rf.level.on && tag == "RAU");
+    }
     try {
         if (tag == "RF0" && f.size() == 2) { rf.t0_s = D(1); return true; }
         if (tag == "RL" && f.size() == 35) {

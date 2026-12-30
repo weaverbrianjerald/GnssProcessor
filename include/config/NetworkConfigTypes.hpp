@@ -2498,6 +2498,16 @@ namespace GnssProcessor {
         /// record ("lock"), a run-end line.  Nothing is released and no product changes.  False (default): off,
         /// byte-identical.
         bool lock_alarm{ false };
+        /// @c network.ring_fix.level_agreement: a satellite's level follows its free links when they agree
+        /// (network/ar/RingFixLevelAgreement.hpp).  A satellite that one station ties to the network takes that
+        /// station's error as its phase level and keeps it through a change of the tie.  When 5 or more of its free links,
+        /// 3 times its held ones or more, agree within 0.10 cycle on a common fraction over 0.15 cycle and 3 stated sigmas
+        /// for 10 minutes, the next election hangs it on the link nearest that fraction by a known step that its carried
+        /// values take; its held links are decided again, its old tie keeps no integer, receivers get the discontinuity
+        /// mark; not again within 90 minutes.  Needs @c network.phase_datum_eq34_family "pair",
+        /// @c network.phase_datum_eq34_carry_shift, the rows "kept" and "rehost" and @c network.disc_step_class_pairs;
+        /// refused together with @c reattach.  False (default): off, byte-identical.
+        bool level_agreement{ false };
         /// @c network.ring_fix.link_iono_screen: the link ionosphere screen (network/ar/RingFixScreen.hpp).  Every
         /// epoch, the slant ionosphere of every link with a whole pair (held, a tree edge, or about to be decided, at
         /// the pair it would take) against the surface of its neighbours on the same satellite, the link left out of the
@@ -4819,6 +4829,29 @@ namespace GnssProcessor {
          * Default "off": rule K's own out edge, to the byte (network/qc/StationAsk.hpp).
          */
         std::string station_verdict_ask{ "off" };
+        /**
+         * @brief The question answered by the return's own proof (@c network.station_verdict_question): "off", "proof", "closing"
+         *        or "quiet".
+         *
+         * On, rule K takes no station out.  A station whose refused links are improbable by constellation at the other
+         * stations' rate in the same ten minutes is asked, a satellite that most other stations refuse left out.  It
+         * gives back the integers it decided since its last ordinary window and stays in, while a still receiver of its
+         * own proves its place beside the network with the return's bars.  Settled at the held place, the question is
+         * closed; settled elsewhere and taken as the return takes it, the station enters cold at the new place; settled
+         * elsewhere and not taken, it stays in and the proof goes on.  A proof not settled in three hours goes on once for as
+         * long again while its receiver holds its integers, and begins again otherwise.  No
+         * station goes out for want of an answer.  "proof" sets no bar.  The two others bar new integers of the
+         * constellations that asked while the question stands (the whole station when another one asks as well), and name
+         * what ends the bar: the closing alone ("closing"), or also a window with evidence and without a refused link
+         * ("quiet") (network/qc/StationBar.hpp); they need network.ring_fix in the order "certain".  Requires
+         * @c network.station_verdict, @c network.station_verdict_return and @c network.station_verdict_fraction, and not
+         * together with @c network.station_verdict_ask.  Default "off", to the byte (network/qc/StationQuestion.hpp).
+         */
+        std::string station_verdict_question{ "off" };
+        /// The bar of @c network.station_verdict_question gives up the station's datum roles of the barred constellations as
+        /// well (@c network.station_verdict_question_roles, default true): it is neither a component's datum receiver nor a
+        /// satellite's host there while another station can be.  False: new integers alone.  Read with a bar only.
+        bool station_verdict_question_roles{ true };
         /// The earthquake response (@c network.station_open_*; the fields and their defaults are in
         /// config/StationOpenConfig.hpp, held apart so that a change to them does not recompile every reader of this
         /// header).  Null outside the network mode; off by default: nothing is opened, byte-identical.

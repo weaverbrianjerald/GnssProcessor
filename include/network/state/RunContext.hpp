@@ -515,7 +515,9 @@ namespace GnssProcessor {
         int  station_verdict_fraction_windows{1};   ///< Rule K: read windows in a row at or over the bar that name a station (network.station_verdict_fraction_windows).
         bool station_verdict_pull{};   ///< The pull: a station whose carried position offset stands far outside its prior goes out (network.station_verdict_pull).
         bool station_verdict_variance{};   ///< Rule V: a station whose post-fit rows grew noisier than its own start goes out (network.station_verdict_variance).
-        StationAskForm station_ask{StationAskForm::Off};   ///< The question to a station that stays in, in place of rule K's out edge (network.station_verdict_ask).
+        StationAskForm station_ask{StationAskForm::Off};   ///< The question to a station that stays in, in place of rule K's out edge (network.station_verdict_ask; BySystem with network.station_verdict_question).
+        StationQuestionForm station_question{StationQuestionForm::Off};   ///< That question answered by the return's own proof (network.station_verdict_question).
+        bool question_roles{true};   ///< Its bar gives up the station's datum roles of the barred constellations too (network.station_verdict_question_roles).
         bool   station_way_back{};           ///< The way back: a station out for good is proven again after a wait (network.station_verdict_retry).
         double way_back_retry_s{86400.0};    ///< Its first wait (s; network.station_verdict_retry_s).
         double way_back_every_s{0.0};        ///< After the third failed retry: the wait before each further try (s; network.station_verdict_retry_every_s; 0: given up).
@@ -540,6 +542,8 @@ namespace GnssProcessor {
         bool   open_c_scale{false};   ///< network.station_open_route_c_scale: route C's group against the sweep's own scale.
         /// network.station_open_move: route D, a station's own move read from the slip test (network/slip/StationMove.hpp).
         bool   open_move{false};
+        /// network.station_open_move_block: over a stop, neighbours read together for route D (network/slip/StationMoveBlock.hpp).
+        bool   open_move_block{false};
         /// network.station_open_move_false_per_day: route D's one number, and the level of the misfit test
         /// (stationMisfitLevel, network/qc/Raim.hpp).  Read from the file whether the response is on or not.
         double open_move_false_per_day{0.0288};
@@ -1751,9 +1755,9 @@ namespace GnssProcessor {
         // present line of sight is demoted regardless of its own band state.  A resume restores tight carries; without
         // the slip tests' memory the first epochs have no working test anywhere in the network against fully warm
         // state.  Where the station memory section brings that memory back, the restore sets this to 0.  That is the
-        // flicker hazard at scale, and the one case the per-arc rule cannot see, because
-        // every arc looks like a first sighting to an empty si_arc.  0 on every cold start,
-        // so cold starts are exempt.
+        // flicker hazard at scale, and the one case the per-arc rule cannot see: it reads the
+        // arcs' band history, which comes back with the state (lines OB), and not whether a test
+        // works.  0 on every cold start, so cold starts are exempt.
         int si_resume_warmup_ep = 0;   ///< epochs left of the post-resume warm-up during which every present line of sight is demoted; 0 on a cold start
 
         // --- product-referenced measurement admission ---
