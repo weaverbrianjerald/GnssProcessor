@@ -661,6 +661,10 @@ TEST(StationQuestionFar, HeldIntegersFarFromThePlaceAndPastTheirSigma) {
     EXPECT_FALSE(stationQuestionFar(p, e));   // 5 cm at 1.1 cm stated
     e.offset_enu = {-0.04, 0.04, 0.5};        // across, any direction
     EXPECT_TRUE(stationQuestionFar(p, e));
+    p.var_phase = R::kVarPhaseMax;
+    EXPECT_TRUE(stationQuestionFar(p, e));
+    p.var_phase = R::kVarPhaseMax + 0.01;     // its phases do not fit where it stands: no word
+    EXPECT_FALSE(stationQuestionFar(p, e));
 }
 
 TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone) {

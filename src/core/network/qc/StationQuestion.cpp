@@ -94,7 +94,7 @@ bool stationQuestionProofMayGoOn(const StationUser& u, double now_s) {
 
 bool stationQuestionFar(const StationUserProof& p, const StationUserEpoch& e) {
     const double across = std::hypot(e.offset_enu.x(), e.offset_enu.y());
-    return p.epochs > 0 && (p.fail & kStationUserBarHold) == 0 && across > kStationQuestionFarM
+    return p.epochs > 0 && (p.fail & kStationUserBarHold) == 0 && !(p.var_phase > StationUserRule::kVarPhaseMax) && across > kStationQuestionFarM
         && across > kStationQuestionFarSigmas * std::max(e.sigma_enu.x(), e.sigma_enu.y());
 }
 

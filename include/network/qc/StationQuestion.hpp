@@ -36,7 +36,8 @@
  * place, by @ref kStationQuestionFarSigmas of its stated sigmas, has said that the coordinate is wrong before it has settled where
  * the station is.  Kept in for the rest of the proof, the wrong coordinate drew the satellites' levels along for hours.  From this
  * distance on a settled proof is taken without the place test, so the word anticipates the proof and overrules nothing.  It counts
- * only while the estimate stands still, and a receiver that drifts is replaced before it says a word (network/qc/StationSecondProof.hpp).
+ * only while the receiver's phases fit it, by the settle test's own bar (@ref StationUserRule::kVarPhaseMax; before the bar's six windows
+ * are full it is not asked), and while the estimate stands still, and a receiver that drifts is replaced before it says a word (network/qc/StationSecondProof.hpp).
  *
  * **The proof after "far" begins with a new receiver**, as after every other out edge.  The receiver that said "far" was begun
  * at the question, so inside whatever made the station's links refused.  Where that was a fault of the station's code and not
@@ -177,7 +178,8 @@ inline constexpr double kStationQuestionFarSigmas = 5.0;
 
 /**
  * @brief Whether a question's receiver says that the station is far from its held place: its integers held at each of the last
- *        @ref StationUserRule::kHoldEpochs epochs, and past both bounds above.
+ *        @ref StationUserRule::kHoldEpochs epochs, its phase ratio within the settle test's bar, and past both bounds above.  Of 52
+ *        words on file 49 had a ratio of at most 0.20 or none yet, the three of a station at rest 0.55 and 0.65.
  * @param p The proof after the epoch.
  * @param e The epoch.
  */
