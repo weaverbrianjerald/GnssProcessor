@@ -96,23 +96,26 @@ std::vector<RingFixLevelGuardOff> ringFixLevelGuardStep(RingFixLevelGuard& g, co
         g.firm.erase(it->first);
         it = g.seen_s.erase(it);
     }
-    const auto becomesFirm = [&](std::set<std::string>::iterator it, const char* cause) {
-        off.push_back({*it, cause});
-        g.firm.insert(*it);
-        return g.open.erase(it);
-    };
-    for (auto it = g.open.begin(); it != g.open.end();) it = moved.count(*it) != 0 ? becomesFirm(it, "moved") : std::next(it);
-    // One that became firm may make the next one so: until nothing changes.
+    for (const std::string& sat : moved)
+        if (g.open.erase(sat) != 0) {
+            off.push_back({sat, "moved"});
+            g.firm.insert(sat);
+        }
+    // Every satellite of the tree that is not firm: the open ones, and those that rose or came back since the guard began.  One
+    // that became firm may make the next one so: until nothing changes.
     for (bool more = true; more;) {
         more = false;
-        for (auto it = g.open.begin(); it != g.open.end();) {
+        for (const std::string& sat : ties.sats) {
+            if (g.firm.count(sat) != 0) continue;
             std::size_t n = 0;
             for (const auto& [station, sats] : ties.held)
-                if (station != g.receiver && sats.count(*it) != 0
+                if (station != g.receiver && sats.count(sat) != 0
                     && std::any_of(sats.begin(), sats.end(), [&](const std::string& s) { return g.firm.count(s) != 0; }))
                     ++n;
-            if (n < kRingFixLevelMinLinks) { ++it; continue; }
-            it = becomesFirm(it, "held");
+            if (n < kRingFixLevelMinLinks) continue;
+            off.push_back({sat, g.open.erase(sat) != 0 ? "held" : "risen"});
+            g.firm.insert(sat);
+            g.seen_s[sat] = now_s;
             more = true;
         }
     }

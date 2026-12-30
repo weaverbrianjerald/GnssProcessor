@@ -35,7 +35,9 @@
  * datum it is, and reads the requests of that same epoch again: the question comes after the rule in the epoch, the election
  * at the next.  A request refused there gives its hold-off back.  An agreement that began before the guard goes on when the
  * votes that count agree too.  An open satellite becomes firm when the rule moves it (cause moved), or when @ref kRingFixLevelMinLinks
- * stations hold it beside a firm one (cause held); it leaves the guard with the tree (cause left).  The guard ends with its last
+ * stations hold it beside a firm one (cause held); it leaves the guard with the tree (cause left).  A satellite that rises or
+ * comes back while the guard stands is neither: it becomes firm in the same way, held beside a firm one (cause risen), and the
+ * guard does not wait for it.  The guard ends with its last
  * open satellite, or when the receiver's proof finds it at its held place (cause proven).  Where every satellite is held
  * beside a firm one already, nothing is in doubt and it does not begin.  There is no time in it.  Another question to a datum
  * receiver of the family replaces a guard that stands (cause replaced): what was open stays so.  The end "proven" is for the
@@ -62,10 +64,10 @@ struct RingFixLevelTies {
     std::set<std::string>                sats;     ///< The satellites of the tree.
 };
 
-/// An open satellite that left the guard.
+/// A satellite whose level is settled again, or that left the guard.
 struct RingFixLevelGuardOff {
     std::string sat;     ///< The satellite.
-    const char* cause;   ///< "moved", "held" or "left".
+    const char* cause;   ///< "moved", "held", "risen" or "left".
 };
 
 /**
@@ -109,12 +111,12 @@ RingFixLevelGuarded ringFixLevelGuardRead(const RingFixLevelGuard& g, const Ring
                                           const std::vector<RingFixLevelLink>& links, const std::vector<int>& held_stations);
 
 /**
- * @brief One epoch of a guard: the open satellites that become firm or left the tree.
+ * @brief One epoch of a guard: the satellites that become firm, and the open ones that left the tree.
  * @param g      The guard (written).
  * @param ties   The epoch's ties.
  * @param moved  The satellites the election moved at this epoch.
  * @param now_s  The epoch (continuous GPS seconds).
- * @return The satellites that are no longer open, with their causes; the guard is over when none is open.
+ * @return Those satellites with their causes; the guard is over when none is open.
  */
 std::vector<RingFixLevelGuardOff> ringFixLevelGuardStep(RingFixLevelGuard& g, const RingFixLevelTies& ties,
                                                         const std::set<std::string>& moved, double now_s);

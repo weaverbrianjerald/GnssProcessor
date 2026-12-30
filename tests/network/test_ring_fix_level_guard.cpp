@@ -356,6 +356,33 @@ TEST(RingFixLevelGuardStep, FiveStationsMakeASatelliteFirmAndFourDoNot) {
     EXPECT_EQ(g.firm.count("E24"), 1u);
 }
 
+TEST(RingFixLevelGuardStep, ASatelliteThatRisesOrComesBackBecomesFirmAsAnOpenOneDoes) {
+    RingFixLevelGuard g = cut();
+    RingFixLevelTies t = ties();
+    ringFixLevelGuardStep(g, t, {}, 1000.0);
+    // E31 rises: stations 40 to 44 hold it alone, so they are no witnesses yet.
+    t.sats.insert("E31");
+    for (int s = 40; s <= 44; ++s) t.held[s] = {"E31"};
+    for (int s = 20; s <= 23; ++s) t.held[s].insert("E31");
+    EXPECT_TRUE(ringFixLevelGuardStep(g, t, {}, 1030.0).empty());   // four beside a firm one
+    EXPECT_FALSE(ringFixLevelVoteCounts(g, t, 40, "E24"));
+    t.held[24].insert("E31");
+    std::vector<RingFixLevelGuardOff> off = ringFixLevelGuardStep(g, t, {}, 1060.0);
+    ASSERT_EQ(off.size(), 1u);
+    EXPECT_EQ(off[0].sat, "E31");
+    EXPECT_STREQ(off[0].cause, "risen");
+    EXPECT_TRUE(ringFixLevelVoteCounts(g, t, 40, "E24"));
+    EXPECT_EQ(g.open, (Names{"E05", "E10", "E18", "E24", "E25"}));   // the open ones are as they were
+    // It sets, and is no one's reference; it comes back, and has to be held beside a firm one again.
+    t.sats.erase("E31");
+    ringFixLevelGuardStep(g, t, {}, 1090.0 + kRingFixLevelBreakS);
+    EXPECT_EQ(g.firm.count("E31"), 0u);
+    t.sats.insert("E31");
+    off = ringFixLevelGuardStep(g, t, {}, 1120.0 + kRingFixLevelBreakS);
+    ASSERT_EQ(off.size(), 1u);
+    EXPECT_STREQ(off[0].cause, "risen");
+}
+
 // ---- The snapshot's lines ----
 
 TEST(RingFixLevelGuardMemory, AGuardRoundTripsAndARunWithoutTheRuleDropsIt) {
