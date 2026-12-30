@@ -321,3 +321,42 @@ Tasks `sp_obs_c`, `sp_sim_c` (every closing), `sp_kit_a` (the first form of the 
 cost of the wide fresh start (I had 0.3 %).
 
 **Not shown:** each rule acts at one station of one day. Why KIT3's receiver drifts and what in MBAR's state makes its links refused is not known. YKRO on day 143 stays as it was: its question is not closed before midnight. No run restarts inside a question that was asked again; a unit case carries the saved line.
+
+## 12. Five mends after the trial (2026-12-30)
+
+The trial on 183659c met eleven of twelve conditions; day 143 held 1.31 % fewer links than without the key (1.0 % allowed), at MBAR and YKRO (`gates/week_1228/reports/pair-judge_10.md`). Order: `gates/week_1228/orders/second_proof_mends.md`. No new key.
+
+**1. A station refused again after a closing at its held place begins afresh at once.** When: its links still come back from the bar that stood at that closing (its easing), so no ordinary window came since its place was proved. No number of minutes: of the 15 askings within two hours of a closing on file, the nine of up to ten minutes stand under the easing. Of the six later ones four, after 20 to 26 minutes, followed a fresh start, one came after an ordinary window (32 minutes) and one after 100 minutes. (The message of 12ce6d0 counts these six wrongly.) At a second closing only while the bar stands. Once in a row of questions, each asked within the wait after the one before.
+
+**2. A question's receiver is read for drift at every window's close,** its integers held for the half hour that is read, and "far" counts only while its phase ratio is within the settle test's 0.38.
+
+**3. The second receiver dropped within one question takes the station out.** No case on file reaches it; a unit case does.
+
+**4. "Agrees" may be said before the second receiver's stated sigma suffices,** its other four bars standing, at a window's close: the held place is more than five of its own sigmas away, the first proof's place is not, and across the two differ by at most three of the root sum of squares of two proofs like the first (9 to 13 mm by what each states). The first proof's place is adopted then. A second proof that settles is adopted at its own place, as before.
+
+- *First form, as ordered (2498edc): the first proof's place always, the second's own sigma in the bar.* Three of the four creeping antennas that agreed were adopted 12 to 15 mm behind; one of them had been adopted 4 mm off before. No cap in millimeters is built: across, the second states at most 4.0 mm when it agrees, but the bar with that sigma in it is 16 to 25 mm wide, and that, not the sigma, let the antennas through.
+
+**5. The saved line SQ is read in its older forms** (13 and 15 fields). A damaged line SQ or SF costs its own station's state and is said, and no longer brings back the signal check's warm-up. A damaged line of any other kind still does; that rule is the section's (`StationMemory.cpp`, the condition on malformed lines) and is not touched.
+
+| case | 183659c | now |
+|---|---|---|
+| day 143, held links beside today's 384,388 | -1.31 % | -0.89 % |
+| MBAR from 20:30, today 5,517 | 3,825 | 4,981 |
+| YKRO from 18:30, today 3,854 | 429, question open at midnight | 884, closed at the held place 23:36 |
+| KIT3, day 153, to 15:00 | asked, a word withheld, afresh 11:59 | afresh 09:00, no question; +288 links |
+| eight observed days together | -0.42 % | -0.39 %, the worst -0.93 % (day 154, untouched) |
+| nine faults of ten hours, wrong links | 7,423 | 6,036; held links -0.02 % |
+| S38, 1.2 m for two hours, wrong links | 1,563 | 1,563: it is never asked again |
+| 18 planted stations, hours out in the middle | 4.3 (one not back) | 3.1 (all back), at most 6.0 mm off |
+| S26, S32, held links beside today | -1.10 %, -1.62 % | -0.49 %, -1.35 % |
+| S38, four hours | back at its held place 14:35 | the same bytes |
+
+**What each gives up.** YKRO's new receiver finds no integers for two hours and twenty minutes and holds a quarter of today's links. S32 stays over 1.0 %: two thirds of it is S33, at rest, asked on small counts while it is the datum receiver and out for 1.9 hours. Under a fault that lasts, S12 and S43 hold about 1,400 links fewer each and half as many wrong ones.
+
+**Not used before the last form was fixed:** six planted stations, back after 3.2 hours in the middle, five by the early word, none over 5.2 mm off. At S33 the first proof stood 12.2 mm off: the early word was refused, and the station was adopted at the second's place, 2.4 mm off. Six creeping antennas at 10 and 15 mm an hour: four the same products as on 183659c. The other two were adopted by the early word while they still moved. S51 at 10 mm an hour: 18.5 mm behind, 11.1 mm on 183659c, asked again an hour later, 2,139 link-epochs fewer (0.29 % of the network's). S39 at 15 mm an hour: 17.2 mm behind, where 183659c did not adopt it. Both stay under the 2 cm the return calls a move, no wrong link in either form. The second receiver's own place stood 8.1 and 9.7 mm behind there; at the planted stations it is the worse one at its largest (7.9 mm for 6.0).
+
+**Key off:** 19 of 19 networks the same bytes as b0cb278 in the products and every table; 7,996 unit cases, 7,939 passed, 57 skipped, 0 failed. Seven undoings are caught by seven cases.
+
+**Not shown:** receivers; a restart in a run; the bound in a run; the early word on an observed day, for no station was adopted on the eight.
+
+Tasks `sp_m1` to `sp_m6`, `sp_m6c`, `sp_off_m`; forecasts `FORECAST_m1.md` to `FORECAST_m6c.md`, frozen before their runs.
