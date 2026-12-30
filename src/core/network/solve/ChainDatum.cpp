@@ -877,7 +877,8 @@ int untiedMoveArc(const ChainElection& el, const ChainGraph& cg, const ChainFami
 }
 
 /// The moves the level agreement asks of this election for one family (network.ring_fix.level_agreement): each that can be
-/// taken in both bands goes to @c level_now with its arc; any other is recorded as missed with its cause.  A move can be
+/// taken in both bands goes to @c level_now with its arc; any other is recorded as missed with its cause and gives its
+/// satellite's hold-off back.  A move can be
 /// taken when its link is an arc of this election's graph on both bands, not slipped, its station not barred, and both bands'
 /// floats are carried.
 void takeLevelMoves(ChainElection& el, const ChainFamily& fam, const ChainGraph& cg) {
@@ -914,6 +915,7 @@ void takeLevelMoves(ChainElection& el, const ChainFamily& fam, const ChainGraph&
         if (cause != nullptr) {
             for (const std::string& sig : {m.sig1, m.sig2}) L.outcomes.push_back({m.family, sat, sig, m.station, false, 0.0, cause});
             L.counters.missed += 2;
+            ringFixLevelGiveBack(L, m, sat);   // nothing of the tree was touched
         } else {
             el.level_arc[sat] = arc;
             el.level_now[sat] = m;

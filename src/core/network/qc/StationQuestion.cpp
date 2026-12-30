@@ -115,6 +115,39 @@ bool stationQuestionProofExtend(NetworkRun& run, const GnssTime& time, const std
     return true;
 }
 
+void stationQuestionOutFar(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
+                           const StationUserEpoch& e) {
+    // ---- From the run ----
+    const NetStation& sta = run.setup.stations[static_cast<std::size_t>(station)];
+    StationUserSet& user_set = run.setup.station_users;     // written: the question's receiver dropped, the proof's made
+    StationVerdictCounters& c = run.ctx.counters;           // written
+    const bool topo = run.config.getNetworkConfig().trace_topology;
+    // ---- End of the bindings ----
+    const double now_s = TimeUtils::continuousGpsSeconds(time);
+    const auto asked = user_set.asked.find(station);
+    const std::string how =
+        fmt::format("far from its held place, {:.0f} min after the question: its own receiver holds its integers for {} epoch(s) "
+                    "at E {:.4f} N {:.4f} m (stated {:.4f} {:.4f} m)", (now_s - rec.ask.open_s) / 60.0,
+                    asked != user_set.asked.end() ? asked->second->proof.held_run : 0, e.offset_enu.x(), e.offset_enu.y(),
+                    e.sigma_enu.x(), e.sigma_enu.y());
+    ++c.question.far_out;
+    stationBarEnd(run, time, station, rec.ask, "far", false);
+    stationAskEnd(run, time, topo, station, rec, "far");   // the receiver that said so goes with the question
+    stationVerdictOutByAnswer(run, time, station, how, std::hypot(e.offset_enu.x(), e.offset_enu.y()), kStationQuestionFarM,
+                              "its own receiver, far");
+    if (rec.final_out != net::StationVerdictFinal::None) return;   // no proof now: the way back begins one
+    std::unique_ptr<StationUser> fresh = makeStationUser(run, sta, now_s);
+    fresh->from_question = true;
+    ++c.sv_users_started;
+    if (!fresh->engine) ++c.sv_user_init_failed;
+    if (topo)
+        run.traces.emitEvent(time, "TOPOLOGY", "sta_user_started", "", sta.name, std::nullopt, std::nullopt,
+                             fresh->engine ? "prove" : "init_failed",
+                             fmt::format("out_since={:.1f};held_arp={:.4f},{:.4f},{:.4f};cause=far", stationVerdictTowOf(rec.out_s),
+                                         fresh->held_arp.x(), fresh->held_arp.y(), fresh->held_arp.z()));
+    user_set.users[station] = std::move(fresh);
+}
+
 void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
     NetworkRunContext& ctx = run.ctx;
     if (ctx.knobs.station_question == StationQuestionForm::Off) return;
@@ -230,24 +263,10 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                              fmt::format("{};var_code={:.4f};var_phase={:.4f};fail={};held_run={};epochs={};minutes={:.1f}",
                                          enuText(e->offset_enu, e->sigma_enu), u.proof.var_code, u.proof.var_phase,
                                          stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, minutes));
-        // Far from its held place, its integers held: the coordinate is wrong, and it leaves with its receiver.
+        // Far from its held place, its integers held: the coordinate or the receiver is wrong, and a new receiver tells which.
         if (word == StationProofWord::Open && u.proof.window_closed && stationQuestionBars(ctx.knobs.station_question)
             && stationQuestionFar(u.proof, *e)) {
-            const double far_m = std::hypot(e->offset_enu.x(), e->offset_enu.y());
-            std::unique_ptr<StationUser> receiver = std::move(slot);
-            ++q.far_out;
-            stationBarEnd(run, se.time, si, rec.ask, "far", false);
-            stationAskEnd(run, se.time, topo, si, rec, "far");
-            stationVerdictOutByAnswer(run, se.time, si,
-                                      fmt::format("far from its held place, {:.0f} min after the question: its own receiver holds "
-                                                  "its integers for {} epoch(s) at E {:.4f} N {:.4f} m (stated {:.4f} {:.4f} m)", minutes,
-                                                  receiver->proof.held_run, e->offset_enu.x(), e->offset_enu.y(),
-                                                  e->sigma_enu.x(), e->sigma_enu.y()),
-                                      far_m, kStationQuestionFarM, "its own receiver, far");
-            if (rec.final_out == net::StationVerdictFinal::None) {   // its proof goes on where it stands
-                receiver->from_question = true;
-                user_set.users[si] = std::move(receiver);
-            }
+            stationQuestionOutFar(run, se.time, si, rec, *e);   // the receiver is gone: u and rows end here
             continue;
         }
         if (word == StationProofWord::Open) continue;
@@ -334,7 +353,7 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
                 "start), {} epoch(s) with a solution.  {} question(s) closed at the held place, {:.0f} min after the question "
                 "in the mean; {} at a new place, adopted; {} settled at another place that was not taken; {} proof(s) went on past "
                 "their limit of {:.0f} min, their receiver holding its integers; {} begun again there, {} after a network-wide gap.  {} ended by another out edge, {} by an "
-                "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data, {} station(s) whose receiver stood far from the held place; at {} adoption(s) the pull's "
+                "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data, {} station(s) whose receiver stood far from the held place went out and began a new proof; at {} adoption(s) the pull's "
                 "reading of the old place was dropped; {} stand at the end{}{}.  {} wrong first link(s) opened after a "
                 "closing.  Rule K's own bar named {} time(s) and took nobody out.",
                 q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0,

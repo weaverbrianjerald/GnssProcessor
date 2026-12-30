@@ -223,3 +223,30 @@ either form; here the early handover met it at its worst. The other four datum r
 
 By its own refutation line the trial is missed as well: one receiver is over 5 mm worse. The two branches merge without a conflict in the code and do not compile together: `ChainElection::barred` asks for the constellation here
 (one call in the level agreement's host test, `solve/ChainDatum.cpp`).
+
+## 9. The proof after "far" begins with a new receiver (2026-12-29)
+
+Section 7 sent the receiver that said "far" out with its station. That receiver was begun at the question, so inside whatever had made the station's links refused. `pair-judge` built the case in which that
+is wrong (`gates/week_1228/pair/WRONG_RECEIVER.md`): for two hours the codes of a sound station point 1.2 or 2.4 m away. Its receiver takes wrong integers and keeps them after the fault.
+
+**The mend:** the question's receiver ends with the question, and the proof begins at the out edge with a new one, as after every other out edge. It keeps the one extension of a question's proof. Event
+`sta_user_started` with `cause=far`. Not taken: a second receiver that has to agree before the station goes out. It would keep a station that did move in for half an hour or more longer, which is the harm "far" was
+made to end.
+
+Simulator, 00:00:30 to 08:00, both keys of the pair on, code 8815038 beside bae7b91. Known cases, a trial; forecast `gates/week_1228/pair_mends/FORECAST_six.md` (2bed7c3bec129c27), every line met.
+
+| station | before | now |
+|---|---|---|
+| S05, codes led by 1.2 m | out 02:15, **adopted 8.0 cm off** 04:20 | out 02:15, back at its held place 04:13 |
+| S05, 2.4 m | out 02:20, **adopted 8.3 cm off** 04:15 | out 02:20, back at its held place 04:22 |
+| S40, 1.2 m | out 02:10, **unsettled** 07:10 | out 02:10, back at its held place 04:26 |
+| S40, 2.4 m | out 02:40, **unsettled** 07:10 | out 02:40, back at its held place 04:45 |
+| S20, 1.2 and 2.4 m | never out | the same bytes |
+| S16, moved 6.0 cm | out 01:45, adopted 03:43 | out 01:45, adopted 04:14 at its true place |
+| S03, S10, S13, datum receivers that moved | | the same bytes: they go out at the question, before it has a receiver |
+
+The wrong links of the network at S05 and S40 are the same ones as before; none is new.
+
+**The price:** a station that moved gives up what its proof had done since the question. At 19 of the 20 known stations that went out by "far" that is 30 to 55 minutes (middle 35), at one 160.
+
+**Not mended here:** the return's proof itself accepts a receiver with wrong integers when it begins inside the fault, under rule K as well (S05 with 2.4 m, adopted 8.5 cm off).
