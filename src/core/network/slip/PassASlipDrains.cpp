@@ -230,12 +230,14 @@ StationOpenDecision passAStationMoveSettleStage(const PassAView& v, const Satell
 
     // The stations read as moved, and the bursts of slips no move explains.
     std::map<int, double> moved;   // station -> its statistic
+    std::set<int> by_field;        // of them, read as one field over a stop
     for (const auto& [s, r] : moves.read.station) {
         ++c.d_station_epochs;
         if (r.say.moved()) {
             ++c.d_read;
             if (r.steps_out) ++c.d_read_steps_out;
             moved[s] = r.say.stat;
+            if (r.say.by == StationMoveReadBy::Field) by_field.insert(s);
         } else if (r.in.over_bar >= kStationMoveTriggerArcs) {
             const char* why = stationMoveCauseName(r.say.cause);
             ++c.d_unexplained[why];
@@ -244,7 +246,7 @@ StationOpenDecision passAStationMoveSettleStage(const PassAView& v, const Satell
     }
 
     const StationOpenDecision d =
-        networkStationOpenRouteD(ctx, stations, v.traces, v.se.time, v.pl_now_s, moved);
+        networkStationOpenRouteD(ctx, stations, v.traces, v.se.time, v.pl_now_s, moved, by_field);
     for (const auto& [s, refusal] : d.refused) {   // the slip test's own answer stays
         const char* why = stationOpenRefusalName(refusal);
         ++c.d_refused[why];

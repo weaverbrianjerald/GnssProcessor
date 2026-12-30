@@ -11,7 +11,8 @@
  * Read once for each stop, at the network's first epoch after it, on the values that the unit has formed
  * (@ref EpochEvents, @c slip.stop_values).  There is no response of its own.  A station shown to have moved enters route D's readings
  * as read, with the displacement the field gives it (@ref stationMoveTakeField); route D asks the guards and the frame's floor, opens
- * it and follows it until it settles.
+ * it and follows it until it settles.  These stations do not start route B's window (network/qc/StationOpen.hpp): the field has asked
+ * every station already.
  *
  * Only in a dense network (@ref fieldNetwork).  Elsewhere nothing is read and routes A to D stay as they are: a line at the run's
  * start (@ref networkStationMoveFieldArm), an event and a counter at each stop say so.  The line judges the roster; each stop

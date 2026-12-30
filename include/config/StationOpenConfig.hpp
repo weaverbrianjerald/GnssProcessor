@@ -84,7 +84,7 @@ namespace GnssProcessor {
         bool move_block{ false };
         /// @c network.station_open_move_field (default false): over a stop of the whole network the stations are also read as one
         /// smooth field of displacements (network/slip/StationMoveField.hpp): neighbours moved alike, each by its own amount, as an
-        /// earthquake moves them.  A station shown to have moved by over 5 mm goes to route D as read, with its own displacement.
+        /// earthquake moves them.  A station shown to have moved by over 5 mm goes to route D as read, with its own displacement; such stations do not start route B's window.
         /// Only in a dense network: most stations have three others within 600 km; else nothing is read.  Limits: everybody
         /// moved by 3 to 5 cm is not read, a move of 1 to 3 cm hardly, a station near the fault is left to route D.  Refused
         /// together with @ref move_block, whose needs it shares.  False: byte-identical.

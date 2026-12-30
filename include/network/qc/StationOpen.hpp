@@ -24,6 +24,9 @@
  * alone suffices, a station whose opening stands is opened again when it reads another move, and a station the verdict
  * has out is left to it.  Its stations count toward route
  * A's group at the same epoch, and @c network.station_open_group_min of them open route B's window as route A does.
+ * Stations read as one smooth field over a stop (@c network.station_open_move_field) do not: that reading has asked every
+ * station of the network at once, and the screen, run a moment later on a frame that part of the moved stations still hold,
+ * asks the same question again and opens the ones at rest.  A window opens beside them only when enough other stations stand.
  *
  * A group counts the stations at the bar whose positions are held and that are past their first 600 s: an open
  * station is not counted again, and a station in its first 600 s is not counted (its prominence on entry says
@@ -130,6 +133,8 @@ struct StationOpenDecision {
     int  rest{0};           ///< Stations at the bar, held and past their guard, that do not count (route C: under the horizontal floor).
     bool group{false};      ///< The group stands (route B: one station suffices).
     std::vector<int> open;  ///< The stations to open: those that count, then the rest, each most prominent first.
+    /// Whether an opening of it starts route B's window.  False for a group that stands only with stations read as one field.
+    bool starts_window{true};
     std::vector<std::pair<int, StationOpenRefusal>> refused;   ///< The stations at the bar not opened, and why.
 };
 
@@ -299,6 +304,7 @@ struct StationOpenCounters {
     long long field_named{0};       ///< Stations handed to route D.
     long long field_named_too{0};   ///< ... that route D had read by itself as well.
     long long field_opened{0};      ///< ... that it opened.
+    long long field_no_window{0};   ///< Stops at which its stations alone would have started route B's window.
     std::map<std::string, long long> field_refused;    ///< ... that it did not, by cause.
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
     long long prom_mismatch{0};     ///< Of those, epochs where a station's two prominences differ.
@@ -320,6 +326,7 @@ struct StationOpenState {
     bool      a_prom_final{false};   ///< The epoch's final solve is the one route A read.
     long long d_ep{-1};          ///< The last loop epoch route D opened a station at (-1: none).
     int       d_opened{0};       ///< The stations it opened there.
+    int       d_by_field{0};     ///< ... of which read as one field over a stop.
     StationOpenCounters counters;
 
     /// @return True when the screen is run in full on demand at loop epoch @p loop_ep (route B's window).
@@ -377,11 +384,13 @@ void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, con
  * @param time     The epoch's time (the event's).
  * @param now_s    The epoch (continuous GPS seconds).
  * @param moved    Station index -> the statistic of its move.
+ * @param by_field Those of @p moved that were read as one field over a stop: they do not start route B's window.
  * @return The decision: the stations opened, and every other one of @p moved refused with its cause.
  */
 StationOpenDecision networkStationOpenRouteD(NetworkRunContext& ctx, const std::vector<NetStation>& stations,
                                              NetworkRunTraces& traces, const GnssTime& time, double now_s,
-                                             const std::map<int, double>& moved);
+                                             const std::map<int, double>& moved,
+                                             const std::set<int>& by_field = {});
 
 /// The farthest back route C dates an event (s): the regular sweep's spacing.
 inline constexpr double kStationOpenEventBackS = 300.0;

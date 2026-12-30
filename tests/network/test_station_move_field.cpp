@@ -106,6 +106,45 @@ TEST(StationMoveField, AFieldThatFallsOffIsOpenedByRouteDEachStationWithItsOwnDi
     EXPECT_EQ(n.rows({"pos_open", "route=D"}), static_cast<int>(open.size()));
 }
 
+TEST(StationMoveField, ItsStationsDoNotStartRouteBsWindow) {
+    MoveNet n("field_window", fieldKeys(true), region());
+    quietThenStop(n, fallsOff());
+    ASSERT_GE(n.count().field_opened, 3) << "a group's stations";
+    EXPECT_EQ(n.response().b_first_ep, -1);
+    EXPECT_EQ(n.count().d_groups, 0);
+    EXPECT_EQ(n.count().field_no_window, 1);
+    EXPECT_EQ(n.rows({"field_window", ",not_started,"}), 1);
+}
+
+TEST(StationMoveField, RouteDsOwnGroupBesideItStartsTheWindowAndRouteBLeavesTheFieldsStations) {
+    const std::map<int, double> moved = {{1, 500.0}, {2, 400.0}, {3, 300.0}, {4, 200.0}, {5, 100.0}};
+    MoveNet n("field_window_own", fieldKeys(true), region());
+    n.epoch();
+    const auto routeD = [&](const std::set<int>& by_field) {
+        return networkStationOpenRouteD(n.fx->ctx(), n.fx->setup().stations, n.fx->traces(), n.fx->ep().se.time, n.now_s, moved, by_field);
+    };
+    EXPECT_FALSE(routeD({1, 2, 3}).starts_window) << "two of its own";
+    EXPECT_EQ(n.response().b_first_ep, -1);
+    EXPECT_TRUE(routeD({1, 2}).starts_window) << "three of its own";
+    EXPECT_GE(n.response().b_first_ep, 0);
+    EXPECT_EQ(n.response().a_group, (std::set<int>{1, 2, 3, 4, 5}));
+}
+
+TEST(StationMoveField, RouteAOpensAStationBesideItAndStartsNoWindowOnItsAccount) {
+    for (const bool field : {true, false}) {
+        MoveNet n(field ? "field_and_a" : "own_and_a", fieldKeys(true), region());
+        n.epoch();
+        networkStationOpenRouteD(n.fx->ctx(), n.fx->setup().stations, n.fx->traces(), n.fx->ep().se.time, n.now_s, {{1, 500.0}, {2, 400.0}},
+                                 field ? std::set<int>{1, 2} : std::set<int>{});
+        const StationOpenDecision one = networkStationOpenRouteA(n.fx->run(), n.fx->ep(), {{5, 20.0}});
+        EXPECT_EQ(one.open, std::vector<int>{5}) << "they count toward its group as before";
+        EXPECT_EQ(one.starts_window, !field);
+        EXPECT_TRUE(networkStationOpenRouteA(n.fx->run(), n.fx->ep(), {{5, 20.0}, {6, 20.0}, {7, 20.0}}).starts_window) << "a group by itself";
+        networkStationOpenRouteALanded(n.fx->run(), n.fx->ep(), one, {{5, 20.0}});
+        EXPECT_EQ(n.response().b_first_ep >= 0, !field);
+    }
+}
+
 TEST(StationMoveField, NothingMovedOpensNobody) {
     MoveNet n("field_rest", fieldKeys(true), region());
     quietThenStop(n, {});
