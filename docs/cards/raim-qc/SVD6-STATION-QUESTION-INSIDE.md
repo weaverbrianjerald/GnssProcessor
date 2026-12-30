@@ -411,7 +411,7 @@ Found in the frame's draw (`gates/week_1228/reports/frame-proof_02.md`, bar H10)
 | the other 31 of 36 cases | | the same products |
 | 23 simulator cases: wrong links, held and tree | 9 and 0 | 9 and 0 |
 
-**With 2.5 hours more:** the cases' data end 25 to 60 minutes after the old removal, so no question closes in them. At their last windows JUNT and P375 stand 2.0 and 1.3 mm from the carried place, their stated sigma the only bar left (P375 steadiness too); right links +0.44 % and +0.35 %. The network's place of KFRC has come from 121 mm to 42 mm from its receiver's, with 19 mm stated.
+**With 2.5 hours more:** the cases' data end 15 to 35 minutes after the old removal, so no question closes in them. At their last windows JUNT and P375 stand 2.0 and 1.3 mm from the carried place, their stated sigma the only bar left (P375 steadiness too); right links +0.44 % and +0.35 %. The network's place of KFRC has come from 121 mm to 42 mm from its receiver's, with 19 mm stated.
 
 **The bytes with the frame keys off,** beside the mend tip: 19 of 19 networks as armed, six cases of the trial, all products and tables the same; 8,001 unit cases, 7,946 passed, 55 skipped, 0 failed.
 
