@@ -5,14 +5,14 @@
 - **id:** SLA
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-29. A satellite that one station ties to the network takes that station's error as its phase level and keeps it through a change of the tie: every other link stands off the integers by the same part of a cycle and is refused, for one to three hours. The rule (`network.ring_fix.level_agreement`, default off) moves the tie onto a free link by a known step when five or more free links agree for ten minutes.
-- **dates:** 2026-12-29
-- **knobs / posture:** `network.ring_fix.level_agreement` (default off). Read beside it: `network.ring_fix.reattach` (parked, unchanged, refused together), `network.phase_datum_eq34_event_rows`, `network.disc_step_class_pairs`.
+- **summary:** Pre-registered 2026-12-29. A satellite that one station ties to the network takes that station's error as its phase level and keeps it through a change of the tie: every other link stands off the integers by the same part of a cycle and is refused, for one to three hours. The rule (`network.ring_fix.level_agreement`, armed since 2026-12-30 in the seven two-system reference files) moves the tie onto a free link by a known step when five or more free links agree for ten minutes.
+- **dates:** 2026-12-29, 2026-12-30
+- **knobs / posture:** `network.ring_fix.level_agreement`, loader default off; ARMED since 2026-12-30 in the seven GPS + Galileo reference files, with `network.station_verdict_question` "quiet". Read beside it: `network.ring_fix.reattach` (parked, unchanged, refused together), `network.phase_datum_eq34_event_rows`, `network.disc_step_class_pairs`.
 - **code:** branch `net/sat-level-one-link-2026-12-29` from `int/2026-12-01` (`b1bae24`): `network/ar/RingFixLevelAgreement`, the level row in `network/solve/ChainDatum.cpp`, a hold stage in `network/ar/RingFixSeams.cpp`; `tests/network/test_ring_fix_level_agreement.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_sl`; tools, forecasts and outputs `D:/GnssProcessorSupport/gates/week_1228/sat_level/`.
 - **source:** row 69 of the open defects (satellite E30 with station S05 planted 10 cm off); the managing session's order and ruling of 2026-12-29 (`gates/week_1228/orders/sat_level.md`, `sat_level_ruling_01.md`).
 
-**Outcome.** Built and run on 2026-12-29, default off. On 24 newly planted simulator networks all ten moves are right, long level errors fall from 750 to 89 satellite-minutes, no integer differs free of frames and the held links rise by 0.5 %. On the record only 2026 day 146 moves: G04 is held from 01:01 and 01:11 where it was from 03:01 and 03:19. **One frozen bar is missed:** of 146 receiver readings three are over 5 mm worse (30 over 5 mm better), all at receivers not yet settled. By its own words that refutes arming the rule as it stands; the decision is open.
+**Outcome.** Built and run on 2026-12-29, default off. On 24 newly planted simulator networks all ten moves are right, long level errors fall from 750 to 89 satellite-minutes, no integer differs free of frames and the held links rise by 0.5 %. On the record only 2026 day 146 moves: G04 is held from 01:01 and 01:11 where it was from 03:01 and 03:19. **One frozen bar is missed:** of 146 receiver readings three are over 5 mm worse (30 over 5 mm better), all at receivers not yet settled. By its own words that refuted arming the rule as it stood. Armed on 2026-12-30 beside the station question (card SVD6), on the sums of a joint draw and the author's words; six settled receivers of 684 stand over 5 mm worse there.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -219,3 +219,16 @@ beside a firm one" runs over every satellite of the tree that is not firm (event
 
 **Result** (task `lg_arms_d`, the four arms of the section above): products, links and tree edges are the same bytes in all four. At S33 11:00 two event rows are new, E31 firm at 14:28 and E24 at 15:10. No move changes, so the table
 above, S22 at S03 included, holds for this form as well. What the change does in a longer guard has not been seen in a run.
+
+## 2026-12-30: armed in the seven two-system reference files, with the station question
+
+`network.ring_fix.level_agreement` true, with `network.station_verdict_question` "quiet" (card [SVD6](../raim-qc/SVD6-STATION-QUESTION-INSIDE.md), section 12, which holds the table and the author's words). The two were judged as a pair (`gates/week_1228/reports/pair-judge_08.md`); this rule alone changed no byte in the four networks without a fault. In the draw 33 of 36 moves of a satellite's level were right and long level errors fell from 12,008 to 1,451 satellite-minutes. The draw's frozen bars refuse the arming; the managing session decided on the sums.
+
+**Known losses, accepted with the arming**
+
+- Six of 684 settled receivers of the second draw stand over 5 mm worse, the worst 22.4 mm, and WUH2 on 2026 day 145 stands 25.0 mm worse. The cause is found, the cure is not built.
+- 2026 day 143 holds 1.31 % fewer links.
+- A station with faulty data whose place is right is kept in, with more wrong links than before in those cases: 4,238 for 1,602 in seven cases, by the truth audit of the whole network.
+- A station that truly moved stays out 4.2 hours for 2.1, the price of the second proof.
+
+**Open here:** while only part of a constellation's levels are moved, settled receivers can stand up to 22 mm low (S18 and S58 at S01 02:00), and receivers are not told of a level that is open or slides. Telling them is measured (`gates/week_1228/reports/open-level_01.md`) and not built. Not in the GPS-only files: the pair was not judged there.

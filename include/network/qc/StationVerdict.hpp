@@ -438,6 +438,13 @@ bool stationVerdictRestart(net::StationVerdictRecord& rec);
 void stationVerdictNetVarianceRestart(StationVerdictCounters& c);
 
 /**
+ * @brief What a station begins again with at a return, and where a repeated question closes at its held place
+ *        (network/qc/StationQuestion.hpp): its cold entry pending, its guard started again, its suspect episode closed.
+ * @param rec The station's record (written).
+ */
+void stationVerdictFreshStart(net::StationVerdictRecord& rec);
+
+/**
  * @brief The return edge (network.station_verdict_return): the station is in again from the next epoch,
  *        its cold entry pending, its guard started again (the verdict reads it only after its first
  *        sweeps back), its suspect episode closed, and its return time kept (no datum receiver for an hour).
@@ -445,14 +452,6 @@ void stationVerdictNetVarianceRestart(StationVerdictCounters& c);
  * @param now_s The epoch of the return (continuous GPS seconds).
  */
 void stationVerdictReturned(net::StationVerdictRecord& rec, double now_s);
-
-/**
- * @brief Starts the pull's evidence again at a station whose held coordinate moves while it stays in (an adoption by a question's
- *        proof): its open window's largest pull and its windows in a row were read against the old coordinate.
- * @param rec The station's record (written).
- * @return Whether there was any.
- */
-bool stationVerdictPullRestart(net::StationVerdictRecord& rec);
 
 /**
  * @brief Rule K over one closed window: each station's share of ring-fix rows refused for fraction, less the

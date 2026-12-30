@@ -42,7 +42,8 @@
  * largest offset a healthy station's still user settled at on the field and the simulator.
  *
  * **The edges** (events of @c network.trace_topology with the station's identity, run-end counters):
- * - @c sta_adopted: moved; the held coordinate is replaced by the settled position
+ * - @c sta_adopted: moved (with @c network.station_verdict_question by the word of two proofs,
+ *   network/qc/StationSecondProof.hpp); the held coordinate is replaced by the settled position
  *   (@ref moveStationHeldCoordinate), and the station returns;
  * - @c sta_returned: not moved; the station returns at its held coordinate;
  * - @c sta_unsettled: not settled @ref StationUserRule::kSettleLimitS after the out edge; the station
@@ -141,13 +142,14 @@ enum StationUserBar : std::uint32_t {
     kStationUserBarSteady = 4u,     ///< (c) the spread of the window means (or fewer complete windows).
     kStationUserBarIntegers = 8u,   ///< (d) held pairs at every epoch of the integer test.
     kStationUserBarVariance = 16u,  ///< (e) the variance ratios (or fewer complete windows).
+    kStationUserBarStill = 64u,     ///< Settled away from the held place, or far from it, while the estimate still moves by more than it states (network/qc/StationSecondProof.hpp).
     kStationUserBarPlace = 32u,     ///< Settled past the floors of "moved" and not proven by the place test (network.station_verdict_place_test).
 };
 
 /**
  * @brief The bars of a mask, by name.
  * @param fail The bars (@ref StationUserBar bits).
- * @return "hold,sigma,steady,integers,variance,place" in that order for the bits set; "none" for 0.
+ * @return "hold,sigma,steady,integers,variance,place,still" in that order for the bits set; "none" for 0.
  */
 std::string stationUserBarsText(std::uint32_t fail);
 
@@ -170,6 +172,12 @@ struct StationUserVarWindow {
     long long phase_n = 0;      ///< Phase rows.
 };
 
+/// Where a receiver stood at the close of a window, its integers held.
+struct StationUserMark {
+    Eigen::Vector3d offset_enu{Eigen::Vector3d::Zero()};   ///< Its offset then (m).
+    double          sigma_across = 0.0;                    ///< Its stated sigma then, the larger of east and north (m).
+};
+
 /// The proof's running state: pure arithmetic on the station-user's epochs.
 struct StationUserProof {
     long long epochs = 0;     ///< Epochs with a solution.
@@ -181,6 +189,8 @@ struct StationUserProof {
     std::deque<StationUserVarWindow> window_vars;          ///< The last complete windows' sums (at most kWindows).
     double    var_code = std::numeric_limits<double>::quiet_NaN();    ///< Code ratio over the last complete windows (NaN: fewer than kWindows, or no code row).
     double    var_phase = std::numeric_limits<double>::quiet_NaN();   ///< Phase ratio over them (NaN likewise).
+    std::deque<StationUserMark> marks;                     ///< The last window closes with integers held at each since (at most kWindows + 1, half an hour): what a word is read against (network/qc/StationSecondProof.hpp).
+    double    code_worst = 0.0;                            ///< The largest closed window's code ratio above 1, in its own sigmas, (ratio - 1) sqrt(rows / 2); measured only.
     bool      window_closed = false;                       ///< The last step closed a window (its sums are window_vars.back()).
     std::uint32_t fail = 0;                                ///< The bars that failed at the last epoch (@ref StationUserBar).
     long long var_untested = 0;                            ///< Epochs whose variance bar had a kind with no row over the windows (that kind not tested).
@@ -303,7 +313,7 @@ struct StationUser {
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
     double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s, or a question's proof that holds its integers: network/qc/StationQuestion.hpp).
     double          last_epoch_s = -1.0;      ///< Its last epoch with a solution (continuous GPS seconds; -1: none).
-    bool            from_question = false;    ///< It was begun where a question's "far" took its station out: its proof has the question's one extension (network/qc/StationQuestion.hpp).
+    bool            from_question = false;    ///< It was begun where a question's answer took its station out, or as a second proof: it has the question's one extension (network/qc/StationQuestion.hpp).
     std::string     signals_named;            ///< The signals its last sta_user_signals row named.
     StationUserProof proof;                   ///< The settle test.
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).

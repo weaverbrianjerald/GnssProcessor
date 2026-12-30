@@ -16,8 +16,8 @@
  *
  * | the proof | the question | the station |
  * |---|---|---|
- * | settles at the held place | closed | stays in |
- * | settles at another place, taken | closed | the return's adoption (@ref stationReturnAdopt): new held coordinate, its integers given back, a cold entry at the next epoch |
+ * | settles at the held place | closed | stays in; asked again within two hours of such a closing, it begins afresh |
+ * | settles at another place, taken | closed | goes out with that proof written down; adopted when a second receiver agrees (network/qc/StationSecondProof.hpp) |
  * | not settled yet, its integers held, far from the held place (@ref stationQuestionFar) | closed | goes out; a new receiver proves its place there |
  * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
@@ -35,12 +35,20 @@
  * **Far is an answer** (with a bar).  A receiver that holds its integers more than @ref kStationQuestionFarM across from the held
  * place, by @ref kStationQuestionFarSigmas of its stated sigmas, has said that the coordinate is wrong before it has settled where
  * the station is.  Kept in for the rest of the proof, the wrong coordinate drew the satellites' levels along for hours.  From this
- * distance on a settled proof is adopted without the place test, so the word anticipates the proof and overrules nothing.
+ * distance on a settled proof is taken without the place test, so the word anticipates the proof and overrules nothing.  It counts
+ * only while the estimate stands still (network/qc/StationSecondProof.hpp).
  *
  * **The proof after "far" begins with a new receiver**, as after every other out edge.  The receiver that said "far" was begun
  * at the question, so inside whatever made the station's links refused.  Where that was a fault of the station's code and not
  * its place, it took wrong integers, kept them when the fault was over, and settled or stalled at a wrong place.  A station that did
  * move is adopted later by the minutes from its question to the word, and gives nothing else up: it is out from the same epoch.
+ *
+ * **Its place found right twice, a station begins afresh.**  When a question that was asked within @ref StationAskRule::kAgainS of a
+ * closing at the held place closes there again, what makes the links refused is what the solve carries of the station.  Left as it was, a
+ * station was asked again five minutes after each of three closings and held one link for three hours.  Not at the first closing: most
+ * stations go on well after it, and a fresh start costs an hour of links.  At the closing it gives back every integer, its carries and its chain memory are dropped at the next epoch
+ * (@ref networkStationVerdictColdReturn), it gets new integers under the bar of a return and is nobody's datum receiver for an hour.  It
+ * has not been out: a later naming is read as a first one.
  *
  * No station goes out for want of an answer: a proof that begins again for the second time says so in its event, and what the
  * question withholds meanwhile rests on the last ten minutes' refusals and not on its age (network/qc/StationBar.hpp).  Taken or not is the return's own rule, unchanged: past the floors of "moved"
@@ -58,9 +66,9 @@
  *
  * Edges, events of @c network.trace_topology with the station's identity: @c sta_asked and @c sta_ask_ended
  * (network/qc/StationAsk.cpp), the bar's own, @c sta_question_proof (a proof begun, or its receiver failed), @c sta_question_elsewhere,
- * @c sta_question_extended (a proof goes on past the limit), @c sta_question_again (cause limit or network_gap),
- * @c sta_question_closed, @c sta_adopted, @c sta_pull_restarted (at an adoption: what the pull had read of the old place is
- * dropped), @c sta_out (a datum receiver that asks, a station far from its place); measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
+ * @c sta_question_extended (a proof goes on past the limit), @c sta_question_again (cause limit, network_gap or moved),
+ * @c sta_question_closed, @c sta_fresh_start, @c sta_out (a datum receiver that asks, a station far from its place or settled away from it), and those of
+ * the second proof; measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
  * failing bars).
  *
  * A restart from a saved state keeps the question (station memory, line SQ) and begins its proof again, with the whole limit
@@ -68,6 +76,8 @@
  *
  * Off (the default) nothing is read or written: every output to the byte.
  */
+
+#include <Eigen/Dense>
 
 #include <optional>
 #include <string>
@@ -104,7 +114,8 @@ const char* stationQuestionFormName(StationQuestionForm f);
 enum class StationProofWord {
     Open,        ///< Not settled, or settled elsewhere and said already: the proof goes on.
     Held,        ///< Settled at the held place.
-    Adopt,       ///< Settled at another place, and taken.
+    Adopt,       ///< Settled at another place, and taken: the first of the two proofs an adoption needs.
+    Moved,       ///< Settled at another place while the estimate still moves: the receiver is dropped (network/qc/StationSecondProof.hpp).
     Elsewhere,   ///< Settled at another place, not taken: said at the first epoch of it, the proof goes on.
 };
 
@@ -165,17 +176,31 @@ inline constexpr double kStationQuestionFarSigmas = 5.0;
 bool stationQuestionFar(const StationUserProof& p, const StationUserEpoch& e);
 
 /**
- * @brief Takes a station out whose question's receiver says "far" (@ref stationQuestionFar): the bar and the question end, the
- *        receiver with them, the verdict's out edge follows, and its proof begins at this epoch with a new receiver, which keeps the
- *        one extension of a question's proof (@ref stationQuestionProofExtend).  No proof begins where the out edge is final.
+ * @brief Takes a station out whose question's receiver says "far" (@ref stationQuestionFar) or has settled at another place: the bar
+ *        and the question end, the receiver with them, the verdict's out edge follows, and its proof begins at this epoch with a new
+ *        receiver, which keeps the one extension of a question's proof (@ref stationQuestionProofExtend).  A settled proof is written
+ *        down for the new one to agree with; "far" is no proof.  No proof begins where the out edge is final.
  * @param run     The run (written: the receivers, the counters, the report, the traces).
  * @param time    The epoch.
  * @param station The roster index.
  * @param rec     Its verdict record (written: the question's end, the out edge).
  * @param e       The receiver's epoch.
+ * @param settled Its proof has settled at this epoch; false: "far".
  */
-void stationQuestionOutFar(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
-                           const StationUserEpoch& e);
+void stationQuestionOut(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
+                        const StationUserEpoch& e, bool settled);
+
+/**
+ * @brief Closes a question whose proof settled at the held place: the bar and the question end, the receiver with them, and a station
+ *        asked again within the wait after such a closing begins afresh (the file comment): every integer given back, a cold entry at the next epoch, the bar of a return.
+ * @param run       The run (written: the question's receiver, the ring fix's links, the window of the count, the counters, the traces).
+ * @param ep        The epoch, read: se, clock.
+ * @param station   The roster index.
+ * @param rec       Its verdict record (written).
+ * @param sigma_enu The settled proof's stated sigma (east, north, up; m).
+ */
+void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec,
+                              const Eigen::Vector3d& sigma_enu);
 
 /// How old the last epoch with a solution may be for "holds its integers" to be said of now (s): one window of the count.
 inline constexpr double kStationQuestionFreshS = 600.0;
