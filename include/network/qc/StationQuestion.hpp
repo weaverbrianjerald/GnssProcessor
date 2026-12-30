@@ -18,7 +18,7 @@
  * |---|---|---|
  * | settles at the held place | closed | stays in |
  * | settles at another place, taken | closed | the return's adoption (@ref stationReturnAdopt): new held coordinate, its integers given back, a cold entry at the next epoch |
- * | not settled yet, its integers held, far from the held place (@ref stationQuestionFar) | closed | goes out; the proof goes on there with the same receiver |
+ * | not settled yet, its integers held, far from the held place (@ref stationQuestionFar) | closed | goes out; a new receiver proves its place there |
  * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
  * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
@@ -36,6 +36,11 @@
  * place, by @ref kStationQuestionFarSigmas of its stated sigmas, has said that the coordinate is wrong before it has settled where
  * the station is.  Kept in for the rest of the proof, the wrong coordinate drew the satellites' levels along for hours.  From this
  * distance on a settled proof is adopted without the place test, so the word anticipates the proof and overrules nothing.
+ *
+ * **The proof after "far" begins with a new receiver**, as after every other out edge.  The receiver that said "far" was begun
+ * at the question, so inside whatever made the station's links refused.  Where that was a fault of the station's code and not
+ * its place, it took wrong integers, kept them when the fault was over, and settled or stalled at a wrong place.  A station that did
+ * move is adopted later by the minutes from its question to the word, and gives nothing else up: it is out from the same epoch.
  *
  * No station goes out for want of an answer: a proof that begins again for the second time says so in its event, and what the
  * question withholds meanwhile rests on the last ten minutes' refusals and not on its age (network/qc/StationBar.hpp).  Taken or not is the return's own rule, unchanged: past the floors of "moved"
@@ -82,6 +87,7 @@ struct StationUser;                // network/qc/StationReturn.hpp
 struct StationUserEpoch;
 struct StationUserProof;
 struct GnssTime;                  // math/TimeUtils.hpp
+namespace net { struct StationVerdictRecord; }   // network/state/Entities.hpp
 
 /**
  * @brief The configured form by name.
@@ -135,7 +141,7 @@ bool stationQuestionProofMayGoOn(const StationUser& u, double now_s);
 
 /**
  * @brief At its limit a question's proof goes on once when it may (@ref stationQuestionProofMayGoOn): written, reported, counted.
- *        For a question that stands and for a proof that went out with its station.
+ *        For a question that stands and for the proof of a station that a question's "far" took out.
  * @param run     The run (written: the counters, the report, the traces).
  * @param time    The epoch.
  * @param name    The station.
@@ -157,6 +163,19 @@ inline constexpr double kStationQuestionFarSigmas = 5.0;
  * @param e The epoch.
  */
 bool stationQuestionFar(const StationUserProof& p, const StationUserEpoch& e);
+
+/**
+ * @brief Takes a station out whose question's receiver says "far" (@ref stationQuestionFar): the bar and the question end, the
+ *        receiver with them, the verdict's out edge follows, and its proof begins at this epoch with a new receiver, which keeps the
+ *        one extension of a question's proof (@ref stationQuestionProofExtend).  No proof begins where the out edge is final.
+ * @param run     The run (written: the receivers, the counters, the report, the traces).
+ * @param time    The epoch.
+ * @param station The roster index.
+ * @param rec     Its verdict record (written: the question's end, the out edge).
+ * @param e       The receiver's epoch.
+ */
+void stationQuestionOutFar(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
+                           const StationUserEpoch& e);
 
 /// How old the last epoch with a solution may be for "holds its integers" to be said of now (s): one window of the count.
 inline constexpr double kStationQuestionFreshS = 600.0;
