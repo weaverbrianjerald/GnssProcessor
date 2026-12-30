@@ -374,15 +374,24 @@ std::set<int> passAStationMoveFieldStage(const PassAView& v, StationMoveEpoch& m
     fieldEvents(v, in, r);
 
     std::set<int> named;
+    for (const FieldStationRead& s : r.read)
+        if (const int i = in.station[static_cast<std::size_t>(s.station)]; s.moved() && moves.read.station.count(i) > 0) named.insert(i);
+    // More than the frame's floor lets leave: the rest of them would hold the frame while it goes with them.  Nobody is handed over, and
+    // the routes answer as without the key.
+    const StationOpenFloorAsk ask = networkStationOpenFloorAsk(v.ctx, v.stations, named, v.pl_now_s);
+    if (ask.over()) {
+        ++c.field_stood_back;
+        v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_stands_back", "", "", static_cast<double>(ask.asked), static_cast<double>(ask.may),
+                           "none", fmt::format("named={};in_frame={};may_leave={}", named.size(), ask.asked, ask.may));
+        return {};
+    }
     for (const FieldStationRead& s : r.read) {
-        if (!s.moved()) continue;
         const int i = in.station[static_cast<std::size_t>(s.station)];
+        if (named.count(i) == 0) continue;
         const auto it = moves.read.station.find(i);
-        if (it == moves.read.station.end()) continue;
         if (it->second.say.moved()) ++c.field_named_too;
         stationMoveTakeField(it->second, v.stations[static_cast<std::size_t>(i)].ecef, s);
         moves.displaced.insert(i);
-        named.insert(i);
     }
     c.field_named += static_cast<long long>(named.size());
     return named;

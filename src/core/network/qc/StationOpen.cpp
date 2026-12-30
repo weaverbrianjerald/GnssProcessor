@@ -403,6 +403,21 @@ void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, con
     for (const auto& r : d.refused) sos.a_group.insert(r.first);
 }
 
+StationOpenFloorAsk networkStationOpenFloorAsk(const NetworkRunContext& ctx, const std::vector<NetStation>& stations,
+                                               const std::set<int>& set, double now_s) {
+    std::map<int, double> asked;
+    for (const int s : set) {
+        const net::StationVerdictRecord* rec = net::get(ctx.entities.stations, StationId{s}, &net::StationState::verdict);
+        if (rec == nullptr || rec->state != net::StationVerdictState::Out) asked[s] = 1.0;
+    }
+    int frame_n = 0;
+    const std::vector<StationOpenCandidate> cands = stationOpenCandidates(ctx, stations, asked, 0.0, now_s, frame_n);
+    StationOpenFloorAsk out;
+    out.asked = static_cast<int>(std::count_if(cands.begin(), cands.end(), [](const StationOpenCandidate& c) { return c.in_frame && !c.guarded; }));
+    out.may   = stationOpenFrameBudget(frame_n, ctx.knobs.open_frame_floor);
+    return out;
+}
+
 StationOpenDecision networkStationOpenRouteD(NetworkRunContext& ctx, const std::vector<NetStation>& stations,
                                              NetworkRunTraces& traces, const GnssTime& time, double now_s,
                                              const std::map<int, double>& moved, const std::set<int>& by_field) {
@@ -766,11 +781,12 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
         if (ctx.knobs.open_move_field)
             v.log->info("Network (earthquake response, a field read over a stop): stops of the network: {}; stations of those with a "
                         "field: {}.  {} station(s) handed to route D ({} of them it had read by itself), {} opened, not taken: {}; route B's "
-                        "window not started by them at {} stop(s).  "
+                        "window not started by them at {} stop(s).  It stood back at {} stop(s), where it named more stations than the "
+                        "frame's floor lets leave.  "
                         "none with a stop in the run is inert wiring; not_dense is a stop after which the stations with values are too far "
                         "apart, no_values one after which no station had any: neither is read.",
                         byCause(c.field_verdicts), byCause(c.field_stations), c.field_named, c.field_named_too, c.field_opened,
-                        byCause(c.field_refused), c.field_no_window);
+                        byCause(c.field_refused), c.field_no_window, c.field_stood_back);
     }
     return 0;
 }

@@ -232,16 +232,47 @@ TEST(StationMoveField, TheRunSaysAtItsStartWhetherTheNetworkIsDense) {
     EXPECT_TRUE(said(off).empty());
 }
 
-TEST(StationMoveField, TheFramesFloorRefusesAndIsCounted) {
-    MoveNet n("field_floor", fieldKeys(true), region());
+TEST(StationMoveField, WhereItNamesMoreThanTheFramesFloorLetsLeaveItStandsBackAndTheRoutesAreTodays) {
     Moves m;
     for (int i = 0; i < 9; ++i) m[i] = Eigen::Vector3d(0.070, -0.060, 0.010);   // nine of twelve; six may leave the frame
+    MoveNet on("field_floor", fieldKeys(true), region()), off("field_floor_off", fieldKeys(false), region());
+    quietThenStop(on, m);
+    quietThenStop(off, m);
+    const StationOpenCounters& c = on.count();
+    EXPECT_EQ(c.field_verdicts, (std::map<std::string, long long>{{"moved", 1}}));
+    EXPECT_EQ(c.field_stood_back, 1);
+    EXPECT_EQ(on.rows({"field_stands_back", ",none,", "in_frame=9;may_leave=6"}), 1);
+    EXPECT_EQ(c.field_named + c.field_opened + c.field_no_window, 0);
+    EXPECT_EQ(openStations(on), openStations(off));
+    EXPECT_EQ(c.opened_d, off.count().opened_d);
+    EXPECT_EQ(on.rows({"station_move"}), off.rows({"station_move"}));
+    EXPECT_EQ(on.rows({"read=field"}), 0);
+    EXPECT_EQ(on.response().b_first_ep, off.response().b_first_ep);
+    EXPECT_EQ(off.count().field_stood_back, 0);
+}
+
+TEST(StationMoveField, AsManyAsTheFramesFloorLetsLeaveAreOpened) {
+    MoveNet n("field_floor_six", fieldKeys(true), region());
+    Moves m;
+    for (int i = 0; i < 6; ++i) m[i] = Eigen::Vector3d(0.070, -0.060, 0.010);
     quietThenStop(n, m);
-    const StationOpenCounters& c = n.count();
-    EXPECT_EQ(c.field_named, 9);
-    EXPECT_EQ(c.field_opened, 6);
-    EXPECT_EQ(c.field_refused.at("frame_floor"), 3);
-    for (const int i : openStations(n)) EXPECT_EQ(m.count(i), 1u) << i;
+    EXPECT_EQ(n.count().field_opened, 6);
+    EXPECT_EQ(n.count().field_stood_back, 0);
+    EXPECT_EQ(n.rows({"field_stands_back"}), 0);
+}
+
+TEST(StationMoveField, TheFloorIsAskedForTheStationsThatHoldTheFrame) {
+    MoveNet n("field_floor_ask", fieldKeys(true), region());
+    n.epoch();
+    const auto ask = [&](const std::set<int>& set) { return networkStationOpenFloorAsk(n.fx->ctx(), n.fx->setup().stations, set, n.now_s); };
+    EXPECT_EQ(ask({0, 1, 2, 3, 4, 5, 6}).asked, 7);
+    EXPECT_EQ(ask({0, 1, 2, 3, 4, 5, 6}).may, 6);
+    EXPECT_TRUE(ask({0, 1, 2, 3, 4, 5, 6}).over());
+    EXPECT_FALSE(ask({0, 1, 2, 3, 4, 5}).over());
+    EXPECT_FALSE(ask({}).over());
+    n.pos(1).first_s = n.now_s - 100.0;   // in its first 600 s: it would not be opened
+    net::put(n.fx->ctx().entities.stations, StationId{2}, &net::StationState::verdict).state = net::StationVerdictState::Out;
+    EXPECT_EQ(ask({0, 1, 2, 3, 4, 5, 6}).asked, 5);
 }
 
 TEST(StationMoveFieldLoader, OffByDefaultTheKnobAndTheRefusals) {

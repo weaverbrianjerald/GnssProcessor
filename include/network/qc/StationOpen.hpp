@@ -304,6 +304,7 @@ struct StationOpenCounters {
     long long field_named{0};       ///< Stations handed to route D.
     long long field_named_too{0};   ///< ... that route D had read by itself as well.
     long long field_opened{0};      ///< ... that it opened.
+    long long field_stood_back{0};  ///< Stops at which it named more stations than the frame's floor lets leave: nobody handed over.
     long long field_no_window{0};   ///< Stops at which its stations alone would have started route B's window.
     std::map<std::string, long long> field_refused;    ///< ... that it did not, by cause.
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
@@ -371,6 +372,26 @@ StationOpenDecision networkStationOpenRouteA(NetworkRun& run, const NetworkEpoch
 void networkStationOpenRouteALanded(NetworkRun& run, const NetworkEpoch& ep, const StationOpenDecision& d,
                                     const std::map<int, double>& stat, const std::map<int, double>& needed = {},
                                     bool window = true);
+
+/// Whether a set of stations can leave the coordinate frame together.
+struct StationOpenFloorAsk {
+    int asked{0};   ///< Those of the set that hold the frame and would be opened (past their first 600 s, not out).
+    int may{0};     ///< How many the frame's floor lets leave (@ref stationOpenFrameBudget).
+    /// @return Whether the floor would keep a part of them.
+    bool over() const { return asked > may; }
+};
+
+/**
+ * @brief Asks the frame's floor for a set of stations before anything is opened (@c network.station_open_move_field: a field that names
+ *        more than may leave is not handed over).
+ * @param ctx      The run context (the station table: read).
+ * @param stations The roster.
+ * @param set      Station indices.
+ * @param now_s    The epoch (continuous GPS seconds).
+ * @return How many would leave and how many may.
+ */
+StationOpenFloorAsk networkStationOpenFloorAsk(const NetworkRunContext& ctx, const std::vector<NetStation>& stations,
+                                               const std::set<int>& set, double now_s);
 
 /**
  * @brief Route D: the stations the slip test's values show to have moved since the epoch before are opened at this
