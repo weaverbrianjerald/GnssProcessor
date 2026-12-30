@@ -340,6 +340,25 @@ noise and states far less than the real error. The receiver of a question theref
 \codenote{\texttt{stationAskProbability}, \texttt{stationAskStep}, \texttt{stationAskCommonShift}, and
 \texttt{networkStationAsk} in \texttt{network/qc/StationAsk.cpp}}
 
+\paragraph{The question answered by a proof.}
+\texttt{network.station\_verdict\_question} (default \texttt{off}, reference value \texttt{quiet}, two systems) asks the
+same question for each constellation. The rule on refused integers then takes no station out. The
+station gives up the integers that it decided after its last ordinary window and stays in the network. A receiver of its own
+proves its position, with the tests of \Cref{sec:sta-return}.
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+\item \emph{The bar.} The constellations that asked get no new integer while the question stands. With \texttt{closing} the
+      bar ends with the question. With \texttt{quiet} it also ends after a window without a refused link, in which
+      the gate has tested at least half of the links that the bar holds back. With
+      \texttt{station\_verdict\_question\_roles} (default on) a barred station also gives up its datum roles.
+\item \emph{The exit.} Two kinds of station leave the network at once. The first is the datum receiver of a constellation
+      that asks. The second is a station whose receiver holds its integers more than \SI{4}{cm} and five standard
+      deviations from the held coordinate.
+\item \emph{Two proofs.} The network takes a new coordinate only after a second receiver, started after the first proof, has
+      settled at the same place. When the second one settles at the held coordinate, the station returns there.
+\end{itemize}
+\codenote{\texttt{network/qc/StationQuestion.cpp}, \texttt{network/qc/StationSecondProof.cpp}, and
+\texttt{network/qc/StationBar.hpp}}
+
 \paragraph{Stop of the network.}
 After a stop of the whole network all stations enter again at once, which looks like a fault of each of them. The
 verdict therefore starts the evidence of every rule again after a stop of more than 10 minutes. A station that is out
@@ -476,6 +495,8 @@ lacks these:
 \item The three window rules need the return of a station. The pull also needs the position offset.
 \item The position offset needs the joint block of the station.
 \item The retry and the place test need the return of a station.
+\item The question answered by a proof needs the rule on refused integers and the return of a station. It excludes
+      \texttt{station\_verdict\_ask}.
 \item The earthquake response needs the position offset, the adaptation within the epoch, and the congruence test. Route D
       also needs the ionosphere-free slip test.
 \end{itemize}
@@ -523,6 +544,8 @@ Setting & Default & Reference & Meaning \\
 \texttt{station\_verdict\_fraction}          & off & on & rule on refused integers \\
 \texttt{station\_verdict\_fraction\_windows} & 1   & 2  & windows in a row for this rule \\
 \texttt{station\_verdict\_ask}               & off & off & question in place of the rule on refused integers \\
+\texttt{station\_verdict\_question}          & \texttt{off} & \texttt{quiet} & the same question, answered by a proof \\
+\texttt{station\_verdict\_question\_roles}   & on & on & a barred station gives up its datum roles \\
 \texttt{station\_verdict\_pull}              & off & on & rule on the pull \\
 \texttt{station\_verdict\_return}            & off & on & proof and return of a station \\
 \texttt{station\_verdict\_place\_test}       & off & on & \Cref{eq:sta-place} before a new coordinate \\

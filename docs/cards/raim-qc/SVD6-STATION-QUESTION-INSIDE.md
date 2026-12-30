@@ -5,13 +5,14 @@
 - **id:** SVD6
 - **topic:** raim-qc
 - **status:** open
-- **summary:** Rule K of the station verdict took 19 stations out in eight whole days, none of which had moved. New behind a key,
-  default off: the count of refused links asks, by constellation, and the return's proof runs beside the network while the station
-  stays in. Nobody goes out for want of an answer. While the question stands the constellations that asked get no new integer. Tried on
-  planted stations of the simulator; observed days not run.
+- **summary:** Rule K of the station verdict took 19 stations out in eight whole days, none of which had moved. Behind a key, armed
+  since 2026-12-30 in the seven two-system reference files: the count of refused links asks, by constellation, and the return's proof runs beside the network while the station
+  stays in. Nobody goes out for want of an answer. While the question stands the constellations that asked get no new integer. Judged
+  with card SLA's rule on planted stations of the simulator and on observed days.
 - **dates in the text:** 2026-12-28, 2026-12-29, 2026-12-30
 - **knobs / posture:** `network.station_verdict_question` ("off", "proof", "closing", "quiet"), default "off", and
-  `network.station_verdict_question_roles`, default true, read with a bar only. Not armed.
+  `network.station_verdict_question_roles`, default true, read with a bar only. Loader defaults unchanged; ARMED since
+  2026-12-30 at "quiet" and true in the seven GPS + Galileo reference files, with `network.ring_fix.level_agreement` (section 12).
 - **code:** `network/qc/StationQuestion`, `network/qc/StationBar`, `network/qc/StationSecondProof` (sections 10 and 11); the count in `network/qc/StationAsk`; the adoption in `network/qc/StationReturn`
   (`stationReturnAdopt`); the line SQ in `network/state/StationMemory`.
 - **run dirs:** `D:/GnssProcessorSupport/gates/cluster_drop/done/sq_planted1` and `sq_check1` (Linux), `D:/GnssProcessorSupport/runs_sq2` (Windows).
@@ -21,7 +22,8 @@
 **Outcome.** A station whose links are refused is asked and stays in while its own receiver proves its place; one that is a constellation's datum receiver, or that its receiver finds more
 than 4 cm off, goes out at once. On 26 planted stations of the simulator (section 8) all are proven within 6.3 mm, 47 questions at stations at rest take nobody out where rule K took out seven, and wrong integers fall from
 13,339 to 7,608 link-epochs. **One frozen bar is missed, at one datum receiver (S03):** satellites it had shifted stayed off, receivers there did not fix. A trial with the level agreement of card SLA cures most of that. An
-adoption needs two proofs (section 10): no adoption 12 cm off at S38, time out doubled at stations that moved. Two misses on observed days are mended (section 11). Not armed. Observed days, BeiDou and GPS L5 are not run.
+adoption needs two proofs (section 10): no adoption 12 cm off at S38, time out doubled at stations that moved. Two misses on observed days are mended (section 11). Armed on 2026-12-30 with card SLA's rule, its
+losses named (section 12). BeiDou, GPS L5 and GPS alone are not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -321,3 +323,30 @@ Tasks `sp_obs_c`, `sp_sim_c` (every closing), `sp_kit_a` (the first form of the 
 cost of the wide fresh start (I had 0.3 %).
 
 **Not shown:** each rule acts at one station of one day. Why KIT3's receiver drifts and what in MBAR's state makes its links refused is not known. YKRO on day 143 stays as it was: its question is not closed before midnight. No run restarts inside a question that was asked again; a unit case carries the saved line.
+
+## 12. Armed in the seven two-system reference files, with the satellite level (2026-12-30)
+
+`network.station_verdict_question` "quiet", `network.station_verdict_question_roles` true and `network.ring_fix.level_agreement` true (card [SLA](../network-vehicle/SLA-SATELLITE-LEVEL-AGREEMENT.md)) in golden_field_refound and golden_sim_refound and through them in golden_field_n143..n147_refound, by the managing session on the author's words of that day: "We should activate any fixes that are overall helpful. I don't care about a loss of a few mm when the fix solves a problem that causes tens, or more, mm error."
+
+**The frozen bars of both joint draws refuse the arming** (`gates/week_1228/reports/pair-judge_04.md`, `pair-judge_08.md`; the second by bars 9a, 10, 11, 14 and 25). The managing session decided on the sums:
+
+| the second joint draw, both rules against neither (6a6e1f4) | with | without |
+|---|---|---|
+| wrong links at the eighteen moved stations | 3,397 | 17,085 |
+| wrong links at rest | 0 | 137 |
+| stations at rest taken out, hours, observed days included | 2, 3.7 h | 27, 51.2 h |
+| long level errors, satellite-minutes | 1,451 | 12,008 |
+| settled receivers better, worse by over 5 mm | 26, 6 | |
+| held wrong, tree wrong, 28 pairs of simulator runs (truth audit) | 7,143, 5,871 | 12,211, 15,405 |
+| held right, the same runs | 14,400,970 | 13,994,556 |
+
+The draw ran before the second proof of section 10. That one was tried at 183659c on known cases (`pair-judge_10.md`): eleven of twelve conditions met, no adoption 12 cm off, KIT3 never out; the held links of day 143 missed.
+
+**Known losses, accepted with the arming**
+
+- Six of 684 settled receivers of the second draw stand over 5 mm worse, the worst 22.4 mm, and WUH2 on 2026 day 145 stands 25.0 mm worse. The cause is found, the cure is not built.
+- 2026 day 143 holds 1.31 % fewer links.
+- A station with faulty data whose place is right is kept in, with more wrong links than before in those cases: 4,238 for 1,602 in seven cases, by the truth audit of the whole network.
+- A station that truly moved stays out 4.2 hours for 2.1, the price of the second proof.
+
+**Not in the GPS-only files:** they run no station verdict for the question to act on, and the pair was not judged there. The frozen and BeiDou lineages are unchanged. A saved state written without the key is not taken for the station memory (fingerprint token `station_verdict_question=1`), so the library of saved states is written anew.

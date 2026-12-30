@@ -347,6 +347,16 @@ the medians of the satellite and of the station. The link fails when the means o
 of this separation while their ionosphere-free combination stays within \SI{0.30}{m}. A link held for fewer epochs has
 no such mean and passes.
 
+\paragraph{Level of a satellite.}
+The first edge of a satellite sets the level of its phases. An error of that station shifts the floats of all other links
+of the satellite by one fraction, and the gate refuses them. With \texttt{network.ring\_fix.level\_agreement} (default off,
+on in the reference configurations with two systems) the network moves the satellite to the level of its free links. It
+does so when at least five free links, and at least three times as many as the held ones, agree within 0.1 cycle for
+\SI{600}{s}. Their common fraction must exceed 0.15 cycle and three standard deviations. The satellite then hangs on the
+link nearest to that fraction, and all its carried values take the same known step. Held links that the step takes off
+their integers are released. The user receives a discontinuity mark. The same satellite moves again after 90 minutes at the
+earliest.
+
 \paragraph{Lock alarm.}
 A satellite can stand off by the same fraction at every station. No link then passes the gate, and no residual shows it,
 because the datum of the satellite carries the error. With \texttt{network.ring\_fix.lock\_alarm} the network reports such
@@ -439,6 +449,7 @@ Setting & Default & Reference & Meaning \\
 \texttt{entry\_revalidate}          & off            & on               & check before a held link enters the tree \\
 \texttt{nn\_monitor}                & off            & on               & report of held links with signs of a $(3,4)$ error \\
 \texttt{lock\_alarm}                & off            & on               & report of satellites whose floats share one fraction \\
+\texttt{level\_agreement}           & off            & on, two systems  & a satellite follows the level of its free links \\
 \addlinespace
 \multicolumn{4}{@{}l}{\emph{Flags for the user}} \\
 \texttt{settled\_flags}             & off            & on               & integer flags of the settled set \\
