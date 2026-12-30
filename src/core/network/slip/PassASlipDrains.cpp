@@ -363,7 +363,7 @@ static void fieldEvents(const PassAView& v, const StationMoveBlockInput& in, con
 }
 
 std::set<int> passAStationMoveFieldStage(const PassAView& v, StationMoveEpoch& moves) {
-    if (!v.ctx.knobs.open_move_field || v.slip_ev.stop_values.empty()) return {};
+    if (!v.ctx.knobs.open_move_field) return {};   // a stop without values is read as one: its event and its counter say so
     StationOpenCounters& c = v.ctx.carry.station_open.counters;   // written
     const StationMoveBlockInput in = stationMoveBlockInput(v.slip_ev.stop_values, moves.read, v.modeled, v.stations, v.dt);
     const FieldReading r = fieldRead(in.in, v.config_.getNetworkConfig().ring_fix.network_stop_test_level, v.n_threads);

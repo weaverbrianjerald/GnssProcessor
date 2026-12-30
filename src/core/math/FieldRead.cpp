@@ -392,6 +392,7 @@ const char* fieldVerdictName(FieldVerdict v) {
         case FieldVerdict::Nothing:    return "nothing";
         case FieldVerdict::Satellites: return "satellites";
         case FieldVerdict::NotDense:   return "not_dense";
+        case FieldVerdict::NoValues:   return "no_values";
     }
     return "?";
 }
@@ -436,6 +437,10 @@ FieldAnswer fieldAnswer(const PatchModel& m, double length_s, double size_m, dou
 
 FieldReading fieldRead(const PatchInput& in, double level, int threads) {
     FieldReading out;
+    if (in.arcs.empty()) {
+        out.verdict = FieldVerdict::NoValues;
+        return out;
+    }
     const FieldNetwork network = fieldNetwork(in.position);
     out.in_reach = network.count;
     out.out_of_reach = static_cast<int>(in.position.size()) - network.count;

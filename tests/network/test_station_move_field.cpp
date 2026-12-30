@@ -146,6 +146,38 @@ TEST(StationMoveField, ANetworkThatIsNotDenseIsNotReadAndIsAnsweredAsWithoutTheK
     EXPECT_EQ(on.rows({"station_move"}), off.rows({"station_move"}));
 }
 
+/// Nobody of @p stations sees a satellite after the stop.
+void nothingSeenAt(MoveNet& n, int from) {
+    for (int i = from; i < n.n_stations; ++i)
+        for (const auto* sats : {&kGps, &kGal})
+            for (const Sat& s : *sats) n.unseen.insert({i, s.id});
+}
+
+TEST(StationMoveField, AStopAfterWhichNobodyHasAValueSaysSo) {
+    MoveNet on("field_no_values", fieldKeys(true), region()), off("field_no_values_off", fieldKeys(false), region());
+    for (MoveNet* n : {&on, &off}) {
+        for (int k = 0; k < 3; ++k) n->epoch();
+        nothingSeenAt(*n, 0);
+        n->stop(fallsOff());
+    }
+    EXPECT_EQ(on.count().field_verdicts, (std::map<std::string, long long>{{"no_values", 1}}));
+    EXPECT_EQ(on.rows({"field_read", ",no_values,", "stations=0;"}), 1);
+    EXPECT_EQ(on.rows({"field_station"}), 0);
+    EXPECT_TRUE(openStations(on).empty());
+    EXPECT_TRUE(off.count().field_verdicts.empty());
+    EXPECT_EQ(off.rows({"field_"}), 0);
+}
+
+TEST(StationMoveField, EachStopJudgesTheDensityFromTheStationsThatHaveValues) {
+    MoveNet n("field_part", fieldKeys(true), region());   // twelve near one another, six of them with values after the stop
+    for (int k = 0; k < 3; ++k) n.epoch();
+    nothingSeenAt(n, 6);
+    n.stop(fallsOff());
+    EXPECT_EQ(n.count().field_verdicts, (std::map<std::string, long long>{{"not_dense", 1}}));
+    EXPECT_EQ(n.rows({"field_read", ",not_dense,", "in_reach=6;"}), 1);
+    EXPECT_EQ(n.count().field_named, 0);
+}
+
 TEST(StationMoveField, TheRunSaysAtItsStartWhetherTheNetworkIsDense) {
     MoveNet dense("field_start", fieldKeys(true), region()), wide("field_start_wide", fieldKeys(true)), off("field_start_off", fieldKeys(false), region());
     const auto said = [](MoveNet& n) {
@@ -157,6 +189,7 @@ TEST(StationMoveField, TheRunSaysAtItsStartWhetherTheNetworkIsDense) {
     };
     EXPECT_NE(said(dense).find("DENSE: 12 of its 12 stations have 3 others within 600 km"), std::string::npos);
     EXPECT_NE(said(wide).find("NOT DENSE"), std::string::npos);
+    for (MoveNet* n : {&dense, &wide}) EXPECT_NE(said(*n).find("Each stop judges this again"), std::string::npos);
     EXPECT_TRUE(said(off).empty());
 }
 
