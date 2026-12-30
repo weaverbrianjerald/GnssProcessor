@@ -17,7 +17,7 @@
 
 **Outcome.** Open; stage A, the code, built 2026-12-29, off. On all 478 saved desk stops the engine's form gives the desk form's answer: the same stations opened, at rest and alone, places within 0.004 mm. At
 the desk, on two days that no version of the form had met, it reads 80 to 87 percent of the stations moved by over 3 cm in a field that falls off with distance, where the reading by groups finds 51 to 53
-percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. Stage B, the proof, has its forecast frozen; a trial on spent stops found a harm where three quarters of the network moved.
+percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. Stage B, the proof, has its forecast frozen and has not run; a trial on spent stops found a harm where three quarters of the network moved, and a mend took most of it away.
 
 ## What it does not do
 
@@ -111,3 +111,26 @@ field that falls off by 7 cm or a fault off the coast:
 floor lets 22 leave, the others that moved hold the frame, and route B's window opens the ones at rest. Wrong link-epochs fall there, 388 for 1,390.
 
 The forecast of the proof is frozen (`FORECAST_field.md`, c15ee3e020a00692): the dense simulator bed and Oregon 2026 days 307 to 309, no run made. Receivers have not been tried.
+
+## 2026-12-29: its stations do not start route B's window
+
+**The mend** (6e6ff7a, only with the key on; the managing session's ruling of 19:09). The field has asked every station of the network at once. Route B's screen, run at the same epoch on a frame that part of the
+moved stations still hold, asked again and opened the ones at rest. Route D now starts the window only when a group of its stations was not read in the field, and route A starts none on their account. A
+stop where the window was not started has an event (`field_window`) and a counter.
+
+With the key off: 19 of 19 networks the same bytes as `main` at 1041932 in the product and every table; 7,934 unit cases, 7,877 passed, 57 skipped, 0 failed (`fp_off_a`).
+
+**The trial again,** the same four spent stops (`fp_trial_c`; it judges nothing):
+
+| | key off | before | with the mend | opened by hand, with it |
+|---|---:|---:|---:|---:|
+| field and fault: moved stations opened, of 125 | 51 | 108 | 100 | 123 |
+| the same: stations at rest opened, of 119 | 1 | 1 | 0 | 0 |
+| the same: right link-epochs, thousands | 891.6 | 906.8 | 919.9 | 915.5 |
+| three quarters moved: at rest opened, of 44 | 10 | 25 | 6 | 11 |
+| the same: right link-epochs, thousands | 440.2 | 389.9 | 423.4 | 404.8 |
+| the same: wrong link-epochs | 1,390 | 388 | 1,284 | 572 |
+| the same, simulator: receivers that lose their lasting fix, of 48 | | 0 | 8 | 12 |
+
+What is left there is the frame's floor, which lets 22 of the 34 leave, and route C's sweep at the return, which opened the six at rest. **Receivers** (simulator, last 20 minutes, against the key off): the middle
+4.6 mm nearer with the field, 0.4 mm with the fault; 4 worse by over 5 mm and 31 better, of 95 read; the control started five minutes later: 8 and 1.
