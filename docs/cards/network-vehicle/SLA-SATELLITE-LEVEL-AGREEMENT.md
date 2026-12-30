@@ -130,3 +130,54 @@ that another row of the election took over keeps its 90 minutes, since the satel
 
 **Seen in no run:** 32 band-moves in the three runs of the trial with a move (S03, S10, S13), none missed. The mend is held by its unit cases alone. With the key off nothing changes: 19 of 19 networks the
 same in every table (`gates/cluster_drop/done/rd59_pairmend_off/page.md`).
+
+## 2026-12-29: the guard against a datum receiver in question
+
+**Why.** A vote says that a satellite and the integers of the voting stations disagree, not which of them is wrong. In the joint draw with the station question, S33 (Galileo's datum receiver, planted 13.9 cm off) had displaced
+the satellites it ties itself. Ten stations that held only such satellites voted E24 away from its right level, at the epoch at which S33 was asked and left (`gates/week_1228/reports/pair-judge_04.md`).
+
+**The form** (`network/ar/RingFixLevelGuard.hpp`; inside `network.ring_fix.level_agreement`, no new key). Every satellite of the tree hangs through its datum receiver, E24 too, so "tied through it" separates nothing. The tree
+is cut at the receiver. The satellites of the largest branch are firm, all others open. A vote counts only when its station holds a firm satellite besides the one voted on. A request without five such votes that agree is refused and
+gives its hold-off back. An open satellite becomes firm when it is moved, or when five stations hold it beside a firm one. The guard ends with the last open satellite. It has no time and no share as a constant.
+
+The first form (`603c282`) took every branch with half the largest one's satellites for firm. The second reading showed a displaced branch of four beside three of five at S03 (`level_guard/SECOND_READING_5_reader-c.md`); on paper
+such votes moved E12 and E36, which stood right. The form above (`eb576d6`) replaced it.
+
+**Results** (task `lg_arms_b`, both keys on, beside the finished runs with the pair and no guard):
+
+| case | without the guard | with it |
+|---|---|---|
+| S12 with a led receiver; observed day 146 (one move each, no question to a datum receiver) | | the same bytes in every table |
+| S03, 5 moves after the question | all right | the same bytes, the events differ by the guard's rows alone; it stands 87 min |
+| S33 11:00, E24's wrong move | made at 12:21 | refused, no vote of ten counts |
+| S33 11:00, E21's move | 12:31 | **14:40** |
+| S33 11:00, long level errors (3,055 satellite-minutes without either key) | 1,004 | **2,659** |
+| S33 11:00, held link-epochs (471,915 without either key) | 508,429 | **481,982** |
+| S33 11:00, wrong held link-epochs | 392 | 392 |
+| S33 11:00, moves right by the draw's reading (under 0.10 cycle after) | 1 of 2 | **2 of 4** (E36 0.10, E02 0.11 at 15:46 and 15:50) |
+
+**The guard as built stops the wrong move and loses most of the gain in that network.** It stands 211 minutes and refuses 15 requests. The five satellites that stand 0.24 to 0.41 cycle off after S33 left (E05, E19, E21, E25,
+E33) do not ask at all: their free links are fewer than three times the links that hold them, and those holders hold displaced satellites alone. A vote that rests on the receiver no longer counts for a move and still counts
+against one.
+
+**On paper** (`guard5.py`, `g5_new.txt`, `g5_ask.txt`; not built) the rule is read on the counting votes alone, free and held, while a guard stands. At S33 all five then ask at 12:30:30, ten minutes after the question, all of them 0.24 to 0.41
+cycle off. E24, E31 and E36 do not ask. The paper cannot show what follows a move. Requests of satellites within 0.10 cycle of their true level come only later, in readings where the earlier moves were not made: one at
+14:26 (E21, -0.09), and several from 14:57 on in the run without the level rule.
+
+**Key off:** 19 of 19 networks the same in every table, 7,944 unit cases, none failed (`lg_off_a`, on `603c282`; what followed touches the guard's own two files and its unit cases).
+
+**The length of the guard** in the known cases, minutes (paper, largest branch alone; in brackets the first form): S10 26 (0), S25 40 (0), S33 17:30 43 (28), S13, S22 and S28 0 (0), S03 87 (87), S33 11:00 211 in the run.
+
+**Known gaps, not built:**
+
+- The guard begins with the question. Of 21 moves in the constellation of an asked datum receiver 14 came before it, all right. A satellite moved wrongly before the question keeps its hold-off against firm votes. An idea of the
+  second reader: satellites moved within the hold-off are opened again when the guard begins. It would shorten such an error, not prevent it.
+- The end "proven" cannot occur in the offered posture, where a datum receiver that is asked leaves at once.
+- A datum receiver taken out by rule K has no guard. In 40 finished runs with both keys it did not happen.
+- The satellite level without the station question is no posture to arm: in the S33 network 5 of its 10 moves were right.
+
+**A restart.** The guard and the last guarded question are lines of the snapshot's chain memory section (`RAG`, `RAS`, `RAQ`), written with `network.state_snapshot_chain_capture` and read with `network.resume_chain_restore`. Without
+these two the whole ring fix starts empty and no guard stands, nor does one begin, since the station is already out. The lines are held by a unit case; no run has been restarted while a guard stood.
+
+**The count `n_held=1` of E24's move and "no held link" in the draw's report are both right.** S17's link on E24 was held in memory; its last row is at tow 302700, fifteen minutes before. The rule counts a held link that has no
+data at the epoch.
