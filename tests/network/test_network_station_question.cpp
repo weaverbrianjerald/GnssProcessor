@@ -468,6 +468,30 @@ TEST(StationQuestionRun, RefusedAgainUnderItsEasingItBeginsAfreshAtOnceAndOnlyOn
     EXPECT_LT(r.rec().ask.fresh_s, 0.0);
 }
 
+TEST(StationQuestionRun, WhatWasDecidedInTheHourBeforeIsLetGoInEveryConstellation) {
+    for (const bool bar : {true, false}) {
+        QuestionRun r(bar ? "young" : "young_proof", bar ? std::function<void(nlohmann::json&)>(armQuiet) : arm);
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        auto& links = r.fx->ctx().carry.ring_fix->links;
+        r.run(7 * 20, 0);   // ordinary windows: nothing since them to give back
+        const double asked_s = r.now() + 20 * 30.0;   // the question opens as the next window closes
+        const auto put = [&](int station, const char* sat, const char* sig2, double age_s) {
+            RingFixLink& L = links[{station, sat, "L1C", sig2}];
+            L.held = true;
+            L.decided_s = asked_s - age_s;
+        };
+        put(3, "E11", "L5Q", kStationQuestionYoungS - 60.0);   // the other constellation, before the last ordinary window
+        put(3, "E12", "L5Q", kStationQuestionYoungS + 60.0);
+        put(5, "E11", "L5Q", kStationQuestionYoungS - 60.0);   // another station
+        r.run(21, 6);
+        ASSERT_TRUE(r.rec().ask.open());
+        EXPECT_EQ(links.at({3, "E11", "L1C", "L5Q"}).held, !bar);
+        EXPECT_TRUE(links.at({3, "E12", "L1C", "L5Q"}).held);
+        EXPECT_TRUE(links.at({5, "E11", "L1C", "L5Q"}).held);
+        EXPECT_EQ(r.q().young_links, bar ? 1 : 0);
+    }
+}
+
 TEST(StationQuestionRun, ALinkThatStillHoldsKeepsItFromAFreshStartAtOnce) {
     for (const bool older : {true, false}) {
         QuestionRun r(older ? "at_once_holds" : "at_once_gives", armQuiet);

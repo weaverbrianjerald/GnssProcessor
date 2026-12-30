@@ -24,6 +24,10 @@
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
  * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
  *
+ * **What was decided shortly before is let go** (with a bar): the integers since the last ordinary window in the constellations that
+ * asked, and those of the last hour (@ref kStationQuestionYoungS) in every one.  A fault of the station's data makes wrong integers
+ * before enough links are refused for a question; kept, they stood while the station proved its place, and after.
+ *
  * **A datum receiver that asks goes out** (with a bar that gives up datum roles, @c network.station_verdict_question_roles).
  * The rest of its constellation is read against it, so its role and its data leave the solve together, by the verdict's out
  * edge, and the return proves its place (network/qc/StationReturn.hpp).  A station that lost the role and stayed in had every link
@@ -264,6 +268,10 @@ void stationQuestionBeginAfresh(NetworkRun& run, const NetworkEpoch& ep, int sta
  */
 void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec,
                               const Eigen::Vector3d& sigma_enu);
+
+/// How long before a question a link may have been decided to be let go with it, of any constellation (s).  Counted on the known led
+/// stations: half an hour leaves half of the wrong links, an hour and a half takes no more than an hour.
+inline constexpr double kStationQuestionYoungS = 3600.0;
 
 /// How old the last epoch with a solution may be for "holds its integers" to be said of now (s): one window of the count.
 inline constexpr double kStationQuestionFreshS = 600.0;

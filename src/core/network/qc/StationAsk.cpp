@@ -479,6 +479,11 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
                                            fmt::format("asked_again;refused={};p={:.1e}", counts, p));
                 continue;
             }
+            // And every link decided in the hour before, whatever its constellation: what makes the links refused now may have
+            // been there when they were decided.
+            const long long young = bars ? networkRingFixReleaseStationSince(run, ep, station, now_s - kStationQuestionYoungS) : 0;
+            n.given_up += young;
+            ctx.counters.question.young_links += young;
             const int asked = rec.ask.asked + 1;
             const double ordinary_s = rec.ask.ordinary_s, fresh_s = rec.ask.fresh_s;
             const double barred_s = rec.ask.barred() ? rec.ask.barred_s : proof ? -1.0 : now_s;
@@ -504,8 +509,8 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
                                                                  "receiver answers"));
             if (topo)
                 run.traces.emitEvent(time, "TOPOLOGY", "sta_asked", "", name, p, R::kAskLevel, "ask",
-                                     fmt::format("refused={};question={};given_up={};ordinary={:.1f}{}", counts, asked,
-                                                 given_up, ordinary_s < 0.0 ? -1.0 : std::fmod(ordinary_s, 604800.0),
+                                     fmt::format("refused={};question={};given_up={};young={};ordinary={:.1f}{}", counts, asked,
+                                                 given_up, young, ordinary_s < 0.0 ? -1.0 : std::fmod(ordinary_s, 604800.0),
                                                  proof ? ";systems=" + systems : std::string()));
             if (bars) stationBarBegin(run, ep, station, systems, "question");
         }

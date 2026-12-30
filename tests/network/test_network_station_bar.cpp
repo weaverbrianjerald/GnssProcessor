@@ -168,7 +168,7 @@ TEST(StationBarWhom, TheConstellationThatAsksAndTheWholeStationWhenAnotherDoes) 
     r.run(7 * 20, 0, 0);
     r.step(5, 0);
     const double ordinary = r.q().ordinary_s;
-    r.hold("G30", ordinary - 600.0);
+    r.hold("G30", ordinary - kStationQuestionYoungS);
     r.hold("G31", ordinary + 60.0);
     r.hold("E31", ordinary + 60.0);
     r.run(20, 5, 0);
@@ -179,10 +179,11 @@ TEST(StationBarWhom, TheConstellationThatAsksAndTheWholeStationWhenAnotherDoes) 
     EXPECT_TRUE(r.q().rolesBarredFor('G'));
     EXPECT_FALSE(r.q().barredFor('E'));
     EXPECT_FALSE(r.q().rolesBarredFor('E'));
-    EXPECT_TRUE(links.at({3, "G30", "L1C", "L2W"}).held);    // older than the last ordinary window
+    EXPECT_TRUE(links.at({3, "G30", "L1C", "L2W"}).held);    // older than the last ordinary window, and than an hour
     EXPECT_FALSE(links.at({3, "G31", "L1C", "L2W"}).held);
-    EXPECT_TRUE(links.at({3, "E31", "L1C", "L5Q"}).held);    // the other constellation's
+    EXPECT_FALSE(links.at({3, "E31", "L1C", "L5Q"}).held);   // the other constellation's, of the last hour
     EXPECT_EQ(r.n().bars, 1);
+    r.hold("E31", r.q().open_s + 60.0);                      // decided again: that constellation is not barred
 
     r.run(20, 5, 5);   // now Galileo asks as well
     EXPECT_TRUE(r.q().bar_of.empty());

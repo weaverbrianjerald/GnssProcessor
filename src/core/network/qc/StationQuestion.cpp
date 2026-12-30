@@ -404,11 +404,11 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
     v.log->info("Network (station verdict, the question answered by the proof): ARMED, form {} "
                 "(network.station_verdict_question); rule K takes nobody out.  {} window(s) closed, {} station-window(s) read, "
                 "{} at or under {:g} (smallest {:.1e}{}), {} station-link(s) left out for a satellite most stations refuse: {} "
-                "question(s) opened ({} within two hours of a closing, at a less probable count), {} repeated at a standing or "
+                "question(s) opened ({} within two hours of a closing, at a less probable count; {} integer(s) of the hour before let go), {} repeated at a standing or "
                 "just closed question, {} not opened at a station the earthquake response had opened; {} integer(s) given up.  "
                 "0 read is inert wiring.",
                 stationQuestionFormName(ctx.knobs.station_question), n.windows, n.read, n.under, StationAskRule::kAskLevel, n.smallest_p,
-                n.smallest_at.empty() ? "" : ", " + n.smallest_at, q.shared, n.opened, n.asked_again, n.repeated,
+                n.smallest_at.empty() ? "" : ", " + n.smallest_at, q.shared, n.opened, n.asked_again, q.young_links, n.repeated,
                 n.not_asked_shield, n.given_up);
     v.log->info("Network (station verdict, the question answered by the proof): {} proof(s) begun ({} receiver(s) failed to "
                 "start), {} epoch(s) with a solution.  {} question(s) closed at the held place, {:.0f} min after the question "
