@@ -35,6 +35,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <string_view>
 
 namespace GnssProcessor {
 
@@ -201,14 +202,18 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
     const bool barred = rec.ask.barred();
     // Refused again after its place was found right, and refused still: the cause may be the station's own state in the solve.
     const bool afresh = rec.ask.again && barred && !stationCarriedPlace(run.ctx, station);
-    // What was decided while the question stood is decided again with the place proved; a fresh start gives everything back anyway.
-    if (!afresh && stationQuestionBars(run.ctx.knobs.station_question)) {
-        const long long again = networkRingFixReleaseStationSince(run, ep, station, rec.ask.open_s);
+    // What was decided while the question stood, in a constellation the bar never held back, is decided again with the place proved; a
+    // fresh start gives everything back anyway.
+    std::string free_all_along;
+    for (const char c : std::string_view("GERCJI"))
+        if (rec.ask.held_back.find(c) == std::string::npos) free_all_along += c;
+    if (!afresh && stationQuestionBars(run.ctx.knobs.station_question) && rec.ask.held_back != "*") {
+        const long long again = networkRingFixReleaseStationSince(run, ep, station, rec.ask.open_s, free_all_along);
         run.ctx.counters.ask.given_up += again;
         run.ctx.counters.question.closing_links += again;
         if (run.config.getNetworkConfig().trace_topology)
             run.traces.emitEvent(time, "TOPOLOGY", "sta_links_again", "", run.setup.stations[static_cast<std::size_t>(station)].name,
-                                 static_cast<double>(again), std::nullopt, "recouple", "cause=held;decided=while_asked");
+                                 static_cast<double>(again), std::nullopt, "recouple", "cause=held;decided=while_asked;systems=" + free_all_along);
     }
     if (barred) stationBarEnd(run, time, station, rec.ask, "closing", !afresh);
     stationAskEnd(run, time, run.config.getNetworkConfig().trace_topology, station, rec, "held");

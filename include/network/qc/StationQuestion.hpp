@@ -27,8 +27,10 @@
  * **What was decided shortly before is let go** (with a bar): the integers since the last ordinary window in the constellations that
  * asked, and those of the last hour (@ref kStationQuestionYoungS) in every one.  A fault of the station's data makes wrong integers
  * before enough links are refused for a question; kept, they stood while the station proved its place, and after.  At a closing at the
- * held place those decided while the question stood are let go as well (event @c sta_links_again) and decided again: the bar holds
- * back the constellations that asked, not the others, and the closing says that the place is right, not that these integers are.
+ * held place those decided while the question stood are let go as well (event @c sta_links_again) and decided again, in the constellations
+ * the bar never held back: a held-back one got new integers only after a window without a refused link, the others all along, and
+ * the closing says that the place is right, not that these integers are.  At 21 known led stations the 8 wrong ones of 130 were all of
+ * such a constellation.  After a restart inside the question it is not known which was held back: every one is let go.
  *
  * **A datum receiver that asks goes out** (with a bar that gives up datum roles, @c network.station_verdict_question_roles).
  * The rest of its constellation is read against it, so its role and its data leave the solve together, by the verdict's out

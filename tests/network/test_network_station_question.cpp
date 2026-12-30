@@ -506,6 +506,8 @@ TEST(StationQuestionRun, WhatWasDecidedWhileItStoodIsLetGoAtItsClosing) {
         L.decided_s = open_s + at;
     }
     links[{5, "E11", "L1C", "L5Q"}] = links.at({3, "E11", "L1C", "L5Q"});
+    links[{3, "G25", "L1C", "L2W"}] = links.at({3, "E11", "L1C", "L5Q"});   // the constellation that asked, after its quiet window
+    EXPECT_EQ(r.rec().ask.held_back, "G");
     SyncedEpoch se;
     se.time.week = 2444;
     se.time.tow = 261060.0 + 30.0 * r.epoch;
@@ -516,7 +518,16 @@ TEST(StationQuestionRun, WhatWasDecidedWhileItStoodIsLetGoAtItsClosing) {
     EXPECT_FALSE(links.at({3, "E11", "L1C", "L5Q"}).held);
     EXPECT_TRUE(links.at({3, "E12", "L1C", "L5Q"}).held);
     EXPECT_TRUE(links.at({5, "E11", "L1C", "L5Q"}).held);
+    EXPECT_TRUE(links.at({3, "G25", "L1C", "L2W"}).held);
     EXPECT_EQ(r.q().closing_links, 1);
+    EXPECT_TRUE(r.rec().ask.held_back.empty());   // the next question's own
+    net::StationAskState q;
+    q.holdsBack("G");
+    q.holdsBack("GE");
+    EXPECT_EQ(q.held_back, "GE");
+    q.holdsBack({});
+    q.holdsBack("G");
+    EXPECT_EQ(q.held_back, "*");
     EXPECT_EQ(r.q().fresh, 0);
     EXPECT_FALSE(r.rec().return_pending);
 }
