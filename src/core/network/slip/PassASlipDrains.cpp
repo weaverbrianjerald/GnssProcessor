@@ -10,6 +10,7 @@
 #include "network/slip/SlipQc.hpp"             // the drain seams
 #include "network/slip/HeldSide.hpp"           // the values over a stop
 #include "network/slip/StationMoveBlock.hpp"  // neighbours read together over a stop
+#include "network/slip/StationMoveField.hpp"  // ... as a smooth field of displacements
 #include "network/assembly/Responses.hpp"     // prmRespond, ResponseSite
 #include "network/assembly/SignalRoster.hpp"  // signalRosterModelledArcs
 #include "network/state/ArcLedger.hpp"        // ArcReentryEpoch, the re-entry population
@@ -187,7 +188,7 @@ std::string stationMoveDetail(const StationMoveReading& r, const NetStation& st)
                        "over_bar={};left_out={};values={}",
                        enu.x(), enu.y(), enu.z(), f.rms_m, f.worst, f.dof, f.globalP(), r.in.rows.size(),
                        r.in.over_bar, out.empty() ? "none" : out, r.steps_out ? "satellite_steps_out" : "own")
-           + (r.say.by_block ? ";read=block" : "");
+           + (r.say.by == StationMoveReadBy::Block ? ";read=block" : r.say.by == StationMoveReadBy::Field ? ";read=field" : "");
 }
 
 /// The level of one reading of the epoch: with the satellites' steps taken out of the slip test there are two.
@@ -338,6 +339,53 @@ std::set<int> passAStationMoveBlockStage(const PassAView& v, StationMoveEpoch& m
     return named;
 }
 
+/// One row for the stop and one for each station that moved or stands alone in the field.
+static void fieldEvents(const PassAView& v, const StationMoveBlockInput& in, const FieldReading& r) {
+    const auto name = [&](int k) { return v.stations[static_cast<std::size_t>(in.station[static_cast<std::size_t>(k)])].name; };
+    const auto named = [&](const std::set<FieldStationVerdict>& which) {
+        std::string out;
+        for (const FieldStationRead& s : r.read)
+            if (which.count(s.verdict)) out += (out.empty() ? "" : "+") + name(s.station);
+        return out.empty() ? std::string("none") : out;
+    };
+    using Say = FieldStationVerdict;
+    v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_read", "", "", r.gain, r.needed, fieldVerdictName(r.verdict),
+                       fmt::format("stations={};near={};far={};arcs={};size_m={:g};length_km={:g};sat_spread_m={:.4f};moved={};at_rest={};"
+                                   "between={};alone={}",
+                                   r.stations, r.near, r.far, r.arcs, r.size_m, r.length_m / 1000.0, r.part_spread_m,
+                                   named({Say::Moved, Say::MovedBeside}), named({Say::AtRest}), named({Say::Between}), named({Say::Alone})));
+    for (const FieldStationRead& s : r.read)
+        if (s.moved() || s.verdict == Say::Alone)
+            v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_station", "", name(s.station), s.evidence, s.needed,
+                               fieldStationVerdictName(s.verdict),
+                               fmt::format("east_m={:.4f};north_m={:.4f};up_m={:.4f};sigma_across_m={:.4f}", s.move.x(), s.move.y(),
+                                           s.move.z(), s.sigma_across_m));
+}
+
+std::set<int> passAStationMoveFieldStage(const PassAView& v, StationMoveEpoch& moves) {
+    if (!v.ctx.knobs.open_move_field || v.slip_ev.stop_values.empty()) return {};
+    StationOpenCounters& c = v.ctx.carry.station_open.counters;   // written
+    const StationMoveBlockInput in = stationMoveBlockInput(v.slip_ev.stop_values, moves.read, v.modeled, v.stations, v.dt);
+    const FieldReading r = fieldRead(in.in, v.config_.getNetworkConfig().ring_fix.network_stop_test_level, v.n_threads);
+    ++c.field_verdicts[fieldVerdictName(r.verdict)];
+    for (const FieldStationRead& s : r.read) ++c.field_stations[fieldStationVerdictName(s.verdict)];
+    fieldEvents(v, in, r);
+
+    std::set<int> named;
+    for (const FieldStationRead& s : r.read) {
+        if (!s.moved()) continue;
+        const int i = in.station[static_cast<std::size_t>(s.station)];
+        const auto it = moves.read.station.find(i);
+        if (it == moves.read.station.end()) continue;
+        if (it->second.say.moved()) ++c.field_named_too;
+        stationMoveTakeField(it->second, v.stations[static_cast<std::size_t>(i)].ecef, s);
+        moves.displaced.insert(i);
+        named.insert(i);
+    }
+    c.field_named += static_cast<long long>(named.size());
+    return named;
+}
+
 void passAStopMoveStage(const PassAView& v) {
     if (v.ctx.carry.stop_return.detectors_before.empty()) return;
     std::map<int, std::shared_ptr<IfPhaseSlipDetector>> before;
@@ -369,11 +417,12 @@ void passAStopMoveStage(const PassAView& v) {
                 if (chain.ref_known) ++c.d_stop_refs_known;
                 if (chain.free) ++c.d_stop_chains_free;
             }
-        const std::set<int> named = passAStationMoveBlockStage(v, moves);
+        const bool field = v.ctx.knobs.open_move_field;
+        const std::set<int> named = field ? passAStationMoveFieldStage(v, moves) : passAStationMoveBlockStage(v, moves);
         const StationOpenDecision taken = passAStationMoveSettleStage(v, /*steps=*/nullptr, moves);
-        for (const int s : taken.open) c.block_opened += named.count(s);
+        for (const int s : taken.open) (field ? c.field_opened : c.block_opened) += named.count(s);
         for (const auto& [s, refusal] : taken.refused)
-            if (named.count(s)) ++c.block_refused[stationOpenRefusalName(refusal)];
+            if (named.count(s)) ++(field ? c.field_refused : c.block_refused)[stationOpenRefusalName(refusal)];
     }
     for (auto& [i, detector] : own) {
         std::unique_ptr<IfPhaseSlipDetector>& at = v.stations[static_cast<std::size_t>(i)].if_slip;

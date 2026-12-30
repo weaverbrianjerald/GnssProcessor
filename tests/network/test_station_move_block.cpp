@@ -216,7 +216,7 @@ TEST(StationMoveBlockTake, ADisplacementHeldLeavesNothingAndASlipOnTopIsLeftOut)
     StationMoveReading clean = readingUnder(kMove, {});
     stationMoveTakeBlock(clean, kMove, 12.0, 4.7);
     EXPECT_TRUE(clean.say.moved());
-    EXPECT_TRUE(clean.say.by_block);
+    EXPECT_EQ(clean.say.by, StationMoveReadBy::Block);
     EXPECT_EQ(clean.say.stat, 12.0);
     EXPECT_EQ(clean.say.bar, 4.7);
     EXPECT_EQ(clean.say.fit.d, kMove);

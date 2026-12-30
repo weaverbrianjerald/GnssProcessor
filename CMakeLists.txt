@@ -314,6 +314,7 @@ add_library(gnss_core STATIC
 	src/core/network/slip/StationMove.cpp
 	src/core/network/slip/HeldSide.cpp
 	src/core/network/slip/StationMoveBlock.cpp
+	src/core/network/slip/StationMoveField.cpp
 	src/core/network/slip/StopReturn.cpp
 	src/core/network/slip/ThreeCarrier.cpp
 	src/core/network/slip/PassASlipScan.cpp
@@ -1347,6 +1348,7 @@ add_executable(gnss_tests
     tests/network/test_station_move.cpp
     tests/network/test_held_side.cpp
     tests/network/test_station_move_block.cpp
+    tests/network/test_station_move_field.cpp
     tests/network/test_if_slip_trace_row.cpp
     tests/network/test_network_apriori_clock_track.cpp
     tests/network/test_brdc_clock_no_hold.cpp

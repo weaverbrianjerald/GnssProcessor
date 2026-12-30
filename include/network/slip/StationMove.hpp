@@ -165,13 +165,20 @@ enum class StationMoveCause : std::uint8_t {
 /// @return The cause's name for the events ("none", "no_displacement", "few_rows").
 const char* stationMoveCauseName(StationMoveCause c);
 
+/// @brief What a station's displacement was read from.
+enum class StationMoveReadBy : std::uint8_t {
+    Itself,   ///< Its own values.
+    Block,    ///< Its group's (network/slip/StationMoveBlock.hpp): the fit's displacement is the group's.
+    Field,    ///< The field of the network's displacements (network/slip/StationMoveField.hpp).
+};
+
 /// @brief The decision on one station's values at one epoch.
 struct StationMoveDecision {
     StationMoveFit   fit;          ///< The fit of its smallest probability, the slips on top left out.
     double           stat{0.0};    ///< -log10 of that probability, its choice of rows paid for.
     double           bar{0.0};     ///< What @c stat had to reach at the epoch (the step-up over its stations).
     StationMoveCause cause{StationMoveCause::NoDisplacement};
-    bool             by_block{false};   ///< Read with its neighbours (network/slip/StationMoveBlock.hpp): the fit's displacement is its group's.
+    StationMoveReadBy by{StationMoveReadBy::Itself};
 
     /// @return The displacement explains the values: the station moved.
     bool moved() const { return cause == StationMoveCause::None; }
