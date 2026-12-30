@@ -1011,6 +1011,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     w.rec().ask.fresh_s = kStart + 1.0 / 7.0;
     w.rec().ask.again = true;
     w.rec().ask.dropped = 1;
+    w.rec().ask.held_back = "GC";
     w.rec().ask.restart_system = 'G';
     const net::StationAskState a = w.rec().ask;
     long long n = 0;
@@ -1034,6 +1035,8 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     EXPECT_EQ(b.fresh_s, a.fresh_s);
     EXPECT_TRUE(b.again);
     EXPECT_EQ(b.dropped, 1);
+    EXPECT_EQ(b.held_back, "GC");
+    EXPECT_TRUE(r.rec(3).ask.held_back.empty());
     EXPECT_FALSE(r.rec(3).ask.again);
     EXPECT_EQ(b.opened_first, a.opened_first);
     EXPECT_EQ(b.restart_system, a.restart_system);
@@ -1043,7 +1046,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     // The line of a state from before the fresh start and the receivers dropped ends earlier: it is read as what it meant.
     const std::size_t from = text.find("SQ,ST13,"), to = text.find('\n', from);
     std::string line = text.substr(from, to - from);
-    for (const int fields : {15, 13, 12}) {
+    for (const int fields : {16, 15, 13, 12}) {
         while (std::count(line.begin(), line.end(), ',') >= fields) line.resize(line.rfind(','));
         QuestionRun old("state_old");
         old.fx->ctx().carry.resume.station_memory = text.substr(0, from) + line + text.substr(to);
@@ -1053,9 +1056,10 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
         EXPECT_EQ(old.q().restored, fields == 12 ? 11 : 12);   // a damaged line costs its own station's question
         EXPECT_EQ(o.open_s, fields == 12 ? -1.0 : a.open_s);
         EXPECT_EQ(o.ordinary_s, fields == 12 ? -1.0 : a.ordinary_s);
-        EXPECT_EQ(o.fresh_s, fields == 15 ? a.fresh_s : -1.0);
-        EXPECT_EQ(o.again, fields == 15);
-        EXPECT_EQ(o.dropped, 0);
+        EXPECT_EQ(o.fresh_s, fields >= 15 ? a.fresh_s : -1.0);
+        EXPECT_EQ(o.again, fields >= 15);
+        EXPECT_EQ(o.dropped, fields == 16 ? 1 : 0);
+        EXPECT_TRUE(o.held_back.empty());   // not known: every constellation is let go at the closing
     }
 
     QuestionRun off("state_off", [](nlohmann::json& j) { arm(j); j["network"]["station_verdict_question"] = "off"; });

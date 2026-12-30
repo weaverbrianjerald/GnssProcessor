@@ -68,7 +68,7 @@ struct StationAskState {
     double barred_s{-1.0};    ///< Since when it gets no new integer and no datum role (continuous GPS seconds; -1: not barred).
     // The bar by constellation (network.station_verdict_question, network/qc/StationBar.hpp); untouched without it.
     std::string bar_of;       ///< The constellations barred, by letter; empty: every one.
-    std::string held_back;    ///< The constellations the bar has held back while the question that stands was open, by letter; "*": every one; empty: not known (no bar, or a restart since), not saved.
+    std::string held_back;    ///< The constellations the bar has held back while the question that stands was open, by letter; "*": every one; empty: not known (no bar, or a state saved without it).
     double easing_s{-1.0};    ///< Since when its bar has ended and its links come back one an epoch, its datum roles still given up (continuous GPS seconds; -1: no).
     StationBarBy bar_by{StationBarBy::Question};   ///< What set the bar.
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
