@@ -303,7 +303,7 @@ struct StationUser {
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
     double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s, or a question's proof that holds its integers: network/qc/StationQuestion.hpp).
     double          last_epoch_s = -1.0;      ///< Its last epoch with a solution (continuous GPS seconds; -1: none).
-    bool            from_question = false;    ///< It was begun by a question and went out with its station: its proof keeps the question's one extension (network/qc/StationQuestion.hpp).
+    bool            from_question = false;    ///< It was begun where a question's "far" took its station out: its proof has the question's one extension (network/qc/StationQuestion.hpp).
     std::string     signals_named;            ///< The signals its last sta_user_signals row named.
     StationUserProof proof;                   ///< The settle test.
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).

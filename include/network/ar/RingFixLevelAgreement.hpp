@@ -26,6 +26,10 @@
  * An agreement that stands @ref kRingFixLevelStandS without a break asks the next election for a move; the satellite is not
  * asked for again within @ref kRingFixLevelHoldoffS.
  *
+ * A request that the election turns down before it touches the tree, or whose family is not elected, moved nothing and gives
+ * the hold-off back (@ref ringFixLevelGiveBack).  What keeps a lasting cause from a request at every epoch is the standing
+ * time: the request ended the agreement, so the next one comes after another @ref kRingFixLevelStandS of it.
+ *
  * ## The move
  *
  * The election (network/solve/ChainDatum.cpp, the level row) hangs the satellite on the chosen link at that link's own
@@ -84,7 +88,7 @@ inline constexpr double kRingFixLevelTieCyc = 1e-9;
 inline constexpr double kRingFixLevelStandS = 600.0;
 /// A time without a reading longer than this breaks the agreement (s).
 inline constexpr double kRingFixLevelBreakS = 120.0;
-/// How long after a move its satellite is not moved again (s).
+/// How long after a move its satellite is not moved again (s); a request that moved nothing does not count.
 inline constexpr double kRingFixLevelHoldoffS = 5400.0;
 /// The part of a cycle by which a frame step may miss a whole number and still leave a held integer standing.
 inline constexpr double kRingFixLevelStepTolCyc = 0.01;
@@ -192,6 +196,7 @@ struct RingFixLevelCounters {
     long long requested{0};                                   ///< Moves asked of the election.
     long long applied{0};                                     ///< Band-moves applied by a known step.
     long long missed{0};                                      ///< Band-moves not applied.
+    long long given_back{0};                                  ///< Hold-offs given back: requests that moved nothing.
     long long unseated{0};                                    ///< Branches that gave up their edge to a moved satellite.
     long long released{0};                                    ///< Held links released because the step took them off their integer.
     long long not_inherited{0};                               ///< Old tree edges of a moved satellite that keep no integer.
@@ -204,7 +209,7 @@ struct RingFixLevelAgreement {
     bool on{false};   ///< @c network.ring_fix.level_agreement.
     // Carried from epoch to epoch, and in the snapshot's chain memory section.
     std::map<std::pair<std::string, std::string>, std::pair<double, double>> agree_s;   ///< (family, satellite) -> agrees since, last read (s).
-    std::map<std::pair<std::string, std::string>, double> last_move_s;                  ///< (family, satellite) -> its last move (s).
+    std::map<std::pair<std::string, std::string>, double> last_move_s;                  ///< (family, satellite) -> its last move, or a request not answered yet (s).
     std::map<std::string, RingFixLevelMove> moves;   ///< Satellite -> the move asked of the next election.
     std::vector<RingFixLevelOutcome> outcomes;       ///< What this epoch's election did with the moves (replaced by every election).
     RingFixLevelCounters counters;
@@ -228,6 +233,15 @@ struct RingFixLevelAgreement {
  */
 bool ringFixLevelClock(RingFixLevelAgreement& s, const std::pair<std::string, std::string>& key, bool agree, double now_s,
                        bool& began, bool& ended);
+
+/**
+ * @brief Gives a satellite's hold-off back: its request moved nothing, so another agreement of the standing time may ask again.
+ *        Not for a move that one of the election's other rows took over: the satellite's tie may have changed there.
+ * @param s The rule's state (written: last_move_s, counters).
+ * @param m The request.
+ * @param sat Its satellite.
+ */
+void ringFixLevelGiveBack(RingFixLevelAgreement& s, const RingFixLevelMove& m, const std::string& sat);
 
 /// @brief Write the rule's clocks and requests as lines of the chain memory section (tags RAA, RAL, RAM, RAU).
 /// @param s   The state.

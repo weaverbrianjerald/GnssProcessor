@@ -166,6 +166,10 @@ bool ringFixLevelClock(RingFixLevelAgreement& s, const std::pair<std::string, st
     return true;
 }
 
+void ringFixLevelGiveBack(RingFixLevelAgreement& s, const RingFixLevelMove& m, const std::string& sat) {
+    s.counters.given_back += static_cast<long long>(s.last_move_s.erase({m.family, sat}));
+}
+
 void ringFixWriteLevelMemory(const RingFixLevelAgreement& s, std::ostream& os) {
     for (const auto& [k, t] : s.agree_s) os << fmt::format("RAA,{},{},{},{}\n", k.first, k.second, t.first, t.second);
     for (const auto& [k, t] : s.last_move_s) os << fmt::format("RAL,{},{},{}\n", k.first, k.second, t);
@@ -225,12 +229,13 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
     RingFixLevelAgreement& L = rf.level;
     for (const auto& [sat, m] : L.moves) {   // asked for, and the satellite's family was not elected
         L.counters.missed += 2;
+        ringFixLevelGiveBack(L, m, sat);
         traces.emitEvent(t, "RINGFIX", "level_missed", sat, ringFixStationName(stations, m.station), std::nullopt, std::nullopt,
                          "chain", fmt::format("family={} sig={}/{} cause=not_elected", m.family, m.sig1, m.sig2));
     }
     L.moves.clear();
     // What the next election will ask of the host (ChainElection::barred), by the same rule: a station it would refuse is not
-    // asked for, since the request would be lost and the satellite left alone for the hold-off; one that it allows is.  The
+    // asked for, since the request would be lost and the agreement would have to stand again; one that it allows is.  The
     // station verdict runs after this step: a bar that begins at this very epoch is met by the election alone.
     const auto mayHost = [&](int station, char system) {
         if (!knobs.station_verdict) return true;
@@ -365,10 +370,10 @@ std::string ringFixLevelRunEndText(const RingFixLevelAgreement& s) {
     for (const auto& [sat, n] : C.moves_of) sats += fmt::format("{}{} x{}", sats.empty() ? "" : ", ", sat, n);
     return fmt::format(
         "{} satellite-epochs read ({}); {} agreement(s) begun, {} satellite-epoch(s) within the {:.0f} s hold-off; {} move(s) asked "
-        "for ({}); {} band-move(s) applied, {} missed; {} branch(es) unseated; {} held link(s) released, {} old tree edge(s) without "
+        "for ({}); {} band-move(s) applied, {} missed, {} hold-off(s) given back; {} branch(es) unseated; {} held link(s) released, {} old tree edge(s) without "
         "an integer; {} satellite signal(s) marked for receivers.",
         C.sat_epochs, causes, C.agreements, C.held_off, kRingFixLevelHoldoffS, C.requested, sats.empty() ? "none" : sats, C.applied,
-        C.missed, C.unseated, C.released, C.not_inherited, C.marked);
+        C.missed, C.given_back, C.unseated, C.released, C.not_inherited, C.marked);
 }
 
 }  // namespace GnssProcessor

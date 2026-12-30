@@ -119,3 +119,14 @@ either key off nothing changes. Seen in no run; found by reading
 (`D:/GnssProcessorSupport/gates/week_1228/pair/JOIN_HOST_TEST.md`). A bar that begins at the epoch of the request itself is
 still met by the election alone, since the station verdict runs after the rule: that move is missed with the cause
 `station_barred`.
+
+## 2026-12-29: a request that moved nothing gives the 90 minutes back
+
+The time in which a satellite is not moved again began at the request. A request that the election turned down (no arc, a slipped one, a barred station, no carry, a freed link), or whose family was not elected, moved
+nothing and still cost the satellite 90 minutes. Named by two readings (`gates/week_1228/sat_level/SECOND_READING_reader-59.md`, `reports/reader-b_03.md`).
+
+Such a request now gives the time back. A lasting cause does not bring a request at every epoch: the request ends the agreement, so the next one comes after ten more minutes of it, eight in 90 minutes (unit case). A move
+that another row of the election took over keeps its 90 minutes, since the satellite's tie may have changed there. The run-end line counts the times given back.
+
+**Seen in no run:** 32 band-moves in the three runs of the trial with a move (S03, S10, S13), none missed. The mend is held by its unit cases alone. With the key off nothing changes: 19 of 19 networks the
+same in every table (`gates/cluster_drop/done/rd59_pairmend_off/page.md`).

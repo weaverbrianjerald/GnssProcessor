@@ -15,8 +15,8 @@
  *     its proof again and leave it standing; off, nothing of it is read;
  *   - a datum receiver: whose a station is; one that asks, or becomes one while its question stands, goes out in the same
  *     epoch; another station, one whose roles are kept and the form without a bar stay in;
- *   - far: a receiver with its integers held past 4 cm and five stated sigmas, not without them; a proof that went out with its
- *     station goes on once at its limit there, another is unsettled;
+ *   - far: a receiver with its integers held past 4 cm and five stated sigmas, not without them; the proof after it begins with
+ *     a new receiver, none where the out edge is final; that proof goes on once at its limit, another is unsettled;
  *   - an adoption: what the pull read of the old place is dropped, and would have named the station;
  *   - the saved state: a standing question crosses a warm resume to the bit, by station name; a run without the key
  *     refuses the section and its own section has no such line.
@@ -45,6 +45,7 @@
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "network/state/StationMemory.hpp"
+#include "products/ProductParser.hpp"
 #include "realtime/ConsumerSatTrace.hpp"
 #include "realtime/RealTimeEngine.hpp"
 #include "rinex/MultiRinexSync.hpp"
@@ -474,6 +475,49 @@ TEST(StationQuestionFar, HeldIntegersFarFromThePlaceAndPastTheirSigma) {
     EXPECT_FALSE(stationQuestionFar(p, e));   // 5 cm at 1.1 cm stated
     e.offset_enu = {-0.04, 0.04, 0.5};        // across, any direction
     EXPECT_TRUE(stationQuestionFar(p, e));
+}
+
+TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone) {
+    for (const bool final_out : {false, true}) {
+        QuestionRun r(final_out ? "far_final" : "far_new", armQuiet);
+        LogManager lm;
+        ProductParser parser(r.cfg, lm);
+        r.fx->setup().sync = std::make_unique<MultiRinexSync>(r.cfg, BaselineConfig{}, lm, parser);   // no station loaded
+        r.run(7 * 20 + 1, 6);
+        ASSERT_TRUE(r.rec().ask.open());
+        r.proofSince(2100.0);
+        StationUser& old = *r.fx->setup().station_users.asked.at(3);
+        old.proof.epochs = 70;
+        old.proof.held_run = 30;
+        old.elsewhere = true;
+        old.place_tests = 2;
+        r.rec().returned_held = final_out;   // named again after a return at its held place: final
+        GnssTime t;
+        t.week = 2444;
+        t.tow = 261060.0 + 30.0 * r.epoch;
+        StationUserEpoch e = settledAt(0.08);
+        stationQuestionOutFar(r.fx->run(), t, 3, r.rec(), e);
+        EXPECT_EQ(r.rec().state, S::Out);
+        EXPECT_EQ(r.q().far_out, 1);
+        EXPECT_FALSE(r.rec().ask.open() || r.rec().ask.barred());
+        EXPECT_FALSE(r.underProof());
+        const auto& users = r.fx->setup().station_users.users;
+        ASSERT_EQ(users.count(3), final_out ? 0u : 1u);
+        EXPECT_EQ(r.fx->ctx().counters.sv_users_started, final_out ? 0 : 1);
+        if (final_out) {
+            r.fx->setup().sync.reset();
+            continue;
+        }
+        const StationUser& u = *users.at(3);
+        EXPECT_EQ(u.start_s, r.now());        // a full proof from here, not from the question
+        EXPECT_EQ(u.proof.epochs, 0);
+        EXPECT_EQ(u.proof.held_run, 0);
+        EXPECT_EQ(u.place_tests, 0);
+        EXPECT_FALSE(u.elsewhere);
+        EXPECT_EQ(u.extended_s, 0.0);
+        EXPECT_TRUE(u.from_question);         // and with the question's one extension
+        r.fx->setup().sync.reset();           // before what it was made of
+    }
 }
 
 TEST(StationQuestionFar, ItsProofKeepsTheOneExtensionWhereTheStationIsOut) {
