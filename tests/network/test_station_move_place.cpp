@@ -502,6 +502,7 @@ TEST(StationMovePlace, AGiveBackTakesTheUnreadStationsOutOfTheFrameToo) {
     MoveNet n("place_rest", placeKeys(true), region());
     stopWithTwoUnread(n, true);
     standAt(n, 0.0);
+    n.pos(10).enu[0]->value_abs = 0.12;   // it stands off, and not where the shape is asked
     net::StationPositionOpening& o10 = *n.pos(10).opening;   // in the frame since minute 25; station 11 is still open
     o10.joined_s = n.now_s + 1500.0;
     o10.joined_enu = {0.12, 0.12, 0.12};
