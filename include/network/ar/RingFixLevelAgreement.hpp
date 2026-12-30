@@ -46,7 +46,13 @@
  * (NetworkCarryState::chain_release_keys).  RINGFIX events level_agree_on / level_agree_off, level_move, level_applied /
  * level_missed and release (cause level); counters and a run-end line.
  *
- * The clocks (since when a satellite agrees, its last move) and a requested move are in the snapshot's chain memory section.
+ * ## A datum receiver in question
+ *
+ * The rule says that a satellite and the integers of the stations that vote on it disagree, not which of them is wrong.  While
+ * a datum receiver is in question, or has left and its satellites are not settled, only votes that do not rest on that receiver
+ * count, and a request without enough of them is refused: network/ar/RingFixLevelGuard.hpp.
+ *
+ * The clocks (since when a satellite agrees, its last move), a requested move and a guard are in the snapshot's chain memory section.
  * Off (default): nothing is read, written or printed.  @c network.ring_fix.reattach, the earlier re-attachment of untied
  * satellites, is another mechanism with its own state; the loader refuses the two together.
  */
@@ -176,6 +182,24 @@ struct RingFixLevelMove {
     long long     n1{0}, n2{0};      ///< The integers the new edge is pinned at (cycles of band 1 and band 2).
     double        common_if{0.0};    ///< The common fraction that asked for it (cycles).
     std::set<int> unseat;            ///< The stations whose edge to the satellite is given up with it.
+    // The vote, for a guard that begins at this very epoch (network/ar/RingFixLevelGuard.hpp); not in the snapshot.
+    std::vector<RingFixLevelLink> votes;           ///< The free links that voted.
+    std::vector<int>              held_stations;   ///< The stations that hold the satellite, those below it left out.
+};
+
+/// @brief Hangs a request on one of the links that voted for it.
+/// @param m          The request (written: its station, its integers, its common fraction).
+/// @param host       The link.
+/// @param common_if  The common fraction of the votes that chose it (cycles).
+void ringFixLevelHang(RingFixLevelMove& m, const RingFixLevelLink& host, double common_if);
+
+/// The guard of one pair family against a datum receiver in question (network/ar/RingFixLevelGuard.hpp).
+struct RingFixLevelGuard {
+    int                           receiver{-1};   ///< The receiver (roster index).
+    double                        since_s{0.0};   ///< When the guard began (continuous GPS seconds).
+    std::set<std::string>         firm;           ///< The satellites whose levels do not rest on the receiver: a station that holds one votes.
+    std::set<std::string>         open;           ///< The satellites whose levels do, and are not settled again.
+    std::map<std::string, double> seen_s;         ///< When each was last in the tree (continuous GPS seconds).
 };
 
 /// What the election did with a move, per band.
@@ -202,6 +226,12 @@ struct RingFixLevelCounters {
     long long not_inherited{0};                               ///< Old tree edges of a moved satellite that keep no integer.
     long long marked{0};                                      ///< Satellite signals sent to receivers with the mark for a move.
     std::map<std::string, int> moves_of;                      ///< Satellite -> its moves asked for.
+    // The guard against a datum receiver in question.
+    long long guard_begun{0};                                 ///< Guards begun.
+    long long guard_idle{0};                                  ///< Questions to a datum receiver that left no satellite in doubt.
+    double    guard_minutes{0.0};                             ///< Minutes of the guards that ended.
+    long long refused{0};                                     ///< Requests refused: too few of their votes counted.
+    std::map<std::string, int> refused_of;                    ///< Satellite -> its requests refused.
 };
 
 /// The rule's state (NetworkRingFix::level).
@@ -211,6 +241,8 @@ struct RingFixLevelAgreement {
     std::map<std::pair<std::string, std::string>, std::pair<double, double>> agree_s;   ///< (family, satellite) -> agrees since, last read (s).
     std::map<std::pair<std::string, std::string>, double> last_move_s;                  ///< (family, satellite) -> its last move, or a request not answered yet (s).
     std::map<std::string, RingFixLevelMove> moves;   ///< Satellite -> the move asked of the next election.
+    std::map<std::string, RingFixLevelGuard> guards;   ///< Pair family -> the guard that stands.
+    std::map<std::string, std::pair<int, double>> guarded_question;   ///< Pair family -> the last question that had a guard: its station, when it was opened (s).
     std::vector<RingFixLevelOutcome> outcomes;       ///< What this epoch's election did with the moves (replaced by every election).
     RingFixLevelCounters counters;
 
@@ -243,7 +275,7 @@ bool ringFixLevelClock(RingFixLevelAgreement& s, const std::pair<std::string, st
  */
 void ringFixLevelGiveBack(RingFixLevelAgreement& s, const RingFixLevelMove& m, const std::string& sat);
 
-/// @brief Write the rule's clocks and requests as lines of the chain memory section (tags RAA, RAL, RAM, RAU).
+/// @brief Write the rule's clocks, requests and guards as lines of the chain memory section (tags RAA, RAL, RAM, RAU, RAG, RAS, RAQ).
 /// @param s   The state.
 /// @param os  The section.
 void ringFixWriteLevelMemory(const RingFixLevelAgreement& s, std::ostream& os);

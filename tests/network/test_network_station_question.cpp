@@ -426,6 +426,25 @@ TEST(StationQuestionDatum, ADatumReceiverThatAsksGoesOutInTheSameEpoch) {
     EXPECT_EQ(r.q().ended_other, 1);
 }
 
+TEST(StationQuestionDatum, TheQuestionReachesTheLevelAgreementsGuardWhetherTheRoleLeavesOrNot) {
+    for (const char* form : {"quiet", "proof"}) {
+        SCOPED_TRACE(form);
+        QuestionRun r(std::string("datum_guard_") + form, [&](nlohmann::json& j) {
+            arm(j);
+            j["network"]["station_verdict_question"] = form;
+        });
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        RingFixLevelAgreement& level = r.fx->ctx().carry.ring_fix->level;
+        level.on = true;
+        r.fx->ctx().carry.ring_fix->pairs = {{"G", "L1C", "L2W"}};
+        r.chain = chainWithRoot("ST13");
+        r.run(7 * 20, 6);
+        EXPECT_EQ(level.counters.guard_idle, 0);
+        r.run(3, 6);   // the question, and two epochs in which it stands or the station is out
+        EXPECT_EQ(level.counters.guard_idle, 1);   // reached once; the record has no tree, so nothing is in doubt
+    }
+}
+
 TEST(StationQuestionDatum, AnotherStationAndOneThatKeepsItsRoleStayIn) {
     QuestionRun other("datum_other", armQuiet);
     other.chain = chainWithRoot("ST14");

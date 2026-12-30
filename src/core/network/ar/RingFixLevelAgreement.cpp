@@ -10,6 +10,7 @@
 #include "network/ar/RingFix.hpp"
 #include "network/ar/RingFixDecide.hpp"
 #include "network/ar/RingFixHold.hpp"
+#include "network/ar/RingFixLevelGuard.hpp"
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
@@ -170,6 +171,13 @@ void ringFixLevelGiveBack(RingFixLevelAgreement& s, const RingFixLevelMove& m, c
     s.counters.given_back += static_cast<long long>(s.last_move_s.erase({m.family, sat}));
 }
 
+void ringFixLevelHang(RingFixLevelMove& m, const RingFixLevelLink& host, double common_if) {
+    m.station = host.station;
+    m.n1 = host.n1;
+    m.n2 = host.n2;
+    m.common_if = common_if;
+}
+
 void ringFixWriteLevelMemory(const RingFixLevelAgreement& s, std::ostream& os) {
     for (const auto& [k, t] : s.agree_s) os << fmt::format("RAA,{},{},{},{}\n", k.first, k.second, t.first, t.second);
     for (const auto& [k, t] : s.last_move_s) os << fmt::format("RAL,{},{},{}\n", k.first, k.second, t);
@@ -177,6 +185,15 @@ void ringFixWriteLevelMemory(const RingFixLevelAgreement& s, std::ostream& os) {
         os << fmt::format("RAM,{},{},{},{},{},{},{},{}\n", sat, m.family, m.sig1, m.sig2, m.station, m.n1, m.n2, m.common_if);
         for (int st : m.unseat) os << fmt::format("RAU,{},{}\n", sat, st);
     }
+    for (const auto& [family, g] : s.guards) {
+        os << fmt::format("RAG,{},{},{}\n", family, g.receiver, g.since_s);
+        for (const auto* sats : {&g.firm, &g.open})
+            for (const std::string& sat : *sats) {
+                const auto seen = g.seen_s.find(sat);
+                os << fmt::format("RAS,{},{},{},{}\n", family, sat, sats == &g.open ? 1 : 0, seen != g.seen_s.end() ? seen->second : g.since_s);
+            }
+    }
+    for (const auto& [family, q] : s.guarded_question) os << fmt::format("RAQ,{},{},{}\n", family, q.first, q.second);
 }
 
 bool ringFixReadLevelLine(RingFixLevelAgreement& s, const std::vector<std::string>& f) {
@@ -206,6 +223,24 @@ bool ringFixReadLevelLine(RingFixLevelAgreement& s, const std::vector<std::strin
             const auto m = s.moves.find(f[1]);
             if (m == s.moves.end()) return false;   // its move's line comes first
             m->second.unseat.insert(std::stoi(f[2]));
+            return true;
+        }
+        if (f[0] == "RAG" && f.size() == 4) {
+            RingFixLevelGuard g;
+            g.receiver = std::stoi(f[2]);
+            g.since_s = std::stod(f[3]);
+            s.guards[f[1]] = std::move(g);
+            return true;
+        }
+        if (f[0] == "RAS" && f.size() == 5) {
+            const auto g = s.guards.find(f[1]);
+            if (g == s.guards.end()) return false;   // its guard's line comes first
+            (f[3] == "1" ? g->second.open : g->second.firm).insert(f[2]);
+            g->second.seen_s[f[2]] = std::stod(f[4]);
+            return true;
+        }
+        if (f[0] == "RAQ" && f.size() == 4) {
+            s.guarded_question[f[1]] = {std::stoi(f[2]), std::stod(f[3])};
             return true;
         }
     } catch (const std::exception&) {
@@ -254,6 +289,8 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
         for (const auto& [id, link] : rf.links)
             if (link.held && id.sig1 == s1 && id.sig2 == s2 && constellationKey(systemOfSat(id.sat)) == ck)
                 held.emplace_back(id.station, id.sat);
+        const RingFixLevelTies ties = L.guards.count(family) != 0 ? ringFixLevelTies(rf, obs.edges, ck, s1, s2) : RingFixLevelTies{};
+        networkRingFixLevelGuardEpoch(run, ep, family, ties);   // no-op without a guard
         std::map<std::string, std::vector<const RingFixDecideObs*>> free_of;
         for (const RingFixDecideObs& o : readings.links) {
             if (o.id.sig1 != s1 || o.id.sig2 != s2 || constellationKey(systemOfSat(o.id.sat)) != ck) continue;
@@ -266,6 +303,7 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
             const std::pair<std::string, std::string> key{family, sat};
             RingFixLevelVerdict v;
             std::vector<RingFixLevelLink> links;
+            std::vector<int> held_stations;   // those that hold the satellite, those below it left out
             RingFixLevelSide side;
             const auto fr = free_of.find(sat);
             // One tree on both bands: an edge of one band alone is another kind of tie.
@@ -277,10 +315,9 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
                     links.push_back({o->id.station, g.n_if - static_cast<double>(g.n1), (o->f1 - o->f2) - static_cast<double>(g.wl),
                                      g.sigma_if, g.n1, g.n1 - g.wl, mayHost(o->id.station, ck.front())});
                 }
-                std::size_t n_held = 0;
                 for (const auto& [station, s] : held)
-                    if (s == sat && side.station_branch.count(station) == 0) ++n_held;
-                v = ringFixLevelVerdict(links, n_held);
+                    if (s == sat && side.station_branch.count(station) == 0) held_stations.push_back(station);
+                v = ringFixLevelVerdict(links, held_stations.size());
             }
             ++L.counters.sat_epochs;
             ++L.counters.by_cause[static_cast<std::size_t>(v.cause)];
@@ -293,24 +330,32 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
                                              family, v.n_free, v.n_held, v.common_if, v.spread_if, v.sigma_if, v.common_wl,
                                              kLevelCauseNames[static_cast<std::size_t>(v.cause)]));
             if (!move) continue;
-            const RingFixLevelLink& h = links[static_cast<std::size_t>(v.host)];
             RingFixLevelMove m;
             m.family = family;
             m.sig1 = s1;
             m.sig2 = s2;
-            m.station = h.station;
-            m.n1 = h.n1;
-            m.n2 = h.n2;
-            m.common_if = v.common_if;
+            ringFixLevelHang(m, links[static_cast<std::size_t>(v.host)], v.common_if);
+            double host_frac = links[static_cast<std::size_t>(v.host)].frac_if;
+            if (const auto g = L.guards.find(family); g != L.guards.end()) {   // a datum receiver is in question: who votes?
+                const RingFixLevelGuarded r = ringFixLevelGuardRead(g->second, ties, sat, links, held_stations);
+                if (r.verdict.cause != RingFixLevelCause::Agree) {
+                    networkRingFixLevelRefuse(run, ep, sat, m, r, links.size());
+                    continue;
+                }
+                ringFixLevelHang(m, r.links[static_cast<std::size_t>(r.verdict.host)], r.verdict.common_if);
+                host_frac = r.links[static_cast<std::size_t>(r.verdict.host)].frac_if;
+            }
+            m.votes = links;
+            m.held_stations = held_stations;
             m.unseat = ringFixLevelUnseat(side, sat, held);
             ++L.counters.requested;
             ++L.counters.moves_of[sat];
-            traces.emitEvent(t, "RINGFIX", "level_move", sat, ringFixStationName(stations, h.station), v.common_if,
+            traces.emitEvent(t, "RINGFIX", "level_move", sat, ringFixStationName(stations, m.station), v.common_if,
                              kRingFixLevelMinOffsetCyc, "chain",
                              fmt::format("family={} from={} n1={} n2={} n_free={} n_held={} common={:+.3f} spread={:.3f} sigma={:.3f} "
                                          "wl={:+.3f} host_frac={:+.3f} unseat={}",
                                          family, ringFixStationName(stations, host.first), m.n1, m.n2, v.n_free, v.n_held, v.common_if,
-                                         v.spread_if, v.sigma_if, v.common_wl, h.frac_if, m.unseat.size()));
+                                         v.spread_if, v.sigma_if, v.common_wl, host_frac, m.unseat.size()));
             L.moves[sat] = std::move(m);
         }
     }
@@ -368,12 +413,20 @@ std::string ringFixLevelRunEndText(const RingFixLevelAgreement& s) {
     for (std::size_t k = 0; k < kRingFixLevelCauseCount; ++k)
         causes += fmt::format("{}{} {}", causes.empty() ? "" : ", ", kLevelCauseNames[k], C.by_cause[k]);
     for (const auto& [sat, n] : C.moves_of) sats += fmt::format("{}{} x{}", sats.empty() ? "" : ", ", sat, n);
+    std::string guard = " No question to a datum receiver.";
+    if (C.guard_begun + C.guard_idle > 0) {
+        std::string refused;
+        for (const auto& [sat, n] : C.refused_of) refused += fmt::format("{}{} x{}", refused.empty() ? "" : ", ", sat, n);
+        guard = fmt::format(" A datum receiver in question: {} guard(s) begun, {} question(s) left no satellite in doubt, {} guard(s) stand "
+                            "at the end, {:.0f} min in those that ended; {} request(s) refused for want of votes that do not rest on it ({}).",
+                            C.guard_begun, C.guard_idle, s.guards.size(), C.guard_minutes, C.refused, refused.empty() ? "none" : refused);
+    }
     return fmt::format(
         "{} satellite-epochs read ({}); {} agreement(s) begun, {} satellite-epoch(s) within the {:.0f} s hold-off; {} move(s) asked "
         "for ({}); {} band-move(s) applied, {} missed, {} hold-off(s) given back; {} branch(es) unseated; {} held link(s) released, {} old tree edge(s) without "
-        "an integer; {} satellite signal(s) marked for receivers.",
+        "an integer; {} satellite signal(s) marked for receivers.{}",
         C.sat_epochs, causes, C.agreements, C.held_off, kRingFixLevelHoldoffS, C.requested, sats.empty() ? "none" : sats, C.applied,
-        C.missed, C.given_back, C.unseated, C.released, C.not_inherited, C.marked);
+        C.missed, C.given_back, C.unseated, C.released, C.not_inherited, C.marked, guard);
 }
 
 }  // namespace GnssProcessor
