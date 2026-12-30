@@ -203,6 +203,7 @@
 #include "network/ar/RingFix.hpp"           // networkRingFixArm
 #include "network/solve/FastEngine.hpp"     // networkFastEngineArm
 #include "network/qc/StationReturn.hpp"     // networkStationUsersArm
+#include "network/slip/StationMoveField.hpp"  // networkStationMoveFieldArm
 #include "config/NetworkConfigTypes.hpp"
 
 namespace GnssProcessor {
@@ -335,6 +336,7 @@ int Application::runNetwork() {
 
     networkSectionTimersArm(run);
     networkRunArm(run, log_manager_);
+    networkStationMoveFieldArm(run);   // whether the network is dense enough for network.station_open_move_field; a line
     networkStationUsersArm(run, log_manager_);   // the station verdict's station-users; inert unless the return is armed
 
     networkCbAdmissionCensus(run);

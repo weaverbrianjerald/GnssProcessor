@@ -1,0 +1,92 @@
+# NFR: how the stations of a dense network moved during a stop, read as one smooth field
+
+**STATUS**
+
+- **id:** NFR
+- **topic:** network-vehicle
+- **status:** open
+- **summary:** An earthquake during a stop of the network moves neighboring stations alike, each by its own amount. The reading by groups (card NRT) gives a group one displacement and
+  finds about half of such a field. Here the stations over the stop are read as one smooth field of displacements, and those shown to have moved go to route D, each with its own. Built,
+  default off, in no reference file; not proven in the engine.
+- **knobs / posture:** `network.station_open_move_field` (default false). Needs `network.station_open_move`, `network.ring_fix.network_stop_test_stations` and
+  `network.cycle_slip.if_phase_td_wet_delay`. Refused together with `network.station_open_move_block`.
+- **code:** `include/math/FieldRead.hpp` (the model and the rule) on `include/math/PatchModel.hpp`, `include/network/slip/StationMoveField.hpp` (its place in route D), the stage
+  `passAStationMoveFieldStage`.
+- **run dirs:** cluster pages `D:/GnssProcessorSupport/gates/cluster_drop/done/fr_*`; desk `D:/GnssProcessorSupport/gates/week_1228/block_floor/desk/`, the build's comparison `D:/GnssProcessorSupport/gates/week_1228/field_build/`.
+- **source:** the managing session's order of 2026-12-29 (`gates/week_1228/orders/field_build.md`) on the desk report `gates/week_1228/reports/block-floor_02.md`.
+
+**Outcome.** Open; stage A, the code, built 2026-12-29, off. On all 478 saved desk stops the engine's form gives the desk form's answer: the same stations opened, at rest and alone, places within 0.004 mm. At
+the desk, on two days that no version of the form had met, it reads 80 to 87 percent of the stations moved by over 3 cm in a field that falls off with distance, where the reading by groups finds 51 to 53
+percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. What it does to integers and receivers is not known: the proof is stage B and is not ordered yet.
+
+## What it does not do
+
+| case (desk, an hour's stop with precise clocks unless named) | read |
+|---|---|
+| everybody moved by 3 to 5 cm | 0 to 6 percent: it looks like the satellites' own error |
+| a move of 1 to 3 cm | about 3 percent; the ruling keeps the rule at 5 mm by 3.09 sigma, and the proof counts what such stations do afterwards |
+| a station near the fault, far above its neighbors | set apart as alone and left to route D, which reads such a move by itself |
+| a stop of two hours | 39 percent of 4 to 6 cm, 92 percent above; 12 of 2,509 stations at rest opened |
+| fewer than 8 stations | not tried, so not read |
+| a worldwide network | not read: the desk opened 84 of 4,730 stations at rest there, with places 6 cm off |
+
+## The rule
+
+Stated in full in the head of `include/math/FieldRead.hpp`. What the satellites show of a station is the field, the network's own place, and at a price a displacement of the station alone.
+
+| number | value | from |
+|---|---|---|
+| sizes and lengths of the field | 1 to 32 cm, 50 to 800 km; up half of across; each weighed by its evidence | the desk |
+| the network's own place | 8 mm across and 16 up after an hour, with the root of time | 216 quiet sides: within 6 mm in half, 27 mm at most |
+| what a field has to be worth | ln(1 / level), level 0.001 | `network.ring_fix.network_stop_test_level` |
+| the price of a station alone | ln(N / level), at most six | the desk |
+| moved | over 5 mm by 3.09 sigma | the ruling of 2026-12-29 |
+| satellites' parts | over 10 cm nothing is read | the desk |
+| dense | three others within 600 km, for 75 percent of the network and 8 stations or more | below |
+
+**Dense by geometry.** The thinnest networks the desk tried are 8 stations drawn from Oregon's 45: over 2,000 draws the third nearest is 591 km away at most. Oregon's own third is within 190 km at every
+station. In the worldwide network of 54 stations 10 have three others within 600 km, in the simulator's of 60 none (`field_build/dense.txt`). A station without three others near by is left out, and
+the rest are read only if they are three quarters of the network. The run says at its start which it is, and each stop has an event and a counter.
+
+## The two edges
+
+The opening is route D's: the opened sigmas at this epoch, the guards, the frame's floor. Each stop writes one `field_read`, and each station that moved or stands alone one `field_station`, under STATION_OPEN.
+The way back is the response's own: a station settles and rejoins the frame by its own estimate. The stations shown to stand at their places are named and counted, so that the frame's floor can be set on
+them later; it does not read them yet.
+
+## 2026-12-29: stage A, the code
+
+Branch `net/field-read-2026-12-29` from `main` at 1041932. The noise step of `math/PatchModel` now takes a displacement for every station; the reading by groups asks through it, with the same numbers.
+
+**Against the desk form** (`fields2.py` 7e859ecc642e07c2 with `n_field.py` 66b7cbb34326af53) on 478 of its stops: the 392 of its final table (days 316 and 318, seven kinds), 14 with everybody moved, and
+72 with 8, 12 and 20 stations drawn from Oregon's. The verdict of the stop, the stations opened (3,544), those at rest, those alone and the field's size and length are the same in 478 of 478; the places differ
+by 0.004 mm at most (`field_build/compare.txt`).
+
+**Against a solve written out in the test** (every value's covariance in one matrix, no average): evidence to 0.00001, displacements to 0.0001 mm, the covariance, and the stations alone, each worth its
+price where no other is.
+
+| time of a stop | 45 stations | 100 | 300 |
+|---|---|---|---|
+| one thread | 0.03 to 0.07 s | 0.16 to 0.24 s | 2.5 to 2.8 s |
+| eight threads | 0.03 to 0.07 s | 0.10 to 0.11 s | 1.5 to 1.8 s |
+
+Measured with other runs on the machine (`FieldReadTime` in `tests/test_field_read.cpp`, disabled by default, and `field_build/times.log`). The desk form needed 0.25 s and 6 s. Of the 300 stations' time 0.5 s is
+the screen of slipped arcs, which the reading by groups shares. A stop is read once.
+
+**Key off** (cluster, e8cf86f against 1041932, forecast frozen): 19 of 19 products and every table of the record's networks equal to the byte (`fr_off_b`). The first task did not compile under Linux: the
+merged Windows build had hidden a missing include, and that the Windows headers define `near` and `far`. One unit case of the new ones failed there on a bound that depended on the draw; it now
+stands on 720 other draws.
+
+**Is it alive in the engine?** Four spent stops, key on against off, a check of the wiring that judges nothing (`fr_wire_b`):
+
+| stop | what is read | planted stations named | others named | the products |
+|---|---|---|---|---|
+| Oregon 311, 18 moved by 5 cm | a field | 15, all opened (nobody without the key) | 0 | differ from the return on |
+| Oregon 315, 17 moved by 5 cm | a field | 17, all opened (nobody without the key) | 0 | differ from the return on |
+| worldwide 144, by 5 cm | not dense: 10 of 54 in reach | none read | none | the same bytes |
+| worldwide 144, nothing moved | not dense | none read | none | the same bytes |
+
+The stations called at rest, 6 and 9, had not moved. On day 311 the opening starts route B's window, and route B opens GTPS00USA, which is at rest, as it does beside the reading by groups.
+
+**Not done in stage A:** a proof run. Links, integers, receivers, and what becomes of the stations moved by 1 to 3 cm are stage B's.
+

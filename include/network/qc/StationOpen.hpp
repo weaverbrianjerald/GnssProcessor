@@ -293,6 +293,13 @@ struct StationOpenCounters {
     long long block_named_too{0};   ///< ... that route D had read by itself as well.
     long long block_opened{0};      ///< ... that it opened.
     std::map<std::string, long long> block_refused;    ///< ... that it did not, by cause (the frame's floor among them).
+    // A smooth field read over a stop (@c network.station_open_move_field).
+    std::map<std::string, long long> field_verdicts;   ///< Stops by verdict (@ref FieldVerdict, "not_dense" among them).
+    std::map<std::string, long long> field_stations;   ///< Stations of the stops with a field, by verdict (@ref FieldStationVerdict).
+    long long field_named{0};       ///< Stations handed to route D.
+    long long field_named_too{0};   ///< ... that route D had read by itself as well.
+    long long field_opened{0};      ///< ... that it opened.
+    std::map<std::string, long long> field_refused;    ///< ... that it did not, by cause.
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
     long long prom_mismatch{0};     ///< Of those, epochs where a station's two prominences differ.
     double    prom_max_diff{0.0};   ///< The largest difference seen (0 expected).

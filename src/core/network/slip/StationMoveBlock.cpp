@@ -62,19 +62,19 @@ StationMoveBlockInput stationMoveBlockInput(const std::vector<HeldSideValue>& va
     return out;
 }
 
-void stationMoveTakeBlock(StationMoveReading& r, const Eigen::Vector3d& d_ecef, double stat, double bar) {
+void stationMoveTakeBlock(StationMoveReading& r, const Eigen::Vector3d& d_ecef, double stat, double bar, StationMoveReadBy by) {
     StationMoveFit f = stationMoveFitAt(r.in, d_ecef);
     for (int k = 0; k < kStationMoveMaxLeftOut && f.worst > 1.0; ++k) {
         StationMoveOut out = f.out;
         if (!stationMoveLeaveOneMore(r.in, f, out)) break;
         f = stationMoveFitAt(r.in, d_ecef, out);
     }
-    r.say          = {};
-    r.say.fit      = std::move(f);
-    r.say.stat     = stat;
-    r.say.bar      = bar;
-    r.say.cause    = StationMoveCause::None;
-    r.say.by_block = true;
+    r.say       = {};
+    r.say.fit   = std::move(f);
+    r.say.stat  = stat;
+    r.say.bar   = bar;
+    r.say.cause = StationMoveCause::None;
+    r.say.by    = by;
 }
 
 }  // namespace GnssProcessor

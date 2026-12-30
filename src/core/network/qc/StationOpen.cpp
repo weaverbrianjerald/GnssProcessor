@@ -750,6 +750,12 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                         "rest.",
                         c.block_stops, c.block_groups, byCause(c.block_verdicts), c.block_named, c.block_named_too, c.block_opened,
                         byCause(c.block_refused));
+        if (ctx.knobs.open_move_field)
+            v.log->info("Network (earthquake response, a field read over a stop): stops of the network: {}; stations of those with a "
+                        "field: {}.  {} station(s) handed to route D ({} of them it had read by itself), {} opened, not taken: {}.  "
+                        "none with a stop in the run is inert wiring; not_dense is a network that is not read.",
+                        byCause(c.field_verdicts), byCause(c.field_stations), c.field_named, c.field_named_too, c.field_opened,
+                        byCause(c.field_refused));
     }
     return 0;
 }

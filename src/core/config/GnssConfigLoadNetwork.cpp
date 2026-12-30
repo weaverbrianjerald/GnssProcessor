@@ -56,6 +56,7 @@
 #include "config/UserZwdPriorConfig.hpp"
 #include "config/UserCarryConfig.hpp"
 #include "common/GnssIdentity.hpp"   // systemName, timeReferenceSystem (second-band admission)
+#include "math/FieldRead.hpp"            // the field's numbers in its run-start line
 #include "math/PatchScan.hpp"            // kPatchNeighbourM
 #include "network/qc/PrefitCensus.hpp"   // parseFuseClassMask / fuseClassMaskName (SPEC_prefit_census_observability INC-2)
 #include "network/qc/StationAsk.hpp"      // stationAskFormOf
@@ -740,6 +741,7 @@ namespace GnssProcessor {
         p->move_false_per_day = jval<double>(json, "network.station_open_move_false_per_day",
                                              "station_open_move_false_per_day", 0.0288);
         p->move_block = jval<bool>(json, "network.station_open_move_block", "station_open_move_block", false);
+        p->move_field = jval<bool>(json, "network.station_open_move_field", "station_open_move_field", false);
         p->misfit_test = jval<bool>(json, "network.station_misfit_test", "station_misfit_test", false);
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
@@ -761,6 +763,9 @@ namespace GnssProcessor {
              "route_c_scale requires network.station_open_move: where most stations move, route C with the scale stays "
              "quiet and only route D opens them");
         need(!p->move_block || p->move, "move_block requires network.station_open_move: route D opens the stations it reads");
+        need(!p->move_field || p->move, "move_field requires network.station_open_move: route D opens the stations it reads");
+        need(!p->move_field || !p->move_block,
+             "move_field does not run with network.station_open_move_block: a stop has one reading of the neighbours");
         need(std::isfinite(p->move_false_per_day) && p->move_false_per_day > 0.0,
              "move_false_per_day must be above 0 (false openings a day over the network)");
         return p;
@@ -9690,15 +9695,23 @@ namespace GnssProcessor {
                               "epoch are one displacement is opened at that epoch, and its arcs keep their integers "
                               "unless they slipped as well; {:g} false opening(s) a day allowed for over the network.",
                               so.move_false_per_day);
-                    if (so.move_block) {
+                    if (so.move_block || so.move_field) {
+                        const std::string key = so.move_field ? "network.station_open_move_field" : "network.station_open_move_block";
                         if (!vnc.ring_fix.network_stop_test_stations)
-                            throw std::runtime_error("network.station_open_move_block requires "
+                            throw std::runtime_error(key + " requires "
                                                      "network.ring_fix.network_stop_test_stations: only that forms the slip "
                                                      "test's values over a stop of the network.");
                         if (!vnc.slip_qc.if_phase_td_wet_delay)
-                            throw std::runtime_error("network.station_open_move_block requires "
+                            throw std::runtime_error(key + " requires "
                                                      "network.cycle_slip.if_phase_td_wet_delay: the wet delay's change over the "
                                                      "stop looks like a displacement that all stations share.");
+                    }
+                    if (so.move_field)
+                        log->info("Network: network.station_open_move_field ON: over a stop of the network the stations are read as "
+                                  "one smooth field of displacements, and those that it shows to have moved by over {:g} mm go to "
+                                  "route D, each with its own; only where {:g} percent of the stations have {} others within "
+                                  "{:g} km.", 1000.0 * kFieldToleranceM, 100.0 * kFieldDenseShare, kFieldNear, kFieldReachM / 1000.0);
+                    if (so.move_block) {
                         log->info("Network: network.station_open_move_block ON: over a stop of the network neighbours are read "
                                   "together, and those that moved alike go to route D with their group's displacement (for "
                                   "stations with another of the group within {:g} km).", kPatchNeighbourM / 1000.0);
