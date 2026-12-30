@@ -181,3 +181,33 @@ these two the whole ring fix starts empty and no guard stands, nor does one begi
 
 **The count `n_held=1` of E24's move and "no held link" in the draw's report are both right.** S17's link on E24 was held in memory; its last row is at tow 302700, fifteen minutes before. The rule counts a held link that has no
 data at the epoch.
+
+## 2026-12-29: the guard's third form, votes that rest on the receiver count in neither direction
+
+**The form** (`8e2b3ff`). While a guard stands the rule reads the links of witnesses alone, free and held: five free links that agree, three for each held one. A station that holds only satellites in doubt is no witness. Before, its
+held links still spoke against a move, and the displaced satellites at S33 never asked (section above).
+
+**Results** (task `lg_arms_c`, both keys on):
+
+| | neither key | the pair, no guard | second form | this form |
+|---|---|---|---|---|
+| S33 11:00, long level errors, satellite-minutes | 3,055 | 1,004 | 2,659 | **957** |
+| S33 11:00, held link-epochs | 471,915 | 508,429 | 481,982 | 495,107 |
+| S33 11:00, wrong held link-epochs | 938 | 392 | 392 | 392 |
+| S33 11:00, moves right by the draw's reading | | 1 of 2 | 2 of 4 | **7 of 8** |
+| S33 11:00, the planted station adopted | 17:41 | not in the run | not in the run | 15:16 |
+| S03, long level errors | 712 | 327 | 327 | **97** |
+| S03, moves right | | 6 of 6 | 6 of 6 | 6 of 6 |
+| S03, held link-epochs | | 514,341 | 514,341 | 513,798 |
+| S03, a station at rest taken out | none | none | none | **S22, 02:20 to 04:26** |
+
+- S33: E05, E19, E21 and E25 are moved at 12:31:30, E33 at 12:39, E18 at 13:37, E12 at 13:47, E04 at 14:23. E24, E31 and E36 are not moved. The one move that misses the reading's bar of 0.10 cycle is E19, from -0.246 to 0.104.
+- S03: E04 and E31 are moved at 01:31:30 (01:45 and 02:02 before), E09 at 01:35 (02:02), E18 at 01:39 (02:47).
+- S12 with a led receiver and observed day 146: the same bytes in every table.
+
+**The harm: S22 at S03.** The station had hung on E10, one of the displaced satellites, and its own phase level kept that error when E10 was moved away from it. From 01:39 on all its Galileo links stand 0.2 to 0.4 cycle off and are refused, in
+this form and in the second one alike. It is Galileo's datum receiver since S03 left. In the second form it still held E31 and E09 for a while and was not asked. In this form its satellites are moved sooner, seven of seven links are
+refused, and the station question asks it at 02:20:30 and takes it out for 126 minutes. It returns at its held place. S43 is asked at 02:00:30 for the same kind of cause and stays in. **The level rule mends the satellites and leaves a
+station that shared their error where it is.** Nothing here moves a station's level; that is not built.
+
+**Not seen in any run:** a restart while a guard stands.
