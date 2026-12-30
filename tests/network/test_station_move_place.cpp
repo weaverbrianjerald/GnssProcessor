@@ -27,6 +27,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
@@ -107,8 +108,16 @@ void standAt(MoveNet& n, double at, double shift = 0.0) {
     }
 }
 
-void judgeAfter(MoveNet& n, double minutes) {
+void judgeAt(MoveNet& n, double minutes) {
     networkStationPlaceJudge(n.fx->ctx(), n.fx->setup().stations, n.fx->traces(), n.fx->ep().se.time, n.now_s + 60.0 * minutes);
+}
+/// Epoch by epoch, half a minute each, from the last one the judge has counted to @p minutes after the stop.
+void judgeAfter(MoveNet& n, double minutes) {
+    double from = 0.0;
+    for (int i = 0; i < n.n_stations; ++i)
+        if (const auto& o = n.pos(i).opening; o && o->given && o->given->pending) from = std::max(from, (o->given->last_s - n.now_s) / 60.0);
+    for (double t = from + 0.5; t < minutes - 1e-6; t += 0.5) judgeAt(n, t);
+    judgeAt(n, minutes);
 }
 
 FieldStationRead readAs(int station, FieldStationVerdict v, double east, double sigma) {
@@ -318,7 +327,7 @@ TEST(StationMovePlace, TheJudgeKeepsAReadingThatTheNetworkBears) {
     EXPECT_EQ(n.count().place_back, 0);
     EXPECT_FALSE(n.pos(0).opening->given->pending);
     EXPECT_NEAR(n.pos(0).enu[0]->value_abs, n.pos(0).opening->given->old_enu[0] + n.pos(0).opening->given->move_enu[0] + 0.012, 1e-12);
-    EXPECT_EQ(n.rows({"field_judge", ",keep,", "stations=12;left_out=0;minutes=60.0;asked=3/3;"}), 1);
+    EXPECT_EQ(n.rows({"field_judge", ",keep,", "stations=12;left_out=0;minutes=60.0;stopped_min=0.0;asked=3/3;"}), 1);
 }
 
 TEST(StationMovePlace, AWrongFieldPlantedWhereNothingMovedIsGivenBack) {
@@ -389,6 +398,46 @@ TEST(StationMovePlace, AWrongFieldThatLooksRightEarlyStillGoesBack) {
     judgeAfter(n, 45.0);
     EXPECT_EQ(n.count().place_judged, (Say{{"ask_again", 1}, {"give_back", 1}}));
     EXPECT_EQ(n.count().place_back, 12);
+}
+
+TEST(StationMovePlace, AFurtherStopDefersTheJudgesTimes) {
+    MoveNet n("place_deferred", placeKeys(true), region());
+    stopWithAWrongField(n);
+    standAt(n, 1.0);
+    judgeAfter(n, 20.0);
+    judgeAt(n, 85.0);   // the first epoch after 65 minutes without one, past every time by the clock
+    judgeAt(n, 94.5);
+    EXPECT_TRUE(n.count().place_judged.empty()) << "20 minutes with data, then 9.5 more in one step over the bound";
+    judgeAfter(n, 100.0);
+    EXPECT_TRUE(n.count().place_judged.empty());
+    standAt(n, 0.0);
+    judgeAfter(n, 105.0);
+    EXPECT_EQ(n.count().place_judged, (Say{{"give_back", 1}})) << "30 minutes with data: 20, and 10 after the second gap";
+    EXPECT_EQ(n.rows({"field_judge", ",give_back,", "minutes=30.0;stopped_min=74.5;asked=1/3;"}), 1);
+}
+
+TEST(StationMovePlace, AStationOutOfReachOrWithTooFewSatellitesIsUnreadAndOpened) {
+    std::vector<Eigen::Vector3d> places = region();
+    places.push_back(placeAt(20.0, 60.0));   // far from everybody, with every satellite
+    MoveNet n("place_unread_ways", placeKeys(true), places);
+    for (int k = 0; k < 3; ++k) n.epoch();
+    for (const auto* sats : {&kGps, &kGal})   // station 10 sees two satellites of one constellation afterwards, station 11 none
+        for (const Sat& s : *sats) {
+            n.unseen.insert({11, s.id});
+            if (std::string(s.id) != "G01" && std::string(s.id) != "G02") n.unseen.insert({10, s.id});
+        }
+    n.stop(firstMoved(9));
+    EXPECT_EQ(n.count().place_acted, 1);
+    EXPECT_EQ(n.count().place_opened, 10);
+    EXPECT_EQ(n.count().place_unread, 3);
+    for (const int i : {10, 11, 12}) {
+        const net::StationPositionCarry& pc = n.pos(i);
+        ASSERT_TRUE(pc.opening && pc.opening->given) << i;
+        EXPECT_FALSE(pc.opening->given->placed) << i;
+        EXPECT_DOUBLE_EQ(pc.opening->sigma_h_m, 0.20) << i;
+        EXPECT_DOUBLE_EQ(pc.enu[0]->value_abs, 0.001) << i;
+        EXPECT_EQ(n.rows({"field_place_open", "STA" + std::to_string(i) + ",", ",unread,"}), 1) << i;
+    }
 }
 
 TEST(StationMovePlace, AStationOpenedAgainRebornOrOutTakesNoPartAndIsLeft) {
@@ -470,6 +519,7 @@ TEST(StationMovePlace, TheSavedStateKeepsTheQuestionAndItIsAnsweredAfterTheResta
     EXPECT_EQ(networkStationPositionMemoryWrite(after.fx->run(), again), text);
     after.fx->newEpoch(before.fx->ep().se.time);
     after.now_s = before.now_s;
+    for (int i = 0; i < 12; ++i) after.pos(i).opening->given->last_s = after.now_s + 60.0 * 44.5;   // the restart was a moment ago
     judgeAfter(after, 45.0);   // the first time was asked before the restart
     EXPECT_EQ(after.count().place_judged, (Say{{"give_back", 1}}));
     EXPECT_EQ(after.count().place_back, 11);

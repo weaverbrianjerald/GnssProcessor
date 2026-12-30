@@ -22,7 +22,8 @@
  * about its old place at the response's opened sigmas.  The frame's floor is not asked for these stations; for any other that route D opens
  * at the same epoch it holds on the stations that remain in the frame.
  *
- * A station with a carried position that could not be read at the first epoch after the stop (no record, no value, no neighbours) is opened like
+ * A station with a carried position that has no reading (no record or no value at the first epoch after the stop, out of the field's reach, or too few
+ * satellites for one) is opened like
  * one read alone: nobody knows whether it moved.  While it is not seen its opening begins anew, so that it finds itself open when it comes back.
  *
  * With @c network.station_open_field_place_hold_one one station stays held at its old place: of those that hold the frame the one whose
@@ -39,6 +40,8 @@
  * stand anyway, and a false field may still look right early (one led for the wrong side at 20 minutes and for the right one at 45).  At the last time the
  * judge says that they are kept, or that it is undecided.  Where the old places fit better every station with a given place goes back to its old one, at the prior's own sigmas.
  * One opened without a place stands about its old place already and is left to settle.
+ *
+ * Its minutes are minutes with data: a further stop (a step of more than @ref kPlaceStopS) defers the times still ahead, a restart's gap as well.
  *
  * It cannot see a false reading that is one shift common to all stations, nor one on top of a true move.
  *
@@ -81,6 +84,9 @@ inline constexpr double kPlaceSigmaUpM = 0.020;
 
 /// The most one station's distance counts in the network's shape (m): one far off does not decide for all.
 inline constexpr double kPlaceShapeCapM = 0.05;
+
+/// A step between epochs longer than this (s) is a stop to the judge: its times are minutes with data.
+inline constexpr double kPlaceStopS = 300.0;
 
 /// How many stations of a stop count as moved, and whether that is enough.
 struct FieldPlaceCount {

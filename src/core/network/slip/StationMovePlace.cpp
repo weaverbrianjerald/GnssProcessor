@@ -154,16 +154,21 @@ void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStati
     const std::vector<double>& times = ctx.knobs.open_place_judge_s;
     // ---- End of the bindings ----
     std::vector<int> asked_of;
-    double return_s = -1.0;
+    double return_s = -1.0, stopped_s = 0.0;
     int    asked    = 0;
     for (std::size_t i = 0; i < stations.size(); ++i) {
-        const net::StationPositionCarry* pc = net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
+        net::StationPositionCarry* pc = net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
         if (!waits(pc)) continue;
+        net::StationPositionGiven& g = *pc->opening->given;
+        const double step_s = now_s - (g.last_s >= 0.0 ? g.last_s : pc->opening->open_s);
+        if (step_s > kPlaceStopS) g.stopped_s += step_s;
+        g.last_s = now_s;
         asked_of.push_back(static_cast<int>(i));
-        return_s = std::max(return_s, pc->opening->open_s);
-        asked    = std::max(asked, pc->opening->given->asked);
+        return_s  = std::max(return_s, pc->opening->open_s);
+        stopped_s = std::max(stopped_s, g.stopped_s);
+        asked     = std::max(asked, g.asked);
     }
-    const int due = static_cast<int>(std::count_if(times.begin(), times.end(), [&](double t) { return now_s >= return_s + t - 1e-6; }));
+    const int due = static_cast<int>(std::count_if(times.begin(), times.end(), [&](double t) { return now_s - stopped_s >= return_s + t - 1e-6; }));
     if (asked_of.empty() || due <= asked) return;
 
     std::vector<int>             of;
@@ -184,9 +189,9 @@ void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStati
     const char*          say   = j.verdict == PlaceVerdict::Old ? "give_back" : again ? "ask_again" : j.verdict == PlaceVerdict::Given ? "keep" : "undecided";
     ++c.place_judged[say];
     traces.emitEvent(time, "STATION_OPEN", "field_judge", "", "", j.old_places.rms_m, j.given_places.rms_m, say,
-                     fmt::format("stations={};left_out={};minutes={:.1f};asked={}/{};noise_m={:.4f};lead={:.3f};margin={:g};from_old_e_m={:.4f};"
+                     fmt::format("stations={};left_out={};minutes={:.1f};stopped_min={:.1f};asked={}/{};noise_m={:.4f};lead={:.3f};margin={:g};from_old_e_m={:.4f};"
                                  "from_old_n_m={:.4f};from_given_e_m={:.4f};from_given_n_m={:.4f}",
-                                 of.size(), asked_of.size() - of.size(), (now_s - return_s) / 60.0, due, times.size(), j.noise_m, j.lead,
+                                 of.size(), asked_of.size() - of.size(), (now_s - stopped_s - return_s) / 60.0, stopped_s / 60.0, due, times.size(), j.noise_m, j.lead,
                                  ctx.knobs.open_place_judge_margin, j.old_places.common.x(), j.old_places.common.y(), j.given_places.common.x(),
                                  j.given_places.common.y()));
     for (const int s : asked_of) {

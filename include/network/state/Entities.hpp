@@ -975,6 +975,8 @@ struct StationPositionGiven {
     std::array<double, 3> move_enu{0.0, 0.0, 0.0};   ///< The estimate (m): the given place is @c old_enu plus this.
     double sigma_across_m{0.0};                      ///< Its stated sigma, one axis across (m).
     int    asked{0};                                 ///< Of the judge's times, how many are past.
+    double last_s{-1.0};                             ///< The last epoch the judge has counted (continuous GPS seconds); -1: none yet.
+    double stopped_s{0.0};                           ///< Seconds of further stops since the opening: they do not count toward the judge's times.
     bool   pending{true};                            ///< The judge has not decided yet.
     bool   back{false};                              ///< The station went back to its old place; the opening is the one it went back with.
     /// False: the station could not be read over the stop.  It is opened about its old place and nothing is asked of it; until it is
