@@ -17,7 +17,7 @@
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationBar.hpp"         // stationBarOfReturn
 #include "network/qc/StationQuestion.hpp"    // stationQuestionProofExtend
-#include "network/qc/StationSecondProof.hpp"   // stationSecondProofAgrees, stationSecondProofHeld, stationWordStands
+#include "network/qc/StationSecondProof.hpp"   // stationSecondProofAgrees, stationSecondProofHeld, stationWordStands, stationProofBeginNew
 #include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend, stationPlaceProven, stationPlaceWords
 #include "network/qc/StationVerdict.hpp"   // stationVerdictReturned, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
@@ -498,9 +498,11 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double minutes = (now_s - u.start_s) / 60.0;
         const StationUserMove move = stationUserMoveOf(off, sig);
-        // A new place counts only while the estimate stands (network.station_verdict_question): else the proof goes on.
-        if (ctx.knobs.station_question != StationQuestionForm::Off && move.adopt && !stationWordStands(checks, sta.name, u, e))
+        // A new place counts only while the estimate stands (network.station_verdict_question): else a new receiver begins.
+        if (ctx.knobs.station_question != StationQuestionForm::Off && move.adopt && !stationWordStands(checks, sta.name, u, e)) {
+            stationProofBeginNew(run, se.time, si, rec, "moved");   // u is gone
             continue;
+        }
         // The place test (network.station_verdict_place_test): without the epoch's own word the proof goes on.
         if (ctx.knobs.station_place_test && move.adopt
             && !stationPlaceProven(checks, sta.name, u, u.engine->consumerSatRows()))

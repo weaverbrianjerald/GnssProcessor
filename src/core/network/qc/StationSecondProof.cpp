@@ -72,18 +72,13 @@ double stationWordMoved(const StationUserProof& p, const StationUserEpoch& e) {
 
 bool stationWordStands(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& u, const StationUserEpoch& e) {
     const double moved = stationWordMoved(u.proof, e);
-    if (moved <= kStationQuestionFarSigmas) {
-        u.still_said = false;
-        return true;
-    }
+    if (moved <= kStationQuestionFarSigmas) return true;
     u.proof.settled = false;
     u.proof.fail |= kStationUserBarStill;
     ++sinks.counters.rc_word_withheld;
-    if (u.still_said) return false;
-    u.still_said = true;
     const Eigen::Vector3d& o = e.offset_enu;
     sinks.report.push_back(fmt::format("WORD WITHHELD {} at tow {:.1f}: its receiver stands at E {:.4f} N {:.4f} m and has moved by {:.1f} of "
-                                       "its stated sigmas within half an hour (at most {:g}); its proof goes on", name, sinks.time.tow, o.x(),
+                                       "its stated sigmas within half an hour (at most {:g}); a new receiver begins", name, sinks.time.tow, o.x(),
                                        o.y(), moved, kStationQuestionFarSigmas));
     if (sinks.topo)
         sinks.traces.emitEvent(sinks.time, "TOPOLOGY", "sta_word_withheld", "", name, moved, kStationQuestionFarSigmas, "prove",

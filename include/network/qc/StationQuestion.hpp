@@ -66,7 +66,7 @@
  *
  * Edges, events of @c network.trace_topology with the station's identity: @c sta_asked and @c sta_ask_ended
  * (network/qc/StationAsk.cpp), the bar's own, @c sta_question_proof (a proof begun, or its receiver failed), @c sta_question_elsewhere,
- * @c sta_question_extended (a proof goes on past the limit), @c sta_question_again (cause limit or network_gap),
+ * @c sta_question_extended (a proof goes on past the limit), @c sta_question_again (cause limit, network_gap or moved),
  * @c sta_question_closed, @c sta_fresh_start, @c sta_out (a datum receiver that asks, a station far from its place or settled away from it), and those of
  * the second proof; measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
  * failing bars).
@@ -115,6 +115,7 @@ enum class StationProofWord {
     Open,        ///< Not settled, or settled elsewhere and said already: the proof goes on.
     Held,        ///< Settled at the held place.
     Adopt,       ///< Settled at another place, and taken: the first of the two proofs an adoption needs.
+    Moved,       ///< Settled at another place while the estimate still moves: the receiver is dropped (network/qc/StationSecondProof.hpp).
     Elsewhere,   ///< Settled at another place, not taken: said at the first epoch of it, the proof goes on.
 };
 

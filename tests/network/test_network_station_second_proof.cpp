@@ -12,7 +12,7 @@
  *   - the new receiver has a whole settle limit of its own, with the way back and without, and the question's one extension;
  *   - a question's own settled proof takes its station out with the proof written down, and begins no receiver where the out edge is final;
  *   - a word counts only while the estimate stands: read against the last half hour's closes with integers held, in the sigma stated then;
- *     a drift withholds a new place, says so once, and lets it count when the drift has ended; "held" does not wait;
+ *     a drift withholds a new place and ends the receiver; one that stands is taken; "held" does not wait;
  *   - the saved state: the proof crosses a warm resume to the bit, by station name; a station that is in has none; the receiver made
  *     after the resume is a second one;
  *   - the worst five minutes of codes: in the window's own sigmas, never below 0.
@@ -286,25 +286,26 @@ TEST(StationSecondProofStill, TheChangeOverHalfAnHourInTheSigmaStatedThen) {
     EXPECT_TRUE(p.marks.empty());
 }
 
-TEST(StationSecondProofStill, ADriftWithholdsANewPlaceSaysSoOnceAndHeldDoesNotWait) {
+TEST(StationSecondProofStill, ADriftWithholdsANewPlaceAndHeldDoesNotWait) {
     ProofRun r("still");
     std::vector<std::string> report;
     const GnssTime t = r.time();
     const StationReturnCheckSinks sinks{r.fx->ctx().counters, report, r.fx->run().traces, t, false};
     const auto feed = [&](StationUser& u, double from, double per_window, int windows) {
-        StationProofWord w = StationProofWord::Open;
+        StationProofWord w = StationProofWord::Open;   // to the first word that ends the receiver
         for (int k = 0; k < windows; ++k)
-            for (int i = 0; i < R::kWindowEpochs; ++i)
+            for (int i = 0; i < R::kWindowEpochs && w == StationProofWord::Open; ++i)
                 w = stationQuestionProofRead(sinks, "ST12", u, at(from + per_window * k, 0.0005), {}, false);
         return w;
     };
     StationUser u;   // 0.7 mm in five minutes: within the settle test's 5 mm, and far over the 0.5 mm it states
-    EXPECT_EQ(feed(u, 0.050, 0.0007, 8), StationProofWord::Open);
+    EXPECT_EQ(feed(u, 0.050, 0.0007, 8), StationProofWord::Moved);
     EXPECT_NE(u.proof.fail & kStationUserBarStill, 0u);
     EXPECT_FALSE(u.proof.settled);
     EXPECT_EQ(report.size(), 1u);
-    EXPECT_GT(r.fx->ctx().counters.rc_word_withheld, 1);
-    EXPECT_EQ(feed(u, 0.0549, 0.0, 8), StationProofWord::Adopt);   // it stands: the word counts
+    EXPECT_EQ(r.fx->ctx().counters.rc_word_withheld, 1);
+    StationUser stands;   // the next one stands: its word counts
+    EXPECT_EQ(feed(stands, 0.0549, 0.0, 8), StationProofWord::Adopt);
     StationUser held;
     EXPECT_EQ(feed(held, 0.000, 0.0007, 8), StationProofWord::Held);
 }

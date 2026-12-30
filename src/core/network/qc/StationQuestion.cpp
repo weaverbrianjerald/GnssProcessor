@@ -76,7 +76,7 @@ StationProofWord stationQuestionProofRead(const StationReturnCheckSinks& sinks, 
                                           bool place_test) {
     if (!stationUserProofStep(u.proof, e)) return StationProofWord::Open;
     if (!stationUserMoveOf(u.proof.at.offset_enu, u.proof.at.sigma_enu).adopt) return StationProofWord::Held;
-    if (!stationWordStands(sinks, name, u, e)) return StationProofWord::Open;
+    if (!stationWordStands(sinks, name, u, e)) return StationProofWord::Moved;
     if (!place_test || stationPlaceProven(sinks, name, u, rows)) return StationProofWord::Adopt;
     if (u.elsewhere) return StationProofWord::Open;
     u.elsewhere = true;
@@ -294,9 +294,15 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                                          enuText(e->offset_enu, e->sigma_enu), u.proof.var_code, u.proof.var_phase,
                                          stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, minutes));
         // Far from its held place, its integers held: the coordinate or the receiver is wrong, and a new receiver tells which.
-        if (word == StationProofWord::Open && u.proof.window_closed && stationQuestionBars(ctx.knobs.station_question)
-            && stationQuestionFar(u.proof, *e) && stationWordStands(checks, name, u, *e)) {
+        const bool far = word == StationProofWord::Open && u.proof.window_closed
+                         && stationQuestionBars(ctx.knobs.station_question) && stationQuestionFar(u.proof, *e);
+        if (far && stationWordStands(checks, name, u, *e)) {
             stationQuestionOut(run, se.time, si, rec, *e, /*settled=*/false);   // the receiver is gone: u and rows end here
+            continue;
+        }
+        if (far || word == StationProofWord::Moved) {   // a receiver that moves by more than it states is no witness, later either
+            ++q.again_moved;
+            again(si, name, "moved", asked_s);          // u and rows end here
             continue;
         }
         if (word == StationProofWord::Open) continue;
@@ -364,16 +370,16 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
     v.log->info("Network (station verdict, the question answered by the proof): {} proof(s) begun ({} receiver(s) failed to "
                 "start), {} epoch(s) with a solution.  {} question(s) closed at the held place, {:.0f} min after the question "
                 "in the mean, {} of them asked again within the wait after a closing and begun afresh ({} integer(s) given back); {} at a new place, taken out for a second proof; {} settled at another place that was not taken; {} proof(s) went on past "
-                "their limit of {:.0f} min, their receiver holding its integers; {} begun again there, {} after a network-wide gap.  {} ended by another out edge, {} by an "
+                "their limit of {:.0f} min, their receiver holding its integers; {} begun again there, {} after a network-wide gap, {} for a receiver that moved by more than it states.  {} ended by another out edge, {} by an "
                 "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data, {} station(s) whose receiver stood far from the held place went out and began a new proof; "
                 "{} stand at the end{}{}.  {} wrong first link(s) opened after a "
                 "closing.  Rule K's own bar named {} time(s) and took nobody out.",
                 q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0, q.fresh, q.fresh_links,
-                q.settled_out, q.elsewhere, q.extended, StationUserRule::kSettleLimitS / 60.0, q.again_limit, q.again_gap, n.overtaken,
+                q.settled_out, q.elsewhere, q.extended, StationUserRule::kSettleLimitS / 60.0, q.again_limit, q.again_gap, q.again_moved, n.overtaken,
                 n.ended_opening, q.restored, q.datum_out, q.far_out, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
     v.log->info("Network (station verdict, the second proof): ARMED.  {} proof(s) settled away from the held place and moved nobody, a new "
                 "receiver begun; {} time(s) it settled at the same place ({:.0f} min later in the mean) and the station was adopted there, "
-                "{} time(s) at a third place, {} time(s) at the held place, where the station returned; {} epoch(s) at which a word did "
+                "{} time(s) at a third place, {} time(s) at the held place, where the station returned; {} word(s) did "
                 "not count, the estimate still moving.",
                 q.second_asked, q.second_agreed, q.second_agreed > 0 ? q.second_minutes / static_cast<double>(q.second_agreed) : 0.0,
                 q.second_differed, q.second_held, ctx.counters.rc_word_withheld);

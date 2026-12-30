@@ -167,6 +167,7 @@ struct StationQuestionCounters {
     long long elsewhere = 0;          ///< Proofs that settled at another place not taken: the station stays in, the proof goes on.
     long long extended = 0;           ///< Proofs that went on past the limit, their receiver holding its integers.
     long long again_limit = 0;        ///< Proofs begun again: not settled within the limit.
+    long long again_moved = 0;        ///< Proofs begun again: the receiver moved by more than it states.
     long long again_gap = 0;          ///< Proofs begun again: a network-wide gap.
     long long restored = 0;           ///< Questions' states a warm resume put back.
     long long datum_out = 0;          ///< Asked stations that were a constellation's datum receiver: out, role and data together.

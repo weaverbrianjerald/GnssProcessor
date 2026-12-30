@@ -319,7 +319,6 @@ struct StationUser {
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).
     long long       place_next_epoch = 0;     ///< The proof's epoch from which the next one may be read.
     double          place_chance = 1.0;       ///< The last one's chance.
-    bool            still_said = false;       ///< A word of it did not count for an estimate that still moved, said once until it stands.
     bool            elsewhere = false;        ///< A question's proof: settled at another place that is not taken, said once (network/qc/StationQuestion.hpp).
 };
 
