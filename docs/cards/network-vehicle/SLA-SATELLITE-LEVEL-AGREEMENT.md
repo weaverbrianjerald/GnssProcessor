@@ -211,3 +211,11 @@ refused, and the station question asks it at 02:20:30 and takes it out for 126 m
 station that shared their error where it is.** Nothing here moves a station's level; that is not built.
 
 **Not seen in any run:** a restart while a guard stands.
+
+## 2026-12-29: a satellite that rises or comes back during a guard
+
+Such a satellite was neither firm nor open, and no step made it firm: a station that held only such satellites was no witness for as long as the guard stood (named by the second reader). Since `13f0c96` the step "held by five stations
+beside a firm one" runs over every satellite of the tree that is not firm (event cause `risen`). The guard still ends with its last open satellite and does not wait for the others.
+
+**Result** (task `lg_arms_d`, the four arms of the section above): products, links and tree edges are the same bytes in all four. At S33 11:00 two event rows are new, E31 firm at 14:28 and E24 at 15:10. No move changes, so the table
+above, S22 at S03 included, holds for this form as well. What the change does in a longer guard has not been seen in a run.
