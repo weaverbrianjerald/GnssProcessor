@@ -27,6 +27,9 @@
  * The two edges: the opening is route D's event at this epoch, beside one @c field_read event and one @c field_station event for each
  * station that moved or stands alone; the way back is route D's own (the opened sigmas, the settling, the return into the frame).
  *
+ * With @c network.station_open_field_place a stop that moved a large share of the stations is answered by opening every one of them about its
+ * new place, without the floor (network/slip/StationMovePlace.hpp).
+ *
  * The stations shown to stand at their places (@c FieldStationVerdict::AtRest) are named in the event and counted; the frame's floor
  * does not read them yet.
  */
@@ -36,9 +39,16 @@
 
 #include <Eigen/Dense>
 
+#include <vector>
+
 namespace GnssProcessor {
 
 struct NetworkRun;
+struct NetworkInjectState;
+struct NetworkRunTraces;
+struct NetStation;
+struct StationMoveBlockInput;
+struct GnssTime;
 
 /**
  * @brief Puts the displacement that a field gives a station into its reading, as if route D had read it
@@ -48,6 +58,21 @@ struct NetworkRun;
  * @param s    What was read of it.
  */
 void stationMoveTakeField(StationMoveReading& r, const Eigen::Vector3d& ecef, const FieldStationRead& s);
+
+/**
+ * @brief Falsifies the reading of a stop as the staged @c field_misread events of @c network.inject say; no-op without one.
+ *
+ * Each event's vector is added to its station's estimate.  Where the station was not read (nothing moved: nobody is) it is taken as read and moved
+ * by that vector, at the event's stated sigma, and the stop as one with a field.  An event of a station without values over the stop does not fire.
+ * @param r        The reading; written.
+ * @param in       What it was read from (the stations' places in the roster).
+ * @param stations The roster.
+ * @param inject   The injector's state: the staged events, their ledger (written).
+ * @param traces   The event trace (INJECT @c field_misread).
+ * @param time     The epoch's time.
+ */
+void stationMoveFieldMisread(FieldReading& r, const StationMoveBlockInput& in, const std::vector<NetStation>& stations, NetworkInjectState& inject,
+                             NetworkRunTraces& traces, const GnssTime& time);
 
 /**
  * @brief Says at the run's start whether the network is dense enough for @c network.station_open_move_field; no-op without the key.

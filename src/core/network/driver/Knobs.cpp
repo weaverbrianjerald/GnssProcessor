@@ -265,6 +265,12 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
             k.open_move = so->move;
             k.open_move_block = so->move && so->move_block;
             k.open_move_field = so->move && so->move_field;
+            k.open_field_place = k.open_move_field && so->field_place;
+            k.open_place_share = so->field_place_share;
+            k.open_place_sigmas = so->field_place_sigmas;
+            for (const double minutes : so->field_place_judge_min) k.open_place_judge_s.push_back(60.0 * minutes);
+            k.open_place_judge_margin = so->field_place_judge_margin;
+            k.open_place_hold_one = so->field_place_hold_one;
         }
     }
     k.rx_cb_q = config_.networkRxCbCarryQ();

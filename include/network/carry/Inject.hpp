@@ -317,6 +317,15 @@ namespace GnssProcessor {
         long long   delta2{ 0 };
     };
 
+    /// A staged @c field_misread directive, consumed at the first stop read as a smooth field (network/slip/StationMoveField.hpp,
+    /// @c stationMoveFieldMisread); staged at every epoch from its @c tow until then.
+    struct InjectFieldMisread {
+        std::string           station;                    ///< Station name.
+        std::array<double, 3> enu_m{ 0.0, 0.0, 0.0 };     ///< Added to its estimate (east, north, up; m).
+        double                sigma_m{ 0.0 };             ///< The sigma across stated for a station that was not read (m).
+        std::size_t           ev_index{ 0 };              ///< Index into @c NetworkInjectState::events (ledger updates).
+    };
+
     /**
      * @brief A staged @c fixed_cycle_plant directive, consumed by the
      *        fixed-cycle seam (network/ar/FixedCycles.hpp).
@@ -419,6 +428,8 @@ namespace GnssProcessor {
         std::vector<InjectFixedCyclePlant> fixed_cycle_plant_now;
         /// This epoch's staged ring-fix plants (simulation only), re-staged until they fire.
         std::vector<InjectRingFixPlant> ring_fix_plant_now;
+        /// This epoch's staged misreadings of the field over a stop, re-staged until one is read.
+        std::vector<InjectFieldMisread> field_misread_now;
         long long n_arc_erase_acted{ 0 };  ///< Chords actually refloated by injected erases.
         /// Path census: mode -> chords the injected event actually acted on.
         /// A zero here on an armed leg means the wiring is inert, which is the

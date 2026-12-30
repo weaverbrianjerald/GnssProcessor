@@ -968,6 +968,22 @@ struct StationEntryRecord {
     std::vector<std::string> park_keys; ///< The receiver phase-bias keys parked during the episode (their carries are dropped when it closes).
 };
 
+/// The place that a reading of the whole network gave a station over a stop (network/slip/StationMovePlace.hpp), kept with the opening
+/// about it until the network's shape has been asked whether the reading was right, and written into the saved state with it.
+struct StationPositionGiven {
+    std::array<double, 3> old_enu{0.0, 0.0, 0.0};    ///< The offsets before the opening (east, north, up; m): the old place.
+    std::array<double, 3> move_enu{0.0, 0.0, 0.0};   ///< The estimate (m): the given place is @c old_enu plus this.
+    double sigma_across_m{0.0};                      ///< Its stated sigma, one axis across (m).
+    int    asked{0};                                 ///< Of the judge's times, how many are past.
+    double last_s{-1.0};                             ///< The last epoch the judge has counted (continuous GPS seconds); -1: none yet.
+    double stopped_s{0.0};                           ///< Seconds of further stops since the opening: they do not count toward the judge's times.
+    bool   pending{true};                            ///< The judge has not decided yet.
+    bool   back{false};                              ///< The station went back to its old place; the opening is the one it went back with.
+    /// False: the station could not be read over the stop.  It is opened about its old place and nothing is asked of it; until it is
+    /// seen again the opening begins anew at each epoch, so that it stands its full time from then on (@c networkStationOpenAfterSolve).
+    bool   placed{true};
+};
+
 /// The opening (the earthquake response, network.station_open_response; network/qc/StationOpen.hpp): the in-run form
 /// of a planted opening (network.station_position_sigma_by_station with "from_tow").  From @c open_s the station is at
 /// its opened sigmas, out of the frame set, and the pull does not read it; the variance step is taken once, by the
@@ -1016,6 +1032,8 @@ struct StationPositionOpening {
     /// The rejoin test: the offsets (east, north, up; m) at the ends of the windows since the opening's window, the
     /// most recent last (at most 6 are kept).
     std::vector<std::array<double, 3>> marks{};
+    /// The new place it was opened about (@c network.station_open_field_place); absent: opened about the offsets it had.
+    std::optional<StationPositionGiven> given{};
 
     /// @return True while the opening stands at @p now_s (taken effect, not rejoined).
     bool standsAt(double now_s) const { return open_s >= 0.0 && now_s >= open_s && joined_s < 0.0; }

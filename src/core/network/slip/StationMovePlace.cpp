@@ -1,0 +1,249 @@
+/**
+ * @file StationMovePlace.cpp
+ * @brief Stations opened about the places that a field gives them, and the judge of that reading (network/slip/StationMovePlace.hpp).
+ */
+#include "network/slip/StationMovePlace.hpp"
+
+#include "math/TimeUtils.hpp"
+#include "network/diag/RunTraces.hpp"
+#include "network/driver/RunTypes.hpp"    // NetStation
+#include "network/slip/StationMove.hpp"   // StationMovePlace
+#include "network/state/Entities.hpp"
+#include "network/state/RunContext.hpp"
+
+#include <fmt/format.h>
+#include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <optional>
+#include <string>
+
+namespace GnssProcessor {
+
+namespace {
+
+/// The upper of the two middle values, so that it is one station's own number.
+double middle(std::vector<double> v) {
+    const std::size_t h = v.size() / 2;
+    std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(h), v.end());
+    return v[h];
+}
+
+/// Whether the judge still waits for its answer about this station's place.
+bool waits(const net::StationPositionCarry* pc) {
+    return pc != nullptr && pc->opening && pc->opening->given && pc->opening->given->pending;
+}
+
+/// Whether a station still stands for the reading that gave it its place: carried across, not re-born since, not out by the verdict.
+bool takesPart(const NetworkRunContext& ctx, int station, const net::StationPositionCarry& pc) {
+    const net::StationVerdictRecord* rec = net::get(ctx.entities.stations, StationId{station}, &net::StationState::verdict);
+    return pc.enu[0] && pc.enu[1] && !(pc.reborn_s >= pc.opening->open_s) && (rec == nullptr || rec->state != net::StationVerdictState::Out);
+}
+
+}  // namespace
+
+FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double share) {
+    FieldPlaceCount c;
+    c.read  = static_cast<int>(r.read.size());
+    c.moved = static_cast<int>(std::count_if(r.read.begin(), r.read.end(), [&](const FieldStationRead& s) {
+        return s.sigma_across_m > 0.0 && s.move.head<2>().norm() > sigmas * s.sigma_across_m;
+    }));
+    c.needed = static_cast<int>(std::ceil(share * static_cast<double>(c.read) - 1e-9));
+    c.acts   = r.verdict == FieldVerdict::Moved && c.moved > 0 && c.moved >= c.needed;
+    return c;
+}
+
+int fieldPlaceLeastMoved(const FieldReading& r, double sigmas, const std::function<bool(int)>& may) {
+    int    least = -1;
+    double best  = sigmas;
+    for (const FieldStationRead& s : r.read) {
+        if (!fieldPlaceOf(s).known || !may(s.station)) continue;
+        const double size = s.move.head<2>().norm() / s.sigma_across_m;
+        if (size > best || (size == best && least >= 0)) continue;
+        best  = size;
+        least = s.station;
+    }
+    return least;
+}
+
+StationMovePlace fieldPlaceOf(const FieldStationRead& s) {
+    StationMovePlace p;
+    p.known = s.verdict != FieldStationVerdict::MovedBeside && s.verdict != FieldStationVerdict::Alone && s.sigma_across_m > 0.0 && s.move.allFinite();
+    if (!p.known) return p;
+    p.move           = s.move;
+    p.sigma_across_m = s.sigma_across_m;
+    return p;
+}
+
+PlaceShape placeShape(const std::vector<Eigen::Vector2d>& off) {
+    PlaceShape out;
+    if (off.empty()) return out;
+    for (Eigen::Index a = 0; a < 2; ++a) {
+        std::vector<double> v;
+        for (const Eigen::Vector2d& d : off) v.push_back(d(a));
+        out.common(a) = middle(std::move(v));
+    }
+    double sum = 0.0;
+    for (const Eigen::Vector2d& d : off) {
+        const double r = std::min(kPlaceShapeCapM, (d - out.common).norm());
+        sum += r * r;
+    }
+    out.rms_m = std::sqrt(sum / static_cast<double>(off.size()));
+    return out;
+}
+
+PlaceJudgement placeJudge(const std::vector<Eigen::Vector2d>& from_old, const std::vector<Eigen::Vector2d>& from_given,
+                          const std::vector<double>& sigma_m, double margin) {
+    PlaceJudgement j;
+    j.old_places   = placeShape(from_old);
+    j.given_places = placeShape(from_given);
+    double sum = 0.0;
+    for (const double s : sigma_m) sum += 2.0 * s * s;
+    if (sigma_m.size() < static_cast<std::size_t>(kFieldStations) || !(sum > 0.0)) return j;
+    j.noise_m = std::sqrt(sum / static_cast<double>(sigma_m.size()));
+    j.lead    = (j.given_places.rms_m * j.given_places.rms_m - j.old_places.rms_m * j.old_places.rms_m) / (j.noise_m * j.noise_m);
+    if (j.lead >= margin) j.verdict = PlaceVerdict::Old;
+    else if (j.lead <= -margin) j.verdict = PlaceVerdict::Given;
+    return j;
+}
+
+void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place) {
+    if (!pc.opening || (place.read && !place.known)) return;
+    net::StationPositionOpening& o = *pc.opening;   // written
+    if (!place.read) {
+        o.given.emplace();
+        o.given->pending = false;
+        o.given->placed  = false;
+        for (std::size_t a = 0; a < 3; ++a) o.given->old_enu[a] = pc.enu[a] ? pc.enu[a]->value_abs : 0.0;
+        return;
+    }
+    o.sigma_h_m = place.sigma_across_m;
+    o.sigma_u_m = k.open_sigma_u_m > 0.0 ? kPlaceSigmaUpM : 0.0;
+    net::StationPositionGiven g;
+    g.sigma_across_m = place.sigma_across_m;
+    for (std::size_t a = 0; a < 3; ++a) {
+        g.move_enu[a] = place.move(static_cast<Eigen::Index>(a));
+        if (!pc.enu[a]) continue;
+        g.old_enu[a] = pc.enu[a]->value_abs;
+        pc.enu[a]->value_abs += g.move_enu[a];
+    }
+    o.given = g;
+}
+
+void networkStationPlaceOvertake(NetworkRunContext& ctx, const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time) {
+    net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
+    int n = 0;
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        net::StationPositionCarry* pc = net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
+        if (!waits(pc)) continue;
+        pc->opening->given->pending = false;
+        ++n;
+    }
+    if (n == 0) return;
+    ++ctx.carry.station_open.counters.place_overtaken;
+    traces.emitEvent(time, "STATION_OPEN", "field_judge", "", "", std::nullopt, std::nullopt, "overtaken", fmt::format("stations={}", n));
+}
+
+void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time,
+                              double now_s) {
+    if (!ctx.knobs.open_field_place) return;
+    net::StationTable& sta_rows = ctx.entities.stations;                  // written: stations
+    StationOpenCounters& c = ctx.carry.station_open.counters;             // written
+    const std::vector<double>& times = ctx.knobs.open_place_judge_s;
+    // ---- End of the bindings ----
+    std::vector<int> asked_of;
+    double return_s = -1.0, stopped_s = 0.0;
+    int    asked    = 0;
+    for (std::size_t i = 0; i < stations.size(); ++i) {
+        net::StationPositionCarry* pc = net::get(sta_rows, StationId{static_cast<int>(i)}, &net::StationState::pos);
+        if (!waits(pc)) continue;
+        net::StationPositionGiven& g = *pc->opening->given;
+        const double step_s = now_s - (g.last_s >= 0.0 ? g.last_s : pc->opening->open_s);
+        if (step_s > kPlaceStopS) g.stopped_s += step_s;
+        g.last_s = now_s;
+        asked_of.push_back(static_cast<int>(i));
+        return_s  = std::max(return_s, pc->opening->open_s);
+        stopped_s = std::max(stopped_s, g.stopped_s);
+        asked     = std::max(asked, g.asked);
+    }
+    const int due = static_cast<int>(std::count_if(times.begin(), times.end(), [&](double t) { return now_s - stopped_s >= return_s + t - 1e-6; }));
+    if (asked_of.empty() || due <= asked) return;
+
+    std::vector<int>             of;
+    std::vector<Eigen::Vector2d> from_old, from_given;
+    std::vector<double>          sigma;
+    for (const int s : asked_of) {
+        const net::StationPositionCarry& pc = *net::get(sta_rows, StationId{s}, &net::StationState::pos);
+        if (!takesPart(ctx, s, pc)) continue;
+        const net::StationPositionGiven& g = *pc.opening->given;
+        of.push_back(s);
+        from_old.emplace_back(pc.enu[0]->value_abs - g.old_enu[0], pc.enu[1]->value_abs - g.old_enu[1]);
+        from_given.emplace_back(from_old.back() - Eigen::Vector2d(g.move_enu[0], g.move_enu[1]));
+        sigma.push_back(g.sigma_across_m);
+    }
+    const PlaceJudgement j     = placeJudge(from_old, from_given, sigma, ctx.knobs.open_place_judge_margin);
+    const bool           last  = due >= static_cast<int>(times.size());
+    const bool           again = j.verdict != PlaceVerdict::Old && !last;   // an early lead for the given places closes nothing
+    const char*          say   = j.verdict == PlaceVerdict::Old ? "give_back" : again ? "ask_again" : j.verdict == PlaceVerdict::Given ? "keep" : "undecided";
+    ++c.place_judged[say];
+    traces.emitEvent(time, "STATION_OPEN", "field_judge", "", "", j.old_places.rms_m, j.given_places.rms_m, say,
+                     fmt::format("stations={};left_out={};minutes={:.1f};stopped_min={:.1f};asked={}/{};noise_m={:.4f};lead={:.3f};margin={:g};from_old_e_m={:.4f};"
+                                 "from_old_n_m={:.4f};from_given_e_m={:.4f};from_given_n_m={:.4f}",
+                                 of.size(), asked_of.size() - of.size(), (now_s - stopped_s - return_s) / 60.0, stopped_s / 60.0, due, times.size(), j.noise_m, j.lead,
+                                 ctx.knobs.open_place_judge_margin, j.old_places.common.x(), j.old_places.common.y(), j.given_places.common.x(),
+                                 j.given_places.common.y()));
+    for (const int s : asked_of) {
+        net::StationPositionGiven& g = *net::get(sta_rows, StationId{s}, &net::StationState::pos)->opening->given;
+        g.asked   = due;
+        g.pending = again;
+    }
+    if (j.verdict != PlaceVerdict::Old) return;
+
+    // Back to the old places at the prior's own sigmas, as a new opening: the station settles and joins the frame by the response's own test.
+    for (const int s : of) {
+        net::StationPositionCarry& pc = *net::get(sta_rows, StationId{s}, &net::StationState::pos);
+        const net::StationPositionOpening was = *pc.opening;
+        net::StationPositionOpening o;
+        o.open_s    = now_s;
+        o.sigma_h_m = ctx.knobs.pos_sigma_h_m;
+        o.sigma_u_m = ctx.knobs.pos_sigma_u_m;
+        o.route     = was.route;
+        o.group     = was.group;
+        o.stat      = was.stat;
+        o.count     = was.count + 1;
+        o.given     = was.given;
+        o.given->back = true;
+        pc.opening  = o;
+        std::array<double, 3> moved{0.0, 0.0, 0.0};
+        for (std::size_t a = 0; a < 3; ++a) {
+            if (!pc.enu[a]) continue;
+            moved[a] = was.given->old_enu[a] - pc.enu[a]->value_abs;
+            pc.enu[a]->value_abs = was.given->old_enu[a];
+        }
+        ++c.place_back;
+        traces.emitEvent(time, "STATION_OPEN", "field_place_back", "", stations[static_cast<std::size_t>(s)].name, std::hypot(moved[0], moved[1]),
+                         std::nullopt, "back",
+                         fmt::format("moved_enu_m={:.4f},{:.4f},{:.4f};sigma_h_m={:g};sigma_u_m={:g};count={}", moved[0], moved[1], moved[2],
+                                     o.sigma_h_m, o.sigma_u_m, o.count));
+    }
+}
+
+void networkStationPlaceRunEnd(const NetworkRunContext& ctx, const std::vector<NetStation>& stations, const std::shared_ptr<spdlog::logger>& log) {
+    if (!ctx.knobs.open_field_place) return;
+    const StationOpenCounters& c = ctx.carry.station_open.counters;
+    int waiting = 0;
+    for (std::size_t i = 0; i < stations.size(); ++i)
+        waiting += waits(net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::pos)) ? 1 : 0;
+    std::string judged;
+    for (const auto& [say, n] : c.place_judged) judged += fmt::format("{}{} {}", judged.empty() ? "" : ", ", say, n);
+    log->info("Network (earthquake response, stations opened about their new places): {} stop(s) with a field, it acted at {}; {} station(s) opened about "
+              "a given place, {} at the response's opened sigmas, {} the same because they could not be read, {} not taken; one stayed held at {} stop(s).  The judge: {}; {} reading(s) overtaken by a new one, {} station(s) "
+              "still waiting for it; {} station(s) went back to their old places.  Into the frame again: {} from a given place, {} after going back; "
+              "{} closed by the limit.  0 stops with a field and a stop in the run is a network at rest or not dense.",
+              c.place_stops, c.place_acted, c.place_opened, c.place_opened_loose, c.place_unread, c.place_refused, c.place_held, judged.empty() ? "not asked" : judged, c.place_overtaken,
+              waiting, c.place_back, c.place_rejoined, c.place_back_rejoined, c.place_closed_limit);
+}
+
+}  // namespace GnssProcessor

@@ -9,7 +9,8 @@
 #include "network/qc/Raim.hpp"            // StationPhaseMisfit and its test
 #include "network/qc/StationReturn.hpp"   // stationPastMovedFloors (the floors of moved)
 #include "network/qc/StationVerdict.hpp"  // the pull's bar
-#include "network/slip/StationMove.hpp"   // stationMoveLevel
+#include "network/slip/StationMove.hpp"   // stationMoveLevel, StationMovePlace
+#include "network/slip/StationMovePlace.hpp"   // stationPlaceTake
 #include "network/driver/RunTypes.hpp"    // NetStation, StationAssembly
 #include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
@@ -420,7 +421,8 @@ StationOpenFloorAsk networkStationOpenFloorAsk(const NetworkRunContext& ctx, con
 
 StationOpenDecision networkStationOpenRouteD(NetworkRunContext& ctx, const std::vector<NetStation>& stations,
                                              NetworkRunTraces& traces, const GnssTime& time, double now_s,
-                                             const std::map<int, double>& moved, const std::set<int>& by_field) {
+                                             const std::map<int, double>& moved, const std::set<int>& by_field,
+                                             const std::map<int, StationMovePlace>* places) {
     if (!ctx.knobs.open_move || moved.empty()) return {};
     net::StationTable& sta_rows = ctx.entities.stations;   // written: stations
     StationOpenState& sos = ctx.carry.station_open;        // written
@@ -444,6 +446,12 @@ StationOpenDecision networkStationOpenRouteD(NetworkRunContext& ctx, const std::
             again.insert(cand.station);
             cand.open = false;   // another move: the new opening replaces the one that stands
         }
+    if (places != nullptr)
+        for (StationOpenCandidate& cand : cands)
+            if (cand.in_frame && places->count(cand.station) > 0) {
+                cand.in_frame = false;   // takes nothing from the budget of the others, which is counted without it
+                --frame_n;
+            }
     StationOpenDecision d = stationOpenDecide(cands, 0.0, /*group_min=*/1, frame_n, k.open_frame_floor);
     if (!d.group)   // every one of them in its first seconds
         for (const StationOpenCandidate& cand : cands) d.refused.emplace_back(cand.station, StationOpenRefusal::Guard);
@@ -451,8 +459,10 @@ StationOpenDecision networkStationOpenRouteD(NetworkRunContext& ctx, const std::
 
     for (const int s : d.open) {
         net::StationPositionCarry* pc = net::get(sta_rows, StationId{s}, &net::StationState::pos);
-        const net::StationPositionOpening o = stationOpenRecord(k, *pc, 'D', now_s, d.held_at_bar, in.at(s));
-        pc->opening = o;
+        pc->opening = stationOpenRecord(k, *pc, 'D', now_s, d.held_at_bar, in.at(s));
+        if (places != nullptr)
+            if (const auto at = places->find(s); at != places->end()) stationPlaceTake(k, *pc, at->second);
+        const net::StationPositionOpening& o = *pc->opening;
         ++c.opened_d;
         if (again.count(s)) ++c.opened_d_again;
         const NetStation& st = stations[static_cast<std::size_t>(s)];
@@ -641,12 +651,19 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         if (o.open_s < 0.0 || now_s < o.open_s) continue;
+        // Opened over a stop without having been read, and not seen since: its time begins when it is seen again.
+        if (o.given && !o.given->placed
+            && std::none_of(pc->enu.begin(), pc->enu.end(), [&](const std::optional<LocalCarry>& e) { return e && e->last_seen_s >= o.open_s - 1e-6; })) {
+            o.open_s = now_s;
+            continue;
+        }
         // The limit: an opening the stability test has not ended in 2 hours is closed whatever its state, as at a
         // rejoin, about the offsets carried now (the verdict's shield ended an hour after the opening's start).
         if (now_s >= o.open_s + kOpenLimitS - 1e-6) {
             const std::array<double, 3> off = stationOpenEnds(*pc, now_s);
             o.closed_by_limit = true;
             ++c.closed_limit;
+            if (o.given && o.given->placed) ++c.place_closed_limit;
             const double minutes = (now_s - o.open_s) / 60.0;
             run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_closed", "", stations[i].name, minutes,
                                  kOpenLimitS / 60.0, "close",
@@ -672,6 +689,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         if (stationOpenRejoinStable(o.marks, est, sig, axes)) {
             stationOpenEnds(*pc, now_s);
             ++c.rejoined;
+            if (o.given && o.given->placed) ++(o.given->back ? c.place_back_rejoined : c.place_rejoined);
             const double minutes = (now_s - o.open_s) / 60.0;
             const double h = std::hypot(est[0], est[1]);
             run.traces.emitEvent(ep.se.time, "STATION_OPEN", "position_settled", "", stations[i].name, h, std::nullopt,
@@ -787,6 +805,7 @@ int networkStationOpenRunEnd(const NetworkRunEndView& v) {
                         "apart, no_values one after which no station had any: neither is read.",
                         byCause(c.field_verdicts), byCause(c.field_stations), c.field_named, c.field_named_too, c.field_opened,
                         byCause(c.field_refused), c.field_no_window, c.field_stood_back);
+        networkStationPlaceRunEnd(ctx, v.setup.stations, v.log);
     }
     return 0;
 }
