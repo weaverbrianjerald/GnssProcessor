@@ -304,7 +304,9 @@ its date, its card and the author's words; the paragraph as it stood from 2026-1
 in `docs/onboarding/claude_md_history.md`.
 
 - **Network.** GPS L1/L2 + Galileo E1/E5a, dual frequency; self-contained (satellite GF code bias
-  pinned at broadcast T_GD, no GIM, no Kaula prior, no CODE bias file: `files.use_bias_file` false,
+  pinned at broadcast T_GD, each satellite's value held from the producer's start
+  (`network.sat_gf_latch` start, card LAP, since 2026-12-28), no GIM, no Kaula prior, no CODE bias
+  file: `files.use_bias_file` false,
   card NBF); free per-LOS slant ionosphere (no SH); float vehicle (`ambiguity_vehicle: float_kf`) on
   the phase-leveling carry with gauge projection and the exact coupling update, with the eq34 chain
   as the phase datum (pair family, event rows, carry shift, receiver phase bias in the block) and
@@ -323,7 +325,19 @@ in `docs/onboarding/claude_md_history.md`.
   (`files.enable_product_parse_cache`). Since 2026-12-07 the check of a station's band identity
   (`network.band_identity`, card SBI: response park, the Doppler and the third-band trigger, trace
   on): the failing constellation of a station (GPS: the whole station) leaves the network until it
-  reads sound again, and nothing changes at a station that does not fail. Off with the chain: the
+  reads sound again, and nothing changes at a station that does not fail. Since 2026-12-30 a station
+  whose links are refused is asked and stays in (`network.station_verdict_question` quiet, with
+  `network.station_verdict_question_roles`, card SVD6): the constellations that ask get no new
+  integer while a receiver of the station's own proves its place beside the network. A
+  constellation's datum receiver that asks, and a station whose receiver finds it more than 4 cm
+  off, go out at once; a new place is adopted only when a second receiver settles there too. With
+  it a satellite's phase level follows its free links when they agree
+  (`network.ring_fix.level_agreement`, card SLA). The author's words: "We should activate any fixes
+  that are overall helpful. I don't care about a loss of a few mm when the fix solves a problem that
+  causes tens, or more, mm error." Known losses: six of 684 settled receivers up to 22 mm worse and
+  WUH2 on 2026 day 145 25 mm; day 143 holds 0.9 % fewer links (with the mends of round 65); a
+  station with faulty data whose place is right stays in with more wrong links; a station that
+  moved stays out 3.1 hours in the middle for 2.1. Off with the chain: the
   held basis, the prioritized datum and the phase-bias hold (card IRDU stage B: the hold freezes the
   cold estimate). No lanes, F3, SH constraint or seams.
 - **Built-in user.** The fixing, differenced user (card IRM: the author's "Yes, fixing user"), which
@@ -358,7 +372,9 @@ in `docs/onboarding/claude_md_history.md`.
 - **The GPS-only lineage** `golden_{field,sim}_gps_refound` and its day files (card GOR, step 1 of the
   author's depth-first roadmap of 2026-11-30): the generated two-system file with
   `processing.active_systems` [GPS]. It leaves out the band-identity check, the small-call scope,
-  the floor of the pair test and the gradients, and carries instead the wide-lane rounding test with
+  the floor of the pair test, the gradients, the station verdict with its question, and the
+  satellite level's agreement (documented exceptions: the pair was not judged with GPS alone), and
+  carries instead the wide-lane rounding test with
   its settle test (`wl_admit_rounding_test`, `wl_rounding_settle_test`; the author's "Yes, with lock
   key" of 2026-12-07) and a receiver-satellite code-bias prior of 0.12 m. The GPS + Galileo files
   stay the primary posture.
@@ -418,6 +434,8 @@ in `docs/onboarding/claude_md_history.md`.
   `docs/record/refound/RKD_retired_key_deletion_2026-10-14.md`): `sh_health_gate`, the old lane layer
   (`mw_wl.*`, `lane_carry.*`; lanes return only as card AB3's new build) and `emit_pb_filter*`.
 
+**Record of the reference files as armed on 2026-12-30 (round 64):** `D:/GnssProcessorSupport/runs_r64rec`, 18 networks of six hours on 2026 days 143 to 147 and 153 to 155 and the simulator; rows `_rap_GE22_*_6` (GPS and Galileo) and `_rap_BA20_*_6` (GPS alone, equal to `runs_r59rec`); engine `gnss_processor_m1230r64.exe` (sha256[:16] 73b8692ba7c1ed96); numbers in its `README.md`; saved states `D:/GnssProcessorSupport/warm/203d5cf`.
+
 **Baseline of the reference files as armed on 2026-12-07: owed.** Its rows are run on the engine of merge round 27 (`gnss_processor_m1207r27.exe`, sha256[:16] 02326f7568382ffd) and are recorded in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md`. Until its paragraph is written here: the two-system files before the floor of the pair test have their rows in ROW.md section 29 (standard E26, the 17 receivers started at 03:00: field first lasting hold 18.0 min and 1.52 cm settled, simulator 25.5 min and 1.90 cm with 0 wrong holds; network truth audit on the simulator 406,770 held link-epochs right, 0 wrong); the GPS-only files as armed have theirs in sections 30, 36 and 37; an arm is compared against a same-exe control of the same file. The `_arm_h` paragraph below describes the files of 2026-11-23 on the 2024 days.
 
 **Baseline of the reference files: `_arm_h` (2026-11-23, orders 2 and 3 of that day).** Runs `D:/GnssProcessorSupport/runs_irm/_rap_arm_h_{s,f129,f130,f132,n145}_6` (6 h, 4 threads, the reference files without the CODE bias file and with the four switches of the author's "Yes, arm all four"; exe `gnss_processor_int1123k.exe`, sha256[:16] a638ca112925ed1e, the sources of `int/2026-11-23` at 4b4275d) against `_rap_nbf_h_*_6` (the same files before the four switches, exe `gnss_processor_nbf1123.exe`, sha256[:16] 4799852583448865, itself read against `_rap_a22h_*_6`); census users `_rap_arm_<doy>_<site>` (16 sites, DOY 129, 130, 132); records `D:/GnssProcessorSupport/gates/adopt_2026-11-23/ADOPTED.md`, `REPORT_nbf_step4.md`, `REPORT_nbf_day130.md`. Every run exit 0, every epoch emitted. Built-in user 3D median by hour 1 to 6: field DOY 129 WTZZ00DEU 2.28 0.09 0.03 0.01 0.01 0.01 m, DOY 130 2.04 0.11 0.02 0.04 0.04 0.04 m, DOY 132 0.60 0.05 0.03 0.03 0.02 0.01 m; sim SZZ000SIM 0.69 0.10 0.03 0.03 0.02 0.02 m (from 00:31:00). Sim truth audit: 406,385 held link-epochs right, 0 wrong; the sim identical in products and traces to `_rap_nbf_h_s_6`. Dropping the bias file (`_nbf_h` against `_a22h`): held integers equal in the cycle form on DOY 129, 132, 2026 day 145 and the sim; on DOY 130 the reference holds two wrong network integers (KOKV00USA G31 from 04:02, GAMB00PYF G08 from 03:03, one narrow-lane cycle each, to the end of the run: 587 of 289,065 held link-epochs), decided at a fraction of 0.19 and 0.20 cycle with a stated sigma of 0.110 and 0.120 where the reference with the bias file refused them for 45 to 100 minutes (open; no receiver of the 16 worse by 1 cm). Without the bias file the marks on DOY 129 fall from 1,053 to 298. The post-fit phase contradicts six more holds of these runs, which the reference with the bias file held too: DOY 129 GCGO00USA G32 (01:47 to 05:34); DOY 130 SGOC00LKA G13 (01:52 to 04:20), PARK00AUS G26 (00:26 to 03:02) and KOKV00USA G32 (01:02 to 04:06, with G21 of the same station, counted once); DOY 132 SOLO00SLB G27 (01:22 to 04:23) and SOLO00SLB E19 (03:13 to 05:59); none on the sim. They stand in `_rap_nbf_h` with the same spans and signs (card HLA addendum 3, `gates/held_link_audit/out/build_six_in_nbf.txt`), and the four switches leave the integers unchanged; open, card HLA on the unmerged branch `qc/held-link-audit-2026-11-23`, where a release on the phase's sign is being built default off. The four switches (`_arm_h` against `_nbf_h`): integers free of frames 0 different on every day, held share within 0.43 point, DOY 129's user -2.3 to -3.6 mm in hours 4 to 6 and its marks 88 against 298, the 16 receivers within 0.3 mm (median of the hours 2 to 6 change) on each day. The `_rap_n20` paragraph it replaces: `docs/onboarding/claude_md_history.md`.
@@ -453,7 +471,7 @@ Input-file location goes through one class, `PathResolver` (`include/products/Pa
 
 ## Known state
 
-- **Test suite.** Debug `gnss_tests.exe`: 5,194 cases in 712 suites, 5,100 passed, 94 skipped, 0 failed (measured 2026-11-23 on 69399ea of `int/2026-11-23`, in six shards with `scripts/unit_shards.py`: 865 to 866 cases and 442 to 885 s a shard, 911 s wall; `D:/GnssProcessorSupport/gates/adopt_2026-11-23/final_suite2/summary.txt`); `gnss_simulator_selftest` 99 of 99 (measured 2026-11-23 on the same tree); re-measure with the Debug build (`python scripts/unit_shards.py run`, six shards by default; `--shards 1` is the unsharded run). It guards structure and non-regression (new work is developed default-OFF / byte-identical), NOT end-to-end estimation accuracy: confidence for numerical changes comes from a clean build + field runs graded on datum-invariant quantities + trace inspection. Every suite name is owned by exactly one file; prefer a new file over widening one.
+- **Test suite.** Debug `gnss_tests.exe`: 7,997 cases in 1,245 suites, 7,904 passed, 93 skipped, 0 failed (measured 2026-12-30 on f41ba91 of `round/r65-2026-12-30`, in six shards with `scripts/unit_shards.py`; `D:/GnssProcessorSupport/gates/merge_r65/suite/summary.txt`); `gnss_simulator_selftest` 112 of 112 (the same tree); re-measure with the Debug build (`python scripts/unit_shards.py run`, six shards by default; `--shards 1` is the unsharded run). It guards structure and non-regression (new work is developed default-OFF / byte-identical), NOT end-to-end estimation accuracy: confidence for numerical changes comes from a clean build + field runs graded on datum-invariant quantities + trace inspection. Every suite name is owned by exactly one file; prefer a new file over widening one.
 
 ## Entry points worth knowing
 
