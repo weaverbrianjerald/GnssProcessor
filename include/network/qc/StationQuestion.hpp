@@ -16,7 +16,7 @@
  *
  * | the proof | the question | the station |
  * |---|---|---|
- * | settles at the held place | closed | stays in |
+ * | settles at the held place | closed | stays in and begins afresh |
  * | settles at another place, taken | closed | goes out with that proof written down; adopted when a second receiver agrees (network/qc/StationSecondProof.hpp) |
  * | not settled yet, its integers held, far from the held place (@ref stationQuestionFar) | closed | goes out; a new receiver proves its place there |
  * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
@@ -43,6 +43,12 @@
  * its place, it took wrong integers, kept them when the fault was over, and settled or stalled at a wrong place.  A station that did
  * move is adopted later by the minutes from its question to the word, and gives nothing else up: it is out from the same epoch.
  *
+ * **A closing at the held place gives a fresh start.**  The place is right, so what made the links refused is what the solve carries of the
+ * station.  Left as it was, a station was asked again five minutes after each of three closings and held one link for three hours.  At
+ * the closing it gives back every integer, its carries and its chain memory are dropped at the next epoch
+ * (@ref networkStationVerdictColdReturn), it gets new integers under the bar of a return and is nobody's datum receiver for an hour.  It
+ * has not been out: a later naming is read as a first one.
+ *
  * No station goes out for want of an answer: a proof that begins again for the second time says so in its event, and what the
  * question withholds meanwhile rests on the last ten minutes' refusals and not on its age (network/qc/StationBar.hpp).  Taken or not is the return's own rule, unchanged: past the floors of "moved"
  * (@ref stationUserMoveOf), and under 4 cm only on the place test's word.
@@ -60,7 +66,7 @@
  * Edges, events of @c network.trace_topology with the station's identity: @c sta_asked and @c sta_ask_ended
  * (network/qc/StationAsk.cpp), the bar's own, @c sta_question_proof (a proof begun, or its receiver failed), @c sta_question_elsewhere,
  * @c sta_question_extended (a proof goes on past the limit), @c sta_question_again (cause limit or network_gap),
- * @c sta_question_closed, @c sta_out (a datum receiver that asks, a station far from its place or settled away from it), and those of
+ * @c sta_question_closed, @c sta_fresh_start, @c sta_out (a datum receiver that asks, a station far from its place or settled away from it), and those of
  * the second proof; measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
  * failing bars).
  *
@@ -69,6 +75,8 @@
  *
  * Off (the default) nothing is read or written: every output to the byte.
  */
+
+#include <Eigen/Dense>
 
 #include <optional>
 #include <string>
@@ -179,6 +187,18 @@ bool stationQuestionFar(const StationUserProof& p, const StationUserEpoch& e);
  */
 void stationQuestionOut(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
                         const StationUserEpoch& e, bool settled);
+
+/**
+ * @brief Closes a question whose proof settled at the held place: the bar and the question end, the receiver with them, and the station
+ *        begins afresh (the file comment): every integer given back, a cold entry at the next epoch, the bar of a return.
+ * @param run       The run (written: the question's receiver, the ring fix's links, the window of the count, the counters, the traces).
+ * @param ep        The epoch, read: se, clock.
+ * @param station   The roster index.
+ * @param rec       Its verdict record (written).
+ * @param sigma_enu The settled proof's stated sigma (east, north, up; m).
+ */
+void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec,
+                              const Eigen::Vector3d& sigma_enu);
 
 /// How old the last epoch with a solution may be for "holds its integers" to be said of now (s): one window of the count.
 inline constexpr double kStationQuestionFreshS = 600.0;

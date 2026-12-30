@@ -438,6 +438,13 @@ bool stationVerdictRestart(net::StationVerdictRecord& rec);
 void stationVerdictNetVarianceRestart(StationVerdictCounters& c);
 
 /**
+ * @brief What a station begins again with at a return, and where a question closes at its held place
+ *        (network/qc/StationQuestion.hpp): its cold entry pending, its guard started again, its suspect episode closed.
+ * @param rec The station's record (written).
+ */
+void stationVerdictFreshStart(net::StationVerdictRecord& rec);
+
+/**
  * @brief The return edge (network.station_verdict_return): the station is in again from the next epoch,
  *        its cold entry pending, its guard started again (the verdict reads it only after its first
  *        sweeps back), its suspect episode closed, and its return time kept (no datum receiver for an hour).

@@ -106,7 +106,7 @@ void stationAskEnd(NetworkRun& run, const GnssTime& time, bool topo, int station
                              fmt::format("cause={};epochs={}", cause, rec.ask.epochs));
     run.setup.station_users.asked.erase(station);
     const int asked = rec.ask.asked;
-    const double p_ask = rec.ask.p_ask, ordinary_s = rec.ask.ordinary_s;
+    const double p_ask = rec.ask.p_ask, ordinary_s = rec.ask.ordinary_s, fresh_s = rec.ask.fresh_s;
     // The bar outlives only "not moved": every other end hands the station to someone else or starts its windows anew.
     const double barred_s = std::string_view(cause) == "not_moved" ? rec.ask.barred_s : -1.0;
     // Closed at the held place, the links of its bar come back one an epoch.
@@ -120,6 +120,7 @@ void stationAskEnd(NetworkRun& run, const GnssTime& time, bool topo, int station
     rec.ask.asked = asked;
     rec.ask.p_ask = p_ask;
     rec.ask.ordinary_s = ordinary_s;
+    rec.ask.fresh_s = fresh_s;
 }
 
 std::optional<StationAskForm> stationAskFormOf(const std::string& name) {

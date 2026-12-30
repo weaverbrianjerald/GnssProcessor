@@ -13,6 +13,8 @@
  *   - the run: rule K and the missing answer take nobody out, no bar; the integers since the last ordinary window are
  *     given back; another out edge and an opening end the question; the settle limit and a stop of the whole network begin
  *     its proof again and leave it standing; off, nothing of it is read;
+ *   - a closing at the held place: the station begins afresh, every integer given back, its carries dropped at the next epoch, under
+ *     the bar of a return, nobody's datum receiver for an hour, and it has not been out;
  *   - a datum receiver: whose a station is; one that asks, or becomes one while its question stands, goes out in the same
  *     epoch; another station, one whose roles are kept and the form without a bar stay in;
  *   - far: a receiver with its integers held past 4 cm and five stated sigmas, not without them; the proof after it begins with
@@ -312,6 +314,56 @@ TEST(StationQuestionRun, WhatItDecidedSinceItsLastOrdinaryWindowIsGivenBack) {
     EXPECT_TRUE(rf.links.at({3, "G05", "L1C", "L2W"}).held);
     EXPECT_FALSE(rf.links.at({3, "G07", "L1C", "L2W"}).held);
     EXPECT_EQ(r.n().given_up, 1);
+}
+
+TEST(StationQuestionRun, AClosingAtTheHeldPlaceBeginsTheStationAfresh) {
+    QuestionRun r("fresh", [](nlohmann::json& j) { arm(j); j["network"]["station_verdict_question"] = "quiet"; });
+    r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    NetworkRingFix& rf = *r.fx->ctx().carry.ring_fix;
+    r.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    ASSERT_TRUE(r.rec().ask.barred());
+    r.proofSince(6000.0);
+    for (const int s : {3, 5}) {
+        RingFixLink& L = rf.links[{s, "G05", "L1C", "L2W"}];
+        L.held = true;
+        L.decided_s = kStart;                         // long before the question: the question alone kept it
+        r.fx->ctx().entities.arcs[ArcId{StationId{s}, SatId{System::GPS, 5}, SignalId{System::GPS, '1', 'C'}}].eq34_prev_target = 3.0;
+    }
+    r.rec().state = S::Suspect;
+    SyncedEpoch se;
+    se.time.week = 2444;
+    se.time.tow = 261060.0 + 30.0 * r.epoch;
+    NetworkEpoch ep(se);
+    ep.clock.pl_now_s = r.now();
+    const long long before = r.n().given_up;
+    stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
+    EXPECT_FALSE(r.rec().ask.open());
+    EXPECT_FALSE(r.underProof());
+    EXPECT_FALSE(rf.links.at({3, "G05", "L1C", "L2W"}).held);
+    EXPECT_TRUE(rf.links.at({5, "G05", "L1C", "L2W"}).held);
+    EXPECT_EQ(r.n().given_up - before, 1);
+    EXPECT_EQ(r.q().fresh_links, 1);
+    EXPECT_EQ(r.fx->ctx().carry.station_ask.window.count(3), 0u);   // what was refused before asks nothing
+    EXPECT_TRUE(r.rec().ask.barred());                              // the bar of a return, until its first ordinary window
+    EXPECT_EQ(r.rec().ask.bar_by, StationBarBy::Return);
+    EXPECT_EQ(r.rec().state, S::In);
+    EXPECT_TRUE(r.rec().return_pending);
+    EXPECT_EQ(r.rec().return_sigma_enu[2], 0.009);
+    // Not a return: a later naming is a first one, by the pull too.
+    EXPECT_LT(r.rec().returned_s, 0.0);
+    EXPECT_FALSE(r.rec().returned_held);
+    EXPECT_EQ(r.rec().out_edges, 0);
+    // Nobody's datum receiver for an hour.
+    EXPECT_TRUE(r.rec().beganAfresh(r.now() + R::kRootBarS - 30.0, R::kRootBarS));
+    EXPECT_FALSE(r.rec().beganAfresh(r.now() + R::kRootBarS, R::kRootBarS));
+    EXPECT_FALSE(r.rec(5).beganAfresh(r.now(), R::kRootBarS));
+    // The next epoch drops what the solve carried of it, once, and of nobody else.
+    networkStationVerdictColdReturn(r.fx->run(), ep);
+    EXPECT_FALSE(r.rec().return_pending);
+    EXPECT_EQ(r.fx->ctx().counters.sv_cold_returns, 1);
+    EXPECT_FALSE((r.fx->ctx().entities.arcs[ArcId{StationId{3}, SatId{System::GPS, 5}, SignalId{System::GPS, '1', 'C'}}].eq34_prev_target.has_value()));
+    EXPECT_TRUE((r.fx->ctx().entities.arcs[ArcId{StationId{5}, SatId{System::GPS, 5}, SignalId{System::GPS, '1', 'C'}}].eq34_prev_target.has_value()));
 }
 
 TEST(StationQuestionRun, TheLimitAndAStopBeginTheProofAgainAndTheQuestionStands) {
@@ -626,6 +678,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     ASSERT_TRUE(w.rec().ask.open());
     w.rec().ask.again_s = kStart + 7200.0 / 7.0;
     w.rec().ask.opened_first = true;
+    w.rec().ask.fresh_s = kStart + 1.0 / 7.0;
     w.rec().ask.restart_system = 'G';
     const net::StationAskState a = w.rec().ask;
     long long n = 0;
@@ -646,6 +699,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     EXPECT_EQ(b.p_ask, a.p_ask);
     EXPECT_EQ(b.asked, a.asked);
     EXPECT_EQ(b.ordinary_s, a.ordinary_s);
+    EXPECT_EQ(b.fresh_s, a.fresh_s);
     EXPECT_EQ(b.opened_first, a.opened_first);
     EXPECT_EQ(b.restart_system, a.restart_system);
     EXPECT_FALSE(r.rec(3).ask.open());

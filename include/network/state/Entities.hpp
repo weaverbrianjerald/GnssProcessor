@@ -934,6 +934,15 @@ struct StationVerdictRecord {
     StationAskState ask;             ///< The question that stands at the station (network.station_verdict_ask); not in the snapshot.
 
     /**
+     * @brief Whether the station began afresh within some time: by a return, or where a question closed at its held place.
+     * @param now_s    The epoch (continuous GPS seconds).
+     * @param within_s The time (s).
+     */
+    bool beganAfresh(double now_s, double within_s) const {
+        const double since_s = returned_s > ask.fresh_s ? returned_s : ask.fresh_s;
+        return since_s >= 0.0 && now_s - since_s < within_s;
+    }
+    /**
      * @brief Whether the station gives up the datum roles of some constellation.
      * @param question_roles Whether a question's bar takes the datum roles too (network.station_verdict_question_roles).
      * @return True for a suspect or out station, and for one that a question bars or whose links come back after the bar.
