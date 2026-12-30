@@ -116,3 +116,30 @@ the stated sigmas of the 44 others keep it between a twelfth and a quarter of th
 
 **A station that was not read** has a carried position and no reading: no record or no value at the first epoch, out of the field's reach, or too few satellites. Where the key acts it is opened at 20 cm about its old place, with a `field_place_open` row "unread".
 Its opening begins anew at each epoch until the station is seen again, so that it stands its full two hours from then on. None of the runs had one: unit cases only.
+
+## 2026-12-30, 12:20: a give-back hands the whole frame back
+
+Found by the engine on a natural quiet stop of two hours (Oregon, 2026 day 307, 19:00; `gates/cluster_drop/done/fq_quiet5/uore_1_rest_m_new`): the judge gave a false field back at 45 minutes and the whole network then walked 79 mm and stayed there.
+
+**Traced** (`gates/cluster_drop/done/fg_trace1`; report `gates/week_1228/reports/frame-giveback_00.md`). The solve did not move the network. The frame's condition removes the mean change of the stations in the frame from every station. The give-back took
+the 39 given stations out of the frame and left three that had not been read, opened at 20 cm. They had passed the test for the frame at a stated sigma of 7 cm, which is the test's own tolerance, and stood 80 mm off in the mean. With their mean
+held, their settling went to the network with the opposite sign: 43 mm and 71 mm were removed from all in 75 minutes, while the other stations' own change stayed under 1 mm.
+
+**The rule.** At a give-back every station opened over the stop without a given place leaves the frame with the given ones, or goes on waiting outside it (`field_place_rest`, action `leaves` or `waits`). Its opening goes on: no variance is added and its
+offset is kept. While a station that went back is still settling, two hours at the most, only those that went back enter the frame, by the test or by the limit. No new key; where every station had a place nothing changes.
+
+**Not touched:** without a give-back a loose station still enters the frame at a stated sigma of centimetres and takes its share in the mean, diluted by the others.
+
+**Measured** (engine 904fe74, today's posture as the control; `gates/cluster_drop/done/fg_quiet5`, `fg_draw`, `fg_off`; report `gates/week_1228/reports/frame-giveback_01.md`).
+
+| at the stop of day 307, 19:00 | without the rule | with it | bar |
+|---|---:|---:|---:|
+| the 45 stations from today's run at the last epoch, median, mm | 79.1 | 4.6 | 10 |
+| 22 receiver starts from today's place, middle, mm | 79.8 | 3.6 | 10 |
+| held link-epochs after the return, % of today's | 81.5 | **81.0** | 95, **missed** |
+
+The bar on the held links is out of reach of any rule at the give-back: 20,446 of the 30,765 link-epochs missing are lost in the 45 minutes before it, while the false field stands (35 % of today's there), so the most it could reach is 87.4 %. From the
+give-back on the 39 stations that went back hold 96.4 % of today's, the six unread 48.8 %.
+
+The four other quiet stops and ten stops of the draw (five with a give-back, five true ones, `rsim_1_unr` with two unread stations included) keep their products to the byte: none of them has a give-back with unread stations. **The rule is therefore
+shown at one stop only,** the one it was built on.

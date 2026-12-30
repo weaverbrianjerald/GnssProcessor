@@ -9,6 +9,7 @@
  *   - nine of twelve moved: every station opened about its new place, without the floor, nobody held; under the share: as without the key;
  *   - the judge in the run: asked at its times and once at each, keeps a right reading, gives back a wrong one planted by network.inject,
  *     stays undecided; who takes no part; a reading overtaken by a new one;
+ *   - a give-back hands the whole frame back: the unread stations leave it or wait, and enter after the last one that went back;
  *   - one station held: the least moved in its stated sigmas, if it is under the limit; the others opened;
  *   - a station that could not be read is opened about its old place, and its opening waits until it is seen again;
  *   - the floor still holds for route D's own stations beside them;
@@ -454,6 +455,104 @@ TEST(StationMovePlace, AStationOpenedAgainRebornOrOutTakesNoPartAndIsLeft) {
     EXPECT_DOUBLE_EQ(n.pos(1).opening->open_s, at1);
     EXPECT_DOUBLE_EQ(n.pos(2).opening->open_s, at2);
     EXPECT_FALSE(n.pos(1).opening->given->pending) << "nobody waits after the decision";
+}
+
+namespace {
+
+/// The response after the solve, every five minutes from @p from to @p to minutes after the stop, each station seen and at rest.
+void settle(MoveNet& n, double from, double to) {
+    for (double t = from; t <= to + 1e-6; t += 5.0) {
+        const double at_s = n.now_s + 60.0 * t;
+        for (int i = 0; i < n.n_stations; ++i)
+            for (auto& e : n.pos(i).enu) e->last_seen_s = at_s;
+        n.fx->ep().clock.pl_now_s = at_s;
+        networkStationOpenAfterSolve(n.fx->run(), n.fx->ep());
+    }
+}
+
+/// Two stations of twelve could not be read; both openings about their old places are loose (7 cm).
+void stopWithTwoUnread(MoveNet& n, bool wrong) {
+    for (int k = 0; k < 3; ++k) n.epoch();
+    for (const auto* sats : {&kGps, &kGal})
+        for (const Sat& s : *sats)
+            for (const int i : {10, 11}) n.unseen.insert({i, s.id});
+    if (wrong) {
+        for (int i = 0; i < 12; ++i) plant(n, i, {kWrong[i / 3], 0.0, 0.0});
+        n.stop();
+    } else {
+        n.stop(firstMoved(9));
+    }
+    for (const int i : {10, 11}) {
+        ASSERT_TRUE(n.pos(i).opening && n.pos(i).opening->given && !n.pos(i).opening->given->placed) << i;
+        for (auto& e : n.pos(i).enu) {
+            e->value_abs = 0.12;
+            e->var = 0.07 * 0.07;
+        }
+    }
+}
+
+bool holdsTheFrame(MoveNet& n, int i, double minutes) {
+    const double at_s = n.now_s + 60.0 * minutes;
+    return stationPositionPull(n.fx->ctx().knobs, &n.pos(i), "STA" + std::to_string(i), at_s, n.pos(i).enu[0]->last_seen_s).in_frame_set;
+}
+
+}  // namespace
+
+TEST(StationMovePlace, AGiveBackTakesTheUnreadStationsOutOfTheFrameToo) {
+    MoveNet n("place_rest", placeKeys(true), region());
+    stopWithTwoUnread(n, true);
+    standAt(n, 0.0);
+    n.pos(10).enu[0]->value_abs = 0.12;   // it stands off, and not where the shape is asked
+    net::StationPositionOpening& o10 = *n.pos(10).opening;   // in the frame since minute 25; station 11 is still open
+    o10.joined_s = n.now_s + 1500.0;
+    o10.joined_enu = {0.12, 0.12, 0.12};
+    o10.joined_sigma_enu = {0.07, 0.07, 0.07};
+    ASSERT_TRUE(holdsTheFrame(n, 10, 29.0));
+    const double open10 = o10.open_s;
+    judgeAfter(n, 30.0);
+    ASSERT_EQ(n.count().place_judged, (Say{{"give_back", 1}}));
+    EXPECT_EQ(n.count().place_back, 10);
+    EXPECT_EQ(n.count().place_rest_left, 1);
+    EXPECT_EQ(n.count().place_rest_waits, 1);
+    EXPECT_EQ(n.rows({"field_place_rest", "STA10,", ",leaves,", "in_frame_min=5.0;"}), 1);
+    EXPECT_EQ(n.rows({"field_place_rest", "STA11,", ",waits,"}), 1);
+    for (int i = 0; i < 12; ++i) EXPECT_FALSE(holdsTheFrame(n, i, 30.0)) << i;
+    EXPECT_DOUBLE_EQ(o10.open_s, open10) << "the same opening goes on, so its variance is not added again";
+    EXPECT_DOUBLE_EQ(n.pos(10).enu[0]->value_abs, 0.12);
+    EXPECT_DOUBLE_EQ(n.pos(10).enu[0]->var, 0.07 * 0.07);
+}
+
+TEST(StationMovePlace, AfterAGiveBackTheUnreadEnterTheFrameOnlyAfterTheLastThatWentBack) {
+    MoveNet n("place_rest_order", placeKeys(true), region());
+    stopWithTwoUnread(n, true);
+    standAt(n, 0.0);
+    judgeAfter(n, 30.0);
+    ASSERT_EQ(n.count().place_back, 10);
+    // Station 0 does not come to rest: it moves by 5 mm between the windows.
+    for (double t = 30.0; t <= 120.0; t += 5.0) {
+        n.pos(0).enu[0]->value_abs += 0.005;
+        settle(n, t, t);
+    }
+    EXPECT_EQ(n.count().place_back_rejoined, 9);
+    EXPECT_EQ(n.count().place_rest_rejoined, 0) << "neither by the test nor by the two hours of their own opening";
+    for (const int i : {0, 10, 11}) EXPECT_FALSE(holdsTheFrame(n, i, 120.0)) << i;
+    for (int i = 1; i < 10; ++i) EXPECT_TRUE(holdsTheFrame(n, i, 120.0)) << i;
+    // At its limit, two hours after the give-back, station 0 is closed; the two follow.
+    settle(n, 125.0, 160.0);
+    EXPECT_EQ(n.count().place_closed_limit, 1);
+    EXPECT_EQ(n.count().place_rest_rejoined, 2);
+    for (int i = 0; i < 12; ++i) EXPECT_TRUE(holdsTheFrame(n, i, 160.0)) << i;
+}
+
+TEST(StationMovePlace, WhereTheReadingIsKeptTheUnreadEnterTheFrameByTheirOwnTest) {
+    MoveNet n("place_rest_kept", placeKeys(true), region());
+    stopWithTwoUnread(n, false);
+    standAt(n, 1.0);
+    judgeAfter(n, 30.0);
+    settle(n, 0.0, 45.0);
+    EXPECT_EQ(n.count().place_rest_left + n.count().place_rest_waits + n.count().place_rest_rejoined, 0);
+    EXPECT_EQ(n.rows({"field_place_rest"}), 0);
+    for (int i = 0; i < 12; ++i) EXPECT_TRUE(holdsTheFrame(n, i, 45.0)) << i;
 }
 
 TEST(StationMovePlace, ANewReadingEndsTheQuestionAboutTheOneBefore) {
