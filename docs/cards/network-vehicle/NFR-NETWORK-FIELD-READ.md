@@ -17,7 +17,7 @@
 
 **Outcome.** Open; stage A, the code, built 2026-12-29, off. On all 478 saved desk stops the engine's form gives the desk form's answer: the same stations opened, at rest and alone, places within 0.004 mm. At
 the desk, on two days that no version of the form had met, it reads 80 to 87 percent of the stations moved by over 3 cm in a field that falls off with distance, where the reading by groups finds 51 to 53
-percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. Stage B, the proof, has its forecast frozen and has not run; a trial on spent stops found a harm where three quarters of the network moved, and a mend took most of it away.
+percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. Stage B, the proof: the simulator's half ran on unseen stops. The gain is shown, and the half refuses an arming at one stop where three quarters of the network moved. Oregon's half has not run.
 
 ## What it does not do
 
@@ -134,3 +134,27 @@ With the key off: 19 of 19 networks the same bytes as `main` at 1041932 in the p
 
 What is left there is the frame's floor, which lets 22 of the 34 leave, and route C's sweep at the return, which opened the six at rest. **Receivers** (simulator, last 20 minutes, against the key off): the middle
 4.6 mm nearer with the field, 0.4 mm with the fault; 4 worse by over 5 mm and 31 better, of 95 read; the control started five minutes later: 8 and 1.
+
+## 2026-12-29: the simulator's half of the proof
+
+Engine 5a58227, frozen forecast c15ee3e020a00692 with two addenda; stops drawn and met by nothing before (`gates/week_1228/reports/field-proof_03.md`, tasks `fp_sim_*`). Two hours after the return:
+
+| | key off | the reading by groups | the field | opened by hand |
+|---|---:|---:|---:|---:|
+| fields and fault, 9 stops: moved stations opened, of 137 | 60 | 89 | 117 | 137 |
+| the same: over 3 cm from their place at the end | 72 | 38 | 10 | 1 |
+| the same: right link-epochs, thousands | 1,026.5 | 1,035.7 | 1,076.4 | 1,062.5 |
+| every moving case, 16 stops: stations at rest opened, of 302 | 2 | | 0 | |
+| the same: wrong link-epochs (by the truth) | 26 (104) | | 0 (0) | |
+| three quarters moved, 3 stops: wrong link-epochs | 0 | | 355 | 331 |
+| the same: receivers that lose their lasting fix, of 72 | | | 12 | 0 |
+
+Receivers beside the fields, the fault and a small block: 7 worse by over 5 mm and 131 better, of 242 read, the middle 6.2 mm nearer. Nothing moved and everybody moved: the bytes of the key off.
+
+**It refuses:** the wrong link-epochs and the lost fixes come from one of the three stops with three quarters moved, where 29 stations are named and the frame's floor lets 22 leave. **Not shown:** a restart inside a stop.
+
+**Limits found.** A stop is read only from 900 s on (`max_gap_s` of the ring fix): after 5 or 12 minutes nothing is read, with no event and no counter. A saved state older than 900 s is refused, so a restart
+inside a stop that is read starts cold. The GPS-only reference files cannot take the key: they do not arm `network.station_open_move`.
+
+**What "not read in the field" means** (second reading of the two mends): not named by it. A station that route D had read by itself as well counts as the field's and does not start route B's window. One gap,
+only with the key on: two stations by the field and one by route A withhold the window without an event or a counter.
