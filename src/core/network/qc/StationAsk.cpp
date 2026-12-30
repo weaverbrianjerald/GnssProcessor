@@ -7,6 +7,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "math/TimeUtils.hpp"   // TimeUtils::continuousGpsSeconds (the verdict's clock)
 #include "network/ar/FixedCycles.hpp"      // chi2Quantile
+#include "network/ar/RingFix.hpp"          // NetworkRingFix (the links that hold)
 #include "network/ar/RingFixHold.hpp"      // networkRingFixReleaseStationSince
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/Epoch.hpp"        // NetworkEpoch
@@ -14,9 +15,11 @@
 #include "network/driver/RunTypes.hpp"     // NetStation
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationBar.hpp"       // stationBarWindow, stationBarBegin
+#include "network/qc/StationQuestion.hpp"  // stationQuestionBeginAfresh
 #include "network/qc/StationReturn.hpp"    // StationUser, makeStationUser, stationUserEpoch
 #include "network/qc/StationVerdict.hpp"   // StationVerdictCounters, stationVerdictOutByAnswer
 #include "network/runend/RunEnd.hpp"
+#include "network/solve/ChainFrame.hpp"     // ChainEpochObs, chainDatumReceiverOf
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
 #include "realtime/RealTimeEngine.hpp"
@@ -35,6 +38,17 @@
 namespace GnssProcessor {
 
 namespace {
+
+/// Of a station's links held at this epoch, those that still hold.
+int linksStillHeld(const NetworkRun& run, const StationAskTally& tally, int station) {
+    const NetworkRingFix* rf = run.ctx.carry.ring_fix.get();
+    if (rf == nullptr) return 0;
+    return static_cast<int>(std::count_if(tally.epoch.begin(), tally.epoch.end(), [&](const StationAskTally::Row& r) {
+        return r.station == station && r.held && std::any_of(rf->links.begin(), rf->links.end(), [&](const auto& l) {
+                   return l.first.station == station && l.first.sat == r.sat && l.second.held;
+               });
+    }));
+}
 
 /// The probability of @p k or more refused links of @p n.
 double upperTail(int n, int k, const StationAskRate& rate) {
@@ -440,9 +454,32 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             for (const auto& [letter, nk] : own)
                 counts += fmt::format("{}{}:{}/{}", counts.empty() ? "" : ",", letter, nk.second, nk.first);
             net::StationVerdictRecord& rec = net::put(sta_rows, StationId{station}, &net::StationState::verdict);
+            // A question asked past the wait begins a new row of questions: what an old fresh start did is forgotten.
+            if (!waiting && now_s - rec.ask.fresh_s >= R::kAgainS) rec.ask.fresh_s = -1.0;
+            // The integers decided since its last ordinary window were decided in the same trouble (none yet: all of them).
+            const std::string systems = proof ? stationAskSystems(own, others) : std::string();
+            const long long given_up = networkRingFixReleaseStationSince(run, ep, station, rec.ask.ordinary_s, systems);
+            n.given_up += given_up;
+            // Refused again under the easing its closing at the held place left it with, and no link left that holds: no second
+            // proof of the same place, it begins afresh now.  A datum receiver takes the question's way (out with its data).
+            if (bars && waiting && rec.ask.fresh_s < 0.0 && rec.ask.easesSince(rec.ask.again_s - R::kAgainS)
+                && chainDatumReceiverOf(ep.events.phase_datum.chain.get(), name).empty() && linksStillHeld(run, tally, station) == 0) {
+                const int asked = rec.ask.asked;
+                const double ordinary_s = rec.ask.ordinary_s;
+                rec.ask = net::StationAskState{};
+                rec.ask.asked = asked;
+                rec.ask.ordinary_s = ordinary_s;
+                rec.ask.p_ask = p;
+                rec.ask.again_s = now_s + R::kAgainS;
+                ++ctx.counters.question.fresh_at_once;
+                // Its proof settled minutes ago, so its place is known to the settle test's bars at least.
+                stationQuestionBeginAfresh(run, ep, station, rec,
+                                           {StationUserRule::kSigmaHM, StationUserRule::kSigmaHM, StationUserRule::kSigmaUM},
+                                           fmt::format("asked_again;refused={};p={:.1e}", counts, p));
+                continue;
+            }
             const int asked = rec.ask.asked + 1;
             const double ordinary_s = rec.ask.ordinary_s, fresh_s = rec.ask.fresh_s;
-            const std::string systems = proof ? stationAskSystems(own, others) : std::string();
             const double barred_s = rec.ask.barred() ? rec.ask.barred_s : proof ? -1.0 : now_s;
             const std::string bar_of = rec.ask.barred() ? rec.ask.bar_of : std::string();   // a return's bar goes on
             const StationBarBy bar_by = rec.ask.barred() ? rec.ask.bar_by : StationBarBy::Question;
@@ -452,14 +489,11 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             rec.ask.bar_by = bar_by;
             rec.ask.ordinary_s = ordinary_s;
             rec.ask.fresh_s = fresh_s;
-            rec.ask.again = waiting;
+            rec.ask.again = waiting && fresh_s < 0.0;   // never twice in a row: a fresh start that did not help is not repeated
             rec.ask.open_s = now_s;
             rec.ask.p_ask = p;
             rec.ask.asked = asked;
             ++n.opened;
-            // The integers decided since its last ordinary window were decided in the same trouble (none yet: all of them).
-            const long long given_up = networkRingFixReleaseStationSince(run, ep, station, ordinary_s, systems);
-            n.given_up += given_up;
             ctx.counters.sv_report.push_back(fmt::format("ASKED {} at tow {:.1f}: refused links {} ({:.1e} at the other "
                                                          "stations' rate, at or under {:g}); {} integer(s) decided since its "
                                                          "last ordinary window given up; it stays in, {}",

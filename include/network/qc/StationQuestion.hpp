@@ -16,9 +16,10 @@
  *
  * | the proof | the question | the station |
  * |---|---|---|
- * | settles at the held place | closed | stays in; asked again within two hours of such a closing, it begins afresh |
+ * | settles at the held place | closed | stays in; refused again after such a closing, it begins afresh |
  * | settles at another place, taken | closed | goes out with that proof written down; adopted when a second receiver agrees (network/qc/StationSecondProof.hpp) |
  * | not settled yet, its integers held, far from the held place (@ref stationQuestionFar) | closed | goes out; a new receiver proves its place there |
+ * | moves by more than it states, for the second time in one question | closed | goes out; its place is proved there |
  * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
  * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
@@ -36,21 +37,35 @@
  * place, by @ref kStationQuestionFarSigmas of its stated sigmas, has said that the coordinate is wrong before it has settled where
  * the station is.  Kept in for the rest of the proof, the wrong coordinate drew the satellites' levels along for hours.  From this
  * distance on a settled proof is taken without the place test, so the word anticipates the proof and overrules nothing.  It counts
- * only while the estimate stands still (network/qc/StationSecondProof.hpp).
+ * only while the receiver's phases fit it, by the settle test's own bar (@ref StationUserRule::kVarPhaseMax; before the bar's six windows
+ * are full it is not asked), and while the estimate stands still, and a receiver that drifts is replaced before it says a word (network/qc/StationSecondProof.hpp).
  *
  * **The proof after "far" begins with a new receiver**, as after every other out edge.  The receiver that said "far" was begun
  * at the question, so inside whatever made the station's links refused.  Where that was a fault of the station's code and not
  * its place, it took wrong integers, kept them when the fault was over, and settled or stalled at a wrong place.  A station that did
  * move is adopted later by the minutes from its question to the word, and gives nothing else up: it is out from the same epoch.
  *
- * **Its place found right twice, a station begins afresh.**  When a question that was asked within @ref StationAskRule::kAgainS of a
- * closing at the held place closes there again, what makes the links refused is what the solve carries of the station.  Left as it was, a
- * station was asked again five minutes after each of three closings and held one link for three hours.  Not at the first closing: most
- * stations go on well after it, and a fresh start costs an hour of links.  At the closing it gives back every integer, its carries and its chain memory are dropped at the next epoch
- * (@ref networkStationVerdictColdReturn), it gets new integers under the bar of a return and is nobody's datum receiver for an hour.  It
- * has not been out: a later naming is read as a first one.
+ * **Refused again at a place found right, a station begins afresh** (@ref stationQuestionBeginAfresh).  Its coordinate is not the
+ * cause, so the cause may be what the solve carries of it.  Left as it was, a station was asked again five minutes after each of three
+ * closings and held one link for three hours.  Not at the first closing: most stations go on well after it, and a fresh start costs
+ * an hour of links.  When, by the bar's own word:
+ * - **at once, at the asking,** when the station's links still come back from the bar that stood at the closing
+ *   (@ref net::StationAskState::easesSince), so without an ordinary window since its place was proved, and none of them holds once it has
+ *   given back what a question takes.  No second question, and nothing to lose.  A station that still held links lost them for an
+ *   hour and more: 11 and 8 of them at two stations of the observed days, which held on through a question;
+ * - **at the second closing,** when it was asked within @ref StationAskRule::kAgainS of the first and its bar still stands.  A station
+ *   whose bar has ended has its links in order and keeps them;
+ * - **once in a row of questions,** each asked within the wait after the one before: a cause that outlives a fresh start (codes
+ *   that go on pointing elsewhere) is not cured by another, and each costs half the station's links.
  *
- * No station goes out for want of an answer: a proof that begins again for the second time says so in its event, and what the
+ * It gives back every integer, its carries and its chain memory are dropped at the next epoch
+ * (@ref networkStationVerdictColdReturn), it gets new integers under the bar of a return and is nobody's datum receiver for an hour.
+ * It has not been out: a later naming is read as a first one.
+ *
+ * **A bound on receivers that move** (@ref kStationQuestionReceivers).  Two in a row have not said "at its place", and the station would
+ * go on with its links barred and its data in the solve: it goes out, and two proofs guard what follows.
+ *
+ * No station goes out for want of time: a proof that begins again for the second time says so in its event, and what the
  * question withholds meanwhile rests on the last ten minutes' refusals and not on its age (network/qc/StationBar.hpp).  Taken or not is the return's own rule, unchanged: past the floors of "moved"
  * (@ref stationUserMoveOf), and under 4 cm only on the place test's word.
  *
@@ -109,6 +124,16 @@ std::optional<StationQuestionForm> stationQuestionFormOf(const std::string& name
 /// @param f A form.
 /// @return Its name in the configuration.
 const char* stationQuestionFormName(StationQuestionForm f);
+
+/// Receivers a question may drop for moving by more than they state: with this many the station goes out.
+inline constexpr int kStationQuestionReceivers = 2;
+
+/// Why a question's own receivers take its station out.
+enum class StationQuestionLeaves {
+    Far,           ///< A receiver stands far from the held place (@ref stationQuestionFar).
+    SettledAway,   ///< One has settled at another place: the first of the two proofs.
+    NoWitness,     ///< The second one was dropped for moving by more than it states.
+};
 
 /// What an epoch of its proof says to a question.
 enum class StationProofWord {
@@ -169,14 +194,15 @@ inline constexpr double kStationQuestionFarSigmas = 5.0;
 
 /**
  * @brief Whether a question's receiver says that the station is far from its held place: its integers held at each of the last
- *        @ref StationUserRule::kHoldEpochs epochs, and past both bounds above.
+ *        @ref StationUserRule::kHoldEpochs epochs, its phase ratio within the settle test's bar, and past both bounds above.  Of 52
+ *        words on file 49 had a ratio of at most 0.20 or none yet, the three of a station at rest 0.55 and 0.65.
  * @param p The proof after the epoch.
  * @param e The epoch.
  */
 bool stationQuestionFar(const StationUserProof& p, const StationUserEpoch& e);
 
 /**
- * @brief Takes a station out whose question's receiver says "far" (@ref stationQuestionFar) or has settled at another place: the bar
+ * @brief Takes a station out on the word of its question's receivers (@ref StationQuestionLeaves): the bar
  *        and the question end, the receiver with them, the verdict's out edge follows, and its proof begins at this epoch with a new
  *        receiver, which keeps the one extension of a question's proof (@ref stationQuestionProofExtend).  A settled proof is written
  *        down for the new one to agree with; "far" is no proof.  No proof begins where the out edge is final.
@@ -185,14 +211,27 @@ bool stationQuestionFar(const StationUserProof& p, const StationUserEpoch& e);
  * @param station The roster index.
  * @param rec     Its verdict record (written: the question's end, the out edge).
  * @param e       The receiver's epoch.
- * @param settled Its proof has settled at this epoch; false: "far".
+ * @param why     What they said.
  */
 void stationQuestionOut(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
-                        const StationUserEpoch& e, bool settled);
+                        const StationUserEpoch& e, StationQuestionLeaves why);
+
+/**
+ * @brief Begins a station afresh that stays in at its held place (the file comment): every integer given back, a cold entry at the
+ *        next epoch, the bar of a return, nobody's datum receiver for an hour.
+ * @param run       The run (written: the ring fix's links, the window of the count, the counters, the report, the traces).
+ * @param ep        The epoch, read: se, clock.
+ * @param station   The roster index.
+ * @param rec       Its verdict record, without a question or a bar (written).
+ * @param sigma_enu How well its place is known (east, north, up; m): the position prior's re-birth.
+ * @param cause     Why, for the event and the report.
+ */
+void stationQuestionBeginAfresh(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec,
+                                const Eigen::Vector3d& sigma_enu, const std::string& cause);
 
 /**
  * @brief Closes a question whose proof settled at the held place: the bar and the question end, the receiver with them, and a station
- *        asked again within the wait after such a closing begins afresh (the file comment): every integer given back, a cold entry at the next epoch, the bar of a return.
+ *        asked again within the wait after such a closing begins afresh when its bar still stands (@ref stationQuestionBeginAfresh).
  * @param run       The run (written: the question's receiver, the ring fix's links, the window of the count, the counters, the traces).
  * @param ep        The epoch, read: se, clock.
  * @param station   The roster index.
