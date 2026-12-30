@@ -14,9 +14,9 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_ff/`; pages and tools `D:/GnssProcessorSupport/gates/week_1228/frame_floor/`, cluster pages `gates/cluster_drop/done/ff_*`.
 - **source:** the managing session's order of 2026-12-29 23:40 (`gates/week_1228/inbox/frame-floor.md`) on the reports `gates/week_1228/reports/frame-floor_01.md` and `_02.md`.
 
-**Outcome.** Open; the code built 2026-12-29, off. Measured before the build on a proof-only engine and spent stops: with 34 of 45 stations moved the harm comes from the moved stations that stay held, not from the number
-that leaves. Opened about the field's place they give no wrong link-epoch in ten stops where the posture of the day has 1,390, and a false field is given back in three cases of three. The rule for when it acts and the judge
-were chosen on stops already seen, so neither is proven. An arming waits for a second reading and for a draw on new stops.
+**Outcome.** Open; built 2026-12-29, off. With most stations of a dense network moved during a stop the harm comes from the moved stations that stay held, not from the number that leaves. On spent stops the built engine opens
+all 45 about the field's places: no wrong link-epoch at 22 true fields (today's posture: 6,564), three false fields of three given back, the field's own bytes where few stations moved. The rule for when it acts and the judge
+were chosen on these stops, so neither is proven, and the judge's first time has little room: at 20 minutes it keeps one false field of three. An arming waits for a second reading and a draw on new stops.
 
 ## The rule
 
@@ -48,3 +48,37 @@ coordinate.
 - Everybody moved by 3 to 5 cm is not read by the field, so nothing acts.
 - The field's error is largely common to all stations: after the return the whole network may stand some millimeters to 2 cm off.
 - A station opened without a place (beside the field or alone) does not go back with the others: it stands about its old place already and settles by itself.
+
+## 2026-12-30: the built engine on spent stops
+
+Commit 843127e00 (this branch, `main` 55ccbc7 merged in). Forecast frozen before each group of runs (`gates/week_1228/frame_floor/FORECAST_build.md`, `frozen_build.txt`); page `gates/week_1228/reports/frame-floor_03.md`.
+
+**Key off:** 19 of 19 networks and 4,340 of 4,340 receivers the bytes of 55ccbc7; 7,956 unit cases, 7,899 passed, 57 skipped, 0 failed (`ff_build_off`). **The field's key alone:** the bytes of 22283fd at six stops of six (`ff_build_field`).
+
+Two hours after the return; the tasks `ff_build_a` and `_b`, every run with exit 0:
+
+| | today | the field | the proof engine | built |
+|---|---:|---:|---:|---:|
+| three quarters moved, 10 stops: right links | 0 | -3.4 % | +4.3 % | +3.5 % |
+| the same: wrong link-epochs; stations over 2 cm, of 450 | 1,390; 361 | 1,674; 329 | 0; 12 | 0; 6 |
+| a field with a shape, 3 stops: right links; wrong | 0; 5,148 | 0; 5,148 | +22.1 %; 0 | +21.3 %; 0 |
+| a false field, 3 stops: right links; wrong | 0; 0 | 0; 0 | -8.0 %; 101 | -6.5 %; 34 |
+| a part moved, 16 stops: right links; wrong | 0; 26 | +4.2 %; 0 | +3.6 %; 0 | +2.6 %; 0 |
+| the same: stations over 2 cm, of 720 | 236 | 110 | 6 | 6 |
+
+The whole network stands 0 to 7 mm off two hours after the return at 28 of the 32 stops, and 11, 14, 14 and 16 mm at four of those with three quarters moved.
+
+**Nobody is held now, and that has a price.** The proof engine still kept one station of 45 at its old place at 1 mm, the one least shown to move. Without it the right links are 0.8 percent lower with three quarters moved and 1.8 percent lower at the nine stops
+where a part moved and the key acts. That this is the cause is by reading: nothing else that acts differs between the two engines at those stops, but no run held one station in the built engine.
+
+**One step to each side** (`ff_build_steps`; a step is run where a decision changes):
+
+| | lower | taken | higher |
+|---|---|---|---|
+| share | 0.35: no change | 0.40 | 0.45: one stop (nsim_3, fault) goes to the field: +9.9 % right links for +7.0 %, 3 stations over 2 cm for 0 |
+| limit, sigmas | 1.4: one stop more acts (nsim_2, fault): -1.3 % for +4.5 % | 1.6 | 1.8: the same stop as share 0.45 |
+| first time, minutes | 20: **one false field of three is kept**, 18 mm off, 305 wrong | 30 | 45: all three go back, wrong 196 for 34 |
+| margin | 0.10: no change | 0.15 | 0.20: no change; 0.50: the thinnest false field is asked again and goes back at 45 minutes |
+
+At 30 minutes the true fields lead by 1.3 to 5.1 for the given places, the false ones by 0.22, 1.16 and 2.49 for the old. The thinnest false one led by 0.4 for the wrong side five minutes earlier. A margin of 0.50 would ask
+again in such a case where 0.15 may keep a false field for good; it was not taken, because it was seen on these stops only.
