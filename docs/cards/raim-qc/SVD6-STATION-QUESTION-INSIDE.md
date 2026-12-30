@@ -355,7 +355,9 @@ The draw ran before the second proof of section 10. That one was tried at 183659
 
 The trial on 183659c met eleven of twelve conditions; day 143 held 1.31 % fewer links than without the key (1.0 % allowed), at MBAR and YKRO (`gates/week_1228/reports/pair-judge_10.md`). Order: `gates/week_1228/orders/second_proof_mends.md`. No new key.
 
-**1. A station refused again after a closing at its held place begins afresh at once.** When: its links still come back from the bar that stood at that closing (its easing), so no ordinary window came since its place was proved. No number of minutes: of the 15 askings within two hours of a closing on file, the nine of up to ten minutes stand under the easing. Of the six later ones four, after 20 to 26 minutes, followed a fresh start, one came after an ordinary window (32 minutes) and one after 100 minutes. (The message of 12ce6d0 counts these six wrongly.) At a second closing only while the bar stands. Once in a row of questions, each asked within the wait after the one before.
+**1. A station refused again after a closing at its held place begins afresh at once, where it has nothing to lose.** When: its links still come back from the bar that stood at that closing (its easing), so no ordinary window came since its place was proved, and none of its links holds once the question has taken back the integers decided since the last ordinary window; else the question opens as before. No number of minutes: of the 15 askings within two hours of a closing on file, the nine of up to ten minutes stand under the easing. Of the six later ones four, after 20 to 26 minutes, followed a fresh start, one came after an ordinary window (32 minutes) and one after 100 minutes. (The message of 12ce6d0 counts these six wrongly.) At a second closing only while the bar stands. Once in a row of questions, each asked within the wait after the one before.
+
+- *First form (12ce6d0): at once whatever the station held.* On the record's own hours it lost links: day 146, SGOC 1,086, and day 153, COCO 573; both held on through a question and gave 11 and 8 links up for a fresh start. Of the ten askings under the easing on file four hold nothing after the question's own taking back (MBAR, SOLO, two in lasting faults), the others 2 to 8 links. In lasting faults the first form left fewer wrong links (6,036).
 
 **2. A question's receiver is read for drift at every window's close,** its integers held for the half hour that is read, and "far" counts only while its phase ratio is within the settle test's 0.38.
 
@@ -372,20 +374,23 @@ The trial on 183659c met eleven of twelve conditions; day 143 held 1.31 % fewer 
 | day 143, held links beside today's 384,388 | -1.31 % | -0.89 % |
 | MBAR from 20:30, today 5,517 | 3,825 | 4,981 |
 | YKRO from 18:30, today 3,854 | 429, question open at midnight | 884, closed at the held place 23:36 |
-| KIT3, day 153, to 15:00 | asked, a word withheld, afresh 11:59 | afresh 09:00, no question; +288 links |
+| KIT3, day 153, to 15:00 | asked, a word withheld, afresh 11:59 | asked, its receiver replaced 10:15, closed 11:50 with its links kept; +679 |
+| days 146 and 153 from midnight, held links | 401,544 and 399,410 | 402,748 and 399,410 |
 | eight observed days together | -0.42 % | -0.39 %, the worst -0.93 % (day 154, untouched) |
-| nine faults of ten hours, wrong links | 7,423 | 6,036; held links -0.02 % |
+| nine faults of ten hours, wrong links | 7,423 | 7,151; held links +0.02 % |
 | S38, 1.2 m for two hours, wrong links | 1,563 | 1,563: it is never asked again |
 | 18 planted stations, hours out in the middle | 4.3 (one not back) | 3.1 (all back), at most 6.0 mm off |
 | S26, S32, held links beside today | -1.10 %, -1.62 % | -0.49 %, -1.35 % |
 | S38, four hours | back at its held place 14:35 | the same bytes |
 
-**What each gives up.** YKRO's new receiver finds no integers for two hours and twenty minutes and holds a quarter of today's links. S32 stays over 1.0 %: two thirds of it is S33, at rest, asked on small counts while it is the datum receiver and out for 1.9 hours. Under a fault that lasts, S12 and S43 hold about 1,400 links fewer each and half as many wrong ones.
+**What each gives up.** YKRO's new receiver finds no integers for two hours and twenty minutes and holds a quarter of today's links. S32 stays over 1.0 %: two thirds of it is S33, at rest, asked on small counts while it is the datum receiver and out for 1.9 hours. Under a fault that lasts, S43 holds 1,372 links fewer and half as many wrong ones; S12 990 more, 147 of them wrong.
 
 **Not used before the last form was fixed:** six planted stations, back after 3.2 hours in the middle, five by the early word, none over 5.2 mm off. At S33 the first proof stood 12.2 mm off: the early word was refused, and the station was adopted at the second's place, 2.4 mm off. Six creeping antennas at 10 and 15 mm an hour: four the same products as on 183659c. The other two were adopted by the early word while they still moved. S51 at 10 mm an hour: 18.5 mm behind, 11.1 mm on 183659c, asked again an hour later, 2,139 link-epochs fewer (0.29 % of the network's). S39 at 15 mm an hour: 17.2 mm behind, where 183659c did not adopt it. Both stay under the 2 cm the return calls a move, no wrong link in either form. The second receiver's own place stood 8.1 and 9.7 mm behind there; at the planted stations it is the worse one at its largest (7.9 mm for 6.0).
 
-**Key off:** 19 of 19 networks the same bytes as b0cb278 in the products and every table; 7,996 unit cases, 7,939 passed, 57 skipped, 0 failed. Seven undoings are caught by seven cases.
+**Keys forced off,** `main` 203d5cf taken in: 19 of 19 networks the same bytes in the products and every table; 7,997 unit cases, 7,942 passed, 55 skipped, 0 failed. **As armed, beside 203d5cf:** 18 of 19 networks the same bytes; day 146 holds 402,748 links for 401,544; no wrong link on the simulator in either. Seven undoings are caught by seven cases (before the second form of point 1, whose own case has both edges).
 
 **Not shown:** receivers; a restart in a run; the bound in a run; the early word on an observed day, for no station was adopted on the eight.
 
-Tasks `sp_m1` to `sp_m6`, `sp_m6c`, `sp_off_m`; forecasts `FORECAST_m1.md` to `FORECAST_m6c.md`, frozen before their runs.
+Not reached either: S38, S49 and S50 of the draw, faulty data at a right place, give the same products as 183659c (`sp_m7`).
+
+Tasks `sp_m1` to `sp_m8`, `sp_m6c`, `sp_rec_new`, `sp_rec_old`, `sp_off_m` to `sp_off_o`, `sp_arm_n`, `sp_arm_o`; forecasts `FORECAST_m1.md` to `FORECAST_m7.md`, `FORECAST_m1c.md`, `FORECAST_mg.md` to `FORECAST_mg3.md`, frozen before their runs.
