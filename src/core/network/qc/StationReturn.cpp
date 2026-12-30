@@ -295,7 +295,7 @@ void networkStationUsersArm(NetworkRun& run, LogManager& log_manager) {
 }
 
 void stationReturnAdopt(NetworkRun& run, const GnssTime& time, int si, net::StationVerdictRecord& rec, const StationUser& u,
-                        double minutes, const std::string& words) {
+                        const StationAdoptedPlace& place, double minutes, const std::string& words) {
     NetworkRunContext& ctx = run.ctx;
     // ---- From the run ----
     NetStation& sta = run.setup.stations[static_cast<std::size_t>(si)];   // written: the held coordinate
@@ -307,8 +307,7 @@ void stationReturnAdopt(NetworkRun& run, const GnssTime& time, int si, net::Stat
     using R = StationUserRule;
     const double tow = time.tow;
     const double now_s = TimeUtils::continuousGpsSeconds(time);   // the verdict's clock
-    const Eigen::Vector3d pos = u.engine->getPosition();
-    const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
+    const Eigen::Vector3d &pos = place.arp, &off = place.offset_enu, &sig = place.sigma_enu;
     const Eigen::Vector3d old_ecef = sta.ecef;
     // The learned position becomes the held one: the move is taken against the held coordinate as it stands
     // now (an injected step during the proof moves it), so the station is held where its user settled.
@@ -498,7 +497,10 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
                                                            u.proof.held_run, e.offset_enu.x(), e.offset_enu.y(), e.offset_enu.z(),
                                                            e.sigma_enu.x(), e.sigma_enu.y(), e.sigma_enu.z())));
         }
-        if (!settled) continue;
+        // A second proof that lacks its stated sigma alone may say already that it stands where the first one settled.
+        const bool agrees = !settled && ctx.knobs.station_question != StationQuestionForm::Off && stationSecondProofAgreesNow(rec, u, e);
+        if (agrees) u.proof.at = e;
+        if (!settled && !agrees) continue;
         // Settled: the station returns, at the settled position when it moved.
         const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;
         const double minutes = (now_s - u.start_s) / 60.0;
@@ -539,12 +541,14 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         if (ctx.knobs.station_place_test)
             words += stationPlaceWords(ctx.counters, u, u.engine->consumerSatRows(), move.adopt);
         if (move.adopt) {
+            StationAdoptedPlace place{u.engine->getPosition(), off, sig};
             if (rec.first_proof.standsFor(rec.out_s)) {
+                place = stationFirstProofPlace(rec.first_proof, u.held_arp);   // the full proof of the two
                 words += fmt::format(";proofs={};first={:.1f}", rec.first_proof.proofs + 1,
                                      stationVerdictTowOf(rec.first_proof.settled_s));
                 rec.first_proof = {};
             }
-            stationReturnAdopt(run, se.time, si, rec, u, minutes, words);
+            stationReturnAdopt(run, se.time, si, rec, u, place, minutes, words);
         } else {
             stationSecondProofHeld(run, se.time, si, rec, u);   // no-op without a proof written down
             ++c.sv_returned_held;

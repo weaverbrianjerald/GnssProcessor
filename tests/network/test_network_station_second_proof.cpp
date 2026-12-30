@@ -181,6 +181,33 @@ TEST(StationSecondProofRun, OneProofMovesNobodyTwoAtOnePlaceDo) {
     EXPECT_EQ(r.q().second_asked, 1);
 }
 
+TEST(StationSecondProofRun, WithoutItsSigmaItMayAgreeAndNothingElse) {
+    ProofRun r("early");
+    const auto now = [&r](double east, double sigma, std::uint32_t fail = kStationUserBarSigma, bool closed = true) {
+        const std::unique_ptr<StationUser> u = ProofRun::settled(east);
+        u->proof.settled = false;
+        u->proof.fail = fail;
+        u->proof.window_closed = closed;
+        StationUserEpoch e = u->proof.at;
+        e.sigma_enu = {sigma, sigma, 0.017};
+        return stationSecondProofAgreesNow(r.rec(), *u, e);
+    };
+    EXPECT_FALSE(now(0.05, 0.004));                 // nothing written down: nothing to agree with
+    EXPECT_FALSE(r.word(0.05));
+    EXPECT_TRUE(now(0.055, 0.004));
+    EXPECT_FALSE(now(0.055, 0.004, 0u));            // settled: the other way
+    EXPECT_FALSE(now(0.055, 0.004, kStationUserBarSigma | kStationUserBarSteady));
+    EXPECT_FALSE(now(0.055, 0.004, kStationUserBarSigma, /*closed=*/false));
+    EXPECT_FALSE(now(0.075, 0.004));                // 25 mm apart, 22 mm agree
+    EXPECT_TRUE(now(0.055, 0.0109));
+    EXPECT_FALSE(now(0.055, 0.0111));               // agrees with the held place too: it cannot tell them apart
+    EXPECT_FALSE(now(0.019, 0.003));                // under the floor of "moved"
+    const StationAdoptedPlace p = stationFirstProofPlace(r.rec().first_proof, kHeld);   // the full proof's place is adopted
+    EXPECT_NEAR(p.offset_enu.x(), 0.05, 1e-6);
+    EXPECT_NEAR((p.arp - kHeld).norm(), 0.05, 1e-6);
+    EXPECT_EQ(p.sigma_enu, kSigma);
+}
+
 TEST(StationSecondProofRun, AThirdPlaceIsWrittenDownAndReadAgainst) {
     ProofRun r("third");
     EXPECT_FALSE(r.word(0.12));

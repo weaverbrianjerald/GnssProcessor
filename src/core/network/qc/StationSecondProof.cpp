@@ -42,10 +42,10 @@ void emitWord(NetworkRun& run, const GnssTime& time, const std::string& name, co
     const Eigen::Vector3d &o = u.proof.at.offset_enu, &s = u.proof.at.sigma_enu;
     run.traces.emitEvent(time, "TOPOLOGY", "sta_second_proof", "", name, d.across_m, d.across_bar_m, action,
                          fmt::format("up={:.4f};up_bar={:.4f};enu={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f},{:.4f};first={:.1f};"
-                                     "minutes={:.1f};proofs={};code_worst={:.1f};first_code_worst={:.1f}",
+                                     "minutes={:.1f};proofs={};code_worst={:.1f};first_code_worst={:.1f};settled={}",
                                      d.up_m, d.up_bar_m, o.x(), o.y(), o.z(), s.x(), s.y(), s.z(),
                                      stationVerdictTowOf(first.settled_s), (now_s - first.settled_s) / 60.0, first.proofs + 1,
-                                     u.proof.code_worst, first.code_worst));
+                                     u.proof.code_worst, first.code_worst, u.proof.fail == 0u ? 1 : 0));
 }
 
 }  // namespace
@@ -155,6 +155,7 @@ bool stationSecondProofAgrees(NetworkRun& run, const GnssTime& time, int station
         emitWord(run, time, name, d.agree() ? "agrees" : "differs", rec.first_proof, d, u);
         if (d.agree()) {
             ++q.second_agreed;
+            if (u.proof.fail != 0u) ++q.second_agreed_early;
             q.second_minutes += (TimeUtils::continuousGpsSeconds(time) - rec.first_proof.settled_s) / 60.0;
             return true;
         }
@@ -166,6 +167,25 @@ bool stationSecondProofAgrees(NetworkRun& run, const GnssTime& time, int station
     stationFirstProofWrite(run, time, station, rec, u);
     stationProofBeginNew(run, time, station, rec, "second_proof");   // the receiver that settled is gone: u ends here
     return false;
+}
+
+bool stationSecondProofAgreesNow(const net::StationVerdictRecord& rec, const StationUser& u, const StationUserEpoch& e) {
+    const StationUserProof& p = u.proof;
+    if (!p.window_closed || p.fail != kStationUserBarSigma || !rec.first_proof.standsFor(rec.out_s)) return false;
+    // The two places it could stand at: the held one is excluded and the first proof's is not, by one measure.
+    const double across = std::hypot(e.offset_enu.x(), e.offset_enu.y());
+    if (!stationUserMoveOf(e.offset_enu, e.sigma_enu).adopt
+        || across <= kStationQuestionFarSigmas * std::max(e.sigma_enu.x(), e.sigma_enu.y()))
+        return false;
+    if (stationWordMoved(p, e) > kStationQuestionFarSigmas) return false;
+    return stationPlacesAgree(placeOf(rec.first_proof), sigmaOf(rec.first_proof),
+                              u.held_arp + Coordinates::enuToEcef(e.offset_enu, Coordinates::ecefToLlh(u.held_arp)), e.sigma_enu)
+        .agree();
+}
+
+StationAdoptedPlace stationFirstProofPlace(const net::StationFirstProof& p, const Eigen::Vector3d& held_arp) {
+    const Eigen::Vector3d x = placeOf(p);
+    return {x, Coordinates::ecefToEnu(x - held_arp, Coordinates::ecefToLlh(held_arp)), sigmaOf(p)};
 }
 
 void stationSecondProofHeld(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,

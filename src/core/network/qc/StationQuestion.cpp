@@ -396,10 +396,10 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
                 q.settled_out, q.elsewhere, q.extended, StationUserRule::kSettleLimitS / 60.0, q.again_limit, q.again_gap, q.again_moved, n.overtaken,
                 n.ended_opening, q.restored, q.datum_out, q.far_out, q.no_witness_out, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
     v.log->info("Network (station verdict, the second proof): ARMED.  {} proof(s) settled away from the held place and moved nobody, a new "
-                "receiver begun; {} time(s) it settled at the same place ({:.0f} min later in the mean) and the station was adopted there, "
+                "receiver begun; {} time(s) it stood at the same place ({:.0f} min later in the mean; {} of them before its own stated sigma sufficed) and the station was adopted there, "
                 "{} time(s) at a third place, {} time(s) at the held place, where the station returned; {} word(s) did "
                 "not count, the estimate still moving.",
-                q.second_asked, q.second_agreed, q.second_agreed > 0 ? q.second_minutes / static_cast<double>(q.second_agreed) : 0.0,
+                q.second_asked, q.second_agreed, q.second_agreed > 0 ? q.second_minutes / static_cast<double>(q.second_agreed) : 0.0, q.second_agreed_early,
                 q.second_differed, q.second_held, ctx.counters.rc_word_withheld);
     if (!stationQuestionBars(ctx.knobs.station_question)) return 0;
     const NetworkRingFix* rf = ctx.carry.ring_fix.get();

@@ -180,6 +180,7 @@ struct StationQuestionCounters {
     // The second proof (network/qc/StationSecondProof.hpp).
     long long second_asked = 0;       ///< Proofs settled away from the held place and written down: a new receiver begun.
     long long second_agreed = 0;      ///< New receivers that settled where the one before had: adopted.
+    long long second_agreed_early = 0;   ///< Of them, before their own stated sigma had come under the settle test's bar.
     long long second_differed = 0;    ///< New receivers that settled at a third place: written down, one more begun.
     long long second_held = 0;        ///< New receivers that settled at the held place: returned there.
     double    second_minutes = 0.0;   ///< Minutes from the last proof written down to the one that agreed, summed.
