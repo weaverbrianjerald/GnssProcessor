@@ -468,6 +468,33 @@ TEST(StationQuestionRun, RefusedAgainUnderItsEasingItBeginsAfreshAtOnceAndOnlyOn
     EXPECT_LT(r.rec().ask.fresh_s, 0.0);
 }
 
+TEST(StationQuestionRun, ALinkThatStillHoldsKeepsItFromAFreshStartAtOnce) {
+    for (const bool older : {true, false}) {
+        QuestionRun r(older ? "at_once_holds" : "at_once_gives", armQuiet);
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        r.run(7 * 20, 0);   // ordinary windows first
+        r.run(21, 6);
+        ASSERT_TRUE(r.rec().ask.open());
+        SyncedEpoch se;
+        se.time.week = 2444;
+        se.time.tow = 261060.0 + 30.0 * r.epoch;
+        NetworkEpoch ep(se);
+        ep.clock.pl_now_s = r.now();
+        r.proofSince(6000.0);
+        stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
+        r.rec().ask.p_ask = 1.0;
+        ASSERT_GE(r.rec().ask.ordinary_s, kStart);
+        RingFixLink& L = r.fx->ctx().carry.ring_fix->links[{3, "G17", "L1C", "L2W"}];   // held at every epoch of the run
+        L.held = true;
+        L.decided_s = older ? kStart : r.now();   // before its last ordinary window, or since: then the question takes it back
+        r.run(20, 6);
+        EXPECT_EQ(r.q().fresh_at_once, older ? 0 : 1);
+        EXPECT_EQ(r.rec().ask.open(), older);
+        EXPECT_EQ(L.held, older);
+        if (older) { EXPECT_TRUE(r.rec().ask.again); }   // it may still begin afresh when this question closes at its place
+    }
+}
+
 TEST(StationQuestionRun, ItsBarEndedOrADatumReceiverNoFreshStartAtOnce) {
     for (const bool datum : {false, true}) {
         QuestionRun r(datum ? "at_once_datum" : "at_once_bar", armQuiet);

@@ -50,7 +50,9 @@
  * closings and held one link for three hours.  Not at the first closing: most stations go on well after it, and a fresh start costs
  * an hour of links.  When, by the bar's own word:
  * - **at once, at the asking,** when the station's links still come back from the bar that stood at the closing
- *   (@ref net::StationAskState::easesSince): there has been no ordinary window since its place was proved.  No second question;
+ *   (@ref net::StationAskState::easesSince), so without an ordinary window since its place was proved, and none of them holds once it has
+ *   given back what a question takes.  No second question, and nothing to lose.  A station that still held links lost them for an
+ *   hour and more: 11 and 8 of them at two stations of the observed days, which held on through a question;
  * - **at the second closing,** when it was asked within @ref StationAskRule::kAgainS of the first and its bar still stands.  A station
  *   whose bar has ended has its links in order and keeps them;
  * - **once in a row of questions,** each asked within the wait after the one before: a cause that outlives a fresh start (codes
