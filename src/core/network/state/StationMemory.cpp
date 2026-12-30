@@ -617,6 +617,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     std::map<std::string, Eigen::Vector3d> sa_by_station;
     long long epoch_idx = -1;
     long long n_malformed = 0;
+    long long n_question_malformed = 0;   // of them, lines of the station questions (SQ, SF)
     std::string first_malformed;
     std::istringstream is(text);
     std::string line;
@@ -820,12 +821,18 @@ void networkStationMemoryRestore(NetworkRun& run) {
         if (!f.empty() && f[0] == "SQ") {
             net::StationAskState q;
             long long asked = 0, first = 0, system = 0, by = 0, again = 0, dropped = 0;
-            const bool ok = f.size() == 16 && parseExact(f[13], q.fresh_s) && parseInt(f[14], again) && parseInt(f[15], dropped) && dropped >= 0 && !f[1].empty() && parseExact(f[2], q.open_s) && parseExact(f[3], q.barred_s)
+            // The line has grown: a state of 2026-12-29 ends at the bar's cause (no fresh start then, nothing asked again), one of the
+            // days after with the last fresh start and "asked again", today's with the receivers dropped.
+            const bool grown = f.size() == 13
+                               || ((f.size() == 15 || f.size() == 16) && parseExact(f[13], q.fresh_s) && parseInt(f[14], again)
+                                   && (f.size() == 15 || (parseInt(f[15], dropped) && dropped >= 0)));
+            const bool ok = grown && !f[1].empty() && parseExact(f[2], q.open_s) && parseExact(f[3], q.barred_s)
                          && parseExact(f[4], q.again_s) && parseExact(f[5], q.p_ask) && parseInt(f[6], asked) && asked >= 0
                          && parseExact(f[7], q.ordinary_s) && parseInt(f[8], first) && parseInt(f[9], system) && system >= 0
                          && system < 128 && !f[10].empty() && parseExact(f[11], q.easing_s) && parseInt(f[12], by) && by >= 0
                          && by <= static_cast<long long>(StationBarBy::Elsewhere);
-            if (!ok) {
+            if (!ok) {   // this station's question is forgotten, nobody else's
+                ++n_question_malformed;
                 if (n_malformed++ == 0) first_malformed = line;
                 continue;
             }
@@ -847,6 +854,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
                          && parseExact(f[6], p.place_ecef[2]) && parseExact(f[7], p.sigma_enu[0]) && parseExact(f[8], p.sigma_enu[1])
                          && parseExact(f[9], p.sigma_enu[2]) && parseExact(f[10], p.code_worst) && parseInt(f[11], proofs) && proofs > 0;
             if (!ok) {
+                ++n_question_malformed;
                 if (n_malformed++ == 0) first_malformed = line;
                 continue;
             }
@@ -1225,7 +1233,8 @@ void networkStationMemoryRestore(NetworkRun& run) {
     counters.station_memory_refused_fractional += n_fractional;
     // The signal check's warm-up is for a start whose slip tests know nothing: for some epochs it takes every phase at a fraction of its weight,
     // since no test could find a slip.  With their memory back the tests judge the first epoch as the run that did not stop does.
-    if (warmup_ep > 0 && slip_memory_ours && n_if > 0 && n_malformed == 0) {
+    // A damaged line of a question says nothing about that memory.
+    if (warmup_ep > 0 && slip_memory_ours && n_if > 0 && n_malformed == n_question_malformed) {
         warmup_ep = 0;
         ++counters.station_memory_warmup_left_out;
     }

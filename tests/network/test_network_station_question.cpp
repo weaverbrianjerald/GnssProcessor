@@ -830,6 +830,24 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     EXPECT_FALSE(r.rec(3).ask.open());
     EXPECT_EQ(r.rec(3).ask.ordinary_s, w.rec(8).ask.ordinary_s);
 
+    // The line of a state from before the fresh start and the receivers dropped ends earlier: it is read as what it meant.
+    const std::size_t from = text.find("SQ,ST13,"), to = text.find('\n', from);
+    std::string line = text.substr(from, to - from);
+    for (const int fields : {15, 13, 12}) {
+        while (std::count(line.begin(), line.end(), ',') >= fields) line.resize(line.rfind(','));
+        QuestionRun old("state_old");
+        old.fx->ctx().carry.resume.station_memory = text.substr(0, from) + line + text.substr(to);
+        networkStationMemoryRestore(old.fx->run());
+        const net::StationAskState& o = old.rec(3).ask;
+        EXPECT_EQ(old.fx->ctx().counters.station_memory_refused_malformed, fields == 12 ? 1 : 0);
+        EXPECT_EQ(old.q().restored, fields == 12 ? 11 : 12);   // a damaged line costs its own station's question
+        EXPECT_EQ(o.open_s, fields == 12 ? -1.0 : a.open_s);
+        EXPECT_EQ(o.ordinary_s, fields == 12 ? -1.0 : a.ordinary_s);
+        EXPECT_EQ(o.fresh_s, fields == 15 ? a.fresh_s : -1.0);
+        EXPECT_EQ(o.again, fields == 15);
+        EXPECT_EQ(o.dropped, 0);
+    }
+
     QuestionRun off("state_off", [](nlohmann::json& j) { arm(j); j["network"]["station_verdict_question"] = "off"; });
     EXPECT_FALSE(networkStationMemorySectionRefusal(text, off.cfg).empty());
     EXPECT_TRUE(networkStationMemorySectionRefusal(text, w.cfg).empty());
