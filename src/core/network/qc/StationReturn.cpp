@@ -17,6 +17,7 @@
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationBar.hpp"         // stationBarOfReturn
 #include "network/qc/StationQuestion.hpp"    // stationQuestionProofExtend
+#include "network/qc/StationSecondProof.hpp"   // stationSecondProofAgrees, stationSecondProofHeld
 #include "network/qc/StationReturnChecks.hpp"   // stationReturnUpCheck, stationProofExtend, stationPlaceProven, stationPlaceWords
 #include "network/qc/StationVerdict.hpp"   // stationVerdictReturned, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
@@ -86,6 +87,10 @@ bool stationUserProofStep(StationUserProof& p, const StationUserEpoch& e) {
         if (p.window_means.size() > static_cast<std::size_t>(R::kWindows)) p.window_means.pop_front();
         p.window_vars.push_back(p.window_var);
         if (p.window_vars.size() > static_cast<std::size_t>(R::kWindows)) p.window_vars.pop_front();
+        if (p.window_var.code_n > 0) {
+            const double n = static_cast<double>(p.window_var.code_n);
+            p.code_worst = std::max(p.code_worst, (p.window_var.code_z2 / n - 1.0) * std::sqrt(0.5 * n));
+        }
         p.window_closed = true;
         p.window_n = 0;
         p.window_sum.setZero();
@@ -438,6 +443,7 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         std::unique_ptr<StationUser>& slot = user_set.users[si];
         if (!slot) {
             slot = makeStationUser(run, sta, now_s);
+            slot->from_question = rec.first_proof.standsFor(rec.out_s);   // a second proof begun again (a retry, a restart)
             ++c.sv_users_started;
             if (ctx.knobs.station_way_back) {
                 rec.way.proof_s = now_s;   // its settle limit's clock: a proof started again has its full limit
@@ -490,6 +496,10 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         if (ctx.knobs.station_place_test && move.adopt
             && !stationPlaceProven(checks, sta.name, u, u.engine->consumerSatRows()))
             continue;
+        // One proof moves nobody (network.station_verdict_question): a receiver begun after it has to agree.
+        if (ctx.knobs.station_question != StationQuestionForm::Off && move.adopt
+            && !stationSecondProofAgrees(run, se.time, si, rec, u))
+            continue;   // a new receiver has taken the place of u
         ++c.sv_settled;
         // The up check (network.station_verdict_up_check): the operator's coordinate refused, the station stays out.
         if (ctx.knobs.station_up_check
@@ -513,8 +523,14 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
         if (ctx.knobs.station_place_test)
             words += stationPlaceWords(ctx.counters, u, u.engine->consumerSatRows(), move.adopt);
         if (move.adopt) {
+            if (rec.first_proof.standsFor(rec.out_s)) {
+                words += fmt::format(";proofs={};first={:.1f}", rec.first_proof.proofs + 1,
+                                     stationVerdictTowOf(rec.first_proof.settled_s));
+                rec.first_proof = {};
+            }
             stationReturnAdopt(run, se.time, si, rec, u, minutes, words);
         } else {
+            stationSecondProofHeld(run, se.time, si, rec, u);   // no-op without a proof written down
             ++c.sv_returned_held;
             rec.returned_held = true;
             rec.return_sigma_enu = {sig.x(), sig.y(), sig.z()};   // the position prior's re-birth at the cold entry

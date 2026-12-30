@@ -17,12 +17,11 @@
  *     epoch; another station, one whose roles are kept and the form without a bar stay in;
  *   - far: a receiver with its integers held past 4 cm and five stated sigmas, not without them; the proof after it begins with
  *     a new receiver, none where the out edge is final; that proof goes on once at its limit, another is unsettled;
- *   - an adoption: what the pull read of the old place is dropped, and would have named the station;
  *   - the saved state: a standing question crosses a warm resume to the bit, by station name; a run without the key
  *     refuses the section and its own section has no such line.
  *
  * Suite names StationQuestionKey, StationQuestionCount, StationQuestionProof, StationQuestionRun, StationQuestionDatum,
- * StationQuestionFar, StationQuestionPull and StationQuestionState are owned solely by this file.
+ * StationQuestionFar and StationQuestionState are owned solely by this file.
  */
 
 #include <gtest/gtest.h>
@@ -515,9 +514,10 @@ TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone
         t.week = 2444;
         t.tow = 261060.0 + 30.0 * r.epoch;
         StationUserEpoch e = settledAt(0.08);
-        stationQuestionOutFar(r.fx->run(), t, 3, r.rec(), e);
+        stationQuestionOut(r.fx->run(), t, 3, r.rec(), e, /*settled=*/false);
         EXPECT_EQ(r.rec().state, S::Out);
         EXPECT_EQ(r.q().far_out, 1);
+        EXPECT_FALSE(r.rec().first_proof.standsFor(r.rec().out_s));   // "far" is no proof: nothing to agree with
         EXPECT_FALSE(r.rec().ask.open() || r.rec().ask.barred());
         EXPECT_FALSE(r.underProof());
         const auto& users = r.fx->setup().station_users.users;
@@ -585,23 +585,6 @@ TEST(StationQuestionFar, ItsProofHasItsLimitWhereRetriesAreArmed) {
     ep.clock.pl_now_s = r.now();
     networkStationReturn(r.fx->run(), ep, {});
     EXPECT_EQ(r.rec().final_out, net::StationVerdictFinal::Unsettled);
-}
-
-TEST(StationQuestionPull, WhatWasReadOfTheOldPlaceIsDropped) {
-    net::StationVerdictRecord rec;
-    EXPECT_FALSE(stationVerdictPullRestart(rec));   // nothing read
-    rec.p_window_max = 20.7;                        // the epoch of the adoption, against the old coordinate
-    rec.p_window_enu = {-0.0035, -0.0201, -0.0079};
-    rec.p_over = 1;
-    const StationPullReading stale = stationVerdictPullClose(rec.p_over, rec.p_window_max, rec.p_window_enu);
-    EXPECT_TRUE(stale.named);                       // it would take the station out at the window's close
-    EXPECT_TRUE(stationVerdictPullRestart(rec));
-    const StationPullReading fresh = stationVerdictPullClose(rec.p_over, rec.p_window_max, rec.p_window_enu);
-    EXPECT_FALSE(fresh.read);
-    EXPECT_FALSE(fresh.named);
-    rec.p_over = 1;                                 // a window closed over the bar just before
-    EXPECT_TRUE(stationVerdictPullRestart(rec));
-    EXPECT_EQ(rec.p_over, 0);
 }
 
 TEST(StationQuestionRun, AnotherOutEdgeAndAnOpeningEndIt) {

@@ -5,6 +5,7 @@
  *        entity table and the verdict's counters can carry it without the module.
  */
 
+#include <array>
 #include <deque>
 #include <limits>
 #include <map>
@@ -43,6 +44,21 @@ enum class StationBarBy : int {
 };
 
 namespace net {
+
+/// The last proof of a station out that settled away from its held place and has moved nobody yet: a receiver begun after it has
+/// to settle there too (network/qc/StationSecondProof.hpp).  In the station memory (line SF).
+struct StationFirstProof {
+    double settled_s{-1.0};     ///< When it settled (continuous GPS seconds; -1: none is written down).
+    double of_out_s{-1.0};      ///< The out edge it belongs to (@c StationVerdictRecord::out_s): another one begins anew.
+    std::array<double, 3> place_ecef{0.0, 0.0, 0.0};   ///< Where it settled (ECEF, antenna reference point, m).
+    std::array<double, 3> sigma_enu{0.0, 0.0, 0.0};    ///< Its stated sigma there (east, north, up; m).
+    double code_worst{0.0};     ///< Its worst five minutes of codes (@c StationUserProof::code_worst); measured only.
+    int    proofs{0};           ///< Proofs settled away from the held place since that out edge, this one among them.
+
+    /// @param out_s The station's out edge.
+    /// @return Whether a proof of that removal is written down.
+    bool standsFor(double out_s) const { return settled_s >= 0.0 && of_out_s == out_s; }
+};
 
 /// A station's question: open while its own receiver answers and the station stays in.  With
 /// @c network.station_verdict_ask it is not in the snapshot: after a warm resume no question stands, and the count asks
@@ -145,7 +161,7 @@ struct StationQuestionCounters {
     long long receivers_failed = 0;   ///< Receivers that did not start.
     long long epochs = 0;             ///< Their epochs with a solution.
     long long held = 0;               ///< Closed at the held place.
-    long long adopted = 0;            ///< Closed at another place, taken: the station enters cold there.
+    long long settled_out = 0;        ///< Closed at another place: the station goes out, and a second receiver has to agree.
     long long elsewhere = 0;          ///< Proofs that settled at another place not taken: the station stays in, the proof goes on.
     long long extended = 0;           ///< Proofs that went on past the limit, their receiver holding its integers.
     long long again_limit = 0;        ///< Proofs begun again: not settled within the limit.
@@ -153,7 +169,12 @@ struct StationQuestionCounters {
     long long restored = 0;           ///< Questions' states a warm resume put back.
     long long datum_out = 0;          ///< Asked stations that were a constellation's datum receiver: out, role and data together.
     long long far_out = 0;            ///< Asked stations whose own receiver stood far from the held place, its integers held: out.
-    long long pull_restarted = 0;     ///< Adoptions at which the pull's evidence about the old place was dropped.
+    // The second proof (network/qc/StationSecondProof.hpp).
+    long long second_asked = 0;       ///< Proofs settled away from the held place and written down: a new receiver begun.
+    long long second_agreed = 0;      ///< New receivers that settled where the one before had: adopted.
+    long long second_differed = 0;    ///< New receivers that settled at a third place: written down, one more begun.
+    long long second_held = 0;        ///< New receivers that settled at the held place: returned there.
+    double    second_minutes = 0.0;   ///< Minutes from the last proof written down to the one that agreed, summed.
     // The bar (network/qc/StationBar.hpp).
     long long bars = 0;               ///< Bars begun: at a question, again while it stands, at a return.
     long long bars_widened = 0;       ///< Bars of some constellations made the whole station's: another one asked, or the proof settled elsewhere.

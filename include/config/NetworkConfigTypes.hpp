@@ -4838,7 +4838,9 @@ namespace GnssProcessor {
          * stations' rate in the same ten minutes is asked, a satellite that most other stations refuse left out.  It
          * gives back the integers it decided since its last ordinary window and stays in, while a still receiver of its
          * own proves its place beside the network with the return's bars.  Settled at the held place, the question is
-         * closed; settled elsewhere and taken as the return takes it, the station enters cold at the new place; settled
+         * closed; settled elsewhere and taken as the return takes it, the station goes out, and it is adopted at the new
+         * place when a second receiver, begun then, settles there too, as every station out is while the key is on
+         * (network/qc/StationSecondProof.hpp); settled
          * elsewhere and not taken, it stays in and the proof goes on.  A proof not settled in three hours goes on once for as
          * long again while its receiver holds its integers, and begins again otherwise.  No
          * station goes out for want of an answer.  "proof" sets no bar.  The two others bar new integers of the

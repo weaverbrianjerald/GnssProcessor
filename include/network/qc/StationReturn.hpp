@@ -42,7 +42,8 @@
  * largest offset a healthy station's still user settled at on the field and the simulator.
  *
  * **The edges** (events of @c network.trace_topology with the station's identity, run-end counters):
- * - @c sta_adopted: moved; the held coordinate is replaced by the settled position
+ * - @c sta_adopted: moved (with @c network.station_verdict_question by the word of two proofs,
+ *   network/qc/StationSecondProof.hpp); the held coordinate is replaced by the settled position
  *   (@ref moveStationHeldCoordinate), and the station returns;
  * - @c sta_returned: not moved; the station returns at its held coordinate;
  * - @c sta_unsettled: not settled @ref StationUserRule::kSettleLimitS after the out edge; the station
@@ -181,6 +182,7 @@ struct StationUserProof {
     std::deque<StationUserVarWindow> window_vars;          ///< The last complete windows' sums (at most kWindows).
     double    var_code = std::numeric_limits<double>::quiet_NaN();    ///< Code ratio over the last complete windows (NaN: fewer than kWindows, or no code row).
     double    var_phase = std::numeric_limits<double>::quiet_NaN();   ///< Phase ratio over them (NaN likewise).
+    double    code_worst = 0.0;                            ///< The largest closed window's code ratio above 1, in its own sigmas, (ratio - 1) sqrt(rows / 2); measured only.
     bool      window_closed = false;                       ///< The last step closed a window (its sums are window_vars.back()).
     std::uint32_t fail = 0;                                ///< The bars that failed at the last epoch (@ref StationUserBar).
     long long var_untested = 0;                            ///< Epochs whose variance bar had a kind with no row over the windows (that kind not tested).
@@ -303,7 +305,7 @@ struct StationUser {
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
     double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s, or a question's proof that holds its integers: network/qc/StationQuestion.hpp).
     double          last_epoch_s = -1.0;      ///< Its last epoch with a solution (continuous GPS seconds; -1: none).
-    bool            from_question = false;    ///< It was begun where a question's "far" took its station out: its proof has the question's one extension (network/qc/StationQuestion.hpp).
+    bool            from_question = false;    ///< It was begun where a question's answer took its station out, or as a second proof: it has the question's one extension (network/qc/StationQuestion.hpp).
     std::string     signals_named;            ///< The signals its last sta_user_signals row named.
     StationUserProof proof;                   ///< The settle test.
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).

@@ -1,0 +1,300 @@
+/**
+ * @file test_network_station_second_proof.cpp
+ * @brief No station is adopted at a new place on one proof alone (network/qc/StationSecondProof.hpp, part of
+ *        network.station_verdict_question).
+ *
+ * Covered:
+ *   - agree: across and up within five of the two proofs' stated sigmas together; larger sigmas allow more; past either bar not;
+ *   - the first proof away from the held place moves nobody: written down, a new receiver begins;
+ *   - a second one at the same place adopts; at a third place it is written down in its turn and one more begins, whose word is
+ *     read against the later of the two; at the held place what was written down is dropped;
+ *   - a proof of an earlier removal is not agreed with;
+ *   - the new receiver has a whole settle limit of its own, with the way back and without, and the question's one extension;
+ *   - a question's own settled proof takes its station out with the proof written down, and begins no receiver where the out edge is final;
+ *   - the saved state: the proof crosses a warm resume to the bit, by station name; a station that is in has none; the receiver made
+ *     after the resume is a second one;
+ *   - the worst five minutes of codes: in the window's own sigmas, never below 0.
+ *
+ * Suite names StationSecondProofAgree, StationSecondProofRun and StationSecondProofState are owned solely by this file.
+ */
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include "config/GnssConfig.hpp"
+#include "config/NetworkConfigTypes.hpp"
+#include "logging/LogManager.hpp"
+#include "math/Coordinates.hpp"
+#include "network/driver/Run.hpp"
+#include "network/driver/RunTypes.hpp"
+#include "network/driver/SetupResult.hpp"
+#include "network/qc/StationQuestion.hpp"
+#include "network/qc/StationReturn.hpp"
+#include "network/qc/StationSecondProof.hpp"
+#include "network/qc/StationVerdict.hpp"
+#include "network/state/Entities.hpp"
+#include "network/state/RunContext.hpp"
+#include "network/state/StationMemory.hpp"
+#include "products/ProductParser.hpp"
+#include "realtime/RealTimeEngine.hpp"
+#include "rinex/MultiRinexSync.hpp"
+
+#include "../support/NetworkTestRun.hpp"
+#include "../support/ReferenceWithoutStationKeys.hpp"
+#include "../support/TestTempDir.hpp"
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+namespace fs = std::filesystem;
+using namespace GnssProcessor;
+
+namespace {
+
+using S = net::StationVerdictState;
+using R = StationUserRule;
+constexpr double kStart = 2444.0 * 604800.0 + 261060.0;
+const Eigen::Vector3d kHeld(4164188.9032, 4590415.3450, 1506958.7567);
+const Eigen::Vector3d kSigma(0.002, 0.0015, 0.010);
+
+void load(GnssConfig& cfg, const std::string& tag, bool way_back, bool on = true) {
+    std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
+    nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
+    gnss_test::withoutStationKeys(j);
+    j["network"]["station_verdict"] = true;
+    j["network"]["station_verdict_return"] = true;
+    j["network"]["station_verdict_fraction"] = true;
+    j["network"]["station_verdict_question"] = on ? "quiet" : "off";
+    if (way_back) j["network"]["station_verdict_retry"] = true;
+    const fs::path p = gnss_test::tempDir() / ("gnss_second_proof_" + tag + ".json");
+    { std::ofstream out(p); out << j.dump(2); }
+    LogManager log;
+    const bool ok = cfg.loadFromJson(p, log);
+    std::error_code ec;
+    fs::remove(p, ec);
+    if (!ok) throw std::runtime_error("the second proof's posture did not load");
+}
+
+/// Four stations, station 2 out; receivers are made without a station's file, so none has an epoch.
+struct ProofRun {
+    GnssConfig cfg;
+    LogManager lm;
+    std::unique_ptr<ProductParser> parser;
+    std::unique_ptr<NetworkTestRun> fx;
+    double at_s = 0.0;   ///< Seconds since the out edge.
+
+    explicit ProofRun(const std::string& tag, bool way_back = true, bool on = true) {
+        load(cfg, tag, way_back, on);
+        fx = std::make_unique<NetworkTestRun>(cfg);
+        for (int i = 0; i < 4; ++i) {
+            fx->setup().stations.emplace_back();
+            fx->setup().stations.back().name = "ST" + std::to_string(10 + i);
+            fx->setup().stations.back().ecef = kHeld;
+        }
+        parser = std::make_unique<ProductParser>(cfg, lm);
+        fx->setup().sync = std::make_unique<MultiRinexSync>(cfg, BaselineConfig{}, lm, *parser);
+        rec().state = S::Out;
+        rec().out_s = kStart;
+    }
+    ~ProofRun() {
+        fx->setup().station_users.users.clear();
+        fx->setup().station_users.asked.clear();
+        fx->setup().sync.reset();   // before what it was made of
+    }
+    GnssTime time() const {
+        GnssTime t;
+        t.week = 2444;
+        t.tow = 261060.0 + at_s;
+        return t;
+    }
+    net::StationVerdictRecord& rec(int s = 2) {
+        return net::put(fx->ctx().entities.stations, StationId{s}, &net::StationState::verdict);
+    }
+    StationQuestionCounters& q() { return fx->ctx().counters.question; }
+    std::map<int, std::unique_ptr<StationUser>>& users() { return fx->setup().station_users.users; }
+    /// A receiver settled now, @p east and @p up from the held place.
+    static std::unique_ptr<StationUser> settled(double east, double up = 0.0) {
+        auto u = std::make_unique<StationUser>();
+        u->held_arp = kHeld;
+        u->start_s = kStart;
+        u->proof.settled = true;
+        u->proof.epochs = 240;
+        u->proof.held_run = 200;
+        u->proof.at.offset_enu = {east, 0.0, up};
+        u->proof.at.sigma_enu = kSigma;
+        u->proof.code_worst = 17.0;
+        return u;
+    }
+    /// The word of a receiver that settles two hours after the last one.
+    bool word(double east, double up = 0.0) {
+        at_s += 7200.0;
+        const std::unique_ptr<StationUser> u = settled(east, up);
+        return stationSecondProofAgrees(fx->run(), time(), 2, rec(), *u);
+    }
+};
+
+StationPlacesApart apart(double east, double up, const Eigen::Vector3d& s1 = kSigma, const Eigen::Vector3d& s2 = kSigma) {
+    return stationPlacesAgree(kHeld, s1, kHeld + Coordinates::enuToEcef({east, 0.0, up}, Coordinates::ecefToLlh(kHeld)), s2);
+}
+
+}  // namespace
+
+TEST(StationSecondProofAgree, AcrossAndUpInTheTwoProofsOwnSigmas) {
+    const double bar = kStationQuestionFarSigmas * std::hypot(0.002, 0.002);   // the larger of east and north, twice
+    EXPECT_NEAR(apart(0.0, 0.0).across_bar_m, bar, 1e-12);
+    EXPECT_NEAR(apart(0.0, 0.0).up_bar_m, kStationQuestionFarSigmas * std::hypot(0.010, 0.010), 1e-12);
+    EXPECT_TRUE(apart(bar - 1e-4, 0.0).agree());
+    EXPECT_FALSE(apart(bar + 1e-4, 0.0).agree());
+    EXPECT_NEAR(apart(0.012, -0.03).across_m, 0.012, 1e-6);
+    EXPECT_NEAR(apart(0.012, -0.03).up_m, 0.03, 1e-6);
+    EXPECT_FALSE(apart(0.0, 0.08).agree());                                         // across the same, up not
+    EXPECT_TRUE(apart(0.02, 0.0, {0.004, 0.001, 0.01}, {0.001, 0.003, 0.01}).agree());   // proofs that state less allow more
+}
+
+TEST(StationSecondProofRun, OneProofMovesNobodyTwoAtOnePlaceDo) {
+    ProofRun r("two");
+    r.users()[2] = ProofRun::settled(0.12);
+    EXPECT_FALSE(r.word(0.12));
+    EXPECT_EQ(r.q().second_asked, 1);
+    ASSERT_TRUE(r.rec().first_proof.standsFor(r.rec().out_s));
+    EXPECT_EQ(r.rec().first_proof.proofs, 1);
+    EXPECT_EQ(r.rec().first_proof.code_worst, 17.0);
+    EXPECT_NEAR((Eigen::Vector3d(r.rec().first_proof.place_ecef.data()) - kHeld).norm(), 0.12, 1e-6);
+    ASSERT_EQ(r.users().count(2), 1u);
+    EXPECT_EQ(r.users().at(2)->proof.epochs, 0);                 // a new one, begun now
+    EXPECT_EQ(r.users().at(2)->start_s, kStart + r.at_s);
+    EXPECT_TRUE(r.users().at(2)->from_question);
+    EXPECT_EQ(r.rec().state, S::Out);
+
+    EXPECT_TRUE(r.word(0.126, 0.02));
+    EXPECT_EQ(r.q().second_agreed, 1);
+    EXPECT_NEAR(r.q().second_minutes, 120.0, 1e-9);
+    EXPECT_EQ(r.q().second_asked, 1);
+}
+
+TEST(StationSecondProofRun, AThirdPlaceIsWrittenDownAndReadAgainst) {
+    ProofRun r("third");
+    EXPECT_FALSE(r.word(0.12));
+    EXPECT_FALSE(r.word(0.05));   // neither there nor at the held place
+    EXPECT_EQ(r.q().second_differed, 1);
+    EXPECT_EQ(r.q().second_asked, 2);
+    EXPECT_EQ(r.rec().first_proof.proofs, 2);
+    EXPECT_EQ(r.users().at(2)->start_s, kStart + r.at_s);
+    EXPECT_FALSE(r.word(0.12));   // the first of the three no longer counts: no two in a row
+    EXPECT_TRUE(r.word(0.121));
+    EXPECT_EQ(r.q().second_agreed, 1);
+    EXPECT_EQ(r.q().second_differed, 2);
+}
+
+TEST(StationSecondProofRun, AtTheHeldPlaceWhatWasWrittenDownIsDropped) {
+    ProofRun r("held");
+    const std::unique_ptr<StationUser> u = ProofRun::settled(0.004);
+    stationSecondProofHeld(r.fx->run(), r.time(), 2, r.rec(), *u);   // nothing written down: nothing said
+    EXPECT_EQ(r.q().second_held, 0);
+    EXPECT_FALSE(r.word(0.12));
+    stationSecondProofHeld(r.fx->run(), r.time(), 2, r.rec(), *u);
+    EXPECT_EQ(r.q().second_held, 1);
+    EXPECT_FALSE(r.rec().first_proof.standsFor(r.rec().out_s));
+}
+
+TEST(StationSecondProofRun, AnotherRemovalBeginsAnew) {
+    ProofRun r("removal");
+    EXPECT_FALSE(r.word(0.12));
+    r.rec().out_s = kStart + r.at_s + 3600.0;
+    EXPECT_FALSE(r.word(0.12));
+    EXPECT_EQ(r.q().second_agreed, 0);
+    EXPECT_EQ(r.q().second_differed, 0);
+    EXPECT_EQ(r.rec().first_proof.proofs, 1);
+    EXPECT_TRUE(r.word(0.12));
+}
+
+TEST(StationSecondProofRun, TheNewReceiverHasAWholeLimitOfItsOwn) {
+    for (const bool way_back : {true, false}) {
+        ProofRun r(way_back ? "limit_way" : "limit_out", way_back);
+        ASSERT_EQ(r.fx->ctx().knobs.station_way_back, way_back);
+        r.at_s = R::kSettleLimitS - 7200.0 - 30.0;
+        EXPECT_FALSE(r.word(0.12));   // written down one epoch before the first one's limit
+        const double begun = kStart + r.at_s;
+        EXPECT_FALSE(stationUserSettleLimitReached(r.rec(), begun + R::kSettleLimitS - 30.0, way_back));
+        EXPECT_TRUE(stationUserSettleLimitReached(r.rec(), begun + R::kSettleLimitS, way_back));
+        EXPECT_FALSE(stationUserSettleLimitReached(r.rec(), begun + R::kSettleLimitS, way_back, R::kSettleLimitS));
+    }
+}
+
+TEST(StationSecondProofRun, AQuestionsSettledProofTakesItsStationOutAndIsWrittenDown) {
+    for (const bool final_out : {false, true}) {
+        ProofRun r(final_out ? "asked_final" : "asked");
+        r.rec().state = S::In;
+        r.rec().out_s = -1.0;
+        r.rec().returned_held = final_out;   // named again after a return at its held place: final
+        r.rec().ask.open_s = kStart;
+        r.at_s = 7200.0;
+        r.fx->setup().station_users.asked[2] = ProofRun::settled(0.05);
+        const StationUserEpoch e = r.fx->setup().station_users.asked.at(2)->proof.at;
+        stationQuestionOut(r.fx->run(), r.time(), 2, r.rec(), e, /*settled=*/true);
+        EXPECT_EQ(r.rec().state, S::Out);
+        EXPECT_FALSE(r.rec().ask.open());
+        EXPECT_EQ(r.fx->setup().station_users.asked.count(2), 0u);
+        EXPECT_EQ(r.q().settled_out, 1);
+        EXPECT_EQ(r.q().far_out, 0);
+        ASSERT_TRUE(r.rec().first_proof.standsFor(r.rec().out_s));
+        EXPECT_NEAR((Eigen::Vector3d(r.rec().first_proof.place_ecef.data()) - kHeld).norm(), 0.05, 1e-6);
+        EXPECT_EQ(r.users().count(2), final_out ? 0u : 1u);
+        EXPECT_TRUE(r.word(0.052));          // a retry's receiver, where the edge was final, is a second one too
+    }
+}
+
+TEST(StationSecondProofState, TheProofCrossesAWarmResumeToTheBit) {
+    ProofRun w("state");
+    w.at_s = 1.0 / 3.0;
+    EXPECT_FALSE(w.word(0.12));
+    w.rec(1).first_proof = w.rec().first_proof;   // a station that is in: nothing to agree with
+    w.rec(1).out_s = w.rec().out_s;
+    const net::StationFirstProof a = w.rec().first_proof;
+    long long n = 0;
+    const std::string text = networkStationMemoryWrite(w.fx->run(), n);
+    ASSERT_NE(text.find("SF,ST12,"), std::string::npos) << text;
+    EXPECT_EQ(text.find("SF,ST11,"), std::string::npos);
+
+    ProofRun r("state_leg");
+    r.rec() = {};
+    std::swap(r.fx->setup().stations[2], r.fx->setup().stations[0]);   // another roster order: matched by name
+    r.fx->ctx().carry.resume.station_memory = text;
+    networkStationMemoryRestore(r.fx->run());
+    EXPECT_EQ(r.fx->ctx().counters.station_memory_refused_malformed, 0);
+    const net::StationFirstProof& b = r.rec(0).first_proof;
+    ASSERT_TRUE(b.standsFor(r.rec(0).out_s));
+    EXPECT_EQ(b.settled_s, a.settled_s);
+    EXPECT_EQ(b.place_ecef, a.place_ecef);
+    EXPECT_EQ(b.sigma_enu, a.sigma_enu);
+    EXPECT_EQ(b.code_worst, a.code_worst);
+    EXPECT_EQ(b.proofs, a.proofs);
+    EXPECT_FALSE(r.rec(2).first_proof.standsFor(r.rec(2).out_s));
+
+    ProofRun off("state_off", true, /*on=*/false);
+    off.rec().first_proof = a;
+    EXPECT_EQ(networkStationMemoryWrite(off.fx->run(), n).find("SF,"), std::string::npos);
+}
+
+TEST(StationSecondProofState, TheWorstFiveMinutesOfCodes) {
+    StationUserProof p;
+    StationUserEpoch e;
+    e.sigma_enu = kSigma;
+    e.held = true;
+    e.code_n = 20;
+    const auto window = [&](double ratio) {
+        e.code_z2 = 20.0 * ratio;
+        for (int i = 0; i < R::kWindowEpochs; ++i) stationUserProofStep(p, e);
+    };
+    window(0.5);
+    window(2.0);
+    EXPECT_EQ(p.code_worst, 0.0);        // the first window, closed by the second's first epoch: below 1 says nothing
+    window(1.1);
+    EXPECT_NEAR(p.code_worst, 10.0, 1e-9);   // (2 - 1) sqrt(200 / 2)
+    window(1.1);
+    EXPECT_NEAR(p.code_worst, 10.0, 1e-9);   // the largest is kept
+}

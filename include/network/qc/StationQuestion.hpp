@@ -17,7 +17,7 @@
  * | the proof | the question | the station |
  * |---|---|---|
  * | settles at the held place | closed | stays in |
- * | settles at another place, taken | closed | the return's adoption (@ref stationReturnAdopt): new held coordinate, its integers given back, a cold entry at the next epoch |
+ * | settles at another place, taken | closed | goes out with that proof written down; adopted when a second receiver agrees (network/qc/StationSecondProof.hpp) |
  * | not settled yet, its integers held, far from the held place (@ref stationQuestionFar) | closed | goes out; a new receiver proves its place there |
  * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
@@ -35,7 +35,7 @@
  * **Far is an answer** (with a bar).  A receiver that holds its integers more than @ref kStationQuestionFarM across from the held
  * place, by @ref kStationQuestionFarSigmas of its stated sigmas, has said that the coordinate is wrong before it has settled where
  * the station is.  Kept in for the rest of the proof, the wrong coordinate drew the satellites' levels along for hours.  From this
- * distance on a settled proof is adopted without the place test, so the word anticipates the proof and overrules nothing.
+ * distance on a settled proof is taken without the place test, so the word anticipates the proof and overrules nothing.
  *
  * **The proof after "far" begins with a new receiver**, as after every other out edge.  The receiver that said "far" was begun
  * at the question, so inside whatever made the station's links refused.  Where that was a fault of the station's code and not
@@ -59,8 +59,8 @@
  * Edges, events of @c network.trace_topology with the station's identity: @c sta_asked and @c sta_ask_ended
  * (network/qc/StationAsk.cpp), the bar's own, @c sta_question_proof (a proof begun, or its receiver failed), @c sta_question_elsewhere,
  * @c sta_question_extended (a proof goes on past the limit), @c sta_question_again (cause limit or network_gap),
- * @c sta_question_closed, @c sta_adopted, @c sta_pull_restarted (at an adoption: what the pull had read of the old place is
- * dropped), @c sta_out (a datum receiver that asks, a station far from its place); measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
+ * @c sta_question_closed, @c sta_out (a datum receiver that asks, a station far from its place or settled away from it), and those of
+ * the second proof; measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
  * failing bars).
  *
  * A restart from a saved state keeps the question (station memory, line SQ) and begins its proof again, with the whole limit
@@ -104,7 +104,7 @@ const char* stationQuestionFormName(StationQuestionForm f);
 enum class StationProofWord {
     Open,        ///< Not settled, or settled elsewhere and said already: the proof goes on.
     Held,        ///< Settled at the held place.
-    Adopt,       ///< Settled at another place, and taken.
+    Adopt,       ///< Settled at another place, and taken: the first of the two proofs an adoption needs.
     Elsewhere,   ///< Settled at another place, not taken: said at the first epoch of it, the proof goes on.
 };
 
@@ -165,17 +165,19 @@ inline constexpr double kStationQuestionFarSigmas = 5.0;
 bool stationQuestionFar(const StationUserProof& p, const StationUserEpoch& e);
 
 /**
- * @brief Takes a station out whose question's receiver says "far" (@ref stationQuestionFar): the bar and the question end, the
- *        receiver with them, the verdict's out edge follows, and its proof begins at this epoch with a new receiver, which keeps the
- *        one extension of a question's proof (@ref stationQuestionProofExtend).  No proof begins where the out edge is final.
+ * @brief Takes a station out whose question's receiver says "far" (@ref stationQuestionFar) or has settled at another place: the bar
+ *        and the question end, the receiver with them, the verdict's out edge follows, and its proof begins at this epoch with a new
+ *        receiver, which keeps the one extension of a question's proof (@ref stationQuestionProofExtend).  A settled proof is written
+ *        down for the new one to agree with; "far" is no proof.  No proof begins where the out edge is final.
  * @param run     The run (written: the receivers, the counters, the report, the traces).
  * @param time    The epoch.
  * @param station The roster index.
  * @param rec     Its verdict record (written: the question's end, the out edge).
  * @param e       The receiver's epoch.
+ * @param settled Its proof has settled at this epoch; false: "far".
  */
-void stationQuestionOutFar(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
-                           const StationUserEpoch& e);
+void stationQuestionOut(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
+                        const StationUserEpoch& e, bool settled);
 
 /// How old the last epoch with a solution may be for "holds its integers" to be said of now (s): one window of the count.
 inline constexpr double kStationQuestionFreshS = 600.0;

@@ -258,6 +258,7 @@ void networkStationCommands(NetworkRun& run, const NetworkEpoch& ep) {
                 rec.way.failed = 0;
                 rec.way.trying = false;
                 rec.way.proof_s = -1.0;
+                rec.first_proof = {};
             }
             if (cmd.confirmed) {
                 ++ctx.counters.rc_operator_confirmed;

@@ -567,14 +567,6 @@ void stationVerdictReturned(net::StationVerdictRecord& r, double now_s) {
     r.planted_back_s = -1.0;
 }
 
-bool stationVerdictPullRestart(net::StationVerdictRecord& r) {
-    const bool had = r.p_over > 0 || r.p_window_max >= 0.0;
-    r.p_window_max = -1.0;
-    r.p_window_enu = {0.0, 0.0, 0.0};
-    r.p_over = 0;
-    return had;
-}
-
 std::vector<StationFractionReading> stationVerdictFractionWindow(const std::vector<long long>& rows,
                                                                  const std::vector<long long>& fraction,
                                                                  const std::vector<int>& present_before,

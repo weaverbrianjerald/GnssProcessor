@@ -477,6 +477,18 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                                            static_cast<int>(q.bar_by));
                          ++n_records;
                      });
+    // The proof a second one has to agree with (SF, the same key), at a station out.
+    if (config.getNetworkConfig().station_verdict_question != "off")
+        net::forEach(entities.stations, &net::StationState::verdict,
+                     [&](const StationId& si, const net::StationVerdictRecord& r) {
+                         const std::size_t i = static_cast<std::size_t>(si.index);
+                         const net::StationFirstProof& p = r.first_proof;
+                         if (i >= stations.size() || r.state != net::StationVerdictState::Out || !p.standsFor(r.out_s)) return;
+                         os << fmt::format("SF,{},{},{},{},{},{},{},{},{},{},{}\n", stations[i].name, p.settled_s, p.of_out_s,
+                                           p.place_ecef[0], p.place_ecef[1], p.place_ecef[2], p.sigma_enu[0], p.sigma_enu[1],
+                                           p.sigma_enu[2], p.code_worst, p.proofs);
+                         ++n_records;
+                     });
     // The windows of rule K, the pull and rule V (VN, VW, VV): begun anew, rule K names nobody for an hour.
     n_records += verdictWindowMemoryWrite(run, os);
     // The scale of the stated clock accuracies with the census's phase (VF, VC), and the marks the product still owes (DP).
@@ -597,6 +609,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
     // The station verdict, by station, and the held coordinates its return adopted.
     std::map<std::string, net::StationVerdictRecord> sv_by_station;
     std::map<std::string, net::StationAskState> sq_by_station;
+    std::map<std::string, net::StationFirstProof> sf_by_station;
     VerdictWindowMemory verdict_windows;
     ProductMemory product_memory;
     ScreenMemory screen_memory;
@@ -822,6 +835,21 @@ void networkStationMemoryRestore(NetworkRun& run) {
             if (f[10] != "-") q.bar_of = f[10];
             q.bar_by = static_cast<StationBarBy>(by);
             sq_by_station[f[1]] = q;
+            continue;
+        }
+        if (!f.empty() && f[0] == "SF") {
+            net::StationFirstProof p;
+            long long proofs = 0;
+            const bool ok = f.size() == 12 && !f[1].empty() && parseExact(f[2], p.settled_s) && p.settled_s >= 0.0
+                         && parseExact(f[3], p.of_out_s) && parseExact(f[4], p.place_ecef[0]) && parseExact(f[5], p.place_ecef[1])
+                         && parseExact(f[6], p.place_ecef[2]) && parseExact(f[7], p.sigma_enu[0]) && parseExact(f[8], p.sigma_enu[1])
+                         && parseExact(f[9], p.sigma_enu[2]) && parseExact(f[10], p.code_worst) && parseInt(f[11], proofs) && proofs > 0;
+            if (!ok) {
+                if (n_malformed++ == 0) first_malformed = line;
+                continue;
+            }
+            p.proofs = static_cast<int>(proofs);
+            sf_by_station[f[1]] = p;
             continue;
         }
         if (!f.empty() && isVerdictWindowLine(f[0])) {
@@ -1138,6 +1166,15 @@ void networkStationMemoryRestore(NetworkRun& run) {
         }
         net::put(entities.stations, StationId{static_cast<int>(it - stations.begin())}, &net::StationState::verdict).ask = q;
         ++n_sq;
+    }
+    for (const auto& [name, p] : sf_by_station) {
+        const auto it = std::find_if(stations.begin(), stations.end(), [&](const NetStation& s) { return s.name == name; });
+        if (it == stations.end()) {
+            ++n_unknown;
+            if (first_unknown.empty()) first_unknown = name;
+            continue;
+        }
+        net::put(entities.stations, StationId{static_cast<int>(it - stations.begin())}, &net::StationState::verdict).first_proof = p;
     }
     counters.question.restored += n_sq;
     if (n_sq > 0)

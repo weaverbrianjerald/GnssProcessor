@@ -447,14 +447,6 @@ void stationVerdictNetVarianceRestart(StationVerdictCounters& c);
 void stationVerdictReturned(net::StationVerdictRecord& rec, double now_s);
 
 /**
- * @brief Starts the pull's evidence again at a station whose held coordinate moves while it stays in (an adoption by a question's
- *        proof): its open window's largest pull and its windows in a row were read against the old coordinate.
- * @param rec The station's record (written).
- * @return Whether there was any.
- */
-bool stationVerdictPullRestart(net::StationVerdictRecord& rec);
-
-/**
  * @brief Rule K over one closed window: each station's share of ring-fix rows refused for fraction, less the
  *        median share over the stations with rows (the mean of the two middle ones for an even count), read
  *        when the station had rows in each of the @ref StationVerdictRule::kFractionFirstWindows windows

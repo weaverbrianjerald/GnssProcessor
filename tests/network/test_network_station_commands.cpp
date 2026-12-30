@@ -220,6 +220,8 @@ TEST(StationCommandEpochs, AReturnWithACoordinateMovesTheHeldOneFirst) {
     rec.way.final_s = kNow - 80000.0;
     rec.way.failed = 2;
     rec.way.next_retry_s = kNow + 100000.0;
+    rec.first_proof.settled_s = kNow - 82000.0;   // a proof of the coordinate held before
+    rec.first_proof.of_out_s = rec.out_s;
     r.write("1,return,BBBB,4000000.5,1000000.0,4850000.0\n");
     r.step(kNow);
     EXPECT_EQ(r.rec(1).state, S::Out);
@@ -232,6 +234,7 @@ TEST(StationCommandEpochs, AReturnWithACoordinateMovesTheHeldOneFirst) {
     EXPECT_EQ(r.fx->setup().stations[1].pstate.position, r.fx->setup().stations[1].ecef);
     EXPECT_EQ(r.fx->setup().stations[0].ecef, kHeld);
     EXPECT_EQ(r.state().n_coordinate, 1);
+    EXPECT_FALSE(r.rec(1).first_proof.standsFor(r.rec(1).out_s)) << "two new proofs have to agree on the new coordinate";
 }
 
 TEST(StationCommandEpochs, ACommandWithATimeWaitsAndHoldsThoseAfterIt) {
