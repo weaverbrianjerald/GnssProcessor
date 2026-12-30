@@ -49,8 +49,8 @@
  * ## A datum receiver in question
  *
  * The rule says that a satellite and the integers of the stations that vote on it disagree, not which of them is wrong.  While
- * a datum receiver is in question, or has left and its satellites are not settled, only votes that do not rest on that receiver
- * count, and a request without enough of them is refused: network/ar/RingFixLevelGuard.hpp.
+ * a datum receiver is in question, or has left and its satellites are not settled, the rule reads only the links, free and held,
+ * of stations that do not rest on that receiver: network/ar/RingFixLevelGuard.hpp.
  *
  * The clocks (since when a satellite agrees, its last move), a requested move and a guard are in the snapshot's chain memory section.
  * Off (default): nothing is read, written or printed.  @c network.ring_fix.reattach, the earlier re-attachment of untied
@@ -200,6 +200,9 @@ struct RingFixLevelGuard {
     std::set<std::string>         firm;           ///< The satellites whose levels do not rest on the receiver: a station that holds one votes.
     std::set<std::string>         open;           ///< The satellites whose levels do, and are not settled again.
     std::map<std::string, double> seen_s;         ///< When each was last in the tree (continuous GPS seconds).
+    /// Satellite -> since when, and when last, all its votes agree and those that count do not (s): the refusals' clock.  Nothing
+    /// is decided by it; not in the snapshot.
+    std::map<std::string, std::pair<double, double>> outvoted_s;
 };
 
 /// What the election did with a move, per band.

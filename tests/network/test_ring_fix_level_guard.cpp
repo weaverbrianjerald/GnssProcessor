@@ -273,6 +273,55 @@ TEST(RingFixLevelGuardVotes, TheRuleIsReadOnTheVotesThatCount) {
     EXPECT_EQ(ringFixLevelGuardRead(g, ties(), "E05", votes(20, 23, 0.31), {}).verdict.cause, RingFixLevelCause::Few);
 }
 
+TEST(RingFixLevelGuardVotes, TheFiveDisplacedSatellitesAskAndTheThreeThatStandRightDoNot) {
+    // The counts of the simulator's network ten minutes after the question: free links of witnesses and of others, holders that are
+    // witnesses and that are not.  All votes together refuse four of the five: too few free links for so many holders.
+    struct Case { const char* sat; int free_firm, free_open, held_firm, held_open; double frac; bool asks; };
+    const Case cases[] = {{"E05", 6, 2, 0, 2, 0.47, true},  {"E19", 8, 0, 0, 5, 0.34, true},  {"E21", 7, 0, 1, 5, 0.30, true},
+                          {"E25", 9, 0, 0, 5, -0.46, true}, {"E33", 6, 0, 0, 7, 0.39, true},  {"E24", 0, 10, 0, 0, -0.41, false},
+                          {"E31", 1, 14, 0, 0, -0.34, false}, {"E36", 0, 12, 3, 0, -0.30, false}};
+    RingFixLevelGuard g = cut();
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.sat);
+        RingFixLevelTies t;
+        std::vector<RingFixLevelLink> v;
+        std::vector<int> held;
+        int s = 100;
+        const auto add = [&](int n, bool firm, bool holds) {
+            for (int k = 0; k < n; ++k, ++s) {
+                t.held[s] = firm ? Names{"E03", "E18"} : Names{"E10", "E18"};
+                if (holds) t.held[s].insert(c.sat);
+                if (holds) held.push_back(s);
+                else v.push_back({s, c.frac + 0.001 * k, 0.01, 0.05, 100 + s, 90, true});
+            }
+        };
+        add(c.free_firm, true, false);
+        add(c.free_open, false, false);
+        add(c.held_firm, true, true);
+        add(c.held_open, false, true);
+        const RingFixLevelGuarded r = ringFixLevelGuardRead(g, t, c.sat, v, held);
+        EXPECT_EQ(r.links.size(), static_cast<std::size_t>(c.free_firm));
+        EXPECT_EQ(r.held.size(), static_cast<std::size_t>(c.held_firm));
+        EXPECT_EQ(r.verdict.cause == RingFixLevelCause::Agree, c.asks);
+    }
+}
+
+TEST(RingFixLevelGuardVotes, TheRulesOwnBarStandsOnTheVotesThatCount) {
+    const RingFixLevelGuard g = cut();
+    RingFixLevelTies t = ties();
+    // Seven free links that count carry two holders that count and not three; five that do not count change nothing.
+    for (const int s : {30, 31, 32}) t.held[s] = {"E03", "E05"};
+    const std::vector<RingFixLevelLink> seven = votes(20, 26, 0.31);
+    EXPECT_EQ(ringFixLevelGuardRead(g, t, "E05", seven, {5, 7, 9, 11, 13, 30, 31}).verdict.cause, RingFixLevelCause::Agree);
+    EXPECT_EQ(ringFixLevelGuardRead(g, t, "E05", seven, {30, 31, 32}).verdict.cause, RingFixLevelCause::Few);
+    // Four that count and ten that do not: no move, though all fourteen agree.
+    std::vector<RingFixLevelLink> many = votes(20, 23, 0.31);
+    const std::vector<RingFixLevelLink> open = votes(5, 14, 0.31);
+    many.insert(many.end(), open.begin(), open.end());
+    EXPECT_EQ(ringFixLevelVerdict(many, 0).cause, RingFixLevelCause::Agree);
+    EXPECT_EQ(ringFixLevelGuardRead(g, t, "E05", many, {}).verdict.cause, RingFixLevelCause::Few);
+}
+
 // ---- The guard's epochs ----
 
 TEST(RingFixLevelGuardStep, ASatelliteLeavesTheGuardMovedOrHeldBesideFirmOnesOrWithTheTree) {
@@ -385,7 +434,7 @@ TEST(RingFixLevelGuardSeam, TheRequestAtTheEpochOfTheQuestionIsRefusedAndItsEndL
     EXPECT_TRUE(r.L().guards.empty());
     for (int k = 63; k <= 83; ++k) r.epoch(k, "E24", 5, 14, -0.41);
     EXPECT_EQ(r.L().moves.count("E24"), 1u);
-    EXPECT_NE(ringFixLevelRunEndText(r.L()).find("3 request(s) refused"), std::string::npos);
+    EXPECT_NE(ringFixLevelRunEndText(r.L()).find("3 time(s) all votes asked for a move"), std::string::npos);
     EXPECT_EQ(r.rows({"level_guard_on", "S100", "firm=5 open=5: E05 E10 E18 E24 E25"}), 1);
     EXPECT_EQ(r.rows({"level_refused", "E24", "cause=datum_receiver_in_question receiver=S100 votes=10 counting=0", "satellite=open"}), 3);
     EXPECT_EQ(r.rows({"level_guard_end", "S100", "cause=proven"}), 1);
@@ -414,6 +463,31 @@ TEST(RingFixLevelGuardSeam, TheMirrorASatelliteThatHangsOnTheReceiverIsMovedByFi
     EXPECT_EQ(r.L().guards.at(kFamily).open, (Names{"E10", "E18", "E24", "E25"}));
     EXPECT_EQ(r.rows({"level_guard_off", "E05", "cause=moved"}), 1);
     EXPECT_EQ(r.rows({"level_guard_off"}), 1);
+}
+
+TEST(RingFixLevelGuardSeam, HoldersThatRestOnTheReceiverSpeakAgainstAMoveOnlyUntilTheGuardBegins) {
+    GuardRun r("holders");
+    // Seven firm stations see E05 off.  Five stations outside its branch hold it, beside displaced satellites alone.
+    for (int k = 0; k <= 25; ++k) r.epoch(k, "E05", 20, 26, 0.31);
+    EXPECT_EQ(r.L().counters.agreements, 0);   // seven for five: too few
+    r.ask(r.now_s);
+    for (int k = 26; k <= 45; ++k) r.epoch(k, "E05", 20, 26, 0.31);
+    EXPECT_TRUE(r.L().moves.empty());          // the standing time is the rule's own
+    r.epoch(46, "E05", 20, 26, 0.31);
+    ASSERT_EQ(r.L().moves.count("E05"), 1u);
+    EXPECT_GE(r.L().moves.at("E05").station, 20);
+    EXPECT_EQ(r.L().counters.refused, 0);
+    EXPECT_EQ(r.rows({"level_move", "E05", "n_free=7 n_held=0"}), 1);
+}
+
+TEST(RingFixLevelGuardSeam, ARefusalIsNotWrittenWithinTheHoldOffOfAMoveAndTakesNoneBack) {
+    GuardRun r("holdoff");
+    r.epoch(0, "E24", 5, 14, -0.41);
+    r.ask(r.now_s);
+    r.L().last_move_s[{kFamily, "E24"}] = r.now_s;   // moved a moment ago: the rule would not ask again yet
+    for (int k = 1; k <= 60; ++k) r.epoch(k, "E24", 5, 14, -0.41);
+    EXPECT_EQ(r.L().counters.refused, 0);
+    EXPECT_EQ(r.L().last_move_s.size(), 1u);
 }
 
 TEST(RingFixLevelGuardSeam, TheGuardEndsWithItsLastOpenSatelliteAndDoesNotBeginWithoutOne) {

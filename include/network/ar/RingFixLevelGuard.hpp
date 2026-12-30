@@ -19,17 +19,22 @@
  *
  * ## What the guard does
  *
- * While it stands, a station's vote counts only when the station holds a firm satellite besides the one voted on (one that
- * holds none: when its tree edge hangs it on a firm one).  A request of the rule is read once more on the votes that count
- * (@ref ringFixLevelGuardRead), with the rule's own constants: at least five of them, agreeing.  Else it is refused, the
- * satellite's hold-off is given back, and it may ask again after the standing time.  A satellite is refused or moved by who
- * votes on it, whether it is open itself or not: an open one that firm voters see off is moved.
+ * While it stands, a station is a witness only when it holds a firm satellite besides the one voted on (one that holds none:
+ * when its tree edge hangs it on a firm one).  The rule reads the links of witnesses alone (@ref ringFixLevelGuardRead), by its
+ * own constants: at least five free links that agree, three for each held one.  The links of the other stations count in neither
+ * direction.  Their free links do not ask for a move, and their held links do not speak against one: a displaced satellite is
+ * held by stations that hold displaced satellites alone, and those agree with it because they share its error.  A satellite is
+ * moved by who votes on it, whether it is open itself or not.
+ *
+ * A satellite whose votes all agree for the standing time while those that count do not is REFUSED: the rule without the guard
+ * would have moved it.  The refusal is written and counted, and written again after another standing time.
  *
  * ## The edges (standing invariant 7)
  *
  * It begins at the epoch of the question to a datum receiver (network/qc/StationQuestion.hpp), for each pair family whose
  * datum it is, and reads the requests of that same epoch again: the question comes after the rule in the epoch, the election
- * at the next.  An open satellite becomes firm when the rule moves it (cause moved), or when @ref kRingFixLevelMinLinks
+ * at the next.  A request refused there gives its hold-off back.  An agreement that began before the guard goes on when the
+ * votes that count agree too.  An open satellite becomes firm when the rule moves it (cause moved), or when @ref kRingFixLevelMinLinks
  * stations hold it beside a firm one (cause held); it leaves the guard with the tree (cause left).  The guard ends with its last
  * open satellite, or when the receiver's proof finds it at its held place (cause proven).  Where every satellite is held
  * beside a firm one already, nothing is in doubt and it does not begin.  There is no time in it.  Another question to a datum
@@ -87,6 +92,7 @@ bool ringFixLevelVoteCounts(const RingFixLevelGuard& g, const RingFixLevelTies& 
 /// A vote as the guard reads it: the links that count and the rule's verdict on them.
 struct RingFixLevelGuarded {
     std::vector<RingFixLevelLink> links;     ///< The free links whose votes count.
+    std::vector<int>              held;      ///< The stations that hold the satellite and count.
     RingFixLevelVerdict           verdict;   ///< The rule on them (its host is an index into @ref links).
 };
 
@@ -133,8 +139,21 @@ RingFixLevelTies ringFixLevelTies(const NetworkRingFix& rf, const std::vector<Ch
 void networkRingFixLevelGuardEpoch(NetworkRun& run, const NetworkEpoch& ep, const std::string& family, const RingFixLevelTies& ties);
 
 /**
- * @brief Refuses a request in the run's record: the count, the event, and the hold-off given back.
- * @param run      The run (written: the rule's state, the RINGFIX event).
+ * @brief The refusals' clock of one satellite while a guard stands: refuses it when all its votes have agreed for the standing time
+ *        and those that count do not.
+ * @param run      The run (written: the guard's clock, the rule's counters, the RINGFIX event).
+ * @param ep       The epoch.
+ * @param sat      The satellite.
+ * @param all      The rule on all its votes, with the host and the family of the request it would be.
+ * @param agree    Whether all its votes agree.
+ * @param guarded  The vote as the guard read it.
+ */
+void networkRingFixLevelOutvoted(NetworkRun& run, const NetworkEpoch& ep, const std::string& sat, const RingFixLevelMove& all, bool agree,
+                                 const RingFixLevelGuarded& guarded);
+
+/**
+ * @brief Refuses a request in the run's record: the count and the event.
+ * @param run      The run (written: the rule's counters, the RINGFIX event).
  * @param ep       The epoch.
  * @param sat      The satellite.
  * @param m        The request.

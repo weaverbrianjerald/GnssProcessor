@@ -78,9 +78,9 @@ RingFixLevelGuarded ringFixLevelGuardRead(const RingFixLevelGuard& g, const Ring
     RingFixLevelGuarded out;
     for (const RingFixLevelLink& l : links)
         if (ringFixLevelVoteCounts(g, ties, l.station, sat)) out.links.push_back(l);
-    const auto n_held = std::count_if(held_stations.begin(), held_stations.end(),
-                                      [&](int station) { return ringFixLevelVoteCounts(g, ties, station, sat); });
-    out.verdict = ringFixLevelVerdict(out.links, static_cast<std::size_t>(n_held));
+    for (const int station : held_stations)
+        if (ringFixLevelVoteCounts(g, ties, station, sat)) out.held.push_back(station);
+    out.verdict = ringFixLevelVerdict(out.links, out.held.size());
     return out;
 }
 
@@ -157,10 +157,35 @@ void networkRingFixLevelGuardEpoch(NetworkRun& run, const NetworkEpoch& ep, cons
     L.guards.erase(it);
 }
 
+void networkRingFixLevelOutvoted(NetworkRun& run, const NetworkEpoch& ep, const std::string& sat, const RingFixLevelMove& all, bool agree,
+                                 const RingFixLevelGuarded& guarded) {
+    // ---- From the run and the epoch ----
+    RingFixLevelAgreement& L = run.ctx.carry.ring_fix->level;   // written: the guard's clock
+    const double now_s = ep.clock.pl_now_s;
+    // ---- End of the bindings ----
+    auto& clock = L.guards.at(all.family).outvoted_s;
+    const auto last = L.last_move_s.find({all.family, sat});
+    const bool held_off = last != L.last_move_s.end() && now_s - last->second < kRingFixLevelHoldoffS;
+    auto it = clock.find(sat);
+    if (it != clock.end() && now_s - it->second.second > kRingFixLevelBreakS) {
+        clock.erase(it);
+        it = clock.end();
+    }
+    if (!agree || held_off || guarded.verdict.cause == RingFixLevelCause::Agree) {
+        clock.erase(sat);
+        return;
+    }
+    if (it == clock.end()) it = clock.emplace(sat, std::make_pair(now_s, now_s)).first;
+    it->second.second = now_s;
+    if (now_s - it->second.first < kRingFixLevelStandS) return;
+    clock.erase(it);
+    networkRingFixLevelRefuse(run, ep, sat, all, guarded, all.votes.size());
+}
+
 void networkRingFixLevelRefuse(NetworkRun& run, const NetworkEpoch& ep, const std::string& sat, const RingFixLevelMove& m,
                                const RingFixLevelGuarded& guarded, std::size_t n_free) {
     // ---- From the run and the epoch ----
-    RingFixLevelAgreement& L = run.ctx.carry.ring_fix->level;   // written: the hold-off, the counters
+    RingFixLevelAgreement& L = run.ctx.carry.ring_fix->level;   // written: the counters
     NetworkRunTraces& traces = run.traces;                      // written: the RINGFIX level_refused event
     const std::vector<NetStation>& stations = run.setup.stations;
     const GnssTime& t = ep.se.time;
@@ -168,13 +193,12 @@ void networkRingFixLevelRefuse(NetworkRun& run, const NetworkEpoch& ep, const st
     const RingFixLevelGuard& g = L.guards.at(m.family);
     ++L.counters.refused;
     ++L.counters.refused_of[sat];
-    ringFixLevelGiveBack(L, m, sat);
     traces.emitEvent(t, "RINGFIX", "level_refused", sat, ringFixStationName(stations, m.station), m.common_if,
                      kRingFixLevelMinOffsetCyc, "keep",
                      fmt::format("family={} cause=datum_receiver_in_question receiver={} votes={} counting={} held_counting={} "
                                  "common={:+.3f} satellite={}",
                                  m.family, ringFixStationName(stations, g.receiver), n_free, guarded.links.size(),
-                                 guarded.verdict.n_held, m.common_if,
+                                 guarded.held.size(), m.common_if,
                                  g.open.count(sat) != 0 ? "open" : g.firm.count(sat) != 0 ? "firm" : "new"));
 }
 
@@ -237,6 +261,7 @@ void networkRingFixLevelGuardBegin(NetworkRun& run, const NetworkEpoch& ep, int 
                 continue;
             }
             networkRingFixLevelRefuse(run, ep, it->first, m, r, m.votes.size());
+            ringFixLevelGiveBack(L, m, it->first);
             --L.counters.requested;   // taken back before the election saw it: asked = applied + missed stays true
             if (const auto n = L.counters.moves_of.find(it->first); n != L.counters.moves_of.end() && --n->second <= 0) L.counters.moves_of.erase(n);
             it = L.moves.erase(it);

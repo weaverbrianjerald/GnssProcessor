@@ -2504,8 +2504,8 @@ namespace GnssProcessor {
         /// 3 times its held ones or more, agree within 0.10 cycle on a common fraction over 0.15 cycle and 3 stated sigmas
         /// for 10 minutes, the next election hangs it on the link nearest that fraction by a known step that its carried
         /// values take; its held links are decided again, its old tie keeps no integer, receivers get the discontinuity
-        /// mark; not again within 90 minutes.  While a datum receiver is in question, votes that rest on it do not count
-        /// (network/ar/RingFixLevelGuard.hpp).  Needs @c network.phase_datum_eq34_family "pair",
+        /// mark; not again within 90 minutes.  While a datum receiver is in question, votes that rest on it count neither
+        /// for a move nor against one (network/ar/RingFixLevelGuard.hpp).  Needs @c network.phase_datum_eq34_family "pair",
         /// @c network.phase_datum_eq34_carry_shift, the rows "kept" and "rehost" and @c network.disc_step_class_pairs;
         /// refused together with @c reattach.  False (default): off, byte-identical.
         bool level_agreement{ false };

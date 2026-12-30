@@ -319,6 +319,18 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
                     if (s == sat && side.station_branch.count(station) == 0) held_stations.push_back(station);
                 v = ringFixLevelVerdict(links, held_stations.size());
             }
+            RingFixLevelMove all;   // the request of all votes: what a guard that begins at this epoch reads again
+            all.family = family;
+            all.votes = links;
+            all.held_stations = held_stations;
+            const bool all_agree = v.cause == RingFixLevelCause::Agree;
+            if (all_agree) ringFixLevelHang(all, links[static_cast<std::size_t>(v.host)], v.common_if);
+            if (const auto g = L.guards.find(family); g != L.guards.end()) {   // a datum receiver is in question: its witnesses alone
+                RingFixLevelGuarded r = ringFixLevelGuardRead(g->second, ties, sat, links, held_stations);
+                networkRingFixLevelOutvoted(run, ep, sat, all, all_agree, r);
+                v = r.verdict;
+                links = std::move(r.links);
+            }
             ++L.counters.sat_epochs;
             ++L.counters.by_cause[static_cast<std::size_t>(v.cause)];
             bool began = false, ended = false;
@@ -330,23 +342,11 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
                                              family, v.n_free, v.n_held, v.common_if, v.spread_if, v.sigma_if, v.common_wl,
                                              kLevelCauseNames[static_cast<std::size_t>(v.cause)]));
             if (!move) continue;
-            RingFixLevelMove m;
-            m.family = family;
+            RingFixLevelMove m = std::move(all);
             m.sig1 = s1;
             m.sig2 = s2;
             ringFixLevelHang(m, links[static_cast<std::size_t>(v.host)], v.common_if);
-            double host_frac = links[static_cast<std::size_t>(v.host)].frac_if;
-            if (const auto g = L.guards.find(family); g != L.guards.end()) {   // a datum receiver is in question: who votes?
-                const RingFixLevelGuarded r = ringFixLevelGuardRead(g->second, ties, sat, links, held_stations);
-                if (r.verdict.cause != RingFixLevelCause::Agree) {
-                    networkRingFixLevelRefuse(run, ep, sat, m, r, links.size());
-                    continue;
-                }
-                ringFixLevelHang(m, r.links[static_cast<std::size_t>(r.verdict.host)], r.verdict.common_if);
-                host_frac = r.links[static_cast<std::size_t>(r.verdict.host)].frac_if;
-            }
-            m.votes = links;
-            m.held_stations = held_stations;
+            const double host_frac = links[static_cast<std::size_t>(v.host)].frac_if;
             m.unseat = ringFixLevelUnseat(side, sat, held);
             ++L.counters.requested;
             ++L.counters.moves_of[sat];
@@ -418,7 +418,7 @@ std::string ringFixLevelRunEndText(const RingFixLevelAgreement& s) {
         std::string refused;
         for (const auto& [sat, n] : C.refused_of) refused += fmt::format("{}{} x{}", refused.empty() ? "" : ", ", sat, n);
         guard = fmt::format(" A datum receiver in question: {} guard(s) begun, {} question(s) left no satellite in doubt, {} guard(s) stand "
-                            "at the end, {:.0f} min in those that ended; {} request(s) refused for want of votes that do not rest on it ({}).",
+                            "at the end, {:.0f} min in those that ended; {} time(s) all votes asked for a move and those that do not rest on it did not ({}).",
                             C.guard_begun, C.guard_idle, s.guards.size(), C.guard_minutes, C.refused, refused.empty() ? "none" : refused);
     }
     return fmt::format(
