@@ -11,10 +11,18 @@
  * Read once for each stop, at the network's first epoch after it, on the values that the unit has formed
  * (@ref EpochEvents, @c slip.stop_values).  There is no response of its own.  A station shown to have moved enters route D's readings
  * as read, with the displacement the field gives it (@ref stationMoveTakeField); route D asks the guards and the frame's floor, opens
- * it and follows it until it settles.
+ * it and follows it until it settles.  These stations do not start route B's window (network/qc/StationOpen.hpp): the field has asked
+ * every station already.
  *
  * Only in a dense network (@ref fieldNetwork).  Elsewhere nothing is read and routes A to D stay as they are: a line at the run's
- * start (@ref networkStationMoveFieldArm), an event and a counter at each stop say so.
+ * start (@ref networkStationMoveFieldArm), an event and a counter at each stop say so.  The line judges the roster; each stop
+ * judges again, from the stations that have values over it.  A stop after which nobody has one writes its event and its counter too.
+ *
+ * Where it names more stations than the frame's floor lets leave (@ref networkStationOpenFloorAsk) it stands back: nobody is handed over,
+ * the routes answer as without the key, and an event (@c field_stands_back) and a counter say so.
+ *
+ * A stop is read when it is longer than the ring fix's bound for a held link's gap (900 s): route D's copies of the detectors are made
+ * above it (network/slip/StopReturn.hpp).  A shorter one is not read; the run's first line names the length.
  *
  * The two edges: the opening is route D's event at this epoch, beside one @c field_read event and one @c field_station event for each
  * station that moved or stands alone; the way back is route D's own (the opened sigmas, the settling, the return into the frame).

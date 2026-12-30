@@ -106,6 +106,45 @@ TEST(StationMoveField, AFieldThatFallsOffIsOpenedByRouteDEachStationWithItsOwnDi
     EXPECT_EQ(n.rows({"pos_open", "route=D"}), static_cast<int>(open.size()));
 }
 
+TEST(StationMoveField, ItsStationsDoNotStartRouteBsWindow) {
+    MoveNet n("field_window", fieldKeys(true), region());
+    quietThenStop(n, fallsOff());
+    ASSERT_GE(n.count().field_opened, 3) << "a group's stations";
+    EXPECT_EQ(n.response().b_first_ep, -1);
+    EXPECT_EQ(n.count().d_groups, 0);
+    EXPECT_EQ(n.count().field_no_window, 1);
+    EXPECT_EQ(n.rows({"field_window", ",not_started,"}), 1);
+}
+
+TEST(StationMoveField, RouteDsOwnGroupBesideItStartsTheWindowAndRouteBLeavesTheFieldsStations) {
+    const std::map<int, double> moved = {{1, 500.0}, {2, 400.0}, {3, 300.0}, {4, 200.0}, {5, 100.0}};
+    MoveNet n("field_window_own", fieldKeys(true), region());
+    n.epoch();
+    const auto routeD = [&](const std::set<int>& by_field) {
+        return networkStationOpenRouteD(n.fx->ctx(), n.fx->setup().stations, n.fx->traces(), n.fx->ep().se.time, n.now_s, moved, by_field);
+    };
+    EXPECT_FALSE(routeD({1, 2, 3}).starts_window) << "two of its own";
+    EXPECT_EQ(n.response().b_first_ep, -1);
+    EXPECT_TRUE(routeD({1, 2}).starts_window) << "three of its own";
+    EXPECT_GE(n.response().b_first_ep, 0);
+    EXPECT_EQ(n.response().a_group, (std::set<int>{1, 2, 3, 4, 5}));
+}
+
+TEST(StationMoveField, RouteAOpensAStationBesideItAndStartsNoWindowOnItsAccount) {
+    for (const bool field : {true, false}) {
+        MoveNet n(field ? "field_and_a" : "own_and_a", fieldKeys(true), region());
+        n.epoch();
+        networkStationOpenRouteD(n.fx->ctx(), n.fx->setup().stations, n.fx->traces(), n.fx->ep().se.time, n.now_s, {{1, 500.0}, {2, 400.0}},
+                                 field ? std::set<int>{1, 2} : std::set<int>{});
+        const StationOpenDecision one = networkStationOpenRouteA(n.fx->run(), n.fx->ep(), {{5, 20.0}});
+        EXPECT_EQ(one.open, std::vector<int>{5}) << "they count toward its group as before";
+        EXPECT_EQ(one.starts_window, !field);
+        EXPECT_TRUE(networkStationOpenRouteA(n.fx->run(), n.fx->ep(), {{5, 20.0}, {6, 20.0}, {7, 20.0}}).starts_window) << "a group by itself";
+        networkStationOpenRouteALanded(n.fx->run(), n.fx->ep(), one, {{5, 20.0}});
+        EXPECT_EQ(n.response().b_first_ep >= 0, !field);
+    }
+}
+
 TEST(StationMoveField, NothingMovedOpensNobody) {
     MoveNet n("field_rest", fieldKeys(true), region());
     quietThenStop(n, {});
@@ -146,6 +185,38 @@ TEST(StationMoveField, ANetworkThatIsNotDenseIsNotReadAndIsAnsweredAsWithoutTheK
     EXPECT_EQ(on.rows({"station_move"}), off.rows({"station_move"}));
 }
 
+/// Nobody of @p stations sees a satellite after the stop.
+void nothingSeenAt(MoveNet& n, int from) {
+    for (int i = from; i < n.n_stations; ++i)
+        for (const auto* sats : {&kGps, &kGal})
+            for (const Sat& s : *sats) n.unseen.insert({i, s.id});
+}
+
+TEST(StationMoveField, AStopAfterWhichNobodyHasAValueSaysSo) {
+    MoveNet on("field_no_values", fieldKeys(true), region()), off("field_no_values_off", fieldKeys(false), region());
+    for (MoveNet* n : {&on, &off}) {
+        for (int k = 0; k < 3; ++k) n->epoch();
+        nothingSeenAt(*n, 0);
+        n->stop(fallsOff());
+    }
+    EXPECT_EQ(on.count().field_verdicts, (std::map<std::string, long long>{{"no_values", 1}}));
+    EXPECT_EQ(on.rows({"field_read", ",no_values,", "stations=0;"}), 1);
+    EXPECT_EQ(on.rows({"field_station"}), 0);
+    EXPECT_TRUE(openStations(on).empty());
+    EXPECT_TRUE(off.count().field_verdicts.empty());
+    EXPECT_EQ(off.rows({"field_"}), 0);
+}
+
+TEST(StationMoveField, EachStopJudgesTheDensityFromTheStationsThatHaveValues) {
+    MoveNet n("field_part", fieldKeys(true), region());   // twelve near one another, six of them with values after the stop
+    for (int k = 0; k < 3; ++k) n.epoch();
+    nothingSeenAt(n, 6);
+    n.stop(fallsOff());
+    EXPECT_EQ(n.count().field_verdicts, (std::map<std::string, long long>{{"not_dense", 1}}));
+    EXPECT_EQ(n.rows({"field_read", ",not_dense,", "in_reach=6;"}), 1);
+    EXPECT_EQ(n.count().field_named, 0);
+}
+
 TEST(StationMoveField, TheRunSaysAtItsStartWhetherTheNetworkIsDense) {
     MoveNet dense("field_start", fieldKeys(true), region()), wide("field_start_wide", fieldKeys(true)), off("field_start_off", fieldKeys(false), region());
     const auto said = [](MoveNet& n) {
@@ -157,19 +228,51 @@ TEST(StationMoveField, TheRunSaysAtItsStartWhetherTheNetworkIsDense) {
     };
     EXPECT_NE(said(dense).find("DENSE: 12 of its 12 stations have 3 others within 600 km"), std::string::npos);
     EXPECT_NE(said(wide).find("NOT DENSE"), std::string::npos);
+    for (MoveNet* n : {&dense, &wide}) EXPECT_NE(said(*n).find("Each stop judges this again"), std::string::npos);
     EXPECT_TRUE(said(off).empty());
 }
 
-TEST(StationMoveField, TheFramesFloorRefusesAndIsCounted) {
-    MoveNet n("field_floor", fieldKeys(true), region());
+TEST(StationMoveField, WhereItNamesMoreThanTheFramesFloorLetsLeaveItStandsBackAndTheRoutesAreTodays) {
     Moves m;
     for (int i = 0; i < 9; ++i) m[i] = Eigen::Vector3d(0.070, -0.060, 0.010);   // nine of twelve; six may leave the frame
+    MoveNet on("field_floor", fieldKeys(true), region()), off("field_floor_off", fieldKeys(false), region());
+    quietThenStop(on, m);
+    quietThenStop(off, m);
+    const StationOpenCounters& c = on.count();
+    EXPECT_EQ(c.field_verdicts, (std::map<std::string, long long>{{"moved", 1}}));
+    EXPECT_EQ(c.field_stood_back, 1);
+    EXPECT_EQ(on.rows({"field_stands_back", ",none,", "in_frame=9;may_leave=6"}), 1);
+    EXPECT_EQ(c.field_named + c.field_opened + c.field_no_window, 0);
+    EXPECT_EQ(openStations(on), openStations(off));
+    EXPECT_EQ(c.opened_d, off.count().opened_d);
+    EXPECT_EQ(on.rows({"station_move"}), off.rows({"station_move"}));
+    EXPECT_EQ(on.rows({"read=field"}), 0);
+    EXPECT_EQ(on.response().b_first_ep, off.response().b_first_ep);
+    EXPECT_EQ(off.count().field_stood_back, 0);
+}
+
+TEST(StationMoveField, AsManyAsTheFramesFloorLetsLeaveAreOpened) {
+    MoveNet n("field_floor_six", fieldKeys(true), region());
+    Moves m;
+    for (int i = 0; i < 6; ++i) m[i] = Eigen::Vector3d(0.070, -0.060, 0.010);
     quietThenStop(n, m);
-    const StationOpenCounters& c = n.count();
-    EXPECT_EQ(c.field_named, 9);
-    EXPECT_EQ(c.field_opened, 6);
-    EXPECT_EQ(c.field_refused.at("frame_floor"), 3);
-    for (const int i : openStations(n)) EXPECT_EQ(m.count(i), 1u) << i;
+    EXPECT_EQ(n.count().field_opened, 6);
+    EXPECT_EQ(n.count().field_stood_back, 0);
+    EXPECT_EQ(n.rows({"field_stands_back"}), 0);
+}
+
+TEST(StationMoveField, TheFloorIsAskedForTheStationsThatHoldTheFrame) {
+    MoveNet n("field_floor_ask", fieldKeys(true), region());
+    n.epoch();
+    const auto ask = [&](const std::set<int>& set) { return networkStationOpenFloorAsk(n.fx->ctx(), n.fx->setup().stations, set, n.now_s); };
+    EXPECT_EQ(ask({0, 1, 2, 3, 4, 5, 6}).asked, 7);
+    EXPECT_EQ(ask({0, 1, 2, 3, 4, 5, 6}).may, 6);
+    EXPECT_TRUE(ask({0, 1, 2, 3, 4, 5, 6}).over());
+    EXPECT_FALSE(ask({0, 1, 2, 3, 4, 5}).over());
+    EXPECT_FALSE(ask({}).over());
+    n.pos(1).first_s = n.now_s - 100.0;   // in its first 600 s: it would not be opened
+    net::put(n.fx->ctx().entities.stations, StationId{2}, &net::StationState::verdict).state = net::StationVerdictState::Out;
+    EXPECT_EQ(ask({0, 1, 2, 3, 4, 5, 6}).asked, 5);
 }
 
 TEST(StationMoveFieldLoader, OffByDefaultTheKnobAndTheRefusals) {
