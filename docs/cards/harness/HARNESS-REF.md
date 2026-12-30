@@ -493,3 +493,10 @@ Unit cases: `tests/network/test_network_inject_scenarios.cpp`.
 ## Dated note, 2026-12-27: counts of wrong integers made with the simulator's graders
 
 `simnet_amb_integer.py`, `simnet_dd_reref.py`, `simnet_drift_age.py`, `simnet_t4_census.py`, `event_grade.py`, `event_frame_grade.py` and `event_dose_grade.py` left out the whole turns of wind-up at an arc's start until this day. On simulator runs that accumulate the wind-up (the golden files since 2026-10-01, card WUP) they called right integers wrong: on the record's row of 2026-12-23, 27.9 % of the double differences between fixed links on Galileo and 13.6 % on GPS, where none is wrong. Absolute shares of wrong or off integers from such runs before this date are too high. Comparisons of two runs with the same arcs carry the same error on both sides. The engine's own truth audit was not affected. Mended in `scripts/simnet_windup_turns.py`.
+
+## 2026-12-29: a wrong reading of the field over a stop (the field_misread kind)
+
+For the judge of card [SNP](../network-vehicle/SNP-STATIONS-NEW-PLACES.md). `field_misread` falsifies what the smooth field read over a stop (`network.station_open_move_field`, required) says of one `station`,
+at the first stop read from `tow` on: (`east_m`, `north_m`, `up_m`) is added to its estimate. A station that was not read, as where nothing moved, is taken as read and moved by that vector, with `sigma_m` (required, 0.001 or
+more) as its stated sigma, and the stop as one with a field. The data are not touched. One `INJECT` row a station; a station without values over the stop never fires, which the run's end reports as an error. Unit cases:
+`tests/network/test_station_move_place.cpp`.

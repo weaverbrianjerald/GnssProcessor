@@ -632,6 +632,7 @@ namespace GnssProcessor {
         st.anchor_now_slip.clear();
         st.fixed_cycle_plant_now.clear();
         st.ring_fix_plant_now.clear();
+        st.field_misread_now.clear();
 
         if (!st.armed) return se_raw;          // byte-identical path: no copy
 
@@ -1039,6 +1040,9 @@ namespace GnssProcessor {
                 st.ring_fix_plant_now.push_back(InjectRingFixPlant{
                     e.station, e.sat, std::llround(e.delta_cycles), i, e.mode == "to_tree", e.mode == "chord",
                     std::llround(e.delta2_cycles)});
+            } else if (e.kind == "field_misread") {
+                // Re-staged at every epoch until a stop is read as a smooth field.
+                st.field_misread_now.push_back(InjectFieldMisread{e.station, {e.east_m, e.north_m, e.up_m}, e.sigma_m, i});
             }
         }
         return *out;
