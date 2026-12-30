@@ -7,12 +7,12 @@
 - **status:** open
 - **summary:** An earthquake during a stop of the network moves neighboring stations alike, each by its own amount. The reading by groups (card NRT) gives a group one displacement and
   finds about half of such a field. Here the stations over the stop are read as one smooth field of displacements, and those shown to have moved go to route D, each with its own. Built,
-  default off, in no reference file; no run of the engine with the key on yet.
+  default off, in no reference file; not proven in the engine.
 - **knobs / posture:** `network.station_open_move_field` (default false). Needs `network.station_open_move`, `network.ring_fix.network_stop_test_stations` and
   `network.cycle_slip.if_phase_td_wet_delay`. Refused together with `network.station_open_move_block`.
 - **code:** `include/math/FieldRead.hpp` (the model and the rule) on `include/math/PatchModel.hpp`, `include/network/slip/StationMoveField.hpp` (its place in route D), the stage
   `passAStationMoveFieldStage`.
-- **run dirs:** none yet; desk `D:/GnssProcessorSupport/gates/week_1228/block_floor/desk/`, the build's comparison `D:/GnssProcessorSupport/gates/week_1228/field_build/`.
+- **run dirs:** cluster pages `D:/GnssProcessorSupport/gates/cluster_drop/done/fr_*`; desk `D:/GnssProcessorSupport/gates/week_1228/block_floor/desk/`, the build's comparison `D:/GnssProcessorSupport/gates/week_1228/field_build/`.
 - **source:** the managing session's order of 2026-12-29 (`gates/week_1228/orders/field_build.md`) on the desk report `gates/week_1228/reports/block-floor_02.md`.
 
 **Outcome.** Open; stage A, the code, built 2026-12-29, off. On all 478 saved desk stops the engine's form gives the desk form's answer: the same stations opened, at rest and alone, places within 0.004 mm. At
@@ -72,6 +72,21 @@ price where no other is.
 
 Measured with other runs on the machine (`FieldReadTime` in `tests/test_field_read.cpp`, disabled by default, and `field_build/times.log`). The desk form needed 0.25 s and 6 s. Of the 300 stations' time 0.5 s is
 the screen of slipped arcs, which the reading by groups shares. A stop is read once.
+
+**Key off** (cluster, e8cf86f against 1041932, forecast frozen): 19 of 19 products and every table of the record's networks equal to the byte (`fr_off_b`). The first task did not compile under Linux: the
+merged Windows build had hidden a missing include, and that the Windows headers define `near` and `far`. One unit case of the new ones failed there on a bound that depended on the draw; it now
+stands on 720 other draws.
+
+**Is it alive in the engine?** Four spent stops, key on against off, a check of the wiring that judges nothing (`fr_wire_b`):
+
+| stop | what is read | planted stations named | others named | the products |
+|---|---|---|---|---|
+| Oregon 311, 18 moved by 5 cm | a field | 15, all opened (nobody without the key) | 0 | differ from the return on |
+| Oregon 315, 17 moved by 5 cm | a field | 17, all opened (nobody without the key) | 0 | differ from the return on |
+| worldwide 144, by 5 cm | not dense: 10 of 54 in reach | none read | none | the same bytes |
+| worldwide 144, nothing moved | not dense | none read | none | the same bytes |
+
+The stations called at rest, 6 and 9, had not moved. On day 311 the opening starts route B's window, and route B opens GTPS00USA, which is at rest, as it does beside the reading by groups.
 
 **Not done in stage A:** a proof run. Links, integers, receivers, and what becomes of the stations moved by 1 to 3 cm are stage B's.
 
