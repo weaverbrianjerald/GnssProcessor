@@ -2520,8 +2520,8 @@ namespace GnssProcessor {
         /// not flagged settled: while the level agreement's guard has it on its open list, from the family's first move under
         /// that guard; where no guard stands, within the rule's 5,400 s after a move of the family, when at least five free
         /// links have stood for two minutes on a common fraction over 0.15 cycle, until that fraction is back.  The flag
-        /// rises after network.ring_fix.settled_wait_emissions.  No level, no integer and no tie changes.  Events at both
-        /// edges and a run-end line.  Needs level_agreement and settled_flags.  False (default): off, byte-identical.
+        /// rises after network.ring_fix.settled_wait_emissions.  No level, no integer and no tie changes; the receivers that
+        /// prove a station's place inside the network read the flag as well.  Events at both edges and a run-end line.  Needs level_agreement and settled_flags.  False (default): off, byte-identical.
         bool open_level_unsettled{ false };
         /// @c network.ring_fix.link_iono_screen: the link ionosphere screen (network/ar/RingFixScreen.hpp).  Every
         /// epoch, the slant ionosphere of every link with a whole pair (held, a tree edge, or about to be decided, at

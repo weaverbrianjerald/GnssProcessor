@@ -334,18 +334,19 @@ TEST(RingFixOpenLevelSeam, AGuardsOpenSatellitesAreToldFromTheFirstMoveOnAndUnti
     r.epoch(15);
     EXPECT_FALSE(r.flag("G03") || r.flag("G05"));
     EXPECT_TRUE(r.flag("G01") && r.flag("G06"));
-    // Another question replaces the guard: G05 is open still, and no move has come since.
-    r.guard({"G05", "G06"});
+    // Another question replaces the guard an epoch later: G05 is open still, and no move has come since.
     r.epoch(16);
+    r.guard({"G05", "G06"});
+    r.epoch(17);
     EXPECT_FALSE(r.flag("G05"));
     EXPECT_TRUE(r.flag("G06"));                    // open anew, told only from the next move on
     EXPECT_EQ(r.O().word.count(Key(kFamily, "G03")), 0u);
-    r.epochs(17, 26);
+    r.epochs(18, 27);
     EXPECT_TRUE(r.flag("G03"));
     r.rf().level.guards.clear();                   // the guard ends
-    r.epochs(27, 36);
+    r.epochs(28, 37);
     EXPECT_FALSE(r.flag("G05"));
-    r.epoch(37);
+    r.epoch(38);
     EXPECT_TRUE(r.flag("G05"));
     EXPECT_EQ(r.O().counters.by_guard, 2);
     EXPECT_EQ(r.O().counters.raised, 2);

@@ -12,7 +12,11 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_lf`; tools, forecasts and outputs `D:/GnssProcessorSupport/gates/week_1228/open_level/`.
 - **source:** order `gates/week_1228/orders/open_level_flag.md`; measured by hand before the build in `gates/week_1228/reports/open-level_01.md`.
 
-**Outcome.** Built on 2026-12-30, default off; the deciding runs are owed.
+**Outcome.** Built on 2026-12-30, default off. On the known networks of the second joint draw the network's word alone, without a
+receiver key, brings the six readings from 18.1, 19.9, 17.2, 11.0, 19.2 and 30.5 mm to 6.2, 7.4, 6.2, 4.1, 5.9 and 15.1 (1.9 to 8.1 without the level
+agreement). Over nine networks 12 of 422 settled readings stand over 5 mm worse than without the pair for 16, two over 10 mm for 11, and first fixes come
+as soon as before. The cost: the network's own proof receivers read the flag too, and at S33 11:00 the moved station is not taken back inside the run. Not armed;
+new cases are owed.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -28,7 +32,8 @@ the other 13 slid back by themselves until about 06:20, all of them flagged sett
 
 ## 2. Who reads the flag
 
-The network's estimation and fixing: nobody. Its emitter steps the phase counters of an unflagged signal at every emission and
+The network's estimation and fixing do not. The receivers that it runs itself to prove a station's place (the return and the
+question of the station verdict) read the stream as any receiver does, the flag included. Its emitter steps the phase counters of an unflagged signal at every emission and
 once more when the flag rises (`network.ring_fix.unsettled_steps`, armed). The built-in user and the receivers start the
 ambiguity again at every step and do not offer it to the search (`network.require_signal_integer_for_ar`, armed), so the phase
 of such a satellite carries no weight and its code stays. The receiver's key `processing.ssr_unsettled_phase_out` leaves the
@@ -68,3 +73,41 @@ These cases made the choice, so they prove nothing.
 
 RINGFIX `level_open_on` (whose word, whether the flag stood) and `level_open_off` (raised, untied, left); counts and a run-end
 line. The satellites told open and the free links' clocks are lines of the snapshot's chain memory section (`RAT`, `RAO`).
+
+## 2026-12-30: the known cases (`FORECAST_1.md`, `FORECAST_3.md`)
+
+Tasks `lf_dec_1`, `lf_dec_2` (networks, key on against off, commit 0de3dd1) and the replays `lf_rx_1`, `lf_rx_1k` (1,240 receivers on the
+cluster, one engine). N: without the pair; B: the pair, key off; F: key on, no receiver key; Fk: the same with `processing.ssr_unsettled_phase_out`. Median 3D error, mm:
+
+| reading | N | B | hand form, with the receiver's key | **F** | Fk |
+|---|---|---|---|---|---|
+| S18 E, S01 02:00 | 1.9 | 18.1 | 6.2 | **6.2** | 4.1 |
+| S18 L | 2.4 | 19.9 | 7.7 | **7.4** | 6.5 |
+| S58 E | 4.7 | 17.2 | 6.7 | **6.2** | 7.8 |
+| S58 E, next | 4.0 | 11.0 | 4.3 | **4.1** | 4.5 |
+| S58 L | 5.8 | 19.2 | 6.5 | **5.9** | 6.7 |
+| S23 E, S31 07:00 | 8.1 | 30.5 | 6.0 | **15.1** | 8.4 |
+
+S23 stands at an edge: forms of the word that differ by an epoch or two gave 5.8 to 19.8 mm there on the desk.
+
+| nine networks | B | F | Fk |
+|---|---|---|---|
+| settled readings (422) over 5 mm worse / better than N | 16 / 65 | **12 / 71** | 9 / 70 |
+| the sum of those over 5 mm worse | 223 mm | **93 mm** | 100 mm |
+| over 10 mm worse, the worst | 11, +30.8 | **2, +14.1** | 4, +23.1 |
+| first fixes over 10 min later / sooner than B | | **19 / 13 of 297** | 42 / 10 of 302 |
+| all first fixes beside B, summed | | **+30 min** | +1,115 min |
+
+By network, F: S01 02:00 (all 59 receivers) 11 worse and 17 better than N for 9 and 17, worst +14.1 for +30.8; S31 07:00 2 and 29 for 6 and 22, worst +7.0 for +22.4;
+the seven others none worse for one. **The receiver's key adds nothing in sum and costs first fixes.**
+
+**Against the forecast.** Refuted: that the network does not change. Its own proof receivers (the station's return and question) read the flag. Missed: at S01 11 settled readings
+over 5 mm worse where at most 9 were expected; S23 (15.1 for 9; with the receiver's key 8.4 for 8); with the receiver's key 22 late fixes at S01 for at most 18.
+Met: the other five readings in both forms, the late fixes otherwise, the seven other networks, nobody told without a fault.
+
+**Inside the network** (29 networks, nineteen with a moved station, nine with faulty data, one without a fault): 27 hold the same links, and the nine with faulty data and
+the one without a fault tell nobody. Wrong held and tree links are the same to the last count (2,994 and 5,452 in the 20 networks that the audit counts; the nine with
+faulty data have the same bytes in every table), 88 level moves in both. Two networks differ in their links. S01 02:00: the moved station is taken back 1.5 minutes sooner, and the question at S24 closes 2 h 10 min sooner. S33 11:00: the return's
+first proof passed at 15:16 without the key, five minutes before its limit of three hours; with it the stated sigma is still over the bar at the limit, the
+next proof begins two hours later, and the station is not taken back inside the run (17:05 without the key). The moved stations are out for 5,795 minutes for 5,711, and 16 are
+taken back at their new place inside the run for 17.

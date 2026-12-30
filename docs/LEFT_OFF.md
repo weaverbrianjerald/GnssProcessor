@@ -60,7 +60,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.station_open_field_place` | feature |  | 2026-12-29 | 1 | On its branch, not on main. A second reading of the code, then a draw on stops met by nothing: fields with shapes, false fields of 3 cm and other shapes, counts on both sides of the share. |  | [SNP-STATIONS-NEW-PLACES](cards/network-vehicle/SNP-STATIONS-NEW-PLACES.md) |
 | `network.station_open_move_block` | feature |  | 2026-12-29 | 1 | On its branch, not on main. A second reading, then the ruling; the frame's floor beside a proven side at rest is the open question. |  |  |
 | `network.station_open_move_field` | feature |  | 2026-12-29 | 1 | On its branch, not on main. A second reading of the code, then the proof on the simulator's dense bed; its Oregon half waits for the author's word on the days. |  |  |
-| `network.ring_fix.open_level_unsettled` | feature |  | 2026-12-30 | 0 | Built, being run (card OLT): the known readings of the second joint draw, then a second reader and new cases by the judge. |  | [OLT-OPEN-LEVEL-TOLD](cards/network-vehicle/OLT-OPEN-LEVEL-TOLD.md) |
+| `network.ring_fix.open_level_unsettled` | feature |  | 2026-12-30 | 0 | A second reader, then new cases by the judge with a forecast frozen first; the receiver's key processing.ssr_unsettled_phase_out is not needed beside it. |  | [OLT-OPEN-LEVEL-TOLD](cards/network-vehicle/OLT-OPEN-LEVEL-TOLD.md) |
 
 ## Found and not mended (9)
 

@@ -36,6 +36,10 @@
  * comes into the set.  No level, no integer, no tie and no other satellite's flag changes, and the settled rule's own set is as
  * without the key.
  *
+ * Every receiver on the stream reads the flag, and so do those that the network runs itself: the proof of a station that
+ * returns or is asked (network/qc/StationReturn.hpp, StationQuestion.hpp).  They leave a satellite told open out of their
+ * integers too, so such a proof can end at another epoch, and the network differs from there on.
+ *
  * ## The edges (standing invariant 7)
  *
  * RINGFIX events level_open_on (the word begins, and whether the flag stood) and level_open_off (the flag stands again: cause
