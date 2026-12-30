@@ -58,7 +58,8 @@ EPOCH_S = EL.EPOCH_INTERVAL_S
 SLOTS = "D:/GnssProcessorSupport/gates/run_queue/slots.py"
 # Topology events that a warm resume writes about itself: a leg has them and its seed cannot, so check C4 leaves them out.
 RESUME_NOTES = {"verdict_windows_restarted"}   # the station check starts its windows again (network/qc/StationVerdict.cpp)
-QUESTION_EDGES = {"sta_asked", "sta_question_closed", "sta_ask_ended"}   # a station's question begins, ends (network/qc/StationAsk.cpp)
+# A station's question is asked, its proof begins, it is closed, it ends (network/qc/StationAsk.cpp, network/qc/StationQuestion.cpp).
+QUESTION_EVENTS = {"sta_asked", "sta_question_proof", "sta_question_closed", "sta_ask_ended"}
 
 
 def _proof_again(e, t0):
@@ -70,21 +71,22 @@ def _proof_again(e, t0):
 
 def _questions_standing(path, t0):
     """The stations whose question (network.station_verdict_question) stood at the epoch before @p t0 by the events of the run at
-    @p path: asked, and not ended since."""
+    @p path, each with the detail of its last proof's row, the place the question is measured from: a proof begun, and no end since."""
     stands = {}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
-                if r["tier"] == "TOPOLOGY" and float(r["tow"]) < t0 - 1e-3 and r["event"] in QUESTION_EDGES:
-                    stands[r["station"]] = r["event"] == "sta_asked"
-    return {s for s, on in stands.items() if on}
+                if r["tier"] == "TOPOLOGY" and float(r["tow"]) < t0 - 1e-3 and r["event"] in QUESTION_EVENTS:
+                    stands[r["station"]] = r["detail"] if r["event"] == "sta_question_proof" else ""
+    return {s: place for s, place in stands.items() if place}
 
 
 def _questions_again(events, standing):
     """The stations at which a standing question goes on and its proof begins again: the state holds the question and not its receiver
-    (network/state/StationMemory.cpp).  Among @p events one row sta_question_proof at a station of @p standing; two are no such note."""
-    proofs = [e[2] for e in events if e[0] == "sta_question_proof"]
-    return {s for s in proofs if s in standing and proofs.count(s) == 1}
+    (network/state/StationMemory.cpp).  Among @p events one row sta_question_proof at a station of @p standing, with the same place; two
+    rows are no such note."""
+    proofs = [e[2:4] for e in events if e[0] == "sta_question_proof"]
+    return {s for s, place in proofs if standing.get(s) == place and [q for q, _ in proofs].count(s) == 1}
 
 
 def _resume_note(e, t0, again=(), questions=()):
