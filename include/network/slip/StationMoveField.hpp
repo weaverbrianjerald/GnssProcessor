@@ -1,0 +1,50 @@
+#pragma once
+/**
+ * @file StationMoveField.hpp
+ * @brief A smooth field of displacements read over a stop of the network: its place in route D of the earthquake response
+ *        (@c network.station_open_move_field).
+ *
+ * Route D reads each station by itself, and over an hour's stop one station does not show a move of 5 cm.  math/FieldRead.hpp has the
+ * model: neighbours moved alike, each by its own amount.  It takes the place of the reading by groups
+ * (network/slip/StationMoveBlock.hpp, whose input it shares): over a stop one of the two reads, never both.
+ *
+ * Read once for each stop, at the network's first epoch after it, on the values that the unit has formed
+ * (@ref EpochEvents, @c slip.stop_values).  There is no response of its own.  A station shown to have moved enters route D's readings
+ * as read, with the displacement the field gives it (@ref stationMoveTakeField); route D asks the guards and the frame's floor, opens
+ * it and follows it until it settles.
+ *
+ * Only in a dense network (@ref fieldNetwork).  Elsewhere nothing is read and routes A to D stay as they are: a line at the run's
+ * start (@ref networkStationMoveFieldArm), an event and a counter at each stop say so.
+ *
+ * The two edges: the opening is route D's event at this epoch, beside one @c field_read event and one @c field_station event for each
+ * station that moved or stands alone; the way back is route D's own (the opened sigmas, the settling, the return into the frame).
+ *
+ * The stations shown to stand at their places (@c FieldStationVerdict::AtRest) are named in the event and counted; the frame's floor
+ * does not read them yet.
+ */
+
+#include "math/FieldRead.hpp"
+#include "network/slip/StationMove.hpp"    // StationMoveReading
+
+#include <Eigen/Dense>
+
+namespace GnssProcessor {
+
+struct NetworkRun;
+
+/**
+ * @brief Puts the displacement that a field gives a station into its reading, as if route D had read it
+ *        (@ref stationMoveTakeBlock).
+ * @param r    Written: its decision.
+ * @param ecef The station (m).
+ * @param s    What was read of it.
+ */
+void stationMoveTakeField(StationMoveReading& r, const Eigen::Vector3d& ecef, const FieldStationRead& s);
+
+/**
+ * @brief Says at the run's start whether the network is dense enough for @c network.station_open_move_field; no-op without the key.
+ * @param run The run (its stations' coordinates).
+ */
+void networkStationMoveFieldArm(NetworkRun& run);
+
+}  // namespace GnssProcessor

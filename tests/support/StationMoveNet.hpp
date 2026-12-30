@@ -4,7 +4,8 @@
  * @brief A made-up network with real slip detectors whose stations can be moved: the PASS A stages of route D of the earthquake
  *        response (network/slip/StationMove.hpp), epoch by epoch and over a stop of the network.
  *
- * Used by tests/network/test_station_move.cpp and tests/network/test_station_move_block.cpp.
+ * Used by tests/network/test_station_move.cpp, tests/network/test_station_move_block.cpp and
+ * tests/network/test_station_move_field.cpp.
  */
 
 #include "NetworkTestRun.hpp"

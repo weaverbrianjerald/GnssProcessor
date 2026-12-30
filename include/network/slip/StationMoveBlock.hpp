@@ -65,7 +65,9 @@ StationMoveBlockInput stationMoveBlockInput(const std::vector<HeldSideValue>& va
  * @param d_ecef The displacement, Earth-fixed (m).
  * @param stat   The evidence, in powers of ten.
  * @param bar    What it had to reach.
+ * @param by     What it was read from.
  */
-void stationMoveTakeBlock(StationMoveReading& r, const Eigen::Vector3d& d_ecef, double stat, double bar);
+void stationMoveTakeBlock(StationMoveReading& r, const Eigen::Vector3d& d_ecef, double stat, double bar,
+                          StationMoveReadBy by = StationMoveReadBy::Block);
 
 }  // namespace GnssProcessor

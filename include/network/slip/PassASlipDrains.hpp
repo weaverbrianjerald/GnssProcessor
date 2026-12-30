@@ -129,6 +129,19 @@ StationOpenDecision passAStationMoveSettleStage(const PassAView& v, const Satell
 std::set<int> passAStationMoveBlockStage(const PassAView& v, StationMoveEpoch& moves);
 
 /**
+ * @brief Reads the stations of a stop as one smooth field of displacements and hands those that moved to route D
+ *        (@c network.station_open_move_field; network/slip/StationMoveField.hpp).
+ *
+ * Sited where @ref passAStationMoveBlockStage is; one of the two keys is on.  Writes the readings of the stations that moved, one
+ * @c field_read event, one @c field_station event for each station that moved or stands alone, and the run-end counters.
+ *
+ * @param v     The PASS A view of the epoch.
+ * @param moves Route D's readings over the stop; written: the stations that moved, as read.
+ * @return Those stations; none with the key off, without values, or where the network is not dense.
+ */
+std::set<int> passAStationMoveFieldStage(const PassAView& v, StationMoveEpoch& moves);
+
+/**
  * @brief At the first epoch after a stop of the whole network: route D reads the stations' moves over the stop.
  *
  * With the test of the held integers the slip detectors start anew there (@ref networkStopReturn), and the epoch's own
@@ -140,7 +153,9 @@ std::set<int> passAStationMoveBlockStage(const PassAView& v, StationMoveEpoch& m
  * moved (network/ar/RingFixStopStation.hpp).
  *
  * With @c network.station_open_move_block the stations are read together with their neighbours in between, and those of a group
- * that moved are answered as read, with the group's displacement (network/slip/StationMoveBlock.hpp).
+ * that moved are answered as read, with the group's displacement (network/slip/StationMoveBlock.hpp).  With
+ * @c network.station_open_move_field in its place they are read as one smooth field, each with a displacement of its own
+ * (network/slip/StationMoveField.hpp).
  *
  * @param v The PASS A view of the epoch.
  */

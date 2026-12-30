@@ -544,6 +544,8 @@ namespace GnssProcessor {
         bool   open_move{false};
         /// network.station_open_move_block: over a stop, neighbours read together for route D (network/slip/StationMoveBlock.hpp).
         bool   open_move_block{false};
+        /// network.station_open_move_field: over a stop, a smooth field of displacements read for route D (network/slip/StationMoveField.hpp).
+        bool   open_move_field{false};
         /// network.station_open_move_false_per_day: route D's one number, and the level of the misfit test
         /// (stationMisfitLevel, network/qc/Raim.hpp).  Read from the file whether the response is on or not.
         double open_move_false_per_day{0.0288};

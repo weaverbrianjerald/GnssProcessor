@@ -137,6 +137,13 @@ PatchSolution patchSolve(const PatchModel& m, const std::vector<PatchSet>& sets,
  */
 void patchReweigh(PatchModel& m, const std::vector<PatchSet>& sets);
 
+/**
+ * @brief The same beside a displacement of every station.
+ * @param m            Written; to be averaged again.
+ * @param displacement Stations x 3 (east, north, up; m).
+ */
+void patchReweighBeside(PatchModel& m, const Eigen::MatrixXd& displacement);
+
 /// @brief One station's values against the parts and growths of a solution.
 PatchAsked patchAsk(const PatchModel& m, const PatchSolution& s, int station);
 

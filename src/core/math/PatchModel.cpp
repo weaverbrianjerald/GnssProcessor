@@ -114,6 +114,15 @@ Eigen::VectorXd othersBeside(const PatchModel& m, const Eigen::MatrixXd& d) {
     return m.others.solve(m.others_rhs - m.coupling.transpose() * Eigen::Map<const Eigen::VectorXd>(rows.data(), rows.size()));
 }
 
+/// Every station's displacement (stations x 3) from those of its set; the others at rest.
+Eigen::MatrixXd displacementsOf(const std::vector<PatchSet>& sets, const Eigen::MatrixXd& x, int stations) {
+    Eigen::MatrixXd d = Eigen::MatrixXd::Zero(stations, 3);
+    for (std::size_t j = 0; j < sets.size(); ++j)
+        for (int s = 0; s < stations; ++s)
+            if (sets[j][static_cast<std::size_t>(s)]) d.row(s) = x.row(static_cast<Eigen::Index>(j));
+    return d;
+}
+
 void arrange(PatchModel& m, const PatchInput& in) {
     const int n = static_cast<int>(in.position.size());
     std::vector<std::vector<const PatchArc*>> of(static_cast<std::size_t>(n));
@@ -240,27 +249,24 @@ PatchSolution patchSolve(const PatchModel& m, const std::vector<PatchSet>& sets,
         const Eigen::VectorXd x = out.covariance * A;
         for (int j = 0; j < g; ++j) out.x.row(j) = x.segment<3>(3 * j).transpose();
     }
-    Eigen::MatrixXd d = Eigen::MatrixXd::Zero(n, 3);
-    for (int s = 0; s < n; ++s)
-        if (of[static_cast<std::size_t>(s)] >= 0) d.row(s) = out.x.row(of[static_cast<std::size_t>(s)]);
-    const Eigen::VectorXd others = othersBeside(m, d);
+    const Eigen::VectorXd others = othersBeside(m, displacementsOf(sets, out.x, n));
     out.part_m = others.head(m.satellites());
     out.growth_m = others.tail(n);
     return out;
 }
 
 void patchReweigh(PatchModel& m, const std::vector<PatchSet>& sets) {
-    const PatchSolution sol = patchSolve(m, sets, kOpenedM);
-    Eigen::VectorXd others(m.satellites() + m.stations());
-    others << sol.part_m, sol.growth_m;
+    patchReweighBeside(m, displacementsOf(sets, patchSolve(m, sets, kOpenedM).x, m.stations()));
+}
+
+void patchReweighBeside(PatchModel& m, const Eigen::MatrixXd& displacement) {
+    const Eigen::VectorXd others = othersBeside(m, displacement);
     std::vector<Eigen::VectorXd> off(m.station.size());
     std::vector<double> pool;
     for (int s = 0; s < m.stations(); ++s) {
         const PatchStation& st = m.station[static_cast<std::size_t>(s)];
         if (!st.counts) continue;
-        Eigen::VectorXd e = lessOthers(m, s, others);
-        for (std::size_t j = 0; j < sets.size(); ++j)
-            if (sets[j][static_cast<std::size_t>(s)]) e -= st.design * sol.x.row(static_cast<Eigen::Index>(j)).transpose();
+        const Eigen::VectorXd e = lessOthers(m, s, others) - st.design * displacement.row(s).transpose();
         const Eigen::MatrixXd M = precisionOf(m, st, Eigen::VectorXd::Ones(e.size()), /*free=*/false);
         off[static_cast<std::size_t>(s)] = (M * e).cwiseAbs().cwiseQuotient(M.diagonal().cwiseMax(1e-12).cwiseSqrt());
         const Eigen::VectorXd& z = off[static_cast<std::size_t>(s)];
@@ -274,7 +280,7 @@ void patchReweigh(PatchModel& m, const std::vector<PatchSet>& sets) {
             m.station[s].weight(k) = z < kStandsOff ? 1.0 : z < 2.0 * kStandsOff ? (kStandsOff / z) * (kStandsOff / z) : kNotAtAll;
         }
     // The parts' spread: their squares and what is not known of them, a satellite far off for less.
-    const Eigen::VectorXd square = sol.part_m.cwiseAbs2() + m.others_inverse.diagonal().head(m.satellites());
+    const Eigen::VectorXd square = others.head(m.satellites()).cwiseAbs2() + m.others_inverse.diagonal().head(m.satellites());
     for (int round = 0; round < kSpreadRounds; ++round) {
         const double t2 = m.part_spread_m * m.part_spread_m;
         m.part_weight = (kPartDof + 1.0) * (kPartDof + square.array() / t2).inverse().matrix();
