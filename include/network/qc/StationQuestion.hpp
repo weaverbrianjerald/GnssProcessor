@@ -16,7 +16,7 @@
  *
  * | the proof | the question | the station |
  * |---|---|---|
- * | settles at the held place | closed | stays in and begins afresh |
+ * | settles at the held place | closed | stays in; asked again within two hours of such a closing, it begins afresh |
  * | settles at another place, taken | closed | goes out with that proof written down; adopted when a second receiver agrees (network/qc/StationSecondProof.hpp) |
  * | not settled yet, its integers held, far from the held place (@ref stationQuestionFar) | closed | goes out; a new receiver proves its place there |
  * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
@@ -43,9 +43,10 @@
  * its place, it took wrong integers, kept them when the fault was over, and settled or stalled at a wrong place.  A station that did
  * move is adopted later by the minutes from its question to the word, and gives nothing else up: it is out from the same epoch.
  *
- * **A closing at the held place gives a fresh start.**  The place is right, so what made the links refused is what the solve carries of the
- * station.  Left as it was, a station was asked again five minutes after each of three closings and held one link for three hours.  At
- * the closing it gives back every integer, its carries and its chain memory are dropped at the next epoch
+ * **Its place found right twice, a station begins afresh.**  When a question that was asked within @ref StationAskRule::kAgainS of a
+ * closing at the held place closes there again, what makes the links refused is what the solve carries of the station.  Left as it was, a
+ * station was asked again five minutes after each of three closings and held one link for three hours.  Not at the first closing: most
+ * stations go on well after it, and a fresh start costs an hour of links.  At the closing it gives back every integer, its carries and its chain memory are dropped at the next epoch
  * (@ref networkStationVerdictColdReturn), it gets new integers under the bar of a return and is nobody's datum receiver for an hour.  It
  * has not been out: a later naming is read as a first one.
  *
@@ -189,8 +190,8 @@ void stationQuestionOut(NetworkRun& run, const GnssTime& time, int station, net:
                         const StationUserEpoch& e, bool settled);
 
 /**
- * @brief Closes a question whose proof settled at the held place: the bar and the question end, the receiver with them, and the station
- *        begins afresh (the file comment): every integer given back, a cold entry at the next epoch, the bar of a return.
+ * @brief Closes a question whose proof settled at the held place: the bar and the question end, the receiver with them, and a station
+ *        asked again within the wait after such a closing begins afresh (the file comment): every integer given back, a cold entry at the next epoch, the bar of a return.
  * @param run       The run (written: the question's receiver, the ring fix's links, the window of the count, the counters, the traces).
  * @param ep        The epoch, read: se, clock.
  * @param station   The roster index.

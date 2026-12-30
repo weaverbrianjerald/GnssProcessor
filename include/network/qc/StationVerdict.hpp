@@ -438,7 +438,7 @@ bool stationVerdictRestart(net::StationVerdictRecord& rec);
 void stationVerdictNetVarianceRestart(StationVerdictCounters& c);
 
 /**
- * @brief What a station begins again with at a return, and where a question closes at its held place
+ * @brief What a station begins again with at a return, and where a repeated question closes at its held place
  *        (network/qc/StationQuestion.hpp): its cold entry pending, its guard started again, its suspect episode closed.
  * @param rec The station's record (written).
  */

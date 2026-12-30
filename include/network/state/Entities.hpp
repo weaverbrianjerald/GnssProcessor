@@ -934,7 +934,7 @@ struct StationVerdictRecord {
     StationAskState ask;             ///< The question that stands at the station (network.station_verdict_ask); not in the snapshot.
 
     /**
-     * @brief Whether the station began afresh within some time: by a return, or where a question closed at its held place.
+     * @brief Whether the station began afresh within some time: by a return, or where a repeated question closed at its held place.
      * @param now_s    The epoch (continuous GPS seconds).
      * @param within_s The time (s).
      */

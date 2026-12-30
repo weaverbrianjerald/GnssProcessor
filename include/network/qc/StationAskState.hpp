@@ -71,7 +71,8 @@ struct StationAskState {
     double easing_s{-1.0};    ///< Since when its bar has ended and its links come back one an epoch, its datum roles still given up (continuous GPS seconds; -1: no).
     StationBarBy bar_by{StationBarBy::Question};   ///< What set the bar.
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
-    double fresh_s{-1.0};     ///< When its last closing at the held place gave it a fresh start: no datum receiver for an hour, as after a return (continuous GPS seconds; -1: none).
+    double fresh_s{-1.0};     ///< When a closing at the held place last gave it a fresh start: no datum receiver for an hour, as after a return (continuous GPS seconds; -1: none).
+    bool   again{false};      ///< The question that stands was asked within the wait after a closing at the held place.
     double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
     double ordinary_s{-1.0};  ///< The end of its last window with an ordinary count (continuous GPS seconds; -1: none yet).
@@ -188,7 +189,8 @@ struct StationQuestionCounters {
     long long ended_other = 0;        ///< Bars dropped: an out edge, an opening.
     long long eased = 0;              ///< Easings ended by an ordinary window with evidence.
     double    bar_minutes = 0.0;      ///< Minutes barred, of the bars ended.
-    long long fresh_links = 0;        ///< Integers given back at the closings at the held place: the fresh start.
+    long long fresh_links = 0;        ///< Integers given back at fresh starts.
+    long long fresh = 0;              ///< Closings at the held place that gave a fresh start: the station had been asked again within the wait.
     double    held_minutes = 0.0;     ///< Minutes from the question to its closing at the held place, summed.
 };
 

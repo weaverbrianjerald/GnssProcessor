@@ -441,7 +441,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
                 counts += fmt::format("{}{}:{}/{}", counts.empty() ? "" : ",", letter, nk.second, nk.first);
             net::StationVerdictRecord& rec = net::put(sta_rows, StationId{station}, &net::StationState::verdict);
             const int asked = rec.ask.asked + 1;
-            const double ordinary_s = rec.ask.ordinary_s;
+            const double ordinary_s = rec.ask.ordinary_s, fresh_s = rec.ask.fresh_s;
             const std::string systems = proof ? stationAskSystems(own, others) : std::string();
             const double barred_s = rec.ask.barred() ? rec.ask.barred_s : proof ? -1.0 : now_s;
             const std::string bar_of = rec.ask.barred() ? rec.ask.bar_of : std::string();   // a return's bar goes on
@@ -451,6 +451,8 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             rec.ask.bar_of = bar_of;
             rec.ask.bar_by = bar_by;
             rec.ask.ordinary_s = ordinary_s;
+            rec.ask.fresh_s = fresh_s;
+            rec.ask.again = waiting;
             rec.ask.open_s = now_s;
             rec.ask.p_ask = p;
             rec.ask.asked = asked;

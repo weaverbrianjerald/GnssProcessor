@@ -13,7 +13,7 @@
  *   - the run: rule K and the missing answer take nobody out, no bar; the integers since the last ordinary window are
  *     given back; another out edge and an opening end the question; the settle limit and a stop of the whole network begin
  *     its proof again and leave it standing; off, nothing of it is read;
- *   - a closing at the held place: the station begins afresh, every integer given back, its carries dropped at the next epoch, under
+ *   - a closing at the held place leaves the station what it holds; asked again within the wait, it begins afresh at the next: every integer given back, its carries dropped at the next epoch, under
  *     the bar of a return, nobody's datum receiver for an hour, and it has not been out;
  *   - a datum receiver: whose a station is; one that asks, or becomes one while its question stands, goes out in the same
  *     epoch; another station, one whose roles are kept and the form without a bar stay in;
@@ -316,7 +316,7 @@ TEST(StationQuestionRun, WhatItDecidedSinceItsLastOrdinaryWindowIsGivenBack) {
     EXPECT_EQ(r.n().given_up, 1);
 }
 
-TEST(StationQuestionRun, AClosingAtTheHeldPlaceBeginsTheStationAfresh) {
+TEST(StationQuestionRun, AskedAgainAfterAClosingAtTheHeldPlaceItBeginsAfresh) {
     QuestionRun r("fresh", [](nlohmann::json& j) { arm(j); j["network"]["station_verdict_question"] = "quiet"; });
     r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
     NetworkRingFix& rf = *r.fx->ctx().carry.ring_fix;
@@ -336,6 +336,27 @@ TEST(StationQuestionRun, AClosingAtTheHeldPlaceBeginsTheStationAfresh) {
     se.time.tow = 261060.0 + 30.0 * r.epoch;
     NetworkEpoch ep(se);
     ep.clock.pl_now_s = r.now();
+    // The first closing leaves the station what it holds.
+    EXPECT_FALSE(r.rec().ask.again);
+    r.rec().ask.fresh_s = kStart - 600.0;
+    stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
+    EXPECT_FALSE(r.rec().ask.open());
+    EXPECT_TRUE(r.rec().ask.easing());
+    EXPECT_TRUE(rf.links.at({3, "G05", "L1C", "L2W"}).held);
+    EXPECT_FALSE(r.rec().return_pending);
+    EXPECT_EQ(r.q().fresh, 0);
+    // A less probable count within the wait asks again; the station's state is not changed by its being asked.
+    r.rec().state = S::In;
+    r.rec().ask.p_ask = 1.0;
+    r.run(2 * 20, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    EXPECT_TRUE(r.rec().ask.again);
+    EXPECT_EQ(r.rec().ask.fresh_s, kStart - 600.0);   // the hour of an earlier fresh start goes on
+    r.proofSince(6000.0);
+    r.rec().state = S::Suspect;
+    rf.links.at({3, "G05", "L1C", "L2W"}).held = true;
+    se.time.tow = 261060.0 + 30.0 * r.epoch;
+    ep.clock.pl_now_s = r.now();
     const long long before = r.n().given_up;
     stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
     EXPECT_FALSE(r.rec().ask.open());
@@ -344,6 +365,7 @@ TEST(StationQuestionRun, AClosingAtTheHeldPlaceBeginsTheStationAfresh) {
     EXPECT_TRUE(rf.links.at({5, "G05", "L1C", "L2W"}).held);
     EXPECT_EQ(r.n().given_up - before, 1);
     EXPECT_EQ(r.q().fresh_links, 1);
+    EXPECT_EQ(r.q().fresh, 1);
     EXPECT_EQ(r.fx->ctx().carry.station_ask.window.count(3), 0u);   // what was refused before asks nothing
     EXPECT_TRUE(r.rec().ask.barred());                              // the bar of a return, until its first ordinary window
     EXPECT_EQ(r.rec().ask.bar_by, StationBarBy::Return);
@@ -679,6 +701,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     w.rec().ask.again_s = kStart + 7200.0 / 7.0;
     w.rec().ask.opened_first = true;
     w.rec().ask.fresh_s = kStart + 1.0 / 7.0;
+    w.rec().ask.again = true;
     w.rec().ask.restart_system = 'G';
     const net::StationAskState a = w.rec().ask;
     long long n = 0;
@@ -700,6 +723,8 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     EXPECT_EQ(b.asked, a.asked);
     EXPECT_EQ(b.ordinary_s, a.ordinary_s);
     EXPECT_EQ(b.fresh_s, a.fresh_s);
+    EXPECT_TRUE(b.again);
+    EXPECT_FALSE(r.rec(3).ask.again);
     EXPECT_EQ(b.opened_first, a.opened_first);
     EXPECT_EQ(b.restart_system, a.restart_system);
     EXPECT_FALSE(r.rec(3).ask.open());
