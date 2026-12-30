@@ -17,6 +17,7 @@
  *  - per axis @c PA,<station>,<0 east, 1 north, 2 up>,<offset>,<variance>,<last seen>,<first variance>,<n>,<n pairs of a parameter's number
  *    and its coefficient>;
  *  - @c PO,<station>,<the fields of net::StationPositionOpening in their order>, its last opening by the earthquake response.
+ *  - @c PP,<station>,<the fields of net::StationPositionGiven in their order>, after @c PO, only where that opening was about a given place.
  *
  * The offset belongs to the coordinate: where this run holds the station elsewhere (its configured coordinate was corrected between the two
  * runs), the offsets take up the difference, so the antenna stays where it was.  A station with a damaged line begins anew, alone.

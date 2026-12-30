@@ -101,6 +101,7 @@ namespace net { struct StationPositionCarry; struct StationPositionOpening; }   
 struct CongruenceHit;       // network/qc/Congruence.hpp
 struct StationPositionPull;  // network/carry/StationPositionPrior.hpp
 struct GnssTime;            // math/TimeUtils.hpp
+struct StationMovePlace;    // network/slip/StationMove.hpp
 struct StationPhaseMisfit;  // network/qc/Raim.hpp
 
 /// Why a station at the bar was not opened.
@@ -307,6 +308,20 @@ struct StationOpenCounters {
     long long field_stood_back{0};  ///< Stops at which it named more stations than the frame's floor lets leave: nobody handed over.
     long long field_no_window{0};   ///< Stops at which its stations alone would have started route B's window.
     std::map<std::string, long long> field_refused;    ///< ... that it did not, by cause.
+    // Stations opened about the places a field gives them (@c network.station_open_field_place; network/slip/StationMovePlace.hpp).
+    long long place_stops{0};          ///< Stops with a field, their stations counted.
+    long long place_acted{0};          ///< ... at which it acted.
+    long long place_opened{0};         ///< Stations opened about a given place.
+    long long place_opened_loose{0};   ///< ... about the old place at the response's opened sigmas (beside the field or alone).
+    long long place_unread{0};         ///< ... the same, because they could not be read at the first epoch after the stop.
+    long long place_held{0};           ///< Stops at which one station stayed held (@c network.station_open_field_place_hold_one).
+    long long place_refused{0};        ///< ... not opened (in their first 600 s, or out by the station verdict).
+    std::map<std::string, long long> place_judged;   ///< The judge's answers ("keep", "give_back", "ask_again", "undecided").
+    long long place_overtaken{0};      ///< Readings that a new one overtook before the judge had decided.
+    long long place_back{0};           ///< Stations that went back to their old places.
+    long long place_rejoined{0};       ///< Openings about a given place that ended by the stability test: the station holds the frame again.
+    long long place_back_rejoined{0};  ///< ... of stations that had gone back.
+    long long place_closed_limit{0};   ///< ... of either, closed by the limit.
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
     long long prom_mismatch{0};     ///< Of those, epochs where a station's two prominences differ.
     double    prom_max_diff{0.0};   ///< The largest difference seen (0 expected).
@@ -406,12 +421,15 @@ StationOpenFloorAsk networkStationOpenFloorAsk(const NetworkRunContext& ctx, con
  * @param now_s    The epoch (continuous GPS seconds).
  * @param moved    Station index -> the statistic of its move.
  * @param by_field Those of @p moved that were read as one field over a stop: they do not start route B's window.
+ * @param places   Those opened about a new place, without asking the frame's floor; for the others the floor holds on the stations
+ *                 that remain in the frame.  Null or empty: none.
  * @return The decision: the stations opened, and every other one of @p moved refused with its cause.
  */
 StationOpenDecision networkStationOpenRouteD(NetworkRunContext& ctx, const std::vector<NetStation>& stations,
                                              NetworkRunTraces& traces, const GnssTime& time, double now_s,
                                              const std::map<int, double>& moved,
-                                             const std::set<int>& by_field = {});
+                                             const std::set<int>& by_field = {},
+                                             const std::map<int, StationMovePlace>* places = nullptr);
 
 /// The farthest back route C dates an event (s): the regular sweep's spacing.
 inline constexpr double kStationOpenEventBackS = 300.0;

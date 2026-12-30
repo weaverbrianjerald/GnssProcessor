@@ -135,8 +135,11 @@ std::set<int> passAStationMoveBlockStage(const PassAView& v, StationMoveEpoch& m
  * Sited where @ref passAStationMoveBlockStage is; one of the two keys is on.  Writes the readings of the stations that moved, one
  * @c field_read event, one @c field_station event for each station that moved or stands alone, and the run-end counters.
  *
+ * With @c network.station_open_field_place, and enough stations estimated to have moved, every station read is handed over with its new place
+ * (@c StationMoveEpoch::places, network/slip/StationMovePlace.hpp), beside a @c field_place event at each stop with a field.
+ *
  * @param v     The PASS A view of the epoch.
- * @param moves Route D's readings over the stop; written: the stations that moved, as read.
+ * @param moves Route D's readings over the stop; written: the stations handed over, as read, and their new places.
  * @return Those stations; none with the key off, without values, or where the network is not dense.
  */
 std::set<int> passAStationMoveFieldStage(const PassAView& v, StationMoveEpoch& moves);
@@ -155,7 +158,7 @@ std::set<int> passAStationMoveFieldStage(const PassAView& v, StationMoveEpoch& m
  * With @c network.station_open_move_block the stations are read together with their neighbours in between, and those of a group
  * that moved are answered as read, with the group's displacement (network/slip/StationMoveBlock.hpp).  With
  * @c network.station_open_move_field in its place they are read as one smooth field, each with a displacement of its own
- * (network/slip/StationMoveField.hpp).
+ * (network/slip/StationMoveField.hpp).  The judge of an earlier stop's places (@ref networkStationPlaceJudge) is asked first, at every epoch.
  *
  * @param v The PASS A view of the epoch.
  */
