@@ -17,7 +17,7 @@
 
 **Outcome.** Open; stage A, the code, built 2026-12-29, off. On all 478 saved desk stops the engine's form gives the desk form's answer: the same stations opened, at rest and alone, places within 0.004 mm. At
 the desk, on two days that no version of the form had met, it reads 80 to 87 percent of the stations moved by over 3 cm in a field that falls off with distance, where the reading by groups finds 51 to 53
-percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. What it does to integers and receivers is not known: the proof is stage B and is not ordered yet.
+percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. Stage B, the proof, has its forecast frozen; a trial on spent stops found a harm where three quarters of the network moved.
 
 ## What it does not do
 
@@ -90,3 +90,24 @@ The stations called at rest, 6 and 9, had not moved. On day 311 the opening star
 
 **Not done in stage A:** a proof run. Links, integers, receivers, and what becomes of the stations moved by 1 to 3 cm are stage B's.
 
+## 2026-12-29: the small mend, and the trial of stage B
+
+**The mend** (38ad4ed, only with the key on; from the second reading of stage A). A stop after which no station has a value writes its `field_read` event (`no_values`) and its counter. The line at the run's start says that
+each stop judges the density again, from the stations that have values over it. With the key off nothing of it is reached: the stage returns at the key, and `fieldRead` has no other caller. Two new unit
+cases; the suite on the cluster: 7,931 cases, 7,874 passed, 57 skipped, 0 failed (`fp_unit_a`).
+
+**The trial** (ae3b099; four spent stops of an hour, two on the dense simulator bed and Oregon 311 and 315; it judges nothing; `gates/week_1228/field_proof/`). Two hours after the return, eight stops with a
+field that falls off by 7 cm or a fault off the coast:
+
+| | key off | the reading by groups | the field | opened by hand |
+|---|---:|---:|---:|---:|
+| moved stations opened, of 125 | 51 | 74 | 108 | 123 |
+| over 3 cm from their place at the end | 71 | 48 | 16 | 3 |
+| wrong link-epochs | 1,726 | 1,342 | 0 | 0 |
+| right link-epochs, thousands | 891.6 | 894.3 | 906.8 | 914.7 |
+| stations at rest opened, of 119 | 1 | 4 | 1 | 1 |
+
+**Where 34 of 45 stations moved by 5 cm the key does harm** (four stops): stations at rest opened 25 for 10, right link-epochs 389.9 for 440.2 thousand. The stations opened by hand do harm too (18 for 10, 408.0): the frame's
+floor lets 22 leave, the others that moved hold the frame, and route B's window opens the ones at rest. Wrong link-epochs fall there, 388 for 1,390.
+
+The forecast of the proof is frozen (`FORECAST_field.md`, c15ee3e020a00692): the dense simulator bed and Oregon 2026 days 307 to 309, no run made. Receivers have not been tried.
