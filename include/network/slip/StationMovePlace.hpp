@@ -43,8 +43,16 @@
  * A give-back hands the whole frame back.  The frame's condition holds the mean of the stations in the frame, whatever they are: with the
  * given ones out, a few opened without a place would hold it alone.  Such a station passes the test for the frame at a stated sigma of
  * centimetres, since that sigma is the test's own tolerance, and goes on settling by as much; with its mean held, the whole network walks by
- * that amount instead (80 mm at one stop).  So the stations without a place leave the frame with the given ones, at the offsets and variances they have, and
+ * that amount instead (80 mm at one stop).
+ *
+ * So a station that could not be read goes back too.  It was opened only because of the field, and the judge has just said that nobody moved: it
+ * stands at its old place again, at the sigma it was known to before the opening and the prior's own.  The ties of its loose position to its other
+ * parameters go; those keep what they are worth without the position.  A station that was opened for a reason of its own (read beside the
+ * field or alone, or by route D's reading of its own values) leaves the frame with the others at the offset and variance it has, and
  * while one that went back is still settling (two hours at the most) nobody but those that went back enters the frame, by the test or by the limit.
+ *
+ * A station that went back is to the station verdict's question as if it had never been opened (@ref stationCarriedPlace): it is read from its held
+ * coordinate and may begin afresh there, unless its old place is itself one that an earlier move had carried away from that coordinate.
  *
  * Its minutes are minutes with data: a further stop (a step of more than @ref kPlaceStopS) defers the times still ahead, a restart's gap as well.
  *
@@ -57,9 +65,9 @@
  * (network/state/StationPositionMemory.hpp): a restart between the return and the decision keeps it.
  *
  * Events, all under STATION_OPEN: @c field_place (the count at each stop with a field, whether it acts), @c field_place_open (each station's place and
- * sigma; @c place, @c loose or @c unread), @c field_place_held (the one that stays), @c field_judge (each time asked: both numbers and what follows), @c field_place_back (each station that goes back).  The way back into the frame is
- * the response's own (@c position_settled, @c frame_joined).  At a give-back @c field_place_rest names each station without a place: it
- * @c leaves the frame or @c waits outside it.
+ * sigma; @c place, @c loose or @c unread), @c field_place_held (the one that stays), @c field_judge (each time asked: both numbers and what follows), @c field_place_back (each station that goes back; @c back, or @c back_unread for one that could not be read).  The way back into the frame is
+ * the response's own (@c position_settled, @c frame_joined).  At a give-back @c field_place_rest names each station opened for a reason of its
+ * own: it @c leaves the frame or @c waits outside it.
  *
  * Off (the default) nothing is read or written and every output is unchanged to the byte.
  */

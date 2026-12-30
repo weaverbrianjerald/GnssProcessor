@@ -759,6 +759,13 @@ TEST(StationQuestionPlace, OnlyAStationWhoseOpeningHasEndedAndOnlyWithTheField) 
     EXPECT_EQ(p->enu, Eigen::Vector3d(0.004, 0.041, 0.0));
     EXPECT_NEAR(p->sigma_enu.x(), 0.002, 1e-15);
     EXPECT_FALSE(stationCarriedPlace(r.fx->ctx(), 4));
+    pc.opening->given.emplace();   // it went back to its old place at a give-back: the held coordinate is its own again
+    pc.opening->given->back = true;
+    pc.opening->given->old_enu = {0.004, 0.015, 0.0};
+    EXPECT_FALSE(stationCarriedPlace(r.fx->ctx(), 3));
+    pc.opening->given->old_enu = {0.004, 0.041, 0.0};   // an earlier move had carried it away from there
+    EXPECT_TRUE(stationCarriedPlace(r.fx->ctx(), 3));
+    pc.opening->given.reset();
     QuestionRun off("place_off", armQuiet);   // the same station without the field's key
     net::put(off.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos) = pc;
     EXPECT_FALSE(stationCarriedPlace(off.fx->ctx(), 3));

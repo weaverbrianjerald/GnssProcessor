@@ -983,16 +983,19 @@ struct StationEntryRecord {
 struct StationPositionGiven {
     std::array<double, 3> old_enu{0.0, 0.0, 0.0};    ///< The offsets before the opening (east, north, up; m): the old place.
     std::array<double, 3> move_enu{0.0, 0.0, 0.0};   ///< The estimate (m): the given place is @c old_enu plus this.
-    double sigma_across_m{0.0};                      ///< Its stated sigma, one axis across (m).
+    /// Its stated sigma, one axis across (m).  Of a station that could not be read: how well its old place was known (the carried sigma before
+    /// the opening), at which a give-back puts it back.
+    double sigma_across_m{0.0};
     int    asked{0};                                 ///< Of the judge's times, how many are past.
     double last_s{-1.0};                             ///< The last epoch the judge has counted (continuous GPS seconds); -1: none yet.
     double stopped_s{0.0};                           ///< Seconds of further stops since the opening: they do not count toward the judge's times.
     bool   pending{true};                            ///< The judge has not decided yet.
-    /// The station went back to its old place; the opening is the one it went back with.  With @c placed false: its opening stood outside the
-    /// frame, or left it, when the others went back.
+    /// The station went back to its old place; the opening is the one it went back with.  With @c placed false: opened for a reason of its own,
+    /// its opening stood outside the frame, or left it, when the others went back.
     bool   back{false};
     /// False: the station could not be read over the stop.  It is opened about its old place and nothing is asked of it; until it is
     /// seen again the opening begins anew at each epoch, so that it stands its full time from then on (@c networkStationOpenAfterSolve).
+    /// A give-back gives it its old place (@c move_enu zero), and this is true from then on.
     bool   placed{true};
 };
 

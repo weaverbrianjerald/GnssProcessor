@@ -319,9 +319,10 @@ struct StationOpenCounters {
     std::map<std::string, long long> place_judged;   ///< The judge's answers ("keep", "give_back", "ask_again", "undecided").
     long long place_overtaken{0};      ///< Readings that a new one overtook before the judge had decided.
     long long place_back{0};           ///< Stations that went back to their old places.
+    long long place_back_unread{0};    ///< Of those, stations that had been opened over the stop without having been read.
     long long place_rejoined{0};       ///< Openings about a given place that ended by the stability test: the station holds the frame again.
     long long place_back_rejoined{0};  ///< ... of stations that had gone back.
-    long long place_rest_left{0};      ///< Stations without a given place that left the frame at a give-back.
+    long long place_rest_left{0};      ///< Stations opened for another reason, without a given place, that left the frame at a give-back.
     long long place_rest_waits{0};     ///< ... that were still open then and go on waiting outside it.
     long long place_rest_rejoined{0};  ///< ... of either, in the frame again (by the test or the limit).
     long long place_closed_limit{0};   ///< ... of either, closed by the limit.
