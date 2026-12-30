@@ -40,6 +40,14 @@
  * only while the receiver's phases fit it, by the settle test's own bar (@ref StationUserRule::kVarPhaseMax; before the bar's six windows
  * are full it is not asked), and while the estimate stands still, and a receiver that drifts is replaced before it says a word (network/qc/StationSecondProof.hpp).
  *
+ * **A station that was opened is read from where the network carries it** (@ref stationCarriedPlace; with
+ * @c network.station_open_move_field, whose field opens many stations at once).  An opening lets the coordinate go: the station's move
+ * is carried as an offset from the held coordinate, which itself stays where it was.  Read from there, two stations the network
+ * had followed to 1 and 3 mm were "far" by 40 and 54 mm and went out.  "Far" and "settled away" are said against the carried place, in the root sum of squares of
+ * the receiver's sigma and the network's: a place the network does not know yet, and says so, is no wrong coordinate held in the solve.
+ * A station out is read from its held coordinate, as ever: two receivers have to agree on the place there, whatever the network
+ * carried.  Such a station does not begin afresh, which would put it back to the held coordinate.
+ *
  * **The proof after "far" begins with a new receiver**, as after every other out edge.  The receiver that said "far" was begun
  * at the question, so inside whatever made the station's links refused.  Where that was a fault of the station's code and not
  * its place, it took wrong integers, kept them when the fault was over, and settled or stalled at a wrong place.  A station that did
@@ -106,6 +114,7 @@ namespace GnssProcessor {
 struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
+struct NetworkRunContext;
 struct ConsumerSatRow;             // realtime/ConsumerSatTrace.hpp
 struct StationReturnCheckSinks;    // network/qc/StationReturnChecks.hpp
 struct StationUser;                // network/qc/StationReturn.hpp
@@ -124,6 +133,21 @@ std::optional<StationQuestionForm> stationQuestionFormOf(const std::string& name
 /// @param f A form.
 /// @return Its name in the configuration.
 const char* stationQuestionFormName(StationQuestionForm f);
+
+/// Where the network carries a station, from its held coordinate.
+struct StationCarriedPlace {
+    Eigen::Vector3d enu{Eigen::Vector3d::Zero()};         ///< East, north, up (m).
+    Eigen::Vector3d sigma_enu{Eigen::Vector3d::Zero()};   ///< Its stated sigma (m).
+};
+
+/**
+ * @brief The place a question reads its station from in place of the held coordinate.
+ * @param ctx     The run's context (the knob of the smooth field, the station's carried position).
+ * @param station The roster index.
+ * @return Where the network carries a station whose opening has ended with it in the solve; nothing for a station never opened, while
+ *         an opening stands, without a carried east and north, and with @c network.station_open_move_field off.
+ */
+std::optional<StationCarriedPlace> stationCarriedPlace(const NetworkRunContext& ctx, int station);
 
 /// Receivers a question may drop for moving by more than they state: with this many the station goes out.
 inline constexpr int kStationQuestionReceivers = 2;

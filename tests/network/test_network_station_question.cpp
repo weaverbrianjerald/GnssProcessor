@@ -694,6 +694,125 @@ TEST(StationQuestionFar, HeldIntegersFarFromThePlaceAndPastTheirSigma) {
     EXPECT_FALSE(stationQuestionFar(p, e));
 }
 
+namespace {
+
+/// The question with the smooth field of moved stations, and what the field needs.
+void armField(nlohmann::json& j) {
+    armQuiet(j);
+    auto& n = j["network"];
+    n["station_position_prior"]     = true;
+    n["station_position_sigma_h_m"] = 0.003;
+    n["station_position_sigma_u_m"] = 0.010;
+    n["station_open_response"]      = true;
+    n["station_open_move"]          = true;
+    n["stop_windup_walk"]           = true;
+    n["ring_fix"]["network_stop_s"] = 300.0;
+    n["ring_fix"]["network_stop_test_level"]    = 0.001;
+    n["ring_fix"]["network_stop_test_stations"] = true;
+    n["cycle_slip"]["if_phase_td_wet_delay"]    = true;
+    n["station_open_move_field"]    = true;
+}
+
+}  // namespace
+
+TEST(StationQuestionPlace, AReceiverReadFromAnotherPlaceKeepsWhatItDid) {
+    StationUser u, w;
+    u.held_arp = w.held_arp = {4164188.9032, 4590415.3450, 1506958.7567};
+    const Eigen::Vector3d d(0.004, 0.040, -0.02);
+    for (int i = 0; i < 95; ++i) {   // one is read from the new place from epoch 47 on, the other from the start
+        StationUserEpoch e = settledAt(0.041 + 1e-5 * i);
+        if (i == 47) stationUserMeasureFrom(u, d, {0.002, 0.002, 0.01});
+        StationUserEpoch f = e;
+        f.offset_enu -= d;
+        stationUserProofStep(u.proof, i < 47 ? e : f);
+        stationUserProofStep(w.proof, f);
+    }
+    EXPECT_EQ(u.proof.settled, w.proof.settled);
+    EXPECT_TRUE(u.proof.settled);
+    EXPECT_NEAR((u.proof.window_means.front() - w.proof.window_means.front()).norm(), 0.0, 1e-12);
+    EXPECT_NEAR((u.proof.marks.front().offset_enu - w.proof.marks.front().offset_enu).norm(), 0.0, 1e-12);
+    EXPECT_NEAR((u.held_arp - w.held_arp).norm(), d.norm(), 1e-6);
+    const Eigen::Vector3d place = u.held_arp;
+    const Eigen::Vector3d settled = u.proof.at.offset_enu;
+    stationUserMeasureFrom(u, d, {0.001, 0.001, 0.01});   // the same place, better known: nothing moves
+    EXPECT_EQ(u.held_arp, place);
+    EXPECT_EQ(u.place_sigma_enu.x(), 0.001);
+    stationUserMeasureFrom(u, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero());   // and back: the settled place is the same point
+    EXPECT_NEAR((u.proof.at.offset_enu - settled - d).norm(), 0.0, 1e-12);
+}
+
+TEST(StationQuestionPlace, OnlyAStationWhoseOpeningHasEndedAndOnlyWithTheField) {
+    QuestionRun r("place", armField);
+    net::StationPositionCarry& pc = net::put(r.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos);
+    for (std::size_t a = 0; a < 2; ++a) {
+        pc.enu[a].emplace();
+        pc.enu[a]->value_abs = a == 0 ? 0.004 : 0.041;
+        pc.enu[a]->var = 4e-6;
+    }
+    EXPECT_FALSE(stationCarriedPlace(r.fx->ctx(), 3));   // never opened: a carried offset of a held station is the network's own doubt
+    pc.opening.emplace();
+    pc.opening->open_s = kStart;
+    EXPECT_FALSE(stationCarriedPlace(r.fx->ctx(), 3));   // it stands
+    pc.opening->joined_s = kStart + 3600.0;
+    const auto p = stationCarriedPlace(r.fx->ctx(), 3);
+    ASSERT_TRUE(p);
+    EXPECT_EQ(p->enu, Eigen::Vector3d(0.004, 0.041, 0.0));
+    EXPECT_NEAR(p->sigma_enu.x(), 0.002, 1e-15);
+    EXPECT_FALSE(stationCarriedPlace(r.fx->ctx(), 4));
+    QuestionRun off("place_off", armQuiet);   // the same station without the field's key
+    net::put(off.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos) = pc;
+    EXPECT_FALSE(stationCarriedPlace(off.fx->ctx(), 3));
+}
+
+TEST(StationQuestionPlace, TheProofsWordIsSaidAgainstTheCarriedPlace) {
+    QuestionRun r("place_word", armQuiet);
+    std::vector<std::string> report;
+    GnssTime t;
+    const StationReturnCheckSinks sinks{r.fx->ctx().counters, report, r.fx->run().traces, t, false};
+    const auto word = [&](double north, const Eigen::Vector3d& place, const Eigen::Vector3d& sigma) {
+        StationUser u;
+        u.held_arp = {4164188.9032, 4590415.3450, 1506958.7567};
+        stationUserMeasureFrom(u, place, sigma);
+        StationProofWord w = StationProofWord::Open;
+        for (int i = 0; i < 80 && w == StationProofWord::Open; ++i) {
+            StationUserEpoch e = settledAt(north);
+            e.offset_enu -= u.place_enu;   // as the engine's epoch is read from held_arp
+            w = stationQuestionProofRead(sinks, "ST13", u, e, {}, false);
+        }
+        return w;
+    };
+    const Eigen::Vector3d none = Eigen::Vector3d::Zero(), moved(0.0, 0.040, 0.0), known(0.002, 0.002, 0.01), unsure(0.028, 0.017, 0.06);
+    EXPECT_EQ(word(0.040, none, none), StationProofWord::Adopt);      // from the held coordinate: away
+    EXPECT_EQ(word(0.040, moved, known), StationProofWord::Held);     // where the network carries it
+    EXPECT_EQ(word(0.000, moved, known), StationProofWord::Adopt);    // at the old place, which the network has left
+    EXPECT_EQ(word(0.080, moved, unsure), StationProofWord::Held);    // 40 mm from a place known to 28
+    EXPECT_EQ(word(0.160, moved, unsure), StationProofWord::Adopt);   // and 120
+}
+
+TEST(StationQuestionPlace, AStationCarriedElsewhereDoesNotBeginAfresh) {
+    QuestionRun r("place_fresh", armField);
+    r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    net::StationPositionCarry& pc = net::put(r.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos);
+    for (std::size_t a = 0; a < 2; ++a) pc.enu[a].emplace();
+    pc.opening.emplace();
+    pc.opening->open_s = kStart - 7200.0;
+    pc.opening->joined_s = kStart - 3600.0;
+    r.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    SyncedEpoch se;
+    se.time.week = 2444;
+    se.time.tow = 261060.0 + 30.0 * r.epoch;
+    NetworkEpoch ep(se);
+    ep.clock.pl_now_s = r.now();
+    r.rec().ask.again = true;
+    r.proofSince(6000.0);
+    stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});   // at the second closing
+    r.rec().ask.p_ask = 1.0;
+    r.run(20, 6);                                                                     // and at the asking
+    EXPECT_EQ(r.q().fresh, 0);
+    EXPECT_TRUE(r.rec().ask.open());
+}
+
 TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone) {
     for (const bool final_out : {false, true}) {
         QuestionRun r(final_out ? "far_final" : "far_new", armQuiet);
