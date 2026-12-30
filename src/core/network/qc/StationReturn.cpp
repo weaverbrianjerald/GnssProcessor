@@ -542,8 +542,8 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             words += stationPlaceWords(ctx.counters, u, u.engine->consumerSatRows(), move.adopt);
         if (move.adopt) {
             StationAdoptedPlace place{u.engine->getPosition(), off, sig};
+            if (agrees) place = stationFirstProofPlace(rec.first_proof, u.held_arp);   // the one full proof of the two
             if (rec.first_proof.standsFor(rec.out_s)) {
-                place = stationFirstProofPlace(rec.first_proof, u.held_arp);   // the full proof of the two
                 words += fmt::format(";proofs={};first={:.1f}", rec.first_proof.proofs + 1,
                                      stationVerdictTowOf(rec.first_proof.settled_s));
                 rec.first_proof = {};

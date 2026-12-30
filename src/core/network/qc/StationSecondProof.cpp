@@ -178,9 +178,13 @@ bool stationSecondProofAgreesNow(const net::StationVerdictRecord& rec, const Sta
         || across <= kStationQuestionFarSigmas * std::max(e.sigma_enu.x(), e.sigma_enu.y()))
         return false;
     if (stationWordMoved(p, e) > kStationQuestionFarSigmas) return false;
-    return stationPlacesAgree(placeOf(rec.first_proof), sigmaOf(rec.first_proof),
-                              u.held_arp + Coordinates::enuToEcef(e.offset_enu, Coordinates::ecefToLlh(u.held_arp)), e.sigma_enu)
-        .agree();
+    const Eigen::Vector3d first = sigmaOf(rec.first_proof);
+    const StationPlacesApart d =
+        stationPlacesAgree(placeOf(rec.first_proof), first,
+                           u.held_arp + Coordinates::enuToEcef(e.offset_enu, Coordinates::ecefToLlh(u.held_arp)), e.sigma_enu);
+    // Across, what two full proofs like the first may differ by before the rule calls it a move: the second's own, wider sigma
+    // does not widen it.  No is no loss, it goes on to settle.
+    return d.agree() && d.across_m <= StationUserRule::kMovedSigmas * std::sqrt(2.0) * std::max(first.x(), first.y());
 }
 
 StationAdoptedPlace stationFirstProofPlace(const net::StationFirstProof& p, const Eigen::Vector3d& held_arp) {

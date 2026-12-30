@@ -380,7 +380,7 @@ struct StationAdoptedPlace {
  * @param si      The station's roster index.
  * @param rec     Its verdict record (written: the adoption).
  * @param u       Its receiver, settled or agreeing at this epoch.
- * @param place   The place: the receiver's own, or with a second proof the first one's.
+ * @param place   The place: the receiver's own, or the first proof's where the second agreed before it had settled.
  * @param minutes Minutes since the receiver's start, for the report.
  * @param words   What the caller adds to the event (starting with ';', or empty).
  */

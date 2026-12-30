@@ -14,7 +14,7 @@
  *
  * | the new receiver settles | the station |
  * |---|---|
- * | away from the held place, where the one before it settled (@ref stationPlacesAgree) | is adopted at the first one's place |
+ * | away from the held place, where the one before it settled (@ref stationPlacesAgree) | is adopted there |
  * | away from the held place, somewhere else | stays out; this proof takes the place of the one before, and a new receiver begins |
  * | at the held place | returns there, at once |
  *
@@ -23,11 +23,14 @@
  *
  * **Agree** is written in the two proofs' own stated sigmas: across and up, @ref kStationQuestionFarSigmas of their root sum of squares.
  *
- * **"Agrees" does not wait for the second one's stated sigma** (@ref stationSecondProofAgreesNow).  Its other four bars standing, it waited
- * 54 minutes in the middle case for that alone, and nothing hangs on it: the place that is adopted is the first one's, a full
- * proof.  What is asked of the second is which of two places it stands at, and its own sigma answers: the held place more than
- * @ref kStationQuestionFarSigmas of them away, the first proof's place not.  A receiver too uncertain to tell the two apart says nothing.
- * Read at a window's close.  "Somewhere else" and "at the held place" wait for the whole settle test.
+ * **"Agrees" need not wait for the second one's stated sigma** (@ref stationSecondProofAgreesNow).  Its other four bars standing, it waited
+ * 54 minutes in the middle case for that alone.  What is asked of it is which of two places it stands at: the held place is more than
+ * @ref kStationQuestionFarSigmas of its own sigmas away, the first proof's place is not.  A receiver too uncertain to tell the two
+ * apart says nothing.  The place that is adopted then is the first one's, the one full proof, and that is old where the antenna still
+ * moves: so across the two may differ only by what two proofs like the first would, @ref StationUserRule::kMovedSigmas of their root sum
+ * of squares.  With the second one's wider sigma in the bar three creeping antennas were adopted 12 to 15 mm behind.  "No" costs time
+ * only: the receiver goes on to settle, and is adopted at its own place.  Read at a window's close.  "Somewhere else" and "at the held
+ * place" wait for the whole settle test.
  *
  * **A word counts only while the estimate stands still** (@ref stationWordMoved), "far" (network/qc/StationQuestion.hpp) as well as a
  * new place.  A still receiver's estimate settles: from one epoch to a later one it changes by no more than it stated at the first.
@@ -165,7 +168,8 @@ bool stationSecondProofAgrees(NetworkRun& run, const GnssTime& time, int station
 /**
  * @brief Whether a second receiver that has not settled says already that the station stands where the first proof settled: at a window's
  *        close, its stated sigma the only bar that fails, its estimate standing (@ref stationWordMoved), past the floors of "moved" and
- *        @ref kStationQuestionFarSigmas of its own sigmas from the held place, and agreeing with the first (@ref stationPlacesAgree).
+ *        @ref kStationQuestionFarSigmas of its own sigmas from the held place, and agreeing with the first (@ref stationPlacesAgree), across
+ *        within @ref StationUserRule::kMovedSigmas of what two proofs like the first state.
  * @param rec The station's verdict record (its proof written down).
  * @param u   The receiver, its proof stepped by the epoch.
  * @param e   The epoch.

@@ -199,6 +199,9 @@ TEST(StationSecondProofRun, WithoutItsSigmaItMayAgreeAndNothingElse) {
     EXPECT_FALSE(now(0.055, 0.004, kStationUserBarSigma | kStationUserBarSteady));
     EXPECT_FALSE(now(0.055, 0.004, kStationUserBarSigma, /*closed=*/false));
     EXPECT_FALSE(now(0.075, 0.004));                // 25 mm apart, 22 mm agree
+    const double bar = R::kMovedSigmas * std::hypot(0.002, 0.002);   // across, two proofs like the first
+    EXPECT_TRUE(now(0.05 + bar - 1e-4, 0.004));
+    EXPECT_FALSE(now(0.05 + bar + 1e-4, 0.004));    // the antenna may be moving still: it goes on to settle
     EXPECT_TRUE(now(0.055, 0.0109));
     EXPECT_FALSE(now(0.055, 0.0111));               // agrees with the held place too: it cannot tell them apart
     EXPECT_FALSE(now(0.019, 0.003));                // under the floor of "moved"
