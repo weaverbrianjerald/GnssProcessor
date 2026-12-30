@@ -13,9 +13,9 @@
  *
  * Every vertex of a chain's tree hangs through its datum receiver, so "tied through it" alone separates nothing.  The tree is
  * cut at the receiver (@ref ringFixLevelGuardCut).  What is left are branches, one per satellite that the receiver ties itself.
- * Inside a branch the levels rest on other stations; between two branches they rest on the receiver.  The satellites of the
- * large branches (at least @ref kRingFixLevelGuardShare of the largest one's satellites) are FIRM, those of the others are OPEN.
- * So are the satellites of a component that does not hang on the receiver: firm.
+ * Inside a branch the levels rest on other stations; between two branches they rest on the receiver, however large both are.  The
+ * satellites of the largest branch (of equal ones, the first by name) are therefore FIRM and those of every other one OPEN.  A
+ * component that does not hang on the receiver is firm too.
  *
  * ## What the guard does
  *
@@ -32,7 +32,9 @@
  * at the next.  An open satellite becomes firm when the rule moves it (cause moved), or when @ref kRingFixLevelMinLinks
  * stations hold it beside a firm one (cause held); it leaves the guard with the tree (cause left).  The guard ends with its last
  * open satellite, or when the receiver's proof finds it at its held place (cause proven).  Where every satellite is held
- * beside a firm one already, nothing is in doubt and it does not begin.  There is no time in it.
+ * beside a firm one already, nothing is in doubt and it does not begin.  There is no time in it.  Another question to a datum
+ * receiver of the family replaces a guard that stands (cause replaced): what was open stays so.  The end "proven" is for the
+ * postures in which a datum receiver that is asked stays in; where it leaves with its question, no proof of the question follows.
  *
  * RINGFIX events level_guard_on, level_guard_off (one per satellite, with its cause), level_guard_end and level_refused;
  * counters and a sentence of the rule's run-end line; the guard is in the snapshot's chain memory section.
@@ -47,9 +49,6 @@
 #include <vector>
 
 namespace GnssProcessor {
-
-/// The satellites of a branch, as a share of the largest branch's, from which it is a large one.
-inline constexpr double kRingFixLevelGuardShare = 0.5;
 
 /// What a family's stations hold and hang on at one epoch, as the guard reads it.
 struct RingFixLevelTies {

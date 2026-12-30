@@ -16,6 +16,7 @@
 #include <spdlog/fmt/fmt.h>
 
 #include <algorithm>
+#include <iterator>
 #include <optional>
 
 namespace GnssProcessor {
@@ -52,12 +53,9 @@ RingFixLevelGuard ringFixLevelGuardCut(const std::vector<ChainEdgeObs>& edges, i
         sat_branch[e.sat] = branch;
         ++size[branch];
     }
-    std::size_t largest = 0;
-    for (const auto& [branch, n] : size) largest = std::max(largest, n);
-    for (const auto& [sat, branch] : sat_branch) {
-        const bool large = static_cast<double>(size.at(branch)) >= kRingFixLevelGuardShare * static_cast<double>(largest);
-        (large ? g.firm : g.open).insert(sat);
-    }
+    // The largest branch; of equal ones max_element gives the first, by name.
+    const auto largest = std::max_element(size.begin(), size.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    for (const auto& [sat, branch] : sat_branch) (branch == largest->first ? g.firm : g.open).insert(sat);
     return g;
 }
 
@@ -205,14 +203,23 @@ void networkRingFixLevelGuardBegin(NetworkRun& run, const NetworkEpoch& ep, int 
         const RingFixLevelTies ties = ringFixLevelTies(rf, obs->edges, ck, s1, s2);
         RingFixLevelGuard g = ringFixLevelGuardCut(obs->edges, station, ck.front(), s1);
         g.since_s = now_s;
-        // What an earlier receiver left in doubt stays so.
-        if (const auto old = L.guards.find(family); old != L.guards.end())
-            for (const std::string& sat : old->second.open)
-                if (g.firm.size() > 1 && g.firm.erase(sat) != 0) g.open.insert(sat);
+        if (const auto old = L.guards.find(family); old != L.guards.end()) {
+            // What an earlier receiver left in doubt stays so, unless that is the whole of the new largest branch.
+            std::set<std::string> kept;
+            std::set_difference(g.firm.begin(), g.firm.end(), old->second.open.begin(), old->second.open.end(), std::inserter(kept, kept.end()));
+            if (!kept.empty()) {
+                std::set_difference(g.firm.begin(), g.firm.end(), kept.begin(), kept.end(), std::inserter(g.open, g.open.end()));
+                g.firm = std::move(kept);
+            }
+            const double minutes = (now_s - old->second.since_s) / 60.0;
+            L.counters.guard_minutes += minutes;
+            traces.emitEvent(t, "RINGFIX", "level_guard_end", std::string(), ringFixStationName(stations, old->second.receiver), minutes,
+                             std::nullopt, "chain", fmt::format("family={} cause=replaced by={} open={}", family, name, old->second.open.size()));
+            L.guards.erase(old);
+        }
         ringFixLevelGuardStep(g, ties, {}, now_s);
         if (g.open.empty()) {   // every satellite is held beside a firm one: nothing is in doubt
             ++L.counters.guard_idle;
-            L.guards.erase(family);
             continue;
         }
         ++L.counters.guard_begun;

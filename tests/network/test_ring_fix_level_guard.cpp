@@ -178,18 +178,45 @@ struct GuardRun {
 
 // ---- The cut ----
 
-TEST(RingFixLevelGuardCut, TheLargeBranchesAreFirmAndWhatTheReceiverTiesByItselfIsOpen) {
+TEST(RingFixLevelGuardCut, TheLargestBranchIsFirmAndEveryOtherIsOpen) {
     const RingFixLevelGuard g = cut();
     EXPECT_EQ(g.receiver, 0);
     EXPECT_EQ(g.firm, (Names{"E02", "E03", "E07", "E08", "E13"}));
-    EXPECT_EQ(g.open, (Names{"E05", "E10", "E18", "E24", "E25"}));   // E10's branch has two of five: under a half
-    // A third satellite makes E10's branch a large one.
-    std::vector<ChainEdgeObs> more = tree();
-    ChainEdgeObs e = more.front();
-    e.station = 2;
-    e.sat = "E26";
-    more.push_back(e);
-    EXPECT_EQ(ringFixLevelGuardCut(more, 0, 'E', "L1C").open, (Names{"E05", "E18", "E25"}));
+    EXPECT_EQ(g.open, (Names{"E05", "E10", "E18", "E24", "E25"}));
+}
+
+TEST(RingFixLevelGuardCut, OfBranchesOfFiveFiveFiveAndFourOneIsFirmAndTheDisplacedOneDoesNotVote) {
+    // The simulator's network in which station 3 was asked: four branches of nearly one size, the last of them displaced.
+    const std::vector<std::vector<std::string>> branches{{"E02", "E24", "E30", "E34", "E36"}, {"E07", "E13", "E14", "E26", "E27"},
+                                                         {"E08", "E03", "E05", "E15", "E21"}, {"E10", "E04", "E09", "E31"}};
+    std::vector<ChainEdgeObs> edges;
+    const auto add = [&](int station, const std::string& sat, bool sat_is_child) {
+        ChainEdgeObs e;
+        e.station = station;
+        e.sat = sat;
+        e.signal = "L1C";
+        e.sat_is_child = sat_is_child;
+        edges.push_back(e);
+    };
+    RingFixLevelTies t;
+    for (int b = 3; b >= 0; --b) {   // the order of the edges does not choose
+        const auto& sats = branches[static_cast<std::size_t>(b)];
+        add(0, sats[0], true);
+        add(1 + b, sats[0], false);
+        for (std::size_t k = 1; k < sats.size(); ++k) add(1 + b, sats[k], true);
+        t.sats.insert(sats.begin(), sats.end());
+    }
+    for (int s = 10; s <= 15; ++s) t.held[s] = {"E04", "E09", "E31"};   // the displaced branch's holders, six votes on E12
+    RingFixLevelGuard g = ringFixLevelGuardCut(edges, 0, 'E', "L1C");
+    EXPECT_EQ(g.firm, Names(branches[0].begin(), branches[0].end()));
+    EXPECT_EQ(g.open.size(), 14u);
+    // The branches that stand right are held beside the firm one at five stations: firm at the same epoch, one after the other.
+    for (int s = 20; s <= 24; ++s) t.held[s] = {"E02", "E07", "E13", "E14", "E26", "E27"};
+    for (int s = 25; s <= 29; ++s) t.held[s] = {"E13", "E03", "E05", "E08", "E15", "E21"};
+    ringFixLevelGuardStep(g, t, {}, 1000.0);
+    EXPECT_EQ(g.open, Names(branches[3].begin(), branches[3].end()));
+    EXPECT_EQ(ringFixLevelGuardRead(g, t, "E12", votes(10, 15, -0.44), {}).verdict.cause, RingFixLevelCause::Few);
+    EXPECT_EQ(ringFixLevelGuardRead(g, t, "E10", votes(20, 29, -0.36), {}).verdict.cause, RingFixLevelCause::Agree);
 }
 
 TEST(RingFixLevelGuardCut, ASatelliteOfAnotherComponentIsFirm) {
@@ -312,6 +339,28 @@ TEST(RingFixLevelGuardMemory, AGuardRoundTripsAndARunWithoutTheRuleDropsIt) {
 }
 
 // ---- The seam ----
+
+TEST(RingFixLevelGuardSeam, AnotherQuestionReplacesAGuardWithAnEventAndKeepsWhatWasOpen) {
+    GuardRun r("replaced");
+    r.epoch(0, "E24", 5, 14, 0.0);
+    r.ask(r.now_s);
+    ASSERT_EQ(r.L().guards.count(kFamily), 1u);
+    r.L().guards.at(kFamily).firm.erase("E08");
+    r.L().guards.at(kFamily).open.insert("E08");
+    r.epoch(4, "E24", 5, 14, 0.0);
+    r.ask(r.now_s);   // two minutes later, a new question
+    const RingFixLevelGuard& g = r.L().guards.at(kFamily);
+    EXPECT_EQ(g.since_s, r.now_s);
+    EXPECT_EQ(g.firm, (Names{"E02", "E03", "E07", "E13"}));
+    EXPECT_EQ(g.open, (Names{"E05", "E08", "E10", "E18", "E24", "E25"}));
+    EXPECT_NEAR(r.L().counters.guard_minutes, 2.0, 1e-9);
+    // With the whole of the new largest branch in doubt already, the new cut stands.
+    r.L().guards.at(kFamily).open = {"E02", "E03", "E07", "E08", "E13", "E24"};
+    r.ask(r.now_s + 1.0);
+    EXPECT_EQ(r.L().guards.at(kFamily).firm, (Names{"E02", "E03", "E07", "E08", "E13"}));
+    EXPECT_EQ(r.rows({"level_guard_end", "S100", "cause=replaced by=S100"}), 2);
+    EXPECT_EQ(r.L().counters.guard_begun, 3);
+}
 
 TEST(RingFixLevelGuardSeam, TheRequestAtTheEpochOfTheQuestionIsRefusedAndItsEndLetsTheRuleMoveAgain) {
     GuardRun r("refused");
