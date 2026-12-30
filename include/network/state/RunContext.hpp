@@ -551,7 +551,8 @@ namespace GnssProcessor {
         double open_place_share{0.40};           ///< network.station_open_field_place_share: the share that has to be over the limit.
         double open_place_sigmas{1.6};           ///< network.station_open_field_place_sigmas: the limit, in stated sigmas.
         std::vector<double> open_place_judge_s;  ///< network.station_open_field_place_judge_min, in seconds after the return.
-        double open_place_judge_margin{0.15};    ///< network.station_open_field_place_judge_margin.
+        double open_place_judge_margin{0.50};    ///< network.station_open_field_place_judge_margin.
+        bool   open_place_hold_one{false};       ///< network.station_open_field_place_hold_one: the one estimated to have moved least stays held.
         /// network.station_open_move_false_per_day: route D's one number, and the level of the misfit test
         /// (stationMisfitLevel, network/qc/Raim.hpp).  Read from the file whether the response is on or not.
         double open_move_false_per_day{0.0288};

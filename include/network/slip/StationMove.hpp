@@ -202,6 +202,7 @@ struct StationMovePlace {
     bool            known{false};                    ///< False: opened about its old place at the response's opened sigmas.
     Eigen::Vector3d move{Eigen::Vector3d::Zero()};   ///< From the old place: east, north, up (m).
     double          sigma_across_m{0.0};             ///< Its stated sigma, one axis across (m).
+    bool            read{true};                      ///< False: it had no reading over the stop, and nobody knows whether it moved.
 };
 
 /// @brief What the PASS A stages hand on (empty with @c network.station_open_move off).

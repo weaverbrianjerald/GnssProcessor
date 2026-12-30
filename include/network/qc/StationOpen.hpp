@@ -313,6 +313,8 @@ struct StationOpenCounters {
     long long place_acted{0};          ///< ... at which it acted.
     long long place_opened{0};         ///< Stations opened about a given place.
     long long place_opened_loose{0};   ///< ... about the old place at the response's opened sigmas (beside the field or alone).
+    long long place_unread{0};         ///< ... the same, because they could not be read at the first epoch after the stop.
+    long long place_held{0};           ///< Stops at which one station stayed held (@c network.station_open_field_place_hold_one).
     long long place_refused{0};        ///< ... not opened (in their first 600 s, or out by the station verdict).
     std::map<std::string, long long> place_judged;   ///< The judge's answers ("keep", "give_back", "ask_again", "undecided").
     long long place_overtaken{0};      ///< Readings that a new one overtook before the judge had decided.

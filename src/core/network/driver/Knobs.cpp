@@ -270,6 +270,7 @@ NetworkKnobs NetworkKnobs::snapshot(const GnssConfig& config_, const NetworkConf
             k.open_place_sigmas = so->field_place_sigmas;
             for (const double minutes : so->field_place_judge_min) k.open_place_judge_s.push_back(60.0 * minutes);
             k.open_place_judge_margin = so->field_place_judge_margin;
+            k.open_place_hold_one = so->field_place_hold_one;
         }
     }
     k.rx_cb_q = config_.networkRxCbCarryQ();

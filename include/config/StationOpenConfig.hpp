@@ -102,11 +102,15 @@ namespace GnssProcessor {
         /// @c network.station_open_field_place_sigmas (default 1.6): that limit across, in stated sigmas of the estimate.  Above 0.
         double field_place_sigmas{ 1.6 };
         /// @c network.station_open_field_place_judge_min (default 30, 45, 60): when the network's shape is asked, minutes after the return;
-        /// the first time with the margin met decides.  Ascending, above 0, at most 120 (an opening stands no longer).
+        /// at each the stations go back if the old places lead by the margin; only at the last do the given places stand for good.
+        /// Ascending, above 0, at most 120 (an opening stands no longer).
         std::vector<double> field_place_judge_min{ 30.0, 45.0, 60.0 };
-        /// @c network.station_open_field_place_judge_margin (default 0.15): by how much one set of places has to fit better, the difference
+        /// @c network.station_open_field_place_judge_margin (default 0.50): by how much one set of places has to fit better, the difference
         /// of the two mean squares over the mean square that the estimates state.  Above 0.
-        double field_place_judge_margin{ 0.15 };
+        double field_place_judge_margin{ 0.50 };
+        /// @c network.station_open_field_place_hold_one (default false): one station stays held at its old place, the one that the field estimates
+        /// to have moved least in its stated sigmas, if it is under @ref field_place_sigmas.  False: nobody that was read is held.
+        bool field_place_hold_one{ false };
         /// @c network.station_misfit_test (default false): a station that stands far from the others by RAIM's ratio is named
         /// only if its phase residuals are larger than their own stated noise allows (stationMisfitStands,
         /// network/qc/Raim.hpp).  Read by route A of this response and by the station verdict's first rule.  The ratio is over

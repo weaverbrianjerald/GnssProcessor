@@ -377,14 +377,40 @@ static std::set<int> fieldPlaces(const PassAView& v, const StationMoveBlockInput
     if (!n.acts) return {};
     ++c.place_acted;
     networkStationPlaceOvertake(v.ctx, v.stations, v.traces, v.se.time);
-    std::set<int> handed;
+    const int least = !v.ctx.knobs.open_place_hold_one ? -1 : fieldPlaceLeastMoved(r, v.ctx.knobs.open_place_sigmas, [&](int k) {
+        return networkStationOpenFloorAsk(v.ctx, v.stations, {in.station[static_cast<std::size_t>(k)]}, v.pl_now_s).asked == 1;
+    });
+    std::set<int> handed, read;
     for (const FieldStationRead& s : r.read) {
         const int i = in.station[static_cast<std::size_t>(s.station)];
         const auto it = moves.read.station.find(i);
         if (it == moves.read.station.end() || !s.move.allFinite()) continue;
+        read.insert(i);
+        if (s.station == least) {
+            ++c.place_held;
+            v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_place_held", "", v.stations[static_cast<std::size_t>(i)].name,
+                               s.move.head<2>().norm() / s.sigma_across_m, v.ctx.knobs.open_place_sigmas, "hold",
+                               fmt::format("east_m={:.4f};north_m={:.4f};up_m={:.4f};sigma_across_m={:.4f}", s.move.x(), s.move.y(), s.move.z(), s.sigma_across_m));
+            it->second.say = {};   // not opened by its own reading either
+            continue;
+        }
         if (it->second.say.moved()) ++c.field_named_too;
         moves.places[i] = fieldPlaceOf(s);
         stationMoveTakeField(it->second, v.stations[static_cast<std::size_t>(i)].ecef, s);
+        moves.displaced.insert(i);
+        handed.insert(i);
+    }
+    // Those with a carried position that could not be read: nobody knows whether they moved.
+    for (int i = 0; i < static_cast<int>(v.stations.size()); ++i) {
+        const net::StationPositionCarry* pc = net::get(v.ctx.entities.stations, StationId{i}, &net::StationState::pos);
+        if (read.count(i) > 0 || pc == nullptr || !pc->enu[0]) continue;
+        moves.places[i].read = false;
+        StationMoveReading& m = moves.read.station[i];
+        if (!m.say.moved()) {   // one that route D read as moved by itself keeps its own reading
+            if (!m.in.rows.empty()) stationMoveTakeField(m, v.stations[static_cast<std::size_t>(i)].ecef, FieldStationRead{});
+            m.say.cause = StationMoveCause::None;
+            m.say.by    = StationMoveReadBy::Field;
+        }
         moves.displaced.insert(i);
         handed.insert(i);
     }
@@ -399,9 +425,9 @@ static void fieldPlaceEvents(const PassAView& v, const StationMoveEpoch& moves, 
         const auto at = moves.places.find(s);
         if (at == moves.places.end()) continue;
         const StationMovePlace& p = at->second;
-        ++(p.known ? c.place_opened : c.place_opened_loose);
+        ++(p.known ? c.place_opened : p.read ? c.place_opened_loose : c.place_unread);
         v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_place_open", "", v.stations[static_cast<std::size_t>(s)].name,
-                           p.known ? p.sigma_across_m : v.ctx.knobs.open_sigma_h_m, std::nullopt, p.known ? "place" : "loose",
+                           p.known ? p.sigma_across_m : v.ctx.knobs.open_sigma_h_m, std::nullopt, p.known ? "place" : p.read ? "loose" : "unread",
                            fmt::format("east_m={:.4f};north_m={:.4f};up_m={:.4f}", p.move.x(), p.move.y(), p.move.z()));
     }
     for (const auto& [s, refusal] : taken.refused) c.place_refused += static_cast<long long>(moves.places.count(s));

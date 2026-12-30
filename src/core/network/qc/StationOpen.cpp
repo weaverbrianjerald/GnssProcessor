@@ -651,13 +651,19 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         if (o.open_s < 0.0 || now_s < o.open_s) continue;
+        // Opened over a stop without having been read, and not seen since: its time begins when it is seen again.
+        if (o.given && !o.given->placed
+            && std::none_of(pc->enu.begin(), pc->enu.end(), [&](const std::optional<LocalCarry>& e) { return e && e->last_seen_s >= o.open_s - 1e-6; })) {
+            o.open_s = now_s;
+            continue;
+        }
         // The limit: an opening the stability test has not ended in 2 hours is closed whatever its state, as at a
         // rejoin, about the offsets carried now (the verdict's shield ended an hour after the opening's start).
         if (now_s >= o.open_s + kOpenLimitS - 1e-6) {
             const std::array<double, 3> off = stationOpenEnds(*pc, now_s);
             o.closed_by_limit = true;
             ++c.closed_limit;
-            if (o.given) ++c.place_closed_limit;
+            if (o.given && o.given->placed) ++c.place_closed_limit;
             const double minutes = (now_s - o.open_s) / 60.0;
             run.traces.emitEvent(ep.se.time, "STATION_OPEN", "pos_open_closed", "", stations[i].name, minutes,
                                  kOpenLimitS / 60.0, "close",
@@ -683,7 +689,7 @@ void networkStationOpenAfterSolve(NetworkRun& run, const NetworkEpoch& ep) {
         if (stationOpenRejoinStable(o.marks, est, sig, axes)) {
             stationOpenEnds(*pc, now_s);
             ++c.rejoined;
-            if (o.given) ++(o.given->back ? c.place_back_rejoined : c.place_rejoined);
+            if (o.given && o.given->placed) ++(o.given->back ? c.place_back_rejoined : c.place_rejoined);
             const double minutes = (now_s - o.open_s) / 60.0;
             const double h = std::hypot(est[0], est[1]);
             run.traces.emitEvent(ep.se.time, "STATION_OPEN", "position_settled", "", stations[i].name, h, std::nullopt,

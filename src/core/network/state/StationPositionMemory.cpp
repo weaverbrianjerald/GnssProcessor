@@ -72,7 +72,8 @@ void putOpening(std::ostream& os, const std::string& station, const net::Station
     os << "PP," << station;
     putThree(os, o.given->old_enu);
     putThree(os, o.given->move_enu);
-    os << fmt::format(",{},{},{},{}\n", o.given->sigma_across_m, o.given->asked, o.given->pending ? 1 : 0, o.given->back ? 1 : 0);
+    os << fmt::format(",{},{},{},{},{}\n", o.given->sigma_across_m, o.given->asked, o.given->pending ? 1 : 0, o.given->back ? 1 : 0,
+                      o.given->placed ? 1 : 0);
 }
 
 bool readGiven(FieldReader& r, net::StationPositionGiven& g) {
@@ -82,7 +83,8 @@ bool readGiven(FieldReader& r, net::StationPositionGiven& g) {
     g.asked          = static_cast<int>(r.whole());
     g.pending        = r.flag();
     g.back           = r.flag();
-    return r.atEnd() && g.sigma_across_m > 0.0;
+    g.placed         = r.flag();
+    return r.atEnd() && (g.sigma_across_m > 0.0 || !g.placed);
 }
 
 bool readOpening(FieldReader& r, net::StationPositionOpening& o) {

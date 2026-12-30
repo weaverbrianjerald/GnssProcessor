@@ -977,6 +977,9 @@ struct StationPositionGiven {
     int    asked{0};                                 ///< Of the judge's times, how many are past.
     bool   pending{true};                            ///< The judge has not decided yet.
     bool   back{false};                              ///< The station went back to its old place; the opening is the one it went back with.
+    /// False: the station could not be read over the stop.  It is opened about its old place and nothing is asked of it; until it is
+    /// seen again the opening begins anew at each epoch, so that it stands its full time from then on (@c networkStationOpenAfterSolve).
+    bool   placed{true};
 };
 
 /// The opening (the earthquake response, network.station_open_response; network/qc/StationOpen.hpp): the in-run form

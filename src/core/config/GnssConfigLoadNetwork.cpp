@@ -750,7 +750,8 @@ namespace GnssProcessor {
         p->field_place_judge_min = jval<std::vector<double>>(json, "network.station_open_field_place_judge_min",
                                                              "station_open_field_place_judge_min", { 30.0, 45.0, 60.0 });
         p->field_place_judge_margin = jval<double>(json, "network.station_open_field_place_judge_margin",
-                                                   "station_open_field_place_judge_margin", 0.15);
+                                                   "station_open_field_place_judge_margin", 0.50);
+        p->field_place_hold_one = jval<bool>(json, "network.station_open_field_place_hold_one", "station_open_field_place_hold_one", false);
         p->misfit_test = jval<bool>(json, "network.station_misfit_test", "station_misfit_test", false);
         const auto need = [](bool ok, const std::string& what) {
             if (!ok) throw std::runtime_error("network.station_open_" + what);
@@ -9738,9 +9739,10 @@ namespace GnssProcessor {
                                   "estimated to have moved by over {:g} stated sigmas, every one of them is opened about its old place "
                                   "plus the estimate, at the stated sigma, without the frame's floor; {:g} to {:g} minutes after the "
                                   "return the network's shape is asked {} time(s) at most (margin {:g}), and the stations go back where "
-                                  "it fits the old places better.", 100.0 * so.field_place_share, so.field_place_sigmas,
+                                  "it fits the old places better; {}.", 100.0 * so.field_place_share, so.field_place_sigmas,
                                   so.field_place_judge_min.front(), so.field_place_judge_min.back(), so.field_place_judge_min.size(),
-                                  so.field_place_judge_margin);
+                                  so.field_place_judge_margin,
+                                  so.field_place_hold_one ? "the one estimated to have moved least stays held" : "nobody is held");
                     if (so.move_block) {
                         log->info("Network: network.station_open_move_block ON: over a stop of the network neighbours are read "
                                   "together, and those that moved alike go to route D with their group's displacement (for "

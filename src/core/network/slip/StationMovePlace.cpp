@@ -55,6 +55,19 @@ FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double sha
     return c;
 }
 
+int fieldPlaceLeastMoved(const FieldReading& r, double sigmas, const std::function<bool(int)>& may) {
+    int    least = -1;
+    double best  = sigmas;
+    for (const FieldStationRead& s : r.read) {
+        if (!fieldPlaceOf(s).known || !may(s.station)) continue;
+        const double size = s.move.head<2>().norm() / s.sigma_across_m;
+        if (size > best || (size == best && least >= 0)) continue;
+        best  = size;
+        least = s.station;
+    }
+    return least;
+}
+
 StationMovePlace fieldPlaceOf(const FieldStationRead& s) {
     StationMovePlace p;
     p.known = s.verdict != FieldStationVerdict::MovedBeside && s.verdict != FieldStationVerdict::Alone && s.sigma_across_m > 0.0 && s.move.allFinite();
@@ -97,8 +110,15 @@ PlaceJudgement placeJudge(const std::vector<Eigen::Vector2d>& from_old, const st
 }
 
 void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place) {
-    if (!place.known || !pc.opening) return;
+    if (!pc.opening || (place.read && !place.known)) return;
     net::StationPositionOpening& o = *pc.opening;   // written
+    if (!place.read) {
+        o.given.emplace();
+        o.given->pending = false;
+        o.given->placed  = false;
+        for (std::size_t a = 0; a < 3; ++a) o.given->old_enu[a] = pc.enu[a] ? pc.enu[a]->value_abs : 0.0;
+        return;
+    }
     o.sigma_h_m = place.sigma_across_m;
     o.sigma_u_m = k.open_sigma_u_m > 0.0 ? kPlaceSigmaUpM : 0.0;
     net::StationPositionGiven g;
@@ -160,8 +180,8 @@ void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStati
     }
     const PlaceJudgement j     = placeJudge(from_old, from_given, sigma, ctx.knobs.open_place_judge_margin);
     const bool           last  = due >= static_cast<int>(times.size());
-    const bool           again = j.verdict == PlaceVerdict::Undecided && !last;
-    const char*          say   = j.verdict == PlaceVerdict::Old ? "give_back" : j.verdict == PlaceVerdict::Given ? "keep" : again ? "ask_again" : "undecided";
+    const bool           again = j.verdict != PlaceVerdict::Old && !last;   // an early lead for the given places closes nothing
+    const char*          say   = j.verdict == PlaceVerdict::Old ? "give_back" : again ? "ask_again" : j.verdict == PlaceVerdict::Given ? "keep" : "undecided";
     ++c.place_judged[say];
     traces.emitEvent(time, "STATION_OPEN", "field_judge", "", "", j.old_places.rms_m, j.given_places.rms_m, say,
                      fmt::format("stations={};left_out={};minutes={:.1f};asked={}/{};noise_m={:.4f};lead={:.3f};margin={:g};from_old_e_m={:.4f};"
@@ -214,10 +234,10 @@ void networkStationPlaceRunEnd(const NetworkRunContext& ctx, const std::vector<N
     std::string judged;
     for (const auto& [say, n] : c.place_judged) judged += fmt::format("{}{} {}", judged.empty() ? "" : ", ", say, n);
     log->info("Network (earthquake response, stations opened about their new places): {} stop(s) with a field, it acted at {}; {} station(s) opened about "
-              "a given place, {} at the response's opened sigmas, {} not taken.  The judge: {}; {} reading(s) overtaken by a new one, {} station(s) "
+              "a given place, {} at the response's opened sigmas, {} the same because they could not be read, {} not taken; one stayed held at {} stop(s).  The judge: {}; {} reading(s) overtaken by a new one, {} station(s) "
               "still waiting for it; {} station(s) went back to their old places.  Into the frame again: {} from a given place, {} after going back; "
               "{} closed by the limit.  0 stops with a field and a stop in the run is a network at rest or not dense.",
-              c.place_stops, c.place_acted, c.place_opened, c.place_opened_loose, c.place_refused, judged.empty() ? "not asked" : judged, c.place_overtaken,
+              c.place_stops, c.place_acted, c.place_opened, c.place_opened_loose, c.place_unread, c.place_refused, c.place_held, judged.empty() ? "not asked" : judged, c.place_overtaken,
               waiting, c.place_back, c.place_rejoined, c.place_back_rejoined, c.place_closed_limit);
 }
 

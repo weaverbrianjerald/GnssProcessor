@@ -9,6 +9,8 @@
  *   - nine of twelve moved: every station opened about its new place, without the floor, nobody held; under the share: as without the key;
  *   - the judge in the run: asked at its times and once at each, keeps a right reading, gives back a wrong one planted by network.inject,
  *     stays undecided; who takes no part; a reading overtaken by a new one;
+ *   - one station held: the least moved in its stated sigmas, if it is under the limit; the others opened;
+ *   - a station that could not be read is opened about its old place, and its opening waits until it is seen again;
  *   - the floor still holds for route D's own stations beside them;
  *   - the saved state keeps the question, and the judge answers it after a restart;
  *   - the key off: nothing; the loader: the defaults and the refusals.
@@ -19,6 +21,7 @@
 
 #include "config/StationOpenConfig.hpp"
 #include "network/carry/Inject.hpp"
+#include "network/carry/StationPositionPrior.hpp"
 #include "network/slip/StationMoveField.hpp"
 #include "network/state/StationPositionMemory.hpp"
 
@@ -165,7 +168,7 @@ TEST(StationMovePlace, TheJudgeDecidesByTheMarginAndNotUnderEightStations) {
         for (int i = 0; i < n; ++i) out.emplace_back(i == 0 ? 0.0 : i % 2 ? size : -size, 0.0);
         return out;
     };
-    const auto ask = [&](int n, double old_m, double given_m) { return placeJudge(spread(n, old_m), spread(n, given_m), std::vector<double>(static_cast<std::size_t>(n), 0.010), 0.15); };
+    const auto ask = [&](int n, double old_m, double given_m) { return placeJudge(spread(n, old_m), spread(n, given_m), std::vector<double>(static_cast<std::size_t>(n), 0.010), 0.50); };
     EXPECT_EQ(ask(9, 0.005, 0.020).verdict, PlaceVerdict::Old);
     EXPECT_EQ(ask(9, 0.020, 0.005).verdict, PlaceVerdict::Given);
     EXPECT_EQ(ask(9, 0.0100, 0.0105).verdict, PlaceVerdict::Undecided);
@@ -208,6 +211,71 @@ TEST(StationMovePlace, WhereMostMovedEveryStationIsOpenedAboutItsNewPlaceAndNobo
     EXPECT_EQ(n.rows({"field_stands_back"}), 0);
 }
 
+TEST(StationMovePlace, TheOneHeldIsTheLeastMovedInItsStatedSigmasAndUnderTheLimit) {
+    using V = FieldStationVerdict;
+    FieldReading r;
+    r.verdict = FieldVerdict::Moved;
+    r.read = {readAs(0, V::Moved, 0.050, 0.010), readAs(1, V::AtRest, 0.004, 0.010), readAs(2, V::AtRest, 0.005, 0.020), readAs(3, V::Alone, 0.0, 0.0)};
+    const auto all = [](int) { return true; };
+    EXPECT_EQ(fieldPlaceLeastMoved(r, 1.6, all), 2) << "5 mm over 20 mm is less than 4 over 10; the one alone has no estimate";
+    EXPECT_EQ(fieldPlaceLeastMoved(r, 1.6, [](int k) { return k != 2; }), 1);
+    EXPECT_EQ(fieldPlaceLeastMoved(r, 1.6, [](int k) { return k == 0; }), -1) << "over the limit";
+    EXPECT_EQ(fieldPlaceLeastMoved(FieldReading{}, 1.6, all), -1);
+}
+
+TEST(StationMovePlace, WithTheKeyForItOneStationStaysHeldAndTheOthersAreOpened) {
+    MoveNet n("place_hold", [](nlohmann::json& j) { placeKeys(true)(j); j["network"]["station_open_field_place_hold_one"] = true; }, region());
+    quietThenStop(n, firstMoved(9));
+    EXPECT_EQ(n.count().place_opened, 11);
+    EXPECT_EQ(n.count().place_held, 1);
+    int held = -1;
+    for (int i = 0; i < 12; ++i)
+        if (!n.pos(i).opening) held = i;
+    ASSERT_GE(held, 9) << "one that did not move";
+    EXPECT_DOUBLE_EQ(n.pos(held).enu[0]->value_abs, 0.001);
+    EXPECT_EQ(n.rows({"field_place_held", "STA" + std::to_string(held) + ",", ",hold,"}), 1);
+    standAt(n, 0.0);
+    judgeAfter(n, 30.0);
+    EXPECT_EQ(n.count().place_back, 11) << "the one held stands at its old place";
+}
+
+TEST(StationMovePlace, AStationThatCouldNotBeReadIsOpenedAboutItsOldPlaceAndWaitsUntilItIsSeen) {
+    MoveNet n("place_unread", placeKeys(true), region());
+    for (int k = 0; k < 3; ++k) n.epoch();
+    for (const auto* sats : {&kGps, &kGal})
+        for (const Sat& s : *sats) n.unseen.insert({11, s.id});
+    n.stop(firstMoved(9));
+    const StationOpenCounters& c = n.count();
+    EXPECT_EQ(c.place_opened, 11);
+    EXPECT_EQ(c.place_unread, 1);
+    EXPECT_EQ(c.place_opened_loose, 0);
+    EXPECT_EQ(n.rows({"field_place_open", "STA11,", ",unread,"}), 1);
+    net::StationPositionCarry& pc = n.pos(11);
+    ASSERT_TRUE(pc.opening && pc.opening->given);
+    EXPECT_FALSE(pc.opening->given->placed);
+    EXPECT_FALSE(pc.opening->given->pending);
+    EXPECT_DOUBLE_EQ(pc.opening->sigma_h_m, 0.20);
+    EXPECT_DOUBLE_EQ(pc.enu[0]->value_abs, 0.001);
+    EXPECT_EQ(n.response().b_first_ep, -1);
+
+    // Three hours without it: the opening still stands when it comes back, and its variance is added once.
+    const double left_s = pc.enu[0]->last_seen_s, stop_s = n.now_s;
+    const auto afterSolve = [&](double at_s) {
+        n.fx->ep().clock.pl_now_s = at_s;
+        networkStationOpenAfterSolve(n.fx->run(), n.fx->ep());
+    };
+    for (double t = 0.0; t <= 10800.0; t += 30.0) afterSolve(stop_s + t);
+    EXPECT_DOUBLE_EQ(pc.opening->open_s, stop_s + 10800.0);
+    EXPECT_LT(pc.opening->joined_s, 0.0);
+    const double back_s = stop_s + 10830.0;
+    EXPECT_NEAR(stationPositionOpeningVar(n.fx->ctx().knobs, &pc, "STA11", 0, left_s, back_s), 0.04, 1e-12);
+    EXPECT_DOUBLE_EQ(stationPositionStationBirthSigma(n.fx->ctx().knobs, &pc, "STA11", 0, back_s), 0.20);
+    for (std::size_t a = 0; a < 3; ++a) pc.enu[a]->last_seen_s = back_s;
+    afterSolve(back_s);
+    afterSolve(back_s + 30.0);
+    EXPECT_DOUBLE_EQ(pc.opening->open_s, stop_s + 10800.0) << "seen: its time runs";
+}
+
 TEST(StationMovePlace, UnderTheShareTheFieldAnswersAsWithoutTheKey) {
     MoveNet on("place_few", [](nlohmann::json& j) { placeKeys(true)(j); j["network"]["station_open_field_place_share"] = 1.0; }, region());
     MoveNet off("place_few_off", placeKeys(false), region());
@@ -242,14 +310,15 @@ TEST(StationMovePlace, TheJudgeKeepsAReadingThatTheNetworkBears) {
     EXPECT_TRUE(n.count().place_judged.empty()) << "not before its first time";
     standAt(n, 1.0, 0.012);
     judgeAfter(n, 30.0);
-    EXPECT_EQ(n.count().place_judged, (Say{{"keep", 1}}));
     judgeAfter(n, 45.0);
+    EXPECT_EQ(n.count().place_judged, (Say{{"ask_again", 2}})) << "an early lead closes nothing";
     judgeAfter(n, 60.0);
-    EXPECT_EQ(n.count().place_judged, (Say{{"keep", 1}})) << "decided once";
+    judgeAfter(n, 90.0);
+    EXPECT_EQ(n.count().place_judged, (Say{{"ask_again", 2}, {"keep", 1}})) << "said once, at the last time";
     EXPECT_EQ(n.count().place_back, 0);
     EXPECT_FALSE(n.pos(0).opening->given->pending);
     EXPECT_NEAR(n.pos(0).enu[0]->value_abs, n.pos(0).opening->given->old_enu[0] + n.pos(0).opening->given->move_enu[0] + 0.012, 1e-12);
-    EXPECT_EQ(n.rows({"field_judge", ",keep,", "stations=12;left_out=0;minutes=30.0;asked=1/3;"}), 1);
+    EXPECT_EQ(n.rows({"field_judge", ",keep,", "stations=12;left_out=0;minutes=60.0;asked=3/3;"}), 1);
 }
 
 TEST(StationMovePlace, AWrongFieldPlantedWhereNothingMovedIsGivenBack) {
@@ -310,11 +379,12 @@ TEST(StationMovePlace, UndecidedItAsksAgainAndAtTheLastTimeTheGivenPlacesStand) 
     EXPECT_EQ(n.rows({"field_judge", ",undecided,", "asked=3/3;"}), 1);
 }
 
-TEST(StationMovePlace, ItDecidesAtTheFirstTimeTheMarginIsMet) {
+TEST(StationMovePlace, AWrongFieldThatLooksRightEarlyStillGoesBack) {
     MoveNet n("place_second_time", placeKeys(true), region());
     stopWithAWrongField(n);
-    standAt(n, 0.5);
+    standAt(n, 1.0);
     judgeAfter(n, 30.0);
+    EXPECT_EQ(n.rows({"field_judge", ",ask_again,", "lead=-"}), 1);
     standAt(n, 0.1);
     judgeAfter(n, 45.0);
     EXPECT_EQ(n.count().place_judged, (Say{{"ask_again", 1}, {"give_back", 1}}));
@@ -378,6 +448,8 @@ TEST(StationMovePlace, TheSavedStateKeepsTheQuestionAndItIsAnsweredAfterTheResta
     stopWithAWrongField(before);
     standAt(before, 0.0);
     before.pos(3).opening->given->asked = 1;
+    before.pos(11).opening->given = net::StationPositionGiven{};   // one that could not be read
+    before.pos(11).opening->given->pending = before.pos(11).opening->given->placed = false;
     long long written = 0;
     const std::string text = networkStationPositionMemoryWrite(before.fx->run(), written);
     EXPECT_EQ(written, 12);
@@ -392,6 +464,7 @@ TEST(StationMovePlace, TheSavedStateKeepsTheQuestionAndItIsAnsweredAfterTheResta
         EXPECT_EQ(a.sigma_across_m, b.sigma_across_m);
         EXPECT_EQ(std::make_pair(a.asked, a.pending), std::make_pair(b.asked, b.pending));
         EXPECT_EQ(a.back, b.back);
+        EXPECT_EQ(a.placed, b.placed);
     }
     long long again = 0;
     EXPECT_EQ(networkStationPositionMemoryWrite(after.fx->run(), again), text);
@@ -399,7 +472,7 @@ TEST(StationMovePlace, TheSavedStateKeepsTheQuestionAndItIsAnsweredAfterTheResta
     after.now_s = before.now_s;
     judgeAfter(after, 45.0);   // the first time was asked before the restart
     EXPECT_EQ(after.count().place_judged, (Say{{"give_back", 1}}));
-    EXPECT_EQ(after.count().place_back, 12);
+    EXPECT_EQ(after.count().place_back, 11);
 
     MoveNet off("place_saved_off", placeKeys(false), region());
     quietThenStop(off, firstMoved(3));
@@ -422,7 +495,11 @@ TEST(StationMovePlaceLoader, OffByDefaultTheKnobsAndTheRefusals) {
     EXPECT_EQ(k.open_place_share, 0.40);
     EXPECT_EQ(k.open_place_sigmas, 1.6);
     EXPECT_EQ(k.open_place_judge_s, (std::vector<double>{1800.0, 2700.0, 3600.0}));
-    EXPECT_EQ(k.open_place_judge_margin, 0.15);
+    EXPECT_EQ(k.open_place_judge_margin, 0.50);
+    EXPECT_FALSE(k.open_place_hold_one);
+    GnssConfig hold;
+    ASSERT_TRUE(loaded("hold", [](nlohmann::json& j) { placeKeys(true)(j); j["network"]["station_open_field_place_hold_one"] = true; }, hold));
+    EXPECT_TRUE(NetworkKnobs::snapshot(hold, hold.getNetworkConfig()).open_place_hold_one);
 
     const auto refused = [&](const std::string& tag, const Edit& then) {
         GnssConfig cfg;

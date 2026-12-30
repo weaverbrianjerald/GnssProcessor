@@ -22,14 +22,22 @@
  * about its old place at the response's opened sigmas.  The frame's floor is not asked for these stations; for any other that route D opens
  * at the same epoch it holds on the stations that remain in the frame.
  *
+ * A station with a carried position that could not be read at the first epoch after the stop (no record, no value, no neighbours) is opened like
+ * one read alone: nobody knows whether it moved.  While it is not seen its opening begins anew, so that it finds itself open when it comes back.
+ *
+ * With @c network.station_open_field_place_hold_one one station stays held at its old place: of those that hold the frame the one whose
+ * estimate across is the smallest in its stated sigmas, if it is under the limit above (@ref fieldPlaceLeastMoved).  One station strains
+ * nothing; if it did move, it draws the network by its own error at the most.
+ *
  * ## The judge
  *
  * A wrong reading has no floor behind it: a field read where nothing moved carries the whole network off.  The held integers keep the network's
  * own shape, though, and draw the stations back to it.  So some time after the return (@c network.station_open_field_place_judge_min) the network is asked which places its
  * shape fits better, the old ones or the given ones: the stations' distances across from either, the common part (the median) taken out, each at
  * most @ref kPlaceShapeCapM.  The two mean squares differ by a multiple of what the estimates state (two axes of the stated sigma); over the margin
- * (@c network.station_open_field_place_judge_margin) either way the judge has decided, else it asks again at its next time.  At the last one without a decision the given places
- * stand and an event says so.  Where the old places fit better every station with a given place goes back to its old one, at the prior's own sigmas.
+ * (@c network.station_open_field_place_judge_margin) for the old places the stations go back, at whichever time.  A lead for the given places closes nothing before the last time: they
+ * stand anyway, and a false field may still look right early (one led for the wrong side at 20 minutes and for the right one at 45).  At the last time the
+ * judge says that they are kept, or that it is undecided.  Where the old places fit better every station with a given place goes back to its old one, at the prior's own sigmas.
  * One opened without a place stands about its old place already and is left to settle.
  *
  * It cannot see a false reading that is one shift common to all stations, nor one on top of a true move.
@@ -41,7 +49,7 @@
  * (network/state/StationPositionMemory.hpp): a restart between the return and the decision keeps it.
  *
  * Events, all under STATION_OPEN: @c field_place (the count at each stop with a field, whether it acts), @c field_place_open (each station's place and
- * sigma), @c field_judge (each time asked: both numbers and what follows), @c field_place_back (each station that goes back).  The way back into the frame is
+ * sigma; @c place, @c loose or @c unread), @c field_place_held (the one that stays), @c field_judge (each time asked: both numbers and what follows), @c field_place_back (each station that goes back).  The way back into the frame is
  * the response's own (@c position_settled, @c frame_joined).
  *
  * Off (the default) nothing is read or written and every output is unchanged to the byte.
@@ -52,6 +60,7 @@
 #include <Eigen/Dense>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -89,6 +98,15 @@ struct FieldPlaceCount {
  * @return The count.  A station without a stated sigma (beside the field or alone) is read and never counts as moved.
  */
 FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double share);
+
+/**
+ * @brief The station that stays held: the smallest estimate across in its stated sigmas.
+ * @param r      The reading.
+ * @param sigmas The limit over which a station counts as moved: one over it is not held.
+ * @param may    Whether a station of the reading (its @c station) can be held: it holds the frame.
+ * @return Its @c station; -1: none.
+ */
+int fieldPlaceLeastMoved(const FieldReading& r, double sigmas, const std::function<bool(int)>& may);
 
 /// @return The place given to one station that was read: unknown for one that the field does not bear.
 StationMovePlace fieldPlaceOf(const FieldStationRead& s);
@@ -134,11 +152,12 @@ PlaceJudgement placeJudge(const std::vector<Eigen::Vector2d>& from_old, const st
 
 /**
  * @brief Puts a station that is being opened about its given place: the opening's sigmas and record, and the carried offsets moved by the estimate.
+ *        One that could not be read keeps its offsets and the opened sigmas, and its record says so.
  *
  * The step is independent of everything carried, so the variances grow by the opening's (network/carry/StationPositionPrior.hpp) and the cross terms stay.
  * @param k     The knobs (whether the up is estimated).
  * @param pc    The station's position with its new opening; written.
- * @param place Its place; nothing is done when it is not known.
+ * @param place Its place; nothing is done for one that was read and has none.
  */
 void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place);
 
