@@ -492,6 +492,35 @@ TEST(StationQuestionRun, WhatWasDecidedInTheHourBeforeIsLetGoInEveryConstellatio
     }
 }
 
+TEST(StationQuestionRun, WhatWasDecidedWhileItStoodIsLetGoAtItsClosing) {
+    QuestionRun r("closing_links", armQuiet);
+    r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    auto& links = r.fx->ctx().carry.ring_fix->links;
+    r.run(7 * 20, 0);
+    r.run(21, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    const double open_s = r.rec().ask.open_s;
+    for (const auto& [sat, at] : {std::pair{"E11", 60.0}, {"E12", -60.0}}) {
+        RingFixLink& L = links[{3, sat, "L1C", "L5Q"}];
+        L.held = true;
+        L.decided_s = open_s + at;
+    }
+    links[{5, "E11", "L1C", "L5Q"}] = links.at({3, "E11", "L1C", "L5Q"});
+    SyncedEpoch se;
+    se.time.week = 2444;
+    se.time.tow = 261060.0 + 30.0 * r.epoch;
+    NetworkEpoch ep(se);
+    ep.clock.pl_now_s = r.now();
+    r.proofSince(6000.0);
+    stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
+    EXPECT_FALSE(links.at({3, "E11", "L1C", "L5Q"}).held);
+    EXPECT_TRUE(links.at({3, "E12", "L1C", "L5Q"}).held);
+    EXPECT_TRUE(links.at({5, "E11", "L1C", "L5Q"}).held);
+    EXPECT_EQ(r.q().closing_links, 1);
+    EXPECT_EQ(r.q().fresh, 0);
+    EXPECT_FALSE(r.rec().return_pending);
+}
+
 TEST(StationQuestionRun, ALinkThatStillHoldsKeepsItFromAFreshStartAtOnce) {
     for (const bool older : {true, false}) {
         QuestionRun r(older ? "at_once_holds" : "at_once_gives", armQuiet);

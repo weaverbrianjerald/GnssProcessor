@@ -196,6 +196,7 @@ struct StationQuestionCounters {
     long long ended_other = 0;        ///< Bars dropped: an out edge, an opening.
     long long eased = 0;              ///< Easings ended by an ordinary window with evidence.
     double    bar_minutes = 0.0;      ///< Minutes barred, of the bars ended.
+    long long closing_links = 0;      ///< Integers let go at a closing at the held place for having been decided while the question stood.
     long long young_links = 0;        ///< Integers let go at a question for having been decided in the hour before it.
     long long fresh_links = 0;        ///< Integers given back at fresh starts.
     long long fresh = 0;              ///< Fresh starts: the station had been asked again within the wait after a closing at the held place.

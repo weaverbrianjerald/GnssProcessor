@@ -201,6 +201,15 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
     const bool barred = rec.ask.barred();
     // Refused again after its place was found right, and refused still: the cause may be the station's own state in the solve.
     const bool afresh = rec.ask.again && barred && !stationCarriedPlace(run.ctx, station);
+    // What was decided while the question stood is decided again with the place proved; a fresh start gives everything back anyway.
+    if (!afresh && stationQuestionBars(run.ctx.knobs.station_question)) {
+        const long long again = networkRingFixReleaseStationSince(run, ep, station, rec.ask.open_s);
+        run.ctx.counters.ask.given_up += again;
+        run.ctx.counters.question.closing_links += again;
+        if (run.config.getNetworkConfig().trace_topology)
+            run.traces.emitEvent(time, "TOPOLOGY", "sta_links_again", "", run.setup.stations[static_cast<std::size_t>(station)].name,
+                                 static_cast<double>(again), std::nullopt, "recouple", "cause=held;decided=while_asked");
+    }
     if (barred) stationBarEnd(run, time, station, rec.ask, "closing", !afresh);
     stationAskEnd(run, time, run.config.getNetworkConfig().trace_topology, station, rec, "held");
     rec.ask.again_s = TimeUtils::continuousGpsSeconds(time) + StationAskRule::kAgainS;
@@ -412,12 +421,12 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
                 n.not_asked_shield, n.given_up);
     v.log->info("Network (station verdict, the question answered by the proof): {} proof(s) begun ({} receiver(s) failed to "
                 "start), {} epoch(s) with a solution.  {} question(s) closed at the held place, {:.0f} min after the question "
-                "in the mean; {} fresh start(s) of a station asked again within the wait after such a closing, {} of them at once, without a second question ({} integer(s) given back); {} at a new place, taken out for a second proof; {} settled at another place that was not taken; {} proof(s) went on past "
+                "in the mean, {} integer(s) decided while it stood let go then; {} fresh start(s) of a station asked again within the wait after such a closing, {} of them at once, without a second question ({} integer(s) given back); {} at a new place, taken out for a second proof; {} settled at another place that was not taken; {} proof(s) went on past "
                 "their limit of {:.0f} min, their receiver holding its integers; {} begun again there, {} after a network-wide gap, {} for a receiver that moved by more than it states.  {} ended by another out edge, {} by an "
                 "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data, {} station(s) whose receiver stood far from the held place went out and began a new proof, {} whose second receiver moved too; "
                 "{} stand at the end{}{}.  {} wrong first link(s) opened after a "
                 "closing.  Rule K's own bar named {} time(s) and took nobody out.",
-                q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0, q.fresh, q.fresh_at_once, q.fresh_links,
+                q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0, q.closing_links, q.fresh, q.fresh_at_once, q.fresh_links,
                 q.settled_out, q.elsewhere, q.extended, StationUserRule::kSettleLimitS / 60.0, q.again_limit, q.again_gap, q.again_moved, n.overtaken,
                 n.ended_opening, q.restored, q.datum_out, q.far_out, q.no_witness_out, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
     v.log->info("Network (station verdict, the second proof): ARMED.  {} proof(s) settled away from the held place and moved nobody, a new "
