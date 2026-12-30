@@ -338,7 +338,6 @@ TEST(StationQuestionRun, AskedAgainAfterAClosingAtTheHeldPlaceItBeginsAfresh) {
     ep.clock.pl_now_s = r.now();
     // The first closing leaves the station what it holds.
     EXPECT_FALSE(r.rec().ask.again);
-    r.rec().ask.fresh_s = kStart - 600.0;
     stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
     EXPECT_FALSE(r.rec().ask.open());
     EXPECT_TRUE(r.rec().ask.easing());
@@ -348,10 +347,12 @@ TEST(StationQuestionRun, AskedAgainAfterAClosingAtTheHeldPlaceItBeginsAfresh) {
     // A less probable count within the wait asks again; the station's state is not changed by its being asked.
     r.rec().state = S::In;
     r.rec().ask.p_ask = 1.0;
+    r.rec().ask.easing_s = -1.0;   // an ordinary window came in between: a second question, not a fresh start at once
     r.run(2 * 20, 6);
     ASSERT_TRUE(r.rec().ask.open());
     EXPECT_TRUE(r.rec().ask.again);
-    EXPECT_EQ(r.rec().ask.fresh_s, kStart - 600.0);   // the hour of an earlier fresh start goes on
+    ASSERT_TRUE(r.rec().ask.barred());
+    EXPECT_EQ(r.q().fresh_at_once, 0);
     r.proofSince(6000.0);
     r.rec().state = S::Suspect;
     rf.links.at({3, "G05", "L1C", "L2W"}).held = true;
@@ -386,6 +387,146 @@ TEST(StationQuestionRun, AskedAgainAfterAClosingAtTheHeldPlaceItBeginsAfresh) {
     EXPECT_EQ(r.fx->ctx().counters.sv_cold_returns, 1);
     EXPECT_FALSE((r.fx->ctx().entities.arcs[ArcId{StationId{3}, SatId{System::GPS, 5}, SignalId{System::GPS, '1', 'C'}}].eq34_prev_target.has_value()));
     EXPECT_TRUE((r.fx->ctx().entities.arcs[ArcId{StationId{5}, SatId{System::GPS, 5}, SignalId{System::GPS, '1', 'C'}}].eq34_prev_target.has_value()));
+}
+
+namespace {
+
+/// A chain record in which @p root is the datum receiver of GPS, with @p members stations in its component.
+std::shared_ptr<ChainEpochObs> chainWithRoot(const std::string& root, int members = 12) {
+    auto obs = std::make_shared<ChainEpochObs>();
+    obs->armed = true;
+    for (const char* signal : {"L1C", "L2W"}) {
+        ChainComponentObs c;
+        c.group = std::string("G|") + signal;
+        c.sys = "G";
+        c.signal = signal;
+        c.r1 = root;
+        for (int i = 0; i < members; ++i) c.stations.push_back(i);
+        obs->comps.push_back(c);
+    }
+    return obs;
+}
+
+void armQuiet(nlohmann::json& j) {
+    arm(j);
+    j["network"]["station_verdict_question"] = "quiet";
+}
+
+}  // namespace
+
+TEST(StationQuestionRun, RefusedAgainUnderItsEasingItBeginsAfreshAtOnceAndOnlyOnceInARow) {
+    QuestionRun r("at_once", armQuiet);
+    r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    NetworkRingFix& rf = *r.fx->ctx().carry.ring_fix;
+    const auto close = [&r]() {   // its proof settles at the held place at this epoch
+        SyncedEpoch se;
+        se.time.week = 2444;
+        se.time.tow = 261060.0 + 30.0 * r.epoch;
+        NetworkEpoch ep(se);
+        ep.clock.pl_now_s = r.now();
+        r.proofSince(6000.0);
+        stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
+        r.rec().ask.p_ask = 1.0;
+    };
+    r.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    close();
+    ASSERT_TRUE(r.rec().ask.easesSince(r.now()));
+    EXPECT_FALSE(r.rec().ask.easesSince(r.now() + 30.0));
+    RingFixLink& L = rf.links[{3, "G05", "L1C", "L2W"}];
+    L.held = true;
+    L.decided_s = r.now();
+    r.run(20, 6);
+    EXPECT_FALSE(r.rec().ask.open());   // no second question
+    EXPECT_EQ(r.n().opened, 1);
+    EXPECT_EQ(r.q().fresh, 1);
+    EXPECT_EQ(r.q().fresh_at_once, 1);
+    EXPECT_FALSE(rf.links.at({3, "G05", "L1C", "L2W"}).held);
+    EXPECT_TRUE(r.rec().return_pending);
+    EXPECT_EQ(r.rec().return_sigma_enu[2], R::kSigmaUM);
+    EXPECT_TRUE(r.rec().ask.barred());
+    EXPECT_EQ(r.rec().ask.bar_by, StationBarBy::Return);
+    EXPECT_GT(r.rec().ask.again_s, r.now() + StationAskRule::kAgainS - 60.0);
+    // Refused on: the next question is an ordinary one, and neither its closing nor the asking after it begins afresh.
+    r.rec().return_pending = false;
+    r.rec().ask.p_ask = 1.0;
+    r.run(8 * 20, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    EXPECT_FALSE(r.rec().ask.again);
+    const double fresh_s = r.rec().ask.fresh_s;
+    close();
+    r.run(2 * 20, 6);
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_EQ(r.q().fresh, 1);
+    EXPECT_EQ(r.rec().ask.fresh_s, fresh_s);
+    // Asked past the wait, a new row begins.
+    close();
+    r.rec().ask.again_s = r.now();
+    r.rec().ask.fresh_s = r.now() - StationAskRule::kAgainS;
+    r.run(2 * 20, 6);
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_LT(r.rec().ask.fresh_s, 0.0);
+}
+
+TEST(StationQuestionRun, ALinkThatStillHoldsKeepsItFromAFreshStartAtOnce) {
+    for (const bool older : {true, false}) {
+        QuestionRun r(older ? "at_once_holds" : "at_once_gives", armQuiet);
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        r.run(7 * 20, 0);   // ordinary windows first
+        r.run(21, 6);
+        ASSERT_TRUE(r.rec().ask.open());
+        SyncedEpoch se;
+        se.time.week = 2444;
+        se.time.tow = 261060.0 + 30.0 * r.epoch;
+        NetworkEpoch ep(se);
+        ep.clock.pl_now_s = r.now();
+        r.proofSince(6000.0);
+        stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
+        r.rec().ask.p_ask = 1.0;
+        ASSERT_GE(r.rec().ask.ordinary_s, kStart);
+        RingFixLink& L = r.fx->ctx().carry.ring_fix->links[{3, "G17", "L1C", "L2W"}];   // held at every epoch of the run
+        L.held = true;
+        L.decided_s = older ? kStart : r.now();   // before its last ordinary window, or since: then the question takes it back
+        r.run(20, 6);
+        EXPECT_EQ(r.q().fresh_at_once, older ? 0 : 1);
+        EXPECT_EQ(r.rec().ask.open(), older);
+        EXPECT_EQ(L.held, older);
+        if (older) { EXPECT_TRUE(r.rec().ask.again); }   // it may still begin afresh when this question closes at its place
+    }
+}
+
+TEST(StationQuestionRun, ItsBarEndedOrADatumReceiverNoFreshStartAtOnce) {
+    for (const bool datum : {false, true}) {
+        QuestionRun r(datum ? "at_once_datum" : "at_once_bar", armQuiet);
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        r.run(7 * 20 + 1, 6);
+        ASSERT_TRUE(r.rec().ask.open());
+        SyncedEpoch se;
+        se.time.week = 2444;
+        se.time.tow = 261060.0 + 30.0 * r.epoch;
+        NetworkEpoch ep(se);
+        ep.clock.pl_now_s = r.now();
+        r.proofSince(6000.0);
+        if (!datum) {   // its bar had ended at a quiet window: the easing is older than the closing
+            r.rec().ask.barred_s = -1.0;
+            r.rec().ask.easing_s = r.now() - 600.0;
+        }
+        stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
+        EXPECT_TRUE(r.rec().ask.easing());
+        r.rec().ask.p_ask = 1.0;
+        if (datum) r.chain = chainWithRoot("ST13");
+        for (int i = 0; i < 40 && !r.rec().ask.open() && r.rec().state != S::Out; ++i) r.step(6);
+        EXPECT_EQ(r.q().fresh_at_once, 0);
+        EXPECT_EQ(r.n().opened, 2);
+        if (datum) continue;
+        // At the second closing: only while the bar stands.
+        EXPECT_TRUE(r.rec().ask.again);
+        r.rec().ask.barred_s = -1.0;
+        r.proofSince(6000.0);
+        stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.0015, 0.009});
+        EXPECT_EQ(r.q().fresh, 0);
+        EXPECT_FALSE(r.rec().return_pending);
+    }
 }
 
 TEST(StationQuestionRun, TheLimitAndAStopBeginTheProofAgainAndTheQuestionStands) {
@@ -447,26 +588,6 @@ TEST(StationQuestionRun, AtTheLimitAProofThatHoldsItsIntegersGoesOnOnce) {
     }
 }
 
-/// A chain record in which @p root is the datum receiver of GPS, with @p members stations in its component.
-std::shared_ptr<ChainEpochObs> chainWithRoot(const std::string& root, int members = 12) {
-    auto obs = std::make_shared<ChainEpochObs>();
-    obs->armed = true;
-    for (const char* signal : {"L1C", "L2W"}) {
-        ChainComponentObs c;
-        c.group = std::string("G|") + signal;
-        c.sys = "G";
-        c.signal = signal;
-        c.r1 = root;
-        for (int i = 0; i < members; ++i) c.stations.push_back(i);
-        obs->comps.push_back(c);
-    }
-    return obs;
-}
-
-void armQuiet(nlohmann::json& j) {
-    arm(j);
-    j["network"]["station_verdict_question"] = "quiet";
-}
 
 TEST(StationQuestionDatum, WhoseReceiverAStationIs) {
     const auto obs = chainWithRoot("ST13");
@@ -567,6 +688,10 @@ TEST(StationQuestionFar, HeldIntegersFarFromThePlaceAndPastTheirSigma) {
     EXPECT_FALSE(stationQuestionFar(p, e));   // 5 cm at 1.1 cm stated
     e.offset_enu = {-0.04, 0.04, 0.5};        // across, any direction
     EXPECT_TRUE(stationQuestionFar(p, e));
+    p.var_phase = R::kVarPhaseMax;
+    EXPECT_TRUE(stationQuestionFar(p, e));
+    p.var_phase = R::kVarPhaseMax + 0.01;     // its phases do not fit where it stands: no word
+    EXPECT_FALSE(stationQuestionFar(p, e));
 }
 
 TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone) {
@@ -588,7 +713,7 @@ TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone
         t.week = 2444;
         t.tow = 261060.0 + 30.0 * r.epoch;
         StationUserEpoch e = settledAt(0.08);
-        stationQuestionOut(r.fx->run(), t, 3, r.rec(), e, /*settled=*/false);
+        stationQuestionOut(r.fx->run(), t, 3, r.rec(), e, StationQuestionLeaves::Far);
         EXPECT_EQ(r.rec().state, S::Out);
         EXPECT_EQ(r.q().far_out, 1);
         EXPECT_FALSE(r.rec().first_proof.standsFor(r.rec().out_s));   // "far" is no proof: nothing to agree with
@@ -702,6 +827,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     w.rec().ask.opened_first = true;
     w.rec().ask.fresh_s = kStart + 1.0 / 7.0;
     w.rec().ask.again = true;
+    w.rec().ask.dropped = 1;
     w.rec().ask.restart_system = 'G';
     const net::StationAskState a = w.rec().ask;
     long long n = 0;
@@ -724,11 +850,30 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     EXPECT_EQ(b.ordinary_s, a.ordinary_s);
     EXPECT_EQ(b.fresh_s, a.fresh_s);
     EXPECT_TRUE(b.again);
+    EXPECT_EQ(b.dropped, 1);
     EXPECT_FALSE(r.rec(3).ask.again);
     EXPECT_EQ(b.opened_first, a.opened_first);
     EXPECT_EQ(b.restart_system, a.restart_system);
     EXPECT_FALSE(r.rec(3).ask.open());
     EXPECT_EQ(r.rec(3).ask.ordinary_s, w.rec(8).ask.ordinary_s);
+
+    // The line of a state from before the fresh start and the receivers dropped ends earlier: it is read as what it meant.
+    const std::size_t from = text.find("SQ,ST13,"), to = text.find('\n', from);
+    std::string line = text.substr(from, to - from);
+    for (const int fields : {15, 13, 12}) {
+        while (std::count(line.begin(), line.end(), ',') >= fields) line.resize(line.rfind(','));
+        QuestionRun old("state_old");
+        old.fx->ctx().carry.resume.station_memory = text.substr(0, from) + line + text.substr(to);
+        networkStationMemoryRestore(old.fx->run());
+        const net::StationAskState& o = old.rec(3).ask;
+        EXPECT_EQ(old.fx->ctx().counters.station_memory_refused_malformed, fields == 12 ? 1 : 0);
+        EXPECT_EQ(old.q().restored, fields == 12 ? 11 : 12);   // a damaged line costs its own station's question
+        EXPECT_EQ(o.open_s, fields == 12 ? -1.0 : a.open_s);
+        EXPECT_EQ(o.ordinary_s, fields == 12 ? -1.0 : a.ordinary_s);
+        EXPECT_EQ(o.fresh_s, fields == 15 ? a.fresh_s : -1.0);
+        EXPECT_EQ(o.again, fields == 15);
+        EXPECT_EQ(o.dropped, 0);
+    }
 
     QuestionRun off("state_off", [](nlohmann::json& j) { arm(j); j["network"]["station_verdict_question"] = "off"; });
     EXPECT_FALSE(networkStationMemorySectionRefusal(text, off.cfg).empty());

@@ -72,7 +72,8 @@ struct StationAskState {
     StationBarBy bar_by{StationBarBy::Question};   ///< What set the bar.
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
     double fresh_s{-1.0};     ///< When a closing at the held place last gave it a fresh start: no datum receiver for an hour, as after a return (continuous GPS seconds; -1: none).
-    bool   again{false};      ///< The question that stands was asked within the wait after a closing at the held place.
+    bool   again{false};      ///< The question that stands was asked within the wait after a closing at the held place, and no fresh start was given in this row of questions.
+    int    dropped{0};        ///< Receivers of the question that stands dropped for moving by more than they state (network/qc/StationSecondProof.hpp).
     double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
     double ordinary_s{-1.0};  ///< The end of its last window with an ordinary count (continuous GPS seconds; -1: none yet).
@@ -93,6 +94,9 @@ struct StationAskState {
     bool barred() const { return barred_s >= 0.0; }
     /// @return Whether the station's links come back after a bar, one an epoch.
     bool easing() const { return easing_s >= 0.0; }
+    /// @param closing_s A closing at the held place (continuous GPS seconds).
+    /// @return Whether the easing that closing left still stands: the bar stood at the closing, and no ordinary window came since.
+    bool easesSince(double closing_s) const { return easing() && easing_s >= closing_s - 1e-6; }
     /// @param system A constellation's letter.
     /// @return Whether the bar, or the easing after it, names the constellation.
     bool names(char system) const { return bar_of.empty() || bar_of.find(system) != std::string::npos; }
@@ -172,9 +176,11 @@ struct StationQuestionCounters {
     long long restored = 0;           ///< Questions' states a warm resume put back.
     long long datum_out = 0;          ///< Asked stations that were a constellation's datum receiver: out, role and data together.
     long long far_out = 0;            ///< Asked stations whose own receiver stood far from the held place, its integers held: out.
+    long long no_witness_out = 0;     ///< Asked stations whose second receiver moved by more than it states too: out.
     // The second proof (network/qc/StationSecondProof.hpp).
     long long second_asked = 0;       ///< Proofs settled away from the held place and written down: a new receiver begun.
     long long second_agreed = 0;      ///< New receivers that settled where the one before had: adopted.
+    long long second_agreed_early = 0;   ///< Of them, before their own stated sigma had come under the settle test's bar.
     long long second_differed = 0;    ///< New receivers that settled at a third place: written down, one more begun.
     long long second_held = 0;        ///< New receivers that settled at the held place: returned there.
     double    second_minutes = 0.0;   ///< Minutes from the last proof written down to the one that agreed, summed.
@@ -191,7 +197,8 @@ struct StationQuestionCounters {
     long long eased = 0;              ///< Easings ended by an ordinary window with evidence.
     double    bar_minutes = 0.0;      ///< Minutes barred, of the bars ended.
     long long fresh_links = 0;        ///< Integers given back at fresh starts.
-    long long fresh = 0;              ///< Closings at the held place that gave a fresh start: the station had been asked again within the wait.
+    long long fresh = 0;              ///< Fresh starts: the station had been asked again within the wait after a closing at the held place.
+    long long fresh_at_once = 0;      ///< Of them, given at the asking, without a second question.
     double    held_minutes = 0.0;     ///< Minutes from the question to its closing at the held place, summed.
 };
 

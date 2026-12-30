@@ -181,6 +181,36 @@ TEST(StationSecondProofRun, OneProofMovesNobodyTwoAtOnePlaceDo) {
     EXPECT_EQ(r.q().second_asked, 1);
 }
 
+TEST(StationSecondProofRun, WithoutItsSigmaItMayAgreeAndNothingElse) {
+    ProofRun r("early");
+    const auto now = [&r](double east, double sigma, std::uint32_t fail = kStationUserBarSigma, bool closed = true) {
+        const std::unique_ptr<StationUser> u = ProofRun::settled(east);
+        u->proof.settled = false;
+        u->proof.fail = fail;
+        u->proof.window_closed = closed;
+        StationUserEpoch e = u->proof.at;
+        e.sigma_enu = {sigma, sigma, 0.017};
+        return stationSecondProofAgreesNow(r.rec(), *u, e);
+    };
+    EXPECT_FALSE(now(0.05, 0.004));                 // nothing written down: nothing to agree with
+    EXPECT_FALSE(r.word(0.05));
+    EXPECT_TRUE(now(0.055, 0.004));
+    EXPECT_FALSE(now(0.055, 0.004, 0u));            // settled: the other way
+    EXPECT_FALSE(now(0.055, 0.004, kStationUserBarSigma | kStationUserBarSteady));
+    EXPECT_FALSE(now(0.055, 0.004, kStationUserBarSigma, /*closed=*/false));
+    EXPECT_FALSE(now(0.075, 0.004));                // 25 mm apart, 22 mm agree
+    const double bar = R::kMovedSigmas * std::hypot(0.002, 0.002);   // across, two proofs like the first
+    EXPECT_TRUE(now(0.05 + bar - 1e-4, 0.004));
+    EXPECT_FALSE(now(0.05 + bar + 1e-4, 0.004));    // the antenna may be moving still: it goes on to settle
+    EXPECT_TRUE(now(0.055, 0.0109));
+    EXPECT_FALSE(now(0.055, 0.0111));               // agrees with the held place too: it cannot tell them apart
+    EXPECT_FALSE(now(0.019, 0.003));                // under the floor of "moved"
+    const StationAdoptedPlace p = stationFirstProofPlace(r.rec().first_proof, kHeld);   // the full proof's place is adopted
+    EXPECT_NEAR(p.offset_enu.x(), 0.05, 1e-6);
+    EXPECT_NEAR((p.arp - kHeld).norm(), 0.05, 1e-6);
+    EXPECT_EQ(p.sigma_enu, kSigma);
+}
+
 TEST(StationSecondProofRun, AThirdPlaceIsWrittenDownAndReadAgainst) {
     ProofRun r("third");
     EXPECT_FALSE(r.word(0.12));
@@ -240,7 +270,7 @@ TEST(StationSecondProofRun, AQuestionsSettledProofTakesItsStationOutAndIsWritten
         r.at_s = 7200.0;
         r.fx->setup().station_users.asked[2] = ProofRun::settled(0.05);
         const StationUserEpoch e = r.fx->setup().station_users.asked.at(2)->proof.at;
-        stationQuestionOut(r.fx->run(), r.time(), 2, r.rec(), e, /*settled=*/true);
+        stationQuestionOut(r.fx->run(), r.time(), 2, r.rec(), e, StationQuestionLeaves::SettledAway);
         EXPECT_EQ(r.rec().state, S::Out);
         EXPECT_FALSE(r.rec().ask.open());
         EXPECT_EQ(r.fx->setup().station_users.asked.count(2), 0u);
@@ -251,6 +281,26 @@ TEST(StationSecondProofRun, AQuestionsSettledProofTakesItsStationOutAndIsWritten
         EXPECT_EQ(r.users().count(2), final_out ? 0u : 1u);
         EXPECT_TRUE(r.word(0.052));          // a retry's receiver, where the edge was final, is a second one too
     }
+}
+
+TEST(StationSecondProofRun, TwoReceiversThatMoveTakeItsStationOutWithNothingWrittenDown) {
+    ProofRun r("no_witness");
+    r.rec().state = S::In;
+    r.rec().out_s = -1.0;
+    r.rec().ask.open_s = kStart;
+    r.rec().ask.dropped = kStationQuestionReceivers;
+    r.at_s = 7200.0;
+    r.fx->setup().station_users.asked[2] = ProofRun::settled(0.03);
+    const StationUserEpoch e = r.fx->setup().station_users.asked.at(2)->proof.at;
+    stationQuestionOut(r.fx->run(), r.time(), 2, r.rec(), e, StationQuestionLeaves::NoWitness);
+    EXPECT_EQ(r.rec().state, S::Out);
+    EXPECT_EQ(r.q().no_witness_out, 1);
+    EXPECT_EQ(r.q().far_out + r.q().settled_out, 0);
+    EXPECT_FALSE(r.rec().first_proof.standsFor(r.rec().out_s));   // a moving receiver's place is no proof
+    EXPECT_FALSE(r.rec().ask.open());
+    EXPECT_EQ(r.rec().ask.dropped, 0);                            // the next question counts its own
+    ASSERT_EQ(r.users().count(2), 1u);
+    EXPECT_EQ(r.users().at(2)->proof.epochs, 0);
 }
 
 namespace {
@@ -284,6 +334,25 @@ TEST(StationSecondProofStill, TheChangeOverHalfAnHourInTheSigmaStatedThen) {
     EXPECT_EQ(stationWordMoved(p, at(0.041, 0.0016)), 0.0);
     stationUserProofStep(p, at(0.041, 0.0016, /*held=*/false));   // integers lost: nothing to read against
     EXPECT_TRUE(p.marks.empty());
+}
+
+TEST(StationSecondProofStill, AReceiverThatDriftsIsReadAtEveryCloseOnceItsIntegersStoodForTheHalfHour) {
+    StationUserProof p;
+    StationUserEpoch e;
+    int first = 0;
+    for (int i = 0; i < 200 && first == 0; ++i) {   // 1.5 mm in five minutes, 1 mm stated: over five of them after half an hour
+        stationUserProofStep(p, e = at(1.5e-4 * i, 0.001));
+        if (stationReceiverDrifts(p, e)) first = i + 1;
+    }
+    EXPECT_EQ(first, R::kIntegerEpochs + 1);         // the first close with the integers held at sixty epochs
+    EXPECT_FALSE(stationQuestionFar(p, e));          // 9 mm off: it has no word
+    stationUserProofStep(p, e);
+    EXPECT_FALSE(stationReceiverDrifts(p, e));       // read at a close only
+    StationUserProof q;
+    for (int i = 0; i < 200; ++i) {                  // the same drift, stated: no more than it says of itself
+        stationUserProofStep(q, e = at(1.5e-4 * i, 0.003));
+        EXPECT_FALSE(stationReceiverDrifts(q, e));
+    }
 }
 
 TEST(StationSecondProofStill, ADriftWithholdsANewPlaceAndHeldDoesNotWait) {

@@ -23,12 +23,25 @@
  *
  * **Agree** is written in the two proofs' own stated sigmas: across and up, @ref kStationQuestionFarSigmas of their root sum of squares.
  *
+ * **"Agrees" need not wait for the second one's stated sigma** (@ref stationSecondProofAgreesNow).  Its other four bars standing, it waited
+ * 54 minutes in the middle case for that alone.  What is asked of it is which of two places it stands at: the held place is more than
+ * @ref kStationQuestionFarSigmas of its own sigmas away, the first proof's place is not.  A receiver too uncertain to tell the two
+ * apart says nothing.  The place that is adopted then is the first one's, the one full proof, and that is old where the antenna still
+ * moves: so across the two may differ only by what two proofs like the first would, @ref StationUserRule::kMovedSigmas of their root sum
+ * of squares.  With the second one's wider sigma in the bar three creeping antennas were adopted 12 to 15 mm behind.  "No" costs time
+ * only: the receiver goes on to settle, and is adopted at its own place.  Read at a window's close.  "Somewhere else" and "at the held
+ * place" wait for the whole settle test.
+ *
  * **A word counts only while the estimate stands still** (@ref stationWordMoved), "far" (network/qc/StationQuestion.hpp) as well as a
  * new place.  A still receiver's estimate settles: from one epoch to a later one it changes by no more than it stated at the first.
  * One station at rest drifted from 9 to 41 mm in an hour while it stated 1.7 mm, and its word "far" took it out.  So over the closes of
  * the last half hour with integers held the estimate may have changed, across, by at most @ref kStationQuestionFarSigmas of the sigma it
  * stated then.  Else the word is withheld and the receiver dropped, and a new one begins: left to run, that one stood still 54 mm off half
  * an hour later, and the next found the held place to 0.4 mm.  "At the held place" needs no such reading.
+ *
+ * **A question's receiver is read so at every window's close, word or not** (@ref stationReceiverDrifts).  One that drifted
+ * by 6.4 of its stated sigmas never came to a word: its phases misfitted for hours, and its station held no link from the evening
+ * to midnight.  With integers held for the whole half hour, of 2,794 closes on file 31 were over five, all at two such receivers.
  *
  * **What it does not see.**  A fault that both receivers begin in, or a network that is itself wrong at the station: two receivers
  * of the same products agree on that.
@@ -56,6 +69,7 @@ namespace GnssProcessor {
 struct GnssTime;
 struct NetworkRun;
 struct StationReturnCheckSinks;   // network/qc/StationReturnChecks.hpp
+struct StationAdoptedPlace;       // network/qc/StationReturn.hpp
 struct StationUser;
 struct StationUserEpoch;
 struct StationUserProof;
@@ -103,6 +117,14 @@ double stationWordMoved(const StationUserProof& p, const StationUserEpoch& e);
  */
 bool stationWordStands(const StationReturnCheckSinks& sinks, const std::string& name, StationUser& u, const StationUserEpoch& e);
 
+/**
+ * @brief Whether a receiver that has said nothing yet is no witness: at a window's close, its integers held for the whole half hour
+ *        that is read (@ref StationUserRule::kIntegerEpochs), its estimate has moved by more than it stated (@ref stationWordMoved).
+ * @param p The proof after the epoch.
+ * @param e The epoch.
+ */
+bool stationReceiverDrifts(const StationUserProof& p, const StationUserEpoch& e);
+
 /// @param u A receiver whose proof has settled.
 /// @return Where it settled (ECEF, antenna reference point, m).
 Eigen::Vector3d stationSettledPlace(const StationUser& u);
@@ -142,6 +164,22 @@ void stationProofBeginNew(NetworkRun& run, const GnssTime& time, int station, ne
  */
 bool stationSecondProofAgrees(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
                               const StationUser& u);
+
+/**
+ * @brief Whether a second receiver that has not settled says already that the station stands where the first proof settled: at a window's
+ *        close, its stated sigma the only bar that fails, its estimate standing (@ref stationWordMoved), past the floors of "moved" and
+ *        @ref kStationQuestionFarSigmas of its own sigmas from the held place, and agreeing with the first (@ref stationPlacesAgree), across
+ *        within @ref StationUserRule::kMovedSigmas of what two proofs like the first state.
+ * @param rec The station's verdict record (its proof written down).
+ * @param u   The receiver, its proof stepped by the epoch.
+ * @param e   The epoch.
+ */
+bool stationSecondProofAgreesNow(const net::StationVerdictRecord& rec, const StationUser& u, const StationUserEpoch& e);
+
+/// @param p        A proof written down.
+/// @param held_arp The held place it is read against (ECEF, m).
+/// @return Its place, as it is adopted.
+StationAdoptedPlace stationFirstProofPlace(const net::StationFirstProof& p, const Eigen::Vector3d& held_arp);
 
 /**
  * @brief Says that the receiver begun after a proof away from the held place settled at the held place: the station returns there, and

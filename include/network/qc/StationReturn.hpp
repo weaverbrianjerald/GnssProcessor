@@ -364,6 +364,13 @@ using StationVerdictWithheld = std::map<std::string, std::vector<RinexObservatio
  */
 void networkStationUsersArm(NetworkRun& run, LogManager& log_manager);
 
+/// A place that is adopted.
+struct StationAdoptedPlace {
+    Eigen::Vector3d arp;          ///< Antenna reference point (ECEF, m).
+    Eigen::Vector3d offset_enu;   ///< Its offset from the held place (east, north, up; m).
+    Eigen::Vector3d sigma_enu;    ///< The stated sigma of the proof that gave it (m).
+};
+
 /**
  * @brief Adopts the position a station's still receiver settled at: the held coordinate replaced
  *        (@ref moveStationHeldCoordinate), the adoption written into the station's record, the counters, the report and
@@ -372,7 +379,8 @@ void networkStationUsersArm(NetworkRun& run, LogManager& log_manager);
  * @param time    The epoch.
  * @param si      The station's roster index.
  * @param rec     Its verdict record (written: the adoption).
- * @param u       Its receiver, settled at this epoch.
+ * @param u       Its receiver, settled or agreeing at this epoch.
+ * @param place   The place: the receiver's own, or the first proof's where the second agreed before it had settled.
  * @param minutes Minutes since the receiver's start, for the report.
  * @param words   What the caller adds to the event (starting with ';', or empty).
  */
