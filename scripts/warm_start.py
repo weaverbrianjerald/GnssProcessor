@@ -32,7 +32,8 @@ Commands:
     C3 at the leg's first epoch, the held links equal the seed's at the same epoch (same
        integers), counted;
     C4 at the leg's first epoch, no topology event the seed does not have (a station or
-       satellite seen before the seam reads as present, not as a first sighting);
+       satellite seen before the seam reads as present, not as a first sighting).  The notes a
+       resume writes about itself are left out (``_resume_note``);
     C5 over the epochs both runs hold (the seed's margin), the products' between-satellite
        differences against the seed: median and largest per kind (reported; read against the
        bar of card WRS).
@@ -57,6 +58,7 @@ EPOCH_S = EL.EPOCH_INTERVAL_S
 SLOTS = "D:/GnssProcessorSupport/gates/run_queue/slots.py"
 # Topology events that a warm resume writes about itself: a leg has them and its seed cannot, so check C4 leaves them out.
 RESUME_NOTES = {"verdict_windows_restarted"}   # the station check starts its windows again (network/qc/StationVerdict.cpp)
+QUESTION_EDGES = {"sta_asked", "sta_question_closed", "sta_ask_ended"}   # a station's question begins, ends (network/qc/StationAsk.cpp)
 
 
 def _proof_again(e, t0):
@@ -66,11 +68,32 @@ def _proof_again(e, t0):
     return m is not None and float(m.group(1)) < t0
 
 
-def _resume_note(e, t0, again=()):
+def _questions_standing(path, t0):
+    """The stations whose question (network.station_verdict_question) stood at the epoch before @p t0 by the events of the run at
+    @p path: asked, and not ended since."""
+    stands = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                if r["tier"] == "TOPOLOGY" and float(r["tow"]) < t0 - 1e-3 and r["event"] in QUESTION_EDGES:
+                    stands[r["station"]] = r["event"] == "sta_asked"
+    return {s for s, on in stands.items() if on}
+
+
+def _questions_again(events, standing):
+    """The stations at which a standing question goes on and its proof begins again: the state holds the question and not its receiver
+    (network/state/StationMemory.cpp).  Among @p events one row sta_question_proof at a station of @p standing; two are no such note."""
+    proofs = [e[2] for e in events if e[0] == "sta_question_proof"]
+    return {s for s in proofs if s in standing and proofs.count(s) == 1}
+
+
+def _resume_note(e, t0, again=(), questions=()):
     """Whether topology event @p e at the leg's first epoch is a note of the resume: one of RESUME_NOTES, a proof of return that begins
-    again (_proof_again), or the row that names the signals of such a station's proving receiver.
-    @p again: the stations whose proof begins again at this epoch."""
-    return e[0] in RESUME_NOTES or _proof_again(e, t0) or (e[0] == "sta_user_signals" and e[2] in again)
+    again (_proof_again), the row that names the signals of such a station's proving receiver, or the proof of a standing question.
+    @p again: the stations whose proof of return begins again at this epoch.
+    @p questions: the stations whose standing question goes on (_questions_again)."""
+    return (e[0] in RESUME_NOTES or _proof_again(e, t0) or (e[0] == "sta_user_signals" and e[2] in again)
+            or (e[0] == "sta_question_proof" and e[2] in questions))
 
 
 def _tod_s(text):
@@ -229,6 +252,7 @@ def check(seed_dir, leg_dir):
         "stmem_ok": "the station memory section restored at the resume",
         "stmem_bad": "station memory section is REFUSED",
         "stmem_none": "carries NO station memory",
+        "questions_ok": "the questions' state restored at",
         "user_refused": "staged snapshot DISCARDED",
     })
     verdict("C1", rc == 0 and bool(h["net_ok"]) and not h["refused"] and not h["cold"],
@@ -273,10 +297,13 @@ def check(seed_dir, leg_dir):
         ev = os.path.join("logs", "network_events.csv")
         el = _events_at(os.path.join(leg_dir, ev), t0, "TOPOLOGY")
         again = {e[2] for e in el if _proof_again(e, t0)}
-        el = {e for e in el if not _resume_note(e, t0, again)}
+        questions = _questions_again(el, _questions_standing(os.path.join(seed_dir, ev), t0)) if h["questions_ok"] else set()
+        el = {e for e in el if not _resume_note(e, t0, again, questions)}
         eu = _events_at(os.path.join(seed_dir, ev), t0, "TOPOLOGY")
         verdict("C4", not (el - eu), f"topology events at TOW {t0:.0f}: leg {len(el)}, seed {len(eu)}, in the leg "
-                                     f"only {len(el - eu)}")
+                                     f"only {len(el - eu)}"
+                                     + (f"; the question that stood at {', '.join(sorted(questions))} goes on, its proof "
+                                        "begins again: it closes later than in the seed" if questions else ""))
         common = [t for t in sorted(PL) if t in PU]
         lines = []
         for kind, label in (("C", "clocks"), ("B", "code biases"), ("P", "phase biases")):
