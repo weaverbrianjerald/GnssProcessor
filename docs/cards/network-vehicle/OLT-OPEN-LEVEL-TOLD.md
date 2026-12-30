@@ -117,3 +117,7 @@ and G14 waiting for its flag, and started again from that state: over the 34 min
 (09:04:30) and G30's telling (09:19:30) come at the same epochs. A guard that stood at a restart is held by the unit case alone.
 
 **Key off** (task `lf_off_1`, commit 265f63a beside 203d5cf): 19 of 19 networks of the standard set are the same bytes in every table and product, and so are 4,340 of 4,340 receivers.
+
+**Key on, the standard set** (task `lf_on_1`, commit 58dfff8): the same bytes as well, 19 of 19 networks and 4,340 of 4,340 receivers, where a change on day 146 was expected. The set holds one level move, G04 on day
+146 at 00:57, and in the 90 minutes after it none of the 276 satellite-epochs with five free links stands off (`n146.py`). The key had nobody to tell: **it has not acted on
+observed data yet.** Unit suite on the same commit: 8,003 cases, 7,948 passed, 55 skipped, 0 failed.
