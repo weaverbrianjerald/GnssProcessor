@@ -69,6 +69,7 @@ enum class FieldVerdict : std::uint8_t {
     Nothing,     ///< No field is worth its price.
     Satellites,  ///< The satellites' parts are too large.
     NotDense,    ///< Too few stations have others near by: not read.
+    NoValues,    ///< No arc has a value over the stop: nothing to read.
 };
 
 /// @return The verdict's name for the events.

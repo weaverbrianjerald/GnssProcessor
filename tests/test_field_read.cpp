@@ -328,7 +328,7 @@ TEST(FieldRead, WhereTheNetworkIsNotDenseNothingIsRead) {
     EXPECT_EQ(r.out_of_reach, 30);
     EXPECT_EQ(r.stations, 0);
     EXPECT_TRUE(r.read.empty());
-    EXPECT_EQ(fieldRead({}, kLevel).verdict, FieldVerdict::NotDense);
+    EXPECT_EQ(fieldRead({}, kLevel).verdict, FieldVerdict::NoValues);
 }
 
 TEST(FieldRead, AStationFarFromTheOthersIsLeftOutAndTheRestAreRead) {
@@ -359,6 +359,7 @@ TEST(FieldRead, TheAnswerDoesNotDependOnTheThreads) {
 TEST(FieldRead, TheNamesOfItsVerdicts) {
     EXPECT_STREQ(fieldVerdictName(FieldVerdict::Moved), "moved");
     EXPECT_STREQ(fieldVerdictName(FieldVerdict::NotDense), "not_dense");
+    EXPECT_STREQ(fieldVerdictName(FieldVerdict::NoValues), "no_values");
     EXPECT_STREQ(fieldStationVerdictName(FieldStationVerdict::MovedBeside), "moved_beside");
     EXPECT_STREQ(fieldStationVerdictName(FieldStationVerdict::AtRest), "at_rest");
 }

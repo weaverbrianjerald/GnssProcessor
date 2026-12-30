@@ -451,6 +451,7 @@ D & an $F$ test finds one displacement that explains the between-epoch phase cha
 Routes B and C open a station some epochs after its move. An integer that the ring fix has decided there since the move
 can contain a part of it. So can an ambiguity that the network has started or freed since then. The network releases
 these integers, frees these ambiguities, and keeps the older ones. For route B the move is at the epoch of route A or D.
+Stations that are read as one smooth field after a stop do not start route B: that reading has already used all stations.
 For route C it follows the last congruence test that found the station below the bound, but lies at most \SI{300}{s}
 back. \texttt{network.station\_open\_route\_c\_form} (default \texttt{restart}, reference value \texttt{since\_event})
 selects this rule for route C. With the default value route C frees all ambiguities of its group.
