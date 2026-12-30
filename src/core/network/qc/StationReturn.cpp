@@ -489,9 +489,14 @@ void networkStationReturn(NetworkRun& run, const NetworkEpoch& ep, const Station
             traces.emitEvent(se.time, "TOPOLOGY", "sta_user_window", "", sta.name, wp, R::kVarPhaseMax,
                              "measure_only",
                              fmt::format("win_code={:.4f};win_phase={:.4f};n_code={};n_phase={};var_code={:.4f};"
-                                         "var_phase={:.4f};fail={};epochs={}",
+                                         "var_phase={:.4f};fail={};epochs={}{}",
                                          wc, wp, w.code_n, w.phase_n, u.proof.var_code, u.proof.var_phase,
-                                         stationUserBarsText(u.proof.fail), u.proof.epochs));
+                                         stationUserBarsText(u.proof.fail), u.proof.epochs,
+                                         ctx.knobs.station_question == StationQuestionForm::Off
+                                             ? std::string()   // where it stands: with the question on only
+                                             : fmt::format(";held_run={};enu={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f},{:.4f}",
+                                                           u.proof.held_run, e.offset_enu.x(), e.offset_enu.y(), e.offset_enu.z(),
+                                                           e.sigma_enu.x(), e.sigma_enu.y(), e.sigma_enu.z())));
         }
         if (!settled) continue;
         // Settled: the station returns, at the settled position when it moved.
