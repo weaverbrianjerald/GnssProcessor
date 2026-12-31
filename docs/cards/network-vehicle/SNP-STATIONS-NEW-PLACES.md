@@ -169,3 +169,13 @@ What the section above says of the stations without a given place holds from her
 
 The other four quiet stops keep their products to the byte, and so do the fifteen known cases of the two pieces beside the merge without this rule (wrong link-epochs 138 at `rsim_2_fth` as before, none elsewhere on the simulator). In one of them (`rsim_4_fl5`) a station was asked after a give-back:
 KFRC is read from its held coordinate and not from the carried place 1 to 4 mm away, with the same answers. **The return of the unread is again shown at one stop only,** the one it was built on.
+
+## 2026-12-30, 16:50: a station still open from an earlier stop does not go back
+
+From the second reading of the tip (`gates/week_1228/frame_tip/SECOND_READING_reader-c.md`, section 3, point 1), by reading. A station that has been away since a true stop is opened anew at each later stop where the field acts. The looseness of an opening is added only when the station is used again,
+so it still carries millimetres about its place before the first stop. Had the later stop been misread and handed back, it would have gone back to that place at about 1 mm, as if the first stop had not been.
+
+**The rule.** A station whose earlier opening still stood when the stop opened it anew was not opened only because of the field. Its record says that its old place is not known (the kept sigma is 0; the saved state has the same form), and at a give-back it leaves the frame or waits outside it, as the others with a reason of their own do.
+A station that had just gone back and was still settling counts as open too.
+
+**Shown by a unit case of two stops only.** The case has not been run on data.

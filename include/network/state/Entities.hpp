@@ -984,7 +984,7 @@ struct StationPositionGiven {
     std::array<double, 3> old_enu{0.0, 0.0, 0.0};    ///< The offsets before the opening (east, north, up; m): the old place.
     std::array<double, 3> move_enu{0.0, 0.0, 0.0};   ///< The estimate (m): the given place is @c old_enu plus this.
     /// Its stated sigma, one axis across (m).  Of a station that could not be read: how well its old place was known (the carried sigma before
-    /// the opening), at which a give-back puts it back.
+    /// the opening), at which a give-back puts it back; 0: not known, since an earlier opening still stood, and it does not go back.
     double sigma_across_m{0.0};
     int    asked{0};                                 ///< Of the judge's times, how many are past.
     double last_s{-1.0};                             ///< The last epoch the judge has counted (continuous GPS seconds); -1: none yet.

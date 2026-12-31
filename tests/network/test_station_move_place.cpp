@@ -10,7 +10,7 @@
  *   - the judge in the run: asked at its times and once at each, keeps a right reading, gives back a wrong one planted by network.inject,
  *     stays undecided; who takes no part; a reading overtaken by a new one;
  *   - a give-back hands the whole frame back: the unread stations go back too, seen or not; one opened for a reason of its own leaves the
- *     frame or waits, and enters after the last one that went back;
+ *     frame or waits, and enters after the last one that went back; so does one away since an earlier stop;
  *   - one station held: the least moved in its stated sigmas, if it is under the limit; the others opened;
  *   - a station that could not be read is opened about its old place, and its opening waits until it is seen again;
  *   - the floor still holds for route D's own stations beside them;
@@ -545,6 +545,42 @@ TEST(StationMovePlace, AGiveBackPutsTheUnreadStationsBackToo) {
     for (int i = 0; i < 12; ++i) EXPECT_TRUE(holdsTheFrame(m, i, 75.0)) << i;
 }
 
+TEST(StationMovePlace, AStationAwaySinceAnEarlierStopDoesNotGoBackToItsPlaceBeforeIt) {
+    MoveNet n("place_two_stops", placeKeys(true), region());
+    stopWithTwoUnread(n, /*wrong=*/false);   // a true stop; stations 10 and 11 are away
+    ASSERT_EQ(n.count().place_unread, 2);
+    const auto away = [&n] {
+        for (auto& e : n.pos(11).enu) {   // what it carried before the first stop
+            e->value_abs   = 0.001;
+            e->var         = 1e-6;
+            e->last_seen_s = n.pos(11).opening->open_s - 3630.0;
+        }
+    };
+    n.pos(10).opening->joined_s = n.now_s + 30.0;   // station 10 came back and its opening ended; station 11 is still away
+    for (int k = 0; k < 3; ++k) n.epoch();
+    away();
+    for (int i = 0; i < 12; ++i) plant(n, i, {kWrong[i / 3], 0.0, 0.0});
+    n.stop();                                       // a second stop, misread
+    ASSERT_EQ(n.count().place_acted, 2);
+    ASSERT_EQ(n.count().place_unread, 4);
+    EXPECT_GT(n.pos(10).opening->given->sigma_across_m, 0.0);
+    EXPECT_DOUBLE_EQ(n.pos(11).opening->given->sigma_across_m, 0.0) << "its place was not known";
+    const double open11 = n.pos(11).opening->open_s;
+    standAt(n, 0.0);
+    judgeAfter(n, 30.0);
+    ASSERT_EQ(n.count().place_judged, (Say{{"give_back", 1}}));
+    EXPECT_EQ(n.count().place_back, 11);
+    EXPECT_EQ(n.rows({"field_place_back", "STA10,", ",back_unread,"}), 1);
+    EXPECT_EQ(n.rows({"field_place_back", "STA11,"}), 0);
+    EXPECT_EQ(n.rows({"field_place_rest", "STA11,", ",waits,"}), 1);
+    const net::StationPositionCarry& pc = n.pos(11);
+    EXPECT_DOUBLE_EQ(pc.opening->open_s, open11) << "the same opening goes on";
+    EXPECT_FALSE(stationPlaceWentBack(*pc.opening));
+    const double now_s = n.now_s + 1800.0;
+    EXPECT_GE(std::sqrt(stationPositionVarEff(n.fx->ctx().knobs, &pc, "STA11", 0, *pc.enu[0], now_s)), 0.20) << "loose when it comes back";
+    EXPECT_LT(std::sqrt(stationPositionVarEff(n.fx->ctx().knobs, &n.pos(10), "STA10", 0, *n.pos(10).enu[0], now_s)), 0.01);
+}
+
 TEST(StationMovePlace, AnUnreadStationThatIsNotSeenGoesBackAndHoldsNobodyUp) {
     MoveNet n("place_unseen_back", placeKeys(true), region());
     stopWithTwoUnread(n, true);
@@ -664,6 +700,7 @@ TEST(StationMovePlace, TheSavedStateKeepsTheQuestionAndItIsAnsweredAfterTheResta
     before.pos(3).opening->given->asked = 1;
     before.pos(11).opening->given = net::StationPositionGiven{};   // one that could not be read
     before.pos(11).opening->given->pending = before.pos(11).opening->given->placed = false;
+    before.pos(11).opening->given->sigma_across_m = 0.001;         // its place was known until the stop
     long long written = 0;
     const std::string text = networkStationPositionMemoryWrite(before.fx->run(), written);
     EXPECT_EQ(written, 12);

@@ -42,9 +42,12 @@ bool takesPart(const NetworkRunContext& ctx, int station, const net::StationPosi
     return pc.enu[0] && pc.enu[1] && !(pc.reborn_s >= pc.opening->open_s) && (rec == nullptr || rec->state != net::StationVerdictState::Out);
 }
 
-/// Whether an opening is one over a stop at which nobody could say anything about the station: not the field, and not its own values (a
-/// station that route D read as moved by itself has a statistic over its bar).
-bool openedUnread(const net::StationPositionOpening& o) { return o.given && !o.given->placed && !(o.stat > 0.0); }
+/// Whether a station was opened only because of the field: nobody could say anything about it over the stop, not the field and not its own
+/// values (a station that route D read as moved by itself has a statistic over its bar), and its place was known until then (it was not
+/// still open from before).
+bool openedUnread(const net::StationPositionOpening& o) {
+    return o.given && !o.given->placed && !(o.stat > 0.0) && o.given->sigma_across_m > 0.0;
+}
 
 /// Whether a station is out by somebody else's word since its opening: an operator's plant, the station verdict, a re-birth.
 bool outByAnother(const NetworkRunContext& ctx, int station, const net::StationPositionCarry& pc) {
@@ -103,7 +106,6 @@ void handBackTheUnread(NetworkRunContext& ctx, const std::vector<NetStation>& st
         const double open_min = (now_s - pc->opening->open_s) / 60.0;
         const std::array<double, 3> moved = openAtOldPlace(k, *pc, now_s);
         net::StationPositionGiven& g = *pc->opening->given;
-        if (!(g.sigma_across_m > 0.0)) g.sigma_across_m = k.pos_sigma_h_m;
         g.placed = true;   // it has a place from here on: the old one
         for (std::size_t a = 0; a < 3; ++a) {
             if (!pc->enu[a]) continue;
@@ -238,7 +240,7 @@ PlaceJudgement placeJudge(const std::vector<Eigen::Vector2d>& from_old, const st
     return j;
 }
 
-void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place) {
+void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place, bool was_open) {
     if (!pc.opening || (place.read && !place.known)) return;
     net::StationPositionOpening& o = *pc.opening;   // written
     if (!place.read) {
@@ -246,6 +248,7 @@ void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, cons
         o.given->pending = false;
         o.given->placed  = false;
         for (std::size_t a = 0; a < 3; ++a) o.given->old_enu[a] = pc.enu[a] ? pc.enu[a]->value_abs : 0.0;
+        if (was_open) return;                 // its place was not known: the carried variance does not say so while it is away
         for (std::size_t a = 0; a < 2; ++a)   // how well it was known: a give-back puts it back at that
             if (pc.enu[a]) o.given->sigma_across_m = std::max(o.given->sigma_across_m, std::sqrt(std::max(0.0, pc.enu[a]->var)));
         return;

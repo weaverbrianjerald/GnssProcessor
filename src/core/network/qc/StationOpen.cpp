@@ -461,7 +461,7 @@ StationOpenDecision networkStationOpenRouteD(NetworkRunContext& ctx, const std::
         net::StationPositionCarry* pc = net::get(sta_rows, StationId{s}, &net::StationState::pos);
         pc->opening = stationOpenRecord(k, *pc, 'D', now_s, d.held_at_bar, in.at(s));
         if (places != nullptr)
-            if (const auto at = places->find(s); at != places->end()) stationPlaceTake(k, *pc, at->second);
+            if (const auto at = places->find(s); at != places->end()) stationPlaceTake(k, *pc, at->second, again.count(s) > 0);
         const net::StationPositionOpening& o = *pc->opening;
         ++c.opened_d;
         if (again.count(s)) ++c.opened_d_again;

@@ -48,8 +48,10 @@
  * So a station that could not be read goes back too.  It was opened only because of the field, and the judge has just said that nobody moved: it
  * stands at its old place again, at the sigma it was known to before the opening and the prior's own.  The ties of its loose position to its other
  * parameters go; those keep what they are worth without the position.  A station that was opened for a reason of its own (read beside the
- * field or alone, or by route D's reading of its own values) leaves the frame with the others at the offset and variance it has, and
+ * field or alone, or by route D's reading of its own values), or that was still open from before the stop, leaves the frame with the others at the offset and variance it has, and
  * while one that went back is still settling (two hours at the most) nobody but those that went back enters the frame, by the test or by the limit.
+ * Still open from before: a station that has been away since an earlier, true stop.  It carries millimetres about the place before that stop,
+ * since an opening's looseness is added only when the station is used again, so that place is not one to go back to.
  *
  * A station that went back is to the station verdict's question as if it had never been opened (@ref stationCarriedPlace): it is read from its held
  * coordinate and may begin afresh there, unless its old place is itself one that an earlier move had carried away from that coordinate.
@@ -178,8 +180,10 @@ PlaceJudgement placeJudge(const std::vector<Eigen::Vector2d>& from_old, const st
  * @param k     The knobs (whether the up is estimated).
  * @param pc    The station's position with its new opening; written.
  * @param place Its place; nothing is done for one that was read and has none.
+ * @param was_open Whether an earlier opening still stood when this one replaced it.  A station that could not be read has no known place to go
+ *                 back to then, and its record says so (net::StationPositionGiven::sigma_across_m stays 0).
  */
-void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place);
+void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place, bool was_open);
 
 /**
  * @brief Ends the judge's question about an earlier reading, because a new one takes its place.
