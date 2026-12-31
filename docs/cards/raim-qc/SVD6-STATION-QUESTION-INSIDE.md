@@ -547,3 +547,7 @@ The simulator day is as in section 19, to the byte; the 19 networks are the same
 **The limit of the method:** at ENTR00USA (section 18) both receivers lay on one side of a right place, 21 and 14.8 mm off. The 2 cm floor stopped that adoption by about 5 mm, not a disagreement: an error of 2 cm or more that both share would still be adopted.
 
 Tasks `qb_S8`, `qb_open8`, `qb_two8`, `qb_net8`, `qb_led8` (6d8a141); forecasts `FORECAST_7.md`, `FORECAST_8.md`.
+
+## 21. What "in a row" means in sections 18 and 20 (2026-12-31)
+
+A question follows another in a row when the station is asked again within the wait: two hours from the closing before. One asked later begins a new row, and the closing before it no longer counts. Either way it is a whole question with four hours of its own, so the four hours can repeat: the limit bounds one question, not the time that a station spends under questions.

@@ -6,7 +6,7 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** Pre-registered 2026-12-30. After the level agreement (card SLA) has moved one satellite, its neighbours that still stand off keep their settled flags, and receivers that hold integers on them stand 17 to 30 mm off for two hours. With `network.ring_fix.open_level_unsettled` (armed since 2026-12-30 in the seven two-system reference files) the network does not flag such a satellite settled, on the guard's word or its free links'. No level and no integer changes.
-- **dates:** 2026-12-30
+- **dates:** 2026-12-30, 2026-12-31
 - **knobs / posture:** `network.ring_fix.open_level_unsettled`, loader default off; ARMED since 2026-12-30 in the seven GPS + Galileo reference files; needs `network.ring_fix.level_agreement` and `network.ring_fix.settled_flags`. Read beside it: `network.ring_fix.unsettled_steps`, `network.ring_fix.settled_wait_emissions` (both armed), `processing.ssr_unsettled_phase_out` (a receiver's key, off).
 - **code:** branch `net/open-level-flag-2026-12-30` from `main` 203d5cf: `network/ar/RingFixOpenLevel`, the settled set in `network/ar/RingFixDecide.cpp`; `tests/network/test_ring_fix_open_level.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_lf`; tools, forecasts and outputs `D:/GnssProcessorSupport/gates/week_1228/open_level/`.
@@ -151,3 +151,16 @@ The draw on new cases (`gates/week_1228/reports/pair-judge_13.md`):
 - 57 in 100 of the minutes told by the free links' word are of satellites that stood right (28 by the guard's).
 
 **Not in the GPS-only files:** they do not arm the level agreement, and the loader refuses this key without it. The frozen and BeiDou lineages and the loader default are unchanged. In the standard set (19 networks, 4,340 receivers) the key tells nobody and changes no byte (`lf_on_1`). At the draw's hours on the eight observed days it acted for the first time on observed data, on six of the eight, and did little there. The judged code did not hold round 65's mends of the station question. The receiver's key `processing.ssr_unsettled_phase_out` stays off and is no part of the arming.
+
+## 2026-12-31: the first acting on a reference network, 2024 day 129 (found in round 66)
+
+The standard set, in which the key tells nobody, does not hold 2024 day 129. On that day's reference file (`golden_field_refound.json`) it acts: after a level move at 01:01:30 (G02) the network tells receivers that eleven GPS satellites are open, six from 01:02:00 and the last from 01:14:30. Without the key it tells none.
+
+| built-in user, round 66 beside the version before it | with the key | without |
+|---|---|---|
+| hour 2, median 3D error | 17.9 mm | 83.9 mm |
+| hours 3 to 6 | 9.1, 8.8, 5.7, 7.2 mm | 8.1, 8.9, 5.8, 7.3 mm |
+| holds integers from | 01:29:30 | 01:39:00 |
+| ten-minute medians, 01:00 to 01:30 | 21 to 38 mm farther off | |
+
+The comparison holds round 66's change of the station question (card SVD6, section 15) as well; the user first differs at 01:02:00, the epoch of the first telling. Sources: `gates/merge_r66/WHY_f129.txt`, `gates/merge_r66/ADDENDUM_r66_barE.md`.
