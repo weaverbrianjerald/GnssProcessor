@@ -1020,7 +1020,8 @@ struct StationPositionOpening {
     /// taken once more when the station is known well enough (@ref stationOpenOriginStep).
     std::array<double, 3> joined_sigma_enu{0.0, 0.0, 0.0};
     /// Route C: every arc of the station is to enter PASS A's free-epoch latch at its first epoch from @c open_s
-    /// (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.
+    /// (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.  With an opening at the old place after a
+    /// give-back (@c given->back): the arcs that are carried as floats alone.
     bool   restart{false};
     /// The opening was closed by its 2-hour limit, not by the stability test (@c joined_s is the close).
     bool   closed_by_limit{false};

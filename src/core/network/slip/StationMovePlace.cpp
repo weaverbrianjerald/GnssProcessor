@@ -80,6 +80,20 @@ std::array<double, 3> openAtOldPlace(const NetworkKnobs& k, net::StationPosition
     return moved;
 }
 
+/// The carried place is one known to @p across_m (one axis across; up in the prior's own ratio) again, and no better than before where it was
+/// known less well.  Its ties to the station's other parameters go: they belong to the place it stood at until now.
+void knownAgainTo(const NetworkKnobs& k, net::StationPositionCarry& pc, double across_m) {
+    for (std::size_t a = 0; a < 3; ++a) {
+        if (!pc.enu[a]) continue;
+        LocalCarry& e = *pc.enu[a];
+        const double old_m = a < 2 ? across_m : across_m * k.pos_sigma_u_m / k.pos_sigma_h_m;
+        if (old_m > 0.0) e.var = std::min(e.var, old_m * old_m);
+        e.coupling.clear();
+        e.blk.reset();
+        e.blk_idx = -1;
+    }
+}
+
 void backEvent(NetworkRunTraces& traces, const GnssTime& time, const std::string& name, const net::StationPositionOpening& o,
                const std::array<double, 3>& moved, const char* action, const std::string& after) {
     traces.emitEvent(time, "STATION_OPEN", "field_place_back", "", name, std::hypot(moved[0], moved[1]), std::nullopt, action,
@@ -107,15 +121,7 @@ void handBackTheUnread(NetworkRunContext& ctx, const std::vector<NetStation>& st
         const std::array<double, 3> moved = openAtOldPlace(k, *pc, now_s);
         net::StationPositionGiven& g = *pc->opening->given;
         g.placed = true;   // it has a place from here on: the old one
-        for (std::size_t a = 0; a < 3; ++a) {
-            if (!pc->enu[a]) continue;
-            LocalCarry& e = *pc->enu[a];
-            const double old_m = a < 2 ? g.sigma_across_m : g.sigma_across_m * k.pos_sigma_u_m / k.pos_sigma_h_m;
-            if (old_m > 0.0) e.var = std::min(e.var, old_m * old_m);
-            e.coupling.clear();
-            e.blk.reset();
-            e.blk_idx = -1;
-        }
+        knownAgainTo(k, *pc, g.sigma_across_m);
         ++c.place_back;
         ++c.place_back_unread;
         backEvent(traces, time, stations[i].name, *pc->opening, moved, "back_unread",
@@ -341,9 +347,13 @@ void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStati
     if (j.verdict != PlaceVerdict::Old) return;
 
     // Back to the old places at the prior's own sigmas, as a new opening: the station settles and joins the frame by the response's own test.
+    // Its float ambiguities were learned at the given place, stated at a centimetre, and are cycles off by more than they state: they begin
+    // anew at the old one (passAStationOpenRestartStage, in this epoch's PASS A), and with them the ring fix's windows and the wet delay's sigma.
     for (const int s : of) {
         net::StationPositionCarry& pc = *net::get(sta_rows, StationId{s}, &net::StationState::pos);
         const std::array<double, 3> moved = openAtOldPlace(ctx.knobs, pc, now_s);
+        knownAgainTo(ctx.knobs, pc, ctx.knobs.pos_sigma_h_m);
+        pc.opening->restart = true;
         ++c.place_back;
         backEvent(traces, time, stations[static_cast<std::size_t>(s)].name, *pc.opening, moved, "back", "");
     }

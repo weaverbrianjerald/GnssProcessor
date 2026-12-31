@@ -23,6 +23,7 @@
 
 #include "config/StationOpenConfig.hpp"
 #include "network/carry/Inject.hpp"
+#include "network/ar/RingFix.hpp"
 #include "network/carry/StationPositionPrior.hpp"
 #include "network/slip/StationMoveField.hpp"
 #include "network/state/StationPositionMemory.hpp"
@@ -626,6 +627,61 @@ TEST(StationMovePlace, AGiveBackPutsTheUnreadStationsBackToo) {
     settle(m, 30.0, 75.0);
     EXPECT_EQ(m.count().place_back_rejoined, 12);
     for (int i = 0; i < 12; ++i) EXPECT_TRUE(holdsTheFrame(m, i, 75.0)) << i;
+}
+
+TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLinks) {
+    MoveNet n("place_back_state", placeKeys(true), region());
+    stopWithAWrongField(n);
+    standAt(n, 0.0);
+    // Station 0: G02 held, G03 an edge of the datum's tree, the others floats; G09 has nothing carried.
+    net::ArcTable& arcs = n.fx->ctx().entities.arcs;
+    for (const Sat& s : kGps)
+        for (const std::string& sig : MoveNet::signals(s.id)) {
+            net::ArcState& a = arcs[ArcId{StationId{0}, *SatId::parse(s.id), *SignalId::fromObsCode(System::GPS, sig)}];
+            if (std::string(s.id) == "G03") a.eq34_prev_target = 7.0;
+            if (std::string(s.id) != "G09") a.amb = LocalCarry{1.0, 1e-4, n.now_s};
+        }
+    n.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    n.fx->ctx().carry.ring_fix->links[RingFixLinkId{0, "G02", "L1C", "L2W"}].held = true;
+    n.fx->ctx().carry.ring_fix->links[RingFixLinkId{0, "G04", "L1C", "L2W"}].held = false;
+    n.fx->ctx().carry.ring_fix->links[RingFixLinkId{1, "G05", "L1C", "L2W"}].held = true;   // another station's
+    for (auto& e : n.pos(0).enu) {
+        e->var = 0.019 * 0.019;   // as loose as the given place left it
+        e->coupling.resize(2);
+        e->blk_idx = 3;
+    }
+    judgeAfter(n, 30.0);
+    ASSERT_EQ(n.count().place_judged, (Say{{"give_back", 1}}));
+    const net::StationPositionCarry& pc = n.pos(0);
+    EXPECT_TRUE(pc.opening->restart);
+    EXPECT_DOUBLE_EQ(std::sqrt(pc.enu[0]->var), 0.003) << "the prior's own";
+    EXPECT_DOUBLE_EQ(std::sqrt(pc.enu[2]->var), 0.010);
+    for (const auto& e : pc.enu) {
+        EXPECT_TRUE(e->coupling.empty());
+        EXPECT_EQ(e->blk_idx, -1);
+    }
+    const auto restart = [&n](RelevelEpochState& latch) {
+        std::map<net::ArcTuple, RelevelPend> pend;
+        PassABuffers pa(static_cast<std::size_t>(n.n_stations));
+        const PassAView v{n.fx->ep().se, n.fx->ctx(), n.fx->traces(), n.cfg, n.log, 30.0, n.now_s + 1800.0, /*carry_warm=*/true,
+                          n.fx->setup().stations, n.modeled, n.present, n.shared, n.slipped, n.qc, n.events.slip, n.n_stations, false, 1, true,
+                          /*carry_invariant=*/true, false, false, n.fx->ctx().entities.arcs, n.fr, nullptr, /*i_lo=*/0, pa, false, n.drops};
+        passAStationOpenRestartStage(v, &latch, pend);
+    };
+    RelevelEpochState latch;
+    restart(latch);
+    std::set<std::string> of0;
+    for (const auto& [s, key] : latch.free_ambs)
+        if (s == 0) of0.insert(key);
+    std::set<std::string> want;
+    for (const char* s : {"G01", "G04", "G05", "G06", "G07", "G08"})
+        for (const char* sig : {"_L1C", "_L2W"}) want.insert(std::string(s) + sig);
+    EXPECT_EQ(of0, want);
+    EXPECT_FALSE(n.pos(0).opening->restart);
+    EXPECT_EQ(n.rows({"pos_restart", "STA0,", "arcs=12;", "form=floats"}), 1);
+    RelevelEpochState again;
+    restart(again);
+    EXPECT_TRUE(again.free_ambs.empty()) << "once";
 }
 
 TEST(StationMovePlace, AStationAwaySinceAnEarlierStopDoesNotGoBackToItsPlaceBeforeIt) {

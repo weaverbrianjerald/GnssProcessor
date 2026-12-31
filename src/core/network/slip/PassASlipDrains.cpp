@@ -899,6 +899,25 @@ std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& p
     return out;
 }
 
+std::vector<std::string> passAStationFloatArcs(int i, const StationParams& params, const net::ArcTable& arc_rows, const NetworkRingFix* rf) {
+    std::set<std::pair<std::string, std::string>> held;   // satellite, signal
+    if (rf != nullptr)
+        for (const auto& [id, link] : rf->links)
+            if (id.station == i && link.held) {
+                held.insert({id.sat, id.sig1});
+                held.insert({id.sat, id.sig2});
+            }
+    std::vector<std::string> out;
+    for (const auto& [arc, slot] : params.amb) {
+        (void)slot;
+        const std::string sat = net::satKey(arc.sat), sig = net::signalKey(arc.signal);
+        const auto row = arc_rows.find(ArcId{StationId{i}, arc.sat, arc.signal});
+        if (row == arc_rows.end() || !row->second.amb || row->second.eq34_prev_target || held.count({sat, sig}) > 0) continue;
+        out.push_back(net::ambKey(arc));
+    }
+    return out;
+}
+
 int passALendResumedArcs(NetworkRunContext& ctx, std::vector<NetStation>& stations) {
     if (!std::exchange(ctx.carry.resume.slip_arcs, false)) return 0;
     // The last epoch that stored a solution: its harvest stamped the entries it stashed with its time.
@@ -1020,18 +1039,21 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
         const std::size_t ui = static_cast<std::size_t>(i);
         if (ui >= present.size() || !present[ui]) continue;   // waits for its next record
         const bool since = !o.restart;
+        const bool floats = o.restart && stationPlaceWentBack(o);   // back at its old place: what it learned at the given one goes
         o.restart = false;
         o.since_event = false;
         const bool pinned = i < i_lo;   // the legacy pivot station: its ambiguities are gauge-pinned
         const std::vector<std::string> born =
-            since && !pinned ? passAStationOpenArcsSince(i, stations[ui].params, arc_rows, o.event_s)
+            pinned ? std::vector<std::string>{}
+            : since ? passAStationOpenArcsSince(i, stations[ui].params, arc_rows, o.event_s)
+            : floats ? passAStationFloatArcs(i, stations[ui].params, arc_rows, ctx.carry.ring_fix.get())
                              : std::vector<std::string>{};
         const int of = static_cast<int>(stations[ui].params.amb.size());
         const int arcs = pinned ? 0
                                 : passAStationOpenLatch(i, stations[ui].params, carry_invariant, carry_warm,
                                                         carry_slipped_ambs, relevel_ptr,
                                                         relevel_ptr != nullptr ? &relevel_pend : nullptr,
-                                                        since ? &born : nullptr);
+                                                        since || floats ? &born : nullptr);
         const bool latched = carry_warm && relevel_ptr != nullptr;
         if (latched) qc_cnt.relevel_free_marked += arcs;
         if (since) {
@@ -1046,6 +1068,7 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
                                      latched ? "free_ambs" : "none", carry_invariant ? 1 : 0, pinned ? 1 : 0)
                              + (since ? fmt::format(";form=since_event;of={};event_tow={:.1f}", of,
                                                     std::fmod(o.event_s, 604800.0))
+                                 : floats ? fmt::format(";form=floats;of={}", of)
                                       : std::string()));
     }
 }
