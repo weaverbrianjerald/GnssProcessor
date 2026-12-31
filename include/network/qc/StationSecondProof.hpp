@@ -52,10 +52,13 @@
  * What is written down belongs to one removal: an out edge or an operator's coordinate begins anew, a retry after the settle limit and
  * a network-wide gap do not.  It crosses a restart (station memory, line SF); the receiver under way does not and begins again.
  *
- * **2 to 4 cm off, the station stays in** while the second receiver works.  Its proof settles past the floor of "moved" and the place test
- * does not say so: one epoch's phases know a place to 7 to 25 mm and cannot.  Half an hour later it still stands there: it is written down for
- * the question (@ref stationNearProofWord), and the second one is held to the same.  Agreed, the station is adopted; not agreed, it stays
- * where it is held (network/qc/StationQuestion.hpp).
+ * **2 to 4 cm off, the station stays in** while the second receiver works.  The place test reads one epoch's phases, which know a place to 7
+ * to 25 mm and cannot name such a move; two receivers can.  A question's receiver stands there (@ref stationNearHolds) when the settle test
+ * lacks at most the stated sigma of the height: the horizontal place is known by then, and the height takes 55 to 80 minutes more.  Once it
+ * has stood for half an hour without a break it is written down for the question (@ref stationNearProofWord) and a second one begins.  That
+ * one agrees at a window's close within what two proofs like the first may differ by, or after its own half hour within the bar of "agree":
+ * the station is adopted at the weighted mean of the two (@ref stationTwoProofsPlace), whose height the two know about as well as one full
+ * proof.  After its half hour at a third place the station stays where it is held (network/qc/StationQuestion.hpp).
  *
  * Edges, events of @c network.trace_topology: @c sta_second_proof with the action "prove" (a proof written down, a new receiver
  * asked), "agrees", "differs" or "held" (what the new receiver said of the one before it), and @c sta_adopted, whose words name the
@@ -134,24 +137,43 @@ bool stationReceiverDrifts(const StationUserProof& p, const StationUserEpoch& e)
 /// @return Where it settled (ECEF, antenna reference point, m).
 Eigen::Vector3d stationSettledPlace(const StationUser& u);
 
-/// What a proof 2 to 4 cm from the held place, which has stood there for half an hour, says to its question.
+/**
+ * @brief Whether a question's receiver stands 2 to 4 cm from the place it is read from at this epoch: no bar of the settle test fails but the
+ *        stated sigma or the place test, its east and north sigmas are within theirs, and the offset is a move (@ref stationUserMoveOf) under
+ *        @ref kStationPlaceAskedUnderM.
+ * @param u The receiver, its proof stepped by the epoch (written: since when, without a break).
+ * @param e The epoch.
+ */
+bool stationNearHolds(StationUser& u, const StationUserEpoch& e);
+
+/// @param u A question's receiver.
+/// @return Whether it has stood there for @ref kStationPlaceEveryEpochs epochs without a break.
+bool stationNearStands(const StationUser& u);
+
+/// What a receiver that stands 2 to 4 cm from the held place says to its question.
 enum class StationNearWord {
-    WrittenDown,   ///< The first of the question: a second receiver has to agree.
+    Open,          ///< Nothing yet.
+    WrittenDown,   ///< The first of the question, after half an hour there: a second receiver has to agree.
     Agrees,        ///< It stands where the first one did.
-    Differs,       ///< It stands at a third place.
+    Differs,       ///< Half an hour at a third place.
 };
 
 /**
- * @brief Reads such a proof against the one written down for the question, or writes it down (counters, event, report).  The caller acts.
+ * @brief Reads such a receiver against the proof written down for the question, or writes it down (counters, event, report).  The caller acts.
  * @param run     The run (written: the counters, the report, the traces).
  * @param time    The epoch.
  * @param station The roster index.
  * @param rec     Its verdict record, its question open (written: the first proof).
- * @param u       The receiver.
+ * @param u       The receiver, its place in @c proof.at.
  * @return The word.
  */
 StationNearWord stationNearProofWord(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
                                      const StationUser& u);
+
+/// @param p The proof written down for the question.
+/// @param u The second receiver, which agrees with it (its place in @c proof.at).
+/// @return The mean of the two places, each component by its stated sigmas, from the held coordinate.
+StationAdoptedPlace stationTwoProofsPlace(const net::StationFirstProof& p, const StationUser& u);
 
 /**
  * @brief Writes a settled proof down as the one the next receiver has to agree with, and says so (event, report, counter).

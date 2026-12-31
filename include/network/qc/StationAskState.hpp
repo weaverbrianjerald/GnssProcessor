@@ -177,9 +177,9 @@ struct StationQuestionCounters {
     long long held = 0;               ///< Closed at the held place.
     long long settled_out = 0;        ///< Closed at another place: the station goes out, and a second receiver has to agree.
     long long elsewhere = 0;          ///< Proofs that settled at another place not taken: the station stays in, the proof goes on.
-    long long near_asked = 0;         ///< Proofs that stood there for half an hour more: written down, a second receiver begun, the station still in.
+    long long near_asked = 0;         ///< Proofs that stood 2 to 4 cm off for half an hour: written down, a second receiver begun, the station still in.
     long long near_adopted = 0;       ///< Second ones that stood at the same place: adopted there.
-    long long near_differed = 0;      ///< Second ones that stood at a third place: closed at the held one.
+    long long near_differed = 0;      ///< Second ones that stood there for half an hour at a third place: closed at the held one.
     long long limit_closed = 0;       ///< Questions closed at the held place at the limit of a question.
     long long extended = 0;           ///< Proofs that went on past the limit, their receiver holding its integers.
     long long again_limit = 0;        ///< Proofs begun again: not settled within the limit.

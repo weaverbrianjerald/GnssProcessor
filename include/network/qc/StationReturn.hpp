@@ -321,7 +321,8 @@ struct StationUser {
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).
     long long       place_next_epoch = 0;     ///< The proof's epoch from which the next one may be read.
     double          place_chance = 1.0;       ///< The last one's chance.
-    long long       elsewhere_epoch = -1;     ///< A question's proof: its epoch at which it first settled at another place that is not taken (-1: not yet; network/qc/StationQuestion.hpp).
+    bool            elsewhere = false;        ///< A question's proof: settled at another place that is not taken, said once (network/qc/StationQuestion.hpp).
+    long long       near_epoch = -1;          ///< A question's proof: its epoch since which it has stood 2 to 4 cm off without a break (-1: it does not; network/qc/StationSecondProof.hpp).
 };
 
 /**

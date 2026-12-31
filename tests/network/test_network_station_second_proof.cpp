@@ -284,16 +284,19 @@ TEST(StationSecondProofRun, AQuestionsSettledProofTakesItsStationOutAndIsWritten
     }
 }
 
-/// A station that is in with an open question; its receiver has stood @p east from the held place for half an hour.
-void standsNear(ProofRun& r, double east) {
-    r.at_s += 7200.0;
+/// A station that is in with an open question; its receiver stands @p east from the held place, for half an hour or just now.
+bool standsNear(ProofRun& r, double east, bool half_an_hour) {
+    r.at_s += 5400.0;
     r.fx->setup().station_users.asked[2] = ProofRun::settled(east);
-    r.fx->setup().station_users.asked.at(2)->proof.fail = kStationUserBarPlace;
+    StationUser& u = *r.fx->setup().station_users.asked.at(2);
+    u.proof.settled = false;
+    u.proof.fail = kStationUserBarSigma;
+    u.near_epoch = u.proof.epochs - (half_an_hour ? kStationPlaceEveryEpochs : 0);
     SyncedEpoch se;
     se.time = r.time();
     NetworkEpoch ep(se);
     ep.clock.pl_now_s = kStart + r.at_s;
-    stationQuestionNear(r.fx->run(), ep, 2, r.rec());
+    return stationQuestionNear(r.fx->run(), ep, 2, r.rec());
 }
 
 TEST(StationQuestionNear, TwoReceiversAtOnePlaceAdoptItAtAThirdPlaceItStaysWhereItIsHeld) {
@@ -305,7 +308,9 @@ TEST(StationQuestionNear, TwoReceiversAtOnePlaceAdoptItAtAThirdPlaceItStaysWhere
         r.rec().ask.barred_s = kStart;
         r.rec().p_window_max = 0.03;
         r.rec().p_over = 1;
-        standsNear(r, 0.026);
+        EXPECT_FALSE(standsNear(r, 0.026, false));   // not yet for half an hour: nothing is written down
+        EXPECT_EQ(r.q().near_asked, 0);
+        EXPECT_TRUE(standsNear(r, 0.026, true));
         EXPECT_EQ(r.q().near_asked, 1);
         EXPECT_EQ(r.q().second_asked, 0);
         ASSERT_TRUE(r.rec().first_proof.standsFor(kStart));
@@ -315,7 +320,10 @@ TEST(StationQuestionNear, TwoReceiversAtOnePlaceAdoptItAtAThirdPlaceItStaysWhere
         long long n = 0;   // it crosses a restart with its question
         EXPECT_NE(networkStationMemoryWrite(r.fx->run(), n).find("SF,ST12,"), std::string::npos);
 
-        standsNear(r, agree ? 0.031 : -0.026);
+        EXPECT_FALSE(standsNear(r, -0.026, false));   // elsewhere, just now: it goes on
+        EXPECT_FALSE(standsNear(r, 0.037, false));    // 11 mm apart: too far to agree at once
+        EXPECT_TRUE(r.rec().ask.open());
+        EXPECT_TRUE(standsNear(r, agree ? 0.030 : -0.026, !agree));
         EXPECT_EQ(r.q().near_adopted, agree ? 1 : 0);
         EXPECT_EQ(r.q().near_differed, agree ? 0 : 1);
         EXPECT_FALSE(r.rec().ask.open());
@@ -325,7 +333,7 @@ TEST(StationQuestionNear, TwoReceiversAtOnePlaceAdoptItAtAThirdPlaceItStaysWhere
         EXPECT_EQ(r.rec().out_edges, 0);
         EXPECT_EQ(r.rec().adoptions, agree ? 1 : 0);
         EXPECT_EQ(r.rec().return_pending, agree);
-        EXPECT_NEAR((r.fx->setup().stations[2].ecef - kHeld).norm(), agree ? 0.031 : 0.0, 1e-6);
+        EXPECT_NEAR((r.fx->setup().stations[2].ecef - kHeld).norm(), agree ? 0.028 : 0.0, 1e-6);   // the mean of the two
         EXPECT_EQ(r.rec().p_over, agree ? 0 : 1);
         EXPECT_EQ(r.rec().ask.barred(), agree);   // the bar of a return; else its links come back
         EXPECT_EQ(r.rec().ask.again_s > 0.0, !agree);

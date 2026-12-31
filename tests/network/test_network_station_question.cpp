@@ -41,6 +41,7 @@
 #include "network/qc/StationQuestion.hpp"
 #include "network/qc/StationReturn.hpp"
 #include "network/qc/StationReturnChecks.hpp"
+#include "network/qc/StationSecondProof.hpp"
 #include "network/qc/StationVerdict.hpp"
 #include "network/solve/ChainFrame.hpp"
 #include "network/state/Entities.hpp"
@@ -290,14 +291,29 @@ TEST(StationQuestionProof, StillElsewhereHalfAnHourLaterItIsAProof) {
     const StationReturnCheckSinks sinks{fx.ctx().counters, report, fx.run().traces, time, false};
     const int settles = R::kWindowEpochs * R::kWindows + 1, later = static_cast<int>(kStationPlaceEveryEpochs);
 
+    // Fed at one place with a stated height sigma; whether it stands 2 to 4 cm off at the last epoch.
+    const auto feed = [&sinks](StationUser& u, double north, double sigma_up, int epochs) {
+        bool holds = false;
+        for (int i = 0; i < epochs; ++i) {
+            StationUserEpoch e = settledAt(north);
+            e.sigma_enu.z() = sigma_up;
+            (void)stationQuestionProofRead(sinks, "ST13", u, e, {}, true);
+            holds = stationNearHolds(u, e);
+        }
+        return holds;
+    };
     StationUser u;
-    EXPECT_EQ(read(sinks, u, 0.026, settles, true), StationProofWord::Elsewhere);
-    EXPECT_EQ(read(sinks, u, 0.026, later - 1, true), StationProofWord::Open);
-    EXPECT_EQ(read(sinks, u, 0.026, 1, true), StationProofWord::Stands);
-    StationUser back;   // a station at rest: back under 2 cm within the half hour, closed as before
-    EXPECT_EQ(read(sinks, back, 0.021, settles, true), StationProofWord::Elsewhere);
-    EXPECT_EQ(read(sinks, back, 0.021, later - 1, true), StationProofWord::Open);
-    EXPECT_EQ(read(sinks, back, 0.0199, 1, true), StationProofWord::Held);
+    EXPECT_FALSE(feed(u, 0.026, 0.017, settles - 1));   // its windows are not full
+    EXPECT_TRUE(feed(u, 0.026, 0.017, 1));              // the height's sigma alone is missing
+    EXPECT_TRUE(feed(u, 0.026, 0.012, later - 1));
+    EXPECT_FALSE(stationNearStands(u));
+    EXPECT_TRUE(feed(u, 0.026, 0.009, 1));              // settled meanwhile, not taken by the place test: the same
+    EXPECT_TRUE(stationNearStands(u));
+    EXPECT_FALSE(feed(u, 0.0199, 0.012, 1));            // a station at rest comes back under 2 cm: the half hour begins anew
+    EXPECT_FALSE(stationNearStands(u));
+    EXPECT_TRUE(feed(u, 0.021, 0.012, 1));
+    EXPECT_FALSE(stationNearStands(u));
+    EXPECT_FALSE(feed(u, 0.041, 0.012, 1));             // from 4 cm on it is "far" or taken
 }
 
 TEST(StationQuestionRun, NoAnswerWithinTheLimitItGoesOnAtItsHeldPlace) {
@@ -961,7 +977,7 @@ TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone
         StationUser& old = *r.fx->setup().station_users.asked.at(3);
         old.proof.epochs = 70;
         old.proof.held_run = 30;
-        old.elsewhere_epoch = 60;
+        old.elsewhere = true;
         old.place_tests = 2;
         r.rec().returned_held = final_out;   // named again after a return at its held place: final
         GnssTime t;
@@ -986,7 +1002,7 @@ TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone
         EXPECT_EQ(u.proof.epochs, 0);
         EXPECT_EQ(u.proof.held_run, 0);
         EXPECT_EQ(u.place_tests, 0);
-        EXPECT_EQ(u.elsewhere_epoch, -1);
+        EXPECT_FALSE(u.elsewhere);
         EXPECT_EQ(u.extended_s, 0.0);
         EXPECT_TRUE(u.from_question);         // and with the question's one extension
         r.fx->setup().sync.reset();           // before what it was made of

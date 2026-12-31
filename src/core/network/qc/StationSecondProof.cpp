@@ -45,7 +45,7 @@ void emitWord(NetworkRun& run, const GnssTime& time, const std::string& name, co
                                      "minutes={:.1f};proofs={};code_worst={:.1f};first_code_worst={:.1f};settled={}",
                                      d.up_m, d.up_bar_m, o.x(), o.y(), o.z(), s.x(), s.y(), s.z(),
                                      stationVerdictTowOf(first.settled_s), (now_s - first.settled_s) / 60.0, first.proofs + 1,
-                                     u.proof.code_worst, first.code_worst, (u.proof.fail & ~static_cast<std::uint32_t>(kStationUserBarPlace)) == 0u ? 1 : 0));
+                                     u.proof.code_worst, first.code_worst, u.proof.fail == 0u ? 1 : 0));
 }
 
 }  // namespace
@@ -171,19 +171,47 @@ bool stationSecondProofAgrees(NetworkRun& run, const GnssTime& time, int station
     return false;
 }
 
+bool stationNearHolds(StationUser& u, const StationUserEpoch& e) {
+    const std::uint32_t lacks = u.proof.fail & ~static_cast<std::uint32_t>(kStationUserBarSigma | kStationUserBarPlace);
+    Eigen::Vector3d sigma = e.sigma_enu;
+    if (!u.place_sigma_enu.isZero(0.0)) sigma = (sigma.cwiseAbs2() + u.place_sigma_enu.cwiseAbs2()).cwiseSqrt();   // against a carried place
+    const bool holds = lacks == 0u && u.proof.epochs > 0 && std::max(e.sigma_enu.x(), e.sigma_enu.y()) <= StationUserRule::kSigmaHM
+                       && stationUserMoveOf(e.offset_enu, sigma).adopt && stationPlaceAsked(e.offset_enu);
+    if (!holds) u.near_epoch = -1;
+    else if (u.near_epoch < 0) u.near_epoch = u.proof.epochs;
+    return holds;
+}
+
+bool stationNearStands(const StationUser& u) {
+    return u.near_epoch >= 0 && u.proof.epochs - u.near_epoch >= kStationPlaceEveryEpochs;
+}
+
 StationNearWord stationNearProofWord(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
                                      const StationUser& u) {
     StationQuestionCounters& q = run.ctx.counters.question;   // written
+    const bool stands = stationNearStands(u);
     if (!rec.first_proof.standsFor(rec.ask.open_s)) {
+        if (!stands) return StationNearWord::Open;
         stationFirstProofWrite(run, time, station, rec, u);
         return StationNearWord::WrittenDown;
     }
-    const StationPlacesApart d = stationPlacesAgree(placeOf(rec.first_proof), sigmaOf(rec.first_proof), stationSettledPlace(u),
-                                                    u.proof.at.sigma_enu);
-    emitWord(run, time, run.setup.stations[static_cast<std::size_t>(station)].name, d.agree() ? "agrees" : "differs",
-             rec.first_proof, d, u);
-    ++(d.agree() ? q.near_adopted : q.near_differed);
-    return d.agree() ? StationNearWord::Agrees : StationNearWord::Differs;
+    const Eigen::Vector3d first = sigmaOf(rec.first_proof);
+    const StationPlacesApart d = stationPlacesAgree(placeOf(rec.first_proof), first, stationSettledPlace(u), u.proof.at.sigma_enu);
+    // Before it has stood its own half hour, only within what two proofs like the first may differ by.
+    const bool at_once = d.agree() && d.across_m <= StationUserRule::kMovedSigmas * std::sqrt(2.0) * std::max(first.x(), first.y());
+    const bool agrees = at_once || (stands && d.agree());
+    if (!agrees && !stands) return StationNearWord::Open;
+    emitWord(run, time, run.setup.stations[static_cast<std::size_t>(station)].name, agrees ? "agrees" : "differs", rec.first_proof, d, u);
+    ++(agrees ? q.near_adopted : q.near_differed);
+    return agrees ? StationNearWord::Agrees : StationNearWord::Differs;
+}
+
+StationAdoptedPlace stationTwoProofsPlace(const net::StationFirstProof& p, const StationUser& u) {
+    const StationAdoptedPlace first = stationFirstProofPlace(p, u.held_arp);
+    const Eigen::Array3d w1 = first.sigma_enu.array().square().inverse(), w2 = u.proof.at.sigma_enu.array().square().inverse();
+    const Eigen::Vector3d off = ((first.offset_enu.array() * w1 + u.proof.at.offset_enu.array() * w2) / (w1 + w2)).matrix();
+    return {u.held_arp + Coordinates::enuToEcef(off, Coordinates::ecefToLlh(u.held_arp)), off + u.place_enu,
+            (w1 + w2).inverse().sqrt().matrix()};
 }
 
 bool stationSecondProofAgreesNow(const net::StationVerdictRecord& rec, const StationUser& u, const StationUserEpoch& e) {

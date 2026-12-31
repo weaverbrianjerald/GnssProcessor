@@ -20,21 +20,19 @@
  * | settles at another place, taken | closed | goes out with that proof written down; adopted when a second receiver agrees (network/qc/StationSecondProof.hpp) |
  * | not settled yet, its integers held, far from the held place (@ref stationQuestionFar) | closed | goes out; a new receiver proves its place there |
  * | moves by more than it states, for the second time in one question | closed | goes out; its place is proved there |
- * | settles at another place, not taken by the place test | stands | stays in, the proof goes on for half an hour |
- * | stands there still, the first of the question | stands | stays in, a second receiver begins |
- * | stands there still, where the first one stood | closed | adopted there: it stays in and begins cold |
- * | stands there still, somewhere else than the first one | closed | stays in at its held place |
+ * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
+ * | has stood 2 to 4 cm off for half an hour, the first of the question | stands | stays in, a second receiver begins |
+ * | stands there too, the second one | closed | adopted there: it stays in and begins cold |
+ * | has stood for half an hour at a third place | closed | stays in at its held place |
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
  * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
  * | none of these @ref kStationQuestionLimitS after the question | closed | stays in at its held place |
  *
- * **2 to 4 cm off a question has an end too.**  The place test reads one epoch's phases, which know a place to 7 to 25 mm: a station that
- * moved by 3 cm was read 19 times in a day and never named, its proof said "elsewhere", barred every link, and began again to the day's end.
- * What the epoch cannot say a second receiver can.  Not at once, for a station at rest settles there too: ten such proofs on file stood 20
- * to 24 mm off, and eight of them were back under 2 cm within 18 minutes, by the same receiver.  So the proof goes on for
- * @ref kStationPlaceEveryEpochs epochs, to the place test's next reading.  Still there, it is written down and a second receiver begins,
- * held to the same (@ref stationQuestionNear).  The station stays in: one at rest would lose hours by going out.  From 4 cm on, or at the
- * place test's word, everything is as it was.
+ * **2 to 4 cm off a question has an end too.**  A station that had moved by 3 cm was read by the place test 19 times in a day and never named;
+ * its proof said "elsewhere", barred every link, and began again to the day's end.  What one epoch cannot say a second receiver can
+ * (network/qc/StationSecondProof.hpp, @ref stationQuestionNear).  Not a first one alone, nor at once: stations at rest stand there too, 13
+ * times on file, and all but two of them for no more than 25 minutes.  The station stays in, since one at rest would lose hours by going
+ * out, and only the question's own bar holds.  From 4 cm on, or at the place test's word, everything is as it was.
  *
  * **What was decided shortly before is let go** (with a bar): the integers since the last ordinary window in the constellations that
  * asked, and those of the last hour (@ref kStationQuestionYoungS) in every one.  A fault of the station's data makes wrong integers
@@ -190,7 +188,6 @@ enum class StationProofWord {
     Adopt,       ///< Settled at another place, and taken: the first of the two proofs an adoption needs.
     Moved,       ///< Settled at another place while the estimate still moves: the receiver is dropped (network/qc/StationSecondProof.hpp).
     Elsewhere,   ///< Settled at another place, not taken: said at the first epoch of it, the proof goes on.
-    Stands,      ///< Settled there still, @ref kStationPlaceEveryEpochs epochs later: a proof, of the two an adoption needs.
 };
 
 /**
@@ -291,20 +288,22 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
                               const Eigen::Vector3d& sigma_enu);
 
 /**
- * @brief A question's proof has stood 2 to 4 cm from the held place for half an hour (@ref StationProofWord::Stands).  The first is
- *        written down and a second receiver begins with the station's next observations; a second one at the same place
- *        (@ref stationPlacesAgree) adopts it, the station staying in: its integers given back, the pull's windows begun anew, a cold entry
- *        at the next epoch, the bar of a return; at another place it closes the question at the held one.
+ * @brief A question's receiver stands 2 to 4 cm from the held place (@ref stationNearHolds).  After half an hour the first is written down
+ *        and a second one begins with the station's next observations; a second one that agrees (@ref stationNearProofWord) adopts the
+ *        place, the station staying in: its integers given back, the pull's windows begun anew, a cold entry at the next epoch, the bar of a
+ *        return; one at a third place closes the question at the held one.
  * @param run     The run (written: the held coordinate at an adoption, the question's receiver, the ring fix's links, the window of the
  *                count, the counters, the report, the traces).
  * @param ep      The epoch, read: se, clock.
- * @param station The roster index; its question stands and its receiver has settled.
+ * @param station The roster index; its question stands, its receiver's place is in @c proof.at.
  * @param rec     Its verdict record (written).
+ * @return Whether it acted: the receiver is gone.
  */
-void stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec);
+bool stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec);
 
-/// How long a question may stand (s): two proofs with their one extension each.  The longest on file stood 8.5 hours.
-inline constexpr double kStationQuestionLimitS = 43200.0;
+/// How long a question may stand (s): four hours, two proofs 2 to 4 cm off at the pace of the slowest on file.  Of 1,085 questions on file
+/// 23 ended later.
+inline constexpr double kStationQuestionLimitS = 14400.0;
 
 /// How long before a question a link may have been decided to be let go with it, of any constellation (s).  Counted on the known led
 /// stations: half an hour leaves half of the wrong links, an hour and a half takes no more than an hour.
