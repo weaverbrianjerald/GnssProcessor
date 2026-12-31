@@ -188,3 +188,7 @@ Of the stations read 7 were enough, so the key opened all 44, 27 of them unread.
 **The rule.** The count over the limit is held against every station that the key would open: those read and those with a carried position that could not be read. The row `field_place` names the number (`of=`). Under the share the field answers as without the key.
 
 **The known price,** by a desk count over 34 finished runs with a true move where the key acted: one would no longer act, `qore_5` with the tilt, 15 over the limit of 43. The rule was found after the fact at `vore_3`; it needs new stops.
+
+**17:37: a wide reading that the network does not confirm opens nobody.** Where the count reaches the share among the stations read and not among all, the field opens no station at that stop (`field_place`, `unconfirmed`), and the other routes answer as without the field. At `vore_3` the field alone had still opened six stations on the same false reading (three ended 47 to 63 mm off).
+Under the share among those read too, a local move opens its stations as before; at the share among all the key acts. One threshold serves both counts, no new key.
+**The price:** a wide true move that is read at too few stations falls back to today's posture. `qore_5` with the tilt is one (15 over the limit, 36 read of 43).

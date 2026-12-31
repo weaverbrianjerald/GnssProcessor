@@ -311,6 +311,7 @@ struct StationOpenCounters {
     // Stations opened about the places a field gives them (@c network.station_open_field_place; network/slip/StationMovePlace.hpp).
     long long place_stops{0};          ///< Stops with a field, their stations counted.
     long long place_acted{0};          ///< ... at which it acted.
+    long long place_unconfirmed{0};    ///< ... at which a wide reading was not confirmed by the network: the field opened nobody.
     long long place_opened{0};         ///< Stations opened about a given place.
     long long place_opened_loose{0};   ///< ... about the old place at the response's opened sigmas (beside the field or alone).
     long long place_unread{0};         ///< ... the same, because they could not be read at the first epoch after the stop.

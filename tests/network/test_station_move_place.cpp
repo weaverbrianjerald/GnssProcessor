@@ -167,25 +167,76 @@ TEST(StationMovePlace, StationsThatCouldNotBeReadCountInTheShare) {
     EXPECT_EQ(few.needed, 18);
     EXPECT_EQ(few.read, 17);
     EXPECT_FALSE(few.acts);
+    EXPECT_EQ(few.needed_of_read, 7);
+    EXPECT_TRUE(few.unconfirmed) << "wide among those read, not in the network";
+    EXPECT_TRUE(of44(17, 7).unconfirmed);
+    EXPECT_FALSE(of44(17, 6).unconfirmed) << "a local move";
+    EXPECT_FALSE(of44(17, 6).acts);
+    EXPECT_FALSE(of44(44, 17).unconfirmed) << "everybody read: one count";
+    EXPECT_FALSE(of44(44, 30).unconfirmed);
     EXPECT_TRUE(of44(44, 30).acts);
     EXPECT_TRUE(of44(30, 30).acts) << "unread stations do not forbid it";
     EXPECT_TRUE(of44(18, 18).acts);
 }
 
-TEST(StationMovePlace, AFieldOverFewOfTheNetworksStationsOpensNobodyUnread) {
-    MoveNet n("place_few_read", placeKeys(true), region());
+namespace {
+
+/// Eight stations of twelve can be read over the stop, and the first @p count of them moved.
+void stopWithEightRead(MoveNet& n, int count) {
     for (int k = 0; k < 3; ++k) n.epoch();
     for (const auto* sats : {&kGps, &kGal})
         for (const Sat& s : *sats)
             for (const int i : {8, 9, 10, 11}) n.unseen.insert({i, s.id});
-    for (int i = 0; i < 4; ++i) plant(n, i, {0.07, 0.0, 0.0});   // four of the eight read, of twelve in the network: five are needed
-    for (int i = 4; i < 8; ++i) plant(n, i, {0.0, 0.0, 0.0});
-    n.stop();
+    n.stop(firstMoved(count));
+}
+
+Edit withShare(double share) {
+    return [share](nlohmann::json& j) { placeKeys(true)(j); j["network"]["station_open_field_place_share"] = share; };
+}
+
+int openStations(MoveNet& n) {
+    int c = 0;
+    for (int i = 0; i < 12; ++i) c += n.pos(i).opening ? 1 : 0;
+    return c;
+}
+
+}  // namespace
+
+TEST(StationMovePlace, AWideReadingThatTheNetworkCannotConfirmOpensNobody) {
+    MoveNet n("place_few_read", withShare(0.375), region()), off("place_few_read_off", placeKeys(false), region());
+    MoveNet today("place_few_read_today", [](nlohmann::json& j) { placeKeys(false)(j); j["network"]["station_open_move_field"] = false; }, region());
+    for (MoveNet* m : {&n, &off, &today}) stopWithEightRead(*m, 3);   // three of the eight read are enough of those, five are needed of the twelve
     EXPECT_EQ(n.count().place_stops, 1);
     EXPECT_EQ(n.count().place_acted, 0);
-    EXPECT_EQ(n.rows({"field_place,", ",too_few,", "read=8;of=12;over_the_limit=4;needed=5;"}), 1);
-    EXPECT_EQ(n.count().place_unread, 0);
-    for (const int i : {8, 9, 10, 11}) EXPECT_FALSE(n.pos(i).opening) << i;
+    EXPECT_EQ(n.rows({"field_place,", ",unconfirmed,", "read=8;of=12;over_the_limit=3;needed=5;needed_of_read=3;"}), 1);
+    EXPECT_EQ(n.count().place_unconfirmed, 1);
+    EXPECT_EQ(n.count().field_opened, 0);
+    EXPECT_GT(off.count().field_opened, 0) << "the field alone opens on the same reading";
+    EXPECT_GT(openStations(today), 0) << "route D reads these by their own values";
+    for (int i = 0; i < 12; ++i) {
+        ASSERT_EQ(n.pos(i).opening.has_value(), today.pos(i).opening.has_value()) << i << ": as without the field";
+        if (!n.pos(i).opening) continue;
+        EXPECT_FALSE(n.pos(i).opening->given) << i;
+        EXPECT_DOUBLE_EQ(n.pos(i).opening->stat, today.pos(i).opening->stat) << i << ": by its own reading";
+    }
+}
+
+TEST(StationMovePlace, AReadingUnderBothSharesOpensItsStationsAsWithoutTheKey) {
+    MoveNet n("place_local", placeKeys(true), region()), off("place_local_off", placeKeys(false), region());
+    for (MoveNet* m : {&n, &off}) stopWithEightRead(*m, 3);
+    EXPECT_EQ(n.rows({"field_place,", ",too_few,", "over_the_limit=3;needed=5;needed_of_read=4;"}), 1);
+    EXPECT_EQ(n.count().place_unconfirmed, 0);
+    EXPECT_GT(n.count().field_opened, 0);
+    for (int i = 0; i < 12; ++i) EXPECT_EQ(n.pos(i).opening.has_value(), off.pos(i).opening.has_value()) << i;
+}
+
+TEST(StationMovePlace, AReadingOverTheShareOfTheNetworkActsWithStationsUnread) {
+    MoveNet n("place_wide", withShare(0.25), region());
+    stopWithEightRead(n, 3);
+    EXPECT_EQ(n.rows({"field_place,", ",acts,", "read=8;of=12;over_the_limit=3;needed=3;needed_of_read=2;"}), 1);
+    EXPECT_EQ(n.count().place_unconfirmed, 0);
+    EXPECT_EQ(openStations(n), 12);
+    EXPECT_EQ(n.count().place_unread, 4);
 }
 
 TEST(StationMovePlace, OnlyAStationThatTheFieldBearsHasAPlace) {

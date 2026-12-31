@@ -182,8 +182,12 @@ FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double sha
     c.moved = static_cast<int>(std::count_if(r.read.begin(), r.read.end(), [&](const FieldStationRead& s) {
         return s.sigma_across_m > 0.0 && s.move.head<2>().norm() > sigmas * s.sigma_across_m;
     }));
-    c.needed = static_cast<int>(std::ceil(share * static_cast<double>(c.all) - 1e-9));
-    c.acts   = r.verdict == FieldVerdict::Moved && c.moved > 0 && c.moved >= c.needed;
+    const auto share_of = [&](int n) { return static_cast<int>(std::ceil(share * static_cast<double>(n) - 1e-9)); };
+    c.needed         = share_of(c.all);
+    c.needed_of_read = share_of(c.read);
+    const bool moved = r.verdict == FieldVerdict::Moved && c.moved > 0;
+    c.acts           = moved && c.moved >= c.needed;
+    c.unconfirmed    = moved && !c.acts && c.moved >= c.needed_of_read;
     return c;
 }
 
@@ -355,11 +359,11 @@ void networkStationPlaceRunEnd(const NetworkRunContext& ctx, const std::vector<N
         waiting += waits(net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::pos)) ? 1 : 0;
     std::string judged;
     for (const auto& [say, n] : c.place_judged) judged += fmt::format("{}{} {}", judged.empty() ? "" : ", ", say, n);
-    log->info("Network (earthquake response, stations opened about their new places): {} stop(s) with a field, it acted at {}; {} station(s) opened about "
+    log->info("Network (earthquake response, stations opened about their new places): {} stop(s) with a field, it acted at {}, a wide reading was not confirmed at {}; {} station(s) opened about "
               "a given place, {} at the response's opened sigmas, {} the same because they could not be read, {} not taken; one stayed held at {} stop(s).  The judge: {}; {} reading(s) overtaken by a new one, {} station(s) "
               "still waiting for it; {} station(s) went back to their old places.  Into the frame again: {} from a given place, {} after going back; "
               "{} closed by the limit.  0 stops with a field and a stop in the run is a network at rest or not dense.",
-              c.place_stops, c.place_acted, c.place_opened, c.place_opened_loose, c.place_unread, c.place_refused, c.place_held, judged.empty() ? "not asked" : judged, c.place_overtaken,
+              c.place_stops, c.place_acted, c.place_unconfirmed, c.place_opened, c.place_opened_loose, c.place_unread, c.place_refused, c.place_held, judged.empty() ? "not asked" : judged, c.place_overtaken,
               waiting, c.place_back, c.place_rejoined, c.place_back_rejoined, c.place_closed_limit);
     if (c.place_back > 0)
         log->info("Network (earthquake response, the frame at a give-back): {} station(s) went back, {} of them opened unread; {} station(s) opened for "

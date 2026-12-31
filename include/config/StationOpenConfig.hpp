@@ -94,7 +94,7 @@ namespace GnssProcessor {
         /// @c network.station_open_field_place (default false): where the smooth field of @ref move_field reads a move and a large share of the
         /// stations is estimated to have moved, every station read is opened about its old place plus the field's estimate, at the estimate's
         /// stated sigma, and the frame's floor is not asked (network/slip/StationMovePlace.hpp).  Later the network's own shape is asked whether
-        /// it fits the old places better; if so, the stations go back.  Under that share the field answers as without the key.  Needs
+        /// it fits the old places better; if so, the stations go back.  Under that share the field answers as without the key; at that share of the stations read alone it opens nobody.  Needs
         /// @ref move_field, refused with @ref move_block.  False: byte-identical.
         bool field_place{ false };
         /// @c network.station_open_field_place_share (default 0.40): the share of the network's stations, read or not, that has to be over the limit.  In (0, 1].

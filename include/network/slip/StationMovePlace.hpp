@@ -14,7 +14,11 @@
  * Where the field reads a move and a large share of the network's stations (@c network.station_open_field_place_share) is estimated to have
  * moved: a station counts when its displacement across is over a multiple of the estimate's stated sigma
  * (@c network.station_open_field_place_sigmas).  The share is of every station that would be opened, read or not: after a long stop few can be
- * read, and a false field over 17 of 44 had carried all 44 off.  Under that share the field answers as without the key, its stand-back at the frame's floor included.
+ * read, and a false field over 17 of 44 had carried all 44 off.
+ *
+ * A reading that reaches the share among the stations read and not among all is wide and the network cannot confirm it.  It is no local move, and
+ * it is not trusted: the field opens nobody at that stop, and the other routes answer as without the field.  Under the share among the stations
+ * read as well the field answers as without the key, its stand-back at the frame's floor included.
  *
  * ## What it opens
  *
@@ -111,7 +115,9 @@ struct FieldPlaceCount {
     int  all{0};        ///< Stations of the network at the stop, read or not: the share is of these.
     int  moved{0};      ///< Of them, over the limit.
     int  needed{0};     ///< How many it takes.
-    bool acts{false};   ///< A field moved, and they are enough.
+    int  needed_of_read{0};    ///< The same share of the stations read.
+    bool acts{false};          ///< A field moved, and they are enough.
+    bool unconfirmed{false};   ///< A field moved, they are enough of the stations read and not of the network: the field opens nobody.
 };
 
 /**

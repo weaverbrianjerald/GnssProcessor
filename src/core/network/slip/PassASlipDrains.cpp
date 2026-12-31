@@ -35,6 +35,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -380,18 +381,24 @@ static std::vector<int> fieldUnread(const PassAView& v, const StationMoveBlockIn
     return out;
 }
 
-/// Where a field moved a large share of the stations: every one that was read goes to route D with its new place.  Empty: it does not act.
-static std::set<int> fieldPlaces(const PassAView& v, const StationMoveBlockInput& in, const FieldReading& r, StationMoveEpoch& moves) {
-    if (!v.ctx.knobs.open_field_place || r.verdict != FieldVerdict::Moved) return {};
+/// Where a field moved a large share of the stations: every one that was read goes to route D with its new place.  An empty set: a wide
+/// reading that the network does not confirm, the field opens nobody.  Nothing: the field answers as without the key.
+static std::optional<std::set<int>> fieldPlaces(const PassAView& v, const StationMoveBlockInput& in, const FieldReading& r, StationMoveEpoch& moves) {
+    if (!v.ctx.knobs.open_field_place || r.verdict != FieldVerdict::Moved) return std::nullopt;
     StationOpenCounters& c = v.ctx.carry.station_open.counters;   // written
     const std::vector<int> unread = fieldUnread(v, in, r, moves);
     const FieldPlaceCount n = fieldPlaceCount(r, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share,
                                               static_cast<int>(r.read.size() + unread.size()));
     ++c.place_stops;
     v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_place", "", "", static_cast<double>(n.moved), static_cast<double>(n.needed),
-                       n.acts ? "acts" : "too_few", fmt::format("read={};of={};over_the_limit={};needed={};sigmas={:g};share={:g}", n.read, n.all, n.moved,
-                                                                n.needed, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share));
-    if (!n.acts) return {};
+                       n.acts ? "acts" : n.unconfirmed ? "unconfirmed" : "too_few",
+                       fmt::format("read={};of={};over_the_limit={};needed={};needed_of_read={};sigmas={:g};share={:g}", n.read, n.all, n.moved,
+                                                                n.needed, n.needed_of_read, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share));
+    if (n.unconfirmed) {
+        ++c.place_unconfirmed;
+        return std::set<int>{};
+    }
+    if (!n.acts) return std::nullopt;
     ++c.place_acted;
     networkStationPlaceOvertake(v.ctx, v.stations, v.traces, v.se.time);
     const int least = !v.ctx.knobs.open_place_hold_one ? -1 : fieldPlaceLeastMoved(r, v.ctx.knobs.open_place_sigmas, [&](int k) {
@@ -456,9 +463,9 @@ std::set<int> passAStationMoveFieldStage(const PassAView& v, StationMoveEpoch& m
     for (const FieldStationRead& s : r.read) ++c.field_stations[fieldStationVerdictName(s.verdict)];
     fieldEvents(v, in, r);
 
-    if (const std::set<int> all = fieldPlaces(v, in, r, moves); !all.empty()) {
-        c.field_named += static_cast<long long>(all.size());
-        return all;
+    if (const std::optional<std::set<int>> all = fieldPlaces(v, in, r, moves)) {
+        c.field_named += static_cast<long long>(all->size());
+        return *all;
     }
     std::set<int> named;
     for (const FieldStationRead& s : r.read)
