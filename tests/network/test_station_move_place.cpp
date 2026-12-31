@@ -633,7 +633,8 @@ TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLin
     MoveNet n("place_back_state", placeKeys(true), region());
     stopWithAWrongField(n);
     standAt(n, 0.0);
-    // Station 0: G02 held from before the stop, G06 held since, G03 an edge of the datum's tree, the others floats; G09 has nothing carried.
+    // Station 0: G02 held from before the stop, G06 held since, G03 an edge of the datum's tree as at station 1, the others floats; G09 has nothing carried;
+    // E01 hangs from this station alone.
     net::ArcTable& arcs = n.fx->ctx().entities.arcs;
     for (const Sat& s : kGps)
         for (const std::string& sig : MoveNet::signals(s.id)) {
@@ -641,6 +642,8 @@ TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLin
             if (std::string(s.id) == "G03") a.eq34_prev_target = 7.0;
             if (std::string(s.id) != "G09") a.amb = LocalCarry{1.0, 1e-4, n.now_s};
         }
+    for (const std::string& sig : MoveNet::signals("G03")) arcs[ArcId{StationId{1}, *SatId::parse("G03"), *SignalId::fromObsCode(System::GPS, sig)}].eq34_prev_target = 2.0;
+    for (const std::string& sig : MoveNet::signals("E01")) arcs[ArcId{StationId{0}, *SatId::parse("E01"), *SignalId::fromObsCode(System::Galileo, sig)}].eq34_prev_target = 0.0;
     n.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
     n.fx->ctx().carry.ring_fix->links[RingFixLinkId{0, "G02", "L1C", "L2W"}].held = true;
     n.fx->ctx().carry.ring_fix->links[RingFixLinkId{0, "G02", "L1C", "L2W"}].decided_s = n.now_s - 7200.0;
@@ -654,7 +657,6 @@ TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLin
         e->blk_idx = 3;
     }
     net::put(n.fx->ctx().entities.stations, StationId{0}, &net::StationState::zwd) = LocalCarry{0.02, 3e-4, n.now_s};
-    n.fx->ctx().entities.stations[StationId{0}].signals["GPS_RPB_L1C"].rpb = LocalCarry{0.3, 1e-6, n.now_s};
     judgeAfter(n, 30.0);
     ASSERT_EQ(n.count().place_judged, (Say{{"give_back", 1}}));
     const net::StationPositionCarry& pc = n.pos(0);
@@ -681,14 +683,14 @@ TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLin
     std::set<std::string> want;
     for (const char* s : {"G01", "G04", "G05", "G06", "G07", "G08"})
         for (const char* sig : {"_L1C", "_L2W"}) want.insert(std::string(s) + sig);
+    want.insert({"E01_L1C", "E01_L5Q"});
     EXPECT_EQ(of0, want);
     EXPECT_FALSE((n.fx->ctx().carry.ring_fix->links.at(RingFixLinkId{0, "G06", "L1C", "L2W"}).held)) << "decided at the given place";
     EXPECT_TRUE((n.fx->ctx().carry.ring_fix->links.at(RingFixLinkId{0, "G02", "L1C", "L2W"}).held));
     EXPECT_EQ(n.rows({"RINGFIX", ",release,", "G06", "STA0,"}), 1);
     EXPECT_FALSE(n.pos(0).opening->restart);
     EXPECT_EQ(net::get(n.fx->ctx().entities.stations, StationId{0}, &net::StationState::zwd), nullptr) << "learned anew with the floats";
-    EXPECT_FALSE(n.fx->ctx().entities.stations[StationId{0}].signals["GPS_RPB_L1C"].rpb);
-    EXPECT_EQ(n.rows({"pos_restart", "STA0,", "arcs=12;", "form=floats"}), 1);
+    EXPECT_EQ(n.rows({"pos_restart", "STA0,", "arcs=14;", "form=floats"}), 1);
     RelevelEpochState again;
     restart(again);
     EXPECT_TRUE(again.free_ambs.empty()) << "once";

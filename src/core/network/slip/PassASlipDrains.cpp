@@ -908,12 +908,18 @@ std::vector<std::string> passAStationFloatArcs(int i, const StationParams& param
                 held.insert({id.sat, id.sig1});
                 held.insert({id.sat, id.sig2});
             }
+    std::map<std::pair<SatId, SignalId>, int> tree_links;   // the tree's edges at each satellite and signal
+    for (const auto& [id, row] : arc_rows)
+        if (row.eq34_prev_target) ++tree_links[{id.sat, id.signal}];
     std::vector<std::string> out;
     for (const auto& [arc, slot] : params.amb) {
         (void)slot;
         const std::string sat = net::satKey(arc.sat), sig = net::signalKey(arc.signal);
         const auto row = arc_rows.find(ArcId{StationId{i}, arc.sat, arc.signal});
-        if (row == arc_rows.end() || !row->second.amb || row->second.eq34_prev_target || held.count({sat, sig}) > 0) continue;
+        if (row == arc_rows.end() || held.count({sat, sig}) > 0) continue;
+        // An edge of the datum's tree stays, but one that alone holds its satellite: that satellite's phase bias is this station's state.
+        const bool edge = row->second.eq34_prev_target.has_value();
+        if (edge ? tree_links[{arc.sat, arc.signal}] > 1 : !row->second.amb) continue;
         out.push_back(net::ambKey(arc));
     }
     return out;
@@ -1068,8 +1074,6 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
                                                         since || floats ? &born : nullptr);
         // The wet delay goes with the floats: it was learned with them, and what a slip adds to its sigma does not cover it.  The place is known
         // and the held links stand, so the next solve finds it again.
-        if (floats)
-            for (auto& [key, sig] : sta_rows[StationId{i}].signals) sig.rpb.reset();   // the constants that carry the old wet delay across it
         if (floats && zwdEventRespond(sta_rows, i, ZwdEdgeCause::SlipLatch, now_s, /*inflate_m=*/0.0, ctx.counters))
             traces.emitEvent(se.time, "ZWD", "slip_latch", "", stations[ui].name, std::nullopt, std::nullopt, "erase", "no_prior_this_epoch;via=back_at_old_place");
         const bool latched = carry_warm && relevel_ptr != nullptr;

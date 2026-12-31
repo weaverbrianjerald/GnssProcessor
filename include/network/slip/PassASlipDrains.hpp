@@ -431,7 +431,8 @@ int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bo
                           const std::vector<std::string>* only = nullptr);
 
 /**
- * @brief A station's arcs carried as floats: a carried ambiguity that is in no held link and is no edge of the phase datum's tree.
+ * @brief A station's arcs carried as floats: a carried ambiguity that is in no held link and is no edge of the phase datum's tree.  With them
+ *        the edges from which a satellite hangs alone (no other station has an edge to it): its phase bias is known through this station.
  * @param i        The station's roster index.
  * @param params   The station's parameter set.
  * @param arc_rows The arcs' records.
