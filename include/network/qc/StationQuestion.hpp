@@ -62,12 +62,14 @@
  * the station is.  Kept in for the rest of the proof, the wrong coordinate drew the satellites' levels along for hours.  From this
  * distance on a settled proof is taken without the place test, so the word anticipates the proof and overrules nothing.  It counts
  * only while the receiver's phases fit it, by the settle test's own bar (@ref StationUserRule::kVarPhaseMax; before the bar's six windows
- * are full it is not asked), and while the estimate stands still, and a receiver that drifts is replaced before it says a word (network/qc/StationSecondProof.hpp).
+ * are full it is not asked), and while the estimate stands still, and a receiver that drifts is replaced before it says a word
+ * (network/qc/StationSecondProof.hpp).
  *
  * **A station that was opened is read from where the network carries it** (@ref stationCarriedPlace; with
  * @c network.station_open_move_field, whose field opens many stations at once).  An opening lets the coordinate go: the station's move
  * is carried as an offset from the held coordinate, which itself stays where it was.  Read from there, two stations the network
- * had followed to 1 and 3 mm were "far" by 40 and 54 mm and went out.  "Far" and "settled away" are said against the carried place, in the root sum of squares of
+ * had followed to 1 and 3 mm were "far" by 40 and 54 mm and went out.  "Far" and "settled away" are said against the carried place, in
+ * the root sum of squares of
  * the receiver's sigma and the network's: a place the network does not know yet, and says so, is no wrong coordinate held in the solve.
  * A station out is read from its held coordinate, as ever: two receivers have to agree on the place there, whatever the network
  * carried.  Such a station does not begin afresh, which would put it back to the held coordinate.
@@ -81,7 +83,8 @@
  * cause, so the cause may be what the solve carries of it.  Left as it was, a station was asked again five minutes after each of three
  * closings and held one link for three hours.  Not at the first closing: most stations go on well after it, and a fresh start costs
  * an hour of links.  When, by the bar's own word:
- * - **at once, at the asking,** when its last question closed with a proof, the station's links still come back from the bar that stood at the closing
+ * - **at once, at the asking,** when its last question closed with a proof, the station's links still come back from the bar that stood
+ * at the closing
  *   (@ref net::StationAskState::easesSince), so without an ordinary window since its place was proved, and none of them holds once it has
  *   given back what a question takes.  No second question, and nothing to lose.  A station that still held links lost them for an
  *   hour and more: 11 and 8 of them at two stations of the observed days, which held on through a question;
@@ -98,7 +101,8 @@
  * go on with its links barred and its data in the solve: it goes out, and two proofs guard what follows.
  *
  * No station goes out for want of time: a proof that begins again for the second time says so in its event, and what the
- * question withholds meanwhile rests on the last ten minutes' refusals and not on its age (network/qc/StationBar.hpp).  Taken or not is the return's own rule, unchanged: past the floors of "moved"
+ * question withholds meanwhile rests on the last ten minutes' refusals and not on its age (network/qc/StationBar.hpp).  Taken or not is
+ * the return's own rule, unchanged: past the floors of "moved"
  * (@ref stationUserMoveOf), and under 4 cm only on the place test's word.
  *
  * **One actor at a time**, as for @c network.station_verdict_ask: an out edge of another rule or of the operator ends the
@@ -115,7 +119,8 @@
  * (network/qc/StationAsk.cpp), the bar's own, @c sta_question_proof (a proof begun, or its receiver failed), @c sta_question_elsewhere,
  * @c sta_second_proof (2 to 4 cm off: "prove", "agrees", "differs"), @c sta_question_limit,
  * @c sta_question_extended (a proof goes on past the limit), @c sta_question_again (cause limit, network_gap, moved or second_proof),
- * @c sta_question_closed, @c sta_fresh_start, @c sta_out (a datum receiver that asks, a station far from its place or settled away from it), and those of
+ * @c sta_question_closed, @c sta_fresh_start, @c sta_out (a datum receiver that asks, a station far from its place or settled away from
+ * it), and those of
  * the second proof; measure only: @c sta_question_window (a closed window's offset, sigma, ratios and
  * failing bars).
  *
@@ -295,16 +300,19 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
 
 /**
  * @brief A question's receiver stands 2 to 4 cm from the held place (@ref stationNearHolds).  After half an hour the first is written down
- *        and a second one begins with the station's next observations; a second one that has stood there as long and agrees (@ref stationNearProofWord) adopts the mean, the station staying in: its integers given back, the verdict's windows begun anew as for a station that was out, a cold entry at the next epoch, the bar of a
+ *        and a second one begins with the station's next observations; a second one that has stood there as long and agrees (@ref
+ *        stationNearProofWord) adopts the mean, the station staying in: its integers given back, the verdict's windows begun anew
+ *        as for a station that was out, a cold entry at the next epoch, the bar of a
  *        return; one at a third place, or a mean within 2 cm, closes the question at the held one.
  * @param run     The run (written: the held coordinate at an adoption, the question's receiver, the ring fix's links, the window of the
  *                count, the counters, the report, the traces).
  * @param ep      The epoch, read: se, clock.
  * @param station The roster index; its question stands, its receiver's place is in @c proof.at.
  * @param rec     Its verdict record (written).
+ * @param at_limit The question ends at this epoch (@ref stationNearProofWord).
  * @return Whether it acted: the receiver is gone.
  */
-bool stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec);
+bool stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec, bool at_limit = false);
 
 /**
  * @brief Closes a question at the held place without a proof of it: as @ref stationQuestionCloseHeld, a fresh start at the floors of

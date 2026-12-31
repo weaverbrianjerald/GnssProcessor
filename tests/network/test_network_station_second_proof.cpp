@@ -371,6 +371,44 @@ TEST(StationQuestionNear, AMeanWithinTwoCentimetersIsNoMoveAndTheHeightIsWaitedF
     EXPECT_LE(h.rec().adopted_sigma_enu[2], R::kSigmaUM);
 }
 
+/// The limit comes while the second receiver stands: with the first one it is the answer, elsewhere or just now it is none.
+TEST(StationQuestionNear, AtTheLimitASecondReceiverThatStandsWithTheFirstIsTheAnswer) {
+    enum class Second { Stands, JustNow, ThirdPlace, Old };
+    for (const Second second : {Second::Stands, Second::JustNow, Second::ThirdPlace, Second::Old}) {
+        ProofRun r("near_limit" + std::to_string(static_cast<int>(second)), true, true, /*place_test=*/true);
+        r.rec().state = S::In;
+        r.rec().out_s = -1.0;
+        r.rec().ask.open_s = kStart;
+        ASSERT_TRUE(standsNear(r, 0.034, true, 0.0, 0.016));
+        ASSERT_FALSE(standsNear(r, second == Second::ThirdPlace ? 0.034 : 0.033, second != Second::JustNow, 0.0, 0.015));   // the height is open
+        StationUser& u = *r.fx->setup().station_users.asked.at(2);
+        u.proof.at.sigma_enu.head<2>().setConstant(0.0036);
+        if (second == Second::ThirdPlace) u.proof.at.offset_enu.x() = -0.034;
+        const auto epoch = [&r]() {
+            SyncedEpoch se;
+            se.time = r.time();
+            NetworkEpoch ep(se);
+            ep.clock.pl_now_s = kStart + r.at_s;
+            networkStationQuestion(r.fx->run(), ep);
+        };
+        r.at_s = kStationQuestionLimitS - 30.0;
+        u.start_s = kStart + r.at_s - 5400.0;
+        epoch();
+        EXPECT_TRUE(r.rec().ask.open());
+        r.at_s = kStationQuestionLimitS;
+        u.last_epoch_s = kStart + r.at_s - (second == Second::Old ? kStationQuestionFreshS + 30.0 : 30.0);
+        epoch();
+        const bool adopted = second == Second::Stands;
+        EXPECT_FALSE(r.rec().ask.open());
+        EXPECT_EQ(r.q().near_adopted, adopted ? 1 : 0);
+        EXPECT_EQ(r.rec().adoptions, adopted ? 1 : 0);
+        EXPECT_EQ(r.rec().ask.unproven, !adopted);
+        EXPECT_EQ(r.q().limit_closed, second == Second::JustNow || second == Second::Old ? 1 : 0);
+        EXPECT_NEAR((r.fx->setup().stations[2].ecef - kHeld).norm(), adopted ? 0.034 : 0.0, 1e-3);
+        if (adopted) { EXPECT_GT(r.rec().adopted_sigma_enu[2], R::kSigmaUM); }   // the height as well known as it is
+    }
+}
+
 /// The question's own epoch, fed: two receivers of the station, each with the same solution epoch by epoch.
 TEST(StationQuestionNear, TheQuestionsEpochReachesTheRule) {
     ProofRun r("near_epochs", true, true, /*place_test=*/true);

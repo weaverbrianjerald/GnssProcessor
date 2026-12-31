@@ -171,11 +171,15 @@ bool stationSecondProofAgrees(NetworkRun& run, const GnssTime& time, int station
     return false;
 }
 
-bool stationNearHolds(StationUser& u, const StationUserEpoch& e) {
+static_assert(kStationNearSecondSigmaM * kStationQuestionFarSigmas <= StationUserRule::kFloorHM + 1e-12,
+              "a second receiver has to exclude the held place from the smallest move on");
+
+bool stationNearHolds(StationUser& u, const StationUserEpoch& e, bool second) {
+    const double level_sigma_m = second ? kStationNearSecondSigmaM : StationUserRule::kSigmaHM;
     const std::uint32_t lacks = u.proof.fail & ~static_cast<std::uint32_t>(kStationUserBarSigma | kStationUserBarPlace);
     Eigen::Vector3d sigma = e.sigma_enu;
     if (!u.place_sigma_enu.isZero(0.0)) sigma = (sigma.cwiseAbs2() + u.place_sigma_enu.cwiseAbs2()).cwiseSqrt();   // against a carried place
-    const bool holds = lacks == 0u && u.proof.epochs > 0 && std::max(e.sigma_enu.x(), e.sigma_enu.y()) <= StationUserRule::kSigmaHM
+    const bool holds = lacks == 0u && u.proof.epochs > 0 && std::max(e.sigma_enu.x(), e.sigma_enu.y()) <= level_sigma_m
                        && stationUserMoveOf(e.offset_enu, sigma).adopt && stationPlaceAsked(e.offset_enu);
     if (!holds) u.near_epoch = -1;
     else if (u.near_epoch < 0) u.near_epoch = u.proof.epochs;
@@ -187,21 +191,23 @@ bool stationNearStands(const StationUser& u) {
 }
 
 StationNearWord stationNearProofWord(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
-                                     const StationUser& u) {
+                                     const StationUser& u, bool at_limit) {
     StationQuestionCounters& q = run.ctx.counters.question;   // written
     if (!stationNearStands(u)) return StationNearWord::Open;   // one of the two as well as the other
     if (!rec.first_proof.standsFor(rec.ask.open_s)) {
         stationFirstProofWrite(run, time, station, rec, u);
         return StationNearWord::WrittenDown;
     }
-    const StationPlacesApart d = stationPlacesAgree(placeOf(rec.first_proof), sigmaOf(rec.first_proof), stationSettledPlace(u),
-                                                    u.proof.at.sigma_enu);
+    // What the second one states over the settle test's bar lets it speak, and does not widen what agrees.
+    Eigen::Vector3d own = u.proof.at.sigma_enu;
+    own.head<2>() = own.head<2>().cwiseMin(StationUserRule::kSigmaHM);
+    const StationPlacesApart d = stationPlacesAgree(placeOf(rec.first_proof), sigmaOf(rec.first_proof), stationSettledPlace(u), own);
     StationNearWord word = StationNearWord::Differs;
     if (d.agree()) {
         const StationAdoptedPlace mean = stationTwoProofsPlace(rec.first_proof, u);
         // The move is read once more, at the place that would be adopted; the height waits until the two know it as one full proof does.
         if (!stationUserMoveOf(mean.offset_enu - u.place_enu, mean.sigma_enu).adopt) word = StationNearWord::MeanHeld;
-        else if (mean.sigma_enu.z() > StationUserRule::kSigmaUM) return StationNearWord::Open;
+        else if (!at_limit && mean.sigma_enu.z() > StationUserRule::kSigmaUM) return StationNearWord::Open;
         else word = StationNearWord::Agrees;
     }
     emitWord(run, time, run.setup.stations[static_cast<std::size_t>(station)].name,

@@ -59,12 +59,15 @@
  * to the same half hour: receivers of stations at rest pass through, and one window of the second would let two of them agree in passing.
  * Where the two agree the station is adopted at their weighted mean (@ref stationTwoProofsPlace), if the mean is itself a move
  * (@ref stationUserMoveOf) and the two together state the height within @ref StationUserRule::kSigmaUM, as one full proof does; until then
- * the second one goes on.  A mean within 2 cm, or half an hour at a third place, leaves the station where it is held
+ * the second one goes on, at most to the question's limit, where the height goes along with the sigma it has: a place 2 to 4 cm wrong is the
+ * worse end.  The second one's level sigma may be @ref kStationNearSecondSigmaM.  A mean within 2 cm, or half an hour at a third place,
+ * leaves the station where it is held
  * (network/qc/StationQuestion.hpp).
  *
  * Edges, events of @c network.trace_topology: @c sta_second_proof with the action "prove" (a proof written down, a new receiver
  * asked), "agrees", "differs" or "held" (what the new receiver said of the one before it), and @c sta_adopted, whose words name the
- * number of proofs; @c sta_word_withheld (a word that did not count).  Each second proof names @c code_worst, the largest five-minute code ratio of the proof in its own sigmas
+ * number of proofs; @c sta_word_withheld (a word that did not count).  Each second proof names @c code_worst, the largest five-minute
+ * code ratio of the proof in its own sigmas
  * (@ref StationUserProof::code_worst): measured only.
  *
  * Off with @c network.station_verdict_question "off": one proof adopts, to the byte.
@@ -139,14 +142,21 @@ bool stationReceiverDrifts(const StationUserProof& p, const StationUserEpoch& e)
 /// @return Where it settled (ECEF, antenna reference point, m).
 Eigen::Vector3d stationSettledPlace(const StationUser& u);
 
+/// The largest east or north sigma a second receiver may state 2 to 4 cm off (m); the first one's bar is the settle test's 3 mm.  The first
+/// one gives the place.  The second one is asked which of two places the station stands at, so it has to exclude the held one: by
+/// @ref kStationQuestionFarSigmas of its sigmas, the measure of @ref stationSecondProofAgreesNow, from the smallest move on: 2 cm over 5.
+inline constexpr double kStationNearSecondSigmaM = 0.004;
+
 /**
  * @brief Whether a question's receiver stands 2 to 4 cm from the place it is read from at this epoch: no bar of the settle test fails but the
- *        stated sigma or the place test, its east and north sigmas are within theirs, and the offset is a move (@ref stationUserMoveOf) under
+ *        stated sigma or the place test, its east and north sigmas are within theirs (@ref kStationNearSecondSigmaM for a second
+ *        one), and the offset is a move (@ref stationUserMoveOf) under
  *        @ref kStationPlaceAskedUnderM.
  * @param u The receiver, its proof stepped by the epoch (written: since when, without a break).
  * @param e The epoch.
+ * @param second A first proof is written down for its question.
  */
-bool stationNearHolds(StationUser& u, const StationUserEpoch& e);
+bool stationNearHolds(StationUser& u, const StationUserEpoch& e, bool second);
 
 /// @param u A question's receiver.
 /// @return Whether it has stood there for @ref kStationPlaceEveryEpochs epochs without a break.
@@ -168,10 +178,11 @@ enum class StationNearWord {
  * @param station The roster index.
  * @param rec     Its verdict record, its question open (written: the first proof).
  * @param u       The receiver, its place in @c proof.at.
+ * @param at_limit The question ends now: the height is waited for no longer and goes along with the sigma it has.
  * @return The word.
  */
 StationNearWord stationNearProofWord(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
-                                     const StationUser& u);
+                                     const StationUser& u, bool at_limit = false);
 
 /// @param p The proof written down for the question.
 /// @param u The second receiver, which agrees with it (its place in @c proof.at).

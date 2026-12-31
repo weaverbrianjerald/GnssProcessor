@@ -298,7 +298,7 @@ TEST(StationQuestionProof, StillElsewhereHalfAnHourLaterItIsAProof) {
             StationUserEpoch e = settledAt(north);
             e.sigma_enu.z() = sigma_up;
             (void)stationQuestionProofRead(sinks, "ST13", u, e, {}, true);
-            holds = stationNearHolds(u, e);
+            holds = stationNearHolds(u, e, /*second=*/false);
         }
         return holds;
     };
@@ -314,6 +314,16 @@ TEST(StationQuestionProof, StillElsewhereHalfAnHourLaterItIsAProof) {
     EXPECT_TRUE(feed(u, 0.021, 0.012, 1));
     EXPECT_FALSE(stationNearStands(u));
     EXPECT_FALSE(feed(u, 0.041, 0.012, 1));             // from 4 cm on it is "far" or taken
+
+    // A level sigma over 3 mm: no first proof, but a second one speaks up to 4 mm, five of which are the smallest move.
+    StationUserEpoch wide = settledAt(0.034);
+    wide.sigma_enu = {0.0036, 0.0036, 0.012};
+    StationUser w;
+    for (int i = 0; i < settles; ++i) (void)stationQuestionProofRead(sinks, "ST13", w, wide, {}, true);
+    EXPECT_FALSE(stationNearHolds(w, wide, false));
+    EXPECT_TRUE(stationNearHolds(w, wide, true));
+    wide.sigma_enu.x() = 0.0041;
+    EXPECT_FALSE(stationNearHolds(w, wide, true));
 }
 
 TEST(StationQuestionRun, NoAnswerWithinTheLimitItGoesOnAtItsHeldPlace) {

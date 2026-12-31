@@ -252,7 +252,7 @@ void stationQuestionCloseUnproven(NetworkRun& run, const NetworkEpoch& ep, int s
     rec.ask.unproven = true;   // the next question within the wait is a whole one
 }
 
-bool stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec) {
+bool stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec, bool at_limit) {
     // ---- From the run and the epoch ----
     StationUserSet& user_set = run.setup.station_users;   // written: the question's receiver dropped
     StationAskTally& tally = run.ctx.carry.station_ask;   // written: the station's window
@@ -264,7 +264,7 @@ bool stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, n
     const double now_s = TimeUtils::continuousGpsSeconds(time);
     const StationUser& u = *user_set.asked.at(station);
     const double minutes = (now_s - rec.ask.open_s) / 60.0, first_s = rec.first_proof.settled_s;
-    const StationNearWord word = stationNearProofWord(run, time, station, rec, u);
+    const StationNearWord word = stationNearProofWord(run, time, station, rec, u, at_limit);
     if (word == StationNearWord::Open) return false;
     if (word == StationNearWord::WrittenDown) {
         proofAgain(run, time, station, "second_proof", rec.ask.open_s);   // u is gone
@@ -347,7 +347,7 @@ void stationQuestionRead(NetworkRun& run, const NetworkEpoch& ep, int si, net::S
         return;
     }
     // 2 to 4 cm off, the settle test lacking at most the height's sigma: two receivers there are an answer.
-    if (place_test && word != StationProofWord::Held && word != StationProofWord::Adopt && stationNearHolds(u, e)
+    if (place_test && word != StationProofWord::Held && word != StationProofWord::Adopt && stationNearHolds(u, e, rec.first_proof.standsFor(asked_s))
         && stationNearStands(u) && stationWordMoved(u.proof, e) <= kStationQuestionFarSigmas) {
         u.proof.at = e;
         if (stationQuestionNear(run, ep, si, rec)) return;   // the receiver is gone: u and rows end here
@@ -454,6 +454,11 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         if (now_s - asked_s >= kStationQuestionLimitS - 1e-6) {   // no answer comes any more: it goes on where it is held
+            // Unless its second receiver stands where the first one stood: that is the answer, the height as well known as it is.
+            const auto last = user_set.asked.find(si);
+            if (!tally.restart && last != user_set.asked.end() && rec.first_proof.standsFor(asked_s) && stationNearStands(*last->second)
+                && now_s - last->second->last_epoch_s <= kStationQuestionFreshS && stationQuestionNear(run, ep, si, rec, /*at_limit=*/true))
+                continue;
             ++q.limit_closed;
             report.push_back(fmt::format("NO ANSWER {} at tow {:.1f}: {:.0f} min after the question; it goes on at its held place", name,
                                          se.time.tow, (now_s - asked_s) / 60.0));
