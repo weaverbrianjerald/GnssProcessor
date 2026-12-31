@@ -431,6 +431,17 @@ int passAStationOpenLatch(int i, StationParams& params, bool carry_invariant, bo
                           const std::vector<std::string>* only = nullptr);
 
 /**
+ * @brief A station's arcs carried as floats: a carried ambiguity that is in no held link and is no edge of the phase datum's tree.  With them
+ *        the edges from which a satellite hangs alone (no other station has an edge to it): its phase bias is known through this station.
+ * @param i        The station's roster index.
+ * @param params   The station's parameter set.
+ * @param arc_rows The arcs' records.
+ * @param rf       The ring fix's record, or nullptr (no link is held then).
+ * @return Their keys ("G05_L1C").
+ */
+std::vector<std::string> passAStationFloatArcs(int i, const StationParams& params, const net::ArcTable& arc_rows, const NetworkRingFix* rf);
+
+/**
  * @brief A wrong first link opened (network.station_verdict_ask, network/qc/StationAsk.hpp): the station's arcs of the
  *        named constellation are latched by @ref passAStationOpenLatch at its next epoch with data, so that this epoch's
  *        inject, the float vehicle's drop, the ring fix and the chain read them as slipped, and its flag is cleared.
@@ -446,7 +457,8 @@ void passAStationAskRestartStage(const PassAView& v, RelevelEpochState* relevel_
  * @brief The earthquake response at PASS A (network/qc/StationOpen.hpp): at the first epoch from its opening, a
  *        station route C restarts has every arc latched by @ref passAStationOpenLatch, and a station opened by route
  *        B or C under the rule for arcs born since the event has those arcs latched
- *        (@ref passAStationOpenArcsSince), each with one STATION_OPEN @c pos_restart event and its flag cleared.
+ *        (@ref passAStationOpenArcsSince), and a station that went back to its old place at a give-back has those carried
+ *        as floats latched (@ref passAStationFloatArcs), each with one STATION_OPEN @c pos_restart event and its flag cleared.
  *
  * Sited with the other PASS-A drains, after the detectors' own, so that this epoch's PASS-B inject, the float
  * vehicle's drop, the ring fix and the chain read the latch as they read a detected slip.  A station absent at

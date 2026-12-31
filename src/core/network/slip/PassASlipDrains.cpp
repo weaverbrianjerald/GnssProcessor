@@ -18,6 +18,7 @@
 #include "network/state/Entities.hpp"         // net::relevelPendMap, net::assignSatFlags
 #include "network/ar/ArSuspect.hpp"           // arSuspectNote
 #include "network/carry/Inject.hpp"           // the injected free_epoch directive
+#include "network/carry/ZwdCarry.hpp"         // zwdEventRespond: a station back at its old place
 #include "config/GnssConfig.hpp"
 #include "filter/StateKeySchema.hpp"           // StateKeys::makeAmbiguityKey (the slip mask)
 #include "math/Coordinates.hpp"                // the axes of a station's move
@@ -35,6 +36,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -365,27 +367,49 @@ static void fieldEvents(const PassAView& v, const StationMoveBlockInput& in, con
                                            s.move.z(), s.sigma_across_m));
 }
 
-/// Where a field moved a large share of the stations: every one that was read goes to route D with its new place.  Empty: it does not act.
-static std::set<int> fieldPlaces(const PassAView& v, const StationMoveBlockInput& in, const FieldReading& r, StationMoveEpoch& moves) {
-    if (!v.ctx.knobs.open_field_place || r.verdict != FieldVerdict::Moved) return {};
+/// The stations with a carried position that could not be read over the stop: nobody knows whether they moved.
+static std::vector<int> fieldUnread(const PassAView& v, const StationMoveBlockInput& in, const FieldReading& r, const StationMoveEpoch& moves) {
+    std::set<int> read;
+    for (const FieldStationRead& s : r.read) {
+        const int i = in.station[static_cast<std::size_t>(s.station)];
+        if (moves.read.station.count(i) > 0 && s.move.allFinite()) read.insert(i);
+    }
+    std::vector<int> out;
+    for (int i = 0; i < static_cast<int>(v.stations.size()); ++i) {
+        const net::StationPositionCarry* pc = net::get(v.ctx.entities.stations, StationId{i}, &net::StationState::pos);
+        if (read.count(i) == 0 && pc != nullptr && pc->enu[0]) out.push_back(i);
+    }
+    return out;
+}
+
+/// Where a field moved a large share of the stations: every one that was read goes to route D with its new place.  An empty set: a wide
+/// reading that the network does not confirm, the field opens nobody.  Nothing: the field answers as without the key.
+static std::optional<std::set<int>> fieldPlaces(const PassAView& v, const StationMoveBlockInput& in, const FieldReading& r, StationMoveEpoch& moves) {
+    if (!v.ctx.knobs.open_field_place || r.verdict != FieldVerdict::Moved) return std::nullopt;
     StationOpenCounters& c = v.ctx.carry.station_open.counters;   // written
-    const FieldPlaceCount n = fieldPlaceCount(r, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share);
+    const std::vector<int> unread = fieldUnread(v, in, r, moves);
+    const FieldPlaceCount n = fieldPlaceCount(r, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share,
+                                              static_cast<int>(r.read.size() + unread.size()));
     ++c.place_stops;
     v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_place", "", "", static_cast<double>(n.moved), static_cast<double>(n.needed),
-                       n.acts ? "acts" : "too_few", fmt::format("read={};over_the_limit={};needed={};sigmas={:g};share={:g}", n.read, n.moved,
-                                                                n.needed, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share));
-    if (!n.acts) return {};
+                       n.acts ? "acts" : n.unconfirmed ? "unconfirmed" : "too_few",
+                       fmt::format("read={};of={};over_the_limit={};needed={};needed_of_read={};sigmas={:g};share={:g}", n.read, n.all, n.moved,
+                                                                n.needed, n.needed_of_read, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share));
+    if (n.unconfirmed) {
+        ++c.place_unconfirmed;
+        return std::set<int>{};
+    }
+    if (!n.acts) return std::nullopt;
     ++c.place_acted;
     networkStationPlaceOvertake(v.ctx, v.stations, v.traces, v.se.time);
     const int least = !v.ctx.knobs.open_place_hold_one ? -1 : fieldPlaceLeastMoved(r, v.ctx.knobs.open_place_sigmas, [&](int k) {
         return networkStationOpenFloorAsk(v.ctx, v.stations, {in.station[static_cast<std::size_t>(k)]}, v.pl_now_s).asked == 1;
     });
-    std::set<int> handed, read;
+    std::set<int> handed;
     for (const FieldStationRead& s : r.read) {
         const int i = in.station[static_cast<std::size_t>(s.station)];
         const auto it = moves.read.station.find(i);
         if (it == moves.read.station.end() || !s.move.allFinite()) continue;
-        read.insert(i);
         if (s.station == least) {
             ++c.place_held;
             v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_place_held", "", v.stations[static_cast<std::size_t>(i)].name,
@@ -400,10 +424,7 @@ static std::set<int> fieldPlaces(const PassAView& v, const StationMoveBlockInput
         moves.displaced.insert(i);
         handed.insert(i);
     }
-    // Those with a carried position that could not be read: nobody knows whether they moved.
-    for (int i = 0; i < static_cast<int>(v.stations.size()); ++i) {
-        const net::StationPositionCarry* pc = net::get(v.ctx.entities.stations, StationId{i}, &net::StationState::pos);
-        if (read.count(i) > 0 || pc == nullptr || !pc->enu[0]) continue;
+    for (const int i : unread) {
         moves.places[i].read = false;
         StationMoveReading& m = moves.read.station[i];
         if (!m.say.moved()) {   // one that route D read as moved by itself keeps its own reading
@@ -443,9 +464,9 @@ std::set<int> passAStationMoveFieldStage(const PassAView& v, StationMoveEpoch& m
     for (const FieldStationRead& s : r.read) ++c.field_stations[fieldStationVerdictName(s.verdict)];
     fieldEvents(v, in, r);
 
-    if (const std::set<int> all = fieldPlaces(v, in, r, moves); !all.empty()) {
-        c.field_named += static_cast<long long>(all.size());
-        return all;
+    if (const std::optional<std::set<int>> all = fieldPlaces(v, in, r, moves)) {
+        c.field_named += static_cast<long long>(all->size());
+        return *all;
     }
     std::set<int> named;
     for (const FieldStationRead& s : r.read)
@@ -879,6 +900,31 @@ std::vector<std::string> passAStationOpenArcsSince(int i, const StationParams& p
     return out;
 }
 
+std::vector<std::string> passAStationFloatArcs(int i, const StationParams& params, const net::ArcTable& arc_rows, const NetworkRingFix* rf) {
+    std::set<std::pair<std::string, std::string>> held;   // satellite, signal
+    if (rf != nullptr)
+        for (const auto& [id, link] : rf->links)
+            if (id.station == i && link.held) {
+                held.insert({id.sat, id.sig1});
+                held.insert({id.sat, id.sig2});
+            }
+    std::map<std::pair<SatId, SignalId>, int> tree_links;   // the tree's edges at each satellite and signal
+    for (const auto& [id, row] : arc_rows)
+        if (row.eq34_prev_target) ++tree_links[{id.sat, id.signal}];
+    std::vector<std::string> out;
+    for (const auto& [arc, slot] : params.amb) {
+        (void)slot;
+        const std::string sat = net::satKey(arc.sat), sig = net::signalKey(arc.signal);
+        const auto row = arc_rows.find(ArcId{StationId{i}, arc.sat, arc.signal});
+        if (row == arc_rows.end() || held.count({sat, sig}) > 0) continue;
+        // An edge of the datum's tree stays, but one that alone holds its satellite: that satellite's phase bias is this station's state.
+        const bool edge = row->second.eq34_prev_target.has_value();
+        if (edge ? tree_links[{arc.sat, arc.signal}] > 1 : !row->second.amb) continue;
+        out.push_back(net::ambKey(arc));
+    }
+    return out;
+}
+
 int passALendResumedArcs(NetworkRunContext& ctx, std::vector<NetStation>& stations) {
     if (!std::exchange(ctx.carry.resume.slip_arcs, false)) return 0;
     // The last epoch that stored a solution: its harvest stamped the entries it stashed with its time.
@@ -1000,18 +1046,25 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
         const std::size_t ui = static_cast<std::size_t>(i);
         if (ui >= present.size() || !present[ui]) continue;   // waits for its next record
         const bool since = !o.restart;
+        const bool floats = o.restart && stationPlaceWentBack(o);   // back at its old place: what it learned at the given one goes
         o.restart = false;
         o.since_event = false;
         const bool pinned = i < i_lo;   // the legacy pivot station: its ambiguities are gauge-pinned
         const std::vector<std::string> born =
-            since && !pinned ? passAStationOpenArcsSince(i, stations[ui].params, arc_rows, o.event_s)
+            pinned ? std::vector<std::string>{}
+            : since ? passAStationOpenArcsSince(i, stations[ui].params, arc_rows, o.event_s)
+            : floats ? passAStationFloatArcs(i, stations[ui].params, arc_rows, ctx.carry.ring_fix.get())
                              : std::vector<std::string>{};
         const int of = static_cast<int>(stations[ui].params.amb.size());
         const int arcs = pinned ? 0
                                 : passAStationOpenLatch(i, stations[ui].params, carry_invariant, carry_warm,
                                                         carry_slipped_ambs, relevel_ptr,
                                                         relevel_ptr != nullptr ? &relevel_pend : nullptr,
-                                                        since ? &born : nullptr);
+                                                        since || floats ? &born : nullptr);
+        // The wet delay goes with the floats: it was learned with them, and what a slip adds to its sigma does not cover it.  The place is known
+        // and the held links stand, so the next solve finds it again.
+        if (floats && zwdEventRespond(sta_rows, i, ZwdEdgeCause::SlipLatch, now_s, /*inflate_m=*/0.0, ctx.counters))
+            traces.emitEvent(se.time, "ZWD", "slip_latch", "", stations[ui].name, std::nullopt, std::nullopt, "erase", "no_prior_this_epoch;via=back_at_old_place");
         const bool latched = carry_warm && relevel_ptr != nullptr;
         if (latched) qc_cnt.relevel_free_marked += arcs;
         if (since) {
@@ -1026,6 +1079,7 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
                                      latched ? "free_ambs" : "none", carry_invariant ? 1 : 0, pinned ? 1 : 0)
                              + (since ? fmt::format(";form=since_event;of={};event_tow={:.1f}", of,
                                                     std::fmod(o.event_s, 604800.0))
+                                 : floats ? fmt::format(";form=floats;of={}", of)
                                       : std::string()));
     }
 }

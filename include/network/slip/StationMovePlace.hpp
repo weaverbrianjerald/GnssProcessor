@@ -11,9 +11,14 @@
  *
  * ## When it acts
  *
- * Where the field reads a move and a large share of the stations read (@c network.station_open_field_place_share) is estimated to have
+ * Where the field reads a move and a large share of the network's stations (@c network.station_open_field_place_share) is estimated to have
  * moved: a station counts when its displacement across is over a multiple of the estimate's stated sigma
- * (@c network.station_open_field_place_sigmas).  Under that share the field answers as without the key, its stand-back at the frame's floor included.
+ * (@c network.station_open_field_place_sigmas).  The share is of every station that would be opened, read or not: after a long stop few can be
+ * read, and a false field over 17 of 44 had carried all 44 off.
+ *
+ * A reading that reaches the share among the stations read and not among all is wide and the network cannot confirm it.  It is no local move, and
+ * it is not trusted: the field opens nobody at that stop, and the other routes answer as without the field.  Under the share among the stations
+ * read as well the field answers as without the key, its stand-back at the frame's floor included.
  *
  * ## What it opens
  *
@@ -39,7 +44,36 @@
  * (@c network.station_open_field_place_judge_margin) for the old places the stations go back, at whichever time.  A lead for the given places closes nothing before the last time: they
  * stand anyway, and a false field may still look right early (one led for the wrong side at 20 minutes and for the right one at 45).  At the last time the
  * judge says that they are kept, or that it is undecided.  Where the old places fit better every station with a given place goes back to its old one, at the prior's own sigmas.
- * One opened without a place stands about its old place already and is left to settle.
+ *
+ * A give-back hands the whole frame back.  The frame's condition holds the mean of the stations in the frame, whatever they are: with the
+ * given ones out, a few opened without a place would hold it alone.  Such a station passes the test for the frame at a stated sigma of
+ * centimetres, since that sigma is the test's own tolerance, and goes on settling by as much; with its mean held, the whole network walks by
+ * that amount instead (80 mm at one stop).
+ *
+ * A station that goes back takes its state with it.  Most of its links were given up at the opening, so its wet delay and its float
+ * ambiguities were learned from nearly nothing, at a place that is not its own.  At one station of 357 the wet delay stood 93 mm off at a
+ * stated 16, the floats up to two cycles at two tenths; it decided nine wrong integers and walked 14 cm in height.  So the place is known to the
+ * prior's own sigma again, without its ties, the wet delay is erased, and every carried ambiguity that is not fixed begins anew, as after a
+ * slip on each (@ref passAStationFloatArcs, event @c pos_restart, @c form=floats): new links wait until these have settled at the old place.
+ * The same for the edge from which a satellite hangs alone in the phase datum's tree.  That satellite's phase bias was learned through
+ * this station: carried on, it brought the wrong wet delay back within one epoch, and a neighbour had fixed a wrong link to it before the
+ * give-back.  The cut gives the bias up, and the satellite hangs anew, from a held link where there is one.  The other edges stay, and so do
+ * the held links, those decided since the return as well: of some 2,400 at ten give-backs of the simulator the one that was wrong was that neighbour's.
+ *
+ * So a station that could not be read goes back too.  It was opened only because of the field, and the judge has just said that nobody moved: it
+ * stands at its old place again, at the sigma it was known to before the opening and the prior's own.  The ties of its loose position to its other
+ * parameters go; those keep what they are worth without the position.  A station that was opened for a reason of its own (read beside the
+ * field or alone, or by route D's reading of its own values), or that was still open from before the stop, leaves the frame with the others at the offset and variance it has, and
+ * while one that went back is still settling (two hours at the most) nobody but those that went back enters the frame, by the test or by the limit.
+ * Still open from before: a station that has been away since an earlier, true stop.  It carries millimetres about the place before that stop,
+ * since an opening's looseness is added only when the station is used again, so that place is not one to go back to.
+ *
+ * A station that was read, but was still open from an earlier stop, had a place that was only half settled.  It goes back there with the others,
+ * at the sigma that place had when it was opened anew (@ref stationPlaceKnownTo), not at the prior's own: it settles from there and enters the
+ * frame by the test.
+ *
+ * A station that went back is to the station verdict's question as if it had never been opened (@ref stationCarriedPlace): it is read from its held
+ * coordinate and may begin afresh there, unless its old place is itself one that an earlier move had carried away from that coordinate.
  *
  * Its minutes are minutes with data: a further stop (a step of more than @ref kPlaceStopS) defers the times still ahead, a restart's gap as well.
  *
@@ -52,8 +86,9 @@
  * (network/state/StationPositionMemory.hpp): a restart between the return and the decision keeps it.
  *
  * Events, all under STATION_OPEN: @c field_place (the count at each stop with a field, whether it acts), @c field_place_open (each station's place and
- * sigma; @c place, @c loose or @c unread), @c field_place_held (the one that stays), @c field_judge (each time asked: both numbers and what follows), @c field_place_back (each station that goes back).  The way back into the frame is
- * the response's own (@c position_settled, @c frame_joined).
+ * sigma; @c place, @c loose or @c unread), @c field_place_held (the one that stays), @c field_judge (each time asked: both numbers and what follows), @c field_place_back (each station that goes back; @c back, or @c back_unread for one that could not be read).  The way back into the frame is
+ * the response's own (@c position_settled, @c frame_joined).  At a give-back @c field_place_rest names each station opened for a reason of its
+ * own: it @c leaves the frame or @c waits outside it.
  *
  * Off (the default) nothing is read or written and every output is unchanged to the byte.
  */
@@ -62,9 +97,12 @@
 
 #include <Eigen/Dense>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace spdlog { class logger; }
@@ -77,7 +115,7 @@ struct NetworkKnobs;
 struct NetworkRunContext;
 struct NetworkRunTraces;
 struct StationMovePlace;
-namespace net { struct StationPositionCarry; }
+namespace net { struct StationPositionCarry; struct StationPositionOpening; }
 
 /// The sigma up of a station opened about a given place (m).  The field reads the up too small by about a centimetre in the middle.
 inline constexpr double kPlaceSigmaUpM = 0.020;
@@ -91,19 +129,23 @@ inline constexpr double kPlaceStopS = 300.0;
 /// How many stations of a stop count as moved, and whether that is enough.
 struct FieldPlaceCount {
     int  read{0};       ///< Stations read.
+    int  all{0};        ///< Stations of the network at the stop, read or not: the share is of these.
     int  moved{0};      ///< Of them, over the limit.
     int  needed{0};     ///< How many it takes.
-    bool acts{false};   ///< A field moved, and they are enough.
+    int  needed_of_read{0};    ///< The same share of the stations read.
+    bool acts{false};          ///< A field moved, and they are enough.
+    bool unconfirmed{false};   ///< A field moved, they are enough of the stations read and not of the network: the field opens nobody.
 };
 
 /**
  * @brief Counts the stations that the field estimates to have moved.
  * @param r      The reading.
  * @param sigmas The limit across, in stated sigmas of the estimate.
- * @param share  The share of the stations read that has to be over it.
+ * @param share  The share of the network's stations that has to be over it.
+ * @param all    The network's stations at the stop: those read and those with a carried position that could not be read.
  * @return The count.  A station without a stated sigma (beside the field or alone) is read and never counts as moved.
  */
-FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double share);
+FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double share, int all);
 
 /**
  * @brief The station that stays held: the smallest estimate across in its stated sigmas.
@@ -164,8 +206,23 @@ PlaceJudgement placeJudge(const std::vector<Eigen::Vector2d>& from_old, const st
  * @param k     The knobs (whether the up is estimated).
  * @param pc    The station's position with its new opening; written.
  * @param place Its place; nothing is done for one that was read and has none.
+ * @param open_known_m Where an earlier opening still stood when this one replaced it: how well the place was known then
+ *                 (@ref stationPlaceKnownTo); absent otherwise.  A station that was read keeps it for a give-back.  One that could not be read
+ *                 has no known place to go back to then, and its record says so (net::StationPositionGiven::sigma_across_m stays 0).
  */
-void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place);
+void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place,
+                      const std::optional<std::array<double, 3>>& open_known_m);
+
+/**
+ * @brief How well a station's carried place is known at an epoch, before a new opening replaces the one that stands.
+ * @param k       The knobs.
+ * @param pc      The station's position with the opening that still stands.
+ * @param station Its name.
+ * @param now_s   The epoch (continuous GPS seconds).
+ * @return The stated sigma of each axis (east, north, up; m), with the looseness of an opening that the station has not been used since; 0 where
+ *         nothing is carried.
+ */
+std::array<double, 3> stationPlaceKnownTo(const NetworkKnobs& k, const net::StationPositionCarry& pc, const std::string& station, double now_s);
 
 /**
  * @brief Ends the judge's question about an earlier reading, because a new one takes its place.
@@ -186,6 +243,18 @@ void networkStationPlaceOvertake(NetworkRunContext& ctx, const std::vector<NetSt
  */
 void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time,
                               double now_s);
+
+/// @return Whether an opening is the one a station went back to its old place with.
+bool stationPlaceWentBack(const net::StationPositionOpening& o);
+
+/**
+ * @brief Whether a station that went back to its old place is still settling there: until none is, only those that went back enter the frame.
+ * @param ctx      The run context.
+ * @param stations The roster.
+ * @param now_s    The epoch (continuous GPS seconds).
+ * @return False without the key.
+ */
+bool networkStationPlaceSettlesBack(const NetworkRunContext& ctx, const std::vector<NetStation>& stations, double now_s);
 
 /**
  * @brief The lines of the run's end (part of @ref networkStationOpenRunEnd); no-op without the key.

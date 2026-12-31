@@ -823,9 +823,40 @@ TEST(StationQuestionPlace, OnlyAStationWhoseOpeningHasEndedAndOnlyWithTheField) 
     EXPECT_EQ(p->enu, Eigen::Vector3d(0.004, 0.041, 0.0));
     EXPECT_NEAR(p->sigma_enu.x(), 0.002, 1e-15);
     EXPECT_FALSE(stationCarriedPlace(r.fx->ctx(), 4));
+    pc.opening->given.emplace();   // it went back to its old place at a give-back: the held coordinate is its own again
+    pc.opening->given->back = true;
+    pc.opening->given->old_enu = {0.004, 0.015, 0.0};
+    EXPECT_FALSE(stationCarriedPlace(r.fx->ctx(), 3));
+    pc.opening->given->old_enu = {0.004, 0.041, 0.0};   // an earlier move had carried it away from there
+    EXPECT_TRUE(stationCarriedPlace(r.fx->ctx(), 3));
+    pc.opening->given.reset();
     QuestionRun off("place_off", armQuiet);   // the same station without the field's key
     net::put(off.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos) = pc;
     EXPECT_FALSE(stationCarriedPlace(off.fx->ctx(), 3));
+}
+
+TEST(StationQuestionPlace, AStationBornAgainSinceItsOpeningIsReadFromItsHeldCoordinate) {
+    QuestionRun r("place_reborn", armField);
+    net::StationPositionCarry& pc = net::put(r.fx->ctx().entities.stations, StationId{3}, &net::StationState::pos);
+    const auto carry = [&pc] {
+        for (std::size_t a = 0; a < 2; ++a) {
+            pc.enu[a].emplace();
+            pc.enu[a]->value_abs = 0.003;
+            pc.enu[a]->var = 4e-6;
+        }
+    };
+    carry();
+    pc.opening.emplace();
+    pc.opening->open_s = kStart;
+    pc.opening->joined_s = kStart + 3600.0;
+    ASSERT_TRUE(stationCarriedPlace(r.fx->ctx(), 3));
+    stationPositionRebirth(pc, {0.01, 0.01, 0.02}, kStart + 7200.0);   // it went out, was proven and came back
+    carry();                                                           // and is carried again, about the proven coordinate
+    ASSERT_TRUE(pc.opening);                                           // the opening's record outlives the return
+    EXPECT_FALSE(stationCarriedPlace(r.fx->ctx(), 3));
+    pc.opening->open_s = kStart + 9000.0;                              // opened anew after the return: the carried place counts again
+    pc.opening->joined_s = kStart + 12600.0;
+    EXPECT_TRUE(stationCarriedPlace(r.fx->ctx(), 3));
 }
 
 TEST(StationQuestionPlace, TheProofsWordIsSaidAgainstTheCarriedPlace) {

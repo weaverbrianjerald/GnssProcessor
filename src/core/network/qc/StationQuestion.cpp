@@ -21,6 +21,7 @@
 #include "network/qc/StationSecondProof.hpp"   // stationFirstProofWrite, stationProofBeginNew, stationWordStands
 #include "network/qc/StationVerdict.hpp"   // stationVerdictOutByAnswer, stationVerdictFreshStart, StationVerdictCounters
 #include "network/runend/RunEnd.hpp"
+#include "network/slip/StationMovePlace.hpp"   // stationPlaceWentBack
 #include "network/solve/ChainFrame.hpp"     // ChainEpochObs, chainDatumReceiverOf
 #include "network/state/Entities.hpp"
 #include "network/state/RunContext.hpp"
@@ -32,6 +33,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -64,6 +66,12 @@ std::optional<StationCarriedPlace> stationCarriedPlace(const NetworkRunContext& 
     if (!ctx.knobs.open_move_field) return std::nullopt;
     const net::StationPositionCarry* pc = net::get(ctx.entities.stations, StationId{station}, &net::StationState::pos);
     if (pc == nullptr || !pc->opening || pc->opening->joined_s < 0.0 || !pc->enu[0] || !pc->enu[1]) return std::nullopt;
+    if (pc->opening->open_s < pc->reborn_s) return std::nullopt;   // born again since: its held coordinate is the proven one
+    if (stationPlaceWentBack(*pc->opening)) {   // nobody moved: the held coordinate is the station's again, unless an earlier move had left it
+        const std::array<double, 3>& old = pc->opening->given->old_enu;
+        const StationMovedFloors floors = stationPastMovedFloors(std::hypot(old[0], old[1]), std::abs(old[2]));
+        if (!floors.horizontal && !floors.vertical) return std::nullopt;
+    }
     StationCarriedPlace p;
     for (std::size_t a = 0; a < 3; ++a) {
         if (!pc->enu[a]) continue;

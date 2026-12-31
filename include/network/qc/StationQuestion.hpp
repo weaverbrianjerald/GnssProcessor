@@ -153,7 +153,10 @@ struct StationCarriedPlace {
  * @param ctx     The run's context (the knob of the smooth field, the station's carried position).
  * @param station The roster index.
  * @return Where the network carries a station whose opening has ended with it in the solve; nothing for a station never opened, while
- *         an opening stands, without a carried east and north, and with @c network.station_open_move_field off.
+ *         an opening stands, without a carried east and north, and with @c network.station_open_move_field off.  Nothing for a station born
+ *         again since its opening: it came back about a proven coordinate, which is the held one now.  Nothing too for a station that
+ *         went back to its old place at a give-back (network/slip/StationMovePlace.hpp), where that place is the held coordinate within the
+ *         floors of "moved" (@ref stationPastMovedFloors).
  */
 std::optional<StationCarriedPlace> stationCarriedPlace(const NetworkRunContext& ctx, int station);
 

@@ -983,15 +983,23 @@ struct StationEntryRecord {
 struct StationPositionGiven {
     std::array<double, 3> old_enu{0.0, 0.0, 0.0};    ///< The offsets before the opening (east, north, up; m): the old place.
     std::array<double, 3> move_enu{0.0, 0.0, 0.0};   ///< The estimate (m): the given place is @c old_enu plus this.
-    double sigma_across_m{0.0};                      ///< Its stated sigma, one axis across (m).
+    /// Its stated sigma, one axis across (m).  Of a station that could not be read: how well its old place was known (the carried sigma before
+    /// the opening), at which a give-back puts it back; 0: not known, since an earlier opening still stood, and it does not go back.
+    double sigma_across_m{0.0};
     int    asked{0};                                 ///< Of the judge's times, how many are past.
     double last_s{-1.0};                             ///< The last epoch the judge has counted (continuous GPS seconds); -1: none yet.
     double stopped_s{0.0};                           ///< Seconds of further stops since the opening: they do not count toward the judge's times.
     bool   pending{true};                            ///< The judge has not decided yet.
-    bool   back{false};                              ///< The station went back to its old place; the opening is the one it went back with.
+    /// The station went back to its old place; the opening is the one it went back with.  With @c placed false: opened for a reason of its own,
+    /// its opening stood outside the frame, or left it, when the others went back.
+    bool   back{false};
     /// False: the station could not be read over the stop.  It is opened about its old place and nothing is asked of it; until it is
     /// seen again the opening begins anew at each epoch, so that it stands its full time from then on (@c networkStationOpenAfterSolve).
+    /// A give-back gives it its old place (@c move_enu zero), and this is true from then on.
     bool   placed{true};
+    /// Of a station that was read while an earlier opening still stood: how well each axis of @c old_enu was known at this opening (m), at
+    /// which a give-back puts it back where that is looser than the prior's own sigma.  0: no earlier opening stood.
+    std::array<double, 3> old_sigma_enu{0.0, 0.0, 0.0};
 };
 
 /// The opening (the earthquake response, network.station_open_response; network/qc/StationOpen.hpp): the in-run form
@@ -1015,7 +1023,8 @@ struct StationPositionOpening {
     /// taken once more when the station is known well enough (@ref stationOpenOriginStep).
     std::array<double, 3> joined_sigma_enu{0.0, 0.0, 0.0};
     /// Route C: every arc of the station is to enter PASS A's free-epoch latch at its first epoch from @c open_s
-    /// (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.
+    /// (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.  With an opening at the old place after a
+    /// give-back (@c given->back): the arcs that are carried as floats alone.
     bool   restart{false};
     /// The opening was closed by its 2-hour limit, not by the stability test (@c joined_s is the close).
     bool   closed_by_limit{false};

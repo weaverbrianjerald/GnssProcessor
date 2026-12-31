@@ -9735,7 +9735,7 @@ namespace GnssProcessor {
                                   "route D, each with its own; only where {:g} percent of the stations have {} others within "
                                   "{:g} km.", 1000.0 * kFieldToleranceM, 100.0 * kFieldDenseShare, kFieldNear, kFieldReachM / 1000.0);
                     if (so.field_place)
-                        log->info("Network: network.station_open_field_place ON: where {:g} percent of the stations read or more are "
+                        log->info("Network: network.station_open_field_place ON: where {:g} percent of the network's stations or more, read or not, are "
                                   "estimated to have moved by over {:g} stated sigmas, every one of them is opened about its old place "
                                   "plus the estimate, at the stated sigma, without the frame's floor; {:g} to {:g} minutes after the "
                                   "return the network's shape is asked {} time(s) at most (margin {:g}), and the stations go back where "
