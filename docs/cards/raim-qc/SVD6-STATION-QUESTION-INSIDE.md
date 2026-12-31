@@ -442,6 +442,8 @@ Right links at the 21 led cases: 10,942,441 for 10,937,634. **Eight observed day
 
 **The record,** as armed beside 39fd8aa: ten of 19 networks the same bytes, the nine others 0.07 to 0.49 % fewer held links, no wrong link on the simulator; 8,003 unit cases, 0 failed. **With the three keys forced off:** 19 of 19 networks the same bytes as `main` 203d5cf.
 
-**Not shown:** a fault that outlives its question; a restart inside a question, after which it is not known what the bar held back and every constellation is let go; which integers are wrong on observed days.
+**A warm start inside a question** (3e92749: line SQ carries the constellations held back; older lines are read, and let every one go). S23 with 1.2 m, state of 11:50:30, its bar just ended: up to the epoch before the closing the start holds the same links and integers as the run that goes on, products within 2e-7, events the same but for the question's receiver, whose proof begins again at a restart, and the simulator's own audit of the tree. So the closing comes later, 14:07 for 11:57. There the start lets go Galileo links only, as the run did; without the field four GPS links go too. While the bar stands the field changes nothing: the next refused window names the constellation again.
 
-Tasks `qh_a1`, `qh_ab1`, `qh_ab2`, `qh_c1` to `qh_c3`, `qh_rx1`, `qh_rx2`; forecasts `FORECAST_b.md`, `FORECAST_b2.md`, `FORECAST_rx.md` in `gates/week_1228/question_holes/`.
+**Not shown:** a fault that outlives its question; which integers are wrong on observed days.
+
+Tasks `qh_a1`, `qh_ab1`, `qh_ab2`, `qh_c1` to `qh_c3`, `qh_rx1`, `qh_rx2`, `qh_off1`, `qh_same1`; forecasts `FORECAST_b.md`, `FORECAST_b2.md`, `FORECAST_rx.md` in `gates/week_1228/question_holes/`.
