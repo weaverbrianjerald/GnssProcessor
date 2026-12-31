@@ -159,6 +159,8 @@ StationAskTally windowOf(const std::string& sat, const std::vector<int>& refused
     return t;
 }
 
+void armQuiet(nlohmann::json& j);   // the form with a bar, below
+
 /// The settled position of a still receiver, fed epoch by epoch until its bars hold.
 StationUserEpoch settledAt(double north) {
     StationUserEpoch e;
@@ -275,6 +277,45 @@ TEST(StationQuestionProof, HeldTakenElsewhereAndOpen) {
     EXPECT_FALSE(stationQuestionProofOver(held, kStart + 2.0 * R::kSettleLimitS - 30.0));
     EXPECT_TRUE(stationQuestionProofOver(held, kStart + 2.0 * R::kSettleLimitS));
     EXPECT_FALSE(stationQuestionProofMayGoOn(StationUser{}, at));   // no epoch with a solution
+}
+
+TEST(StationQuestionProof, StillElsewhereHalfAnHourLaterItIsAProof) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadWith([](nlohmann::json& j) { arm(j); j["network"]["station_verdict_place_test"] = true; }, cfg, "stands"));
+    NetworkTestRun fx(cfg);
+    GnssTime time;
+    time.week = 2444;
+    time.tow = 261060.0;
+    std::vector<std::string> report;
+    const StationReturnCheckSinks sinks{fx.ctx().counters, report, fx.run().traces, time, false};
+    const int settles = R::kWindowEpochs * R::kWindows + 1, later = static_cast<int>(kStationPlaceEveryEpochs);
+
+    StationUser u;
+    EXPECT_EQ(read(sinks, u, 0.026, settles, true), StationProofWord::Elsewhere);
+    EXPECT_EQ(read(sinks, u, 0.026, later - 1, true), StationProofWord::Open);
+    EXPECT_EQ(read(sinks, u, 0.026, 1, true), StationProofWord::Stands);
+    StationUser back;   // a station at rest: back under 2 cm within the half hour, closed as before
+    EXPECT_EQ(read(sinks, back, 0.021, settles, true), StationProofWord::Elsewhere);
+    EXPECT_EQ(read(sinks, back, 0.021, later - 1, true), StationProofWord::Open);
+    EXPECT_EQ(read(sinks, back, 0.0199, 1, true), StationProofWord::Held);
+}
+
+TEST(StationQuestionRun, NoAnswerWithinTheLimitItGoesOnAtItsHeldPlace) {
+    QuestionRun r("no_answer", armQuiet);
+    r.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    r.rec().ask.open_s = r.now() - kStationQuestionLimitS + 30.0;
+    r.proofSince(600.0);
+    r.step(6);
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_EQ(r.q().limit_closed, 0);
+    r.step(6);
+    EXPECT_FALSE(r.rec().ask.open());
+    EXPECT_FALSE(r.underProof());
+    EXPECT_EQ(r.q().limit_closed, 1);
+    EXPECT_EQ(r.rec().state, S::In);
+    EXPECT_EQ(r.rec().adoptions, 0);
+    EXPECT_GT(r.rec().ask.again_s, r.now());   // the wait after a closing at the held place
 }
 
 TEST(StationQuestionRun, NobodyGoesOutAndNobodyIsBarred) {
@@ -920,7 +961,7 @@ TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone
         StationUser& old = *r.fx->setup().station_users.asked.at(3);
         old.proof.epochs = 70;
         old.proof.held_run = 30;
-        old.elsewhere = true;
+        old.elsewhere_epoch = 60;
         old.place_tests = 2;
         r.rec().returned_held = final_out;   // named again after a return at its held place: final
         GnssTime t;
@@ -945,7 +986,7 @@ TEST(StationQuestionFar, TheProofBeginsWithANewReceiverAndTheOneThatSaidSoIsGone
         EXPECT_EQ(u.proof.epochs, 0);
         EXPECT_EQ(u.proof.held_run, 0);
         EXPECT_EQ(u.place_tests, 0);
-        EXPECT_FALSE(u.elsewhere);
+        EXPECT_EQ(u.elsewhere_epoch, -1);
         EXPECT_EQ(u.extended_s, 0.0);
         EXPECT_TRUE(u.from_question);         // and with the question's one extension
         r.fx->setup().sync.reset();           // before what it was made of

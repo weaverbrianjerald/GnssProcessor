@@ -27,6 +27,7 @@
 #include "config/NetworkConfigTypes.hpp"
 #include "logging/LogManager.hpp"
 #include "math/Coordinates.hpp"
+#include "network/driver/Epoch.hpp"
 #include "network/driver/Run.hpp"
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
@@ -280,6 +281,54 @@ TEST(StationSecondProofRun, AQuestionsSettledProofTakesItsStationOutAndIsWritten
         EXPECT_NEAR((Eigen::Vector3d(r.rec().first_proof.place_ecef.data()) - kHeld).norm(), 0.05, 1e-6);
         EXPECT_EQ(r.users().count(2), final_out ? 0u : 1u);
         EXPECT_TRUE(r.word(0.052));          // a retry's receiver, where the edge was final, is a second one too
+    }
+}
+
+/// A station that is in with an open question; its receiver has stood @p east from the held place for half an hour.
+void standsNear(ProofRun& r, double east) {
+    r.at_s += 7200.0;
+    r.fx->setup().station_users.asked[2] = ProofRun::settled(east);
+    r.fx->setup().station_users.asked.at(2)->proof.fail = kStationUserBarPlace;
+    SyncedEpoch se;
+    se.time = r.time();
+    NetworkEpoch ep(se);
+    ep.clock.pl_now_s = kStart + r.at_s;
+    stationQuestionNear(r.fx->run(), ep, 2, r.rec());
+}
+
+TEST(StationQuestionNear, TwoReceiversAtOnePlaceAdoptItAtAThirdPlaceItStaysWhereItIsHeld) {
+    for (const bool agree : {true, false}) {
+        ProofRun r(agree ? "near_agree" : "near_differ");
+        r.rec().state = S::In;
+        r.rec().out_s = -1.0;
+        r.rec().ask.open_s = kStart;
+        r.rec().ask.barred_s = kStart;
+        r.rec().p_window_max = 0.03;
+        r.rec().p_over = 1;
+        standsNear(r, 0.026);
+        EXPECT_EQ(r.q().near_asked, 1);
+        EXPECT_EQ(r.q().second_asked, 0);
+        ASSERT_TRUE(r.rec().first_proof.standsFor(kStart));
+        EXPECT_TRUE(r.rec().ask.open() && r.rec().ask.barred());   // one receiver moves nobody
+        EXPECT_EQ(r.fx->setup().station_users.asked.count(2), 0u);
+        EXPECT_EQ(r.fx->setup().stations[2].ecef, kHeld);
+        long long n = 0;   // it crosses a restart with its question
+        EXPECT_NE(networkStationMemoryWrite(r.fx->run(), n).find("SF,ST12,"), std::string::npos);
+
+        standsNear(r, agree ? 0.031 : -0.026);
+        EXPECT_EQ(r.q().near_adopted, agree ? 1 : 0);
+        EXPECT_EQ(r.q().near_differed, agree ? 0 : 1);
+        EXPECT_FALSE(r.rec().ask.open());
+        EXPECT_EQ(r.fx->setup().station_users.asked.count(2), 0u);
+        EXPECT_FALSE(r.rec().first_proof.standsFor(kStart));
+        EXPECT_EQ(r.rec().state, S::In);
+        EXPECT_EQ(r.rec().out_edges, 0);
+        EXPECT_EQ(r.rec().adoptions, agree ? 1 : 0);
+        EXPECT_EQ(r.rec().return_pending, agree);
+        EXPECT_NEAR((r.fx->setup().stations[2].ecef - kHeld).norm(), agree ? 0.031 : 0.0, 1e-6);
+        EXPECT_EQ(r.rec().p_over, agree ? 0 : 1);
+        EXPECT_EQ(r.rec().ask.barred(), agree);   // the bar of a return; else its links come back
+        EXPECT_EQ(r.rec().ask.again_s > 0.0, !agree);
     }
 }
 

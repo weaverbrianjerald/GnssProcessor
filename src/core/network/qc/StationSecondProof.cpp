@@ -45,7 +45,7 @@ void emitWord(NetworkRun& run, const GnssTime& time, const std::string& name, co
                                      "minutes={:.1f};proofs={};code_worst={:.1f};first_code_worst={:.1f};settled={}",
                                      d.up_m, d.up_bar_m, o.x(), o.y(), o.z(), s.x(), s.y(), s.z(),
                                      stationVerdictTowOf(first.settled_s), (now_s - first.settled_s) / 60.0, first.proofs + 1,
-                                     u.proof.code_worst, first.code_worst, u.proof.fail == 0u ? 1 : 0));
+                                     u.proof.code_worst, first.code_worst, (u.proof.fail & ~static_cast<std::uint32_t>(kStationUserBarPlace)) == 0u ? 1 : 0));
 }
 
 }  // namespace
@@ -102,18 +102,20 @@ void stationFirstProofWrite(NetworkRun& run, const GnssTime& time, int station, 
     const double now_s = TimeUtils::continuousGpsSeconds(time);
     const Eigen::Vector3d x = stationSettledPlace(u);
     const Eigen::Vector3d &o = u.proof.at.offset_enu, &s = u.proof.at.sigma_enu;
-    const int before = rec.first_proof.standsFor(rec.out_s) ? rec.first_proof.proofs : 0;
+    const bool in = rec.ask.open();   // the question of a station that stays in; a station out has none
+    const double of_s = in ? rec.ask.open_s : rec.out_s;
+    const int before = rec.first_proof.standsFor(of_s) ? rec.first_proof.proofs : 0;
     rec.first_proof.settled_s = now_s;
-    rec.first_proof.of_out_s = rec.out_s;
+    rec.first_proof.of_out_s = of_s;
     rec.first_proof.place_ecef = {x.x(), x.y(), x.z()};
     rec.first_proof.sigma_enu = {s.x(), s.y(), s.z()};
     rec.first_proof.code_worst = u.proof.code_worst;
     rec.first_proof.proofs = before + 1;
-    ++c.question.second_asked;
+    ++(in ? c.question.near_asked : c.question.second_asked);
     c.sv_report.push_back(fmt::format("SECOND PROOF ASKED {} at tow {:.1f}: its receiver settled at E {:.4f} N {:.4f} U {:.4f} m "
-                                      "(sigma {:.4f} {:.4f} {:.4f}), {:.0f} min after its start; it stays out until a receiver begun "
+                                      "(sigma {:.4f} {:.4f} {:.4f}), {:.0f} min after its start; it stays {} until a receiver begun "
                                       "now settles there too, or at the held place", name, time.tow, o.x(), o.y(), o.z(), s.x(),
-                                      s.y(), s.z(), (now_s - u.start_s) / 60.0));
+                                      s.y(), s.z(), (now_s - u.start_s) / 60.0, in ? "in, without new integers," : "out"));
     if (run.config.getNetworkConfig().trace_topology)
         run.traces.emitEvent(time, "TOPOLOGY", "sta_second_proof", "", name, std::hypot(o.x(), o.y()),
                              StationUserRule::kFloorHM, "prove",
@@ -167,6 +169,21 @@ bool stationSecondProofAgrees(NetworkRun& run, const GnssTime& time, int station
     stationFirstProofWrite(run, time, station, rec, u);
     stationProofBeginNew(run, time, station, rec, "second_proof");   // the receiver that settled is gone: u ends here
     return false;
+}
+
+StationNearWord stationNearProofWord(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
+                                     const StationUser& u) {
+    StationQuestionCounters& q = run.ctx.counters.question;   // written
+    if (!rec.first_proof.standsFor(rec.ask.open_s)) {
+        stationFirstProofWrite(run, time, station, rec, u);
+        return StationNearWord::WrittenDown;
+    }
+    const StationPlacesApart d = stationPlacesAgree(placeOf(rec.first_proof), sigmaOf(rec.first_proof), stationSettledPlace(u),
+                                                    u.proof.at.sigma_enu);
+    emitWord(run, time, run.setup.stations[static_cast<std::size_t>(station)].name, d.agree() ? "agrees" : "differs",
+             rec.first_proof, d, u);
+    ++(d.agree() ? q.near_adopted : q.near_differed);
+    return d.agree() ? StationNearWord::Agrees : StationNearWord::Differs;
 }
 
 bool stationSecondProofAgreesNow(const net::StationVerdictRecord& rec, const StationUser& u, const StationUserEpoch& e) {

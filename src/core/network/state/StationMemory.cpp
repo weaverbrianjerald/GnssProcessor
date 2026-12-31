@@ -478,13 +478,14 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                                            q.held_back.empty() ? "-" : q.held_back);
                          ++n_records;
                      });
-    // The proof a second one has to agree with (SF, the same key), at a station out.
+    // The proof a second one has to agree with (SF, the same key), at a station out or for its question.
     if (config.getNetworkConfig().station_verdict_question != "off")
         net::forEach(entities.stations, &net::StationState::verdict,
                      [&](const StationId& si, const net::StationVerdictRecord& r) {
                          const std::size_t i = static_cast<std::size_t>(si.index);
                          const net::StationFirstProof& p = r.first_proof;
-                         if (i >= stations.size() || r.state != net::StationVerdictState::Out || !p.standsFor(r.out_s)) return;
+                         const bool out = r.state == net::StationVerdictState::Out;
+                         if (i >= stations.size() || !(out ? p.standsFor(r.out_s) : r.ask.open() && p.standsFor(r.ask.open_s))) return;
                          os << fmt::format("SF,{},{},{},{},{},{},{},{},{},{},{}\n", stations[i].name, p.settled_s, p.of_out_s,
                                            p.place_ecef[0], p.place_ecef[1], p.place_ecef[2], p.sigma_enu[0], p.sigma_enu[1],
                                            p.sigma_enu[2], p.code_worst, p.proofs);

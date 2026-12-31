@@ -119,6 +119,7 @@ void stationAskEnd(NetworkRun& run, const GnssTime& time, bool topo, int station
                              (TimeUtils::continuousGpsSeconds(time) - rec.ask.open_s) / 60.0, std::nullopt, "drop",
                              fmt::format("cause={};epochs={}", cause, rec.ask.epochs));
     run.setup.station_users.asked.erase(station);
+    if (rec.first_proof.standsFor(rec.ask.open_s)) rec.first_proof = {};   // written down for this question
     const int asked = rec.ask.asked;
     const double p_ask = rec.ask.p_ask, ordinary_s = rec.ask.ordinary_s, fresh_s = rec.ask.fresh_s;
     // The bar outlives only "not moved": every other end hands the station to someone else or starts its windows anew.

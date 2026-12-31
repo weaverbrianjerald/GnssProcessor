@@ -321,7 +321,7 @@ struct StationUser {
     long long       place_tests = 0;          ///< Place tests read (network.station_verdict_place_test).
     long long       place_next_epoch = 0;     ///< The proof's epoch from which the next one may be read.
     double          place_chance = 1.0;       ///< The last one's chance.
-    bool            elsewhere = false;        ///< A question's proof: settled at another place that is not taken, said once (network/qc/StationQuestion.hpp).
+    long long       elsewhere_epoch = -1;     ///< A question's proof: its epoch at which it first settled at another place that is not taken (-1: not yet; network/qc/StationQuestion.hpp).
 };
 
 /**
@@ -396,7 +396,7 @@ struct StationAdoptedPlace {
  * @param words   What the caller adds to the event (starting with ';', or empty).
  */
 void stationReturnAdopt(NetworkRun& run, const GnssTime& time, int si, net::StationVerdictRecord& rec, const StationUser& u,
-                        double minutes, const std::string& words);
+                        const StationAdoptedPlace& place, double minutes, const std::string& words);
 
 /**
  * @brief The return at one epoch: every station out under proof steps its station-user with the
