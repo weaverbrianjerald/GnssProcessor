@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_p2b/`; the cluster's pages `D:/GnssProcessorSupport/gates/cluster_drop/done/p2b_*`.
 - **source:** the author's ruling of 2026-12-31 (section 1); the order `D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2b_live_record_only_off.md`.
 
-**Outcome.** Pre-registered on 2026-12-31, before any run; no result yet. A reading of the code finds no value of the 26 that the solve, the carry or a response reads. One kept alarm does read one of them: the block test's rows carry a word (`corrob=`) that `block_baarda_corroborate` fills, so its rows are expected to differ in that word while its finds stay the same. With `trace_topology` off, a running network no longer names the station it takes out.
+**Outcome.** Proven for the product on 2026-12-31: without the 26 keys it is the same bytes on the record's 19 networks, through planted faults, earthquakes, stops and slips, and after a restart. The bar on the kept instruments is missed. The rows of the block test, a kept alarm, lose their word on the raw slip evidence, and a returning code signal's row says "untested" where it said "kept" or "moved". No find, statistic or count of finds changes. A running network also no longer names the station it takes out. Open: whether these losses are accepted.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -45,3 +45,38 @@ His answer: **"Yes, drop the 26"**.
 | L5 | tools and scope | the selftest, `show` and the documentation's checks pass, and no other file changes |
 
 A product byte unlike in any leg stops the piece: the key is found by halving the list and named with the first unlike epoch and column.
+
+## Results, 2026-12-31
+
+Engine d12f4f1 on both sides; the settings read from the overlay as committed in 6d56a96. The cluster's pages: `D:/GnssProcessorSupport/gates/cluster_drop/done/p2b_L1/page.md` and `p2b_L3/page.md`. The comparison of the kept instruments: `kept.py`, with its output `L2_cluster.txt` and `L2_this_pc.txt`, in `D:/GnssProcessorSupport/gates/week_1228/phase2/p2b/`.
+
+| | read | verdict |
+|---|---|---|
+| L1 | 19 of 19 products equal, every run exit 0 | met |
+| L2 | see below | **missed** |
+| L3 | 4 of 4 products equal; `T1_gf_jump` 40 and 40 on the simulator, 113 and 113 on day 146; the jump test names all 40 planted links in each | met |
+| L4 | cold start equal; each resumed from its own saved state equal. Without a bar: the new overlay starts from the old one's saved state, and its product is equal | met |
+| L5 | the selftest, `show` (26 keys with their reasons) and `docs_record.py verify` pass; three files changed | met |
+
+**What the kept instruments say (L2), over the four arms of L3:**
+
+| instrument | equal | unlike |
+|---|---|---|
+| `block_baarda`, `block_baarda_estimable` | the blocks found, their epochs, statistics, scale and size: every row, and 32 of 38 columns of the table | the word `corrob=` reads `no_evidence` in 18,241 rows that had `raw_flat` or `raw_stepped`; the six columns `c_hi_noev` to `c_lo_step`; one line of the run's end for each constellation |
+| `ring_fix.nn_monitor` | 245, 547, 24 and 57 rows | none |
+| congruence screen, post-fit trace, `network_vcf`, `network_ring_fix`, `network_station_position` | all | none |
+| epoch status | the 60 columns left | eight columns of `prior_residual_census` and `prior_residual_global_sigma0` are absent |
+| other kept rows of `network_events` | 67,750 | 2 on day 145: the `CB_PIN` row of a returning code signal reads `untested` for `kept` |
+| live record (this PC: three hours with slips, and both halves of L4) | all other fields | `ev` (the same rows gone, the same word changed) and `wall_ms`, a time |
+
+`band_identity.trace`, `rhs_attrib_on_trip` and `trace_station_pd_null` wrote no row on either side, so their equality is not shown by these runs.
+
+**Kinds of rows gone:** `PRIORRES`, `MDB`, `DATUMGRAPH`, `CHAIN` (written under `trace_chain_datum`, not foreseen) and those of `TOPOLOGY` written under `trace_topology`.
+
+**What a running service loses besides the tables.**
+
+- `sta_out`, `sta_barred`, `sta_asked`, `sta_adopted`, `sta_returned` and their like are `TOPOLOGY` rows. Without them the epoch status says how many stations are suspect or out, not which; the names come in the log at the run's end.
+- The `CB_PIN` verdict comes from `prior_residual_census`, read at `src/core/network/solve/Sbasis.cpp:2594`. It goes into the row, its counts and the run-end line; no step of the solve reads it.
+- `network_run_summary.csv` is written under `trace_flag_rates` and goes with it.
+
+Not shown: the live record on the cluster's arms, since its tables are brought back as `.csv` alone; a restart later than the first half hour.
