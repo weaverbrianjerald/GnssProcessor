@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-30: **ready 1 (oldest 3 days), with the author 1 (oldest 3 days), one run missing 15 (oldest 74 days), in hand 19 (oldest 8 days), found and not mended 9 (oldest 53 days).** Waiting too long: 1 ready for over 2 days, 3 in hand for over 3 days.
+As of 2026-12-30: **ready 1 (oldest 3 days), with the author 1 (oldest 3 days), one run missing 15 (oldest 74 days), in hand 18 (oldest 8 days), found and not mended 9 (oldest 53 days).** Waiting too long: 1 ready for over 2 days, 3 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -38,7 +38,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.closed_loop.frequency_mode` | feature | none | 2026-12-28 | 2 | Goes on only with GPS L5's 17 network settings (row network.ring_fix.cascade), which are not armed: they are measured again after the station test is mended. Alone it changes nothing in a file on two bands. | twice | [GL5C](refound/GL5C_gps_l5_cascade_2026-12-02_part3.md) |
 | `network.ring_fix.cascade` | feature | statistical | 2026-12-28 | 2 | GPS L5, 18 settings, receivers on two bands: eight whole days again after the station test is mended (verdict-up), judged by the minutes with the station in on both sides, bound frozen before the runs; two lines missed on 2026-12-28 (card GL5C part 3). Not to be armed before. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part8.md) |
 
-## In hand (19)
+## In hand (18)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -60,7 +60,6 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.station_open_field_place` | feature |  | 2026-12-29 | 1 | On its branch, not on main. A second reading of the code, then a draw on stops met by nothing: fields with shapes, false fields of 3 cm and other shapes, counts on both sides of the share. |  | [SNP-STATIONS-NEW-PLACES](cards/network-vehicle/SNP-STATIONS-NEW-PLACES.md) |
 | `network.station_open_move_block` | feature |  | 2026-12-29 | 1 | On its branch, not on main. A second reading, then the ruling; the frame's floor beside a proven side at rest is the open question. |  |  |
 | `network.station_open_move_field` | feature |  | 2026-12-29 | 1 | In the engine, off. Armed together with network.station_open_field_place or not at all: the draw on new cases judges the two together. |  |  |
-| `network.ring_fix.open_level_unsettled` | feature |  | 2026-12-30 | 0 | A second reader, then new cases by the judge with a forecast frozen first; the receiver's key processing.ssr_unsettled_phase_out is not needed beside it. |  | [OLT-OPEN-LEVEL-TOLD](cards/network-vehicle/OLT-OPEN-LEVEL-TOLD.md) |
 
 ## Found and not mended (9)
 

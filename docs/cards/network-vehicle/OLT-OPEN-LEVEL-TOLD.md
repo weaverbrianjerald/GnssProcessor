@@ -5,9 +5,9 @@
 - **id:** OLT
 - **topic:** network-vehicle
 - **status:** open
-- **summary:** Pre-registered 2026-12-30. After the level agreement (card SLA) has moved one satellite, its neighbours that still stand off keep their settled flags, and receivers that hold integers on them stand 17 to 30 mm off for two hours. With `network.ring_fix.open_level_unsettled` (default off) the network does not flag such a satellite settled, on the guard's word or its free links'. No level and no integer changes.
+- **summary:** Pre-registered 2026-12-30. After the level agreement (card SLA) has moved one satellite, its neighbours that still stand off keep their settled flags, and receivers that hold integers on them stand 17 to 30 mm off for two hours. With `network.ring_fix.open_level_unsettled` (armed since 2026-12-30 in the seven two-system reference files) the network does not flag such a satellite settled, on the guard's word or its free links'. No level and no integer changes.
 - **dates:** 2026-12-30
-- **knobs / posture:** `network.ring_fix.open_level_unsettled`, default off; needs `network.ring_fix.level_agreement` and `network.ring_fix.settled_flags`. Read beside it: `network.ring_fix.unsettled_steps`, `network.ring_fix.settled_wait_emissions` (both armed), `processing.ssr_unsettled_phase_out` (a receiver's key, off).
+- **knobs / posture:** `network.ring_fix.open_level_unsettled`, loader default off; ARMED since 2026-12-30 in the seven GPS + Galileo reference files; needs `network.ring_fix.level_agreement` and `network.ring_fix.settled_flags`. Read beside it: `network.ring_fix.unsettled_steps`, `network.ring_fix.settled_wait_emissions` (both armed), `processing.ssr_unsettled_phase_out` (a receiver's key, off).
 - **code:** branch `net/open-level-flag-2026-12-30` from `main` 203d5cf: `network/ar/RingFixOpenLevel`, the settled set in `network/ar/RingFixDecide.cpp`; `tests/network/test_ring_fix_open_level.cpp`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_lf`; tools, forecasts and outputs `D:/GnssProcessorSupport/gates/week_1228/open_level/`.
 - **source:** order `gates/week_1228/orders/open_level_flag.md`; measured by hand before the build in `gates/week_1228/reports/open-level_01.md`.
@@ -15,8 +15,8 @@
 **Outcome.** Built on 2026-12-30, default off. On the known networks of the second joint draw the network's word alone, without a
 receiver key, brings the six readings from 18.1, 19.9, 17.2, 11.0, 19.2 and 30.5 mm to 6.2, 7.4, 6.2, 4.1, 5.9 and 15.1 (1.9 to 8.1 without the level
 agreement). Over nine networks 12 of 422 settled readings stand over 5 mm worse than without the pair for 16, two over 10 mm for 11, and first fixes come
-as soon as before. The cost: the network's own proof receivers read the flag too, and at S33 11:00 the moved station is not taken back inside the run. Not armed;
-new cases are owed.
+as soon as before. The cost: the network's own proof receivers read the flag too, and at S33 11:00 the moved station is not taken back inside the run. Armed on
+2026-12-30 in the seven two-system reference files after a draw on new cases, its losses named (last heading).
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -121,3 +121,33 @@ and G14 waiting for its flag, and started again from that state: over the 34 min
 **Key on, the standard set** (task `lf_on_1`, commit 58dfff8): the same bytes as well, 19 of 19 networks and 4,340 of 4,340 receivers, where a change on day 146 was expected. The set holds one level move, G04 on day
 146 at 00:57, and in the 90 minutes after it none of the 276 satellite-epochs with five free links stands off (`n146.py`). The key had nobody to tell: **it has not acted on
 observed data yet.** Unit suite on the same commit: 8,003 cases, 7,948 passed, 55 skipped, 0 failed.
+
+## 2026-12-30: armed in the seven two-system reference files
+
+`network.ring_fix.open_level_unsettled` true in golden_field_refound and golden_sim_refound and through them in golden_field_n143..n147_refound, by the managing session on the author's words of 2026-12-30: "We should activate any fixes that are overall helpful. I don't care about a loss of a few mm when the fix solves a problem that causes tens, or more, mm error."
+
+The draw on new cases (`gates/week_1228/reports/pair-judge_13.md`):
+
+| new cases, the key on beside off (b17caeb) | on | off |
+|---|---|---|
+| open networks (11), settled readings over 10 mm farther off than without the station question and the level agreement | 3 | 10 |
+| the same readings: over 10 mm nearer, farther than with the key off | 26, 1 | |
+| the same, over 5 mm: nearer, farther | 73, 17 | |
+| open networks, first fixes: over 10 minutes sooner, later (984) | 179, 72 | |
+| the same, the mean | 3.9 minutes sooner | |
+| all 33 networks, settled errors over 20 mm | 31 | 44 |
+| wrong link-epochs of the simulated networks | 11,090 | 11,090 |
+| held links | -0.006 % | |
+| eight observed days: settled errors over 20 mm | 16 | 15 |
+
+**Known losses, accepted with the arming**
+
+- Receivers that estimate a new position every epoch have no such loss to cure: 0 settled readings over 10 mm farther off than without the station question and the level agreement, 2 with the key. No gain is proven for them.
+- The network with the led station S02 14:30 pays: first fixes 5.6 minutes later in the mean, with free positions 12.1.
+- One receiver loses its integers for over 30 minutes, and one never fixes with the key: the same, S44 at S30 10:00. Both bars stand at their limit.
+- A station taken out comes back up to 12 minutes later (GCGO on day 145, 09:50 for 09:38).
+- Two reported numbers miss their bars: readings over 5 mm farther off 28 for 42 (0.67 for at most 0.6), and 0.48 of the minutes off are told (at least half was asked).
+- Four of the readings that improve also improve when the receiver starts a minute later. Without them the first line of the table is 3 for 8 and the second 23 for 1.
+- 57 in 100 of the minutes told by the free links' word are of satellites that stood right (28 by the guard's).
+
+**Not in the GPS-only files:** they do not arm the level agreement, and the loader refuses this key without it. The frozen and BeiDou lineages and the loader default are unchanged. In the standard set (19 networks, 4,340 receivers) the key tells nobody and changes no byte (`lf_on_1`). At the draw's hours on the eight observed days it acted for the first time on observed data, on six of the eight, and did little there. The judged code did not hold round 65's mends of the station question. The receiver's key `processing.ssr_unsettled_phase_out` stays off and is no part of the arming.
