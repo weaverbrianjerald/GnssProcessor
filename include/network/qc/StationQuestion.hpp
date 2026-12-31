@@ -28,10 +28,10 @@
  * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
  * | none of these @ref kStationQuestionLimitS after the question | closed | stays in at its held place |
  *
- * **2 to 4 cm off a question has an end too.**  A station that had moved by 3 cm was read by the place test 19 times in a day and never named;
+ * **2 to 4 cm off a question has an end too.**  A station that had moved by 3 cm was read by the place test 16 times in a day and never named;
  * its proof said "elsewhere", barred every link, and began again to the day's end.  What one epoch cannot say a second receiver can
- * (network/qc/StationSecondProof.hpp, @ref stationQuestionNear).  Not a first one alone, nor at once: stations at rest stand there too, 13
- * times on file, and all but two of them for no more than 25 minutes.  The station stays in, since one at rest would lose hours by going
+ * (network/qc/StationSecondProof.hpp, @ref stationQuestionNear).  Not a first one alone, nor at once: stations at rest stand there too, 14
+ * times on file, eleven of them for no more than 25 minutes.  The station stays in, since one at rest would lose hours by going
  * out, and only the question's own bar holds.  From 4 cm on, or at the place test's word, everything is as it was.
  *
  * **What was decided shortly before is let go** (with a bar): the integers since the last ordinary window in the constellations that
