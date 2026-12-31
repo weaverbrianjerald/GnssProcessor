@@ -528,6 +528,18 @@ void ringFixArmLevel(NetworkRingFix& rf, const NetworkConfig& nc, const std::sha
               kRingFixLevelSigmas, kRingFixLevelMaxWlCyc, kRingFixLevelStandS, kRingFixLevelHoldoffS);
 }
 
+/// The word to receivers on an open level (network.ring_fix.open_level_unsettled): named at run start when on.
+void ringFixArmOpenLevel(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
+    rf.open_level.on = nc.ring_fix.open_level_unsettled;
+    if (!rf.open_level.on) return;
+    log->warn("Network (ring fix): OPEN LEVELS ARE TOLD: after a move of a satellite's level, a satellite of its family is not flagged "
+              "settled while a guard has it on its open list, or, where no guard stands and for {:.0f} s after the move, when at least {} "
+              "free links have stood for {:.0f} s on a common fraction over {:.2f} cycle with a scatter below it, until that fraction is "
+              "back.  Its flag rises after the settled flags' wait.  No level and no integer changes.  RINGFIX level_open_on / "
+              "level_open_off events and a run-end line.",
+              kRingFixLevelHoldoffS, kRingFixLevelMinLinks, kRingFixOpenLevelStandS, kRingFixLevelMinOffsetCyc);
+}
+
 /// The window test of a decision's wide lane (network.ring_fix.wl_window_test): its mode and level, named at run start
 /// when on.
 void ringFixArmWlWindow(NetworkRingFix& rf, const NetworkConfig& nc, const std::shared_ptr<spdlog::logger>& log) {
@@ -698,6 +710,7 @@ void networkRingFixArm(NetworkRun& run) {
     ringFixArmWindow(*rf, nc, run.setup, log);
     ringFixArmLock(*rf, nc, log);
     ringFixArmLevel(*rf, nc, log);
+    ringFixArmOpenLevel(*rf, nc, log);
     ringFixArmTreeEdge(*rf, nc, ctx.knobs.eq34_row_slip, log);
     ringFixArmSign(*rf, nc, run.setup, log);
     ringFixArmLinkIonoScreen(*rf, nc, ctx.knobs.eq34_row_slip, stations.size(), log);
@@ -849,7 +862,9 @@ void networkRingFixDecide(NetworkRun& run, const NetworkEpoch& ep) {
     const RingFixDecideCascades cascades = networkRingFixDecideCascades(run, ep, chain, audit);
     networkRingFixDecideTrace(run, ep, readings, audit, decisions, cascades);
     networkRingFixLevelAgreement(run, ep, readings);         // no-op without the key
+    networkRingFixOpenLevel(run, ep);                        // no-op without the key; before the flags
     networkRingFixDecideSettled(run, ep, chain, readings, cascades);
+    networkRingFixOpenLevelRaise(run, ep);                   // no-op without the key; after them
     networkRingFixDecideNearNull(run, ep);
 }
 
@@ -1054,6 +1069,7 @@ int networkRingFixRunEnd(const NetworkRunEndView& v) {
         if (rf.level.counters.sat_epochs == 0)
             log->warn("Network (ring fix, level agreement): armed and read NOTHING (standing invariant 4).");
     }
+    if (rf.open_level.on) log->warn("Network (ring fix, open levels): {}", ringFixOpenLevelRunEndText(rf.open_level));
     if (rf.settle_test) {
         const RingFixSettle& St = rf.settle;
         log->info("Network (ring fix, settle test): {} decision(s) tested against the epoch's candidates (alpha {:g}); "

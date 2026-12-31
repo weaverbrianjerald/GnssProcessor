@@ -69,11 +69,13 @@ void stationBarBegin(NetworkRun& run, const NetworkEpoch& ep, int station, const
         // A question that opens under a return's bar takes it over: its own ends count from here.
         if (elsewhere) q.bar_by = StationBarBy::Elsewhere;
         else if (q.bar_by == StationBarBy::Return) q.bar_by = StationBarBy::Question;
+        q.holdsBack(q.bar_of);
         if (q.bar_of.empty()) return;   // the whole station already
         if (!elsewhere && std::all_of(systems.begin(), systems.end(), [&q](char c) { return q.names(c); })) return;
         const long long given = giveBack();
         const std::string before = q.bar_of;
         q.bar_of.clear();
+        q.holdsBack({});
         ++n.bars_widened;
         if (topo)
             run.traces.emitEvent(time, "TOPOLOGY", "sta_bar_widened", "", name, std::nullopt, std::nullopt, "decouple",
@@ -85,6 +87,7 @@ void stationBarBegin(NetworkRun& run, const NetworkEpoch& ep, int station, const
     q.barred_s = TimeUtils::continuousGpsSeconds(time);
     q.easing_s = -1.0;
     q.bar_of = elsewhere ? std::string() : systems;
+    q.holdsBack(q.bar_of);
     q.bar_by = elsewhere ? StationBarBy::Elsewhere : StationBarBy::Question;
     ++n.bars;
     if (topo)

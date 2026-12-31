@@ -877,6 +877,7 @@ add("network.ring_fix.nn_guard_min_epochs", "network_ring_fix_nn_guard_min_epoch
 add("network.ring_fix.nn_guard_release", "network_ring_fix_nn_guard_release", network_config_->ring_fix.nn_guard_release, "false");
 add("network.ring_fix.nn_guard_tol_gf_m", "network_ring_fix_nn_guard_tol_gf_m", network_config_->ring_fix.nn_guard_tol_gf_m, "0.12");
 add("network.ring_fix.nn_monitor", "network_ring_fix_nn_monitor", network_config_->ring_fix.nn_monitor, "false");
+add("network.ring_fix.open_level_unsettled", "network_ring_fix_open_level_unsettled", network_config_->ring_fix.open_level_unsettled, "false");
 add("network.ring_fix.oracle_until_s", "network_ring_fix_oracle_until_s", network_config_->ring_fix.oracle_until_s, "0.0");
 add("network.ring_fix.order", "network_ring_fix_order", network_config_->ring_fix.order, "\"ring\"");
 add("network.ring_fix.persist_epochs", "network_ring_fix_persist_epochs", network_config_->ring_fix.persist_epochs, "10.0");

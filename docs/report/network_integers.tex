@@ -357,6 +357,14 @@ link nearest to that fraction, and all its carried values take the same known st
 their integers are released. The user receives a discontinuity mark. The same satellite moves again after 90 minutes at the
 earliest.
 
+One satellite moves at a time, and the others of its constellation can still stand off. With
+\texttt{network.ring\_fix.open\_level\_unsettled} (default off, on in the reference configurations with two systems) the
+network does not flag such a satellite as settled. While the network holds the constellation under guard after a move, its
+own list names the satellites. Without a guard the network reads the free links for 90 minutes after a move. The flag is
+withheld when at least five of them agree for two minutes on a common fraction above 0.15 cycle. No level and no integer
+changes. The receivers that prove the position of a station inside the network read the flag as well.
+\codenote{\texttt{ringFixOpenLevelWord} in \texttt{network/ar/RingFixOpenLevel.cpp}}
+
 \paragraph{Lock alarm.}
 A satellite can stand off by the same fraction at every station. No link then passes the gate, and no residual shows it,
 because the datum of the satellite carries the error. With \texttt{network.ring\_fix.lock\_alarm} the network reports such
@@ -457,6 +465,7 @@ Setting & Default & Reference & Meaning \\
 \texttt{settled\_wait\_emissions}   & 0              & 10               & emissions in the set before the flag \\
 \texttt{unsettled\_steps}           & off            & on               & counter steps of a pair without flags \\
 \texttt{unsettled\_steps\_unheld}   & off            & on               & counter steps of all other signals \\
+\texttt{open\_level\_unsettled}     & off            & on, two systems  & no flag for a satellite whose level is in doubt \\
 \bottomrule
 \end{tabular}
 \caption{Settings of the ring fix, with the prefix \texttt{network.ring\_fix}.}

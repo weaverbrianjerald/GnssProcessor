@@ -68,6 +68,7 @@ struct StationAskState {
     double barred_s{-1.0};    ///< Since when it gets no new integer and no datum role (continuous GPS seconds; -1: not barred).
     // The bar by constellation (network.station_verdict_question, network/qc/StationBar.hpp); untouched without it.
     std::string bar_of;       ///< The constellations barred, by letter; empty: every one.
+    std::string held_back;    ///< The constellations the bar has held back while the question that stands was open, by letter; "*": every one; empty: not known (no bar, or a state saved without it).
     double easing_s{-1.0};    ///< Since when its bar has ended and its links come back one an epoch, its datum roles still given up (continuous GPS seconds; -1: no).
     StationBarBy bar_by{StationBarBy::Question};   ///< What set the bar.
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
@@ -97,6 +98,13 @@ struct StationAskState {
     /// @param closing_s A closing at the held place (continuous GPS seconds).
     /// @return Whether the easing that closing left still stands: the bar stood at the closing, and no ordinary window came since.
     bool easesSince(double closing_s) const { return easing() && easing_s >= closing_s - 1e-6; }
+    /// Notes that the bar holds constellations back.
+    /// @param systems Their letters; empty: every one.
+    void holdsBack(const std::string& systems) {
+        if (systems.empty()) held_back = "*";
+        for (const char c : systems)
+            if (held_back != "*" && held_back.find(c) == std::string::npos) held_back += c;
+    }
     /// @param system A constellation's letter.
     /// @return Whether the bar, or the easing after it, names the constellation.
     bool names(char system) const { return bar_of.empty() || bar_of.find(system) != std::string::npos; }
@@ -196,6 +204,8 @@ struct StationQuestionCounters {
     long long ended_other = 0;        ///< Bars dropped: an out edge, an opening.
     long long eased = 0;              ///< Easings ended by an ordinary window with evidence.
     double    bar_minutes = 0.0;      ///< Minutes barred, of the bars ended.
+    long long closing_links = 0;      ///< Integers let go at a closing at the held place for having been decided while the question stood.
+    long long young_links = 0;        ///< Integers let go at a question for having been decided in the hour before it.
     long long fresh_links = 0;        ///< Integers given back at fresh starts.
     long long fresh = 0;              ///< Fresh starts: the station had been asked again within the wait after a closing at the held place.
     long long fresh_at_once = 0;      ///< Of them, given at the asking, without a second question.

@@ -471,10 +471,11 @@ std::string networkStationMemoryWrite(const NetworkRun& run, long long& n_record
                          const std::size_t i = static_cast<std::size_t>(si.index);
                          const net::StationAskState& q = r.ask;
                          if (i >= stations.size() || (q.asked == 0 && q.ordinary_s < 0.0 && !q.barred() && !q.easing())) return;
-                         os << fmt::format("SQ,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n", stations[i].name, q.open_s, q.barred_s,
+                         os << fmt::format("SQ,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n", stations[i].name, q.open_s, q.barred_s,
                                            q.again_s, q.p_ask, q.asked, q.ordinary_s, q.opened_first ? 1 : 0,
                                            static_cast<int>(q.restart_system), q.bar_of.empty() ? "-" : q.bar_of, q.easing_s,
-                                           static_cast<int>(q.bar_by), q.fresh_s, q.again ? 1 : 0, q.dropped);
+                                           static_cast<int>(q.bar_by), q.fresh_s, q.again ? 1 : 0, q.dropped,
+                                           q.held_back.empty() ? "-" : q.held_back);
                          ++n_records;
                      });
     // The proof a second one has to agree with (SF, the same key), at a station out.
@@ -822,10 +823,11 @@ void networkStationMemoryRestore(NetworkRun& run) {
             net::StationAskState q;
             long long asked = 0, first = 0, system = 0, by = 0, again = 0, dropped = 0;
             // The line has grown: a state of 2026-12-29 ends at the bar's cause (no fresh start then, nothing asked again), one of the
-            // days after with the last fresh start and "asked again", today's with the receivers dropped.
+            // days after with the last fresh start and "asked again", then with the receivers dropped, today's with the constellations
+            // the bar has held back.
             const bool grown = f.size() == 13
-                               || ((f.size() == 15 || f.size() == 16) && parseExact(f[13], q.fresh_s) && parseInt(f[14], again)
-                                   && (f.size() == 15 || (parseInt(f[15], dropped) && dropped >= 0)));
+                               || (f.size() >= 15 && f.size() <= 17 && parseExact(f[13], q.fresh_s) && parseInt(f[14], again)
+                                   && (f.size() == 15 || (parseInt(f[15], dropped) && dropped >= 0)) && (f.size() < 17 || !f[16].empty()));
             const bool ok = grown && !f[1].empty() && parseExact(f[2], q.open_s) && parseExact(f[3], q.barred_s)
                          && parseExact(f[4], q.again_s) && parseExact(f[5], q.p_ask) && parseInt(f[6], asked) && asked >= 0
                          && parseExact(f[7], q.ordinary_s) && parseInt(f[8], first) && parseInt(f[9], system) && system >= 0
@@ -842,6 +844,7 @@ void networkStationMemoryRestore(NetworkRun& run) {
             q.dropped = static_cast<int>(dropped);
             q.restart_system = static_cast<char>(system);
             if (f[10] != "-") q.bar_of = f[10];
+            if (f.size() == 17 && f[16] != "-") q.held_back = f[16];
             q.bar_by = static_cast<StationBarBy>(by);
             sq_by_station[f[1]] = q;
             continue;

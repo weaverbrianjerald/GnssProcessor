@@ -72,8 +72,11 @@ void putOpening(std::ostream& os, const std::string& station, const net::Station
     os << "PP," << station;
     putThree(os, o.given->old_enu);
     putThree(os, o.given->move_enu);
-    os << fmt::format(",{},{},{},{},{},{},{}\n", o.given->sigma_across_m, o.given->asked, o.given->last_s, o.given->stopped_s, o.given->pending ? 1 : 0, o.given->back ? 1 : 0,
+    os << fmt::format(",{},{},{},{},{},{},{}", o.given->sigma_across_m, o.given->asked, o.given->last_s, o.given->stopped_s, o.given->pending ? 1 : 0, o.given->back ? 1 : 0,
                       o.given->placed ? 1 : 0);
+    // Only of a station that was still open from an earlier stop: every other line keeps its form.
+    if (o.given->old_sigma_enu != std::array<double, 3>{}) putThree(os, o.given->old_sigma_enu);
+    os << '\n';
 }
 
 bool readGiven(FieldReader& r, net::StationPositionGiven& g) {
@@ -86,6 +89,7 @@ bool readGiven(FieldReader& r, net::StationPositionGiven& g) {
     g.pending        = r.flag();
     g.back           = r.flag();
     g.placed         = r.flag();
+    if (r.ok && !r.atEnd()) g.old_sigma_enu = readThree(r);
     return r.atEnd() && (g.sigma_across_m > 0.0 || !g.placed);
 }
 

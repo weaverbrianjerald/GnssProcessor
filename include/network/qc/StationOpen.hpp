@@ -311,6 +311,7 @@ struct StationOpenCounters {
     // Stations opened about the places a field gives them (@c network.station_open_field_place; network/slip/StationMovePlace.hpp).
     long long place_stops{0};          ///< Stops with a field, their stations counted.
     long long place_acted{0};          ///< ... at which it acted.
+    long long place_unconfirmed{0};    ///< ... at which a wide reading was not confirmed by the network: the field opened nobody.
     long long place_opened{0};         ///< Stations opened about a given place.
     long long place_opened_loose{0};   ///< ... about the old place at the response's opened sigmas (beside the field or alone).
     long long place_unread{0};         ///< ... the same, because they could not be read at the first epoch after the stop.
@@ -319,8 +320,13 @@ struct StationOpenCounters {
     std::map<std::string, long long> place_judged;   ///< The judge's answers ("keep", "give_back", "ask_again", "undecided").
     long long place_overtaken{0};      ///< Readings that a new one overtook before the judge had decided.
     long long place_back{0};           ///< Stations that went back to their old places.
+    long long place_back_unread{0};    ///< Of those, stations that had been opened over the stop without having been read.
+    long long place_back_half{0};      ///< Of those, stations read while still open from an earlier stop, put back at the sigma they had then.
     long long place_rejoined{0};       ///< Openings about a given place that ended by the stability test: the station holds the frame again.
     long long place_back_rejoined{0};  ///< ... of stations that had gone back.
+    long long place_rest_left{0};      ///< Stations opened for another reason, without a given place, that left the frame at a give-back.
+    long long place_rest_waits{0};     ///< ... that were still open then and go on waiting outside it.
+    long long place_rest_rejoined{0};  ///< ... of either, in the frame again (by the test or the limit).
     long long place_closed_limit{0};   ///< ... of either, closed by the limit.
     long long prom_checks{0};       ///< Epochs whose route A reading was compared with the post-fit pass's (no re-solve).
     long long prom_mismatch{0};     ///< Of those, epochs where a station's two prominences differ.

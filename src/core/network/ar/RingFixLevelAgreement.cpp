@@ -252,7 +252,7 @@ bool ringFixReadLevelLine(RingFixLevelAgreement& s, const std::vector<std::strin
 void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const RingFixDecideReadings& readings) {
     if (!run.ctx.carry.ring_fix || !run.ctx.carry.ring_fix->level.on) return;   // the gate
     // ---- From the run and the epoch ----
-    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the rule's state (rf.level)
+    NetworkRingFix& rf = *run.ctx.carry.ring_fix;   // written: the rule's state (rf.level), the free links' readings (rf.open_level)
     NetworkRunTraces& traces = run.traces;          // written: the RINGFIX level events
     const net::StationTable& sta_rows = run.ctx.entities.stations;
     const auto& knobs = run.ctx.knobs;
@@ -318,6 +318,7 @@ void networkRingFixLevelAgreement(NetworkRun& run, const NetworkEpoch& ep, const
                 for (const auto& [station, s] : held)
                     if (s == sat && side.station_branch.count(station) == 0) held_stations.push_back(station);
                 v = ringFixLevelVerdict(links, held_stations.size());
+                if (rf.open_level.on) rf.open_level.free_links[key] = ringFixLevelVerdict(links, 0);   // the word to receivers
             }
             RingFixLevelMove all;   // the request of all votes: what a guard that begins at this epoch reads again
             all.family = family;

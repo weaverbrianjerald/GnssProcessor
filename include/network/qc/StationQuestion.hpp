@@ -24,6 +24,14 @@
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
  * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
  *
+ * **What was decided shortly before is let go** (with a bar): the integers since the last ordinary window in the constellations that
+ * asked, and those of the last hour (@ref kStationQuestionYoungS) in every one.  A fault of the station's data makes wrong integers
+ * before enough links are refused for a question; kept, they stood while the station proved its place, and after.  At a closing at the
+ * held place those decided while the question stood are let go as well (event @c sta_links_again) and decided again, in the constellations
+ * the bar never held back: a held-back one got new integers only after a window without a refused link, the others all along, and
+ * the closing says that the place is right, not that these integers are.  At 21 known led stations the 8 wrong ones of 130 were all of
+ * such a constellation.  Which was held back crosses a restart; where a state was saved without it, every one is let go.
+ *
  * **A datum receiver that asks goes out** (with a bar that gives up datum roles, @c network.station_verdict_question_roles).
  * The rest of its constellation is read against it, so its role and its data leave the solve together, by the verdict's out
  * edge, and the return proves its place (network/qc/StationReturn.hpp).  A station that lost the role and stayed in had every link
@@ -39,6 +47,14 @@
  * distance on a settled proof is taken without the place test, so the word anticipates the proof and overrules nothing.  It counts
  * only while the receiver's phases fit it, by the settle test's own bar (@ref StationUserRule::kVarPhaseMax; before the bar's six windows
  * are full it is not asked), and while the estimate stands still, and a receiver that drifts is replaced before it says a word (network/qc/StationSecondProof.hpp).
+ *
+ * **A station that was opened is read from where the network carries it** (@ref stationCarriedPlace; with
+ * @c network.station_open_move_field, whose field opens many stations at once).  An opening lets the coordinate go: the station's move
+ * is carried as an offset from the held coordinate, which itself stays where it was.  Read from there, two stations the network
+ * had followed to 1 and 3 mm were "far" by 40 and 54 mm and went out.  "Far" and "settled away" are said against the carried place, in the root sum of squares of
+ * the receiver's sigma and the network's: a place the network does not know yet, and says so, is no wrong coordinate held in the solve.
+ * A station out is read from its held coordinate, as ever: two receivers have to agree on the place there, whatever the network
+ * carried.  Such a station does not begin afresh, which would put it back to the held coordinate.
  *
  * **The proof after "far" begins with a new receiver**, as after every other out edge.  The receiver that said "far" was begun
  * at the question, so inside whatever made the station's links refused.  Where that was a fault of the station's code and not
@@ -106,6 +122,7 @@ namespace GnssProcessor {
 struct NetworkRun;
 struct NetworkEpoch;
 struct NetworkRunEndView;
+struct NetworkRunContext;
 struct ConsumerSatRow;             // realtime/ConsumerSatTrace.hpp
 struct StationReturnCheckSinks;    // network/qc/StationReturnChecks.hpp
 struct StationUser;                // network/qc/StationReturn.hpp
@@ -124,6 +141,24 @@ std::optional<StationQuestionForm> stationQuestionFormOf(const std::string& name
 /// @param f A form.
 /// @return Its name in the configuration.
 const char* stationQuestionFormName(StationQuestionForm f);
+
+/// Where the network carries a station, from its held coordinate.
+struct StationCarriedPlace {
+    Eigen::Vector3d enu{Eigen::Vector3d::Zero()};         ///< East, north, up (m).
+    Eigen::Vector3d sigma_enu{Eigen::Vector3d::Zero()};   ///< Its stated sigma (m).
+};
+
+/**
+ * @brief The place a question reads its station from in place of the held coordinate.
+ * @param ctx     The run's context (the knob of the smooth field, the station's carried position).
+ * @param station The roster index.
+ * @return Where the network carries a station whose opening has ended with it in the solve; nothing for a station never opened, while
+ *         an opening stands, without a carried east and north, and with @c network.station_open_move_field off.  Nothing for a station born
+ *         again since its opening: it came back about a proven coordinate, which is the held one now.  Nothing too for a station that
+ *         went back to its old place at a give-back (network/slip/StationMovePlace.hpp), where that place is the held coordinate within the
+ *         floors of "moved" (@ref stationPastMovedFloors).
+ */
+std::optional<StationCarriedPlace> stationCarriedPlace(const NetworkRunContext& ctx, int station);
 
 /// Receivers a question may drop for moving by more than they state: with this many the station goes out.
 inline constexpr int kStationQuestionReceivers = 2;
@@ -240,6 +275,10 @@ void stationQuestionBeginAfresh(NetworkRun& run, const NetworkEpoch& ep, int sta
  */
 void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec,
                               const Eigen::Vector3d& sigma_enu);
+
+/// How long before a question a link may have been decided to be let go with it, of any constellation (s).  Counted on the known led
+/// stations: half an hour leaves half of the wrong links, an hour and a half takes no more than an hour.
+inline constexpr double kStationQuestionYoungS = 3600.0;
 
 /// How old the last epoch with a solution may be for "holds its integers" to be said of now (s): one window of the count.
 inline constexpr double kStationQuestionFreshS = 600.0;

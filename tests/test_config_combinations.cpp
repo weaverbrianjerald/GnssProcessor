@@ -181,7 +181,21 @@ TEST(ConfigCombinationsTest, TheReferenceNetworkMayRunAndItsOwnPairsAreRefused) 
                    // The test of the integers after a stop needs the whole cycles too, and would be refused first.
                    j["network"]["ring_fix"]["network_stop_test_level"] = 0.0;
                    j["network"]["ring_fix"]["network_stop_test_stations"] = false;
+                   // So do the two readings of a stop that stand on that test.
+                   j["network"]["station_open_move_field"] = false;
+                   j["network"]["station_open_field_place"] = false;
                }), "network.closed_loop.consumer_undifferenced");
+    // The smooth field of a stop stands on the stations' test after it: with that test off the loader does not take the file, and takes it
+    // where the field is off too.  The place key needs the field and is off on both sides.
+    const auto without_stop_test = [](bool field) {
+        return [field](nlohmann::json& j) {
+            j["network"]["ring_fix"]["network_stop_test_stations"] = false;
+            j["network"]["station_open_move_field"] = field;
+            j["network"]["station_open_field_place"] = false;
+        };
+    };
+    expectOnly(refusedOfReference("net_field_no_stop_test", without_stop_test(true)), "NOT LOADED");
+    EXPECT_TRUE(refusedOfReference("net_no_stop_test", without_stop_test(false)).empty());
     // The same receiver without the network beside it: on kept products, and not at all.  The frozen file has no test
     // of a returning station, which runs a receiver of its own.
     const std::string frozen = "golden/golden_field_rf0hv18.json";

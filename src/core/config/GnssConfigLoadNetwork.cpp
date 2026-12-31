@@ -2358,6 +2358,12 @@ namespace GnssProcessor {
                                            false);
             rf.lock_alarm = jval<bool>(json, "network.ring_fix.lock_alarm", "network_ring_fix_lock_alarm", false);
             rf.level_agreement = jval<bool>(json, "network.ring_fix.level_agreement", "network_ring_fix_level_agreement", false);
+            rf.open_level_unsettled = jval<bool>(json, "network.ring_fix.open_level_unsettled",
+                                                 "network_ring_fix_open_level_unsettled", false);
+            if (rf.open_level_unsettled && !(rf.level_agreement && rf.settled_flags))
+                throw std::runtime_error("network.ring_fix.open_level_unsettled lowers the settled flag of a satellite whose level the "
+                                         "level agreement has in doubt: it needs network.ring_fix.level_agreement and "
+                                         "network.ring_fix.settled_flags.");
             rf.link_iono_screen = jval<bool>(json, "network.ring_fix.link_iono_screen",
                                              "network_ring_fix_link_iono_screen", false);
             rf.link_iono_screen_false_per_day = jval<double>(json, "network.ring_fix.link_iono_screen_false_per_day",
@@ -9735,7 +9741,7 @@ namespace GnssProcessor {
                                   "route D, each with its own; only where {:g} percent of the stations have {} others within "
                                   "{:g} km.", 1000.0 * kFieldToleranceM, 100.0 * kFieldDenseShare, kFieldNear, kFieldReachM / 1000.0);
                     if (so.field_place)
-                        log->info("Network: network.station_open_field_place ON: where {:g} percent of the stations read or more are "
+                        log->info("Network: network.station_open_field_place ON: where {:g} percent of the network's stations or more, read or not, are "
                                   "estimated to have moved by over {:g} stated sigmas, every one of them is opened about its old place "
                                   "plus the estimate, at the stated sigma, without the frame's floor; {:g} to {:g} minutes after the "
                                   "return the network's shape is asked {} time(s) at most (margin {:g}), and the stations go back where "
@@ -13390,6 +13396,7 @@ namespace GnssProcessor {
             note(rx.window_monitor, "window_monitor");
             note(rx.lock_alarm, "lock_alarm");
             note(rx.level_agreement, "level_agreement");
+            note(rx.open_level_unsettled, "open_level_unsettled");
             note(rx.link_iono_screen, "link_iono_screen");
             note(rx.sign_release, "sign_release");
             note(rx.postfit_monitor, "postfit_monitor");

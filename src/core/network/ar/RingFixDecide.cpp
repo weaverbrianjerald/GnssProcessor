@@ -325,13 +325,15 @@ void requestUntiedMoves(NetworkRingFix& rf, const std::string& ck, const std::st
 struct SettledPick {
     std::set<std::string> rule_set;   ///< The rule's set (root or largest), before the wait.
     std::set<std::string> settled;    ///< The flagged set, after the wait.
+    std::size_t open{0};              ///< Satellites of the rule's set told open: not flagged (network.ring_fix.open_level_unsettled).
     bool      switched{false};        ///< Rule largest: another component replaced a non-empty incumbent.
     long long side_changes{0};        ///< Rule largest, at a switch: the satellites in one of the two sets only.
 };
 
 /// The settled set of one family, the one rule of the pair and the cascade families: its tree's satellites tied to their
 /// root (rule root) or the largest tied set (rule largest, followed through the incumbent under @p key), then the wait
-/// on the raise (network.ring_fix.settled_wait_emissions, its run counts under @p key).
+/// on the raise (network.ring_fix.settled_wait_emissions, its run counts under @p key).  A satellite told open does not
+/// reach the wait (network.ring_fix.open_level_unsettled); the rule's set and its incumbent keep it.
 SettledPick settledSetOf(NetworkRingFix& rf, const std::string& key, const std::vector<std::pair<int, std::string>>& ties,
                          const std::map<std::string, int>& root_of_sat) {
     SettledPick out;
@@ -348,8 +350,9 @@ SettledPick settledSetOf(NetworkRingFix& rf, const std::string& key, const std::
         inc = pick.sats;
         out.rule_set = std::move(pick.sats);
     }
-    out.settled = rf.settled_wait > 0 ? ringFixSettledWait(out.rule_set, rf.settled_run[key], rf.settled_wait)
-                                      : out.rule_set;
+    const std::set<std::string> in_set = ringFixWithoutOpenLevels(out.rule_set, rf.open_level.sats);
+    out.open = out.rule_set.size() - in_set.size();
+    out.settled = rf.settled_wait > 0 ? ringFixSettledWait(in_set, rf.settled_run[key], rf.settled_wait) : in_set;
     return out;
 }
 
@@ -1567,7 +1570,8 @@ void networkRingFixDecideSettled(NetworkRun& run, const NetworkEpoch& ep, const 
             rf.counters.settled_side_changes += sp.side_changes;
         }
         if (rf.settled_wait > 0)
-            rf.counters.settled_wait_held += 2 * static_cast<long long>(sp.rule_set.size() - sp.settled.size());
+            rf.counters.settled_wait_held += 2 * static_cast<long long>(sp.rule_set.size() - sp.open - sp.settled.size());
+        rf.open_level.counters.kept_down += static_cast<long long>(sp.open);
         const std::set<std::string>& settled = sp.settled;
         if (rf.reattach)
             requestUntiedMoves(rf, ck, s1, s2, certified, root_of_sat, sp.rule_set, settled, links, obs, stations,
