@@ -1514,6 +1514,7 @@ void ringFixWriteMemory(const NetworkRingFix& rf, std::ostream& os) {
                               L.crossing.since_s, static_cast<int>(L.crossing.cls), b(L.crossing.carry_fresh),
                               L.crossing.n1, L.crossing.n2, L.crossing.agree, L.crossing.epochs, L.crossing.d_gf_m);
     ringFixWriteLevelMemory(rf.level, os);   // nothing with network.ring_fix.level_agreement off
+    ringFixWriteOpenLevelMemory(rf.open_level, os);   // nothing with network.ring_fix.open_level_unsettled off
     ringFixWriteSignMemory(rf, os);
 }
 
@@ -1528,6 +1529,10 @@ bool ringFixReadMemoryLine(NetworkRingFix& rf, const std::vector<std::string>& f
     if (tag == "RAA" || tag == "RAL" || tag == "RAM" || tag == "RAU" || tag == "RAG" || tag == "RAS" || tag == "RAQ") {
         RingFixLevelAgreement unread;   // a run without the rule reads its lines and drops them
         return ringFixReadLevelLine(rf.level.on ? rf.level : unread, f) || (!rf.level.on && (tag == "RAU" || tag == "RAS"));
+    }
+    if (tag == "RAT" || tag == "RAO") {
+        RingFixOpenLevel unread;   // the same for a run without the word to receivers
+        return ringFixReadOpenLevelLine(rf.open_level.on ? rf.open_level : unread, f);
     }
     try {
         if (tag == "RF0" && f.size() == 2) { rf.t0_s = D(1); return true; }

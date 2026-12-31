@@ -551,6 +551,9 @@ using SigRingFixLevelGuardBegin = void (*)(NetworkRun&, const NetworkEpoch&, int
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixLevelGuardBegin>(&networkRingFixLevelGuardBegin)), SigRingFixLevelGuardBegin>);
 using SigRingFixHoldLevelMoves = void (*)(NetworkRun&, const NetworkEpoch&);   // network.ring_fix.level_agreement
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixHoldLevelMoves>(&networkRingFixHoldLevelMoves)), SigRingFixHoldLevelMoves>);
+using SigRingFixOpenLevel = void (*)(NetworkRun&, const NetworkEpoch&);   // network.ring_fix.open_level_unsettled, both edges
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixOpenLevel>(&networkRingFixOpenLevel)), SigRingFixOpenLevel>);
+static_assert(std::is_same_v<decltype(static_cast<SigRingFixOpenLevel>(&networkRingFixOpenLevelRaise)), SigRingFixOpenLevel>);
 using SigRingFixScreenOpen = RingFixScreenEpoch (*)(const NetworkRun&, const NetworkEpoch&);   // network.ring_fix.link_iono_screen
 static_assert(std::is_same_v<decltype(static_cast<SigRingFixScreenOpen>(&networkRingFixScreenOpen)), SigRingFixScreenOpen>);
 using SigRingFixScreenAct = void (*)(NetworkRun&, const NetworkEpoch&, const RingFixScreenEpoch&,
