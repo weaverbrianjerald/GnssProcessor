@@ -321,6 +321,7 @@ struct StationOpenCounters {
     long long place_overtaken{0};      ///< Readings that a new one overtook before the judge had decided.
     long long place_back{0};           ///< Stations that went back to their old places.
     long long place_back_unread{0};    ///< Of those, stations that had been opened over the stop without having been read.
+    long long place_back_half{0};      ///< Of those, stations read while still open from an earlier stop, put back at the sigma they had then.
     long long place_rejoined{0};       ///< Openings about a given place that ended by the stability test: the station holds the frame again.
     long long place_back_rejoined{0};  ///< ... of stations that had gone back.
     long long place_rest_left{0};      ///< Stations opened for another reason, without a given place, that left the frame at a give-back.

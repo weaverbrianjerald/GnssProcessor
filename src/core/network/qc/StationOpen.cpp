@@ -24,6 +24,7 @@
 #include <fmt/format.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -459,9 +460,11 @@ StationOpenDecision networkStationOpenRouteD(NetworkRunContext& ctx, const std::
 
     for (const int s : d.open) {
         net::StationPositionCarry* pc = net::get(sta_rows, StationId{s}, &net::StationState::pos);
+        const bool placed = places != nullptr && places->count(s) > 0;
+        std::optional<std::array<double, 3>> open_known_m;   // read before the new opening replaces the one that stands
+        if (placed && again.count(s) > 0) open_known_m = stationPlaceKnownTo(k, *pc, stations[static_cast<std::size_t>(s)].name, now_s);
         pc->opening = stationOpenRecord(k, *pc, 'D', now_s, d.held_at_bar, in.at(s));
-        if (places != nullptr)
-            if (const auto at = places->find(s); at != places->end()) stationPlaceTake(k, *pc, at->second, again.count(s) > 0);
+        if (placed) stationPlaceTake(k, *pc, places->at(s), open_known_m);
         const net::StationPositionOpening& o = *pc->opening;
         ++c.opened_d;
         if (again.count(s)) ++c.opened_d_again;

@@ -5,6 +5,8 @@
 #include "network/slip/StationMovePlace.hpp"
 
 #include "math/TimeUtils.hpp"
+#include "network/carry/SharedHistory.hpp"          // sharedHistoryMarginalVar
+#include "network/carry/StationPositionPrior.hpp"   // stationPositionOpeningVar
 #include "network/diag/RunTraces.hpp"
 #include "network/driver/RunTypes.hpp"    // NetStation
 #include "network/slip/StationMove.hpp"   // StationMovePlace
@@ -95,6 +97,19 @@ void knownAgainTo(const NetworkKnobs& k, net::StationPositionCarry& pc, double a
         e.blk.reset();
         e.blk_idx = -1;
     }
+}
+
+/// A station that was read while still open from an earlier stop had a half-settled place: it is known to what it was then, on each axis where
+/// that is looser than the prior's own sigma.  What it has settled to since belongs to the given place.  @return Whether it was such a station.
+bool asLooseAsAtTheOpening(const NetworkKnobs& k, net::StationPositionCarry& pc) {
+    bool any = false;
+    for (std::size_t a = 0; a < 3; ++a) {
+        const double then_m = pc.opening->given->old_sigma_enu[a];
+        if (!pc.enu[a] || !(then_m > (a < 2 ? k.pos_sigma_h_m : k.pos_sigma_u_m))) continue;
+        pc.enu[a]->var = then_m * then_m;   // written
+        any = true;
+    }
+    return any;
 }
 
 void backEvent(NetworkRunTraces& traces, const GnssTime& time, const std::string& name, const net::StationPositionOpening& o,
@@ -254,7 +269,8 @@ PlaceJudgement placeJudge(const std::vector<Eigen::Vector2d>& from_old, const st
     return j;
 }
 
-void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place, bool was_open) {
+void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place,
+                      const std::optional<std::array<double, 3>>& open_known_m) {
     if (!pc.opening || (place.read && !place.known)) return;
     net::StationPositionOpening& o = *pc.opening;   // written
     if (!place.read) {
@@ -262,7 +278,7 @@ void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, cons
         o.given->pending = false;
         o.given->placed  = false;
         for (std::size_t a = 0; a < 3; ++a) o.given->old_enu[a] = pc.enu[a] ? pc.enu[a]->value_abs : 0.0;
-        if (was_open) return;                 // its place was not known: the carried variance does not say so while it is away
+        if (open_known_m) return;             // its place was not known: the carried variance does not say so while it is away
         for (std::size_t a = 0; a < 2; ++a)   // how well it was known: a give-back puts it back at that
             if (pc.enu[a]) o.given->sigma_across_m = std::max(o.given->sigma_across_m, std::sqrt(std::max(0.0, pc.enu[a]->var)));
         return;
@@ -271,6 +287,7 @@ void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, cons
     o.sigma_u_m = k.open_sigma_u_m > 0.0 ? kPlaceSigmaUpM : 0.0;
     net::StationPositionGiven g;
     g.sigma_across_m = place.sigma_across_m;
+    if (open_known_m) g.old_sigma_enu = *open_known_m;
     for (std::size_t a = 0; a < 3; ++a) {
         g.move_enu[a] = place.move(static_cast<Eigen::Index>(a));
         if (!pc.enu[a]) continue;
@@ -278,6 +295,15 @@ void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, cons
         pc.enu[a]->value_abs += g.move_enu[a];
     }
     o.given = g;
+}
+
+std::array<double, 3> stationPlaceKnownTo(const NetworkKnobs& k, const net::StationPositionCarry& pc, const std::string& station, double now_s) {
+    std::array<double, 3> out{0.0, 0.0, 0.0};
+    for (std::size_t a = 0; a < 3; ++a)
+        if (const auto& e = pc.enu[a])
+            out[a] = std::sqrt(std::max(0.0, sharedHistoryMarginalVar(*e))
+                               + stationPositionOpeningVar(k, &pc, station, static_cast<int>(a), e->last_seen_s, now_s));
+    return out;
 }
 
 void networkStationPlaceOvertake(NetworkRunContext& ctx, const std::vector<NetStation>& stations, NetworkRunTraces& traces, const GnssTime& time) {
@@ -354,8 +380,12 @@ void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStati
         net::StationPositionCarry& pc = *net::get(sta_rows, StationId{s}, &net::StationState::pos);
         const std::array<double, 3> moved = openAtOldPlace(ctx.knobs, pc, now_s);
         knownAgainTo(ctx.knobs, pc, ctx.knobs.pos_sigma_h_m);
+        const bool half = asLooseAsAtTheOpening(ctx.knobs, pc);
         ++c.place_back;
-        backEvent(traces, time, stations[static_cast<std::size_t>(s)].name, *pc.opening, moved, "back", "");
+        if (half) ++c.place_back_half;
+        const std::array<double, 3>& then_m = pc.opening->given->old_sigma_enu;
+        backEvent(traces, time, stations[static_cast<std::size_t>(s)].name, *pc.opening, moved, "back",
+                  half ? fmt::format(";old_sigma_enu_m={:.4f},{:.4f},{:.4f}", then_m[0], then_m[1], then_m[2]) : std::string());
     }
     handBackTheUnread(ctx, stations, traces, time, now_s, return_s);
     handBackTheRest(ctx, stations, traces, time, now_s, return_s, asked_of);
@@ -376,9 +406,9 @@ void networkStationPlaceRunEnd(const NetworkRunContext& ctx, const std::vector<N
               c.place_stops, c.place_acted, c.place_unconfirmed, c.place_opened, c.place_opened_loose, c.place_unread, c.place_refused, c.place_held, judged.empty() ? "not asked" : judged, c.place_overtaken,
               waiting, c.place_back, c.place_rejoined, c.place_back_rejoined, c.place_closed_limit);
     if (c.place_back > 0)
-        log->info("Network (earthquake response, the frame at a give-back): {} station(s) went back, {} of them opened unread; {} station(s) opened for "
+        log->info("Network (earthquake response, the frame at a give-back): {} station(s) went back, {} of them opened unread, {} read while still open from an earlier stop; {} station(s) opened for "
                   "another reason left the frame with them, {} more waited outside it; {} of these hold it again.",
-                  c.place_back, c.place_back_unread, c.place_rest_left, c.place_rest_waits, c.place_rest_rejoined);
+                  c.place_back, c.place_back_unread, c.place_back_half, c.place_rest_left, c.place_rest_waits, c.place_rest_rejoined);
 }
 
 }  // namespace GnssProcessor

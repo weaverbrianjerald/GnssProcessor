@@ -997,6 +997,9 @@ struct StationPositionGiven {
     /// seen again the opening begins anew at each epoch, so that it stands its full time from then on (@c networkStationOpenAfterSolve).
     /// A give-back gives it its old place (@c move_enu zero), and this is true from then on.
     bool   placed{true};
+    /// Of a station that was read while an earlier opening still stood: how well each axis of @c old_enu was known at this opening (m), at
+    /// which a give-back puts it back where that is looser than the prior's own sigma.  0: no earlier opening stood.
+    std::array<double, 3> old_sigma_enu{0.0, 0.0, 0.0};
 };
 
 /// The opening (the earthquake response, network.station_open_response; network/qc/StationOpen.hpp): the in-run form

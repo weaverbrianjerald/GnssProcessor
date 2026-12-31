@@ -227,3 +227,7 @@ The integers decided while the stations stood at the given places stay: of 2,422
 In the four older simulator cases with a give-back the middle of the stations ends 1.1 to 1.6 mm from the true places (2.9 to 9.0 before) and nobody over 3 mm (WDBN 33 before).
 
 **The price:** held links in the first half hour after a give-back, in % of today's: `xore_5` 66 for 89, `xsim_4` 68 for 79, the four others 85 to 91 for 97 to 99. From half an hour on they are level.
+
+**Read while still open from an earlier stop** (added 2026-12-30, from the second reading; found by reading, no case of the draw has such a station). Its old place was only half settled, yet it went back there at the prior's own sigma.
+It now goes back at the sigma each axis had when it was opened anew, the looseness of an opening not yet used included, where that is over the prior's own; `field_place_back` then carries `old_sigma_enu_m`, and the saved state keeps the three numbers.
+One unit case: two stops, the station read at both, a give-back, before and after a restart. No new key; the unread stations keep their rule.

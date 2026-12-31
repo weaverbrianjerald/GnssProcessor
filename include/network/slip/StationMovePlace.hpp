@@ -68,6 +68,10 @@
  * Still open from before: a station that has been away since an earlier, true stop.  It carries millimetres about the place before that stop,
  * since an opening's looseness is added only when the station is used again, so that place is not one to go back to.
  *
+ * A station that was read, but was still open from an earlier stop, had a place that was only half settled.  It goes back there with the others,
+ * at the sigma that place had when it was opened anew (@ref stationPlaceKnownTo), not at the prior's own: it settles from there and enters the
+ * frame by the test.
+ *
  * A station that went back is to the station verdict's question as if it had never been opened (@ref stationCarriedPlace): it is read from its held
  * coordinate and may begin afresh there, unless its old place is itself one that an earlier move had carried away from that coordinate.
  *
@@ -93,9 +97,12 @@
 
 #include <Eigen/Dense>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace spdlog { class logger; }
@@ -199,10 +206,23 @@ PlaceJudgement placeJudge(const std::vector<Eigen::Vector2d>& from_old, const st
  * @param k     The knobs (whether the up is estimated).
  * @param pc    The station's position with its new opening; written.
  * @param place Its place; nothing is done for one that was read and has none.
- * @param was_open Whether an earlier opening still stood when this one replaced it.  A station that could not be read has no known place to go
- *                 back to then, and its record says so (net::StationPositionGiven::sigma_across_m stays 0).
+ * @param open_known_m Where an earlier opening still stood when this one replaced it: how well the place was known then
+ *                 (@ref stationPlaceKnownTo); absent otherwise.  A station that was read keeps it for a give-back.  One that could not be read
+ *                 has no known place to go back to then, and its record says so (net::StationPositionGiven::sigma_across_m stays 0).
  */
-void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place, bool was_open);
+void stationPlaceTake(const NetworkKnobs& k, net::StationPositionCarry& pc, const StationMovePlace& place,
+                      const std::optional<std::array<double, 3>>& open_known_m);
+
+/**
+ * @brief How well a station's carried place is known at an epoch, before a new opening replaces the one that stands.
+ * @param k       The knobs.
+ * @param pc      The station's position with the opening that still stands.
+ * @param station Its name.
+ * @param now_s   The epoch (continuous GPS seconds).
+ * @return The stated sigma of each axis (east, north, up; m), with the looseness of an opening that the station has not been used since; 0 where
+ *         nothing is carried.
+ */
+std::array<double, 3> stationPlaceKnownTo(const NetworkKnobs& k, const net::StationPositionCarry& pc, const std::string& station, double now_s);
 
 /**
  * @brief Ends the judge's question about an earlier reading, because a new one takes its place.

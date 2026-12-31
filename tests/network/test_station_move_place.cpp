@@ -10,7 +10,8 @@
  *   - the judge in the run: asked at its times and once at each, keeps a right reading, gives back a wrong one planted by network.inject,
  *     stays undecided; who takes no part; a reading overtaken by a new one;
  *   - a give-back hands the whole frame back: the unread stations go back too, seen or not; one opened for a reason of its own leaves the
- *     frame or waits, and enters after the last one that went back; so does one away since an earlier stop;
+ *     frame or waits, and enters after the last one that went back; so does one away since an earlier stop; one read while still open from an
+ *     earlier stop goes back at the sigma its place had then, after a restart too;
  *   - one station held: the least moved in its stated sigmas, if it is under the limit; the others opened;
  *   - a station that could not be read is opened about its old place, and its opening waits until it is seen again;
  *   - the floor still holds for route D's own stations beside them;
@@ -31,6 +32,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <set>
@@ -725,6 +727,64 @@ TEST(StationMovePlace, AStationAwaySinceAnEarlierStopDoesNotGoBackToItsPlaceBefo
     const double now_s = n.now_s + 1800.0;
     EXPECT_GE(std::sqrt(stationPositionVarEff(n.fx->ctx().knobs, &pc, "STA11", 0, *pc.enu[0], now_s)), 0.20) << "loose when it comes back";
     EXPECT_LT(std::sqrt(stationPositionVarEff(n.fx->ctx().knobs, &n.pos(10), "STA10", 0, *n.pos(10).enu[0], now_s)), 0.01);
+}
+
+TEST(StationMovePlace, AStationReadWhileStillOpenFromAnEarlierStopGoesBackAsLooselyAsItWasKnown) {
+    MoveNet n("place_two_stops_read", placeKeys(true), region());
+    quietThenStop(n, firstMoved(9));   // a true stop: every station read and opened
+    ASSERT_EQ(n.count().place_opened, 12);
+    const double open_s = n.now_s;
+    for (int i = 0; i < 12; ++i)
+        if (i != 4 && i != 5) n.pos(i).opening->joined_s = n.now_s + 30.0;   // the others are in the frame again
+    for (int k = 0; k < 3; ++k) n.epoch();
+    for (std::size_t a = 0; a < 3; ++a) {
+        n.pos(5).enu[a]->value_abs   = 0.025;             // half settled
+        n.pos(5).enu[a]->var         = 0.018 * 0.018;
+        n.pos(4).enu[a]->last_seen_s = open_s - 30.0;     // not used since: the first opening's looseness is still to come
+    }
+    const double first_m = n.pos(4).opening->sigma_h_m;
+    ASSERT_GT(first_m, 0.003);
+    for (int i = 0; i < 12; ++i) plant(n, i, {kWrong[i / 3], 0.0, 0.0});
+    n.stop();                          // a second stop, misread; every station read again
+    ASSERT_EQ(n.count().place_acted, 2);
+    ASSERT_EQ(n.count().place_opened, 24);
+    ASSERT_EQ(n.count().place_unread, 0);
+    for (std::size_t a = 0; a < 3; ++a) EXPECT_DOUBLE_EQ(n.pos(5).opening->given->old_sigma_enu[a], 0.018);
+    EXPECT_NEAR(n.pos(4).opening->given->old_sigma_enu[0], std::hypot(0.001, first_m), 1e-12);
+    EXPECT_EQ(n.pos(6).opening->given->old_sigma_enu, (std::array<double, 3>{})) << "no earlier opening stood";
+
+    MoveNet r("place_two_stops_read2", placeKeys(true), region());   // the same after a restart
+    long long written = 0;
+    const std::string text = networkStationPositionMemoryWrite(n.fx->run(), written);
+    r.fx->ctx().carry.resume.station_positions = text;
+    networkStationPositionMemoryRestore(r.fx->run());
+    EXPECT_EQ(networkStationPositionMemoryWrite(r.fx->run(), written), text);
+    r.fx->newEpoch(n.fx->ep().se.time);
+    r.now_s = n.now_s;
+
+    for (MoveNet* m : {&n, &r}) {
+        standAt(*m, 0.0);
+        for (const int i : {5, 6})
+            for (auto& e : m->pos(i).enu) e->var = 0.002 * 0.002;   // settled well at the given place meanwhile
+        judgeAfter(*m, 30.0);
+        ASSERT_EQ(m->count().place_judged, (Say{{"give_back", 1}}));
+        EXPECT_EQ(m->count().place_back, 12);
+        EXPECT_EQ(m->count().place_back_half, 2);
+        EXPECT_EQ(m->rows({"field_place_back", "STA5,", ",back,", "old_sigma_enu_m=0.0180;0.0180;0.0180"}), 1);
+        EXPECT_EQ(m->rows({"field_place_back", "old_sigma_enu_m="}), 2);
+        const NetworkKnobs& k = m->fx->ctx().knobs;
+        const double now_s = m->now_s + 1800.0;
+        const auto known = [&](int i, int a) {
+            return std::sqrt(stationPositionVarEff(k, &m->pos(i), "STA" + std::to_string(i), a, *m->pos(i).enu[static_cast<std::size_t>(a)], now_s));
+        };
+        EXPECT_DOUBLE_EQ(m->pos(5).enu[0]->value_abs, 0.025);
+        for (std::size_t a = 0; a < 3; ++a) EXPECT_DOUBLE_EQ(std::sqrt(m->pos(5).enu[a]->var), 0.018) << a;
+        EXPECT_NEAR(known(5, 0), std::hypot(0.018, 0.003), 1e-4) << "and the prior's own, as every station that goes back";
+        EXPECT_GE(known(4, 0), first_m);
+        EXPECT_DOUBLE_EQ(std::sqrt(m->pos(6).enu[0]->var), 0.002) << "as before: no looser than it stands";
+        EXPECT_TRUE(m->pos(5).opening->restart);
+        EXPECT_FALSE(holdsTheFrame(*m, 5, 30.0));
+    }
 }
 
 TEST(StationMovePlace, AnUnreadStationThatIsNotSeenGoesBackAndHoldsNobodyUp) {
