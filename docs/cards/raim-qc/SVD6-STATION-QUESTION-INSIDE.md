@@ -23,7 +23,7 @@
 than 4 cm off, goes out at once. On 26 planted stations of the simulator (section 8) all are proven within 6.3 mm, 47 questions at stations at rest take nobody out where rule K took out seven, and wrong integers fall from
 13,339 to 7,608 link-epochs. **One frozen bar is missed, at one datum receiver (S03):** satellites it had shifted stayed off, receivers there did not fix. A trial with the level agreement of card SLA cures most of that. An
 adoption needs two proofs (section 10): no adoption 12 cm off at S38, time out doubled at stations that moved. Two misses on observed days are mended (section 11). Armed on 2026-12-30 with card SLA's rule, its
-losses named (section 12). A station 2 to 4 cm off is adopted by two receivers while it stays in, and every question ends within four hours (sections 17 to 19). BeiDou, GPS L5 and GPS alone are not run.
+losses named (section 12). A station 2 to 4 cm off is adopted by two receivers while it stays in, and every question ends within four hours (sections 17 to 20). BeiDou, GPS L5 and GPS alone are not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -529,3 +529,21 @@ The managing session's word on section 18's miss. While a first proof 2 to 4 cm 
 | level and 3D at 23:30 | 0.5, 3.9 mm | 0.6, 3.1 mm |
 
 Wrong held 236 and tree 0 as before, held links 1,537,339. **The record's 19 networks:** the same bytes as c8f415d. **The 21 led cases:** 4,660 for 4,660. **The risk,** an integer decided at a station known to be 2 to 4 cm off, is read at one station; ENTR00USA had been barred before its first proof and decided none. Tasks `qb_S6`, `qb_entr6`, `qb_net6`, `qb_led6` (296334b); forecast `FORECAST_6.md`.
+
+## 20. What a closing without a proof gives back, and the limit's adoption (2026-12-31)
+
+1. **A closing without a proof** (limit, two places, a mean within 2 cm) under a first proof gives back every integer decided since it, in every constellation: with no new bar (section 19) they were decided at a place in doubt. The second such closing in a row begins the station afresh with or without a bar.
+2. **At the limit a second receiver that agrees needs 20 epochs, two windows, in place of 60.** Section 18's point 4 never acted: S51 (3.5 cm) had stood there 58 epochs, its half hour begun anew when the height became steady (it had gone from +13 to +41 mm and back), S02 between 36 and 45.
+
+| | TIP3 (edf85bb) | now |
+|---|---|---|
+| S02, 390 min after its move | closed at the old place, 21.0 mm level | adopted at the limit, 1.4 mm level, 8.1 in all |
+| S51 | closed at the old place, 21.9 mm | adopted at the limit, 3.4, 6.5 mm |
+| longest without a held link, S02, S51 | 102.5, 44.5 min | **122.5**, 66.5 min (two hours allowed) |
+| S18 moved again under its second receiver, planted: two places at 10:57 | 11 integers decided, 9 held on | the 9 given back, nine links again after 14 minutes |
+
+The simulator day is as in section 19, to the byte; the 19 networks are the same bytes as c8f415d; the 21 led cases 4,660 for 4,660. S02 and S51 are the cases point 2 is built on.
+
+**The limit of the method:** at ENTR00USA (section 18) both receivers lay on one side of a right place, 21 and 14.8 mm off. The 2 cm floor stopped that adoption by about 5 mm, not a disagreement: an error of 2 cm or more that both share would still be adopted.
+
+Tasks `qb_S8`, `qb_open8`, `qb_two8`, `qb_net8`, `qb_led8` (6d8a141); forecasts `FORECAST_7.md`, `FORECAST_8.md`.
