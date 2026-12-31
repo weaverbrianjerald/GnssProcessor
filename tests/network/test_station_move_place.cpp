@@ -633,7 +633,7 @@ TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLin
     MoveNet n("place_back_state", placeKeys(true), region());
     stopWithAWrongField(n);
     standAt(n, 0.0);
-    // Station 0: G02 held, G03 an edge of the datum's tree, the others floats; G09 has nothing carried.
+    // Station 0: G02 held from before the stop, G06 held since, G03 an edge of the datum's tree, the others floats; G09 has nothing carried.
     net::ArcTable& arcs = n.fx->ctx().entities.arcs;
     for (const Sat& s : kGps)
         for (const std::string& sig : MoveNet::signals(s.id)) {
@@ -643,6 +643,9 @@ TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLin
         }
     n.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
     n.fx->ctx().carry.ring_fix->links[RingFixLinkId{0, "G02", "L1C", "L2W"}].held = true;
+    n.fx->ctx().carry.ring_fix->links[RingFixLinkId{0, "G02", "L1C", "L2W"}].decided_s = n.now_s - 7200.0;
+    n.fx->ctx().carry.ring_fix->links[RingFixLinkId{0, "G06", "L1C", "L2W"}].held = true;
+    n.fx->ctx().carry.ring_fix->links[RingFixLinkId{0, "G06", "L1C", "L2W"}].decided_s = n.now_s + 900.0;
     n.fx->ctx().carry.ring_fix->links[RingFixLinkId{0, "G04", "L1C", "L2W"}].held = false;
     n.fx->ctx().carry.ring_fix->links[RingFixLinkId{1, "G05", "L1C", "L2W"}].held = true;   // another station's
     for (auto& e : n.pos(0).enu) {
@@ -678,6 +681,9 @@ TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLin
     for (const char* s : {"G01", "G04", "G05", "G06", "G07", "G08"})
         for (const char* sig : {"_L1C", "_L2W"}) want.insert(std::string(s) + sig);
     EXPECT_EQ(of0, want);
+    EXPECT_FALSE((n.fx->ctx().carry.ring_fix->links.at(RingFixLinkId{0, "G06", "L1C", "L2W"}).held)) << "decided at the given place";
+    EXPECT_TRUE((n.fx->ctx().carry.ring_fix->links.at(RingFixLinkId{0, "G02", "L1C", "L2W"}).held));
+    EXPECT_EQ(n.rows({"RINGFIX", ",release,", "G06", "STA0,"}), 1);
     EXPECT_FALSE(n.pos(0).opening->restart);
     EXPECT_EQ(net::get(n.fx->ctx().entities.stations, StationId{0}, &net::StationState::zwd), nullptr) << "learned anew with the floats";
     EXPECT_EQ(n.rows({"pos_restart", "STA0,", "arcs=12;", "form=floats"}), 1);

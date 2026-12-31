@@ -70,6 +70,10 @@ std::array<double, 3> openAtOldPlace(const NetworkKnobs& k, net::StationPosition
     o.count     = was.count + 1;
     o.given     = was.given;
     o.given->back = true;
+    // What the station learned since the return it learned at the place it was given: that begins anew at the old one
+    // (passAStationOpenRestartStage, in this epoch's PASS A).
+    o.restart   = true;
+    o.event_s   = was.open_s;
     pc.opening  = o;   // written
     std::array<double, 3> moved{0.0, 0.0, 0.0};
     for (std::size_t a = 0; a < 3; ++a) {
@@ -347,13 +351,10 @@ void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStati
     if (j.verdict != PlaceVerdict::Old) return;
 
     // Back to the old places at the prior's own sigmas, as a new opening: the station settles and joins the frame by the response's own test.
-    // Its wet delay and its float ambiguities were learned at the given place, with few links held: they begin anew at the old one
-    // (passAStationOpenRestartStage, in this epoch's PASS A), and with them the ring fix's windows.
     for (const int s : of) {
         net::StationPositionCarry& pc = *net::get(sta_rows, StationId{s}, &net::StationState::pos);
         const std::array<double, 3> moved = openAtOldPlace(ctx.knobs, pc, now_s);
         knownAgainTo(ctx.knobs, pc, ctx.knobs.pos_sigma_h_m);
-        pc.opening->restart = true;
         ++c.place_back;
         backEvent(traces, time, stations[static_cast<std::size_t>(s)].name, *pc.opening, moved, "back", "");
     }
