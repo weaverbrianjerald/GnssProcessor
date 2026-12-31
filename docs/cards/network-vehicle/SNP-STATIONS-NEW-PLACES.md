@@ -7,16 +7,18 @@
 - **status:** open
 - **summary:** After a stop of a dense network during which most stations moved, the posture before this card keeps a part of them at their old places at 1 mm, which spoils the frame. With
   `network.station_open_field_place` every station that the smooth field read is opened about its old place plus the field's estimate, at the stated sigma, without the frame's floor. Some time later the network's own
-  shape is asked whether the reading was right; if not, every station goes back. Built, default off, in no reference file.
-- **knobs / posture:** `network.station_open_field_place` (default false) with `_share` 0.40, `_sigmas` 1.6, `_judge_min` [30, 45, 60], `_judge_margin` 0.50, `_hold_one` false. Needs `network.station_open_move_field`; refused without it and
+  shape is asked whether the reading was right; if not, every station goes back. Built; loader default off,
+  ARMED since 2026-12-30 in the seven two-system reference files, with card NFR's key.
+- **knobs / posture:** `network.station_open_field_place`, loader default false, ARMED since 2026-12-30 in the seven GPS + Galileo reference files; its parameters at the loader's values: `_share` 0.40, `_sigmas` 1.6, `_judge_min` [30, 45, 60], `_judge_margin` 0.50, `_hold_one` false. Needs `network.station_open_move_field`; refused without it and
   so beside `network.station_open_move_block`.
 - **code:** `include/network/slip/StationMovePlace.hpp`, the stage `passAStationMoveFieldStage`, route D (`networkStationOpenRouteD`), `net::StationPositionGiven`.
 - **run dirs:** `D:/GnssProcessorSupport/runs_ff/`; pages and tools `D:/GnssProcessorSupport/gates/week_1228/frame_floor/`, cluster pages `gates/cluster_drop/done/ff_*`.
 - **source:** the managing session's order of 2026-12-29 23:40 (`gates/week_1228/inbox/frame-floor.md`) on the reports `gates/week_1228/reports/frame-floor_01.md` and `_02.md`.
 
-**Outcome.** Open; built 2026-12-29, off. With most stations of a dense network moved during a stop the harm comes from the moved stations that stay held, not from the number that leaves. On spent stops the built engine opens
+**Outcome.** Open; built 2026-12-29, armed 2026-12-30 with card NFR's key in the seven two-system reference files, its losses named (last heading). With most stations of a dense network moved during a stop the harm comes from the moved stations that stay held, not from the number that leaves. On spent stops the built engine opens
 all 45 about the field's places: no wrong link-epoch at 22 true fields (today's posture: 6,564), three false fields of three given back, the field's own bytes where few stations moved. The rule for when it acts and the judge
-were chosen on these stops, so neither is proven. The judge closes nothing before its last time, and nobody that was read is held (last heading). An arming waits for a second reading and a draw on new stops.
+were chosen on these stops. The judge closes nothing before its last time, and nobody that was read is held (heading "2026-12-30, later"). The draws on new stops, their gains and
+losses stand under the last heading.
 
 ## The rule
 
@@ -231,3 +233,33 @@ In the four older simulator cases with a give-back the middle of the stations en
 **Read while still open from an earlier stop** (added 2026-12-30, from the second reading; found by reading, no case of the draw has such a station). Its old place was only half settled, yet it went back there at the prior's own sigma.
 It now goes back at the sigma each axis had when it was opened anew, the looseness of an opening not yet used included, where that is over the prior's own; `field_place_back` then carries `old_sigma_enu_m`, and the saved state keeps the three numbers.
 One unit case: two stops, the station read at both, a give-back, before and after a restart. No new key; the unread stations keep their rule.
+
+## 2026-12-30: armed in the seven two-system reference files, with the smooth field
+
+`network.station_open_move_field` true (card [NFR](NFR-NETWORK-FIELD-READ.md)) and `network.station_open_field_place` true, its parameters at the loader's values, in golden_field_refound and golden_sim_refound and through them in
+golden_field_n143..n147_refound, by the managing session on the author's words of 2026-12-30: "We should activate any fixes that are overall helpful. I don't care about a loss of a few mm when the fix solves a problem that causes tens, or more, mm error."
+
+The second draw missed three of its six frozen bars and the third left one open, one false field of eight not being handed back; the managing session arms on the whole table (gates/week_1228/reports/frame-proof_04.md, _05.md and _06.md).
+
+| both keys against neither | with | without |
+|---|---|---|
+| second draw, the two true moves taken up: stations over 2 cm off | 0, 0 | 44, 14 |
+| the same: wrong link-epochs | 0, 0 | 515, 1,074 |
+| first draw, four true moves: wrong link-epochs | 0 | 9,441 |
+| the same: receivers, the middle, mm | 3, 14, 8, 11 | 77, 74, 26, 18 |
+| second draw, eight natural stops of three hours: the network from its run without the keys, mm | 0 to 4.1 | |
+| the two natural give-backs on the last form, at the end, mm | 0.8, 1.4 | |
+| 15 give-backs with truth on the last form: wrong held links after them | 0 | |
+| the same at BASQ and WDBN before a station handed back began anew | 653, 138 | |
+
+**Known losses, accepted with the arming**
+
+1. A flat false field that the judge cannot see is taken up and kept: the network and the receivers end 13 to 16 mm off (second draw, two planted cases).
+2. A false field after a stop of two hours that the judge has not handed back by its last look at 60 minutes stays: one station about 40 mm off for two hours at a stated 8 to 9 mm, the network 5.2 mm (third draw, `ysim_1`).
+3. Until a false field is handed back, 30 to 60 minutes, the network stands up to 25 mm off with 25 to 89 % of the held links that it has without the keys. In the first half hour after a give-back it holds 76 to 93 %, and as many as without the keys from then on.
+4. A wide true move read at too few stations, or not read at all, is not taken up: the answer is that without the keys (second draw, four of six true moves).
+5. One true move too small for the field took a station out that stays in without the keys (YONC, `xsim_3 thr`).
+6. Shown by unit cases alone: the rebirth check, and the two mends for a station still open from an earlier stop.
+
+**Not in the GPS-only files:** they do not arm route D, which opens the stations, and the keys were not judged there. The frozen and BeiDou lineages are unchanged. A saved state holds each opened station's given place, so a restart between the return and
+the judge's answer keeps it.

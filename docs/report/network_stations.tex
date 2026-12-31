@@ -486,6 +486,25 @@ the residuals. The loader warns when the misfit test is on without this setting.
 \codenote{\texttt{stationOpenDecide}, \texttt{networkStationOpenRouteA}, and \texttt{networkStationOpenAfterSolve} in
 \texttt{network/qc/StationOpen.cpp}, \texttt{stationMoveDecide} in \texttt{network/slip/StationMove.cpp}}
 
+\paragraph{A dense network after a stop.}
+An earthquake during a stop of the network moves neighboring stations alike, each by its own amount. After an hour one
+station by itself does not show a move of \SI{5}{cm}. With \texttt{network.station\_open\_move\_field} (default off, on in
+the reference configurations with two systems) the network reads all stations over the stop as one smooth field of
+displacements. Route D opens each station that the field shows to have moved by more than \SI{5}{mm}. The network reads a
+field only after a stop of more than \SI{900}{s}, and only when at least three of four stations have three others within
+\SI{600}{km}. The field opens no station when it names more than may leave the frame set.
+
+With \texttt{network.station\_open\_field\_place} (default off, on in the reference configurations with two systems) a stop
+that moved a large share of the stations has another answer. The setting acts when the displacement of at least \SI{40}{\percent} of all
+stations exceeds 1.6 standard deviations. The network then opens every station about its old coordinate plus the displacement
+of the field, and no station stays in the frame set. A station without a reading opens about its old coordinate. The
+share counts all stations of the network. When the share is reached among the stations with a reading only, the field opens
+no station. After 30, 45, and 60 minutes the network tests whether its own shape fits the old coordinates better than the
+new ones. If so, all stations return to their old coordinates, and each begins its wet delay and its float ambiguities
+anew. The test cannot see a false field that shifts all stations alike.
+\codenote{\texttt{fieldNetwork} in \texttt{math/FieldRead.cpp}, \texttt{network/slip/StationMoveField.cpp}, and
+\texttt{network/slip/StationMovePlace.cpp}}
+
 \subsection{Settings}\label{sec:sta-settings}
 
 \Cref{tab:sta-settings} lists the main settings. Some of them need others, and the loader refuses a configuration that
@@ -499,6 +518,8 @@ lacks these:
       \texttt{station\_verdict\_ask}.
 \item The earthquake response needs the position offset, the adaptation within the epoch, and the congruence test. Route D
       also needs the ionosphere-free slip test.
+\item The smooth field needs route D, \texttt{network.ring\_fix.network\_stop\_test\_stations}, and
+      \texttt{network.cycle\_slip.if\_phase\_td\_wet\_delay}. The coordinates from the field need the smooth field.
 \end{itemize}
 
 \begin{table}[!htb]
@@ -563,7 +584,8 @@ Setting & Default & Reference & Meaning \\
 \texttt{station\_open\_move}                 & off & on & route D \\
 \texttt{station\_open\_move\_false\_per\_day} & 0.0288 & 0.0288 & accepted false openings per day, route D and \Cref{eq:sta-misfit} \\
 \texttt{station\_open\_move\_block}         & off & off & after a stop, neighbors are read together for route D \\
-\texttt{station\_open\_move\_field}         & off & off & after a stop, the stations are read as one smooth field for route D \\
+\texttt{station\_open\_move\_field}         & off & on & after a stop, the stations are read as one smooth field for route D \\
+\texttt{station\_open\_field\_place}        & off & on & after a stop that moved many stations, each opens about its new coordinate \\
 \texttt{station\_misfit\_test}              & off & on & \Cref{eq:sta-misfit} in the residual rule and in route A \\
 \texttt{station\_open\_route\_c\_scale}    & off & on & bound of route C times the scale of $t_\rx$ \\
 \texttt{station\_open\_sigma\_h\_m}          & 0.20 & 0.20 & added deviation in east and north, in meters \\
