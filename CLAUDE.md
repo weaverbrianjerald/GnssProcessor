@@ -353,7 +353,13 @@ in `docs/onboarding/claude_md_history.md`.
   since round 66 the integers decided in the hour before a question and, at its closing, those
   decided while it stood in the constellations its bar never held back are decided again (21 such
   stations: 4,660 wrong link-epochs for 14,940 without the question); a station that moved stays
-  out 3.1 hours in the middle for 2.1. Off with the chain: the
+  out 3.1 hours in the middle for 2.1. Since round 67 a station that moved 2 to 4 cm is adopted in
+  place when two receivers agree there, and every question ends within four hours: on nineteen
+  simulated networks all eight such stations that are asked end at their true place, 16 to 29 mm off
+  before. Its losses: up to 2.6 hours without a held link while a station proves its place; five of
+  fifteen small moves are never asked about, two of them 12 and 14 mm off after 6.5 hours, and moves
+  in height stay 17 and 18 mm off; an error of 2 cm or more that both receivers share would be
+  adopted. Off with the chain: the
   held basis, the prioritized datum and the phase-bias hold (card IRDU stage B: the hold freezes the
   cold estimate). No lanes, F3, SH constraint or seams. Off: the reading of a dense network's stop
   as one smooth field (`network.station_open_move_field`, `network.station_open_field_place`, cards
@@ -455,7 +461,7 @@ in `docs/onboarding/claude_md_history.md`.
   `docs/record/refound/RKD_retired_key_deletion_2026-10-14.md`): `sh_health_gate`, the old lane layer
   (`mw_wl.*`, `lane_carry.*`; lanes return only as card AB3's new build) and `emit_pb_filter*`.
 
-**Record of the reference files as armed on 2026-12-30 (round 66):** `D:/GnssProcessorSupport/runs_r66rec`, 18 networks of six hours on 2026 days 143 to 147 and 153 to 155 and the simulator; rows `_rap_GE23_*_6` (GPS and Galileo) and `_rap_BA20_*_6` (GPS alone, products equal to `runs_r65rec`); engine `gnss_processor_m1230r66.exe` (sha256[:16] 804b131c57cb9a5f); numbers in its `README.md`; saved states `D:/GnssProcessorSupport/warm/c8f415d`.
+**Record of the reference files as armed on 2026-12-30 (round 67):** `D:/GnssProcessorSupport/runs_r67rec`, 18 networks of six hours on 2026 days 143 to 147 and 153 to 155 and the simulator; rows `_rap_GE23_*_6` (GPS and Galileo) and `_rap_BA20_*_6` (GPS alone); products equal to `runs_r66rec`; engine `gnss_processor_m1231r67.exe` (sha256[:16] ea1d6a37c7ff61f0); numbers in its `README.md`; saved states `D:/GnssProcessorSupport/warm/d12f4f1`.
 
 **Baseline of the reference files as armed on 2026-12-07: owed.** Its rows are run on the engine of merge round 27 (`gnss_processor_m1207r27.exe`, sha256[:16] 02326f7568382ffd) and are recorded in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md`. Until its paragraph is written here: the two-system files before the floor of the pair test have their rows in ROW.md section 29 (standard E26, the 17 receivers started at 03:00: field first lasting hold 18.0 min and 1.52 cm settled, simulator 25.5 min and 1.90 cm with 0 wrong holds; network truth audit on the simulator 406,770 held link-epochs right, 0 wrong); the GPS-only files as armed have theirs in sections 30, 36 and 37; an arm is compared against a same-exe control of the same file. The `_arm_h` paragraph below describes the files of 2026-11-23 on the 2024 days.
 
@@ -492,7 +498,7 @@ Input-file location goes through one class, `PathResolver` (`include/products/Pa
 
 ## Known state
 
-- **Test suite.** Debug `gnss_tests.exe`: 8,028 cases in 1,251 suites, 7,935 passed, 93 skipped, 0 failed (measured 2026-12-30 on 06f46f3 of `round/r66-2026-12-30`, in six shards with `scripts/unit_shards.py`; `D:/GnssProcessorSupport/gates/merge_r66/suite/summary.txt`); `gnss_simulator_selftest` 112 of 112 (the same tree); re-measure with the Debug build (`python scripts/unit_shards.py run`, six shards by default; `--shards 1` is the unsharded run). It guards structure and non-regression (new work is developed default-OFF / byte-identical), NOT end-to-end estimation accuracy: confidence for numerical changes comes from a clean build + field runs graded on datum-invariant quantities + trace inspection. Every suite name is owned by exactly one file; prefer a new file over widening one.
+- **Test suite.** Debug `gnss_tests.exe`: 8,037 cases in 1,252 suites, 7,944 passed, 93 skipped, 0 failed (measured 2026-12-31 on c338d9b of `round/r67-2026-12-31`, in six shards with `scripts/unit_shards.py`; `D:/GnssProcessorSupport/gates/merge_r67/suite/summary.txt`); `gnss_simulator_selftest` 112 of 112 (the same tree); re-measure with the Debug build (`python scripts/unit_shards.py run`, six shards by default; `--shards 1` is the unsharded run). It guards structure and non-regression (new work is developed default-OFF / byte-identical), NOT end-to-end estimation accuracy: confidence for numerical changes comes from a clean build + field runs graded on datum-invariant quantities + trace inspection. Every suite name is owned by exactly one file; prefer a new file over widening one.
 
 ## Entry points worth knowing
 
