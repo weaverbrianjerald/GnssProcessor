@@ -252,6 +252,19 @@ std::optional<StationUserEpoch> stationUserEpoch(StationUser& u, const std::vect
     return e;
 }
 
+void stationUserMeasureFrom(StationUser& u, const Eigen::Vector3d& place_enu, const Eigen::Vector3d& sigma_enu) {
+    u.place_sigma_enu = sigma_enu;
+    const Eigen::Vector3d d = place_enu - u.place_enu;
+    if (d.isZero(0.0)) return;
+    u.place_enu = place_enu;
+    u.held_arp += Coordinates::enuToEcef(d, Coordinates::ecefToLlh(u.held_arp));
+    StationUserProof& p = u.proof;
+    p.window_sum -= static_cast<double>(p.window_n) * d;
+    for (Eigen::Vector3d& m : p.window_means) m -= d;
+    for (StationUserMark& m : p.marks) m.offset_enu -= d;
+    if (p.settled) p.at.offset_enu -= d;
+}
+
 std::string stationReturnedOffsetText(const Eigen::Vector3d& offset_enu, const Eigen::Vector3d& sigma_enu) {
     const StationMovedFloors floors =
         stationPastMovedFloors(std::hypot(offset_enu.x(), offset_enu.y()), std::abs(offset_enu.z()));

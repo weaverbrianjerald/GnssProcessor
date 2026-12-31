@@ -35,6 +35,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <string_view>
 
 namespace GnssProcessor {
 
@@ -46,12 +47,31 @@ std::string placeText(const StationUserProof& p) {
     return fmt::format("E {:.4f} N {:.4f} U {:.4f} m (sigma {:.4f} {:.4f} {:.4f})", o.x(), o.y(), o.z(), s.x(), s.y(), s.z());
 }
 
+/// A receiver's sigma against the place it is read from: with the network's own where the station is carried away from its held place.
+Eigen::Vector3d sigmaFromPlace(const StationUser& u, const Eigen::Vector3d& sigma_enu) {
+    if (u.place_sigma_enu.isZero(0.0)) return sigma_enu;
+    return (sigma_enu.cwiseAbs2() + u.place_sigma_enu.cwiseAbs2()).cwiseSqrt();
+}
+
 /// "enu=...;sigma=..." of an epoch or a settled proof, for the events.
 std::string enuText(const Eigen::Vector3d& o, const Eigen::Vector3d& s) {
     return fmt::format("enu={:.4f},{:.4f},{:.4f};sigma={:.4f},{:.4f},{:.4f}", o.x(), o.y(), o.z(), s.x(), s.y(), s.z());
 }
 
 }  // namespace
+
+std::optional<StationCarriedPlace> stationCarriedPlace(const NetworkRunContext& ctx, int station) {
+    if (!ctx.knobs.open_move_field) return std::nullopt;
+    const net::StationPositionCarry* pc = net::get(ctx.entities.stations, StationId{station}, &net::StationState::pos);
+    if (pc == nullptr || !pc->opening || pc->opening->joined_s < 0.0 || !pc->enu[0] || !pc->enu[1]) return std::nullopt;
+    StationCarriedPlace p;
+    for (std::size_t a = 0; a < 3; ++a) {
+        if (!pc->enu[a]) continue;
+        p.enu(static_cast<Eigen::Index>(a)) = pc->enu[a]->value_abs;
+        p.sigma_enu(static_cast<Eigen::Index>(a)) = std::sqrt(std::max(0.0, pc->enu[a]->var));
+    }
+    return p;
+}
 
 std::optional<StationQuestionForm> stationQuestionFormOf(const std::string& name) {
     if (name == "off") return StationQuestionForm::Off;
@@ -75,7 +95,7 @@ StationProofWord stationQuestionProofRead(const StationReturnCheckSinks& sinks, 
                                           const StationUserEpoch& e, const std::vector<ConsumerSatRow>& rows,
                                           bool place_test) {
     if (!stationUserProofStep(u.proof, e)) return StationProofWord::Open;
-    if (!stationUserMoveOf(u.proof.at.offset_enu, u.proof.at.sigma_enu).adopt) return StationProofWord::Held;
+    if (!stationUserMoveOf(u.proof.at.offset_enu, sigmaFromPlace(u, u.proof.at.sigma_enu)).adopt) return StationProofWord::Held;
     if (!stationWordStands(sinks, name, u, e)) return StationProofWord::Moved;
     if (!place_test || stationPlaceProven(sinks, name, u, rows)) return StationProofWord::Adopt;
     if (u.elsewhere) return StationProofWord::Open;
@@ -133,11 +153,12 @@ void stationQuestionOut(NetworkRun& run, const GnssTime& time, int station, net:
     std::unique_ptr<StationUser> said;
     if (const auto it = user_set.asked.find(station); it != user_set.asked.end()) said = std::move(it->second);
     const std::string how =
-        fmt::format("{} its held place, {:.0f} min after the question: its own receiver holds its integers for {} epoch(s) "
+        fmt::format("{} its {} place, {:.0f} min after the question: its own receiver holds its integers for {} epoch(s) "
                     "at E {:.4f} N {:.4f} m (stated {:.4f} {:.4f} m)",
                     settled ? "settled away from"
                     : drifts ? "without a receiver that stands still, the second one dropped, not shown to be at"
                              : "far from",
+                    said && !said->place_enu.isZero(0.0) ? "carried" : "held",
                     (now_s - rec.ask.open_s) / 60.0, said ? said->proof.held_run : 0, e.offset_enu.x(), e.offset_enu.y(),
                     e.sigma_enu.x(), e.sigma_enu.y());
     ++(settled ? c.question.settled_out : drifts ? c.question.no_witness_out : c.question.far_out);
@@ -180,7 +201,20 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
     const GnssTime& time = ep.se.time;
     const bool barred = rec.ask.barred();
     // Refused again after its place was found right, and refused still: the cause may be the station's own state in the solve.
-    const bool afresh = rec.ask.again && barred;
+    const bool afresh = rec.ask.again && barred && !stationCarriedPlace(run.ctx, station);
+    // What was decided while the question stood, in a constellation the bar never held back, is decided again with the place proved; a
+    // fresh start gives everything back anyway.
+    std::string free_all_along;
+    for (const char c : std::string_view("GERCJI"))
+        if (rec.ask.held_back.find(c) == std::string::npos) free_all_along += c;
+    if (!afresh && stationQuestionBars(run.ctx.knobs.station_question) && rec.ask.held_back != "*") {
+        const long long again = networkRingFixReleaseStationSince(run, ep, station, rec.ask.open_s, free_all_along);
+        run.ctx.counters.ask.given_up += again;
+        run.ctx.counters.question.closing_links += again;
+        if (run.config.getNetworkConfig().trace_topology)
+            run.traces.emitEvent(time, "TOPOLOGY", "sta_links_again", "", run.setup.stations[static_cast<std::size_t>(station)].name,
+                                 static_cast<double>(again), std::nullopt, "recouple", "cause=held;decided=while_asked;systems=" + free_all_along);
+    }
     if (barred) stationBarEnd(run, time, station, rec.ask, "closing", !afresh);
     stationAskEnd(run, time, run.config.getNetworkConfig().trace_topology, station, rec, "held");
     rec.ask.again_s = TimeUtils::continuousGpsSeconds(time) + StationAskRule::kAgainS;
@@ -291,6 +325,8 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
                                              slot->held_arp.z()));
         }
         StationUser& u = *slot;
+        const std::optional<StationCarriedPlace> carried = stationCarriedPlace(ctx, si);
+        if (carried) stationUserMeasureFrom(u, carried->enu, carried->sigma_enu);
         const std::optional<StationUserEpoch> e = stationUserEpoch(u, obs->second, sol);
         if (!e) continue;
         ++q.epochs;
@@ -301,12 +337,15 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
         if (topo && u.proof.window_closed)
             traces.emitEvent(se.time, "TOPOLOGY", "sta_question_window", "", name, u.proof.var_phase,
                              StationUserRule::kVarPhaseMax, "measure_only",
-                             fmt::format("{};var_code={:.4f};var_phase={:.4f};fail={};held_run={};epochs={};minutes={:.1f}",
+                             fmt::format("{};var_code={:.4f};var_phase={:.4f};fail={};held_run={};epochs={};minutes={:.1f}{}",
                                          enuText(e->offset_enu, e->sigma_enu), u.proof.var_code, u.proof.var_phase,
-                                         stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, minutes));
+                                         stationUserBarsText(u.proof.fail), u.proof.held_run, u.proof.epochs, minutes,
+                                         carried ? ";carried_" + enuText(carried->enu, carried->sigma_enu) : std::string()));
         // Far from its held place, its integers held: the coordinate or the receiver is wrong, and a new receiver tells which.
+        StationUserEpoch from_place = *e;
+        from_place.sigma_enu = sigmaFromPlace(u, e->sigma_enu);
         const bool far = word == StationProofWord::Open && u.proof.window_closed
-                         && stationQuestionBars(ctx.knobs.station_question) && stationQuestionFar(u.proof, *e);
+                         && stationQuestionBars(ctx.knobs.station_question) && stationQuestionFar(u.proof, from_place);
         if (far && stationWordStands(checks, name, u, *e)) {
             stationQuestionOut(run, se.time, si, rec, *e, StationQuestionLeaves::Far);   // the receiver is gone: u and rows end here
             continue;
@@ -379,20 +418,20 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
     v.log->info("Network (station verdict, the question answered by the proof): ARMED, form {} "
                 "(network.station_verdict_question); rule K takes nobody out.  {} window(s) closed, {} station-window(s) read, "
                 "{} at or under {:g} (smallest {:.1e}{}), {} station-link(s) left out for a satellite most stations refuse: {} "
-                "question(s) opened ({} within two hours of a closing, at a less probable count), {} repeated at a standing or "
+                "question(s) opened ({} within two hours of a closing, at a less probable count; {} integer(s) of the hour before let go), {} repeated at a standing or "
                 "just closed question, {} not opened at a station the earthquake response had opened; {} integer(s) given up.  "
                 "0 read is inert wiring.",
                 stationQuestionFormName(ctx.knobs.station_question), n.windows, n.read, n.under, StationAskRule::kAskLevel, n.smallest_p,
-                n.smallest_at.empty() ? "" : ", " + n.smallest_at, q.shared, n.opened, n.asked_again, n.repeated,
+                n.smallest_at.empty() ? "" : ", " + n.smallest_at, q.shared, n.opened, n.asked_again, q.young_links, n.repeated,
                 n.not_asked_shield, n.given_up);
     v.log->info("Network (station verdict, the question answered by the proof): {} proof(s) begun ({} receiver(s) failed to "
                 "start), {} epoch(s) with a solution.  {} question(s) closed at the held place, {:.0f} min after the question "
-                "in the mean; {} fresh start(s) of a station asked again within the wait after such a closing, {} of them at once, without a second question ({} integer(s) given back); {} at a new place, taken out for a second proof; {} settled at another place that was not taken; {} proof(s) went on past "
+                "in the mean, {} integer(s) decided while it stood let go then; {} fresh start(s) of a station asked again within the wait after such a closing, {} of them at once, without a second question ({} integer(s) given back); {} at a new place, taken out for a second proof; {} settled at another place that was not taken; {} proof(s) went on past "
                 "their limit of {:.0f} min, their receiver holding its integers; {} begun again there, {} after a network-wide gap, {} for a receiver that moved by more than it states.  {} ended by another out edge, {} by an "
                 "opening; {} put back by a warm resume; {} datum receiver(s) that asked went out with their data, {} station(s) whose receiver stood far from the held place went out and began a new proof, {} whose second receiver moved too; "
                 "{} stand at the end{}{}.  {} wrong first link(s) opened after a "
                 "closing.  Rule K's own bar named {} time(s) and took nobody out.",
-                q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0, q.fresh, q.fresh_at_once, q.fresh_links,
+                q.proofs, q.receivers_failed, q.epochs, q.held, q.held > 0 ? q.held_minutes / static_cast<double>(q.held) : 0.0, q.closing_links, q.fresh, q.fresh_at_once, q.fresh_links,
                 q.settled_out, q.elsewhere, q.extended, StationUserRule::kSettleLimitS / 60.0, q.again_limit, q.again_gap, q.again_moved, n.overtaken,
                 n.ended_opening, q.restored, q.datum_out, q.far_out, q.no_witness_out, standing, names.empty() ? "" : ": ", names, n.first_links, n.k_not_acting);
     v.log->info("Network (station verdict, the second proof): ARMED.  {} proof(s) settled away from the held place and moved nobody, a new "

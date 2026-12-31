@@ -394,3 +394,56 @@ The trial on 183659c met eleven of twelve conditions; day 143 held 1.31 % fewer 
 Not reached either: S38, S49 and S50 of the draw, faulty data at a right place, give the same products as 183659c (`sp_m7`).
 
 Tasks `sp_m1` to `sp_m8`, `sp_m6c`, `sp_rec_new`, `sp_rec_old`, `sp_off_m` to `sp_off_o`, `sp_arm_n`, `sp_arm_o`; forecasts `FORECAST_m1.md` to `FORECAST_m7.md`, `FORECAST_m1c.md`, `FORECAST_mg.md` to `FORECAST_mg3.md`, frozen before their runs.
+
+## 14. A question reads an opened station from where the network carries it (2026-12-30)
+
+Found in the frame's draw (`gates/week_1228/reports/frame-proof_02.md`, bar H10): with the field of moved stations and their places on, the question took JUNT and P375 out, 1 and 3 mm from their true places. Order: `gates/week_1228/orders/question_place.md`. No new key; with `network.station_open_move_field` off nothing changes.
+
+**Traced before any change** (`gates/week_1228/question_place/TRACE.md`). An opening lets a station's coordinate go: the move is carried as an offset, the held coordinate stays, and the question read its receiver from there. When JUNT and P375 went out the network carried them 1.6 and 3.4 mm from their own receivers' places. Two more, KFRC and PSPT on observed days, had been opened without having been read over the stop: the network carried them 51 and 121 mm from their receivers and said that it knew the place to 17 to 28 mm.
+
+**The rule.** A station whose opening has ended is read from the carried place, at every epoch the present one, all offsets of its proof moved along, so that the settle test and the drift see the receiver alone. "Far" and "settled away" are said in the root sum of squares of the receiver's sigma and the network's. Such a station does not begin afresh, since that puts a station back to its held coordinate. A station out is read from its held coordinate as before: two receivers have to agree there, whatever the network carried, and an adoption moves the coordinate.
+
+| case, frame keys on both sides | mend tip 39fd8aa | now |
+|---|---|---|
+| JUNT, P375 | out as "far" | in; right links +0.24 % and +0.18 % |
+| KFRC (qore_2), PSPT (qore_5) | out as "far" | in |
+| KFRC (qore_4) | out as "far" | the same: never opened, held 49 mm from its receiver |
+| the other 31 of 36 cases | | the same products |
+| 23 simulator cases: wrong links, held and tree | 9 and 0 | 9 and 0 |
+
+**With 2.5 hours more:** the cases' data end 15 to 35 minutes after the old removal, so no question closes in them. At their last windows JUNT and P375 stand 2.0 and 1.3 mm from the carried place, their stated sigma the only bar left (P375 steadiness too); right links +0.44 % and +0.35 %. The network's place of KFRC has come from 121 mm to 42 mm from its receiver's, with 19 mm stated.
+
+**The bytes with the frame keys off,** beside the mend tip: 19 of 19 networks as armed, six cases of the trial, all products and tables the same; 8,001 unit cases, 7,946 passed, 55 skipped, 0 failed.
+
+**Not mended here.** KFRC at qore_4 stays in on today's rule, whose route B opened it. With the field on 17 stations were over its limit where 18 are needed, and KFRC was not opened: that is the field's reading. And today's rule has the same fault at stations opened without the field: PSPT in rsim_3 went out while the network carried it with 40 mm stated. It is left, for the bytes of the armed posture have to stay.
+
+Tasks `qp_r1`, `qp_q1`, `qp_o1`, `qp_same1`, `qp_long1`; forecasts `FORECAST_a.md`, `FORECAST_a2.md` in `gates/week_1228/question_place/`.
+
+## 15. What a question lets go: links decided shortly before it, and while it stood (2026-12-30)
+
+A station with faulty data whose place is right is kept in by the question and held more wrong links than where it had been taken out: 4,238 for 1,602 in seven cases of the second draw, whole network, held links and the tree's (`gates/week_1228/reports/second-proof_03.md`). `pair-judge` found two holes (`gates/week_1228/reports/open-level_02.md`). Order: `gates/week_1228/orders/question_place.md`, piece B. No new key.
+
+**a. At a question** the integers decided in the hour before it go, in every constellation, beside those since the last ordinary window in the constellations that asked. The hour is the judge's count: half an hour leaves half of the wrong links, an hour and a half takes no more.
+
+**b. At its closing at the held place** the integers decided while it stood go and are decided again, in the constellations the bar never held back.
+
+- *First form (94ca866): in every constellation.* Of 130 links let go at 21 led stations 106 were of constellations the bar had held back, which got new integers only after a window without a refused link: none wrong. All 8 wrong ones were among the other 24. On the observed days it cost 0.30 % of the held links.
+
+| wrong link-epochs, held + tree | without the question | 39fd8aa | a | a and b, first form | as kept |
+|---|---|---|---|---|---|
+| the seven cases | 1,602 | 4,238 | 2,529 | 1,633 | 1,633 |
+| the other 14 led cases | 13,338 | 5,367 | | 3,027 | 3,027 |
+
+Right links at the 21 led cases: 10,942,441 for 10,937,634. **Eight observed days:** held links -0.16 % beside 39fd8aa (a alone -0.12 %). Beside today day 143 comes from -0.89 to -0.69 %, days 144 and 154 from -0.92 and -0.93 to -1.06 and -1.07 %, all eight together from -0.37 to -0.51 %.
+
+**Eighteen planted stations** go out and come back at the same minutes but one (five minutes sooner out), the places at most 6.0 mm off as before, wrong held links 2,541 for 2,602.
+
+**Receivers.** 702 receivers of the observed days and the planted cases with 1,837 settled hours on both products: none moves by over 3 mm, 2.4 mm at most (WUH2, closer to its place), no first lasting fix more than ten minutes later or sooner.
+
+**The record,** as armed beside 39fd8aa: ten of 19 networks the same bytes, the nine others 0.07 to 0.49 % fewer held links, no wrong link on the simulator; 8,003 unit cases, 0 failed. **With the three keys forced off:** 19 of 19 networks the same bytes as `main` 203d5cf.
+
+**A warm start inside a question** (3e92749: line SQ carries the constellations held back; older lines are read, and let every one go). S23 with 1.2 m, state of 11:50:30, its bar just ended: up to the epoch before the closing the start holds the same links and integers as the run that goes on, products within 2e-7, events the same but for the question's receiver, whose proof begins again at a restart, and the simulator's own audit of the tree. So the closing comes later, 14:07 for 11:57. There the start lets go Galileo links only, as the run did; without the field four GPS links go too. While the bar stands the field changes nothing: the next refused window names the constellation again.
+
+**Not shown:** a fault that outlives its question; which integers are wrong on observed days.
+
+Tasks `qh_a1`, `qh_ab1`, `qh_ab2`, `qh_c1` to `qh_c3`, `qh_rx1`, `qh_rx2`, `qh_off1`, `qh_same1`; forecasts `FORECAST_b.md`, `FORECAST_b2.md`, `FORECAST_rx.md` in `gates/week_1228/question_holes/`.

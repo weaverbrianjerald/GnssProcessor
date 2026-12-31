@@ -309,7 +309,9 @@ struct StationUser {
     StationUser& operator=(const StationUser&) = delete;
     std::unique_ptr<GnssConfig>     config;   ///< The engine's configuration (address-pinned: the engine holds a reference).
     std::unique_ptr<RealTimeEngine> engine;   ///< The user engine; null when its initialization failed.
-    Eigen::Vector3d held_arp{Eigen::Vector3d::Zero()};   ///< The held coordinate at the antenna reference point (ECEF, m).
+    Eigen::Vector3d held_arp{Eigen::Vector3d::Zero()};   ///< The place its offsets are read from, at the antenna reference point (ECEF, m): the held coordinate, moved on by @ref place_enu.
+    Eigen::Vector3d place_enu{Eigen::Vector3d::Zero()};         ///< A question's receiver: how far from the held coordinate the network carries the station (east, north, up; m); 0 unless it was opened (@ref stationUserMeasureFrom).
+    Eigen::Vector3d place_sigma_enu{Eigen::Vector3d::Zero()};   ///< And the sigma the network states of it (m).
     double          start_s = -1.0;           ///< Its first epoch (continuous GPS seconds).
     double          extended_s = 0.0;         ///< Its proof's extension past the settle limit (s; 0: none given; network.station_verdict_extend_s, or a question's proof that holds its integers: network/qc/StationQuestion.hpp).
     double          last_epoch_s = -1.0;      ///< Its last epoch with a solution (continuous GPS seconds; -1: none).
@@ -321,6 +323,15 @@ struct StationUser {
     double          place_chance = 1.0;       ///< The last one's chance.
     bool            elsewhere = false;        ///< A question's proof: settled at another place that is not taken, said once (network/qc/StationQuestion.hpp).
 };
+
+/**
+ * @brief Reads a receiver's offsets from the place where the network carries its station: every offset the proof keeps is moved
+ *        along, so its windows and marks say what the receiver did and nothing of the network's estimate.
+ * @param u         The receiver (written).
+ * @param place_enu That place, from the held coordinate (east, north, up; m).
+ * @param sigma_enu The sigma the network states of it (m).
+ */
+void stationUserMeasureFrom(StationUser& u, const Eigen::Vector3d& place_enu, const Eigen::Vector3d& sigma_enu);
 
 /// The run's station-users, by roster index, and what they need to be made.
 struct StationUserSet {

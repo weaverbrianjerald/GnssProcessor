@@ -56,7 +56,7 @@ station	pos	ColdStart	held	solve	section PSMEM; the case that fills it: moved st
 station	zwd_edge	ColdStart	HOLE	solve	an open edge of the wet delay; only while one is open
 station	gross_los	ColdStart	held	solve	station section
 station	entry	ColdStart	HOLE	solve	the station's entry record; size not known
-station	verdict	ColdStart	held	solve	station section, lines SV and VW; the stated accuracy of a return, one epoch, is not in it
+station	verdict	ColdStart	held	solve	station section, lines SV and VW, the question in SQ and a first proof in SF (its receiver begins its proof again); the stated accuracy of a return, one epoch, is not in it
 station	coupling_absent	ColdStart	held	solve	station section, line OA
 station	cg_event_last	ColdStart	report	trace	
 station	amb_flag_ep	ColdStart	off		no row in the reference run
