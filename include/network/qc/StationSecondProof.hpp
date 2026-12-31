@@ -77,6 +77,8 @@
 
 #include <string>
 
+#include "network/qc/StationReturnChecks.hpp"   // kStationPlaceEveryEpochs
+
 namespace GnssProcessor {
 
 struct GnssTime;
@@ -158,9 +160,14 @@ inline constexpr double kStationNearSecondSigmaM = 0.004;
  */
 bool stationNearHolds(StationUser& u, const StationUserEpoch& e, bool second);
 
-/// @param u A question's receiver.
-/// @return Whether it has stood there for @ref kStationPlaceEveryEpochs epochs without a break.
-bool stationNearStands(const StationUser& u);
+/// How long a second receiver has to have stood there when the question's limit comes (epochs): two of its windows.  The windows' means are
+/// steady over half an hour already, or it would not stand there at all; the rest of its own half hour is what the limit cuts off.
+inline constexpr long long kStationNearAtLimitEpochs = 20;
+
+/// @param u      A question's receiver.
+/// @param epochs How long, in its epochs.
+/// @return Whether it has stood there so long without a break.
+bool stationNearStands(const StationUser& u, long long epochs = kStationPlaceEveryEpochs);
 
 /// What a receiver that stands 2 to 4 cm from the held place says to its question.
 enum class StationNearWord {
@@ -178,7 +185,8 @@ enum class StationNearWord {
  * @param station The roster index.
  * @param rec     Its verdict record, its question open (written: the first proof).
  * @param u       The receiver, its place in @c proof.at.
- * @param at_limit The question ends now: the height is waited for no longer and goes along with the sigma it has.
+ * @param at_limit The question ends now: a second one that agrees needs @ref kStationNearAtLimitEpochs alone, and the height is waited for no
+ *                 longer and goes along with the sigma it has.
  * @return The word.
  */
 StationNearWord stationNearProofWord(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,

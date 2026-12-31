@@ -27,6 +27,7 @@
  * | has stood for half an hour at a third place | closed | stays in at its held place |
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
  * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
+ * | none of these @ref kStationQuestionLimitS after the question, a second one standing with the first for two windows | closed | adopted, as above |
  * | none of these @ref kStationQuestionLimitS after the question | closed | stays in at its held place |
  *
  * **2 to 4 cm off a question has an end too.**  A station that had moved by 3 cm was read by the place test 16 times in a day and never named;

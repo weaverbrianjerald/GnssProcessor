@@ -358,10 +358,10 @@ void stationQuestionRead(NetworkRun& run, const NetworkEpoch& ep, int si, net::S
         return;
     }
     // 2 to 4 cm off, the settle test lacking at most the height's sigma: two receivers there are an answer.
-    if (place_test && word != StationProofWord::Held && word != StationProofWord::Adopt && stationNearHolds(u, e, rec.first_proof.standsFor(asked_s))
-        && stationNearStands(u) && stationWordMoved(u.proof, e) <= kStationQuestionFarSigmas) {
-        u.proof.at = e;
-        if (stationQuestionNear(run, ep, si, rec)) return;   // the receiver is gone: u and rows end here
+    if (place_test && word != StationProofWord::Held && word != StationProofWord::Adopt && stationNearHolds(u, e, rec.first_proof.standsFor(asked_s))) {
+        u.proof.at = e;   // where it stands, for the limit too, which comes before an epoch's solution
+        if (stationNearStands(u) && stationWordMoved(u.proof, e) <= kStationQuestionFarSigmas && stationQuestionNear(run, ep, si, rec))
+            return;   // the receiver is gone: u and rows end here
     }
     if (word == StationProofWord::Open) return;
     const Eigen::Vector3d off = u.proof.at.offset_enu, sig = u.proof.at.sigma_enu;   // copies: u is gone at a closing
@@ -465,10 +465,12 @@ void networkStationQuestion(NetworkRun& run, const NetworkEpoch& ep) {
             continue;
         }
         if (now_s - asked_s >= kStationQuestionLimitS - 1e-6) {   // no answer comes any more: it goes on where it is held
-            // Unless its second receiver stands where the first one stood: that is the answer, the height as well known as it is.
+            // Unless its second receiver stands where the first one stood, for two windows at least: that is the answer, the height as
+            // well known as it is.
             const auto last = user_set.asked.find(si);
-            if (!tally.restart && last != user_set.asked.end() && rec.first_proof.standsFor(asked_s) && stationNearStands(*last->second)
-                && now_s - last->second->last_epoch_s <= kStationQuestionFreshS && stationQuestionNear(run, ep, si, rec, /*at_limit=*/true))
+            if (!tally.restart && last != user_set.asked.end() && rec.first_proof.standsFor(asked_s)
+                && stationNearStands(*last->second, kStationNearAtLimitEpochs)
+                && stationWordMoved(last->second->proof, last->second->proof.at) <= kStationQuestionFarSigmas && now_s - last->second->last_epoch_s <= kStationQuestionFreshS && stationQuestionNear(run, ep, si, rec, /*at_limit=*/true))
                 continue;
             ++q.limit_closed;
             report.push_back(fmt::format("NO ANSWER {} at tow {:.1f}: {:.0f} min after the question; it goes on at its held place", name,

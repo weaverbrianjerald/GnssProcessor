@@ -373,8 +373,11 @@ TEST(StationQuestionNear, AMeanWithinTwoCentimetersIsNoMoveAndTheHeightIsWaitedF
 
 /// The limit comes while the second receiver stands: with the first one it is the answer, elsewhere or just now it is none.
 TEST(StationQuestionNear, AtTheLimitASecondReceiverThatStandsWithTheFirstIsTheAnswer) {
-    enum class Second { Stands, JustNow, ThirdPlace, Old };
-    for (const Second second : {Second::Stands, Second::JustNow, Second::ThirdPlace, Second::Old}) {
+    // Short: 58 of its 60 epochs, a break of its height's steadiness before them.  TwoWindows and Under: 20 and 19 epochs.  Elsewhere:
+    // two windows at a third place, no answer either way.  Wide: its level sigma came over 4 mm, so it does not stand there.
+    enum class Second { Stands, JustNow, ThirdPlace, Old, Short, TwoWindows, Under, Elsewhere, Wide };
+    for (const Second second : {Second::Stands, Second::JustNow, Second::ThirdPlace, Second::Old, Second::Short, Second::TwoWindows, Second::Under,
+                                Second::Elsewhere, Second::Wide}) {
         ProofRun r("near_limit" + std::to_string(static_cast<int>(second)), true, true, /*place_test=*/true);
         r.rec().state = S::In;
         r.rec().out_s = -1.0;
@@ -383,7 +386,15 @@ TEST(StationQuestionNear, AtTheLimitASecondReceiverThatStandsWithTheFirstIsTheAn
         ASSERT_FALSE(standsNear(r, second == Second::ThirdPlace ? 0.034 : 0.033, second != Second::JustNow, 0.0, 0.015));   // the height is open
         StationUser& u = *r.fx->setup().station_users.asked.at(2);
         u.proof.at.sigma_enu.head<2>().setConstant(0.0036);
-        if (second == Second::ThirdPlace) u.proof.at.offset_enu.x() = -0.034;
+        if (second == Second::ThirdPlace || second == Second::Elsewhere) u.proof.at.offset_enu.x() = -0.034;
+        if (second == Second::Short) u.near_epoch = u.proof.epochs - 58;
+        if (second == Second::TwoWindows || second == Second::Elsewhere) u.near_epoch = u.proof.epochs - kStationNearAtLimitEpochs;
+        if (second == Second::Under) u.near_epoch = u.proof.epochs - kStationNearAtLimitEpochs + 1;
+        if (second == Second::Wide) {
+            StationUserEpoch e = u.proof.at;
+            e.sigma_enu.head<2>().setConstant(0.0041);
+            EXPECT_FALSE(stationNearHolds(u, e, /*second=*/true));
+        }
         const auto epoch = [&r]() {
             SyncedEpoch se;
             se.time = r.time();
@@ -398,12 +409,12 @@ TEST(StationQuestionNear, AtTheLimitASecondReceiverThatStandsWithTheFirstIsTheAn
         r.at_s = kStationQuestionLimitS;
         u.last_epoch_s = kStart + r.at_s - (second == Second::Old ? kStationQuestionFreshS + 30.0 : 30.0);
         epoch();
-        const bool adopted = second == Second::Stands;
+        const bool adopted = second == Second::Stands || second == Second::Short || second == Second::TwoWindows;
         EXPECT_FALSE(r.rec().ask.open());
         EXPECT_EQ(r.q().near_adopted, adopted ? 1 : 0);
         EXPECT_EQ(r.rec().adoptions, adopted ? 1 : 0);
         EXPECT_EQ(r.rec().ask.unproven, !adopted);
-        EXPECT_EQ(r.q().limit_closed, second == Second::JustNow || second == Second::Old ? 1 : 0);
+        EXPECT_EQ(r.q().limit_closed, adopted || second == Second::ThirdPlace ? 0 : 1);
         EXPECT_NEAR((r.fx->setup().stations[2].ecef - kHeld).norm(), adopted ? 0.034 : 0.0, 1e-3);
         if (adopted) { EXPECT_GT(r.rec().adopted_sigma_enu[2], R::kSigmaUM); }   // the height as well known as it is
     }

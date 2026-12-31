@@ -186,15 +186,16 @@ bool stationNearHolds(StationUser& u, const StationUserEpoch& e, bool second) {
     return holds;
 }
 
-bool stationNearStands(const StationUser& u) {
-    return u.near_epoch >= 0 && u.proof.epochs - u.near_epoch >= kStationPlaceEveryEpochs;
+bool stationNearStands(const StationUser& u, long long epochs) {
+    return u.near_epoch >= 0 && u.proof.epochs - u.near_epoch >= epochs;
 }
 
 StationNearWord stationNearProofWord(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
                                      const StationUser& u, bool at_limit) {
     StationQuestionCounters& q = run.ctx.counters.question;   // written
-    if (!stationNearStands(u)) return StationNearWord::Open;   // one of the two as well as the other
+    const bool stands = stationNearStands(u);   // one of the two as well as the other; at the limit two windows do for the second
     if (!rec.first_proof.standsFor(rec.ask.open_s)) {
+        if (!stands) return StationNearWord::Open;
         stationFirstProofWrite(run, time, station, rec, u);
         return StationNearWord::WrittenDown;
     }
@@ -202,6 +203,7 @@ StationNearWord stationNearProofWord(NetworkRun& run, const GnssTime& time, int 
     Eigen::Vector3d own = u.proof.at.sigma_enu;
     own.head<2>() = own.head<2>().cwiseMin(StationUserRule::kSigmaHM);
     const StationPlacesApart d = stationPlacesAgree(placeOf(rec.first_proof), sigmaOf(rec.first_proof), stationSettledPlace(u), own);
+    if (!stands && !(at_limit && d.agree() && stationNearStands(u, kStationNearAtLimitEpochs))) return StationNearWord::Open;
     StationNearWord word = StationNearWord::Differs;
     if (d.agree()) {
         const StationAdoptedPlace mean = stationTwoProofsPlace(rec.first_proof, u);
