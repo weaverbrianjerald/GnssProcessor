@@ -53,7 +53,7 @@
  * A station that goes back takes its state with it.  Most of its links were given up at the opening, so its wet delay and its float
  * ambiguities were learned from nearly nothing, at a place that is not its own.  At one station of 357 the wet delay stood 100 mm off at a
  * stated 18, the floats up to two cycles at two tenths; it decided nine wrong integers and walked 14 cm in height.  So the place is known to the
- * prior's own sigma again, without its ties, the wet delay is erased, and every carried ambiguity that is not fixed begins anew, as after a
+ * prior's own sigma again, without its ties, the wet delay and the receiver phase biases are erased, and every carried ambiguity that is not fixed begins anew, as after a
  * slip on each (@ref passAStationFloatArcs, event @c pos_restart, @c form=floats): new links wait until these have settled at the old place.
  * An integer decided between the return and the give-back goes as well.  It joins two stations at given places: one wrong by a cycle at a
  * neighbour held that station's wet delay 100 mm off through every fresh start.  Integers from before the stop and the edges of the phase

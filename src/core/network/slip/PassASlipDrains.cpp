@@ -1068,6 +1068,8 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
                                                         since || floats ? &born : nullptr);
         // The wet delay goes with the floats: it was learned with them, and what a slip adds to its sigma does not cover it.  The place is known
         // and the held links stand, so the next solve finds it again.
+        if (floats)
+            for (auto& [key, sig] : sta_rows[StationId{i}].signals) sig.rpb.reset();   // the constants that carry the old wet delay across it
         if (floats && zwdEventRespond(sta_rows, i, ZwdEdgeCause::SlipLatch, now_s, /*inflate_m=*/0.0, ctx.counters))
             traces.emitEvent(se.time, "ZWD", "slip_latch", "", stations[ui].name, std::nullopt, std::nullopt, "erase", "no_prior_this_epoch;via=back_at_old_place");
         const bool latched = carry_warm && relevel_ptr != nullptr;
