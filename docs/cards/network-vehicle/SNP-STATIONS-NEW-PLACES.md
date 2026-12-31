@@ -192,3 +192,38 @@ Of the stations read 7 were enough, so the key opened all 44, 27 of them unread.
 **17:37: a wide reading that the network does not confirm opens nobody.** Where the count reaches the share among the stations read and not among all, the field opens no station at that stop (`field_place`, `unconfirmed`), and the other routes answer as without the field. At `vore_3` the field alone had still opened six stations on the same false reading (three ended 47 to 63 mm off).
 Under the share among those read too, a local move opens its stations as before; at the share among all the key acts. One threshold serves both counts, no new key.
 **The price:** a wide true move that is read at too few stations falls back to today's posture. `qore_5` with the tilt is one (15 over the limit, 36 read of 43).
+
+## 2026-12-30, 20:44: a station handed back begins anew
+
+Found in the second draw of new cases (`xsim_4` with a false field; `gates/week_1228/reports/frame-proof_05.md`): three minutes after a give-back the station BASQ fixed new links wrong, nine in all, and its height went 140 mm low at a stated 2 mm. The 138 wrong link-epochs of `rsim_2_fth` in the tables above are the same fault, at WDBN.
+
+**Traced** (`gates/cluster_drop/done/ft_basq`, `ft_basq0`, `ft_back1` to `ft_back5`). At the opening BASQ lost all held links but one, so its wet delay was born again from code. At the give-back it stood 93 mm off at a stated 16 mm, and the float links up to 1.9 cycles off at 0.2. The give-back put the place back and nothing else. One satellite, G08,
+hangs from BASQ alone in the phase datum's tree, so its phase bias had been learned through that wrong state. A neighbour (ARLN) had fixed a link to it wrong by a cycle 90 seconds before the give-back.
+
+**The rule.** A station that goes back, read or not, has its place known to the prior's own sigma again (or better known before the opening: as then), without its ties. Its wet delay is erased. Every carried ambiguity in no held link begins anew as after a slip (`pos_restart`, `form=floats`), and so does the edge from which a satellite hangs from it alone.
+New links wait for the ring fix's own windows: the first came 14.5 minutes after the give-back in every case. No new key, no new number.
+
+| tried in turn on `xsim_4` | wrong held link-epochs at BASQ after the give-back | its wet delay one epoch after, mm (true run 122) |
+|---|---:|---:|
+| before | 653 | not read |
+| place and floats | 634 | 21 |
+| and the wet delay | 632 | 19 |
+| and every integer decided while open | 557 | 4 |
+| and the receiver phase biases | 549 | 3 |
+| place, floats, wet delay and the hung satellite | **0** | 90 (62 stated) |
+
+The integers decided while the stations stood at the given places stay: of 2,422 at ten give-backs of the simulator one was wrong, ARLN's, fixed to the hung satellite. Giving them all up changed no wrong link and cost 5 to 24 points of the held links after the return.
+
+**Measured** (engine 3e468fb against 39a2d13, frame keys on; `gates/cluster_drop/done/ft_cure`): 21 cases, eleven of them with a give-back. The ten without keep every byte.
+
+| after the give-back | before | with the rule |
+|---|---:|---:|
+| wrong held link-epochs, `xsim_4`: BASQ, ARLN | 653, 2 | 0, 0 |
+| the same, `rsim_2_fth`: WDBN | 138 | 0 |
+| the same, the six other simulator cases | 0 | 0 |
+| middle of the stations from today's run at the end, `xsim_4`, `vsim_1`, `vsim_4`, `vsim_5`, mm | 3.4, 4.4, 4.6, 3.1 | 0.6, 0.5, 1.6, 0.6 |
+| the same at the natural stops, `xore_5`, `vore_1`, mm | 4.1, 6.9 | 0.8, 1.4 |
+
+In the four older simulator cases with a give-back the middle of the stations ends 1.1 to 1.6 mm from the true places (2.9 to 9.0 before) and nobody over 3 mm (WDBN 33 before).
+
+**The price:** held links in the first half hour after a give-back, in % of today's: `xore_5` 66 for 89, `xsim_4` 68 for 79, the four others 85 to 91 for 97 to 99. From half an hour on they are level.
