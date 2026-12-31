@@ -5,14 +5,14 @@
 - **id:** LRO
 - **topic:** perf
 - **status:** open
-- **summary:** The live network's overlay file switches off 26 traces and counts that write or count and change no product. The proof asks for the same product, byte for byte, on the record's 19 networks, through planted events and after a restart.
+- **summary:** The live network's overlay file switches off 24 traces and counts that write or count and change no product (26 in the first proof; two stay on). The proof asks for the same product, byte for byte, on the record's 19 networks, through planted events and after a restart.
 - **dates in the text:** 2026-12-31
-- **knobs / posture:** 26 keys of `network`, set to false in the `write` half of `config/live/live_producer.json` alone. The reference files, the ledger's verdicts and the record's traces stay as they are.
+- **knobs / posture:** 24 keys of `network`, set to false in the `write` half of `config/live/live_producer.json` alone. The reference files, the ledger's verdicts and the record's traces stay as they are.
 - **code:** none of the engine's; `config/live/live_producer.json`, applied by `scripts/live_posture.py`.
-- **run dirs:** `D:/GnssProcessorSupport/runs_p2b/`; the cluster's pages `D:/GnssProcessorSupport/gates/cluster_drop/done/p2b_*`.
-- **source:** the author's ruling of 2026-12-31 (section 1); the order `D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2b_live_record_only_off.md`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_p2b/`, `D:/GnssProcessorSupport/runs_p2b2/`; the cluster's pages `D:/GnssProcessorSupport/gates/cluster_drop/done/p2b_*` and `p2b2_*`.
+- **source:** the author's ruling of 2026-12-31 (section 1); the order `D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2b_live_record_only_off.md` and, for the list of 24, `orders/p2b2_list24.md` beside it.
 
-**Outcome.** Proven for the product on 2026-12-31: without the 26 keys it is the same bytes on the record's 19 networks, through planted faults, earthquakes, stops and slips, and after a restart. The bar on the kept instruments is missed. The rows of the block test, a kept alarm, lose their word on the raw slip evidence, and a returning code signal's row says "untested" where it said "kept" or "moved". No find, statistic or count of finds changes. A running network also no longer names the station it takes out. Open: whether these losses are accepted.
+**Outcome.** The first proof (26 keys off) kept every product byte and missed the bar on the kept instruments. The managing session then ruled that two keys stay on: `block_baarda_corroborate`, without which a kept alarm reports a false word, and `trace_topology`, which names the stations a network takes out. The overlay switches off the other 24. Their losses in kept outputs are named in the overlay: eight columns of the epoch status, the `CHAIN` rows and the verdict of a returning code signal. Open: the proof of the 24.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -80,3 +80,26 @@ Engine d12f4f1 on both sides; the settings read from the overlay as committed in
 - `network_run_summary.csv` is written under `trace_flag_rates` and goes with it.
 
 Not shown: the live record on the cluster's arms, since its tables are brought back as `.csv` alone; a restart later than the first half hour.
+
+## Ruling on the first proof, 2026-12-31: 24 keys, two stay on
+
+**The first proof** (26 keys off, the section above): L1, L3, L4 and L5 passed. L2 was missed and stays a miss: the word `corrob=` of the kept alarm `block_baarda` read `no_evidence` in 18,241 rows that had `raw_flat` or `raw_stepped`, and two `CB_PIN` rows read `untested` for `kept`.
+
+**A second reader** traced the 26 keys in the code (`D:/GnssProcessorSupport/gates/week_1228/phase2/reports/p2b_reader_01.md`): 22 only record, 4 feed a kept output, none acts on the product, the solve, the carry or a response.
+
+**The managing session's ruling** (2026-12-31 15:36, in the author's absence; the order `orders/p2b2_list24.md`):
+
+- `block_baarda_corroborate` and `trace_topology` stay on, as the base has them. Without the first, a kept alarm carries a false word. The second names the stations and columns a network asks, bars, takes out, adopts and takes back, in the events and in the live record, and keeps its ledger in the saved state.
+- The other 24 go off. Named losses: the `CB_PIN` row reads `untested` in its verdict, statistic and threshold, and five `prires_*` columns leave the epoch status (`prior_residual_census`); `sigma0_global`, `prior_tension_ratio` and `s0g_flags` leave it too (`prior_residual_global_sigma0`); the `CHAIN` rows go with `trace_chain_datum`; `network_run_summary.csv` goes with `trace_flag_rates`.
+
+**Two conditions, stated in the overlay's reasons.** `trace_postfit_keyed` and `trace_postfit_rows` only record while `trace_postfit_sigma0` is on: any of the three arms the pass that feeds rule V of the station verdict. `carry_vce` only records while `carry_vce_apply` is off.
+
+**The bars of the new proof**, written 2026-12-31 15:36 before any run of the 24:
+
+| | bar | passes when |
+|---|---|---|
+| M1 | the record's 18 networks and the simulator's stop, the 24 off against none off | 19 of 19 products equal to the byte, every run exit 0 |
+| M2 | the kept outputs on every arm of M3 | `network_events` equal row for row but for the kinds `CHAIN`, `MDB`, `PRIORRES` and `DATUMGRAPH`, gone, and the verdict, statistic and threshold of `CB_PIN` rows; every `TOPOLOGY` and `BLOCKBAARDA` row and every column of `network_block_baarda` equal; `network_congruence`, the post-fit sigma0, `network_ring_fix`, `network_station_position` and the near-null monitor's rows equal; `network_epoch_status` equal but for its eight columns, gone. Anything else unlike fails the bar |
+| M3 | the two end-to-end days, three hours each of the simulator and of 2026 day 146 with newly drawn slips, 2024 day 129 (six hours), one Oregon day | every product equal to the byte, with at least 20 `T1_gf_jump` events on both sides of each arm with planted slips |
+| M4 | the service's own start: 30 minutes cold, then 30 minutes from the saved state | products equal to the byte; the live record equal but for the fields named in the frozen forecast |
+| M5 | tools and scope | as L5, with 24 keys in `show` |
