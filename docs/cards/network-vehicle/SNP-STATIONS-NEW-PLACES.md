@@ -8,6 +8,7 @@
 - **summary:** After a stop of a dense network during which most stations moved, the posture before this card keeps a part of them at their old places at 1 mm, which spoils the frame. With
   `network.station_open_field_place` every station that the smooth field read is opened about its old place plus the field's estimate, at the stated sigma, without the frame's floor. Some time later the network's own
   shape is asked whether the reading was right; if not, every station goes back. Built, default off, in no reference file.
+  Judged with card NFR's key on three draws of unseen cases; not armed (last heading).
 - **knobs / posture:** `network.station_open_field_place` (default false) with `_share` 0.40, `_sigmas` 1.6, `_judge_min` [30, 45, 60], `_judge_margin` 0.50, `_hold_one` false. Needs `network.station_open_move_field`; refused without it and
   so beside `network.station_open_move_block`.
 - **code:** `include/network/slip/StationMovePlace.hpp`, the stage `passAStationMoveFieldStage`, route D (`networkStationOpenRouteD`), `net::StationPositionGiven`.
@@ -16,7 +17,8 @@
 
 **Outcome.** Open; built 2026-12-29, off. With most stations of a dense network moved during a stop the harm comes from the moved stations that stay held, not from the number that leaves. On spent stops the built engine opens
 all 45 about the field's places: no wrong link-epoch at 22 true fields (today's posture: 6,564), three false fields of three given back, the field's own bytes where few stations moved. The rule for when it acts and the judge
-were chosen on these stops, so neither is proven. The judge closes nothing before its last time, and nobody that was read is held (last heading). An arming waits for a second reading and a draw on new stops.
+were chosen on these stops, so neither is proven. The judge closes nothing before its last time, and nobody that was read is held (last heading). Read by a second reader and judged on three draws of new
+stops; not armed in round 66, for what a give-back costs the receivers in its first half hour (last heading).
 
 ## The rule
 
@@ -231,3 +233,52 @@ In the four older simulator cases with a give-back the middle of the stations en
 **Read while still open from an earlier stop** (added 2026-12-30, from the second reading; found by reading, no case of the draw has such a station). Its old place was only half settled, yet it went back there at the prior's own sigma.
 It now goes back at the sigma each axis had when it was opened anew, the looseness of an opening not yet used included, where that is over the prior's own; `field_place_back` then carries `old_sigma_enu_m`, and the saved state keeps the three numbers.
 One unit case: two stops, the station read at both, a give-back, before and after a restart. No new key; the unread stations keep their rule.
+
+## 2026-12-30: three draws of unseen cases; not armed in round 66
+
+Proven on three draws of unseen cases; not armed in round 66: receivers started at the network's return stand 3 to 149 mm from today's in the first half hour after a give-back; the arming waits for a give-back that costs the receivers less, or for the end-to-end check.
+
+The managing session had armed the two keys on the whole table below and on the author's words of 2026-12-30 ("I don't care about a loss of a few mm when the fix solves a problem that causes tens, or more, mm error"), and took the arming back
+after the first stage of round 66: 128 mm for half an hour at a natural stop is no loss of a few millimeters.
+
+| both keys against neither | with | without |
+|---|---|---|
+| second draw, the two true moves taken up: stations over 2 cm off | 0, 0 | 44, 14 |
+| the same: wrong link-epochs | 0, 0 | 515, 1,074 |
+| first draw, four true moves: wrong link-epochs | 0 | 9,441 |
+| the same: receivers, the middle, mm | 3, 14, 8, 11 | 77, 74, 26, 18 |
+| second draw, eight natural stops of three hours: the network from its run without the keys, mm | 0 to 4.1 | |
+| the two natural give-backs on the last form, at the end, mm | 0.8, 1.4 | |
+| 15 give-backs with truth on the last form: wrong held links after them | 0 | |
+| the same at BASQ and WDBN before a station handed back began anew | 653, 138 | |
+
+**Receivers at 13 give-back cases,** two starts each, with all armed keys and both frame keys on beside today's (`gates/merge_r66/giveback66.out`, 616 runs; middle of the 3D distances, mm). The starts at the network's return are the ones
+in the first half hour.
+
+| case | give-back, minutes after the return | at the end, from today's receivers | first half hour after the give-back: from today's | from the truth | today's own from the truth |
+|---|---|---|---|---|---|
+| xore_5 rest (natural) | 60 | 7.7 | 129.6 | 128.3 | 12.2 |
+| vore_1 rest (natural) | 60 | 2.2 | 12.1 | 31.2 | 21.4 |
+| xsim_4 fun | 30 | 2.2 | 149.2 | 157.7 | 17.3 |
+| vsim_1 fun | 45 | 2.5 | 114.7 | 160.3 | 114.1 |
+| vsim_4 fun | 45 | 7.6 | 28.3 | 41.2 | 20.6 |
+| vsim_5 fun | 30 | 1.0 | 59.2 | 78.1 | 28.4 |
+| ysim_2 fun | 60 | 2.2 | 38.8 | 38.7 | 10.7 |
+| ysim_3 fun | 30 | 0.9 | 2.8 | 29.6 | 33.2 |
+| ysim_4 fal | 45 | 1.6 | 34.8 | 32.4 | 22.2 |
+| ysim_5 fun | 30 | 0.9 | 83.6 | 90.8 | 17.2 |
+| ysim_6 fun | 30 | 1.0 | 28.5 | 38.1 | 24.3 |
+| ysim_7 fal | 45 | 4.1 | 12.6 | 18.3 | 10.2 |
+| ysim_8 fal | 30 | 1.8 | 64.7 | 58.6 | 38.2 |
+
+**Known losses**
+
+1. A flat false field that the judge cannot see is taken up and kept: the network and the receivers end 13 to 16 mm off (second draw, two planted cases).
+2. A false field after a stop of two hours that the judge has not handed back by its last look at 60 minutes stays: one station about 40 mm off for two hours at a stated 8 to 9 mm, the network 5.2 mm (third draw, `ysim_1`).
+3. Until a false field is handed back, 30 to 60 minutes, the network stands up to 25 mm off with 25 to 89 % of the held links that it has without the keys. In the first half hour after a give-back it holds 76 to 93 %, and as many as without the keys from then on.
+4. A wide true move read at too few stations, or not read at all, is not taken up: the answer is that without the keys (second draw, four of six true moves).
+5. One true move too small for the field took a station out that stays in without the keys (YONC, `xsim_3 thr`).
+6. Shown by unit cases alone: the rebirth check, and the two mends for a station still open from an earlier stop.
+7. In the first half hour after a give-back receivers started at the network's return stand, in the middle, 3 to 149 mm from those without the keys (at a natural stop, xore_5, 128 mm from the truth for 12), and within 7.7 mm at the end of each of 13 cases.
+
+The frame keys change no product at the 19 reference networks; the simulator's stop writes one event more (`gates/cluster_drop/done/r66_cut_frame`). Not tried: two stops in a row with a station still open, broadcast clocks, GPS alone.

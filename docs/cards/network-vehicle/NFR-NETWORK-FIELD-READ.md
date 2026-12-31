@@ -7,7 +7,7 @@
 - **status:** open
 - **summary:** An earthquake during a stop of the network moves neighboring stations alike, each by its own amount. The reading by groups (card NRT) gives a group one displacement and
   finds about half of such a field. Here the stations over the stop are read as one smooth field of displacements, and those shown to have moved go to route D, each with its own. Built,
-  default off, in no reference file; not proven in the engine.
+  default off, in no reference file. Judged with card SNP's key on three draws of unseen cases; not armed (last heading).
 - **knobs / posture:** `network.station_open_move_field` (default false). Needs `network.station_open_move`, `network.ring_fix.network_stop_test_stations` and
   `network.cycle_slip.if_phase_td_wet_delay`. Refused together with `network.station_open_move_block`.
 - **code:** `include/math/FieldRead.hpp` (the model and the rule) on `include/math/PatchModel.hpp`, `include/network/slip/StationMoveField.hpp` (its place in route D), the stage
@@ -17,7 +17,8 @@
 
 **Outcome.** Open; stage A, the code, built 2026-12-29, off. On all 478 saved desk stops the engine's form gives the desk form's answer: the same stations opened, at rest and alone, places within 0.004 mm. At
 the desk, on two days that no version of the form had met, it reads 80 to 87 percent of the stations moved by over 3 cm in a field that falls off with distance, where the reading by groups finds 51 to 53
-percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. Stage B, the proof: two simulator's halves on unseen stops show the gain, and both refuse an arming where three quarters of the network moved. Oregon's half has not run.
+percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. Stage B, the proof: two simulator's halves on unseen stops show the gain, and both refuse an arming where three quarters of the network moved. Oregon's half has not run. With card SNP's key three draws of unseen cases are read; the two
+were not armed in round 66, for what a give-back costs the receivers in its first half hour (last heading).
 
 ## What it does not do
 
@@ -188,3 +189,9 @@ met so far it named 22 or fewer at four.
 
 At the second new stop with three quarters moved the field has 35 wrong link-epochs, the key off and the answer by hand none, and 18 of 24 receivers are worse by over 5 mm (opened by hand 18 as well)
 (`gates/week_1228/reports/field-proof_05.md`; `gates/week_1228/field_build/SECOND_READING_4_reader-c.md`, remark 1).
+
+## 2026-12-30: three draws together with the place key; not armed in round 66
+
+Proven on three draws of unseen cases; not armed in round 66: receivers started at the network's return stand 3 to 149 mm from today's in the first half hour after a give-back; the arming waits for a give-back that costs the receivers less, or for the end-to-end check. The table, the losses and the receivers are in card [SNP](SNP-STATIONS-NEW-PLACES.md), last heading: the two keys were judged together (`gates/week_1228/reports/frame-proof_04.md`, `_05.md`, `_06.md`) and are armed
+together or not at all. The guard of this field against a wide reading that the network does not confirm comes with the place key. At the reference networks the keys do not act: the same products with them and without in 19 of 19
+(`gates/cluster_drop/done/r66_cut_frame`); on the simulator's stop the run writes one event more, `field_read`, which says that nothing was read.
