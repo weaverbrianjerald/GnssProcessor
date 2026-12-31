@@ -133,27 +133,59 @@ FieldStationRead readAs(int station, FieldStationVerdict v, double east, double 
 
 }  // namespace
 
-TEST(StationMovePlace, AStationCountsOverAMultipleOfItsStatedSigmaAndTheShareIsOfAllThatWereRead) {
+TEST(StationMovePlace, AStationCountsOverAMultipleOfItsStatedSigmaAndTheShareIsOfTheNetwork) {
     using V = FieldStationVerdict;
     FieldReading r;
     r.verdict = FieldVerdict::Moved;
     r.read = {readAs(0, V::Moved, 0.05, 0.010),  readAs(1, V::Between, 0.017, 0.010), readAs(2, V::Between, 0.017, 0.012),
               readAs(3, V::AtRest, 0.001, 0.010), readAs(4, V::Alone, 0.50, 0.0)};
-    const FieldPlaceCount c = fieldPlaceCount(r, 1.6, 0.40);
+    const FieldPlaceCount c = fieldPlaceCount(r, 1.6, 0.40, static_cast<int>(r.read.size()));
     EXPECT_EQ(c.read, 5);
     EXPECT_EQ(c.moved, 2) << "17 mm is over 1.6 times 10 mm and under 1.6 times 12 mm; the one alone never counts";
     EXPECT_EQ(c.needed, 2);
     EXPECT_TRUE(c.acts);
-    EXPECT_FALSE(fieldPlaceCount(r, 1.8, 0.40).acts);
-    EXPECT_FALSE(fieldPlaceCount(r, 1.6, 0.41).acts);
+    EXPECT_FALSE(fieldPlaceCount(r, 1.8, 0.40, static_cast<int>(r.read.size())).acts);
+    EXPECT_FALSE(fieldPlaceCount(r, 1.6, 0.41, static_cast<int>(r.read.size())).acts);
     r.verdict = FieldVerdict::Satellites;
-    EXPECT_FALSE(fieldPlaceCount(r, 1.6, 0.40).acts);
-    EXPECT_FALSE(fieldPlaceCount(FieldReading{}, 1.6, 0.40).acts);
+    EXPECT_FALSE(fieldPlaceCount(r, 1.6, 0.40, static_cast<int>(r.read.size())).acts);
+    EXPECT_FALSE(fieldPlaceCount(FieldReading{}, 1.6, 0.40, 0).acts);
     FieldReading of45;
     of45.verdict = FieldVerdict::Moved;
     for (int i = 0; i < 45; ++i) of45.read.push_back(readAs(i, V::Moved, i < 18 ? 0.05 : 0.0, 0.010));
-    EXPECT_EQ(fieldPlaceCount(of45, 1.6, 0.40).needed, 18) << "a share that is a whole number is not rounded up";
-    EXPECT_TRUE(fieldPlaceCount(of45, 1.6, 0.40).acts);
+    EXPECT_EQ(fieldPlaceCount(of45, 1.6, 0.40, static_cast<int>(of45.read.size())).needed, 18) << "a share that is a whole number is not rounded up";
+    EXPECT_TRUE(fieldPlaceCount(of45, 1.6, 0.40, static_cast<int>(of45.read.size())).acts);
+}
+
+TEST(StationMovePlace, StationsThatCouldNotBeReadCountInTheShare) {
+    const auto of44 = [](int read, int over) {
+        FieldReading r;
+        r.verdict = FieldVerdict::Moved;
+        for (int i = 0; i < read; ++i) r.read.push_back(readAs(i, FieldStationVerdict::Moved, i < over ? 0.05 : 0.0, 0.010));
+        return fieldPlaceCount(r, 1.6, 0.40, 44);
+    };
+    const FieldPlaceCount few = of44(17, 14);   // a natural stop of three hours: over 40 % of the 17 read, and nobody had moved
+    EXPECT_EQ(few.needed, 18);
+    EXPECT_EQ(few.read, 17);
+    EXPECT_FALSE(few.acts);
+    EXPECT_TRUE(of44(44, 30).acts);
+    EXPECT_TRUE(of44(30, 30).acts) << "unread stations do not forbid it";
+    EXPECT_TRUE(of44(18, 18).acts);
+}
+
+TEST(StationMovePlace, AFieldOverFewOfTheNetworksStationsOpensNobodyUnread) {
+    MoveNet n("place_few_read", placeKeys(true), region());
+    for (int k = 0; k < 3; ++k) n.epoch();
+    for (const auto* sats : {&kGps, &kGal})
+        for (const Sat& s : *sats)
+            for (const int i : {8, 9, 10, 11}) n.unseen.insert({i, s.id});
+    for (int i = 0; i < 4; ++i) plant(n, i, {0.07, 0.0, 0.0});   // four of the eight read, of twelve in the network: five are needed
+    for (int i = 4; i < 8; ++i) plant(n, i, {0.0, 0.0, 0.0});
+    n.stop();
+    EXPECT_EQ(n.count().place_stops, 1);
+    EXPECT_EQ(n.count().place_acted, 0);
+    EXPECT_EQ(n.rows({"field_place,", ",too_few,", "read=8;of=12;over_the_limit=4;needed=5;"}), 1);
+    EXPECT_EQ(n.count().place_unread, 0);
+    for (const int i : {8, 9, 10, 11}) EXPECT_FALSE(n.pos(i).opening) << i;
 }
 
 TEST(StationMovePlace, OnlyAStationThatTheFieldBearsHasAPlace) {

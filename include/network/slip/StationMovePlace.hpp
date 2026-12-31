@@ -11,9 +11,10 @@
  *
  * ## When it acts
  *
- * Where the field reads a move and a large share of the stations read (@c network.station_open_field_place_share) is estimated to have
+ * Where the field reads a move and a large share of the network's stations (@c network.station_open_field_place_share) is estimated to have
  * moved: a station counts when its displacement across is over a multiple of the estimate's stated sigma
- * (@c network.station_open_field_place_sigmas).  Under that share the field answers as without the key, its stand-back at the frame's floor included.
+ * (@c network.station_open_field_place_sigmas).  The share is of every station that would be opened, read or not: after a long stop few can be
+ * read, and a false field over 17 of 44 had carried all 44 off.  Under that share the field answers as without the key, its stand-back at the frame's floor included.
  *
  * ## What it opens
  *
@@ -107,6 +108,7 @@ inline constexpr double kPlaceStopS = 300.0;
 /// How many stations of a stop count as moved, and whether that is enough.
 struct FieldPlaceCount {
     int  read{0};       ///< Stations read.
+    int  all{0};        ///< Stations of the network at the stop, read or not: the share is of these.
     int  moved{0};      ///< Of them, over the limit.
     int  needed{0};     ///< How many it takes.
     bool acts{false};   ///< A field moved, and they are enough.
@@ -116,10 +118,11 @@ struct FieldPlaceCount {
  * @brief Counts the stations that the field estimates to have moved.
  * @param r      The reading.
  * @param sigmas The limit across, in stated sigmas of the estimate.
- * @param share  The share of the stations read that has to be over it.
+ * @param share  The share of the network's stations that has to be over it.
+ * @param all    The network's stations at the stop: those read and those with a carried position that could not be read.
  * @return The count.  A station without a stated sigma (beside the field or alone) is read and never counts as moved.
  */
-FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double share);
+FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double share, int all);
 
 /**
  * @brief The station that stays held: the smallest estimate across in its stated sigmas.

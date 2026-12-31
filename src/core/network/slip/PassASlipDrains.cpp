@@ -365,14 +365,31 @@ static void fieldEvents(const PassAView& v, const StationMoveBlockInput& in, con
                                            s.move.z(), s.sigma_across_m));
 }
 
+/// The stations with a carried position that could not be read over the stop: nobody knows whether they moved.
+static std::vector<int> fieldUnread(const PassAView& v, const StationMoveBlockInput& in, const FieldReading& r, const StationMoveEpoch& moves) {
+    std::set<int> read;
+    for (const FieldStationRead& s : r.read) {
+        const int i = in.station[static_cast<std::size_t>(s.station)];
+        if (moves.read.station.count(i) > 0 && s.move.allFinite()) read.insert(i);
+    }
+    std::vector<int> out;
+    for (int i = 0; i < static_cast<int>(v.stations.size()); ++i) {
+        const net::StationPositionCarry* pc = net::get(v.ctx.entities.stations, StationId{i}, &net::StationState::pos);
+        if (read.count(i) == 0 && pc != nullptr && pc->enu[0]) out.push_back(i);
+    }
+    return out;
+}
+
 /// Where a field moved a large share of the stations: every one that was read goes to route D with its new place.  Empty: it does not act.
 static std::set<int> fieldPlaces(const PassAView& v, const StationMoveBlockInput& in, const FieldReading& r, StationMoveEpoch& moves) {
     if (!v.ctx.knobs.open_field_place || r.verdict != FieldVerdict::Moved) return {};
     StationOpenCounters& c = v.ctx.carry.station_open.counters;   // written
-    const FieldPlaceCount n = fieldPlaceCount(r, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share);
+    const std::vector<int> unread = fieldUnread(v, in, r, moves);
+    const FieldPlaceCount n = fieldPlaceCount(r, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share,
+                                              static_cast<int>(r.read.size() + unread.size()));
     ++c.place_stops;
     v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_place", "", "", static_cast<double>(n.moved), static_cast<double>(n.needed),
-                       n.acts ? "acts" : "too_few", fmt::format("read={};over_the_limit={};needed={};sigmas={:g};share={:g}", n.read, n.moved,
+                       n.acts ? "acts" : "too_few", fmt::format("read={};of={};over_the_limit={};needed={};sigmas={:g};share={:g}", n.read, n.all, n.moved,
                                                                 n.needed, v.ctx.knobs.open_place_sigmas, v.ctx.knobs.open_place_share));
     if (!n.acts) return {};
     ++c.place_acted;
@@ -380,12 +397,11 @@ static std::set<int> fieldPlaces(const PassAView& v, const StationMoveBlockInput
     const int least = !v.ctx.knobs.open_place_hold_one ? -1 : fieldPlaceLeastMoved(r, v.ctx.knobs.open_place_sigmas, [&](int k) {
         return networkStationOpenFloorAsk(v.ctx, v.stations, {in.station[static_cast<std::size_t>(k)]}, v.pl_now_s).asked == 1;
     });
-    std::set<int> handed, read;
+    std::set<int> handed;
     for (const FieldStationRead& s : r.read) {
         const int i = in.station[static_cast<std::size_t>(s.station)];
         const auto it = moves.read.station.find(i);
         if (it == moves.read.station.end() || !s.move.allFinite()) continue;
-        read.insert(i);
         if (s.station == least) {
             ++c.place_held;
             v.traces.emitEvent(v.se.time, "STATION_OPEN", "field_place_held", "", v.stations[static_cast<std::size_t>(i)].name,
@@ -400,10 +416,7 @@ static std::set<int> fieldPlaces(const PassAView& v, const StationMoveBlockInput
         moves.displaced.insert(i);
         handed.insert(i);
     }
-    // Those with a carried position that could not be read: nobody knows whether they moved.
-    for (int i = 0; i < static_cast<int>(v.stations.size()); ++i) {
-        const net::StationPositionCarry* pc = net::get(v.ctx.entities.stations, StationId{i}, &net::StationState::pos);
-        if (read.count(i) > 0 || pc == nullptr || !pc->enu[0]) continue;
+    for (const int i : unread) {
         moves.places[i].read = false;
         StationMoveReading& m = moves.read.station[i];
         if (!m.say.moved()) {   // one that route D read as moved by itself keeps its own reading

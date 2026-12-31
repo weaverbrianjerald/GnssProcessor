@@ -179,3 +179,12 @@ so it still carries millimetres about its place before the first stop. Had the l
 A station that had just gone back and was still settling counts as open too.
 
 **Shown by a unit case of two stops only.** The case has not been run on data.
+
+## 2026-12-30, 17:10: the share is of all stations of the network, not of those read
+
+Replaces the denominator in the table of "The rule" above; the threshold stays at 0.40 (18 of 45). Found at a natural stop of three hours where nobody had moved (Oregon, 2026 day 319, 09:30 to 12:30, `vore_3`; report `gates/week_1228/reports/frame-proof_04.md`). Only 17 of 44 stations could be read there and 14 were over the limit.
+Of the stations read 7 were enough, so the key opened all 44, 27 of them unread. The false field was nearly one shift common to all, which the judge cannot see. The network ended 70 mm off and said that it knew its place.
+
+**The rule.** The count over the limit is held against every station that the key would open: those read and those with a carried position that could not be read. The row `field_place` names the number (`of=`). Under the share the field answers as without the key.
+
+**The known price,** by a desk count over 34 finished runs with a true move where the key acted: one would no longer act, `qore_5` with the tilt, 15 over the limit of 43. The rule was found after the fact at `vore_3`; it needs new stops.

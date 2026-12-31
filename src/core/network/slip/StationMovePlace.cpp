@@ -175,13 +175,14 @@ bool networkStationPlaceSettlesBack(const NetworkRunContext& ctx, const std::vec
 
 bool stationPlaceWentBack(const net::StationPositionOpening& o) { return o.given && o.given->placed && o.given->back; }
 
-FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double share) {
+FieldPlaceCount fieldPlaceCount(const FieldReading& r, double sigmas, double share, int all) {
     FieldPlaceCount c;
+    c.all   = all;
     c.read  = static_cast<int>(r.read.size());
     c.moved = static_cast<int>(std::count_if(r.read.begin(), r.read.end(), [&](const FieldStationRead& s) {
         return s.sigma_across_m > 0.0 && s.move.head<2>().norm() > sigmas * s.sigma_across_m;
     }));
-    c.needed = static_cast<int>(std::ceil(share * static_cast<double>(c.read) - 1e-9));
+    c.needed = static_cast<int>(std::ceil(share * static_cast<double>(c.all) - 1e-9));
     c.acts   = r.verdict == FieldVerdict::Moved && c.moved > 0 && c.moved >= c.needed;
     return c;
 }
