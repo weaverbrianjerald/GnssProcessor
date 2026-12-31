@@ -322,6 +322,7 @@ struct StationUser {
     long long       place_next_epoch = 0;     ///< The proof's epoch from which the next one may be read.
     double          place_chance = 1.0;       ///< The last one's chance.
     bool            elsewhere = false;        ///< A question's proof: settled at another place that is not taken, said once (network/qc/StationQuestion.hpp).
+    long long       near_epoch = -1;          ///< A question's proof: its epoch since which it has stood 2 to 4 cm off without a break (-1: it does not; network/qc/StationSecondProof.hpp).
 };
 
 /**
@@ -396,7 +397,7 @@ struct StationAdoptedPlace {
  * @param words   What the caller adds to the event (starting with ';', or empty).
  */
 void stationReturnAdopt(NetworkRun& run, const GnssTime& time, int si, net::StationVerdictRecord& rec, const StationUser& u,
-                        double minutes, const std::string& words);
+                        const StationAdoptedPlace& place, double minutes, const std::string& words);
 
 /**
  * @brief The return at one epoch: every station out under proof steps its station-user with the

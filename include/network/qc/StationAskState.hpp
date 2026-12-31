@@ -49,14 +49,14 @@ namespace net {
 /// to settle there too (network/qc/StationSecondProof.hpp).  In the station memory (line SF).
 struct StationFirstProof {
     double settled_s{-1.0};     ///< When it settled (continuous GPS seconds; -1: none is written down).
-    double of_out_s{-1.0};      ///< The out edge it belongs to (@c StationVerdictRecord::out_s): another one begins anew.
+    double of_out_s{-1.0};      ///< The out edge it belongs to (@c StationVerdictRecord::out_s), or, at a station that stays in, the question (@c StationAskState::open_s): another one begins anew.
     std::array<double, 3> place_ecef{0.0, 0.0, 0.0};   ///< Where it settled (ECEF, antenna reference point, m).
     std::array<double, 3> sigma_enu{0.0, 0.0, 0.0};    ///< Its stated sigma there (east, north, up; m).
     double code_worst{0.0};     ///< Its worst five minutes of codes (@c StationUserProof::code_worst); measured only.
     int    proofs{0};           ///< Proofs settled away from the held place since that out edge, this one among them.
 
-    /// @param out_s The station's out edge.
-    /// @return Whether a proof of that removal is written down.
+    /// @param out_s The station's out edge, or its question's opening.
+    /// @return Whether a proof of that removal, or of that question, is written down.
     bool standsFor(double out_s) const { return settled_s >= 0.0 && of_out_s == out_s; }
 };
 
@@ -74,6 +74,7 @@ struct StationAskState {
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
     double fresh_s{-1.0};     ///< When a closing at the held place last gave it a fresh start: no datum receiver for an hour, as after a return (continuous GPS seconds; -1: none).
     bool   again{false};      ///< The question that stands was asked within the wait after a closing at the held place, and no fresh start was given in this row of questions.
+    bool   unproven{false};   ///< The last question closed at the held place without a proof of it (four hours over, or two receivers that did not find it): what is asked within the wait is a whole question, never a fresh start at once.  Kept while that question stands.
     int    dropped{0};        ///< Receivers of the question that stands dropped for moving by more than they state (network/qc/StationSecondProof.hpp).
     double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
@@ -177,6 +178,11 @@ struct StationQuestionCounters {
     long long held = 0;               ///< Closed at the held place.
     long long settled_out = 0;        ///< Closed at another place: the station goes out, and a second receiver has to agree.
     long long elsewhere = 0;          ///< Proofs that settled at another place not taken: the station stays in, the proof goes on.
+    long long near_asked = 0;         ///< Proofs that stood 2 to 4 cm off for half an hour: written down, a second receiver begun, the station still in.
+    long long near_adopted = 0;       ///< Second ones that stood at the same place: adopted there.
+    long long near_differed = 0;      ///< Second ones that stood there for half an hour at a third place: closed at the held one.
+    long long near_mean_held = 0;     ///< Second ones that agreed, the mean of the two within 2 cm: closed at the held one.
+    long long limit_closed = 0;       ///< Questions closed at the held place at the limit of a question.
     long long extended = 0;           ///< Proofs that went on past the limit, their receiver holding its integers.
     long long again_limit = 0;        ///< Proofs begun again: not settled within the limit.
     long long again_moved = 0;        ///< Proofs begun again: the receiver moved by more than it states.
@@ -194,6 +200,8 @@ struct StationQuestionCounters {
     double    second_minutes = 0.0;   ///< Minutes from the last proof written down to the one that agreed, summed.
     // The bar (network/qc/StationBar.hpp).
     long long bars = 0;               ///< Bars begun: at a question, again while it stands, at a return.
+    long long near_links = 0;         ///< Integers decided since a first proof and given back at a closing without a proof.
+    long long bars_spared = 0;        ///< Bars a question did not set or widen, a first proof 2 to 4 cm off standing.
     long long bars_widened = 0;       ///< Bars of some constellations made the whole station's: another one asked, or the proof settled elsewhere.
     long long bars_return = 0;        ///< Of the bars, at a return.
     long long bar_given_up = 0;       ///< Integers given back at a bar's begin or widening after the question.

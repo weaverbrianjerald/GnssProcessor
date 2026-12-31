@@ -38,9 +38,11 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationAsk.hpp"
+#include "network/qc/StationBar.hpp"
 #include "network/qc/StationQuestion.hpp"
 #include "network/qc/StationReturn.hpp"
 #include "network/qc/StationReturnChecks.hpp"
+#include "network/qc/StationSecondProof.hpp"
 #include "network/qc/StationVerdict.hpp"
 #include "network/solve/ChainFrame.hpp"
 #include "network/state/Entities.hpp"
@@ -159,6 +161,8 @@ StationAskTally windowOf(const std::string& sat, const std::vector<int>& refused
     return t;
 }
 
+void armQuiet(nlohmann::json& j);   // the form with a bar, below
+
 /// The settled position of a still receiver, fed epoch by epoch until its bars hold.
 StationUserEpoch settledAt(double north) {
     StationUserEpoch e;
@@ -275,6 +279,148 @@ TEST(StationQuestionProof, HeldTakenElsewhereAndOpen) {
     EXPECT_FALSE(stationQuestionProofOver(held, kStart + 2.0 * R::kSettleLimitS - 30.0));
     EXPECT_TRUE(stationQuestionProofOver(held, kStart + 2.0 * R::kSettleLimitS));
     EXPECT_FALSE(stationQuestionProofMayGoOn(StationUser{}, at));   // no epoch with a solution
+}
+
+TEST(StationQuestionProof, StillElsewhereHalfAnHourLaterItIsAProof) {
+    GnssConfig cfg;
+    ASSERT_TRUE(loadWith([](nlohmann::json& j) { arm(j); j["network"]["station_verdict_place_test"] = true; }, cfg, "stands"));
+    NetworkTestRun fx(cfg);
+    GnssTime time;
+    time.week = 2444;
+    time.tow = 261060.0;
+    std::vector<std::string> report;
+    const StationReturnCheckSinks sinks{fx.ctx().counters, report, fx.run().traces, time, false};
+    const int settles = R::kWindowEpochs * R::kWindows + 1, later = static_cast<int>(kStationPlaceEveryEpochs);
+
+    // Fed at one place with a stated height sigma; whether it stands 2 to 4 cm off at the last epoch.
+    const auto feed = [&sinks](StationUser& u, double north, double sigma_up, int epochs) {
+        bool holds = false;
+        for (int i = 0; i < epochs; ++i) {
+            StationUserEpoch e = settledAt(north);
+            e.sigma_enu.z() = sigma_up;
+            (void)stationQuestionProofRead(sinks, "ST13", u, e, {}, true);
+            holds = stationNearHolds(u, e, /*second=*/false);
+        }
+        return holds;
+    };
+    StationUser u;
+    EXPECT_FALSE(feed(u, 0.026, 0.017, settles - 1));   // its windows are not full
+    EXPECT_TRUE(feed(u, 0.026, 0.017, 1));              // the height's sigma alone is missing
+    EXPECT_TRUE(feed(u, 0.026, 0.012, later - 1));
+    EXPECT_FALSE(stationNearStands(u));
+    EXPECT_TRUE(feed(u, 0.026, 0.009, 1));              // settled meanwhile, not taken by the place test: the same
+    EXPECT_TRUE(stationNearStands(u));
+    EXPECT_FALSE(feed(u, 0.0199, 0.012, 1));            // a station at rest comes back under 2 cm: the half hour begins anew
+    EXPECT_FALSE(stationNearStands(u));
+    EXPECT_TRUE(feed(u, 0.021, 0.012, 1));
+    EXPECT_FALSE(stationNearStands(u));
+    EXPECT_FALSE(feed(u, 0.041, 0.012, 1));             // from 4 cm on it is "far" or taken
+
+    // A level sigma over 3 mm: no first proof, but a second one speaks up to 4 mm, five of which are the smallest move.
+    StationUserEpoch wide = settledAt(0.034);
+    wide.sigma_enu = {0.0036, 0.0036, 0.012};
+    StationUser w;
+    for (int i = 0; i < settles; ++i) (void)stationQuestionProofRead(sinks, "ST13", w, wide, {}, true);
+    EXPECT_FALSE(stationNearHolds(w, wide, false));
+    EXPECT_TRUE(stationNearHolds(w, wide, true));
+    wide.sigma_enu.x() = 0.0041;
+    EXPECT_FALSE(stationNearHolds(w, wide, true));
+}
+
+TEST(StationQuestionRun, NoAnswerWithinTheLimitItGoesOnAtItsHeldPlace) {
+    QuestionRun r("no_answer", armQuiet);
+    r.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    r.rec().ask.open_s = r.now() - kStationQuestionLimitS + 30.0;
+    r.proofSince(600.0);
+    r.step(6);
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_EQ(r.q().limit_closed, 0);
+    r.step(6);
+    EXPECT_FALSE(r.rec().ask.open());
+    EXPECT_FALSE(r.underProof());
+    EXPECT_EQ(r.q().limit_closed, 1);
+    EXPECT_EQ(r.rec().state, S::In);
+    EXPECT_EQ(r.rec().adoptions, 0);
+    EXPECT_GT(r.rec().ask.again_s, r.now());   // the wait after a closing at the held place
+    EXPECT_TRUE(r.rec().ask.unproven);
+}
+
+TEST(StationQuestionRun, WhileAFirstProofStandsNoNewBarIsSetAndNothingIsGivenBack) {
+    for (const bool first : {false, true}) {
+        QuestionRun r(first ? "spared" : "barred_again", armQuiet);
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        NetworkRingFix& rf = *r.fx->ctx().carry.ring_fix;
+        r.run(7 * 20 + 1, 6);
+        ASSERT_TRUE(r.rec().ask.open() && r.rec().ask.barred());
+        if (first) {
+            r.rec().first_proof.settled_s = r.now();
+            r.rec().first_proof.of_out_s = r.rec().ask.open_s;
+        }
+        r.run(20, 6);
+        EXPECT_TRUE(r.rec().ask.barred());   // the bar that was there stays
+        EXPECT_EQ(r.q().bars_spared, 0);
+        r.run(3 * 20, 0);
+        ASSERT_FALSE(r.rec().ask.barred());   // and has its own end
+        RingFixLink& L = rf.links[{3, "G05", "L1C", "L2W"}];
+        L.held = true;
+        L.decided_s = r.now() + 30.0;
+        r.run(20, 6);
+        EXPECT_TRUE(r.rec().ask.open());
+        EXPECT_EQ(r.rec().ask.barred(), !first);
+        EXPECT_EQ(rf.links.at({3, "G05", "L1C", "L2W"}).held, first);
+        EXPECT_EQ(r.q().bars_spared > 0, first);
+        SyncedEpoch se;   // its second receiver settles elsewhere
+        se.time.week = 2444;
+        se.time.tow = 261060.0 + 30.0 * r.epoch;
+        NetworkEpoch ep(se);
+        stationBarBegin(r.fx->run(), ep, 3, {}, "elsewhere");
+        EXPECT_EQ(r.rec().ask.barred(), !first);
+        if (!first) { EXPECT_EQ(r.rec().ask.bar_by, StationBarBy::Elsewhere); }
+    }
+}
+
+TEST(StationQuestionRun, AClosingWithoutAProofGivesBackWhatWasDecidedUnderTheFirstProof) {
+    for (const int end : {0, 1, 2}) {   // the limit under a first proof; the limit without one; a proof at the held place
+        QuestionRun r("under_first" + std::to_string(end), armQuiet);
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        NetworkRingFix& rf = *r.fx->ctx().carry.ring_fix;
+        r.run(7 * 20 + 1, 6);
+        ASSERT_TRUE(r.rec().ask.open());
+        r.run(3 * 20, 0);
+        ASSERT_FALSE(r.rec().ask.barred());   // its bar has ended quiet
+        r.rec().ask.open_s = r.now() - kStationQuestionLimitS + 30.0;
+        r.rec().ask.held_back = "*";          // the whole station had been barred: the closing alone lets nothing go
+        if (end != 1) {
+            r.rec().first_proof.settled_s = r.now() - 1800.0;
+            r.rec().first_proof.of_out_s = r.rec().ask.open_s;
+        }
+        RingFixLink& before = rf.links[{3, "G05", "L1C", "L2W"}];
+        before.held = true;
+        before.decided_s = r.now() - 3600.0;
+        for (const char* sat : {"G07", "E11"}) {
+            RingFixLink& L = rf.links[{3, sat, "L1C", sat[0] == 'E' ? "L5Q" : "L2W"}];
+            L.held = true;
+            L.decided_s = r.now() - 600.0;
+        }
+        if (end == 2) {
+            SyncedEpoch se;
+            se.time.week = 2444;
+            se.time.tow = 261060.0 + 30.0 * r.epoch;
+            NetworkEpoch ep(se);
+            ep.clock.pl_now_s = r.now();
+            stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.002, 0.009});
+        } else {
+            r.step(0);
+            r.step(0);
+        }
+        ASSERT_FALSE(r.rec().ask.open());
+        EXPECT_EQ(r.q().near_links, end == 0 ? 2 : 0);
+        EXPECT_TRUE(rf.links.at({3, "G05", "L1C", "L2W"}).held);   // decided before the first proof: kept
+        EXPECT_EQ(rf.links.at({3, "G07", "L1C", "L2W"}).held, end != 0);
+        EXPECT_EQ(rf.links.at({3, "E11", "L1C", "L5Q"}).held, end != 0);
+        EXPECT_FALSE(r.rec().first_proof.standsFor(r.rec().first_proof.of_out_s) && r.rec().first_proof.settled_s > 0.0);
+    }
 }
 
 TEST(StationQuestionRun, NobodyGoesOutAndNobodyIsBarred) {
@@ -530,6 +676,36 @@ TEST(StationQuestionRun, WhatWasDecidedWhileItStoodIsLetGoAtItsClosing) {
     EXPECT_EQ(q.held_back, "*");
     EXPECT_EQ(r.q().fresh, 0);
     EXPECT_FALSE(r.rec().return_pending);
+}
+
+TEST(StationQuestionRun, RefusedAgainAfterAClosingWithoutAProofItIsAskedInFull) {
+    QuestionRun r("unproven", armQuiet);
+    r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    const auto close = [&r]() {
+        SyncedEpoch se;
+        se.time.week = 2444;
+        se.time.tow = 261060.0 + 30.0 * r.epoch;
+        NetworkEpoch ep(se);
+        ep.clock.pl_now_s = r.now();
+        r.proofSince(6000.0);
+        stationQuestionCloseUnproven(r.fx->run(), ep, 3, r.rec());
+        r.rec().ask.p_ask = 1.0;
+    };
+    r.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    close();
+    ASSERT_TRUE(r.rec().ask.easesSince(r.now()));   // as after a proof: only what was proven differs
+    r.run(20, 6);
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_EQ(r.n().opened, 2);
+    EXPECT_EQ(r.q().fresh_at_once, 0);
+    EXPECT_TRUE(r.rec().ask.unproven);   // kept while the question stands
+    // Its second closing in a row without one begins it afresh, at what would be called a move and not at 3 mm, bar or no bar.
+    r.rec().ask.barred_s = -1.0;
+    close();
+    EXPECT_EQ(r.q().fresh, 1);
+    EXPECT_EQ(r.rec().return_sigma_enu[0], R::kFloorHM);
+    EXPECT_EQ(r.rec().return_sigma_enu[2], R::kFloorUM);
 }
 
 TEST(StationQuestionRun, ALinkThatStillHoldsKeepsItFromAFreshStartAtOnce) {
@@ -1043,6 +1219,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     w.rec().ask.again = true;
     w.rec().ask.dropped = 1;
     w.rec().ask.held_back = "GC";
+    w.rec().ask.unproven = true;
     w.rec().ask.restart_system = 'G';
     const net::StationAskState a = w.rec().ask;
     long long n = 0;
@@ -1067,6 +1244,8 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     EXPECT_TRUE(b.again);
     EXPECT_EQ(b.dropped, 1);
     EXPECT_EQ(b.held_back, "GC");
+    EXPECT_TRUE(b.unproven);
+    EXPECT_FALSE(r.rec(3).ask.unproven);
     EXPECT_TRUE(r.rec(3).ask.held_back.empty());
     EXPECT_FALSE(r.rec(3).ask.again);
     EXPECT_EQ(b.opened_first, a.opened_first);
@@ -1077,7 +1256,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     // The line of a state from before the fresh start and the receivers dropped ends earlier: it is read as what it meant.
     const std::size_t from = text.find("SQ,ST13,"), to = text.find('\n', from);
     std::string line = text.substr(from, to - from);
-    for (const int fields : {16, 15, 13, 12}) {
+    for (const int fields : {17, 16, 15, 13, 12}) {
         while (std::count(line.begin(), line.end(), ',') >= fields) line.resize(line.rfind(','));
         QuestionRun old("state_old");
         old.fx->ctx().carry.resume.station_memory = text.substr(0, from) + line + text.substr(to);
@@ -1089,8 +1268,9 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
         EXPECT_EQ(o.ordinary_s, fields == 12 ? -1.0 : a.ordinary_s);
         EXPECT_EQ(o.fresh_s, fields >= 15 ? a.fresh_s : -1.0);
         EXPECT_EQ(o.again, fields >= 15);
-        EXPECT_EQ(o.dropped, fields == 16 ? 1 : 0);
-        EXPECT_TRUE(o.held_back.empty());   // not known: every constellation is let go at the closing
+        EXPECT_EQ(o.dropped, fields >= 16 ? 1 : 0);
+        EXPECT_FALSE(o.unproven);
+        EXPECT_EQ(o.held_back, fields == 17 ? "GC" : "");   // not known: every constellation is let go at the closing
     }
 
     QuestionRun off("state_off", [](nlohmann::json& j) { arm(j); j["network"]["station_verdict_question"] = "off"; });

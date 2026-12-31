@@ -28,6 +28,12 @@
  * end would otherwise give them all back at one.  The datum roles come back with the first ordinary window with evidence,
  * which ends the easing.
  *
+ * **While a first proof 2 to 4 cm off stands** (network/qc/StationSecondProof.hpp) the question sets no new bar and widens none, by a later
+ * window or by a proof that settles elsewhere, and gives nothing back; the bar that is there stays, with its own ends (event
+ * @c sta_bar_spared).  Barred again then, a station waited out its second receiver and a return's bar after it: 154 minutes without a held
+ * link, where the first proof had bounded how far off it is on the level.  Not whether an integer is right: at a closing without a proof
+ * those decided since the first proof are given back (network/qc/StationQuestion.hpp).
+ *
  * **A station that returns** from a removal, or enters at a new place its proof was adopted at, comes back under a bar on
  * the whole station to its first ordinary window with evidence, two hours at the latest.  A question that opens meanwhile
  * takes the bar over, with its own ends.
