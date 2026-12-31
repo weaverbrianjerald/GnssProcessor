@@ -485,3 +485,33 @@ Found in the end-to-end run of the armed files (`gates/week_1228/reports/pair-ju
 **Not shown:** two receivers that disagree, in a run; an adoption of this kind on an observed day; a small move other than S18; receivers beside the station; a restart between the two proofs in a run. Not touched: moves of 2 to 3 cm that are never asked about.
 
 Tasks `qb_net1` (first form), `qb_net2`, `qb_led2`, `qb_pl2`, `qb_S1`; forecasts `FORECAST.md`, `FORECAST_2.md` in `gates/week_1228/question_band/`, frozen before their runs.
+
+## 18. The second reading of section 17: ends without a proof, the second receiver's half hour, and the limit (2026-12-31)
+
+From `gates/week_1228/question_band/SECOND_READING_agent.md` and one case of the judge's. Where section 17 differs, this section holds.
+
+**The four-hour limit applies at every offset,** not only 2 to 4 cm off. Section 17's "from 4 cm on, under 2 cm nothing is changed" is said of the band's rule alone.
+
+1. **A closing without a proof is not taken for one.** After the limit, two places, or a mean within 2 cm nothing has shown that the held place is right. A station refused again within two hours was begun afresh at once with 3 mm stated for its place. Now it is asked in full, and a fresh start after a second such closing states the floors of "moved" (20, 20, 40 mm). The mark is the last field of the saved line SQ, written only where it is set.
+2. **The second receiver stands for half an hour without a break too.** The mean of the two is read once more as a move (2 cm and three sigmas). The two together state the height within 10 mm, as one full proof does; until then the second one goes on.
+3. **The second receiver may state up to 4 mm east and north.** The first one gives the place; the second one says which of two places it is, so it has to exclude the held one by five of its sigmas from the smallest move on: 2 cm over 5. What agrees is not widened by it.
+4. **At the limit a second receiver that stands with the first is the answer,** the height as well known as it is. Without one the question closes at the held place, without a proof. A station moved 3.5 cm had been closed at its old place there, its second receiver stating 3.6 mm.
+5. **An adoption in place begins the verdict's windows anew,** as they are for a station that was out. S18 had been asked again 24 minutes after its cold entry.
+
+| the simulator day | c8f415d | section 17 | now |
+|---|---|---|---|
+| S18 adopted, after its asking | never | 186 min | 216 min |
+| S18, level and 3D at 23:30 | 20.5, 20.7 mm | 0.4, 1.7 mm | 0.5, 3.9 mm |
+| S18, held link-epochs before and from 14:00 | 10,692, 0 | 12,587, 9,725 | 10,449, 9,696 |
+| S18, longest without a held link | 421 min | 54 min | **154 min** |
+| wrong held, tree | 236, 0 | 236, 0 | 236, 0 |
+
+**The 154 minutes miss the managing session's bar of two hours.** They are two bars on new integers in a row: the question's own, set again at 10:01, to the adoption at 10:57, and that of a return, to its first ordinary window at 12:31. From 11:50 on most of its links are refused by that bar alone.
+
+**A station at rest in the band** (ENTR00USA, 2026 day 312; four arms of eight hours): in two its first receiver stood 21 mm off for half an hour and was written down at 03:00; the second one never came into the band, settled 14.8 mm off, and the question closed at the held place at 04:05, 51 minutes later than on c8f415d. No adoption in any arm. In the other two a stop fell into the question, and the limit ended it at 05:40, 45 minutes sooner.
+
+**The record's 19 networks:** the same bytes as c8f415d in the products and every table. **The 21 led cases:** 4,660 wrong link-epochs, held and tree, for 4,660; S49 and S50 with four hours of faulty codes end at the limit as in section 17.
+
+**Not shown in a run:** points 1, 3 and 4 (unit cases only), a mean within 2 cm, two places. A unit case reaches the band's rule through the question's epoch and fails without it.
+
+Tasks `qb_S3`, `qb_entr3`, `qb_net3` (c2d078d), `qb_S5`, `qb_entr5`, `qb_net5`, `qb_led5` (5c96a83); forecasts `FORECAST_3.md`, `FORECAST_5.md`.
