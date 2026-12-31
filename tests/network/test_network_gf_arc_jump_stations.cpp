@@ -7,10 +7,15 @@
  * the hybrid form: warm terms, cold terms (a station that came three epochs ago), absent terms (a station without
  * ionosphere-free samples, one with three satellites), an own scale of nothings that is refused, a (4, 5) slip that is
  * flagged, a step no integer pair fits, and an absent station.  The history is built once on one thread; the last two
- * epochs then run on a copy at each thread count.  Doubles are compared as bytes.
+ * epochs then run on a copy at each thread count.  Doubles are compared as bytes.  A probe shows that more than one
+ * thread really ran where more than one is asked; without OpenMP, or on one processor, the comparisons are skipped.
  */
 
 #include <gtest/gtest.h>
+
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 #include "config/GnssConfig.hpp"
 #include "network/diag/RunTraces.hpp"
@@ -259,6 +264,23 @@ GfDecisionCounts countsFromTerms(const Decided& r) {
     return n;
 }
 
+/// Why threads cannot be compared here; empty where they can.
+std::string noThreadsHere() {
+#ifdef _OPENMP
+    return omp_get_num_procs() > 1 ? "" : "one processor: a team of more than one thread cannot be shown";
+#else
+    return "built without OpenMP: the stations decide on one thread";
+#endif
+}
+
+/// The threads a parallel region gets when it asks for @p n_threads as gfDecideStations does.
+int teamSize(int n_threads) {
+    int team = 0;
+    #pragma omp parallel num_threads(n_threads) reduction(+ : team)
+    team += 1;
+    return team;
+}
+
 std::size_t flagsAt(const Decided& r, int station) {
     const auto& stepped = r.steps[static_cast<std::size_t>(station)].stepped;
     return static_cast<std::size_t>(std::count_if(stepped.begin(), stepped.end(),
@@ -286,16 +308,20 @@ TEST(GfArcJumpStations, TheLastEpochHoldsEveryKindOfTermAndDecision) {
 }
 
 TEST(GfArcJumpStations, TheHybridDecisionsAreTheSameBytesAtAnyThreadCount) {
+    if (const std::string why = noThreadsHere(); !why.empty()) GTEST_SKIP() << why;
     SlipQcChannel history;
     warmUp(history, hybridParams());
     const std::string serial = lastTwo(history, false, 1);
     ASSERT_GT(serial.size(), 10000u);
-    for (const int n_threads : {1, 2, 4, 10})
+    for (const int n_threads : {1, 2, 4, 10}) {
+        if (n_threads > 1) ASSERT_GT(teamSize(n_threads), 1) << n_threads << " threads asked, one ran";
         for (int run = 0; run < 5; ++run)
             ASSERT_TRUE(lastTwo(history, true, n_threads) == serial) << n_threads << " threads, run " << run;
+    }
 }
 
 TEST(GfArcJumpStations, TheJointDecisionsAreTheSameBytesAtAnyThreadCount) {
+    if (const std::string why = noThreadsHere(); !why.empty()) GTEST_SKIP() << why;
     SlipQcChannel history;
     warmUp(history, jointParams());
     {
@@ -307,9 +333,11 @@ TEST(GfArcJumpStations, TheJointDecisionsAreTheSameBytesAtAnyThreadCount) {
         EXPECT_FALSE(qc.hist[0].gf_joint_sta_scales.empty());
     }
     const std::string serial = lastTwo(history, false, 1);
-    for (const int n_threads : {1, 2, 4, 10})
+    for (const int n_threads : {1, 2, 4, 10}) {
+        if (n_threads > 1) ASSERT_GT(teamSize(n_threads), 1) << n_threads << " threads asked, one ran";
         for (int run = 0; run < 5; ++run)
             ASSERT_TRUE(lastTwo(history, true, n_threads) == serial) << n_threads << " threads, run " << run;
+    }
 }
 
 // The whole drain adds each station's counts to the run's exactly once: they are formed a second time from the terms.
