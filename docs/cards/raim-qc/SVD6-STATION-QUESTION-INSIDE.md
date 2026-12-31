@@ -418,3 +418,13 @@ Found in the frame's draw (`gates/week_1228/reports/frame-proof_02.md`, bar H10)
 **Not mended here.** KFRC at qore_4 stays in on today's rule, whose route B opened it. With the field on 17 stations were over its limit where 18 are needed, and KFRC was not opened: that is the field's reading. And today's rule has the same fault at stations opened without the field: PSPT in rsim_3 went out while the network carried it with 40 mm stated. It is left, for the bytes of the armed posture have to stay.
 
 Tasks `qp_r1`, `qp_q1`, `qp_o1`, `qp_same1`, `qp_long1`; forecasts `FORECAST_a.md`, `FORECAST_a2.md` in `gates/week_1228/question_place/`.
+
+## 15. 2026-12-30: the carried place after a return, and two limits of section 14
+
+From the second reading of section 14 (`gates/week_1228/question_place/SECOND_READING_reader-c.md`, points 1 to 3).
+
+**A station born again since its opening** is read from its held coordinate, which is then the proven one, and may begin afresh there. The opening's record outlives a removal and a return, and section 14's rule did not ask for this. No run on file has the case: it is shown by a unit case only. Inside `network.station_open_move_field`, no new key.
+
+**Limit 1: after one large move no opened station of the network begins afresh.** With the place key every station that was read over the stop is opened (44 or 45 of 45 in each simulated case with a move). An opening that has ended never lapses, and the saved state carries it on. The fresh start of a station refused again at a place found right is therefore off in that network from then on, except at a station born again since or gone back at a give-back. Not beginning afresh at the old coordinate is right. A fresh start at the carried or the settled place is missing, and is not built.
+
+**Limit 2: KFRC (qore_2) and PSPT (qore_5) are no gain, only no loss.** The table of section 14 shows them as "in" beside JUNT and P375. Against the planted moves their own receivers were right (11 and 22 mm off) and the network was wrong (113 and 73 mm off, with 27 and 22 mm stated) when they went out on 39fd8aa. Staying in, both have every link refused to the end of the data. The other way to the right place is the way out and two proofs. Which of the two gives them integers first is not shown.
