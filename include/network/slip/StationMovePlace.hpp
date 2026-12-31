@@ -50,11 +50,12 @@
  * centimetres, since that sigma is the test's own tolerance, and goes on settling by as much; with its mean held, the whole network walks by
  * that amount instead (80 mm at one stop).
  *
- * A station that goes back takes its state with it.  What it learned since the return it learned at the given place, which was stated at a
- * centimetre: its float ambiguities stand off by cycles where they state a tenth (one station decided nine wrong integers from them and
- * walked 14 cm in height).  So its place is known to the prior's own sigma again, without its ties, and every carried ambiguity that is not
- * fixed begins anew, as after a slip on each (@ref passAStationFloatArcs, event @c pos_restart, @c form=floats): new links wait until these
- * have settled at the old place.  Held links and the edges of the phase datum's tree stay.
+ * A station that goes back takes its state with it.  Most of its links were given up at the opening, so its wet delay and its float
+ * ambiguities were learned from nearly nothing, at a place that is not its own.  At one station of 357 the wet delay stood 100 mm off at a
+ * stated 18, the floats up to two cycles at two tenths; it decided nine wrong integers and walked 14 cm in height.  So the place is known to the
+ * prior's own sigma again, without its ties, the wet delay is erased, and every carried ambiguity that is not fixed begins anew, as after a
+ * slip on each (@ref passAStationFloatArcs, event @c pos_restart, @c form=floats): new links wait until these have settled at the old place.
+ * Held links and the edges of the phase datum's tree stay; with the place they give the wet delay back.
  *
  * So a station that could not be read goes back too.  It was opened only because of the field, and the judge has just said that nobody moved: it
  * stands at its old place again, at the sigma it was known to before the opening and the prior's own.  The ties of its loose position to its other

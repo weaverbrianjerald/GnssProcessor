@@ -650,6 +650,7 @@ TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLin
         e->coupling.resize(2);
         e->blk_idx = 3;
     }
+    net::put(n.fx->ctx().entities.stations, StationId{0}, &net::StationState::zwd) = LocalCarry{0.02, 3e-4, n.now_s};
     judgeAfter(n, 30.0);
     ASSERT_EQ(n.count().place_judged, (Say{{"give_back", 1}}));
     const net::StationPositionCarry& pc = n.pos(0);
@@ -678,6 +679,7 @@ TEST(StationMovePlace, AStationThatGoesBackBeginsItsFloatsAnewAndKeepsItsHeldLin
         for (const char* sig : {"_L1C", "_L2W"}) want.insert(std::string(s) + sig);
     EXPECT_EQ(of0, want);
     EXPECT_FALSE(n.pos(0).opening->restart);
+    EXPECT_EQ(net::get(n.fx->ctx().entities.stations, StationId{0}, &net::StationState::zwd), nullptr) << "learned anew with the floats";
     EXPECT_EQ(n.rows({"pos_restart", "STA0,", "arcs=12;", "form=floats"}), 1);
     RelevelEpochState again;
     restart(again);

@@ -347,8 +347,8 @@ void networkStationPlaceJudge(NetworkRunContext& ctx, const std::vector<NetStati
     if (j.verdict != PlaceVerdict::Old) return;
 
     // Back to the old places at the prior's own sigmas, as a new opening: the station settles and joins the frame by the response's own test.
-    // Its float ambiguities were learned at the given place, stated at a centimetre, and are cycles off by more than they state: they begin
-    // anew at the old one (passAStationOpenRestartStage, in this epoch's PASS A), and with them the ring fix's windows and the wet delay's sigma.
+    // Its wet delay and its float ambiguities were learned at the given place, with few links held: they begin anew at the old one
+    // (passAStationOpenRestartStage, in this epoch's PASS A), and with them the ring fix's windows.
     for (const int s : of) {
         net::StationPositionCarry& pc = *net::get(sta_rows, StationId{s}, &net::StationState::pos);
         const std::array<double, 3> moved = openAtOldPlace(ctx.knobs, pc, now_s);

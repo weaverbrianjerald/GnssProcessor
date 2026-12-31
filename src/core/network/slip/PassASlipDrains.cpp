@@ -18,6 +18,7 @@
 #include "network/state/Entities.hpp"         // net::relevelPendMap, net::assignSatFlags
 #include "network/ar/ArSuspect.hpp"           // arSuspectNote
 #include "network/carry/Inject.hpp"           // the injected free_epoch directive
+#include "network/carry/ZwdCarry.hpp"         // zwdEventRespond: a station back at its old place
 #include "config/GnssConfig.hpp"
 #include "filter/StateKeySchema.hpp"           // StateKeys::makeAmbiguityKey (the slip mask)
 #include "math/Coordinates.hpp"                // the axes of a station's move
@@ -1054,6 +1055,10 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
                                                         carry_slipped_ambs, relevel_ptr,
                                                         relevel_ptr != nullptr ? &relevel_pend : nullptr,
                                                         since || floats ? &born : nullptr);
+        // The wet delay goes with the floats: it was learned with them, and what a slip adds to its sigma does not cover it.  The place is known
+        // and the held links stand, so the next solve finds it again.
+        if (floats && zwdEventRespond(sta_rows, i, ZwdEdgeCause::SlipLatch, now_s, /*inflate_m=*/0.0, ctx.counters))
+            traces.emitEvent(se.time, "ZWD", "slip_latch", "", stations[ui].name, std::nullopt, std::nullopt, "erase", "no_prior_this_epoch;via=back_at_old_place");
         const bool latched = carry_warm && relevel_ptr != nullptr;
         if (latched) qc_cnt.relevel_free_marked += arcs;
         if (since) {
