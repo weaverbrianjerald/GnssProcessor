@@ -200,6 +200,7 @@ struct StationQuestionCounters {
     double    second_minutes = 0.0;   ///< Minutes from the last proof written down to the one that agreed, summed.
     // The bar (network/qc/StationBar.hpp).
     long long bars = 0;               ///< Bars begun: at a question, again while it stands, at a return.
+    long long bars_spared = 0;        ///< Bars a question did not set or widen, a first proof 2 to 4 cm off standing.
     long long bars_widened = 0;       ///< Bars of some constellations made the whole station's: another one asked, or the proof settled elsewhere.
     long long bars_return = 0;        ///< Of the bars, at a return.
     long long bar_given_up = 0;       ///< Integers given back at a bar's begin or widening after the question.

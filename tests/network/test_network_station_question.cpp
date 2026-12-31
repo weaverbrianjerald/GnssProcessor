@@ -38,6 +38,7 @@
 #include "network/driver/RunTypes.hpp"
 #include "network/driver/SetupResult.hpp"
 #include "network/qc/StationAsk.hpp"
+#include "network/qc/StationBar.hpp"
 #include "network/qc/StationQuestion.hpp"
 #include "network/qc/StationReturn.hpp"
 #include "network/qc/StationReturnChecks.hpp"
@@ -343,6 +344,40 @@ TEST(StationQuestionRun, NoAnswerWithinTheLimitItGoesOnAtItsHeldPlace) {
     EXPECT_EQ(r.rec().adoptions, 0);
     EXPECT_GT(r.rec().ask.again_s, r.now());   // the wait after a closing at the held place
     EXPECT_TRUE(r.rec().ask.unproven);
+}
+
+TEST(StationQuestionRun, WhileAFirstProofStandsNoNewBarIsSetAndNothingIsGivenBack) {
+    for (const bool first : {false, true}) {
+        QuestionRun r(first ? "spared" : "barred_again", armQuiet);
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        NetworkRingFix& rf = *r.fx->ctx().carry.ring_fix;
+        r.run(7 * 20 + 1, 6);
+        ASSERT_TRUE(r.rec().ask.open() && r.rec().ask.barred());
+        if (first) {
+            r.rec().first_proof.settled_s = r.now();
+            r.rec().first_proof.of_out_s = r.rec().ask.open_s;
+        }
+        r.run(20, 6);
+        EXPECT_TRUE(r.rec().ask.barred());   // the bar that was there stays
+        EXPECT_EQ(r.q().bars_spared, 0);
+        r.run(3 * 20, 0);
+        ASSERT_FALSE(r.rec().ask.barred());   // and has its own end
+        RingFixLink& L = rf.links[{3, "G05", "L1C", "L2W"}];
+        L.held = true;
+        L.decided_s = r.now() + 30.0;
+        r.run(20, 6);
+        EXPECT_TRUE(r.rec().ask.open());
+        EXPECT_EQ(r.rec().ask.barred(), !first);
+        EXPECT_EQ(rf.links.at({3, "G05", "L1C", "L2W"}).held, first);
+        EXPECT_EQ(r.q().bars_spared > 0, first);
+        SyncedEpoch se;   // its second receiver settles elsewhere
+        se.time.week = 2444;
+        se.time.tow = 261060.0 + 30.0 * r.epoch;
+        NetworkEpoch ep(se);
+        stationBarBegin(r.fx->run(), ep, 3, {}, "elsewhere");
+        EXPECT_EQ(r.rec().ask.barred(), !first);
+        if (!first) { EXPECT_EQ(r.rec().ask.bar_by, StationBarBy::Elsewhere); }
+    }
 }
 
 TEST(StationQuestionRun, NobodyGoesOutAndNobodyIsBarred) {

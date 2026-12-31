@@ -546,8 +546,10 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
                 q.second_differed, q.second_held, ctx.counters.rc_word_withheld);
     v.log->info("Network (station verdict, 2 to 4 cm off): {} proof(s) stood there for half an hour, a second "
                 "receiver begun with the station in; {} time(s) it stood at the same place and the station was adopted there, {} time(s) at "
-                "another and {} time(s) with a mean within 2 cm, the question closed at the held place.  {} question(s) closed there without an answer after {:.0f} h.",
-                q.near_asked, q.near_adopted, q.near_differed, q.near_mean_held, q.limit_closed, kStationQuestionLimitS / 3600.0);
+                "another and {} time(s) with a mean within 2 cm, the question closed at the held place.  {} question(s) closed there without an answer after {:.0f} h.  "
+                "{} bar(s) not set or widened while a first proof stood.",
+                q.near_asked, q.near_adopted, q.near_differed, q.near_mean_held, q.limit_closed, kStationQuestionLimitS / 3600.0,
+                q.bars_spared);
     if (!stationQuestionBars(ctx.knobs.station_question)) return 0;
     const NetworkRingFix* rf = ctx.carry.ring_fix.get();
     v.log->info("Network (station verdict, the bar): ARMED, datum roles {}.  {} bar(s) begun ({} at a return), {} made the whole "

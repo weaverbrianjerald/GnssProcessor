@@ -58,7 +58,19 @@ void stationBarBegin(NetworkRun& run, const NetworkEpoch& ep, int station, const
     // ---- End of the bindings ----
     const std::string_view why(cause);
     const bool elsewhere = why == "elsewhere", again = why == "again";
-    net::StationAskState& q = net::put(sta_rows, StationId{station}, &net::StationState::verdict).ask;
+    net::StationVerdictRecord& rec = net::put(sta_rows, StationId{station}, &net::StationState::verdict);
+    net::StationAskState& q = rec.ask;
+    // A first proof 2 to 4 cm off stands: the bar that is there stays as it is, a new one is not set and nothing is given back.
+    if (q.open() && rec.first_proof.standsFor(q.open_s)) {
+        const bool there = q.barred() && (q.bar_of.empty() || (!elsewhere && std::all_of(systems.begin(), systems.end(), [&q](char c) { return q.names(c); })));
+        if (there) return;
+        ++n.bars_spared;
+        if (topo)
+            run.traces.emitEvent(time, "TOPOLOGY", "sta_bar_spared", "", name, (TimeUtils::continuousGpsSeconds(time) - rec.first_proof.settled_s) / 60.0,
+                                 std::nullopt, "keep", fmt::format("cause={};asked={};barred={}", cause, systems.empty() ? "all" : systems,
+                                                                   q.barred() ? q.bar_of : "none"));
+        return;
+    }
     // What the barred constellations decided since the last ordinary window; at the question itself it is given back already.
     const auto giveBack = [&]() {
         const long long given = again ? networkRingFixReleaseStationSince(run, ep, station, q.ordinary_s, systems) : 0;
