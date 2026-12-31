@@ -8,6 +8,7 @@
  */
 
 #include "network/slip/GfArcJump.hpp"
+#include "network/slip/GfArcJumpStages.hpp"   // the drain's stages: step, terms, decide
 
 #include "common/Constants.hpp"
 #include "network/driver/SetupResult.hpp"   // NetworkSetupResult::stations (run-end names)
@@ -30,6 +31,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -582,45 +584,8 @@ void gfJumpTrackMax(double abs_r, double& max_m, std::string& max_id,
     max_id = fmt::format("{}|{}@{:.0f}|el={:.1f}", station, sat, tow, el_deg);
 }
 
-/// One station's dual-band arcs stepped at this epoch; @c arcs is parallel to @c stepped under the joint and the hybrid
-/// form (jointArmed), else empty.
-struct GfStationStep {
-    bool live{false};
-    std::vector<std::pair<const RawSlipObs*, GfArcJumpVerdict>> stepped;
-    std::vector<GfArcJumpArc*> arcs;
-};
+}  // namespace
 
-/// One tested line of sight's terms of the hybrid form.
-struct GfHybridLink {
-    double raw[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};     ///< r, the MW step, the IF-TD sample (m)
-    double unit[3]{1.0, 1.0, 1.0};       ///< M, 1, the elevation map
-    double s_own[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};   ///< the own scale (m)
-    double med[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};     ///< the station's leave-one-out centre (term units)
-    double s_cs[3]{kGfHybNaN, kGfHybNaN, kGfHybNaN};    ///< ...and scale (term units)
-};
-
-/// The hybrid form's cold terms, fitted on the network's pool of the epoch: each term's degrees of freedom and scale
-/// factor (NaN when the pool forms no fit).
-struct GfHybridFit {
-    double nu[3] = {kGfHybNaN, kGfHybNaN, kGfHybNaN};
-    double k[3]  = {kGfHybNaN, kGfHybNaN, kGfHybNaN};
-    double least_own{0.0};      ///< The least share of an own ionosphere-free scale (gfArcJumpOwnScaleBelieved); 0: every one is believed.
-    double network_if{kGfHybNaN};   ///< The network's typical scale of the ionosphere-free term: the median of its lines of sight's s_cs.
-};
-
-/// The joint or hybrid form's decision per stepped line of sight of one station, parallel to GfStationStep::stepped.
-struct GfJointDecisions {
-    explicit GfJointDecisions(std::size_t n)
-        : t(n, kGfHybNaN), has_if(n, 0), present(n, 0), pair(n, {0, 0}), p(n, kGfHybNaN) {}
-    std::vector<double> t;                    ///< The statistic; NaN without a term
-    std::vector<char>   has_if;               ///< The ionosphere-free term was used
-    std::vector<char>   present;              ///< The present bar would have flagged it
-    std::vector<std::pair<int, int>> pair;    ///< The best integer pair
-    std::vector<double> p;                    ///< The hybrid form's p-value
-};
-
-/// Step every present station's dual-band arcs (the test is pure on the arc).  The hybrid form's cold terms are fitted
-/// on the whole network's pool, so every station steps before any decides.
 std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<bool>& present, int n_live,
                                           double now_s) {
     const GfArcJumpParams& p = qc.params.gf_jump;
@@ -651,9 +616,6 @@ std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<b
     return steps;
 }
 
-/// The hybrid form's terms (file banner, "The hybrid form"): each tested line of sight's three values, its
-/// own scale where its history holds m values, the station's leave-one-out centre and scale, and the
-/// network's pool of standardized values that fits the cold terms' Student t.
 std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vector<GfStationStep>& steps,
                                                      GfHybridFit& fit) {
     const GfArcJumpParams& p = qc.params.gf_jump;
@@ -716,11 +678,13 @@ std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vec
     return hyb;
 }
 
-/// The hybrid form: every tested line of sight's decision from its three terms, then its arc settles on it.
-void gfHybridDecide(SlipQcChannel& qc, GfStationStep& S, const std::vector<GfHybridLink>& hyb, const GfHybridFit& fit,
-                    GfJointDecisions& d) {
-    const GfArcJumpParams& p = qc.params.gf_jump;
-    GfArcJumpCounters& C = qc.counters.gf_jump;
+namespace {
+
+/// The hybrid form at one station: every tested line of sight's decision from its three terms, then its arc settles
+/// on it.  Writes the station's own step, arcs and decisions alone.
+void gfHybridDecide(const GfArcJumpParams& p, GfStationStep& S, const std::vector<GfHybridLink>& hyb,
+                    const GfHybridFit& fit, GfJointDecisions& d) {
+    GfDecisionCounts& C = d.counts;
     auto& stepped = S.stepped;
     for (std::size_t k = 0; k < stepped.size(); ++k) {
         auto& v = stepped[k].second;
@@ -729,24 +693,24 @@ void gfHybridDecide(SlipQcChannel& qc, GfStationStep& S, const std::vector<GfHyb
         double y[3], sc[3], nu[3];
         for (int t = 0; t < 3; ++t) {
             y[t] = sc[t] = nu[t] = kGfHybNaN;
-            if (!std::isfinite(L.raw[t])) { ++C.hybrid_terms_none; continue; }
+            if (!std::isfinite(L.raw[t])) { ++C.terms_none; continue; }
             const bool has_own  = std::isfinite(L.s_own[t]) && L.s_own[t] > 0.0;
             const bool has_cold = std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0 && std::isfinite(fit.nu[t]);
             // The ionosphere-free value is what a fit by medians left: m nothings in a row are no noise.
             const bool refused  = t == 2 && fit.least_own > 0.0 && has_own && has_cold
                                && !gfArcJumpOwnScaleBelieved(L.s_own[t], L.unit[t] * L.s_cs[t] * fit.k[t],
                                                              L.unit[t] * fit.network_if * fit.k[t], fit.least_own);
-            if (refused) ++C.hybrid_own_refused;
+            if (refused) ++C.own_refused;
             if (has_own && !refused) {
                 y[t] = L.raw[t]; sc[t] = L.s_own[t]; nu[t] = static_cast<double>(p.hybrid_m);
-                ++C.hybrid_terms_warm;
+                ++C.terms_warm;
             } else if (has_cold) {
                 y[t]  = L.unit[t] * (L.raw[t] / L.unit[t] - L.med[t]);
                 sc[t] = L.unit[t] * L.s_cs[t] * fit.k[t];
                 nu[t] = fit.nu[t];
-                ++C.hybrid_terms_cold;
+                ++C.terms_cold;
             } else {
-                ++C.hybrid_terms_none;
+                ++C.terms_none;
             }
         }
         d.has_if[k] = std::isfinite(y[2]) && std::isfinite(sc[2]) && sc[2] > 0.0;
@@ -759,16 +723,16 @@ void gfHybridDecide(SlipQcChannel& qc, GfStationStep& S, const std::vector<GfHyb
         // ratio's decision point) and no slip is rejected at alpha: a step no integer pair fits is not a slip.
         const bool flag = std::isfinite(d.p[k]) && d.p[k] < kGfArcJumpHybridAlpha && d.t[k] > 0.0;
         if (std::isfinite(d.p[k]) && d.p[k] < kGfArcJumpHybridAlpha && !(d.t[k] > 0.0))
-            ++C.hybrid_rejects_no_pair;
+            ++C.rejects_no_pair;
         gfArcJumpSettle(*S.arcs[k], v, flag, p);
     }
 }
 
-/// The joint form: every tested line of sight's decision from its three residuals, then the arcs
-/// settle on it (file banner, "The joint form").
-void gfJointDecide(SlipQcChannel& qc, int i, GfStationStep& S, GfJointDecisions& d) {
-    const GfArcJumpParams& p = qc.params.gf_jump;
-    RawSlipHistory& h = qc.hist[static_cast<std::size_t>(i)];
+/// The joint form at station @p i: every tested line of sight's decision from its three residuals, then the arcs
+/// settle on it (GfArcJump.hpp, "The joint form").  Writes the station's own step, arcs, trailing scales (@p h) and
+/// decisions alone.
+void gfJointDecide(const GfArcJumpParams& p, const RawSlipEpoch& epoch, int i, RawSlipHistory& h, GfStationStep& S,
+                   GfJointDecisions& d) {
     auto& stepped = S.stepped;
     // The station's disturbance level: each arc's second difference over its slant factor.
     std::vector<double> vs(stepped.size(), std::numeric_limits<double>::quiet_NaN());
@@ -807,8 +771,8 @@ void gfJointDecide(SlipQcChannel& qc, int i, GfStationStep& S, GfJointDecisions&
         double y[3] = {v.r_m, v.mw_y_m, std::numeric_limits<double>::quiet_NaN()};
         double sc[3] = {gfArcJumpSlantFactor(row.elev_deg) * s_level, v.mw_s_m,
                         std::numeric_limits<double>::quiet_NaN()};
-        const auto itf = qc.epoch.if_td_sample.find({i, row.satellite, row.sig1 + "_" + row.sig2});
-        if (itf != qc.epoch.if_td_sample.end()) {
+        const auto itf = epoch.if_td_sample.find({i, row.satellite, row.sig1 + "_" + row.sig2});
+        if (itf != epoch.if_td_sample.end()) {
             y[2]  = itf->second.first;
             sc[2] = itf->second.second;
         }
@@ -818,6 +782,44 @@ void gfJointDecide(SlipQcChannel& qc, int i, GfStationStep& S, GfJointDecisions&
         const bool flag = std::isfinite(d.t[k]) && d.t[k] > p.joint_bar;
         gfArcJumpSettle(*S.arcs[k], v, flag, p);
     }
+}
+
+}  // namespace
+
+std::vector<GfJointDecisions> gfDecideStations(SlipQcChannel& qc, std::vector<GfStationStep>& steps,
+                                               const std::vector<std::vector<GfHybridLink>>& hyb,
+                                               const GfHybridFit& fit, bool parallel_on, int n_threads) {
+    const GfArcJumpParams& p = qc.params.gf_jump;
+    std::vector<GfJointDecisions> decided(steps.size());
+    if (!p.jointArmed()) return decided;   // the present test decided as it stepped
+    const RawSlipEpoch& epoch = qc.epoch;
+    const int n_sta = static_cast<int>(steps.size());
+    #pragma omp parallel for schedule(dynamic) num_threads(n_threads) if(parallel_on)
+    for (int i = 0; i < n_sta; ++i) {
+        const std::size_t si = static_cast<std::size_t>(i);
+        GfStationStep& S = steps[si];
+        if (!S.live) continue;
+        GfJointDecisions& d = decided[si];
+        try {
+            d = GfJointDecisions(S.stepped.size());
+            if (p.hybrid_m > 0) gfHybridDecide(p, S, hyb[si], fit, d);
+            else                gfJointDecide(p, epoch, i, qc.hist[si], S, d);
+        } catch (...) {
+            d.error = std::current_exception();   // must not leave the parallel region: rethrown at the station's answer
+        }
+    }
+    return decided;
+}
+
+namespace {
+
+/// Add one station's decision counts to the run's.
+void gfAddDecisionCounts(GfArcJumpCounters& C, const GfDecisionCounts& n) {
+    C.hybrid_terms_none      += n.terms_none;
+    C.hybrid_terms_warm      += n.terms_warm;
+    C.hybrid_terms_cold      += n.terms_cold;
+    C.hybrid_own_refused     += n.own_refused;
+    C.hybrid_rejects_no_pair += n.rejects_no_pair;
 }
 
 /// The counters of one tested line of sight under the joint or hybrid form.
@@ -880,7 +882,8 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                                RelevelEpochState* relevel,
                                std::map<std::tuple<int, std::string, std::string>,
                                         RelevelPend>* relevel_pend,
-                               const CommonBandEpoch* common_band) {
+                               const CommonBandEpoch* common_band,
+                               bool parallel_on, int n_threads) {
     const GfArcJumpParams& p = qc.params.gf_jump;
     if (!p.armed || !qc.epoch.computed) return;
     if (qc.hist.size() < qc.epoch.rows.size()) qc.hist.resize(qc.epoch.rows.size());
@@ -901,16 +904,19 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
     const std::vector<std::vector<GfHybridLink>> hyb =
         hybrid ? gfHybridTerms(qc, steps, fit) : std::vector<std::vector<GfHybridLink>>(steps.size());
 
-    // Decide and answer, station by station in order.
+    // The decisions, each station by its own task: no answer below writes anything a decision reads.
+    const std::vector<GfJointDecisions> decided = gfDecideStations(qc, steps, hyb, fit, parallel_on, n_threads);
+
+    // The answers, station by station in order.
     for (int i = 0; i < n_live; ++i) {
-        GfStationStep& S = steps[static_cast<std::size_t>(i)];
+        const GfStationStep& S = steps[static_cast<std::size_t>(i)];
         if (!S.live) continue;
         RawSlipHistory& h = qc.hist[static_cast<std::size_t>(i)];
         const std::string& sta_name = stations[static_cast<std::size_t>(i)].name;
-        auto& stepped = S.stepped;
-        GfJointDecisions d(stepped.size());
-        if (hybrid)     gfHybridDecide(qc, S, hyb[static_cast<std::size_t>(i)], fit, d);
-        else if (joint) gfJointDecide(qc, i, S, d);
+        const auto& stepped = S.stepped;
+        const GfJointDecisions& d = decided[static_cast<std::size_t>(i)];
+        if (d.error) std::rethrow_exception(d.error);
+        gfAddDecisionCounts(C, d.counts);
         double s_sta_m = std::numeric_limits<double>::quiet_NaN();
         if (witness_rule) {
             std::vector<double> scales;
