@@ -332,6 +332,7 @@ TEST(StationQuestionRun, NoAnswerWithinTheLimitItGoesOnAtItsHeldPlace) {
     EXPECT_EQ(r.rec().state, S::In);
     EXPECT_EQ(r.rec().adoptions, 0);
     EXPECT_GT(r.rec().ask.again_s, r.now());   // the wait after a closing at the held place
+    EXPECT_TRUE(r.rec().ask.unproven);
 }
 
 TEST(StationQuestionRun, NobodyGoesOutAndNobodyIsBarred) {
@@ -587,6 +588,35 @@ TEST(StationQuestionRun, WhatWasDecidedWhileItStoodIsLetGoAtItsClosing) {
     EXPECT_EQ(q.held_back, "*");
     EXPECT_EQ(r.q().fresh, 0);
     EXPECT_FALSE(r.rec().return_pending);
+}
+
+TEST(StationQuestionRun, RefusedAgainAfterAClosingWithoutAProofItIsAskedInFull) {
+    QuestionRun r("unproven", armQuiet);
+    r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+    const auto close = [&r]() {
+        SyncedEpoch se;
+        se.time.week = 2444;
+        se.time.tow = 261060.0 + 30.0 * r.epoch;
+        NetworkEpoch ep(se);
+        ep.clock.pl_now_s = r.now();
+        r.proofSince(6000.0);
+        stationQuestionCloseUnproven(r.fx->run(), ep, 3, r.rec());
+        r.rec().ask.p_ask = 1.0;
+    };
+    r.run(7 * 20 + 1, 6);
+    ASSERT_TRUE(r.rec().ask.open());
+    close();
+    ASSERT_TRUE(r.rec().ask.easesSince(r.now()));   // as after a proof: only what was proven differs
+    r.run(20, 6);
+    EXPECT_TRUE(r.rec().ask.open());
+    EXPECT_EQ(r.n().opened, 2);
+    EXPECT_EQ(r.q().fresh_at_once, 0);
+    EXPECT_FALSE(r.rec().ask.unproven);
+    // Its second closing in a row without one begins it afresh, at what would be called a move and not at 3 mm.
+    close();
+    EXPECT_EQ(r.q().fresh, 1);
+    EXPECT_EQ(r.rec().return_sigma_enu[0], R::kFloorHM);
+    EXPECT_EQ(r.rec().return_sigma_enu[2], R::kFloorUM);
 }
 
 TEST(StationQuestionRun, ALinkThatStillHoldsKeepsItFromAFreshStartAtOnce) {
@@ -1100,6 +1130,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     w.rec().ask.again = true;
     w.rec().ask.dropped = 1;
     w.rec().ask.held_back = "GC";
+    w.rec().ask.unproven = true;
     w.rec().ask.restart_system = 'G';
     const net::StationAskState a = w.rec().ask;
     long long n = 0;
@@ -1124,6 +1155,8 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     EXPECT_TRUE(b.again);
     EXPECT_EQ(b.dropped, 1);
     EXPECT_EQ(b.held_back, "GC");
+    EXPECT_TRUE(b.unproven);
+    EXPECT_FALSE(r.rec(3).ask.unproven);
     EXPECT_TRUE(r.rec(3).ask.held_back.empty());
     EXPECT_FALSE(r.rec(3).ask.again);
     EXPECT_EQ(b.opened_first, a.opened_first);
@@ -1134,7 +1167,7 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
     // The line of a state from before the fresh start and the receivers dropped ends earlier: it is read as what it meant.
     const std::size_t from = text.find("SQ,ST13,"), to = text.find('\n', from);
     std::string line = text.substr(from, to - from);
-    for (const int fields : {16, 15, 13, 12}) {
+    for (const int fields : {17, 16, 15, 13, 12}) {
         while (std::count(line.begin(), line.end(), ',') >= fields) line.resize(line.rfind(','));
         QuestionRun old("state_old");
         old.fx->ctx().carry.resume.station_memory = text.substr(0, from) + line + text.substr(to);
@@ -1146,8 +1179,9 @@ TEST(StationQuestionState, AStandingQuestionCrossesAWarmResumeAndAnotherRunRefus
         EXPECT_EQ(o.ordinary_s, fields == 12 ? -1.0 : a.ordinary_s);
         EXPECT_EQ(o.fresh_s, fields >= 15 ? a.fresh_s : -1.0);
         EXPECT_EQ(o.again, fields >= 15);
-        EXPECT_EQ(o.dropped, fields == 16 ? 1 : 0);
-        EXPECT_TRUE(o.held_back.empty());   // not known: every constellation is let go at the closing
+        EXPECT_EQ(o.dropped, fields >= 16 ? 1 : 0);
+        EXPECT_FALSE(o.unproven);
+        EXPECT_EQ(o.held_back, fields == 17 ? "GC" : "");   // not known: every constellation is let go at the closing
     }
 
     QuestionRun off("state_off", [](nlohmann::json& j) { arm(j); j["network"]["station_verdict_question"] = "off"; });

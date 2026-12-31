@@ -189,21 +189,25 @@ bool stationNearStands(const StationUser& u) {
 StationNearWord stationNearProofWord(NetworkRun& run, const GnssTime& time, int station, net::StationVerdictRecord& rec,
                                      const StationUser& u) {
     StationQuestionCounters& q = run.ctx.counters.question;   // written
-    const bool stands = stationNearStands(u);
+    if (!stationNearStands(u)) return StationNearWord::Open;   // one of the two as well as the other
     if (!rec.first_proof.standsFor(rec.ask.open_s)) {
-        if (!stands) return StationNearWord::Open;
         stationFirstProofWrite(run, time, station, rec, u);
         return StationNearWord::WrittenDown;
     }
-    const Eigen::Vector3d first = sigmaOf(rec.first_proof);
-    const StationPlacesApart d = stationPlacesAgree(placeOf(rec.first_proof), first, stationSettledPlace(u), u.proof.at.sigma_enu);
-    // Before it has stood its own half hour, only within what two proofs like the first may differ by.
-    const bool at_once = d.agree() && d.across_m <= StationUserRule::kMovedSigmas * std::sqrt(2.0) * std::max(first.x(), first.y());
-    const bool agrees = at_once || (stands && d.agree());
-    if (!agrees && !stands) return StationNearWord::Open;
-    emitWord(run, time, run.setup.stations[static_cast<std::size_t>(station)].name, agrees ? "agrees" : "differs", rec.first_proof, d, u);
-    ++(agrees ? q.near_adopted : q.near_differed);
-    return agrees ? StationNearWord::Agrees : StationNearWord::Differs;
+    const StationPlacesApart d = stationPlacesAgree(placeOf(rec.first_proof), sigmaOf(rec.first_proof), stationSettledPlace(u),
+                                                    u.proof.at.sigma_enu);
+    StationNearWord word = StationNearWord::Differs;
+    if (d.agree()) {
+        const StationAdoptedPlace mean = stationTwoProofsPlace(rec.first_proof, u);
+        // The move is read once more, at the place that would be adopted; the height waits until the two know it as one full proof does.
+        if (!stationUserMoveOf(mean.offset_enu - u.place_enu, mean.sigma_enu).adopt) word = StationNearWord::MeanHeld;
+        else if (mean.sigma_enu.z() > StationUserRule::kSigmaUM) return StationNearWord::Open;
+        else word = StationNearWord::Agrees;
+    }
+    emitWord(run, time, run.setup.stations[static_cast<std::size_t>(station)].name,
+             word == StationNearWord::Agrees ? "agrees" : word == StationNearWord::MeanHeld ? "mean_held" : "differs", rec.first_proof, d, u);
+    ++(word == StationNearWord::Agrees ? q.near_adopted : word == StationNearWord::MeanHeld ? q.near_mean_held : q.near_differed);
+    return word;
 }
 
 StationAdoptedPlace stationTwoProofsPlace(const net::StationFirstProof& p, const StationUser& u) {

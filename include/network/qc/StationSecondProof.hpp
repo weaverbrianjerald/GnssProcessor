@@ -55,10 +55,12 @@
  * **2 to 4 cm off, the station stays in** while the second receiver works.  The place test reads one epoch's phases, which know a place to 7
  * to 25 mm and cannot name such a move; two receivers can.  A question's receiver stands there (@ref stationNearHolds) when the settle test
  * lacks at most the stated sigma of the height: the horizontal place is known by then, and the height takes 55 to 80 minutes more.  Once it
- * has stood for half an hour without a break it is written down for the question (@ref stationNearProofWord) and a second one begins.  That
- * one agrees at a window's close within what two proofs like the first may differ by, or after its own half hour within the bar of "agree":
- * the station is adopted at the weighted mean of the two (@ref stationTwoProofsPlace), whose height the two know about as well as one full
- * proof.  After its half hour at a third place the station stays where it is held (network/qc/StationQuestion.hpp).
+ * has stood for half an hour without a break it is written down for the question (@ref stationNearProofWord) and a second one begins, held
+ * to the same half hour: receivers of stations at rest pass through, and one window of the second would let two of them agree in passing.
+ * Where the two agree the station is adopted at their weighted mean (@ref stationTwoProofsPlace), if the mean is itself a move
+ * (@ref stationUserMoveOf) and the two together state the height within @ref StationUserRule::kSigmaUM, as one full proof does; until then
+ * the second one goes on.  A mean within 2 cm, or half an hour at a third place, leaves the station where it is held
+ * (network/qc/StationQuestion.hpp).
  *
  * Edges, events of @c network.trace_topology: @c sta_second_proof with the action "prove" (a proof written down, a new receiver
  * asked), "agrees", "differs" or "held" (what the new receiver said of the one before it), and @c sta_adopted, whose words name the
@@ -152,9 +154,10 @@ bool stationNearStands(const StationUser& u);
 
 /// What a receiver that stands 2 to 4 cm from the held place says to its question.
 enum class StationNearWord {
-    Open,          ///< Nothing yet.
+    Open,          ///< Nothing yet: its half hour is not over, or the two do not know the height yet.
     WrittenDown,   ///< The first of the question, after half an hour there: a second receiver has to agree.
-    Agrees,        ///< It stands where the first one did.
+    Agrees,        ///< Half an hour where the first one stood, and the mean of the two is a move.
+    MeanHeld,      ///< The same, but the mean lies within the floor of "moved": the held place.
     Differs,       ///< Half an hour at a third place.
 };
 

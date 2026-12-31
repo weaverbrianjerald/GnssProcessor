@@ -463,7 +463,8 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             n.given_up += given_up;
             // Refused again under the easing its closing at the held place left it with, and no link left that holds: no second
             // proof of the same place, it begins afresh now.  A datum receiver takes the question's way (out with its data).
-            if (bars && waiting && rec.ask.fresh_s < 0.0 && rec.ask.easesSince(rec.ask.again_s - R::kAgainS)
+            // Nor after a closing without a proof: nothing says there that the place is right, so it is asked in full.
+            if (bars && waiting && !rec.ask.unproven && rec.ask.fresh_s < 0.0 && rec.ask.easesSince(rec.ask.again_s - R::kAgainS)
                 && chainDatumReceiverOf(ep.events.phase_datum.chain.get(), name).empty() && linksStillHeld(run, tally, station) == 0
                 && !stationCarriedPlace(ctx, station)) {
                 const int asked = rec.ask.asked;

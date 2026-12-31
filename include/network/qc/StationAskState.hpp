@@ -74,6 +74,7 @@ struct StationAskState {
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
     double fresh_s{-1.0};     ///< When a closing at the held place last gave it a fresh start: no datum receiver for an hour, as after a return (continuous GPS seconds; -1: none).
     bool   again{false};      ///< The question that stands was asked within the wait after a closing at the held place, and no fresh start was given in this row of questions.
+    bool   unproven{false};   ///< The last question closed at the held place without a proof of it (four hours over, or two receivers that did not find it): what is asked within the wait is a whole question, never a fresh start at once.
     int    dropped{0};        ///< Receivers of the question that stands dropped for moving by more than they state (network/qc/StationSecondProof.hpp).
     double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
@@ -180,6 +181,7 @@ struct StationQuestionCounters {
     long long near_asked = 0;         ///< Proofs that stood 2 to 4 cm off for half an hour: written down, a second receiver begun, the station still in.
     long long near_adopted = 0;       ///< Second ones that stood at the same place: adopted there.
     long long near_differed = 0;      ///< Second ones that stood there for half an hour at a third place: closed at the held one.
+    long long near_mean_held = 0;     ///< Second ones that agreed, the mean of the two within 2 cm: closed at the held one.
     long long limit_closed = 0;       ///< Questions closed at the held place at the limit of a question.
     long long extended = 0;           ///< Proofs that went on past the limit, their receiver holding its integers.
     long long again_limit = 0;        ///< Proofs begun again: not settled within the limit.

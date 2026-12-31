@@ -22,7 +22,8 @@
  * | moves by more than it states, for the second time in one question | closed | goes out; its place is proved there |
  * | settles at another place, not taken by the place test | stands | stays in, the proof goes on |
  * | has stood 2 to 4 cm off for half an hour, the first of the question | stands | stays in, a second receiver begins |
- * | stands there too, the second one | closed | adopted there: it stays in and begins cold |
+ * | has stood there for half an hour too, the second one | closed | adopted at the mean of the two: it stays in and begins cold |
+ * | the same, the mean of the two within 2 cm | closed | stays in at its held place |
  * | has stood for half an hour at a third place | closed | stays in at its held place |
  * | is not settled after @ref StationUserRule::kSettleLimitS, its receiver holding its integers | stands | stays in, the proof goes on once for as long again |
  * | is not settled then, or its receiver holds none | stands | stays in, a new proof begins |
@@ -32,7 +33,12 @@
  * its proof said "elsewhere", barred every link, and began again to the day's end.  What one epoch cannot say a second receiver can
  * (network/qc/StationSecondProof.hpp, @ref stationQuestionNear).  Not a first one alone, nor at once: stations at rest stand there too, 14
  * times on file, eleven of them for no more than 25 minutes.  The station stays in, since one at rest would lose hours by going
- * out, and only the question's own bar holds.  From 4 cm on, or at the place test's word, everything is as it was.
+ * out, and only the question's own bar holds.  The limit of four hours holds for every question, however far off its receiver stands.
+ *
+ * **A closing without a proof is remembered** (@ref stationQuestionCloseUnproven): four hours over, two places, or a mean within 2 cm.  A
+ * station refused again within the wait is then asked in full.  The fresh start at once states the settle test's 3 mm for its place, because
+ * a proof settled there minutes ago; here none did.  Its second such closing begins it afresh at the floors of "moved".
+ *  From 4 cm on, or at the place test's word, everything is as it was.
  *
  * **What was decided shortly before is let go** (with a bar): the integers since the last ordinary window in the constellations that
  * asked, and those of the last hour (@ref kStationQuestionYoungS) in every one.  A fault of the station's data makes wrong integers
@@ -75,7 +81,7 @@
  * cause, so the cause may be what the solve carries of it.  Left as it was, a station was asked again five minutes after each of three
  * closings and held one link for three hours.  Not at the first closing: most stations go on well after it, and a fresh start costs
  * an hour of links.  When, by the bar's own word:
- * - **at once, at the asking,** when the station's links still come back from the bar that stood at the closing
+ * - **at once, at the asking,** when its last question closed with a proof, the station's links still come back from the bar that stood at the closing
  *   (@ref net::StationAskState::easesSince), so without an ordinary window since its place was proved, and none of them holds once it has
  *   given back what a question takes.  No second question, and nothing to lose.  A station that still held links lost them for an
  *   hour and more: 11 and 8 of them at two stations of the observed days, which held on through a question;
@@ -289,9 +295,8 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
 
 /**
  * @brief A question's receiver stands 2 to 4 cm from the held place (@ref stationNearHolds).  After half an hour the first is written down
- *        and a second one begins with the station's next observations; a second one that agrees (@ref stationNearProofWord) adopts the
- *        place, the station staying in: its integers given back, the pull's windows begun anew, a cold entry at the next epoch, the bar of a
- *        return; one at a third place closes the question at the held one.
+ *        and a second one begins with the station's next observations; a second one that has stood there as long and agrees (@ref stationNearProofWord) adopts the mean, the station staying in: its integers given back, the pull's windows begun anew, a cold entry at the next epoch, the bar of a
+ *        return; one at a third place, or a mean within 2 cm, closes the question at the held one.
  * @param run     The run (written: the held coordinate at an adoption, the question's receiver, the ring fix's links, the window of the
  *                count, the counters, the report, the traces).
  * @param ep      The epoch, read: se, clock.
@@ -300,6 +305,30 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
  * @return Whether it acted: the receiver is gone.
  */
 bool stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec);
+
+/**
+ * @brief Closes a question at the held place without a proof of it: as @ref stationQuestionCloseHeld, a fresh start at the floors of
+ *        "moved" for sigma, and noted (@c net::StationAskState::unproven), so that no fresh start at once follows it.
+ * @param run     The run.
+ * @param ep      The epoch, read: se, clock.
+ * @param station The roster index.
+ * @param rec     Its verdict record (written).
+ */
+void stationQuestionCloseUnproven(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec);
+
+/**
+ * @brief One epoch of a question's receiver with a solution: its proof steps, and what it says ends the question, ends the receiver or lets
+ *        both go on.
+ * @param run  The run (written: as @ref networkStationQuestion).
+ * @param ep   The epoch, read: se, clock.
+ * @param si   The roster index.
+ * @param rec  Its verdict record, its question open (written).
+ * @param u    Its receiver, the question's in the run's set (written; it may be gone at the return).
+ * @param e    Its solution.
+ * @param rows The engine's rows of the epoch, for the place test.
+ */
+void stationQuestionRead(NetworkRun& run, const NetworkEpoch& ep, int si, net::StationVerdictRecord& rec, StationUser& u,
+                         const StationUserEpoch& e, const std::vector<ConsumerSatRow>& rows);
 
 /// How long a question may stand (s): four hours, two proofs 2 to 4 cm off at the pace of the slowest on file.  Of 1,085 questions on file
 /// 23 ended later.

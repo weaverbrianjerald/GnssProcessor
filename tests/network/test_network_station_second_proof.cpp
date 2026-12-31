@@ -67,7 +67,7 @@ constexpr double kStart = 2444.0 * 604800.0 + 261060.0;
 const Eigen::Vector3d kHeld(4164188.9032, 4590415.3450, 1506958.7567);
 const Eigen::Vector3d kSigma(0.002, 0.0015, 0.010);
 
-void load(GnssConfig& cfg, const std::string& tag, bool way_back, bool on = true) {
+void load(GnssConfig& cfg, const std::string& tag, bool way_back, bool on = true, bool place_test = false) {
     std::ifstream in(fs::path(GNSS_PROJECT_ROOT) / "config" / "golden" / "golden_sim_refound.json");
     nlohmann::json j = nlohmann::json::parse(in, nullptr, true, /*ignore_comments=*/true);
     gnss_test::withoutStationKeys(j);
@@ -76,6 +76,7 @@ void load(GnssConfig& cfg, const std::string& tag, bool way_back, bool on = true
     j["network"]["station_verdict_fraction"] = true;
     j["network"]["station_verdict_question"] = on ? "quiet" : "off";
     if (way_back) j["network"]["station_verdict_retry"] = true;
+    if (place_test) j["network"]["station_verdict_place_test"] = true;
     const fs::path p = gnss_test::tempDir() / ("gnss_second_proof_" + tag + ".json");
     { std::ofstream out(p); out << j.dump(2); }
     LogManager log;
@@ -93,8 +94,8 @@ struct ProofRun {
     std::unique_ptr<NetworkTestRun> fx;
     double at_s = 0.0;   ///< Seconds since the out edge.
 
-    explicit ProofRun(const std::string& tag, bool way_back = true, bool on = true) {
-        load(cfg, tag, way_back, on);
+    explicit ProofRun(const std::string& tag, bool way_back = true, bool on = true, bool place_test = false) {
+        load(cfg, tag, way_back, on, place_test);
         fx = std::make_unique<NetworkTestRun>(cfg);
         for (int i = 0; i < 4; ++i) {
             fx->setup().stations.emplace_back();
@@ -285,9 +286,11 @@ TEST(StationSecondProofRun, AQuestionsSettledProofTakesItsStationOutAndIsWritten
 }
 
 /// A station that is in with an open question; its receiver stands @p east from the held place, for half an hour or just now.
-bool standsNear(ProofRun& r, double east, bool half_an_hour) {
+bool standsNear(ProofRun& r, double east, bool half_an_hour, double north = 0.0, double sigma_up = 0.010) {
     r.at_s += 5400.0;
     r.fx->setup().station_users.asked[2] = ProofRun::settled(east);
+    r.fx->setup().station_users.asked.at(2)->proof.at.offset_enu.y() = north;
+    r.fx->setup().station_users.asked.at(2)->proof.at.sigma_enu.z() = sigma_up;
     StationUser& u = *r.fx->setup().station_users.asked.at(2);
     u.proof.settled = false;
     u.proof.fail = kStationUserBarSigma;
@@ -321,9 +324,9 @@ TEST(StationQuestionNear, TwoReceiversAtOnePlaceAdoptItAtAThirdPlaceItStaysWhere
         EXPECT_NE(networkStationMemoryWrite(r.fx->run(), n).find("SF,ST12,"), std::string::npos);
 
         EXPECT_FALSE(standsNear(r, -0.026, false));   // elsewhere, just now: it goes on
-        EXPECT_FALSE(standsNear(r, 0.037, false));    // 11 mm apart: too far to agree at once
+        EXPECT_FALSE(standsNear(r, 0.030, false));    // where the first one stood, just now: one window is no half hour
         EXPECT_TRUE(r.rec().ask.open());
-        EXPECT_TRUE(standsNear(r, agree ? 0.030 : -0.026, !agree));
+        EXPECT_TRUE(standsNear(r, agree ? 0.030 : -0.026, true));
         EXPECT_EQ(r.q().near_adopted, agree ? 1 : 0);
         EXPECT_EQ(r.q().near_differed, agree ? 0 : 1);
         EXPECT_FALSE(r.rec().ask.open());
@@ -337,7 +340,68 @@ TEST(StationQuestionNear, TwoReceiversAtOnePlaceAdoptItAtAThirdPlaceItStaysWhere
         EXPECT_EQ(r.rec().p_over, agree ? 0 : 1);
         EXPECT_EQ(r.rec().ask.barred(), agree);   // the bar of a return; else its links come back
         EXPECT_EQ(r.rec().ask.again_s > 0.0, !agree);
+        EXPECT_EQ(r.rec().ask.unproven, !agree);   // closed without a proof of the held place
     }
+}
+
+TEST(StationQuestionNear, AMeanWithinTwoCentimetersIsNoMoveAndTheHeightIsWaitedFor) {
+    ProofRun r("near_mean");
+    r.rec().state = S::In;
+    r.rec().out_s = -1.0;
+    r.rec().ask.open_s = kStart;
+    EXPECT_TRUE(standsNear(r, 0.0195, true, 0.0065));    // 20.6 mm off, and the other 20.6 on the far side: 13 mm apart they agree
+    EXPECT_TRUE(standsNear(r, 0.0195, true, -0.0065));   // their mean stands 19.5 mm off
+    EXPECT_EQ(r.q().near_mean_held, 1);
+    EXPECT_EQ(r.q().near_adopted + r.q().near_differed, 0);
+    EXPECT_FALSE(r.rec().ask.open());
+    EXPECT_TRUE(r.rec().ask.unproven);
+    EXPECT_EQ(r.fx->setup().stations[2].ecef, kHeld);
+
+    ProofRun h("near_height");
+    h.rec().state = S::In;
+    h.rec().out_s = -1.0;
+    h.rec().ask.open_s = kStart;
+    EXPECT_TRUE(standsNear(h, 0.030, true, 0.0, 0.016));
+    EXPECT_FALSE(standsNear(h, 0.030, true, 0.0, 0.014));   // together 10.5 mm: the second one goes on
+    EXPECT_TRUE(h.rec().ask.open());
+    EXPECT_TRUE(standsNear(h, 0.030, true, 0.0, 0.012));    // 9.6 mm: as one full proof
+    EXPECT_EQ(h.q().near_adopted, 1);
+    EXPECT_LE(h.rec().adopted_sigma_enu[2], R::kSigmaUM);
+}
+
+/// The question's own epoch, fed: two receivers of the station, each with the same solution epoch by epoch.
+TEST(StationQuestionNear, TheQuestionsEpochReachesTheRule) {
+    ProofRun r("near_epochs", true, true, /*place_test=*/true);
+    r.rec().state = S::In;
+    r.rec().out_s = -1.0;
+    r.rec().ask.open_s = kStart;
+    auto& asked = r.fx->setup().station_users.asked;
+    const int needed = R::kWindowEpochs * R::kWindows + 1 + static_cast<int>(kStationPlaceEveryEpochs);
+    for (int receiver = 0; receiver < 2; ++receiver) {
+        asked[2] = std::make_unique<StationUser>();
+        asked.at(2)->held_arp = kHeld;
+        asked.at(2)->start_s = kStart + r.at_s;
+        for (int i = 0; i < needed; ++i) {
+            ASSERT_EQ(asked.count(2), 1u) << "receiver " << receiver << " epoch " << i;
+            StationUserEpoch e;
+            e.offset_enu = {0.026, 0.0, 0.0};
+            e.sigma_enu = {0.002, 0.002, 0.013};   // the height is not settled
+            e.held = true;
+            e.phase_n = e.code_n = 20;
+            e.phase_z2 = e.code_z2 = 2.0;
+            SyncedEpoch se;
+            se.time = r.time();
+            NetworkEpoch ep(se);
+            ep.clock.pl_now_s = kStart + r.at_s;
+            stationQuestionRead(r.fx->run(), ep, 2, r.rec(), *asked.at(2), e, {});
+            r.at_s += 30.0;
+        }
+        EXPECT_EQ(asked.count(2), 0u);
+        EXPECT_EQ(r.q().near_asked, 1);
+        EXPECT_EQ(r.q().near_adopted, receiver);
+        EXPECT_EQ(r.rec().ask.open(), receiver == 0);
+    }
+    EXPECT_NEAR((r.fx->setup().stations[2].ecef - kHeld).norm(), 0.026, 1e-6);
 }
 
 TEST(StationSecondProofRun, TwoReceiversThatMoveTakeItsStationOutWithNothingWrittenDown) {
