@@ -6,19 +6,18 @@
 - **topic:** network-vehicle
 - **status:** open
 - **summary:** An earthquake during a stop of the network moves neighboring stations alike, each by its own amount. The reading by groups (card NRT) gives a group one displacement and
-  finds about half of such a field. Here the stations over the stop are read as one smooth field of displacements, and those shown to have moved go to route D, each with its own. Built;
-  loader default off, ARMED since 2026-12-30 in the seven two-system reference files, with card SNP's key.
-- **knobs / posture:** `network.station_open_move_field`, loader default false; ARMED since 2026-12-30 in the seven GPS + Galileo reference files, with
-  `network.station_open_field_place`. Needs `network.station_open_move`, `network.ring_fix.network_stop_test_stations` and
+  finds about half of such a field. Here the stations over the stop are read as one smooth field of displacements, and those shown to have moved go to route D, each with its own. Built,
+  default off, in no reference file; not proven in the engine.
+- **knobs / posture:** `network.station_open_move_field` (default false). Needs `network.station_open_move`, `network.ring_fix.network_stop_test_stations` and
   `network.cycle_slip.if_phase_td_wet_delay`. Refused together with `network.station_open_move_block`.
 - **code:** `include/math/FieldRead.hpp` (the model and the rule) on `include/math/PatchModel.hpp`, `include/network/slip/StationMoveField.hpp` (its place in route D), the stage
   `passAStationMoveFieldStage`.
 - **run dirs:** cluster pages `D:/GnssProcessorSupport/gates/cluster_drop/done/fr_*`; desk `D:/GnssProcessorSupport/gates/week_1228/block_floor/desk/`, the build's comparison `D:/GnssProcessorSupport/gates/week_1228/field_build/`.
 - **source:** the managing session's order of 2026-12-29 (`gates/week_1228/orders/field_build.md`) on the desk report `gates/week_1228/reports/block-floor_02.md`.
 
-**Outcome.** Open; built 2026-12-29, armed 2026-12-30 with card SNP's key in the seven two-system reference files (last heading). On all 478 saved desk stops the engine's form gives the desk form's answer: the same stations opened, at rest and alone, places within 0.004 mm. At
+**Outcome.** Open; stage A, the code, built 2026-12-29, off. On all 478 saved desk stops the engine's form gives the desk form's answer: the same stations opened, at rest and alone, places within 0.004 mm. At
 the desk, on two days that no version of the form had met, it reads 80 to 87 percent of the stations moved by over 3 cm in a field that falls off with distance, where the reading by groups finds 51 to 53
-percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. Stage B, the proof: alone it was refused twice where three quarters of the network moved. With card SNP's key it is armed on the draws of card SNP's last heading.
+percent, and opens 2 of 10,878 stations at rest. It reads dense networks only and knows them by geometry. Stage B, the proof: two simulator's halves on unseen stops show the gain, and both refuse an arming where three quarters of the network moved. Oregon's half has not run.
 
 ## What it does not do
 
@@ -189,9 +188,3 @@ met so far it named 22 or fewer at four.
 
 At the second new stop with three quarters moved the field has 35 wrong link-epochs, the key off and the answer by hand none, and 18 of 24 receivers are worse by over 5 mm (opened by hand 18 as well)
 (`gates/week_1228/reports/field-proof_05.md`; `gates/week_1228/field_build/SECOND_READING_4_reader-c.md`, remark 1).
-
-## 2026-12-30: armed in the seven two-system reference files, with the place key
-
-`network.station_open_move_field` true, with `network.station_open_field_place` true (card [SNP](SNP-STATIONS-NEW-PLACES.md), last heading, which holds the table, the losses and the author's words). The two were judged together on new cases
-(gates/week_1228/reports/frame-proof_04.md, _05.md and _06.md). The field alone is no substitute, and its guard against an unconfirmed wide reading comes with the place key. The reference networks are not dense: their products are the same bytes with the
-keys and without. On the simulator's stop the run writes one event more, `field_read`, which says that nothing was read. Not in the GPS-only files: they do not arm route D. `network.station_open_move_block` stays off.

@@ -2,7 +2,7 @@
 
 # Built and not switched on
 
-As of 2026-12-30: **ready 1 (oldest 3 days), with the author 1 (oldest 3 days), one run missing 15 (oldest 74 days), in hand 16 (oldest 8 days), found and not mended 9 (oldest 53 days).** Waiting too long: 1 ready for over 2 days, 3 in hand for over 3 days.
+As of 2026-12-30: **ready 1 (oldest 3 days), with the author 1 (oldest 3 days), one run missing 15 (oldest 74 days), in hand 18 (oldest 8 days), found and not mended 9 (oldest 53 days).** Waiting too long: 1 ready for over 2 days, 3 in hand for over 3 days.
 
 Each entry was built, and none of the reference files in `config/golden/` switches it on. The adoption rule (the author, 2026-12-27): the managing session switches on what addresses a problem and does not overall harm the network at a few millimetres, be it a repair, a new check or a feature. With the author stands only what stays his: `main` and pushes, `CLAUDE.md`, the removal of settings, downloads and streams. An entry that the rule turns down is right to be off, with the number that speaks against it. The states stand in the ledger; [topics/config-ledger.md](topics/config-ledger.md) says how one changes. Faults that no reference run meets stand in the registers of `docs/status/`.
 
@@ -38,7 +38,7 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.closed_loop.frequency_mode` | feature | none | 2026-12-28 | 2 | Goes on only with GPS L5's 17 network settings (row network.ring_fix.cascade), which are not armed: they are measured again after the station test is mended. Alone it changes nothing in a file on two bands. | twice | [GL5C](refound/GL5C_gps_l5_cascade_2026-12-02_part3.md) |
 | `network.ring_fix.cascade` | feature | statistical | 2026-12-28 | 2 | GPS L5, 18 settings, receivers on two bands: eight whole days again after the station test is mended (verdict-up), judged by the minutes with the station in on both sides, bound frozen before the runs; two lines missed on 2026-12-28 (card GL5C part 3). Not to be armed before. | twice | [NRF](refound/NRF_network_ring_fixing_2026-11-14_part8.md) |
 
-## In hand (16)
+## In hand (18)
 
 | what | kind | its test | since | days | session and branch | read | card |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -57,7 +57,9 @@ Each entry was built, and none of the reference files in `config/golden/` switch
 | `network.sat_gf_bds_tgd1` | feature |  | 2026-12-27 | 3 | regional-loss: judged with BeiDou's integers (steps D and E of the BeiDou plan). It matters for a receiver that takes the broadcast group delay, not for ours. | once | [GCB-GPS-BEIDOU-REFERENCE](cards/network-vehicle/GCB-GPS-BEIDOU-REFERENCE.md) |
 | `estimation.ambiguity_resolution.fix_by_constellation` | feature | none | 2026-12-28 | 2 | userside: the full set with BeiDou is run (3,276 hourly starts): not to be armed, a wrong GPS or Galileo integer at 4 (bar 3), and starts that hold a satellite against its phase double, key on or off. Next: a test of held satellites in the receiver, then the same starts again. |  | [FBC-FIX-BY-CONSTELLATION-part2](cards/user-ar/FBC-FIX-BY-CONSTELLATION-part2.md) |
 | `network.station_verdict_ask` | feature | statistical | 2026-12-28 | 2 | Not to be armed (card SVD4, sections 7.4 and 7.5). Next form on paper, gates/ruleK_1227/NEXT_FORM.md: the return's proof runs while the station stays in, barred; no quick "moved", nobody out for want of an answer. Waits for the managing session's word to build. | twice | [SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK](cards/raim-qc/SVD4-STATION-VERDICT-DAY-147-AND-FIRST-LINK.md) |
+| `network.station_open_field_place` | feature |  | 2026-12-29 | 1 | On its branch, not on main. A second reading of the code, then a draw on stops met by nothing: fields with shapes, false fields of 3 cm and other shapes, counts on both sides of the share. |  | [SNP-STATIONS-NEW-PLACES](cards/network-vehicle/SNP-STATIONS-NEW-PLACES.md) |
 | `network.station_open_move_block` | feature |  | 2026-12-29 | 1 | On its branch, not on main. A second reading, then the ruling; the frame's floor beside a proven side at rest is the open question. |  |  |
+| `network.station_open_move_field` | feature |  | 2026-12-29 | 1 | In the engine, off. Armed together with network.station_open_field_place or not at all: the draw on new cases judges the two together. |  |  |
 
 ## Found and not mended (9)
 
