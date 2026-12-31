@@ -143,3 +143,29 @@ give-back on the 39 stations that went back hold 96.4 % of today's, the six unre
 
 The four other quiet stops and ten stops of the draw (five with a give-back, five true ones, `rsim_1_unr` with two unread stations included) keep their products to the byte: none of them has a give-back with unread stations. **The rule is therefore
 shown at one stop only,** the one it was built on.
+
+## 2026-12-30, 15:47: the unread stations go back too
+
+Order `gates/week_1228/orders/frame_tip.md`; tip on `net/frame-tip-2026-12-30`, which joins this card's give-back with the question's place (card SVD6, section 14). No new key.
+
+**Traced at the same stop** (day 307, 19:00; `gates/week_1228/frame_tip/trace_events.txt`). Six stations could not be read there: BASQ, JIME, KFRC, ONTO, PTSG and RSBG. The field alone opened them, at 20 cm. When the judge said at 45 minutes that nobody had moved, they were still loose by 4 to 9 cm,
+and RSBG stood 288 mm east and 104 mm north of its old place. The rule above left them there: they closed at their limit after 145.5 minutes, RSBG 99 mm and ONTO 34 mm from today's run at the end.
+
+**The rule.** At a give-back a station that was opened over the stop without having been read goes back with the others (`field_place_back`, action `back_unread`): to its old place, at the sigma it was known to before the opening (kept with the opening since, and in the saved state) and the prior's own.
+The ties of its loose position to its other parameters go with the loose place; those parameters keep what they are worth without the position. It enters the frame by the same test as the others and holds nobody up when it is not seen, since its two hours run from the give-back.
+What the section above says of the stations without a given place holds from here on only for one opened for a reason of its own: read beside the field or alone, or by route D's reading of its own values. That one leaves the frame or waits outside it, whether its opening began at the stop or before.
+
+**The station verdict's question after a give-back.** A station that went back, read or unread, is as one never opened: it is read from its held coordinate and may begin afresh there. Where its old place was itself carried away from that coordinate by an earlier move (over 20 mm across or the floor up), it is read from the carried place as card SVD6 says.
+
+**Measured** (engine 39b9ab5; `gates/cluster_drop/done/ft_quiet`, `ft_known`; today's posture on 9009fa8 as the control; report `gates/week_1228/reports/frame-tip_01.md`).
+
+| at the stop of day 307, 19:00, against today's run | without the return of the unread | with it |
+|---|---:|---:|
+| the 45 stations at the last epoch, median, mm | 4.6 | 3.9 |
+| the farthest, mm | 99.2 (RSBG) | 16.5 (WDBN) |
+| RSBG, ONTO, mm | 99.2, 34.4 | 0.2, 1.3 |
+| held link-epochs after the return, % of today's | 81.0 | 86.3 |
+| the same in the last hour | 92.7 | 99.8 |
+
+The other four quiet stops keep their products to the byte, and so do the fifteen known cases of the two pieces beside the merge without this rule (wrong link-epochs 138 at `rsim_2_fth` as before, none elsewhere on the simulator). In one of them (`rsim_4_fl5`) a station was asked after a give-back:
+KFRC is read from its held coordinate and not from the carried place 1 to 4 mm away, with the same answers. **The return of the unread is again shown at one stop only,** the one it was built on.
