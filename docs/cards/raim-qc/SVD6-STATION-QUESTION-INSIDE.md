@@ -23,7 +23,7 @@
 than 4 cm off, goes out at once. On 26 planted stations of the simulator (section 8) all are proven within 6.3 mm, 47 questions at stations at rest take nobody out where rule K took out seven, and wrong integers fall from
 13,339 to 7,608 link-epochs. **One frozen bar is missed, at one datum receiver (S03):** satellites it had shifted stayed off, receivers there did not fix. A trial with the level agreement of card SLA cures most of that. An
 adoption needs two proofs (section 10): no adoption 12 cm off at S38, time out doubled at stations that moved. Two misses on observed days are mended (section 11). Armed on 2026-12-30 with card SLA's rule, its
-losses named (section 12). A station 2 to 4 cm off is adopted by two receivers while it stays in, and every question ends within four hours (section 17). BeiDou, GPS L5 and GPS alone are not run.
+losses named (section 12). A station 2 to 4 cm off is adopted by two receivers while it stays in, and every question ends within four hours (sections 17 to 19). BeiDou, GPS L5 and GPS alone are not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -515,3 +515,17 @@ From `gates/week_1228/question_band/SECOND_READING_agent.md` and one case of the
 **Not shown in a run:** points 1, 3 and 4 (unit cases only), a mean within 2 cm, two places. A unit case reaches the band's rule through the question's epoch and fails without it.
 
 Tasks `qb_S3`, `qb_entr3`, `qb_net3` (c2d078d), `qb_S5`, `qb_entr5`, `qb_net5`, `qb_led5` (5c96a83); forecasts `FORECAST_3.md`, `FORECAST_5.md`.
+
+## 19. No new bar while a first proof stands (2026-12-31)
+
+The managing session's word on section 18's miss. While a first proof 2 to 4 cm off stands, the question sets no new bar on integers and widens none, neither by a later window ("again") nor by a proof that settles elsewhere, and gives nothing back (event `sta_bar_spared`, counted). The bar that is there keeps its own ends. A return's bar is as before.
+
+| S18 on the simulator day | section 18 | now |
+|---|---|---|
+| the bar of 10:01 | set, 8 integers given back, 56 min | not set (nor at 10:11) |
+| adopted; the return's bar | 10:57; 94 min | the same |
+| longest without a held link | 154 min | 98.5 min |
+| integers decided while the first proof stood | 8, none wrong | 12, none wrong |
+| level and 3D at 23:30 | 0.5, 3.9 mm | 0.6, 3.1 mm |
+
+Wrong held 236 and tree 0 as before, held links 1,537,339. **The record's 19 networks:** the same bytes as c8f415d. **The 21 led cases:** 4,660 for 4,660. **The risk,** an integer decided at a station known to be 2 to 4 cm off, is read at one station; ENTR00USA had been barred before its first proof and decided none. Tasks `qb_S6`, `qb_entr6`, `qb_net6`, `qb_led6` (296334b); forecast `FORECAST_6.md`.
