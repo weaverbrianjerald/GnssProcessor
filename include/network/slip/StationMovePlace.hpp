@@ -57,7 +57,8 @@
  * slip on each (@ref passAStationFloatArcs, event @c pos_restart, @c form=floats): new links wait until these have settled at the old place.
  * The same for the edge from which a satellite hangs alone in the phase datum's tree.  That satellite's phase bias was learned through
  * this station: carried on, it brought the wrong wet delay back within one epoch, and a neighbour had fixed a wrong link to it before the
- * give-back.  The cut gives the bias up and with it every held link to the satellite.  The other held links and edges stay.
+ * give-back.  The cut gives the bias up, and the satellite hangs anew, from a held link where there is one.  The other edges stay, and so do
+ * the held links, those decided since the return as well: of some 2,400 at ten give-backs of the simulator the one that was wrong was that neighbour's.
  *
  * So a station that could not be read goes back too.  It was opened only because of the field, and the judge has just said that nobody moved: it
  * stands at its old place again, at the sigma it was known to before the opening and the prior's own.  The ties of its loose position to its other

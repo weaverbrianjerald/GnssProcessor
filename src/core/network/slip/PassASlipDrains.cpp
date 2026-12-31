@@ -1050,17 +1050,6 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
         o.restart = false;
         o.since_event = false;
         const bool pinned = i < i_lo;   // the legacy pivot station: its ambiguities are gauge-pinned
-        // An integer decided at the given place says what two stations' places said then: it goes too, and its arcs are floats again.
-        long long holds = 0;
-        if (floats && ctx.carry.ring_fix)
-            for (const RingFixLinkId& id : ringFixReleaseStationSince(*ctx.carry.ring_fix, i, o.event_s, now_s)) {
-                const RingFixLink& L = ctx.carry.ring_fix->links.at(id);
-                traces.emitEvent(se.time, "RINGFIX", "release", id.sat, stations[ui].name, std::nullopt, std::nullopt,
-                                 ringFixReleaseName(RingFixRelease::Opening),
-                                 fmt::format("sig1={} sig2={} n1={} n2={} ring={} held_s={:.0f} event_tow={:.1f}", id.sig1, id.sig2, L.n1, L.n2,
-                                             L.ring, now_s - L.decided_s, std::fmod(o.event_s, 604800.0)));
-                ++holds;
-            }
         const std::vector<std::string> born =
             pinned ? std::vector<std::string>{}
             : since ? passAStationOpenArcsSince(i, stations[ui].params, arc_rows, o.event_s)
@@ -1090,7 +1079,7 @@ void passAStationOpenRestartStage(const PassAView& v, RelevelEpochState* relevel
                                      latched ? "free_ambs" : "none", carry_invariant ? 1 : 0, pinned ? 1 : 0)
                              + (since ? fmt::format(";form=since_event;of={};event_tow={:.1f}", of,
                                                     std::fmod(o.event_s, 604800.0))
-                                 : floats ? fmt::format(";form=floats;of={};holds={};event_tow={:.1f}", of, holds, std::fmod(o.event_s, 604800.0))
+                                 : floats ? fmt::format(";form=floats;of={}", of)
                                       : std::string()));
     }
 }

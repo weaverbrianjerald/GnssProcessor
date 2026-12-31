@@ -73,7 +73,6 @@ std::array<double, 3> openAtOldPlace(const NetworkKnobs& k, net::StationPosition
     // What the station learned since the return it learned at the place it was given: that begins anew at the old one
     // (passAStationOpenRestartStage, in this epoch's PASS A).
     o.restart   = true;
-    o.event_s   = was.open_s;
     pc.opening  = o;   // written
     std::array<double, 3> moved{0.0, 0.0, 0.0};
     for (std::size_t a = 0; a < 3; ++a) {

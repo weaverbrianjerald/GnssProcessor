@@ -1033,8 +1033,7 @@ struct StationPositionOpening {
     bool   closed_by_verdict{false};
     /// The event's epoch the opening dates the move from (continuous GPS seconds; routes B and C): the epoch of route A
     /// or D that opened route B's window, just after the last sweep that read the station under the bar for route C (at
-    /// most 300 s back).  -1: none (routes A and D, whose openings act inside the event's epoch).  Of a station back at its old place: when it
-    /// was opened about the given one; the holds decided since go with its restart.
+    /// most 300 s back).  -1: none (routes A and D, whose openings act inside the event's epoch).
     double event_s{-1.0};
     /// Routes B and C: the station's arcs born since @c event_s are to enter PASS A's free-epoch latch at the
     /// opening's first epoch (network/slip/PassASlipDrains.hpp, passAStationOpenRestartStage); cleared when done.
