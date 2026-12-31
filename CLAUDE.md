@@ -332,14 +332,34 @@ in `docs/onboarding/claude_md_history.md`.
   constellation's datum receiver that asks, and a station whose receiver finds it more than 4 cm
   off, go out at once; a new place is adopted only when a second receiver settles there too. With
   it a satellite's phase level follows its free links when they agree
-  (`network.ring_fix.level_agreement`, card SLA). The author's words: "We should activate any fixes
+  (`network.ring_fix.level_agreement`, card SLA). A satellite whose level is in doubt after such a
+  move is not flagged settled, so receivers hold no integer on it
+  (`network.ring_fix.open_level_unsettled`, card OLT, since 2026-12-30). On the ten reference
+  networks it speaks in one, 2024 day 129: eleven GPS satellites are told open from 01:02 on, and
+  the built-in user's hour 2 goes from 83.9 to 17.9 mm (hours 3 to 6: 9.1, 8.8, 5.7, 7.2 for 8.1,
+  8.9, 5.8, 7.3); it fixes 9.5 minutes sooner and stands 20 to 30 mm farther off (five-minute means)
+  for the 25 minutes before; held links there 99.32 %. Known losses: receivers that estimate a new
+  position every epoch have no such loss to cure, and no gain is proven for them; one network with a
+  led station pays (S02 14:30, first fixes 5.6 minutes later in the mean, 12.1 with free positions);
+  one receiver (S44 at S30 10:00) loses its integers for over 30 minutes, and the one that never
+  fixes with the key is the same; a station taken out comes back up to 12 minutes later; two
+  reported numbers miss their bars (readings over 5 mm farther 28 for 42, 0.67 for at most 0.6; 0.48
+  of the minutes off are told, for at least half); four of the readings that improve also improve
+  when the receiver starts a minute later. The author's words: "We should activate any fixes
   that are overall helpful. I don't care about a loss of a few mm when the fix solves a problem that
   causes tens, or more, mm error." Known losses: six of 684 settled receivers up to 22 mm worse and
-  WUH2 on 2026 day 145 25 mm; day 143 holds 0.9 % fewer links (with the mends of round 65); a
-  station with faulty data whose place is right stays in with more wrong links; a station that
-  moved stays out 3.1 hours in the middle for 2.1. Off with the chain: the
+  WUH2 on 2026 day 145 25 mm; the eight observed days hold 0.5 % fewer links than without the
+  question, days 144 and 154 1.1 %; a station with faulty data whose place is right stays in, and
+  since round 66 the integers decided in the hour before a question and, at its closing, those
+  decided while it stood in the constellations its bar never held back are decided again (21 such
+  stations: 4,660 wrong link-epochs for 14,940 without the question); a station that moved stays
+  out 3.1 hours in the middle for 2.1. Off with the chain: the
   held basis, the prioritized datum and the phase-bias hold (card IRDU stage B: the hold freezes the
-  cold estimate). No lanes, F3, SH constraint or seams.
+  cold estimate). No lanes, F3, SH constraint or seams. Off: the reading of a dense network's stop
+  as one smooth field (`network.station_open_move_field`, `network.station_open_field_place`, cards
+  NFR and SNP): proven on three draws of unseen cases, not armed in round 66, because receivers
+  started at the network's return stand 3 to 149 mm from today's in the first half hour after a
+  give-back.
 - **Built-in user.** The fixing, differenced user (card IRM: the author's "Yes, fixing user"), which
   counts the network's phase biases as coverage (`model_corrections.bias_coverage_requires_apply`,
   card NBF), with the code-bias gap response (`network.closed_loop.code_bias_gap_response` full, card
@@ -372,8 +392,9 @@ in `docs/onboarding/claude_md_history.md`.
 - **The GPS-only lineage** `golden_{field,sim}_gps_refound` and its day files (card GOR, step 1 of the
   author's depth-first roadmap of 2026-11-30): the generated two-system file with
   `processing.active_systems` [GPS]. It leaves out the band-identity check, the small-call scope,
-  the floor of the pair test, the gradients, the station verdict with its question, and the
-  satellite level's agreement (documented exceptions: the pair was not judged with GPS alone), and
+  the floor of the pair test, the gradients, the station verdict with its question, the
+  satellite level's agreement and the word on an open level (documented exceptions: the pair was
+  not judged with GPS alone), and
   carries instead the wide-lane rounding test with
   its settle test (`wl_admit_rounding_test`, `wl_rounding_settle_test`; the author's "Yes, with lock
   key" of 2026-12-07) and a receiver-satellite code-bias prior of 0.12 m. The GPS + Galileo files
@@ -434,7 +455,7 @@ in `docs/onboarding/claude_md_history.md`.
   `docs/record/refound/RKD_retired_key_deletion_2026-10-14.md`): `sh_health_gate`, the old lane layer
   (`mw_wl.*`, `lane_carry.*`; lanes return only as card AB3's new build) and `emit_pb_filter*`.
 
-**Record of the reference files as armed on 2026-12-30 (round 65):** `D:/GnssProcessorSupport/runs_r65rec`, 18 networks of six hours on 2026 days 143 to 147 and 153 to 155 and the simulator; rows `_rap_GE22_*_6` (GPS and Galileo) and `_rap_BA20_*_6` (GPS alone); products equal to `runs_r64rec` but for `_rap_GE22_n146_6`; engine `gnss_processor_m1230r65.exe` (sha256[:16] 425d8615ecd05078); numbers in its `README.md`; saved states `D:/GnssProcessorSupport/warm/9009fa8`.
+**Record of the reference files as armed on 2026-12-30 (round 66):** `D:/GnssProcessorSupport/runs_r66rec`, 18 networks of six hours on 2026 days 143 to 147 and 153 to 155 and the simulator; rows `_rap_GE23_*_6` (GPS and Galileo) and `_rap_BA20_*_6` (GPS alone, products equal to `runs_r65rec`); engine `gnss_processor_m1230r66.exe` (sha256[:16] 804b131c57cb9a5f); numbers in its `README.md`; saved states `D:/GnssProcessorSupport/warm/c8f415d`.
 
 **Baseline of the reference files as armed on 2026-12-07: owed.** Its rows are run on the engine of merge round 27 (`gnss_processor_m1207r27.exe`, sha256[:16] 02326f7568382ffd) and are recorded in `D:/GnssProcessorSupport/gates/ge_port_2026-12-06/ROW.md`. Until its paragraph is written here: the two-system files before the floor of the pair test have their rows in ROW.md section 29 (standard E26, the 17 receivers started at 03:00: field first lasting hold 18.0 min and 1.52 cm settled, simulator 25.5 min and 1.90 cm with 0 wrong holds; network truth audit on the simulator 406,770 held link-epochs right, 0 wrong); the GPS-only files as armed have theirs in sections 30, 36 and 37; an arm is compared against a same-exe control of the same file. The `_arm_h` paragraph below describes the files of 2026-11-23 on the 2024 days.
 
@@ -471,7 +492,7 @@ Input-file location goes through one class, `PathResolver` (`include/products/Pa
 
 ## Known state
 
-- **Test suite.** Debug `gnss_tests.exe`: 7,997 cases in 1,245 suites, 7,904 passed, 93 skipped, 0 failed (measured 2026-12-30 on f41ba91 of `round/r65-2026-12-30`, in six shards with `scripts/unit_shards.py`; `D:/GnssProcessorSupport/gates/merge_r65/suite/summary.txt`); `gnss_simulator_selftest` 112 of 112 (the same tree); re-measure with the Debug build (`python scripts/unit_shards.py run`, six shards by default; `--shards 1` is the unsharded run). It guards structure and non-regression (new work is developed default-OFF / byte-identical), NOT end-to-end estimation accuracy: confidence for numerical changes comes from a clean build + field runs graded on datum-invariant quantities + trace inspection. Every suite name is owned by exactly one file; prefer a new file over widening one.
+- **Test suite.** Debug `gnss_tests.exe`: 8,028 cases in 1,251 suites, 7,935 passed, 93 skipped, 0 failed (measured 2026-12-30 on 06f46f3 of `round/r66-2026-12-30`, in six shards with `scripts/unit_shards.py`; `D:/GnssProcessorSupport/gates/merge_r66/suite/summary.txt`); `gnss_simulator_selftest` 112 of 112 (the same tree); re-measure with the Debug build (`python scripts/unit_shards.py run`, six shards by default; `--shards 1` is the unsharded run). It guards structure and non-regression (new work is developed default-OFF / byte-identical), NOT end-to-end estimation accuracy: confidence for numerical changes comes from a clean build + field runs graded on datum-invariant quantities + trace inspection. Every suite name is owned by exactly one file; prefer a new file over widening one.
 
 ## Entry points worth knowing
 
