@@ -9,7 +9,7 @@
   since 2026-12-30 in the seven two-system reference files: the count of refused links asks, by constellation, and the return's proof runs beside the network while the station
   stays in. Nobody goes out for want of an answer. While the question stands the constellations that asked get no new integer. Judged
   with card SLA's rule on planted stations of the simulator and on observed days.
-- **dates in the text:** 2026-12-28, 2026-12-29, 2026-12-30
+- **dates in the text:** 2026-12-28, 2026-12-29, 2026-12-30, 2026-12-31
 - **knobs / posture:** `network.station_verdict_question` ("off", "proof", "closing", "quiet"), default "off", and
   `network.station_verdict_question_roles`, default true, read with a bar only. Loader defaults unchanged; ARMED since
   2026-12-30 at "quiet" and true in the seven GPS + Galileo reference files, with `network.ring_fix.level_agreement` (section 12).
@@ -23,7 +23,7 @@
 than 4 cm off, goes out at once. On 26 planted stations of the simulator (section 8) all are proven within 6.3 mm, 47 questions at stations at rest take nobody out where rule K took out seven, and wrong integers fall from
 13,339 to 7,608 link-epochs. **One frozen bar is missed, at one datum receiver (S03):** satellites it had shifted stayed off, receivers there did not fix. A trial with the level agreement of card SLA cures most of that. An
 adoption needs two proofs (section 10): no adoption 12 cm off at S38, time out doubled at stations that moved. Two misses on observed days are mended (section 11). Armed on 2026-12-30 with card SLA's rule, its
-losses named (section 12). BeiDou, GPS L5 and GPS alone are not run.
+losses named (section 12). A station 2 to 4 cm off is adopted by two receivers while it stays in, and every question ends within four hours (sections 17 to 20). BeiDou, GPS L5 and GPS alone are not run.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -457,3 +457,97 @@ From the second reading of section 14 (`gates/week_1228/question_place/SECOND_RE
 **Limit 1: after one large move no opened station of the network begins afresh.** With the place key every station that was read over the stop is opened (44 or 45 of 45 in each simulated case with a move). An opening that has ended never lapses, and the saved state carries it on. The fresh start of a station refused again at a place found right is therefore off in that network from then on, except at a station born again since or gone back at a give-back. Not beginning afresh at the old coordinate is right. A fresh start at the carried or the settled place is missing, and is not built.
 
 **Limit 2: KFRC (qore_2) and PSPT (qore_5) are no gain, only no loss.** The table of section 14 shows them as "in" beside JUNT and P375. Against the planted moves their own receivers were right (11 and 22 mm off) and the network was wrong (113 and 73 mm off, with 27 and 22 mm stated) when they went out on 39fd8aa. Staying in, both have every link refused to the end of the data. The other way to the right place is the way out and two proofs. Which of the two gives them integers first is not shown.
+
+## 17. A station that moved 2 to 4 cm gets an end (2026-12-31)
+
+Found in the end-to-end run of the armed files (`gates/week_1228/reports/pair-judge_14.md`, bar 3): S18, moved 3.0 cm at 05:45, was asked at 07:21 and its question never ended; no link held from 14:00 to midnight. Order: `gates/week_1228/orders/question_band.md`. No new key.
+
+**The trace.** From 07:46 its receiver stood 25 to 27 mm off with its integers held. From 08:16 the settle test lacked the stated sigma alone, and it took to 09:49 to settle, "elsewhere". The place test read it 16 times in the day and named no move: one epoch's phases knew the place to 3 to 74 mm, 17 mm in the middle. Nothing followed from "elsewhere" but a bar on every link; the proof went on to its limit at 13:21 and began again there and at each of the two stops.
+
+**The rule.** A question's receiver stands 2 to 4 cm off when the settle test lacks at most the height's sigma, its east and north sigmas are within theirs, and the offset is a move by the return's own floors. After half an hour without a break that is a first proof: it is written down for the question (line SF of a saved state) and a second receiver begins, the station staying in. The second one agrees at a window's close within what two proofs like the first may differ by (section 13, point 4), or after its own half hour within the bar of section 10. The station is adopted at the weighted mean of the two, stays in and enters cold under the bar of a return. After half an hour at a third place the question closes at the held place. **Any question without an answer after four hours closes at the held place** (event `sta_question_limit`): section 7 had called the missing limit right. From 4 cm on, under 2 cm and at the place test's word nothing is changed.
+
+- *First form (a683b84): both receivers had to settle first.* The second proof would have come some six hours after the question. The record's networks are the same bytes in it as well.
+- **Why not one receiver:** of 1,085 questions on file, stations at rest stood there 14 times, eleven of them for at most 25 minutes, the others 35, 40 and 85 (the last under faulty codes).
+
+| the simulator day, 23.5 hours | c8f415d | now |
+|---|---|---|
+| S18: end of its question | none | first proof 08:46, adopted 10:27, 186 minutes after the asking |
+| S18, level distance 09:45, 12:00, 23:30 | 24.1, 21.9, 20.5 mm | 24.1, 2.4, 0.4 mm |
+| S18, held link-epochs before and from 14:00 | 10,692 and 0 | 12,587 and 9,725 |
+| wrong held link-epochs, tree | 236, 0 | 236, 0 |
+| held links of the network | 1,526,126 | 1,538,492 |
+| longest question; longest a station in the network held no link | open at midnight; 421 min | 186 min; 58 min |
+
+**The other cases.** The record's 19 networks: the same bytes in the products and every table. The 21 led cases: 4,660 wrong link-epochs, held and tree, for 4,660; 19 of 21 the same products, in S49 and S50 with four hours of faulty codes the question ends at the limit, 51 and 54 minutes sooner than it had closed. Eighteen planted stations: none comes to the new rule, all come back.
+
+**The price.** A station at rest that stands there for half an hour loses its receiver and closes later. A question about a fault that outlives four hours ends while the fault goes on.
+
+**Not shown:** two receivers that disagree, in a run; an adoption of this kind on an observed day; a small move other than S18; receivers beside the station; a restart between the two proofs in a run. Not touched: moves of 2 to 3 cm that are never asked about.
+
+Tasks `qb_net1` (first form), `qb_net2`, `qb_led2`, `qb_pl2`, `qb_S1`; forecasts `FORECAST.md`, `FORECAST_2.md` in `gates/week_1228/question_band/`, frozen before their runs.
+
+## 18. The second reading of section 17: ends without a proof, the second receiver's half hour, and the limit (2026-12-31)
+
+From `gates/week_1228/question_band/SECOND_READING_agent.md` and one case of the judge's. Where section 17 differs, this section holds.
+
+**The four-hour limit applies at every offset,** not only 2 to 4 cm off. Section 17's "from 4 cm on, under 2 cm nothing is changed" is said of the band's rule alone.
+
+1. **A closing without a proof is not taken for one.** After the limit, two places, or a mean within 2 cm nothing has shown that the held place is right. A station refused again within two hours was begun afresh at once with 3 mm stated for its place. Now it is asked in full, and a fresh start after a second such closing states the floors of "moved" (20, 20, 40 mm). The mark is the last field of the saved line SQ, written only where it is set.
+2. **The second receiver stands for half an hour without a break too.** The mean of the two is read once more as a move (2 cm and three sigmas). The two together state the height within 10 mm, as one full proof does; until then the second one goes on.
+3. **The second receiver may state up to 4 mm east and north.** The first one gives the place; the second one says which of two places it is, so it has to exclude the held one by five of its sigmas from the smallest move on: 2 cm over 5. What agrees is not widened by it.
+4. **At the limit a second receiver that stands with the first is the answer,** the height as well known as it is. Without one the question closes at the held place, without a proof. A station moved 3.5 cm had been closed at its old place there, its second receiver stating 3.6 mm.
+5. **An adoption in place begins the verdict's windows anew,** as they are for a station that was out. S18 had been asked again 24 minutes after its cold entry.
+
+| the simulator day | c8f415d | section 17 | now |
+|---|---|---|---|
+| S18 adopted, after its asking | never | 186 min | 216 min |
+| S18, level and 3D at 23:30 | 20.5, 20.7 mm | 0.4, 1.7 mm | 0.5, 3.9 mm |
+| S18, held link-epochs before and from 14:00 | 10,692, 0 | 12,587, 9,725 | 10,449, 9,696 |
+| S18, longest without a held link | 421 min | 54 min | **154 min** |
+| wrong held, tree | 236, 0 | 236, 0 | 236, 0 |
+
+**The 154 minutes miss the managing session's bar of two hours.** They are two bars on new integers in a row: the question's own, set again at 10:01, to the adoption at 10:57, and that of a return, to its first ordinary window at 12:31. From 11:50 on most of its links are refused by that bar alone.
+
+**A station at rest in the band** (ENTR00USA, 2026 day 312; four arms of eight hours): in two its first receiver stood 21 mm off for half an hour and was written down at 03:00; the second one never came into the band, settled 14.8 mm off, and the question closed at the held place at 04:05, 51 minutes later than on c8f415d. No adoption in any arm. In the other two a stop fell into the question, and the limit ended it at 05:40, 45 minutes sooner.
+
+**The record's 19 networks:** the same bytes as c8f415d in the products and every table. **The 21 led cases:** 4,660 wrong link-epochs, held and tree, for 4,660; S49 and S50 with four hours of faulty codes end at the limit as in section 17.
+
+**Not shown in a run:** points 1, 3 and 4 (unit cases only), a mean within 2 cm, two places. A unit case reaches the band's rule through the question's epoch and fails without it.
+
+Tasks `qb_S3`, `qb_entr3`, `qb_net3` (c2d078d), `qb_S5`, `qb_entr5`, `qb_net5`, `qb_led5` (5c96a83); forecasts `FORECAST_3.md`, `FORECAST_5.md`.
+
+## 19. No new bar while a first proof stands (2026-12-31)
+
+The managing session's word on section 18's miss. While a first proof 2 to 4 cm off stands, the question sets no new bar on integers and widens none, neither by a later window ("again") nor by a proof that settles elsewhere, and gives nothing back (event `sta_bar_spared`, counted). The bar that is there keeps its own ends. A return's bar is as before.
+
+| S18 on the simulator day | section 18 | now |
+|---|---|---|
+| the bar of 10:01 | set, 8 integers given back, 56 min | not set (nor at 10:11) |
+| adopted; the return's bar | 10:57; 94 min | the same |
+| longest without a held link | 154 min | 98.5 min |
+| integers decided while the first proof stood | 8, none wrong | 12, none wrong |
+| level and 3D at 23:30 | 0.5, 3.9 mm | 0.6, 3.1 mm |
+
+Wrong held 236 and tree 0 as before, held links 1,537,339. **The record's 19 networks:** the same bytes as c8f415d. **The 21 led cases:** 4,660 for 4,660. **The risk,** an integer decided at a station known to be 2 to 4 cm off, is read at one station; ENTR00USA had been barred before its first proof and decided none. Tasks `qb_S6`, `qb_entr6`, `qb_net6`, `qb_led6` (296334b); forecast `FORECAST_6.md`.
+
+## 20. What a closing without a proof gives back, and the limit's adoption (2026-12-31)
+
+1. **A closing without a proof** (limit, two places, a mean within 2 cm) under a first proof gives back every integer decided since it, in every constellation: with no new bar (section 19) they were decided at a place in doubt. The second such closing in a row begins the station afresh with or without a bar.
+2. **At the limit a second receiver that agrees needs 20 epochs, two windows, in place of 60.** Section 18's point 4 never acted: S51 (3.5 cm) had stood there 58 epochs, its half hour begun anew when the height became steady (it had gone from +13 to +41 mm and back), S02 between 36 and 45.
+
+| | TIP3 (edf85bb) | now |
+|---|---|---|
+| S02, 390 min after its move | closed at the old place, 21.0 mm level | adopted at the limit, 1.4 mm level, 8.1 in all |
+| S51 | closed at the old place, 21.9 mm | adopted at the limit, 3.4, 6.5 mm |
+| longest without a held link, S02, S51 | 102.5, 44.5 min | **122.5**, 66.5 min (two hours allowed) |
+| S18 moved again under its second receiver, planted: two places at 10:57 | 11 integers decided, 9 held on | the 9 given back, nine links again after 14 minutes |
+
+The simulator day is as in section 19, to the byte; the 19 networks are the same bytes as c8f415d; the 21 led cases 4,660 for 4,660. S02 and S51 are the cases point 2 is built on.
+
+**The limit of the method:** at ENTR00USA (section 18) both receivers lay on one side of a right place, 21 and 14.8 mm off. The 2 cm floor stopped that adoption by about 5 mm, not a disagreement: an error of 2 cm or more that both share would still be adopted.
+
+Tasks `qb_S8`, `qb_open8`, `qb_two8`, `qb_net8`, `qb_led8` (6d8a141); forecasts `FORECAST_7.md`, `FORECAST_8.md`.
+
+## 21. What "in a row" means in sections 18 and 20 (2026-12-31)
+
+A question follows another in a row when the station is asked again within the wait: two hours from the closing before. One asked later begins a new row, and the closing before it no longer counts. Either way it is a whole question with four hours of its own, so the four hours can repeat: the limit bounds one question, not the time that a station spends under questions.

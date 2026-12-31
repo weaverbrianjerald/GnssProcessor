@@ -119,6 +119,7 @@ void stationAskEnd(NetworkRun& run, const GnssTime& time, bool topo, int station
                              (TimeUtils::continuousGpsSeconds(time) - rec.ask.open_s) / 60.0, std::nullopt, "drop",
                              fmt::format("cause={};epochs={}", cause, rec.ask.epochs));
     run.setup.station_users.asked.erase(station);
+    if (rec.first_proof.standsFor(rec.ask.open_s)) rec.first_proof = {};   // written down for this question
     const int asked = rec.ask.asked;
     const double p_ask = rec.ask.p_ask, ordinary_s = rec.ask.ordinary_s, fresh_s = rec.ask.fresh_s;
     // The bar outlives only "not moved": every other end hands the station to someone else or starts its windows anew.
@@ -462,7 +463,8 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             n.given_up += given_up;
             // Refused again under the easing its closing at the held place left it with, and no link left that holds: no second
             // proof of the same place, it begins afresh now.  A datum receiver takes the question's way (out with its data).
-            if (bars && waiting && rec.ask.fresh_s < 0.0 && rec.ask.easesSince(rec.ask.again_s - R::kAgainS)
+            // Nor after a closing without a proof: nothing says there that the place is right, so it is asked in full.
+            if (bars && waiting && !rec.ask.unproven && rec.ask.fresh_s < 0.0 && rec.ask.easesSince(rec.ask.again_s - R::kAgainS)
                 && chainDatumReceiverOf(ep.events.phase_datum.chain.get(), name).empty() && linksStillHeld(run, tally, station) == 0
                 && !stationCarriedPlace(ctx, station)) {
                 const int asked = rec.ask.asked;
@@ -485,6 +487,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             n.given_up += young;
             ctx.counters.question.young_links += young;
             const int asked = rec.ask.asked + 1;
+            const bool unproven = waiting && rec.ask.unproven;
             const double ordinary_s = rec.ask.ordinary_s, fresh_s = rec.ask.fresh_s;
             const double barred_s = rec.ask.barred() ? rec.ask.barred_s : proof ? -1.0 : now_s;
             const std::string bar_of = rec.ask.barred() ? rec.ask.bar_of : std::string();   // a return's bar goes on
@@ -496,6 +499,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             rec.ask.ordinary_s = ordinary_s;
             rec.ask.fresh_s = fresh_s;
             rec.ask.again = waiting && fresh_s < 0.0;   // never twice in a row: a fresh start that did not help is not repeated
+            rec.ask.unproven = unproven;
             rec.ask.open_s = now_s;
             rec.ask.p_ask = p;
             rec.ask.asked = asked;
