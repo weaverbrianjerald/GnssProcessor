@@ -295,7 +295,7 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
 
 /**
  * @brief A question's receiver stands 2 to 4 cm from the held place (@ref stationNearHolds).  After half an hour the first is written down
- *        and a second one begins with the station's next observations; a second one that has stood there as long and agrees (@ref stationNearProofWord) adopts the mean, the station staying in: its integers given back, the pull's windows begun anew, a cold entry at the next epoch, the bar of a
+ *        and a second one begins with the station's next observations; a second one that has stood there as long and agrees (@ref stationNearProofWord) adopts the mean, the station staying in: its integers given back, the verdict's windows begun anew as for a station that was out, a cold entry at the next epoch, the bar of a
  *        return; one at a third place, or a mean within 2 cm, closes the question at the held one.
  * @param run     The run (written: the held coordinate at an adoption, the question's receiver, the ring fix's links, the window of the
  *                count, the counters, the report, the traces).

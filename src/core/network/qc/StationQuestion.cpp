@@ -290,10 +290,9 @@ bool stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, n
     }
     stationReturnAdopt(run, time, station, rec, u, place, (now_s - u.start_s) / 60.0,
                        fmt::format(";proofs=2;first={:.1f};stayed_in=1", stationVerdictTowOf(first_s)));
-    // The pull's open window was read against the old coordinate.
-    rec.p_window_max = -1.0;
-    rec.p_window_enu = {0.0, 0.0, 0.0};
-    rec.p_over = 0;
+    // The verdict's windows, the pull's and the count's, were read at the old place, and the station enters cold: as for one that was out, they
+    // begin anew, and the count asks from its seventh window on.
+    (void)stationVerdictRestart(rec);
     c.ask.given_up += networkRingFixReleaseStationSince(run, ep, station, -1.0);   // decided about the old place, all of them
     tally.window.erase(station);   // its refusals so far belong to the old place: they ask nothing
     stationBarEnd(run, time, station, rec.ask, "adopted", false);

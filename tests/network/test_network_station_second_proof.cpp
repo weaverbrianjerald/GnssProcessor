@@ -311,6 +311,7 @@ TEST(StationQuestionNear, TwoReceiversAtOnePlaceAdoptItAtAThirdPlaceItStaysWhere
         r.rec().ask.barred_s = kStart;
         r.rec().p_window_max = 0.03;
         r.rec().p_over = 1;
+        r.rec().k_present = 40;
         EXPECT_FALSE(standsNear(r, 0.026, false));   // not yet for half an hour: nothing is written down
         EXPECT_EQ(r.q().near_asked, 0);
         EXPECT_TRUE(standsNear(r, 0.026, true));
@@ -338,6 +339,7 @@ TEST(StationQuestionNear, TwoReceiversAtOnePlaceAdoptItAtAThirdPlaceItStaysWhere
         EXPECT_EQ(r.rec().return_pending, agree);
         EXPECT_NEAR((r.fx->setup().stations[2].ecef - kHeld).norm(), agree ? 0.028 : 0.0, 1e-6);   // the mean of the two
         EXPECT_EQ(r.rec().p_over, agree ? 0 : 1);
+        EXPECT_EQ(r.rec().k_present, agree ? 0 : 40);   // not asked again within the hour of its cold entry
         EXPECT_EQ(r.rec().ask.barred(), agree);   // the bar of a return; else its links come back
         EXPECT_EQ(r.rec().ask.again_s > 0.0, !agree);
         EXPECT_EQ(r.rec().ask.unproven, !agree);   // closed without a proof of the held place
