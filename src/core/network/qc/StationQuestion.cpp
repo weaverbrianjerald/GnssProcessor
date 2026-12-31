@@ -222,11 +222,12 @@ void stationQuestionBeginAfresh(NetworkRun& run, const NetworkEpoch& ep, int sta
 }
 
 void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec,
-                              const Eigen::Vector3d& sigma_enu) {
+                              const Eigen::Vector3d& sigma_enu, bool proven) {
     const GnssTime& time = ep.se.time;
     const bool barred = rec.ask.barred();
-    // Refused again after its place was found right, and refused still: the cause may be the station's own state in the solve.
-    const bool afresh = rec.ask.again && barred && !stationCarriedPlace(run.ctx, station);
+    // Refused again after its place was found right, and refused still: the cause may be the station's own state in the solve.  The
+    // second question in a row that ends without a proof needs no bar for it: nobody could say where the station stands.
+    const bool afresh = rec.ask.again && (barred || (!proven && rec.ask.unproven)) && !stationCarriedPlace(run.ctx, station);
     // What was decided while the question stood, in a constellation the bar never held back, is decided again with the place proved; a
     // fresh start gives everything back anyway.
     std::string free_all_along;
@@ -240,6 +241,16 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
             run.traces.emitEvent(time, "TOPOLOGY", "sta_links_again", "", run.setup.stations[static_cast<std::size_t>(station)].name,
                                  static_cast<double>(again), std::nullopt, "recouple", "cause=held;decided=while_asked;systems=" + free_all_along);
     }
+    // One receiver had put it 2 to 4 cm off and no proof has said otherwise: what was decided since then, in any constellation, was
+    // decided at a place that is in doubt (an adoption and a fresh start give everything back).
+    if (!proven && !afresh && rec.first_proof.standsFor(rec.ask.open_s)) {
+        const long long doubted = networkRingFixReleaseStationSince(run, ep, station, rec.first_proof.settled_s);
+        run.ctx.counters.ask.given_up += doubted;
+        run.ctx.counters.question.near_links += doubted;
+        if (run.config.getNetworkConfig().trace_topology)
+            run.traces.emitEvent(time, "TOPOLOGY", "sta_links_again", "", run.setup.stations[static_cast<std::size_t>(station)].name,
+                                 static_cast<double>(doubted), std::nullopt, "recouple", "cause=unproven;decided=since_first_proof;systems=all");
+    }
     if (barred) stationBarEnd(run, time, station, rec.ask, "closing", !afresh);
     stationAskEnd(run, time, run.config.getNetworkConfig().trace_topology, station, rec, "held");
     rec.ask.again_s = TimeUtils::continuousGpsSeconds(time) + StationAskRule::kAgainS;
@@ -248,7 +259,7 @@ void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int stati
 
 void stationQuestionCloseUnproven(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec) {
     using R = StationUserRule;
-    stationQuestionCloseHeld(run, ep, station, rec, {R::kFloorHM, R::kFloorHM, R::kFloorUM});
+    stationQuestionCloseHeld(run, ep, station, rec, {R::kFloorHM, R::kFloorHM, R::kFloorUM}, /*proven=*/false);
     rec.ask.unproven = true;   // the next question within the wait is a whole one
 }
 
@@ -547,9 +558,9 @@ int networkStationQuestionRunEnd(const NetworkRunEndView& v) {
     v.log->info("Network (station verdict, 2 to 4 cm off): {} proof(s) stood there for half an hour, a second "
                 "receiver begun with the station in; {} time(s) it stood at the same place and the station was adopted there, {} time(s) at "
                 "another and {} time(s) with a mean within 2 cm, the question closed at the held place.  {} question(s) closed there without an answer after {:.0f} h.  "
-                "{} bar(s) not set or widened while a first proof stood.",
+                "{} bar(s) not set or widened while a first proof stood, {} integer(s) decided since one given back at a closing without a proof.",
                 q.near_asked, q.near_adopted, q.near_differed, q.near_mean_held, q.limit_closed, kStationQuestionLimitS / 3600.0,
-                q.bars_spared);
+                q.bars_spared, q.near_links);
     if (!stationQuestionBars(ctx.knobs.station_question)) return 0;
     const NetworkRingFix* rf = ctx.carry.ring_fix.get();
     v.log->info("Network (station verdict, the bar): ARMED, datum roles {}.  {} bar(s) begun ({} at a return), {} made the whole "

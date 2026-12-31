@@ -74,7 +74,7 @@ struct StationAskState {
     double again_s{-1.0};     ///< Before this epoch a new question only at a less probable count (continuous GPS seconds).
     double fresh_s{-1.0};     ///< When a closing at the held place last gave it a fresh start: no datum receiver for an hour, as after a return (continuous GPS seconds; -1: none).
     bool   again{false};      ///< The question that stands was asked within the wait after a closing at the held place, and no fresh start was given in this row of questions.
-    bool   unproven{false};   ///< The last question closed at the held place without a proof of it (four hours over, or two receivers that did not find it): what is asked within the wait is a whole question, never a fresh start at once.
+    bool   unproven{false};   ///< The last question closed at the held place without a proof of it (four hours over, or two receivers that did not find it): what is asked within the wait is a whole question, never a fresh start at once.  Kept while that question stands.
     int    dropped{0};        ///< Receivers of the question that stands dropped for moving by more than they state (network/qc/StationSecondProof.hpp).
     double p_ask{1.0};        ///< The count's probability that opened it, kept after its answer.
     int    asked{0};          ///< Questions opened in the run.
@@ -200,6 +200,7 @@ struct StationQuestionCounters {
     double    second_minutes = 0.0;   ///< Minutes from the last proof written down to the one that agreed, summed.
     // The bar (network/qc/StationBar.hpp).
     long long bars = 0;               ///< Bars begun: at a question, again while it stands, at a return.
+    long long near_links = 0;         ///< Integers decided since a first proof and given back at a closing without a proof.
     long long bars_spared = 0;        ///< Bars a question did not set or widen, a first proof 2 to 4 cm off standing.
     long long bars_widened = 0;       ///< Bars of some constellations made the whole station's: another one asked, or the proof settled elsewhere.
     long long bars_return = 0;        ///< Of the bars, at a return.

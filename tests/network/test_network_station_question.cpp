@@ -380,6 +380,49 @@ TEST(StationQuestionRun, WhileAFirstProofStandsNoNewBarIsSetAndNothingIsGivenBac
     }
 }
 
+TEST(StationQuestionRun, AClosingWithoutAProofGivesBackWhatWasDecidedUnderTheFirstProof) {
+    for (const int end : {0, 1, 2}) {   // the limit under a first proof; the limit without one; a proof at the held place
+        QuestionRun r("under_first" + std::to_string(end), armQuiet);
+        r.fx->ctx().carry.ring_fix = std::make_unique<NetworkRingFix>();
+        NetworkRingFix& rf = *r.fx->ctx().carry.ring_fix;
+        r.run(7 * 20 + 1, 6);
+        ASSERT_TRUE(r.rec().ask.open());
+        r.run(3 * 20, 0);
+        ASSERT_FALSE(r.rec().ask.barred());   // its bar has ended quiet
+        r.rec().ask.open_s = r.now() - kStationQuestionLimitS + 30.0;
+        r.rec().ask.held_back = "*";          // the whole station had been barred: the closing alone lets nothing go
+        if (end != 1) {
+            r.rec().first_proof.settled_s = r.now() - 1800.0;
+            r.rec().first_proof.of_out_s = r.rec().ask.open_s;
+        }
+        RingFixLink& before = rf.links[{3, "G05", "L1C", "L2W"}];
+        before.held = true;
+        before.decided_s = r.now() - 3600.0;
+        for (const char* sat : {"G07", "E11"}) {
+            RingFixLink& L = rf.links[{3, sat, "L1C", sat[0] == 'E' ? "L5Q" : "L2W"}];
+            L.held = true;
+            L.decided_s = r.now() - 600.0;
+        }
+        if (end == 2) {
+            SyncedEpoch se;
+            se.time.week = 2444;
+            se.time.tow = 261060.0 + 30.0 * r.epoch;
+            NetworkEpoch ep(se);
+            ep.clock.pl_now_s = r.now();
+            stationQuestionCloseHeld(r.fx->run(), ep, 3, r.rec(), {0.002, 0.002, 0.009});
+        } else {
+            r.step(0);
+            r.step(0);
+        }
+        ASSERT_FALSE(r.rec().ask.open());
+        EXPECT_EQ(r.q().near_links, end == 0 ? 2 : 0);
+        EXPECT_TRUE(rf.links.at({3, "G05", "L1C", "L2W"}).held);   // decided before the first proof: kept
+        EXPECT_EQ(rf.links.at({3, "G07", "L1C", "L2W"}).held, end != 0);
+        EXPECT_EQ(rf.links.at({3, "E11", "L1C", "L5Q"}).held, end != 0);
+        EXPECT_FALSE(r.rec().first_proof.standsFor(r.rec().first_proof.of_out_s) && r.rec().first_proof.settled_s > 0.0);
+    }
+}
+
 TEST(StationQuestionRun, NobodyGoesOutAndNobodyIsBarred) {
     QuestionRun r("run");
     r.run(7 * 20, 6);
@@ -656,8 +699,9 @@ TEST(StationQuestionRun, RefusedAgainAfterAClosingWithoutAProofItIsAskedInFull) 
     EXPECT_TRUE(r.rec().ask.open());
     EXPECT_EQ(r.n().opened, 2);
     EXPECT_EQ(r.q().fresh_at_once, 0);
-    EXPECT_FALSE(r.rec().ask.unproven);
-    // Its second closing in a row without one begins it afresh, at what would be called a move and not at 3 mm.
+    EXPECT_TRUE(r.rec().ask.unproven);   // kept while the question stands
+    // Its second closing in a row without one begins it afresh, at what would be called a move and not at 3 mm, bar or no bar.
+    r.rec().ask.barred_s = -1.0;
     close();
     EXPECT_EQ(r.q().fresh, 1);
     EXPECT_EQ(r.rec().return_sigma_enu[0], R::kFloorHM);

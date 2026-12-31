@@ -487,6 +487,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             n.given_up += young;
             ctx.counters.question.young_links += young;
             const int asked = rec.ask.asked + 1;
+            const bool unproven = waiting && rec.ask.unproven;
             const double ordinary_s = rec.ask.ordinary_s, fresh_s = rec.ask.fresh_s;
             const double barred_s = rec.ask.barred() ? rec.ask.barred_s : proof ? -1.0 : now_s;
             const std::string bar_of = rec.ask.barred() ? rec.ask.bar_of : std::string();   // a return's bar goes on
@@ -498,6 +499,7 @@ void stationAskWindow(NetworkRun& run, const NetworkEpoch& ep, const std::vector
             rec.ask.ordinary_s = ordinary_s;
             rec.ask.fresh_s = fresh_s;
             rec.ask.again = waiting && fresh_s < 0.0;   // never twice in a row: a fresh start that did not help is not repeated
+            rec.ask.unproven = unproven;
             rec.ask.open_s = now_s;
             rec.ask.p_ask = p;
             rec.ask.asked = asked;

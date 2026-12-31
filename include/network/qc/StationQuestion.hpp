@@ -294,9 +294,10 @@ void stationQuestionBeginAfresh(NetworkRun& run, const NetworkEpoch& ep, int sta
  * @param station   The roster index.
  * @param rec       Its verdict record (written).
  * @param sigma_enu The settled proof's stated sigma (east, north, up; m).
+ * @param proven    A proof settled at the held place (@ref stationQuestionCloseUnproven where none did).
  */
 void stationQuestionCloseHeld(NetworkRun& run, const NetworkEpoch& ep, int station, net::StationVerdictRecord& rec,
-                              const Eigen::Vector3d& sigma_enu);
+                              const Eigen::Vector3d& sigma_enu, bool proven = true);
 
 /**
  * @brief A question's receiver stands 2 to 4 cm from the held place (@ref stationNearHolds).  After half an hour the first is written down
@@ -316,7 +317,9 @@ bool stationQuestionNear(NetworkRun& run, const NetworkEpoch& ep, int station, n
 
 /**
  * @brief Closes a question at the held place without a proof of it: as @ref stationQuestionCloseHeld, a fresh start at the floors of
- *        "moved" for sigma, and noted (@c net::StationAskState::unproven), so that no fresh start at once follows it.
+ *        "moved" for sigma, and noted (@c net::StationAskState::unproven), so that no fresh start at once follows it.  The integers decided
+ *        since a first proof was written down are given back, in every constellation; the second such closing in a row begins the station
+ *        afresh, whether or not its bar stands.
  * @param run     The run.
  * @param ep      The epoch, read: se, clock.
  * @param station The roster index.
