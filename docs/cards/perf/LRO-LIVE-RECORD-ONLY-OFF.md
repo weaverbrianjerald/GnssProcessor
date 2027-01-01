@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/runs_p2b/`, `D:/GnssProcessorSupport/runs_p2b2/`; the cluster's pages `D:/GnssProcessorSupport/gates/cluster_drop/done/p2b_*` and `p2b2_*`.
 - **source:** the author's ruling of 2026-12-31 (section 1); the order `D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2b_live_record_only_off.md` and, for the list of 24, `orders/p2b2_list24.md` beside it.
 
-**Outcome.** The first proof (26 keys off) kept every product byte and missed the bar on the kept instruments. The managing session then ruled that two keys stay on: `block_baarda_corroborate`, without which a kept alarm reports a false word, and `trace_topology`, which names the stations a network takes out. The overlay switches off the other 24. Their losses in kept outputs are named in the overlay: eight columns of the epoch status, the `CHAIN` rows and the verdict of a returning code signal. Open: the proof of the 24.
+**Outcome.** The first proof (26 keys off) kept every product byte and missed the bar on the kept instruments. The managing session then ruled that two keys stay on: `block_baarda_corroborate`, without which a kept alarm reports a false word, and `trace_topology`, which names the stations a network takes out. The overlay switches off the other 24. Their losses in kept outputs are named in the overlay: eight columns of the epoch status, the `CHAIN` rows and the verdict of a returning code signal. Proven on 2026-12-31: the product keeps its bytes on the record's 19 networks, on seven further arms with events and after a restart, and the kept outputs differ in the named content alone. Open: the merge.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -103,3 +103,24 @@ Not shown: the live record on the cluster's arms, since its tables are brought b
 | M3 | the two end-to-end days, three hours each of the simulator and of 2026 day 146 with newly drawn slips, 2024 day 129 (six hours), one Oregon day | every product equal to the byte, with at least 20 `T1_gf_jump` events on both sides of each arm with planted slips |
 | M4 | the service's own start: 30 minutes cold, then 30 minutes from the saved state | products equal to the byte; the live record equal but for the fields named in the frozen forecast |
 | M5 | tools and scope | as L5, with 24 keys in `show` |
+
+## Results of the 24 keys, 2026-12-31
+
+Engine d12f4f1 on both sides; the settings read from the overlay as committed in 10369b7. The cluster's pages: `D:/GnssProcessorSupport/gates/cluster_drop/done/p2b2_M1/page.md`, `p2b2_M3a/page.md` and `p2b2_M3b/page.md`. The forecast, the comparison `kept2.py` and its outputs `M2_a.txt`, `M2_b.txt` and `M4_this_pc.txt`: `D:/GnssProcessorSupport/gates/week_1228/phase2/p2b2/`.
+
+| | read | verdict |
+|---|---|---|
+| M1 | 19 of 19 products equal, every run exit 0 | met |
+| M2 | nothing unlike beyond the named differences on all seven arms | met |
+| M3 | 7 of 7 products equal; `T1_gf_jump` 40 and 40 on the simulator, 113 and 113 on day 146; the jump test names all 40 planted links in each | met |
+| M4 | cold start equal; each resumed from its own saved state equal; the live record differs in `ev` and `wall_ms` alone. Without a bar: the new overlay starts from the old one's saved state, and its product is equal | met |
+| M5 | the selftest, `show` (24 keys with their reasons) and `docs_record.py verify` pass; three files changed | met |
+
+**The kept outputs (M2), over the seven arms:** the end-to-end simulator day, the end-to-end observed day (2026 day 145), the simulator and day 146 with slips, 2024 day 129, Oregon day 309 with moved stations, 2026 day 155.
+
+- `network_events`: 118,930 kept rows a side, in the same order, 118,928 equal whole. Among them 2,685 `TOPOLOGY`, 26,980 `BLOCKBAARDA` and 1,104 near-null rows. The two others are `CB_PIN` rows of E32 on day 145, which read `untested` for `kept` and leave the threshold blank. The same row is unlike on three of the 19 networks of M1.
+- `network_block_baarda`, `network_congruence`, `network_vcf`, `network_ring_fix`, `network_station_position`: equal to the byte.
+- `network_epoch_status`: eight columns gone, as named; every other column equal, the post-fit sigma0 among them (it has no table of its own).
+- `band_identity.trace` wrote 8 rows and `trace_station_pd_null` 1 on day 155, 2 on Oregon day 309: equal on both sides.
+
+Not shown: `rhs_attrib_on_trip` wrote nothing on either side of any case; the live record was compared on day 146 alone (30 minutes cold, 30 minutes resumed); a restart later than the first half hour; the gain in time with the 24.
