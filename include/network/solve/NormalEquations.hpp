@@ -71,6 +71,7 @@
 
 #include <Eigen/Dense>
 
+#include "network/solve/InverseColumns.hpp"   // InverseColumnCounts (the covariance's inverse, split or whole)
 #include "network/solve/OrderedProduct.hpp"   // OrderedRows (a station's rows, prepared for the shared block)
 
 #include <cmath>      // std::isfinite (the carry-aware readback's refuse-never-clamp screen)
@@ -1060,6 +1061,22 @@ public:
     void setSchurColumnThreads(int n_threads) { schur_column_threads_ = n_threads; }
 
     /**
+     * @brief Threads for the covariance's inverse in @ref solveSharedConstrained.
+     *
+     * The inverse is taken through @ref GnssProcessor::ldltInverseColumns "ldltInverseColumns": blocks
+     * of identity columns solved in parallel on the one factor, bit for bit the whole solve, or the
+     * whole solve where its guard declines.  Configuration level; survives @ref reset.  Default 1.
+     *
+     * @param n_threads Threads for the column blocks; 1 or less takes the whole solve.
+     */
+    void setInverseThreads(int n_threads) { inverse_threads_ = n_threads; }
+
+    /// @brief Run-cumulative count of the inverses of @ref solveSharedConstrained (the held solves of
+    ///        the fixed cycles included), split and whole.  Not cleared by @ref reset.
+    /// @return The counts.
+    const InverseColumnCounts& inverseCounts() const { return inverse_counts_; }
+
+    /**
      * @brief Solve the reduced shared system @f$\tilde N_{ss}\,x_s=\tilde u_s@f$.
      *
      * Calls @ref reduce first when the reduction is stale.  The reduced block must
@@ -2044,6 +2061,8 @@ private:
     StationFormationCounts formation_counts_;   ///< run-cumulative sparse / dense formations (@ref stationFormationCounts)
     std::vector<StationForm> forms_;       ///< the form pool of @ref formStations (buffers persist across epochs)
     int schur_column_threads_{1};           ///< threads of the column-split Schur reduce (@ref setSchurColumnThreads); 1 = serial
+    int inverse_threads_{1};                ///< threads of the covariance's inverse (@ref setInverseThreads); 1 = the whole solve
+    mutable InverseColumnCounts inverse_counts_;  ///< run-cumulative inverses split and whole (@ref inverseCounts); written by the const solve, on the epoch's main thread only
     ParallelStageCounts par_counts_;        ///< run-cumulative counts of the parallel stages (@ref parallelStageCounts)
     std::vector<Eigen::MatrixXd> schur_x_;  ///< per active station: N_rr⁻¹ N_rs of the last reduce (buffers persist)
     std::vector<Eigen::VectorXd> schur_v_;  ///< per active station: N_rr⁻¹ u_r of the last reduce
