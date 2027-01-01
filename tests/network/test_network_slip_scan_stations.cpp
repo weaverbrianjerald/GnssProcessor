@@ -9,7 +9,8 @@
  * digits, a signal that is not the latched one, an absent station, and GLONASS satellites without a frequency slot,
  * whose lookups write warnings.  The history is built on one thread; the last two epochs then run on a copy at each
  * thread count.  Doubles are compared as bytes.  A second reference runs each station alone: a network's lists are the
- * stations' own, one after the other.
+ * stations' own, one after the other.  The stage that binds the lookup of the tracker's signals (passARawObservables)
+ * runs on the same network, with the lookup that reads the roster and with the one that reads the station's latch.
  */
 
 #include <gtest/gtest.h>
@@ -18,13 +19,21 @@
 #include <omp.h>
 #endif
 
+#include "../support/NetworkTestRun.hpp"
+
 #include "common/PppObservation.hpp"
 #include "common/PppUtils.hpp"
 #include "logging/LogManager.hpp"
 #include "network/assembly/SignalRoster.hpp"
+#include "config/GnssConfig.hpp"
+#include "model/PppModel.hpp"
 #include "network/slip/GfArcJumpStages.hpp"
+#include "network/slip/PassASlipScan.hpp"
 #include "network/slip/RawObservables.hpp"
 #include "network/slip/StationTasks.hpp"
+#include "network/state/Entities.hpp"
+#include "products/ProductParser.hpp"
+#include "rinex/RinexParser.hpp"
 
 #include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
@@ -33,6 +42,7 @@
 #include <atomic>
 #include <cmath>
 #include <deque>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <set>
@@ -349,6 +359,7 @@ std::string bytesOf(const std::vector<RawSlipHistory>& hist) {
             put(out, a.last_epoch);
             put(out, a.hyb_last_mw_epoch);
             put(out, a.has_ref);
+            put(out, a.has_prev_step);
             put(out, a.flag_run);
             for (const double x : {a.last_t_s, a.gf_m, a.ref_step_m, a.ref_span_s, a.prev_step_m, a.hyb_last_mw_m}) put(out, x);
             for (const std::deque<double>* q : {&a.clean_r, &a.steps, &a.mw, &a.mw_joint, &a.hyb_gf, &a.hyb_mw, &a.hyb_if})
@@ -373,8 +384,12 @@ std::string bytesOf(const Epoch& r) {
             const GfArcJumpVerdict& v = r.steps[i].stepped[k].second;
             put(out, r.steps[i].stepped[k].first->satellite);
             put(out, v.tested);
+            put(out, v.flagged);
             put(out, v.restarted);
-            for (const double x : {v.step_m, v.ref_step_m, v.r_m, v.thr_m, v.scale_m, v.s_link_m, v.mw_dev_m, v.mw_step_m,
+            put(out, v.reseeded);
+            put(out, v.n_clean);
+            for (const double x : {v.step_m, v.ref_step_m, v.r_m, v.thr_m, v.scale_m, v.s_link_m, v.mw_dev_m, v.y2_m,
+                                   v.mw_y_m, v.mw_s_m, v.mw_step_m,
                                    v.hyb_val[0], v.hyb_val[1], v.hyb_val[2]}) put(out, x);
             const GfHybridLink& L = r.hyb[i][k];
             for (int t = 0; t < 3; ++t)
@@ -402,6 +417,84 @@ std::string lastTwo(const SlipQcChannel& history, bool parallel_on, int n_thread
         for (const long long n : countsOf(qc.counters)) put(out, n);
     }
     return out;
+}
+
+/// What passARawObservables leaves for epoch 0 of the network, with the lookup it binds under the key's state.
+///
+/// Station i with i % 3 == 0 has a roster cell and a latch (station 3's roster names L1W, which its latch does not),
+/// with 1 a latch alone, with 2 no model.
+struct Stage {
+    std::string bytes;            ///< The epoch's rows, verdicts and lists, and the history.
+    std::vector<long long> reads; ///< hits, fallback, none of the roster's lookup.
+    RosterSiteCount latch;        ///< The latch lookup's reads compared with the roster.
+    long long latch_alone{0};     ///< ...answered by the latch alone.
+    std::map<std::string, long long> unlike;   ///< ...that disagree, by what disagrees.
+};
+
+Stage runStage(bool roster_tracker, bool parallel_on, int n_threads) {
+    const auto path = gnss_test::tempPath("slip_scan_stations.json");
+    {
+        std::ofstream out(path);
+        out << R"({"processing": {"mode": "ppp-rtk-network", "active_systems": ["GPS", "Galileo"]},
+                   "network": {"clock_datum_station": "AAAA", "roster_tracker": )" << (roster_tracker ? "true" : "false") << R"(,
+                   "stations": [{"name": "AAAA", "position_ecef": [-2493304.99, -4655214.79, 3565497.67]},
+                                {"name": "BBBB", "position_ecef": [-2281621.75, -1453585.08, 5756964.89]}]}})";
+    }
+    LogManager& manager = carriers().log;
+    GnssConfig config;
+    EXPECT_TRUE(config.loadFromJson(path, manager));
+    EXPECT_EQ(config.networkRosterTracker(), roster_tracker);
+    ProductParser products(config, manager);
+    RinexParser   rinex(config, manager, products);
+    const std::shared_ptr<spdlog::logger> log = manager.getLogger("gnss_processor");
+    NetworkTestRun fx(config, log);
+    SignalRoster& roster = fx.ctx().roster;
+    roster.active = true;
+    roster.by_station.resize(kStations);
+    std::vector<NetStation>& stations = fx.setup().stations;
+    for (int i = 0; i < kStations; ++i) {
+        stations.emplace_back();
+        NetStation& st = stations.back();
+        st.name = "STA" + std::to_string(i);
+        if (i % 3 == 2) continue;
+        st.model = std::make_unique<PppModel>(config, products, manager, rinex);
+        EXPECT_EQ(st.model->restoreCanonicalSignals({{"GPS", "L1", 'L', "L1C"}, {"GPS", "L2", 'L', "L2W"},
+                                                     {"Galileo", "E1", 'L', "L1C"}, {"Galileo", "E5a", 'L', "L5Q"}}), 4u);
+        if (i % 3 == 1) continue;
+        auto& cells = roster.by_station[static_cast<std::size_t>(i)];
+        cells["GPS"]['1'].modelled_phase     = i == kOffLatch ? "L1W" : "L1C";
+        cells["GPS"]['2'].modelled_phase     = "L2W";
+        cells["Galileo"]['1'].modelled_phase = "L1C";
+        cells["Galileo"]['5'].modelled_phase = "L5Q";
+    }
+    SlipQcChannel qc;
+    arm(qc.params);
+    qc.hist.resize(kStations);
+    qc.utils = std::make_unique<PppUtils>(manager);
+    std::vector<bool> present;
+    Modeled modeled = observations(0, present);
+    const std::set<std::string> shared;
+    std::set<std::pair<int, std::string>> slipped;
+    EpochEvents events;
+    FlagRate fr;
+    std::vector<std::map<std::string, DropReason>> drops;
+    PassABuffers pa(stations.size());
+    NetworkEpoch& ep = fx.newEpoch(GnssTime{2444, 367200.0});
+    const PassAView v{ep.se, fx.ctx(), fx.traces(), config, log, 30.0, 0.0, /*carry_warm=*/false, stations, modeled,
+                      present, shared, slipped, qc, events.slip, kStations, parallel_on, n_threads,
+                      /*phase_datum_prioritized=*/true, /*carry_invariant=*/false, false, false,
+                      fx.ctx().entities.arcs, fr, nullptr, /*i_lo=*/0, pa, /*sid_screens=*/false, drops};
+    passARawObservables(v);
+    Stage r;
+    r.bytes = bytesOf(qc.epoch) + bytesOf(qc.hist);
+    for (const long long n : countsOf(qc.counters)) put(r.bytes, n);
+    const auto& sid = fx.ctx().counters.sid;
+    const std::size_t k = static_cast<std::size_t>(RosterN3bSite::LatchReadTracker);
+    r.reads       = {sid.trk_roster_hits, sid.trk_roster_fallback, sid.trk_roster_none};
+    r.latch       = sid.n3b.count[k];
+    r.latch_alone = sid.n3b.fallback[k];
+    r.unlike      = sid.n3b.detail[k];
+    return r;
 }
 
 /// Why threads cannot be compared here; empty where they can.
@@ -524,6 +617,38 @@ TEST(SlipScanStations, TheSharedListsAreTheStationsOwnOneAfterTheOther) {
     EXPECT_EQ(got.pool.station_if, station_if);
     EXPECT_FALSE(log.empty());
     EXPECT_EQ(got.log, log);   // the warnings of the stations that wait for their turn
+}
+
+// The lookups count from the stations' tasks: every station's counts reach the run's, once.
+TEST(SlipScanStations, TheTrackersLookupsCountTheSameAtAnyThreadCount) {
+    if (const std::string why = noThreadsHere(); !why.empty()) GTEST_SKIP() << why;
+    for (const bool roster_tracker : {true, false}) {
+        const Stage one = runStage(roster_tracker, false, 1);
+        ASSERT_GT(one.bytes.size(), 10000u);
+        if (roster_tracker) {
+            for (const long long n : one.reads) EXPECT_GT(n, 0);
+            EXPECT_EQ(one.latch.compared + one.latch_alone, 0) << "the latch lookup is not bound under the key";
+        } else {
+            EXPECT_EQ(one.reads, (std::vector<long long>{0, 0, 0}));
+            EXPECT_GT(one.latch.compared, one.latch.disagree);
+            EXPECT_GT(one.latch_alone, 0);
+            // Station 3's six GPS satellites on band 1.
+            EXPECT_EQ(one.latch.disagree, 6);
+            EXPECT_EQ(one.unlike, (std::map<std::string, long long>{{"GPS band 1 roster L1W latch L1C", 6}}));
+        }
+        for (const int n_threads : {1, 2, 4, 10}) {
+            if (n_threads > 1) ASSERT_GT(teamSize(n_threads), 1) << n_threads << " threads asked, one ran";
+            for (int run = 0; run < 5; ++run) {
+                const Stage r = runStage(roster_tracker, true, n_threads);
+                ASSERT_TRUE(r.bytes == one.bytes) << n_threads << " threads, run " << run;
+                ASSERT_EQ(r.reads, one.reads) << n_threads;
+                ASSERT_EQ(r.latch.compared, one.latch.compared) << n_threads;
+                ASSERT_EQ(r.latch.disagree, one.latch.disagree) << n_threads;
+                ASSERT_EQ(r.latch_alone, one.latch_alone) << n_threads;
+                ASSERT_EQ(r.unlike, one.unlike) << n_threads;
+            }
+        }
+    }
 }
 
 TEST(SlipScanStations, TheLowestStationsErrorIsRethrownAfterEveryStationRan) {

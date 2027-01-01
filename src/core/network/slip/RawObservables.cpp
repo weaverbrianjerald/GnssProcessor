@@ -84,6 +84,9 @@ const PhaseSignal* latchedPhaseOfBand(const std::vector<PhaseSignal>& usable, ch
 
 /// Whether every carrier the tracker may ask at a station is found without a warning in the log: a band of its
 /// constellation's table, and none that depends on a satellite's frequency slot (PppUtils::getFrequency).
+/// It rests on getFrequency knowing every band of the traits table: the unit test
+/// GnssIdentityTest.FrequencyAgreesWithPppUtilsExceptTheRecordedCases compares the two.  Warnings keep their order by
+/// it; lines at trace level (each wavelength found) may mix between stations, as those of the station scan do.
 bool carriersFoundSilently(const std::vector<PppObservation>& modeled) {
     for (const PppObservation& obs : modeled)
         for (const auto& kv : obs.raw_observed) {
