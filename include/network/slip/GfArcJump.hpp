@@ -135,9 +135,9 @@
  * ## State and threading
  *
  * The knob snapshot is @c SlipQcParams::gf_jump, the per-arc state @c RawSlipHistory::gf_arcs, the run counters
- * @c SlipQcCounters::gf_jump.  Under the joint and the hybrid form the stations decide in parallel, each its own lines
- * of sight (@c gfDecideStations, network/slip/GfArcJumpStages.hpp); the rest of the drain runs serially and answers the
- * flags in station order, so the output is the same at any thread count.  A resumed run starts every arc cold, unless network.resume_station_memory_restore puts back each arc's last sample, reference, flag run and
+ * @c SlipQcCounters::gf_jump.  The stations step in parallel, form the hybrid form's terms in parallel and, under the
+ * joint and the hybrid form, decide in parallel, each its own lines of sight (network/slip/GfArcJumpStages.hpp).  The fit
+ * of the cold terms runs on one thread, on a pool joined in station order, and the flags are answered in station order, so the output is the same at any thread count.  A resumed run starts every arc cold, unless network.resume_station_memory_restore puts back each arc's last sample, reference, flag run and
  * clean r values (network/state/StationMemory.hpp); the other fields of an arc start empty either way.
  */
 

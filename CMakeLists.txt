@@ -942,6 +942,7 @@ add_executable(gnss_tests
     tests/network/test_gross_los_emit_edges.cpp
     tests/network/test_gross_los_tested_edges.cpp
     tests/network/test_station_residuals_once.cpp
+    tests/network/test_resolve_stations_parallel.cpp
     tests/network/test_station_congruence.cpp
     tests/network/test_prior_residual_census.cpp
     tests/network/test_producer_ar_trace.cpp
@@ -1467,6 +1468,7 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_hybrid.cpp
     tests/network/test_network_gf_arc_jump_exact.cpp
     tests/network/test_network_gf_arc_jump_stations.cpp
+    tests/network/test_network_slip_scan_stations.cpp
     tests/network/test_network_gf_slip_steps.cpp
     tests/network/test_network_gf_jump_satellite_step.cpp
     tests/network/test_gf_exact_norm_identity.cpp
