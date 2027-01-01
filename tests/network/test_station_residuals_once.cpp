@@ -1,16 +1,21 @@
 /**
  * @file test_station_residuals_once.cpp
  * @brief Every station's residuals formed once on a solve and read by the checks of the within-epoch
- *        tier (network/solve/StationResiduals.hpp, card SRO).
+ *        tier (network/solve/StationResiduals.hpp).
  *
  * The checks formed them each for itself before.  What is pinned here:
  *  1. the held residuals are the bytes each check formed, for every station, at 1, 2, 4 and 10 threads;
  *     a probe shows that more than one thread really ran, and without a second processor the cases skip;
  *  2. a station whose local solution throws is skipped by every check, the others stand;
  *  3. residuals that were dropped cannot be read;
- *  4. in the tier itself, a re-solve, an undone re-solve and an opened station position between two
- *     checks: the later check reads the residuals of the solve that stands.  Each of these epochs has
- *     another sigma0 before the re-solve, so a value kept past it fails the case.
+ *  4. in the tier itself, four ways in which the solve changes between two checks.  What each case
+ *     can catch:
+ *     - a re-solve: a value kept past it, in the sigma0 assessment that follows;
+ *     - a re-solve that is undone, every station back in: a value kept past the gross-line re-solve that
+ *       comes later.  Not a value kept past the undo: the restored solution has the bytes of the first;
+ *     - a re-solve that is undone with a station left out: a value kept past the undo, in the gross-line
+ *       check that reads it, since the solution without that station is another one;
+ *     - an opened station position: a value kept past the re-solve that opened it.
  */
 #include <gtest/gtest.h>
 
@@ -333,6 +338,52 @@ TEST(StationResidualsOnce, AnUndoneReSolveLeavesNoOldValue) {
     EXPECT_EQ(handed[0].verdict.v_abs_max, declaring[0].verdict.v_abs_max);
     EXPECT_EQ(b.we.sigma0_adapt, b.sigma0());
     EXPECT_NE(b.we.sigma0_adapt, first) << "the case cannot tell a kept value from a new one";
+}
+
+TEST(StationResidualsOnce, AnUndoThatLeavesAStationOutIsSeen) {
+    // One station's carried prior names a column its block does not have, from after the first solve on: every
+    // replay throws at that station, so the re-solve is undone and the undo leaves the station out.
+    constexpr int kLeftOut = 7;
+    const Plant p{true, true, false};
+    Bed b(p, 1.05);
+    ASSERT_GT(b.sigma0(), 1.05) << "the trigger has to fire";
+    const std::vector<GrossLosLeftOut> first = networkGrossLosDeclaringNow(b.fx->run(), b.fx->ep(), b.formed());
+    ASSERT_EQ(first.size(), 1u);
+
+    // What the gross-line check has to read after the undo: the same epoch solved without the station.
+    Bed without(p, 1.05);
+    NetworkEstimator& est = without.fx->est();
+    est.beginEpoch();
+    for (int r = 0; r < kR; ++r) {
+        int& slot = without.idx[static_cast<std::size_t>(r)];
+        slot = -1;
+        if (r == kLeftOut) continue;
+        const StationAssembly& R = without.fx->ep().assembly.asm_res[static_cast<std::size_t>(r)];
+        slot = static_cast<int>(est.addStation(R.A_s, R.A_r, R.w, R.y));
+        est.addStationPrior(static_cast<std::size_t>(slot), R.carry_cols, R.carry_dNrr, R.carry_dur);
+    }
+    without.x = est.solve(without.datum.plan.shared_datum);
+    const std::vector<GrossLosLeftOut> want =
+        networkGrossLosDeclaringNow(without.fx->run(), without.fx->ep(), without.formed());
+    ASSERT_EQ(want.size(), 1u);
+    ASSERT_GT(std::abs(want[0].verdict.v_abs_max - first[0].verdict.v_abs_max), 1.0e-3)
+        << "the case cannot tell a kept value from a new one";
+
+    StationAssembly& broken = b.fx->ep().assembly.asm_res[kLeftOut];
+    broken.carry_cols[0] = broken.A_r.cols() + 5;
+    ASSERT_EQ(b.adapt(), EpochAction::Proceed);
+
+    EXPECT_EQ(b.fx->ctx().counters.we_resolve_failed, 1);
+    EXPECT_EQ(b.fx->ctx().counters.we_resolve_fail_at, "S" + std::to_string(kLeftOut));
+    EXPECT_EQ(b.fx->ctx().counters.we_undo_sta_dropped, 1);
+    EXPECT_EQ(b.fx->ctx().counters.we_restore_failed, 0);
+    EXPECT_EQ(b.idx[kLeftOut], -1);
+    EXPECT_EQ(b.fx->ctx().counters.gross_los.te_resolves, 1);
+    const auto& handed = b.fx->ep().events.solve.we_gross_los;
+    ASSERT_EQ(handed.size(), 1u);
+    EXPECT_EQ(handed[0].station, kFaultSta);
+    EXPECT_NEAR(handed[0].verdict.v_abs_max, want[0].verdict.v_abs_max, 1.0e-9);
+    EXPECT_EQ(b.we.sigma0_adapt, b.sigma0());
 }
 
 TEST(StationResidualsOnce, AnOpenedPositionBetweenTwoChecksIsSeen) {
