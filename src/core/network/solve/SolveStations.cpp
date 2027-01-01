@@ -26,6 +26,10 @@ namespace GnssProcessor {
 
 // ---- PASS B serial stages ----
 
+bool networkStationsFormedAhead(const NetworkRun& run) {
+    return run.config.getNetworkConfig().parallel_station_normals && run.setup.parallel_on && run.setup.n_threads > 1;
+}
+
 bool networkCarriedPriorsInstalled(bool carry_warm, bool rx_cb_on, bool rx_cb_datum,
                                    const StationAssembly& R) {
     return (carry_warm || rx_cb_on || rx_cb_datum || R.opin_rows > 0)
@@ -185,7 +189,7 @@ bool networkAssemblyConsume(NetworkRun& run, const NetworkEpoch& ep, EpochPassA&
     // after an epoch-ending break is never committed (its slot is simply left).
     std::vector<int> form_slot(stations.size(), -1);
     std::vector<NetworkNormalEquations::StationPrior> form_priors;
-    if (nc.parallel_station_normals && setup.parallel_on && setup.n_threads > 1) {
+    if (networkStationsFormedAhead(run)) {
         std::vector<NetworkNormalEquations::StationObservations> form_in;
         std::vector<std::size_t> form_station;
         for (size_t i = 0; i < stations.size(); ++i) {

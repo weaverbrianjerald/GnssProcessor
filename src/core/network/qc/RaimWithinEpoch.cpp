@@ -6,7 +6,7 @@
 
 #include "network/qc/RaimWithinEpoch.hpp"
 #include "network/solve/SolveGlue.hpp"   // SolveDatum and the other typed values of the solve
-#include "network/solve/SolveStations.hpp"   // networkCarriedPriorsInstalled
+#include "network/solve/SolveStations.hpp"   // networkCarriedPriorsInstalled, networkStationsFormedAhead
 #include "network/solve/StationResiduals.hpp"   // every station's residuals on the solve that stands
 #include "network/runend/RunEnd.hpp"     // NetworkRunEndView (the run-end report)
 
@@ -55,6 +55,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <functional>
 #include <limits>
 #include <map>
@@ -441,7 +442,7 @@ static void weAssess(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& 
 /// The earthquake response's route A at one station of a replay: when the station is opened in this re-solve
 /// (ws.we_culprits.pos_open; ws.positions_opened, by the test after a stop), its position rows as an opening from this epoch makes them (the build's own functions
 /// with the opening's record set, stationPositionOpenEdit).
-/// @param run           The run (the knobs, the station table; the response's counters are written).
+/// @param run           The run, read (the knobs, the station table).
 /// @param ep            The epoch (its clock).
 /// @param ws            The workspace (the stations opened in this re-solve).
 /// @param i             The station index.
@@ -449,11 +450,11 @@ static void weAssess(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& 
 /// @param[out] blk      The block with the opening's variances, when @p blk_edited.
 /// @param[out] blk_edited A block row was edited.
 /// @param[out] w_out    The weights with the opening's scalar and prior rows edited.
-/// @return True when the station is opened in this re-solve and a row was edited.
-static bool weStationOpenEdit(NetworkRun& run, const NetworkEpoch& ep, const EpochWorkspace& ws, std::size_t i,
-                              const Eigen::VectorXd& w_in, PlBlockRaw& blk, bool& blk_edited, Eigen::VectorXd& w_out) {
+/// @return The rows edited; 0 when the station is not opened in this re-solve.
+static int weStationOpenEdit(const NetworkRun& run, const NetworkEpoch& ep, const EpochWorkspace& ws, std::size_t i,
+                             const Eigen::VectorXd& w_in, PlBlockRaw& blk, bool& blk_edited, Eigen::VectorXd& w_out) {
     // ---- From the run and the epoch ----
-    NetworkRunContext& ctx = run.ctx;
+    const NetworkRunContext& ctx = run.ctx;
     const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
     const auto& stations = run.setup.stations;
     const double now_s = ep.clock.pl_now_s;
@@ -462,11 +463,11 @@ static bool weStationOpenEdit(NetworkRun& run, const NetworkEpoch& ep, const Epo
     auto oi = ws.we_culprits.pos_open.find(static_cast<int>(i));
     if (oi == ws.we_culprits.pos_open.end()) {
         oi = ws.positions_opened.find(static_cast<int>(i));
-        if (oi == ws.positions_opened.end()) return false;
+        if (oi == ws.positions_opened.end()) return 0;
     }
     const net::StationPositionCarry* pc =
         net::get(ctx.entities.stations, StationId{static_cast<int>(i)}, &net::StationState::pos);
-    if (pc == nullptr) return false;
+    if (pc == nullptr) return 0;
     net::StationPositionCarry pc_open = *pc;
     net::StationPositionOpening rec;
     rec.open_s = now_s;
@@ -474,46 +475,61 @@ static bool weStationOpenEdit(NetworkRun& run, const NetworkEpoch& ep, const Epo
     rec.sigma_u_m = oi->second[1];
     pc_open.opening = rec;
     w_out = w_in;
-    const int n = stationPositionOpenEdit(ctx.knobs, pc_open, stations[i].name, asm_res[i], now_s,
-                                          stationPositionLastHarvestS(ctx), blk, blk_edited, w_out);
-    ctx.carry.station_open.counters.a_rows_edited += n;
-    return n > 0;
+    return stationPositionOpenEdit(ctx.knobs, pc_open, stations[i].name, asm_res[i], now_s,
+                                   stationPositionLastHarvestS(ctx), blk, blk_edited, w_out);
 }
 
-/// Re-adds one station to the fresh arrowhead of a replay with the epoch's culprits applied: code rows de-weighted
-/// (WE-CI) or left out, named pins loosened, opened position rows, refloated columns and left-out hold rows withheld
-/// from the coupling rows and the carried priors.  Counts the carried arcs whose prior it withholds.
-/// @param run          The run: the estimator and ctx counters are written.
-/// @param ep           The epoch, read: assembly (asm_res), clock (carry_warm).
-/// @param ws           [in/out] The culprit sets (read).
-/// @param est_index_of [in/out] The station's slot is written.
-/// @param st           [in/out] T2's state: the replay's failure site and count of withheld arcs.
-/// @param i            The station index.
-static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspace& ws,
-                           std::vector<int>& est_index_of, WeEpochState& st, std::size_t i) {
+/// One station's rows as a replay adds them: the assembled block's own, or edited copies.  The edit is made ahead of
+/// the add, so it counts here; the counts are booked when the station is added, and an exception of the edit is thrown
+/// there.  A replay that ends at an earlier station then leaves what it left when each station was edited at its add.
+struct WeStationRows {
+    Eigen::MatrixXd A_s, A_r;       ///< the edited copies (read when @c own_block)
+    Eigen::VectorXd y;              ///< the edited right-hand side (read when @c own_block)
+    Eigen::VectorXd w;              ///< the edited weights (read when @c own_weights)
+    bool own_block{false};          ///< the rows are the copies here, not the assembled block's
+    bool own_weights{false};        ///< the weights are the copy here
+    NetworkNormalEquations::StationPrior prior;   ///< the datum rows folded before the definiteness test
+    std::set<Eigen::Index> refloat_cols;          ///< the ambiguity columns whose priors are withheld
+    long long free_replay{0};       ///< carried arcs whose prior the re-solve withholds
+    int open_rows_edited{0};        ///< route A: position rows at the opening's variances
+    int refloat_rewhiten{0};        ///< the local block whitened again without the refloated columns
+    int refloat_fail{0};            ///< ... and it was not positive definite
+    int open_rewhiten{0};           ///< the local block whitened again for an opened position
+    int open_fail{0};               ///< ... and it was not positive definite
+    std::exception_ptr error;       ///< the edit threw
+
+    /// The rows as the normals take them: of @p R, the station's assembled block, where nothing was edited.
+    NetworkNormalEquations::StationObservations observations(const StationAssembly& R) const {
+        return {own_block ? &A_s : &R.A_s, own_block ? &A_r : &R.A_r, own_weights ? &w : &R.w,
+                own_block ? &y : &R.y, &prior};
+    }
+};
+
+/// One station's rows as the replay adds them, with the epoch's culprits applied: code rows de-weighted (WE-CI) or left
+/// out, named pins loosened, opened position rows, refloated columns withheld from the coupling rows.  Counts the carried
+/// arcs whose prior it withholds.  Writes @p out alone.
+/// @param run      The run, read.
+/// @param ep       The epoch, read: assembly (asm_res), clock.
+/// @param ws       The workspace, read: the culprit sets, the loosened pins, the opened positions.
+/// @param st       T2's state, read: the code rows' columns and the de-weighted satellites.
+/// @param i        The station index.
+/// @param[out] out The rows and the edit's counts, from a default value.
+static void weEditStationRows(const NetworkRun& run, const NetworkEpoch& ep, const EpochWorkspace& ws,
+                              const WeEpochState& st, std::size_t i, WeStationRows& out) {
     // ---- From the run, the epoch and the solve's values (the bindings, down to the marker that
     //      ends them, which scripts/nom_epoch_lint.py reads) ----
-    NetworkRunContext& ctx = run.ctx;
-    NetworkSetupResult& setup = run.setup;
-    NetworkEstimator& est = run.engines.est;
+    const NetworkRunContext& ctx = run.ctx;
     const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
-    bool carry_warm = ep.clock.carry_warm;
-    auto& stations = setup.stations;
     const bool   carry_cpl_cond = ctx.knobs.carry_cpl_cond; // conditional local carry on the coupling rows; requires fullcov_on, enforced at load
-    std::set<std::string>&                drop_sats     = ws.we_culprits.sats;      // refloat that sat's ambiguities network-wide
-    std::map<int, std::set<std::string>>& drop_arcs     = ws.we_culprits.arcs;      // (station → sats) refloat at that station only
-    std::string& replay_fail_at = st.replay_fail_at;   // written
-    int& replay_fail_idx = st.replay_fail_idx;   // written
+    const std::set<std::string>&                drop_sats = ws.we_culprits.sats;      // refloat that sat's ambiguities network-wide
+    const std::map<int, std::set<std::string>>& drop_arcs = ws.we_culprits.arcs;      // (station → sats) refloat at that station only
     const bool& we_ci = st.we_ci;
     const std::set<std::string>& dw_code_sats = st.dw_code_sats;
-    long long& we_free_replay = st.we_free_replay;   // written
     auto ci_classify = [&](const StationAssembly& R, Eigen::Index row,
                            bool& sh_row, bool& code_row, std::string& row_sat) {
         weClassifyCiRow(st.ci_cb_col, R, row, sh_row, code_row, row_sat);
     };
     // ---- End of the bindings ----
-    replay_fail_at  = stations[i].name;
-    replay_fail_idx = static_cast<int>(i);
     const StationAssembly& R = asm_res[i];
     // The station's own pre-PD datum rows.  The primary solve hands
     // addStation R.prior_* (network.station_prior_before_pd),
@@ -525,8 +541,7 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
     // column, so the refloat edits below cannot touch them, and every branch
     // passes them unchanged.  Empty when the knob is off, so the call is then
     // the plain re-add.
-    const NetworkNormalEquations::StationPrior station_prior{
-        R.prior_cols, R.prior_dNrr, R.prior_dur};
+    out.prior = NetworkNormalEquations::StationPrior{R.prior_cols, R.prior_dNrr, R.prior_dur};
     // De-weight the culprit satellites' code rows (σ×10) in a per-station
     // copy (WE-CI); `*wr` binds R.w itself when WE-CI is off and whenever no
     // row matches, so the default numbers are unchanged.
@@ -569,7 +584,7 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
     // mixed state, so the whole satellite is reinitialized consistently.  An arc
     // culprit refloats at one station only (a surgical response to an isolated
     // slip).
-    std::set<Eigen::Index> refloat_cols;
+    std::set<Eigen::Index>& refloat_cols = out.refloat_cols;   // written
     const auto dai = drop_arcs.find(static_cast<int>(i));
     for (const auto& pa : R.pl_amb)
         if (drop_sats.count(pa.sat) ||
@@ -596,7 +611,7 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
                 carried = std::find(R.cpl_row_local_cols.begin(),
                                     R.cpl_row_local_cols.end(), rc)
                           != R.cpl_row_local_cols.end();
-            if (carried) ++we_free_replay;
+            if (carried) ++out.free_replay;
         }
     }
     // The earthquake response's route A: an opened station's position rows at the opening's variances (on copies;
@@ -605,7 +620,7 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
     bool open_blk_edited = false;
     Eigen::VectorXd open_w;
     const bool pos_edit = (!ws.we_culprits.pos_open.empty() || !ws.positions_opened.empty())
-                          && weStationOpenEdit(run, ep, ws, i, *wr, open_blk, open_blk_edited, open_w);
+                          && (out.open_rows_edited = weStationOpenEdit(run, ep, ws, i, *wr, open_blk, open_blk_edited, open_w)) > 0;
     // Under the conditional carry, a refloated ambiguity's carry is a coupling
     // row inside A_s/A_r (not a carry_cols diagonal prior), so withholding it
     // means zeroing that row before re-adding the block: the coupling-row
@@ -615,8 +630,13 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
     // unchanged.
     const bool rf_edit = carry_cpl_cond && !refloat_cols.empty() && R.cpl_row_start >= 0;
     if (rf_edit || pos_edit) {
-        Eigen::MatrixXd As = R.A_s, Ar = R.A_r;
-        Eigen::VectorXd rw = pos_edit ? open_w : *wr, ry = R.y;
+        Eigen::MatrixXd& As = out.A_s;   // written
+        Eigen::MatrixXd& Ar = out.A_r;   // written
+        Eigen::VectorXd& rw = out.w;     // written
+        Eigen::VectorXd& ry = out.y;     // written
+        As = R.A_s; Ar = R.A_r; ry = R.y;
+        rw = pos_edit ? open_w : *wr;
+        out.own_block = out.own_weights = true;
         const std::set<Eigen::Index> no_skip;
         const std::set<Eigen::Index>& skip_cols = rf_edit ? refloat_cols : no_skip;
         const PlBlockRaw& blk_in = open_blk_edited ? open_blk : R.pl_blk;
@@ -657,11 +677,11 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
                         rw(slot) = 1.0;
                         ry(slot) = z(kk);
                     }
-                    if (rf_edit) ++ctx.counters.n_pl_blk_refloat_rewhiten;
-                    if (open_blk_edited) ++ctx.carry.station_open.counters.a_rewhiten;
+                    if (rf_edit) ++out.refloat_rewhiten;
+                    if (open_blk_edited) ++out.open_rewhiten;
                 } else {
-                    if (rf_edit) ++ctx.counters.n_pl_blk_refloat_fail;
-                    if (open_blk_edited) ++ctx.carry.station_open.counters.a_rewhiten_fail;
+                    if (rf_edit) ++out.refloat_fail;
+                    if (open_blk_edited) ++out.open_fail;
                 }
             }
         }
@@ -676,11 +696,49 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
             // A ring-fix hold is a diagonal prior in R.carry_cols, not a row of this block: the withheld columns
             // below keep it out with its column.
         }
-        est_index_of[i] = static_cast<int>(est.addStation(As, Ar, rw, ry, station_prior));
-    } else {
-        est_index_of[i] = static_cast<int>(
-            est.addStation(R.A_s, R.A_r, *wr, R.y, station_prior));
+    } else if (wr == &w_ci) {
+        out.w = std::move(w_ci);
+        out.own_weights = true;
     }
+}
+
+/// Adds one station to the fresh arrowhead of a replay: its edited rows, then its diagonal carried priors without the
+/// refloated columns and the left-out hold rows.  Books the edit's counts.
+/// @param run          The run: the estimator and ctx counters are written.
+/// @param ep           The epoch, read: assembly (asm_res), clock (carry_warm).
+/// @param ws           The workspace, read: the hold rows left out.
+/// @param est_index_of [in/out] The station's slot is written.
+/// @param st           [in/out] T2's state: the replay's failure site and count of withheld arcs.
+/// @param i            The station index.
+/// @param rows         The station's rows (weEditStationRows).
+/// @param form_slot    The slot its normals were formed in ahead (est.formStations), or -1: formed here.
+static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, const EpochWorkspace& ws,
+                           std::vector<int>& est_index_of, WeEpochState& st, std::size_t i,
+                           const WeStationRows& rows, int form_slot) {
+    // ---- From the run, the epoch and the solve's values (the bindings, down to the marker that
+    //      ends them, which scripts/nom_epoch_lint.py reads) ----
+    NetworkRunContext& ctx = run.ctx;
+    NetworkEstimator& est = run.engines.est;
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    bool carry_warm = ep.clock.carry_warm;
+    const auto& stations = run.setup.stations;
+    std::string& replay_fail_at = st.replay_fail_at;   // written
+    int& replay_fail_idx = st.replay_fail_idx;   // written
+    long long& we_free_replay = st.we_free_replay;   // written
+    // ---- End of the bindings ----
+    replay_fail_at  = stations[i].name;
+    replay_fail_idx = static_cast<int>(i);
+    const StationAssembly& R = asm_res[i];
+    we_free_replay                                    += rows.free_replay;
+    ctx.counters.n_pl_blk_refloat_rewhiten            += rows.refloat_rewhiten;
+    ctx.counters.n_pl_blk_refloat_fail                += rows.refloat_fail;
+    ctx.carry.station_open.counters.a_rows_edited     += rows.open_rows_edited;
+    ctx.carry.station_open.counters.a_rewhiten        += rows.open_rewhiten;
+    ctx.carry.station_open.counters.a_rewhiten_fail   += rows.open_fail;
+    if (rows.error) std::rethrow_exception(rows.error);
+    const NetworkNormalEquations::StationObservations in = rows.observations(R);
+    est_index_of[i] = static_cast<int>(form_slot >= 0 ? est.commitStation(static_cast<std::size_t>(form_slot))
+                                                      : est.addStation(*in.A_s, *in.A_r, *in.w, *in.y, *in.prior));
     // The diagonal carried priors are injected again too, so the within-epoch re-solve matches
     // the primary solve (B9).  The pivot station has them as well: its wet delay (network.carry_zwd) and
     // receiver code biases, and under the prioritized or chain datum its unpinned ambiguities (carry prior,
@@ -695,7 +753,7 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
     // The hold rows left out of this epoch (the test of the held integers after a stop of the network,
     // network/ar/RingFixStopTest.hpp) leave with the refloated columns' priors: the entry of such a column goes whole, with
     // whatever the coalescing merged into it (the link's own carried float, just re-opened).
-    std::set<Eigen::Index> withheld_cols = refloat_cols;
+    std::set<Eigen::Index> withheld_cols = rows.refloat_cols;
     if (!ws.hold_rows_out.empty())
         for (const auto& [arc, column] : chainAmbColumns(R))
             if (ws.hold_rows_out.count({static_cast<int>(i), arc.first, arc.second}) != 0) withheld_cols.insert(column.first);
@@ -725,6 +783,68 @@ static void weReaddStation(NetworkRun& run, const NetworkEpoch& ep, EpochWorkspa
             }
         }
     }
+}
+
+/// Adds the replay's stations to the fresh arrowhead in station order.  With the build's stations formed ahead
+/// (networkStationsFormedAhead) every station is edited first, all are formed in parallel by the build's own forming,
+/// and the commits follow; otherwise each station is edited, formed and added in turn.  The sums are the same.
+/// @param run          The run: the estimator and ctx counters are written.
+/// @param ep           The epoch (read).
+/// @param ws           The workspace, read (the culprit sets).
+/// @param est_index_of [in/out] Rebuilt: -1 for a station left out.
+/// @param st           [in/out] T2's state: the replay's failure site and count of withheld arcs.
+static void weReaddStations(NetworkRun& run, const NetworkEpoch& ep, const EpochWorkspace& ws,
+                            std::vector<int>& est_index_of, WeEpochState& st) {
+    // ---- From the run, the epoch and the solve's values (the bindings, down to the marker that
+    //      ends them, which scripts/nom_epoch_lint.py reads) ----
+    NetworkEstimator& est = run.engines.est;
+    const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
+    const std::size_t n_sta = run.setup.stations.size();
+    const int n_threads = run.setup.n_threads;
+    const std::set<int>& drop_stations = ws.we_culprits.stations;  // excluded entirely (bad-data case)
+    const std::vector<char>& orig_added = st.orig_added;
+    const std::set<int>& undo_dropped = st.undo_dropped;
+    // ---- End of the bindings ----
+    const auto taken = [&](std::size_t i) {
+        return orig_added[i] && !drop_stations.count(static_cast<int>(i)) && !undo_dropped.count(static_cast<int>(i));
+    };
+    const auto edit = [&](std::size_t i, WeStationRows& out) {
+        try {
+            weEditStationRows(run, ep, ws, st, i, out);
+        } catch (...) {
+            out.error = std::current_exception();   // thrown where the station is added
+        }
+    };
+    if (!networkStationsFormedAhead(run)) {
+        for (std::size_t i = 0; i < n_sta; ++i) {
+            if (!taken(i)) { est_index_of[i] = -1; continue; }
+            WeStationRows rows;
+            edit(i, rows);
+            weReaddStation(run, ep, ws, est_index_of, st, i, rows, -1);
+        }
+        return;
+    }
+    std::vector<WeStationRows> rows(n_sta);   // the forming and the owed shared blocks read them: kept to the end
+    std::vector<int> form_slot(n_sta, -1);
+    std::vector<NetworkNormalEquations::StationObservations> form_in;
+    for (std::size_t i = 0; i < n_sta; ++i) {
+        if (!taken(i)) continue;
+        edit(i, rows[i]);
+        if (rows[i].error) continue;
+        form_slot[i] = static_cast<int>(form_in.size());
+        form_in.push_back(rows[i].observations(asm_res[i]));
+    }
+    est.formStations(form_in, n_threads);
+    try {
+        for (std::size_t i = 0; i < n_sta; ++i) {
+            if (!taken(i)) { est_index_of[i] = -1; continue; }
+            weReaddStation(run, ep, ws, est_index_of, st, i, rows[i], form_slot[i]);
+        }
+    } catch (...) {
+        est.addDueBorders();   // what the stations before the refused one owe, while their rows stand
+        throw;
+    }
+    est.addDueBorders();
 }
 
 /// Re-folds the captured shared system on a replay's fresh arrowhead, in the replay's order
@@ -831,16 +951,11 @@ static Eigen::VectorXd weReplay(NetworkRun& run, const NetworkEpoch& ep, const S
     // ---- From the run, the epoch and the solve's values (the bindings, down to the marker that
     //      ends them, which scripts/nom_epoch_lint.py reads) ----
     NetworkRunContext& ctx = run.ctx;
-    NetworkSetupResult& setup = run.setup;
     NetworkEstimator& est = run.engines.est;
-    auto& stations = setup.stations;
     const NetworkSbasis::Plan& plan = datum.plan;
-    std::set<int>&                        drop_stations = ws.we_culprits.stations;  // excluded entirely (bad-data case)
     std::string& replay_fail_at = st.replay_fail_at;   // written
     int& replay_fail_idx = st.replay_fail_idx;   // written
     long long& we_free_replay = st.we_free_replay;   // written
-    const std::vector<char>& orig_added = st.orig_added;
-    const std::set<int>& undo_dropped = st.undo_dropped;
     // ---- End of the bindings ----
     st.resid.drop();   // first: from here on the solve they belong to is gone, whether or not this replay lands
     replay_fail_at.clear();
@@ -850,14 +965,7 @@ static Eigen::VectorXd weReplay(NetworkRun& run, const NetworkEpoch& ep, const S
     // contributions (switched off at the end, and by the callers' catch blocks).
     est.contributionReplay(true);
     est.beginEpoch();
-    for (size_t i = 0; i < stations.size(); ++i) {
-        if (!orig_added[i] || drop_stations.count(static_cast<int>(i))
-            || undo_dropped.count(static_cast<int>(i))) {
-            est_index_of[i] = -1;
-            continue;
-        }
-        weReaddStation(run, ep, ws, est_index_of, st, i);
-    }
+    weReaddStations(run, ep, ws, est_index_of, st);
     replay_fail_at.clear();   // every station is in: a throw below is the shared system's
     replay_fail_idx = -1;
     weRefoldShared(run, ep, datum, ws);
