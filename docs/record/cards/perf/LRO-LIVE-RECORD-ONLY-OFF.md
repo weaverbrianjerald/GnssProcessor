@@ -4,15 +4,15 @@
 
 - **id:** LRO
 - **topic:** perf
-- **status:** open
-- **summary:** The live network's overlay file switches off 24 traces and counts that write or count and change no product (26 in the first proof; two stay on). The proof asks for the same product, byte for byte, on the record's 19 networks, through planted events and after a restart.
+- **status:** closed
+- **summary:** The live network's overlay file switches off 24 traces and counts that write or count and change no product (26 in the first proof; two stay on). The product keeps its bytes on the record's 19 networks, through planted events and after a restart, and an epoch is 26.5 ms shorter at 4 threads.
 - **dates in the text:** 2026-12-31
 - **knobs / posture:** 24 keys of `network`, set to false in the `write` half of `config/live/live_producer.json` alone. The reference files, the ledger's verdicts and the record's traces stay as they are.
 - **code:** none of the engine's; `config/live/live_producer.json`, applied by `scripts/live_posture.py`.
-- **run dirs:** `D:/GnssProcessorSupport/runs_p2b/`, `D:/GnssProcessorSupport/runs_p2b2/`; the cluster's pages `D:/GnssProcessorSupport/gates/cluster_drop/done/p2b_*` and `p2b2_*`.
+- **run dirs:** `D:/GnssProcessorSupport/runs_p2b/`, `D:/GnssProcessorSupport/runs_p2b2/`, `D:/GnssProcessorSupport/runs_r68s1/`; the cluster's pages `D:/GnssProcessorSupport/gates/cluster_drop/done/p2b_*` and `p2b2_*`.
 - **source:** the author's ruling of 2026-12-31 (section 1); the order `D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2b_live_record_only_off.md` and, for the list of 24, `orders/p2b2_list24.md` beside it.
 
-**Outcome.** The first proof (26 keys off) kept every product byte and missed the bar on the kept instruments. The managing session then ruled that two keys stay on: `block_baarda_corroborate`, without which a kept alarm reports a false word, and `trace_topology`, which names the stations a network takes out. The overlay switches off the other 24. Their losses in kept outputs are named in the overlay: eight columns of the epoch status, the `CHAIN` rows and the verdict of a returning code signal. Proven on 2026-12-31: the product keeps its bytes on the record's 19 networks, on seven further arms with events and after a restart, and the kept outputs differ in the named content alone. Open: the merge.
+**Outcome.** The first proof (26 keys off) kept every product byte and missed the bar on the kept instruments. The managing session then ruled that two keys stay on: `block_baarda_corroborate`, without which a kept alarm reports a false word, and `trace_topology`, which names the stations a network takes out. The overlay switches off the other 24. Their losses in kept outputs are named in the overlay: eight columns of the epoch status, the `CHAIN` rows and the verdict of a returning code signal. Proven on 2026-12-31: the product keeps its bytes on the record's 19 networks, on seven further arms with events and after a restart, and the kept outputs differ in the named content alone. On a quiet machine the 24 keys save 26.5 ms an epoch at 4 threads (7.5 %). Closed: taken into round 68.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -124,3 +124,18 @@ Engine d12f4f1 on both sides; the settings read from the overlay as committed in
 - `band_identity.trace` wrote 8 rows and `trace_station_pd_null` 1 on day 155, 2 on Oregon day 309: equal on both sides.
 
 Not shown: `rhs_attrib_on_trip` wrote nothing on either side of any case; the live record was compared on day 146 alone (30 minutes cold, 30 minutes resumed); a restart later than the first half hour; the gain in time with the 24.
+
+## The gain, and round 68, 2026-12-31
+
+**The gain**, which had no bar. 2026 day 146, the second hour, 4 threads, on `cn-n-3` held whole, three runs a list against two of the control (352.0 ms an epoch). Source: `D:/GnssProcessorSupport/gates/week_1228/phase2/reports/hpc_p2_01.md`, section D.
+
+| keys off | an epoch shorter by |
+|---|---|
+| the 24 of the overlay | 26.5 ms (7.5 %) |
+| all 26 of the first proof | 27.8 ms |
+
+The two keys that stay on, `block_baarda_corroborate` and `trace_topology`, cost 1.2 ms together, all in the frame diagnostics. The products were equal to the control's in 3 of 3 runs of each list. The gain was not measured together with that of card [JTS](JTS-JUMP-TEST-BY-STATION.md).
+
+**In round 68,** joined with card JTS at 0ab3813, on Windows (`D:/GnssProcessorSupport/gates/merge_r68/item3.txt`): 2026 day 146, 30 minutes cold and 30 minutes resumed. The product with this overlay equals the one with the overlay before it, to the byte, in both halves, and the engine of record (round 67) gives the same two products. Against the reference file with no overlay at all the product holds 60 `Z` records more and their declaration in three header lines, as it did before this card (`network.emit_epoch_end`); every other line is equal.
+
+Not shown still: `rhs_attrib_on_trip`, which wrote nothing in any case; the live record beyond day 146; a restart later than the first half hour.
