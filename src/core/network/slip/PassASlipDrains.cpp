@@ -669,7 +669,7 @@ void passAGfArcJumpStage(const PassAView& v, RelevelEpochState* relevel_ptr,
                               carry_invariant, carry_warm, carry_slipped_ambs,
                               se, traces, log, relevel_ptr,
                               relevel_ptr ? &relevel_pend : nullptr,
-                              common_band_ptr);
+                              common_band_ptr, v.parallel_on, v.n_threads);
     // The producer AR search's suspect-corner mask (network/ar/ArSuspect.hpp):
     // every GF flag stamps its corner, whatever the drain did with it (a cold,
     // pinned or common-band-kept flag still names a doubtful arc).

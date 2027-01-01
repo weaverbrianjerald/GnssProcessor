@@ -135,8 +135,9 @@
  * ## State and threading
  *
  * The knob snapshot is @c SlipQcParams::gf_jump, the per-arc state @c RawSlipHistory::gf_arcs, the run counters
- * @c SlipQcCounters::gf_jump.  The drain runs serially in station order (deterministic).  A resumed run starts every
- * arc cold, unless network.resume_station_memory_restore puts back each arc's last sample, reference, flag run and
+ * @c SlipQcCounters::gf_jump.  Under the joint and the hybrid form the stations decide in parallel, each its own lines
+ * of sight (@c gfDecideStations, network/slip/GfArcJumpStages.hpp); the rest of the drain runs serially and answers the
+ * flags in station order, so the output is the same at any thread count.  A resumed run starts every arc cold, unless network.resume_station_memory_restore puts back each arc's last sample, reference, flag run and
  * clean r values (network/state/StationMemory.hpp); the other fields of an arc start empty either way.
  */
 
@@ -598,6 +599,9 @@ struct GfArcJumpCounters {
  * @param relevel            The free-epoch latch; null when relevel_free_epoch is off.
  * @param relevel_pend       Bridge pends to void on a fresh free; may be null.
  * @param common_band        This epoch's common-band verdicts; null when the scope is off.
+ * @param parallel_on        The stations decide in parallel (gfDecideStations); the output is the same bytes at any
+ *                           thread count.
+ * @param n_threads          OpenMP thread count of the decisions.
  */
 void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                                std::vector<NetStation>& stations,
@@ -610,7 +614,8 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
                                RelevelEpochState* relevel,
                                std::map<std::tuple<int, std::string, std::string>,
                                         RelevelPend>* relevel_pend,
-                               const CommonBandEpoch* common_band);
+                               const CommonBandEpoch* common_band,
+                               bool parallel_on = false, int n_threads = 1);
 
 /**
  * @brief Run-end report: the arc-scoped GF jump trigger.
