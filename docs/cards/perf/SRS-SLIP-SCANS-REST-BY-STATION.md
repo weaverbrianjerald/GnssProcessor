@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/week_1228/phase2/p2f/`.
 - **source:** order p2f of the managing session, 2026-12-31 (`D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2f_slip_scans_rest_by_station.md`); the measurement `phase2/reports/hpc_p2_02.md`, finding 4; card [JTS](../../record/cards/perf/JTS-JUMP-TEST-BY-STATION.md), whose work this continues.
 
-**Outcome.** Open (pre-registered 2026-12-31). After card JTS the slip scans still hold about 24 ms an epoch on one thread with two systems at 4 threads, and 45 ms with eight bands at 10. About 16 ms of it is work of single stations and is moved into parallel tasks; the ionosphere-free test, 2.5 ms, stays. The proof (equal bytes) and the timing are owed.
+**Outcome.** Open (pre-registered 2026-12-31). After card JTS the slip scans still hold about 24 ms an epoch on one thread with two systems at 4 threads, and 45 ms with eight bands at 10. About 16 ms of it is work of single stations and is moved into parallel tasks; the ionosphere-free test, 2.5 ms, stays. The builder's proof is in: equal bytes in all 19 networks, 4,340 receiver starts and ten further runs, and at 1, 4 and 10 threads. On a quiet machine with two systems at 4 threads the slip scans fall from 55.3 to 49.2 ms an epoch, 6.1 ms against a bar of 6 and a forecast of 8 to 9; at 10 threads by 9.0.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -50,3 +50,22 @@ A station with a carrier whose lookup may write a warning (GLONASS, whose carrie
 | F7 | the difference to 3a51357 | no reference file, no ledger file, nothing under `src/core/realtime/`, no trace header |
 
 Under 6 ms the change is not merged for its gain.
+
+## 2026-12-31: results of the builder
+
+Code b9d00e4; e4e5e42 and 6276dbd change the new test file alone, 6691bf3 the test file and one comment in `RawObservables.cpp`. Linux with GCC on the cluster, both sides, against 3a51357. Paths under `D:/GnssProcessorSupport/gates/`, `p2f/` = `week_1228/phase2/p2f/`.
+
+| | read at | result | read from |
+|---|---|---|---|
+| F1, networks and receivers | e4e5e42 | passed: 19 of 19 networks equal in the product and in every table compared (41 with two systems, 39 with GPS alone); 4,340 of 4,340 receiver starts equal | `cluster_drop/done/p2f_record_1/page.md` |
+| F1, unit suite | e4e5e42 | 2 of 8,059 cases failed, both new cases of this card: another suite of the process had taken the name of the logger they listen to. Mended in the test file | the same page |
+| F1, unit suite | 6276dbd | passed: 8,004 passed, 55 skipped, 0 failed of 8,059; the simulator's self-test exits 0 | `cluster_drop/done/p2f_unit_2/page.md` |
+| F1, unit suite | 6691bf3 | passed: 8,005 passed, 55 skipped, 0 failed of 8,060; the simulator's self-test exits 0 | `cluster_drop/done/p2f_unit_3/page.md` |
+| F2 | 6276dbd | passed: product, `network_events`, `network_if_slip`, `network_ring_fix` and `network_slip_raw` equal in all eight runs; 614 `T1_gf_jump` events in the six planted runs, 64 to 67 on the simulator and 137 to 143 on day 146 | `cluster_drop/done/p2f_arms_1/page.md`; counted again from the files by `p2f/f2_count.py` |
+| F3 | e4e5e42; the arms at 6276dbd | passed (read by the HPC session): `network_events` and every line of the output equal, times apart, in 19 of 19 networks and 8 of 8 runs | `week_1228/phase2/reports/hpc_p2_07.md` |
+| F4 | e4e5e42 | passed (HPC session): one product and one `network_events` over seven runs, with two systems and with eight bands | the same page |
+| F5 | e4e5e42 | met by 0.11 ms (HPC session): the slip scans' stage 6.11 ms lower in the mean of two pairs, 5.0 and 7.3 in the pairs; the epoch 5.1 ms shorter. At 10 threads 9.0 ms, with eight bands 12.4 (one pair) | the same page |
+| M1, added after the second reading | 6691bf3 | passed: one simulator run and one of day 146 with `network.roster_tracker` on both sides: product and every compared table equal, the three counts of the tracker's lookups equal (641,904 and 621,753 answered by the roster, 1,782 and 1,788 by the latch, none and 2,078 by neither) | `cluster_drop/done/p2f_tracker_1/page.md`, `p2f/m1_read.txt` |
+| F6 | 6691bf3 | passed: Debug build clean; 7,967 passed, 93 skipped, 0 failed of 8,060 (6 new); self-test 112 of 112; the structure checks and the docs check pass | `p2f/f6/` |
+
+Seven broken copies of the code (returns or steps put in twice, a station dropped, the pool joined from the last station on, the warnings not in turn, the lookups' hits or their census not added) each fail at least one of the new cases (`p2f/mutants_first.txt`, `p2f/mutants.txt`, `p2f/mutants_lookup.txt`). A station with a GLONASS phase has its rows formed on one thread even where no line is written; noted for the GLONASS work.
