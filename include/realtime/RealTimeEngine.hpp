@@ -1235,6 +1235,7 @@ private:
     friend struct CovarianceGuardTestAccess;  ///< Hands the guard of the covariance a damaged matrix and reads its counters.
     friend struct CodeBiasGapAntennaTestAccess;  ///< Drives the code-bias gap's two seams on hand-built observations and holds.
     friend struct ReceiverTraceFilesTestAccess;  ///< Runs the steps that open trace files, of two engines in one process.
+    friend struct ReceiverProductsTestAccess;  ///< Reads what a receiver's own product parser holds and its models.
     /// Convert GPS-scale time to UTC-scale time.
     static GnssTime gpsToUtcTime(const GnssTime& gps_time);
 
@@ -1691,6 +1692,7 @@ private:
 
     void armSsrStoreOptions();          ///< Leap-second override + the opt-in process-wide SSR store policies.
     /// Product/RINEX parsers, antenna seeding, product load + cache. False on cache failure.
+    /// Reads the product files only when no earlier load of this process has filled the ProductCache.
     bool initProducts();
     void initStateManagerAndApriori();  ///< StateManager + the coarse a-priori position seed.
     /// Models, filter, aiding, WLS, slip detectors + the "not wired into RT" warnings.
