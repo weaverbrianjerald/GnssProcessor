@@ -99,7 +99,9 @@ struct WeEpochState {
 };
 
 /// Every station's residuals on the solve that stands: formed by the first check after a solve, read by the
-/// later ones.  Every change of the solve runs through weReplay, which drops them first.
+/// later ones.  While they are held, @p x_s is not read: a caller passes the solution that stands, never another.
+/// Every change of the solve runs through weReplay, which drops them first.  Any new writer of the estimator, of
+/// the station-slot map or of the standing solution in this tier has to drop them too.
 /// @param run          The run (read).
 /// @param ep           The epoch (read: assembly).
 /// @param est_index_of The station-slot map (read).
