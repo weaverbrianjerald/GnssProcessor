@@ -67,17 +67,24 @@ const std::vector<int> kGlonass{1, 10, 12};   ///< Stations with GLONASS satelli
 struct Carriers {
     Carriers() {
         log.initialize(gnss_test::tempDir() / "slip_scan_stations", LogLevel::Info);
-        log.getLogger("ppp_utils")->sinks() = {std::make_shared<spdlog::sinks::ostream_sink_mt>(text)};
-        log.getLogger("ppp_utils")->set_pattern("%v");
+        // Another suite of the process may have registered this name: its logger is set aside and put back.
+        const std::shared_ptr<spdlog::logger> other = spdlog::get("ppp_utils");
+        spdlog::drop("ppp_utils");
+        const std::shared_ptr<spdlog::logger> own = log.getLogger("ppp_utils");
+        own->sinks() = {std::make_shared<spdlog::sinks::ostream_sink_mt>(text)};
+        own->set_pattern("%v");
+        spdlog::drop("ppp_utils");
+        if (other) spdlog::register_logger(other);
+        utils = std::make_unique<PppUtils>(log);
     }
     std::string take() {
         std::string out = text.str();
         text.str({});
         return out;
     }
-    std::ostringstream text;
-    LogManager         log;
-    PppUtils           utils{log};
+    std::ostringstream        text;
+    LogManager                log;
+    std::unique_ptr<PppUtils> utils;
 };
 
 Carriers& carriers() {
@@ -169,7 +176,7 @@ Epoch runEpoch(SlipQcChannel& qc, int e, bool parallel_on, int n_threads, int on
     carriers().take();
     qc.epoch_idx = e;
     qc.epoch.reset(kStations);
-    networkComputeRawObservables(modeled, present, kStations, carriers().utils, qc.epoch, /*per_signal=*/true,
+    networkComputeRawObservables(modeled, present, kStations, *carriers().utils, qc.epoch, /*per_signal=*/true,
                                  /*tracker_modeled_first=*/false, &qc.counters, &look.latch, /*band_role_only=*/false,
                                  nullptr, parallel_on, n_threads);
     networkQualifyRawObservables(modeled, present, kStations, e, qc.params, qc.hist, qc.epoch, qc.counters, {},
@@ -418,6 +425,7 @@ int teamSize(int n_threads) {
 
 // The made-up network holds what the other cases compare: without this a missing kind would pass unseen.
 TEST(SlipScanStations, TheLastEpochHoldsEveryKindOfFinding) {
+    ASSERT_EQ(carriers().log.getLogger("ppp_utils")->name(), "ppp_utils");   // not the stand-in of a name taken twice
     SlipQcChannel qc;
     warmUp(qc);
     runEpoch(qc, kLast - 1, false, 1);
