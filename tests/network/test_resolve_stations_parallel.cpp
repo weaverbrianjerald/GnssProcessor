@@ -14,6 +14,11 @@
  *  5. the order of the stations: a system added in another order has other bytes, and the replay has those of the
  *     station order.
  * A probe shows that more than one thread ran; without a second processor the cases skip.
+ *
+ * What the cases compare: thread counts of the same code.  One thread takes the serial sequence (edit a station, add
+ * it, go to the next); the code as it was before the stations were formed ahead is not compared here.
+ * What no case drives: an edit that throws, loosened pins, hold rows left out, and the within-epoch weights.  Those
+ * rest on the reading of the code.
  */
 #include <gtest/gtest.h>
 

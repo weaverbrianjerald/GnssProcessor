@@ -404,7 +404,8 @@ public:
     const StationFormationCounts& stationFormationCounts() const { return formation_counts_; }
 
     /// One station's inputs to @c formStations: the arguments of the diagonal-weight
-    /// @ref addStationObservations, by pointer (the caller keeps them alive until the commit).
+    /// @ref addStationObservations, by pointer.  The caller keeps them alive until @ref addDueBorders has run, not only
+    /// until the commit: a committed station may still owe its shared block, which is formed from its rows then.
     struct StationObservations {
         const Eigen::MatrixXd* A_s{nullptr};    ///< Jacobian wrt the shared parameters (@c m × @c n_shared)
         const Eigen::MatrixXd* A_r{nullptr};    ///< Jacobian wrt the station's locals (@c m × @c n_local)
