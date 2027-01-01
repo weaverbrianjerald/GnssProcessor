@@ -12,6 +12,7 @@
 #include "network/solve/Estimator.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <exception>
 #include <stdexcept>
 
@@ -62,7 +63,26 @@ void networkFormStationResiduals(const NetworkRun& run, const NetworkEpoch& ep,
     }
     for (const std::exception_ptr& e : errors)
         if (e) std::rethrow_exception(e);
+    out.x_s = x_s;
     out.held = true;
+}
+
+/// Whether two solutions have the same bytes.
+static bool sameSolution(const Eigen::VectorXd& a, const Eigen::VectorXd& b) {
+    return a.size() == b.size()
+           && (a.size() == 0 || std::memcmp(a.data(), b.data(), static_cast<std::size_t>(a.size()) * sizeof(double)) == 0);
+}
+
+const StationResiduals& networkStationResidualsOn(const NetworkRun& run, const NetworkEpoch& ep,
+                                                  const std::vector<int>& est_index_of,
+                                                  const Eigen::VectorXd& x_s, StationResiduals& resid,
+                                                  long long& stale) {
+    if (resid.held && !sameSolution(resid.x_s, x_s)) {
+        resid.drop();
+        ++stale;
+    }
+    if (!resid.held) networkFormStationResiduals(run, ep, est_index_of, x_s, resid);
+    return resid;
 }
 
 }  // namespace GnssProcessor

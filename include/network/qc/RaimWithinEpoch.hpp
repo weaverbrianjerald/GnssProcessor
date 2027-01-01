@@ -218,6 +218,7 @@ struct RaimWithinEpochCounters {
     long long   we_resolve_failed   = 0;   ///< re-solves that failed and were undone to the last landed state
     long long   we_undo_sta_dropped = 0;   ///< station-epochs the undo could not re-add and left out of the final solve
     long long   we_restore_failed   = 0;   ///< undos that could not complete (epoch skipped)
+    long long   we_resid_stale      = 0;   ///< held station residuals found to be of another solution and formed anew; 0 unless a change of the solve forgot to drop them
     double      we_resolve_fail_tow = 0.0; ///< TOW of the first failed re-solve
     std::string we_resolve_fail_at;        ///< where it failed: a station name, or "shared system"
 };

@@ -7,7 +7,8 @@
  *  1. the held residuals are the bytes each check formed, for every station, at 1, 2, 4 and 10 threads;
  *     a probe shows that more than one thread really ran, and without a second processor the cases skip;
  *  2. a station whose local solution throws is skipped by every check, the others stand;
- *  3. residuals that were dropped cannot be read;
+ *  3. residuals that were dropped cannot be read, and residuals held for another solution than the one
+ *     asked for are formed anew and counted (the second line of defence);
  *  4. in the tier itself, four ways in which the solve changes between two checks.  What each case
  *     can catch:
  *     - a re-solve: a value kept past it, in the sigma0 assessment that follows;
@@ -16,6 +17,8 @@
  *     - a re-solve that is undone with a station left out: a value kept past the undo, in the gross-line
  *       check that reads it, since the solution without that station is another one;
  *     - an opened station position: a value kept past the re-solve that opened it.
+ *     The second line of defence would mend such a value, so each case also asks that it had nothing to
+ *     do: its count is 0 as long as the replay drops the residuals.
  */
 #include <gtest/gtest.h>
 
@@ -297,6 +300,39 @@ TEST(StationResidualsOnce, DroppedResidualsCannotBeRead) {
     EXPECT_THROW(got.read(0, b.fx->est().normals()), std::logic_error);
 }
 
+TEST(StationResidualsOnce, ResidualsOfAnotherSolutionAreFormedAnewAndCounted) {
+    Bed b(Plant{true, false, false}, 1.0e9);
+    StationResiduals resid;
+    long long stale = 0;
+    const auto expectOwn = [&](const char* when) {
+        const StationResiduals& got = networkStationResidualsOn(b.fx->run(), b.fx->ep(), b.idx, b.x, resid, stale);
+        EXPECT_EQ(&got, &resid) << when;
+        for (int r = 0; r < kR; ++r) {
+            const Eigen::VectorXd* v = got.read(static_cast<std::size_t>(r), b.fx->est().normals());
+            ASSERT_NE(v, nullptr) << when << ", station " << r;
+            EXPECT_TRUE(sameBytes(*v, b.own(r))) << when << ", station " << r;
+        }
+    };
+    expectOwn("formed");
+    const double* kept = resid.slots[0].v.data();
+    expectOwn("read again");
+    EXPECT_EQ(resid.slots[0].v.data(), kept) << "the same solution is not formed twice";
+    EXPECT_EQ(stale, 0);
+
+    const Eigen::VectorXd before = resid.slots[0].v;
+    b.x(1) += 0.25;   // another solution, and nobody dropped the residuals
+    expectOwn("the solution changed without a drop");
+    EXPECT_FALSE(sameBytes(resid.slots[0].v, before)) << "the case cannot tell a kept value from a new one";
+    EXPECT_EQ(stale, 1);
+    expectOwn("read again after the change");
+    EXPECT_EQ(stale, 1);
+
+    resid.drop();   // the rule: a change that drops them is not counted
+    b.x(1) -= 0.5;
+    expectOwn("the solution changed with a drop");
+    EXPECT_EQ(stale, 1);
+}
+
 // ---------------------------------------------------------------- 4. the tier: a re-solve between two checks
 TEST(StationResidualsOnce, TheCheckAfterAReSolveReadsTheNewSolve) {
     Bed b(Plant{true, false, false}, 1.0e9);
@@ -307,6 +343,7 @@ TEST(StationResidualsOnce, TheCheckAfterAReSolveReadsTheNewSolve) {
 
     EXPECT_EQ(b.we.n_adapt, 1);
     EXPECT_EQ(b.fx->ctx().counters.gross_los.te_resolves, 1);
+    EXPECT_EQ(b.fx->ctx().counters.we_resid_stale, 0) << "the replay did not drop the residuals";
     EXPECT_FALSE(sameBytes(b.x, x_first));
     // The gross-line check read the first solve, the assessment after the re-solve the second.
     const auto& handed = b.fx->ep().events.solve.we_gross_los;
@@ -331,6 +368,7 @@ TEST(StationResidualsOnce, AnUndoneReSolveLeavesNoOldValue) {
     EXPECT_EQ(b.fx->ctx().counters.we_resolve_failed, 1);
     EXPECT_EQ(b.fx->ctx().counters.we_resolve_fail_at, "shared system");   // the satellite's clock without data
     EXPECT_EQ(b.fx->ctx().counters.we_undo_sta_dropped, 0);
+    EXPECT_EQ(b.fx->ctx().counters.we_resid_stale, 0) << "the replay did not drop the residuals";
     EXPECT_EQ(b.fx->ctx().counters.gross_los.te_resolves, 1);
     const auto& handed = b.fx->ep().events.solve.we_gross_los;
     ASSERT_EQ(handed.size(), 1u);
@@ -376,6 +414,7 @@ TEST(StationResidualsOnce, AnUndoThatLeavesAStationOutIsSeen) {
     EXPECT_EQ(b.fx->ctx().counters.we_resolve_failed, 1);
     EXPECT_EQ(b.fx->ctx().counters.we_resolve_fail_at, "S" + std::to_string(kLeftOut));
     EXPECT_EQ(b.fx->ctx().counters.we_undo_sta_dropped, 1);
+    EXPECT_EQ(b.fx->ctx().counters.we_resid_stale, 0) << "the replay did not drop the residuals";
     EXPECT_EQ(b.fx->ctx().counters.we_restore_failed, 0);
     EXPECT_EQ(b.idx[kLeftOut], -1);
     EXPECT_EQ(b.fx->ctx().counters.gross_los.te_resolves, 1);
@@ -396,6 +435,8 @@ TEST(StationResidualsOnce, AnOpenedPositionBetweenTwoChecksIsSeen) {
     EXPECT_EQ(closed.fx->ctx().carry.station_open.counters.a_rows_edited, 0);
     EXPECT_EQ(open.fx->ctx().carry.station_open.counters.a_rows_edited, 1);
     EXPECT_EQ(open.we.n_adapt, 1);
+    EXPECT_EQ(open.fx->ctx().counters.we_resid_stale, 0) << "the replay did not drop the residuals";
+    EXPECT_EQ(closed.fx->ctx().counters.we_resid_stale, 0) << "the replay did not drop the residuals";
     EXPECT_FALSE(sameBytes(open.x, closed.x));
     EXPECT_FALSE(sameBytes(open.own(kMoved), closed.own(kMoved)));
     EXPECT_EQ(open.we.sigma0_adapt, open.sigma0());

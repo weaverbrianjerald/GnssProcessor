@@ -99,20 +99,21 @@ struct WeEpochState {
 };
 
 /// Every station's residuals on the solve that stands: formed by the first check after a solve, read by the
-/// later ones.  While they are held, @p x_s is not read: a caller passes the solution that stands, never another.
+/// later ones.  While they are held, @p x_s is only compared with the solution they were formed on.
 /// Every change of the solve runs through weReplay, which drops them first.  Any new writer of the estimator, of
-/// the station-slot map or of the standing solution in this tier has to drop them too.
-/// @param run          The run (read).
+/// the station-slot map or of the standing solution in this tier has to drop them too: the comparison is a second
+/// line of defence, which forms them anew and counts it, and it does not see a change that leaves the solution's
+/// bytes as they were.
+/// @param run          The run (read), but for the counter we_resid_stale.
 /// @param ep           The epoch (read: assembly).
 /// @param est_index_of The station-slot map (read).
 /// @param x_s          The solution that stands (read).
 /// @param st           [in/out] T2's state: resid.
 /// @return The held residuals, valid until the next replay.
-static const StationResiduals& weResiduals(const NetworkRun& run, const NetworkEpoch& ep,
+static const StationResiduals& weResiduals(NetworkRun& run, const NetworkEpoch& ep,
                                            const std::vector<int>& est_index_of, const Eigen::VectorXd& x_s,
                                            WeEpochState& st) {
-    if (!st.resid.held) networkFormStationResiduals(run, ep, est_index_of, x_s, st.resid);
-    return st.resid;
+    return networkStationResidualsOn(run, ep, est_index_of, x_s, st.resid, run.ctx.counters.we_resid_stale);
 }
 
 // ---- The post-fit slip flag's samples (network.raim_postfit_slip; network/qc/PostFitSlip.hpp) ----
@@ -2233,6 +2234,11 @@ int networkWithinEpochRaimRunEnd(const NetworkRunEndView& v) {
                       "solve; {} undo(s) could not complete, each epoch skipped.",
                       sc.we_resolve_failed, sc.we_resolve_fail_tow, sc.we_resolve_fail_at,
                       sc.we_undo_sta_dropped, sc.we_restore_failed);
+        // The second line of defence of the held station residuals: any count is a change of the solve that did
+        // not drop them.  Nothing is printed at zero.
+        if (sc.we_resid_stale > 0)
+            log->warn("Network (T2 station residuals): {} time(s) the residuals held were of another solution than "
+                      "the one that stood; they were formed anew.", sc.we_resid_stale);
     }
     return 0;
 }

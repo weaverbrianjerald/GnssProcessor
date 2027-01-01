@@ -14,8 +14,11 @@
  *
  * **Life of the value.**  The tier's working state owns the one object.  The replay, the only function
  * of the tier that writes the estimator, the station-slot map or a new shared solution, drops it in its
- * first statement, and the next check forms it again on the solve that stands then.  A reader never
- * compares anything: reading a dropped object is an error and throws.
+ * first statement, and the next check forms it again on the solve that stands then.  Reading a dropped
+ * object is an error and throws.  The drop is the rule; behind it stands a second line of defence: the
+ * object keeps the solution it was formed on, and
+ * @ref GnssProcessor::networkStationResidualsOn "networkStationResidualsOn", through which the tier asks for
+ * the residuals, forms them anew and counts it when the solution asked for has other bytes.
  */
 
 #include <Eigen/Core>
@@ -44,6 +47,7 @@ struct StationResiduals {
     };
     std::vector<Slot> slots;         ///< Per station, in station order.
     bool              held{false};   ///< The slots belong to the solve that stands.
+    Eigen::VectorXd   x_s;           ///< The shared solution the slots were formed on.
 
     /// The solve has changed or is about to: the slots are not read again before the next forming.
     void drop() { held = false; }
@@ -78,5 +82,25 @@ struct StationResiduals {
 void networkFormStationResiduals(const NetworkRun& run, const NetworkEpoch& ep,
                                  const std::vector<int>& est_index_of, const Eigen::VectorXd& x_s,
                                  StationResiduals& out);
+
+/**
+ * @brief The residuals on the shared solution @p x_s: the held ones, formed first when none are held.
+ *
+ * Residuals held for a solution whose bytes are not those of @p x_s are formed anew and counted.  The
+ * comparison sees the solution alone: a change of the estimator or of the station-slot map that leaves
+ * the solution's bytes as they were is not seen, so whoever makes one drops the residuals.
+ *
+ * @param run          The run (read).
+ * @param ep           The epoch (read: assembly.asm_res).
+ * @param est_index_of Station to slot of the current solve (< 0 = absent).
+ * @param x_s          The current shared solution.
+ * @param resid        [in/out] The held residuals.
+ * @param stale        [in/out] Raised by one when the residuals held were of another solution.
+ * @return @p resid, held.
+ */
+const StationResiduals& networkStationResidualsOn(const NetworkRun& run, const NetworkEpoch& ep,
+                                                  const std::vector<int>& est_index_of,
+                                                  const Eigen::VectorXd& x_s, StationResiduals& resid,
+                                                  long long& stale);
 
 }  // namespace GnssProcessor
