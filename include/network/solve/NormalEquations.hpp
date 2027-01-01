@@ -71,6 +71,7 @@
 
 #include <Eigen/Dense>
 
+#include "network/solve/CovarianceProducts.hpp"   // PackedRightFactor (the shared covariance packed for many cofactors)
 #include "network/solve/InverseColumns.hpp"   // InverseColumnCounts (the covariance's inverse, split or whole)
 #include "network/solve/OrderedProduct.hpp"   // OrderedRows (a station's rows, prepared for the shared block)
 
@@ -1517,16 +1518,19 @@ public:
      * @param cov_free_xs Datum-frame shared covariance (@c n_shared × n_shared),
      *                    pinned/gauge columns zeroed: the same matrix
      *                    @ref rowRedundancy takes.
+     * @param cov_packed  @p cov_free_xs packed once by a caller that asks for many blocks, or null.  The
+     *                    values are the same bits either way; packed, the matrix is not packed again here.
      * @return The symmetric @c b×b residual cofactor; empty if @p A_s_rows has no
      *         rows.  Symmetrized explicitly (see the implementation note).
      * @throws std::out_of_range / std::invalid_argument on a bad station, a row-count
-     *         mismatch, or a bad @p A_s_rows / @p A_r_rows / @p cov_free_xs shape.
+     *         mismatch, or a bad @p A_s_rows / @p A_r_rows / @p cov_free_xs / @p cov_packed shape.
      */
     Eigen::MatrixXd blockResidualCofactor(std::size_t station,
                                           const Eigen::MatrixXd& A_s_rows,
                                           const Eigen::MatrixXd& A_r_rows,
                                           const Eigen::VectorXd& w_rows,
-                                          const Eigen::MatrixXd& cov_free_xs) const;
+                                          const Eigen::MatrixXd& cov_free_xs,
+                                          const PackedRightFactor* cov_packed = nullptr) const;
 
     /// @brief Reduced shared normals after the Schur elimination of every station block.
     /// @return The reduced shared normal matrix @f$\tilde N_{ss}@f$ (after @ref reduce).

@@ -97,6 +97,19 @@ std::vector<Eigen::Index> congruenceRows(const StationAssembly& R, const std::ve
     return rows;
 }
 
+/// The station's rows @p rows of the shared and local Jacobians, what the cofactor is formed from.
+void congruenceJacobians(const StationAssembly& R, const std::vector<Eigen::Index>& rows,
+                         Eigen::MatrixXd& Bs, Eigen::MatrixXd& Br) {
+    const Eigen::Index b = static_cast<Eigen::Index>(rows.size());
+    Bs.resize(b, R.A_s.cols());
+    Br.resize(b, R.A_r.cols());
+    for (Eigen::Index i = 0; i < b; ++i) {
+        const Eigen::Index row = rows[static_cast<std::size_t>(i)];
+        Bs.row(i) = R.A_s.row(row);
+        Br.row(i) = R.A_r.row(row);
+    }
+}
+
 } // namespace
 
 CongruenceCofactor networkCongruenceCofactor(const NetworkCongruence& acc,
@@ -104,7 +117,8 @@ CongruenceCofactor networkCongruenceCofactor(const NetworkCongruence& acc,
                                              std::size_t slot, const StationAssembly& R,
                                              const std::vector<NetRowClass>& cls,
                                              const Eigen::VectorXd& resid,
-                                             const Eigen::MatrixXd& cov_free) {
+                                             const Eigen::MatrixXd& cov_free,
+                                             const PackedRightFactor* cov_packed) {
     CongruenceCofactor c;
     if (!acc.enabled()) return c;
     const Eigen::Index m = R.y.size();
@@ -116,17 +130,13 @@ CongruenceCofactor networkCongruenceCofactor(const NetworkCongruence& acc,
         congruenceRows(R, cls, resid, m, n_code, n_phase, dropped_geom);
     if (rows.empty()) return c;
     const Eigen::Index b = static_cast<Eigen::Index>(rows.size());
-    Eigen::MatrixXd Bs(b, R.A_s.cols()), Br(b, R.A_r.cols());
+    Eigen::MatrixXd Bs, Br;
+    congruenceJacobians(R, rows, Bs, Br);
     Eigen::VectorXd bw(b);
-    for (Eigen::Index i = 0; i < b; ++i) {
-        const Eigen::Index row = rows[static_cast<std::size_t>(i)];
-        Bs.row(i) = R.A_s.row(row);
-        Br.row(i) = R.A_r.row(row);
-        bw(i) = R.w(row);
-    }
+    for (Eigen::Index i = 0; i < b; ++i) bw(i) = R.w(rows[static_cast<std::size_t>(i)]);
     c.formed = true;
     try {
-        c.Q = kernel.blockResidualCofactor(slot, Bs, Br, bw, cov_free);
+        c.Q = kernel.blockResidualCofactor(slot, Bs, Br, bw, cov_free, cov_packed);
         c.ok = true;
     } catch (...) {
         c.ok = false;
@@ -182,12 +192,10 @@ void networkCongruenceSweepStation(NetworkCongruence& acc,
     }
 
     const Eigen::Index b = static_cast<Eigen::Index>(rows.size());
-    Eigen::MatrixXd Bs(b, R.A_s.cols()), Br(b, R.A_r.cols()), Hd(b, 3);
+    Eigen::MatrixXd Hd(b, 3);
     Eigen::VectorXd bw(b), be(b);
     for (Eigen::Index i = 0; i < b; ++i) {
         const Eigen::Index row = rows[static_cast<std::size_t>(i)];
-        Bs.row(i) = R.A_s.row(row);
-        Br.row(i) = R.A_r.row(row);
         bw(i) = R.w(row);
         be(i) = resid(row);
         // Sign: row_pos_enu is dy/d(Delta) with Delta = p_true - p_held (the data
@@ -207,6 +215,8 @@ void networkCongruenceSweepStation(NetworkCongruence& acc,
         if (cofactor->ok) Q = cofactor->Q;
         else              q_failed = true;
     } else {
+        Eigen::MatrixXd Bs, Br;
+        congruenceJacobians(R, rows, Bs, Br);
         try { Q = kernel.blockResidualCofactor(slot, Bs, Br, bw, cov_free); }
         catch (...) { q_failed = true; }
     }

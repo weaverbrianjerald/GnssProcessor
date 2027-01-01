@@ -219,20 +219,28 @@ std::map<std::string, std::vector<Eigen::Index>> blockBaardaRowsBySat(
     return by_sat;
 }
 
-/// One block's rows of the shared and local Jacobians, its weights and its post-fit residuals;
-/// false when a residual is not finite (the block is then not tested).
-bool blockBaardaBlockRows(const StationAssembly& R, const std::vector<Eigen::Index>& rows,
-                          const Eigen::VectorXd& resid, Eigen::MatrixXd& Bs, Eigen::MatrixXd& Br,
-                          Eigen::VectorXd& bw, Eigen::VectorXd& be) {
+/// One block's rows of the shared and local Jacobians, what its cofactor is formed from.
+void blockBaardaBlockJacobians(const StationAssembly& R, const std::vector<Eigen::Index>& rows,
+                               Eigen::MatrixXd& Bs, Eigen::MatrixXd& Br) {
     const Eigen::Index b = static_cast<Eigen::Index>(rows.size());
     Bs.resize(b, R.A_s.cols());
     Br.resize(b, R.A_r.cols());
-    bw.resize(b);
-    be.resize(b);
     for (Eigen::Index i = 0; i < b; ++i) {
         const Eigen::Index row = rows[static_cast<std::size_t>(i)];
         Bs.row(i) = R.A_s.row(row);
         Br.row(i) = R.A_r.row(row);
+    }
+}
+
+/// One block's weights and post-fit residuals; false when a residual is not finite (the block is then
+/// not tested).
+bool blockBaardaBlockRows(const StationAssembly& R, const std::vector<Eigen::Index>& rows,
+                          const Eigen::VectorXd& resid, Eigen::VectorXd& bw, Eigen::VectorXd& be) {
+    const Eigen::Index b = static_cast<Eigen::Index>(rows.size());
+    bw.resize(b);
+    be.resize(b);
+    for (Eigen::Index i = 0; i < b; ++i) {
+        const Eigen::Index row = rows[static_cast<std::size_t>(i)];
         bw(i) = (row < R.w.size()) ? R.w(row) : 0.0;
         be(i) = resid(row);
     }
@@ -248,7 +256,8 @@ std::vector<BlockBaardaCofactor> networkBlockBaardaCofactors(const NetworkBlockB
                                                              const std::vector<NetRowClass>& cls,
                                                              const std::vector<std::string>& sat,
                                                              const Eigen::VectorXd& resid,
-                                                             const Eigen::MatrixXd& cov_free) {
+                                                             const Eigen::MatrixXd& cov_free,
+                                                             const PackedRightFactor* cov_packed) {
     std::vector<BlockBaardaCofactor> out;
     if (!acc.enabled()) return out;
     const Eigen::Index m = R.y.size();
@@ -262,11 +271,12 @@ std::vector<BlockBaardaCofactor> networkBlockBaardaCofactors(const NetworkBlockB
         if (kv.second.empty() || acc.familyIndex(kv.first) < 0) continue;
         Eigen::MatrixXd Bs, Br;
         Eigen::VectorXd bw, be;
-        if (!blockBaardaBlockRows(R, kv.second, resid, Bs, Br, bw, be)) continue;
+        if (!blockBaardaBlockRows(R, kv.second, resid, bw, be)) continue;
+        blockBaardaBlockJacobians(R, kv.second, Bs, Br);
         BlockBaardaCofactor c;
         c.sat = kv.first;
         try {
-            c.Q = kernel.blockResidualCofactor(slot, Bs, Br, bw, cov_free);
+            c.Q = kernel.blockResidualCofactor(slot, Bs, Br, bw, cov_free, cov_packed);
             c.ok = true;
         } catch (...) {
             c.ok = false;
@@ -335,10 +345,8 @@ void networkBlockBaardaSweepStation(NetworkBlockBaarda& acc,
                        : (datum_changed ? PriorResidualLabel::Frame
                                         : PriorResidualLabel::Clean);
 
-        // The block's rows, in the form the kernel takes.
-        Eigen::MatrixXd Bs, Br;
         Eigen::VectorXd bw, be;
-        if (!blockBaardaBlockRows(R, rows, resid, Bs, Br, bw, be)) { ++tallies.unnamed_rows; continue; }
+        if (!blockBaardaBlockRows(R, rows, resid, bw, be)) { ++tallies.unnamed_rows; continue; }
 
         // The residual cofactor: precomputed (network.parallel_redundancy_census, the same call
         // on the same block, in this loop's block order) or computed here.
@@ -349,6 +357,8 @@ void networkBlockBaardaSweepStation(NetworkBlockBaarda& acc,
             if (!c.ok) continue;
             Q = c.Q;
         } else {
+            Eigen::MatrixXd Bs, Br;
+            blockBaardaBlockJacobians(R, rows, Bs, Br);
             try { Q = kernel.blockResidualCofactor(slot, Bs, Br, bw, cov_free); }
             catch (...) { continue; }
         }
