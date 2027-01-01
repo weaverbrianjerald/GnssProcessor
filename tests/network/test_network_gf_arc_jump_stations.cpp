@@ -136,9 +136,12 @@ struct Decided {
 Decided runStages(SlipQcChannel& qc, int e, bool parallel_on, int n_threads) {
     fillEpoch(qc, e);
     Decided r;
-    r.steps = gfStepStations(qc, presentAt(e), kStations, nowS(e));
-    r.hyb   = qc.params.gf_jump.hybrid_m > 0 ? gfHybridTerms(qc, r.steps, r.fit)
-                                             : std::vector<std::vector<GfHybridLink>>(r.steps.size());
+    r.steps = gfStepStations(qc, presentAt(e), kStations, nowS(e), parallel_on, n_threads);
+    GfHybridPool pool;
+    const bool hybrid = qc.params.gf_jump.hybrid_m > 0;
+    r.hyb = hybrid ? gfHybridTerms(qc, r.steps, pool, parallel_on, n_threads)
+                   : std::vector<std::vector<GfHybridLink>>(r.steps.size());
+    if (hybrid) r.fit = gfFitHybridTerms(qc, pool);
     r.decisions = gfDecideStations(qc, r.steps, r.hyb, r.fit, parallel_on, n_threads);
     return r;
 }

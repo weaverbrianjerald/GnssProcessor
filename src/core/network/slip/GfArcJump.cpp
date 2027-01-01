@@ -20,6 +20,7 @@
 #include "network/state/StationParams.hpp"   // the station's parameter set: the ambiguities of the pair
 #include "rinex/MultiRinexSync.hpp"      // SyncedEpoch
 #include "network/slip/LossOfLock.hpp"
+#include "network/slip/StationTasks.hpp"  // forEachSlipStation
 #include "network/slip/SlipQc.hpp"        // NetStation, RelevelEpochState, RelevelPend, SlipQcChannel, commonBandMayFree, NetworkRunTraces
 #include "math/StudentT.hpp"              // the hybrid form's tails
 #include "network/qc/CrossSectionTest.hpp"   // the hybrid form's cold fit (one owner with the post-fit monitor)
@@ -587,20 +588,19 @@ void gfJumpTrackMax(double abs_r, double& max_m, std::string& max_id,
 }  // namespace
 
 std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<bool>& present, int n_live,
-                                          double now_s) {
+                                          double now_s, bool parallel_on, int n_threads) {
     const GfArcJumpParams& p = qc.params.gf_jump;
     GfArcJumpCounters& C = qc.counters.gf_jump;
     const bool witness_rule = p.witness_k > 0.0;
     const bool joint        = p.jointArmed();
     std::vector<GfStationStep> steps(static_cast<std::size_t>(std::max(n_live, 0)));
-    for (int i = 0; i < n_live; ++i) {
-        if (i < static_cast<int>(present.size()) && !present[i]) continue;
+    forEachSlipStation(n_live, parallel_on, n_threads, [&](int i) {
+        if (i < static_cast<int>(present.size()) && !present[i]) return;
         RawSlipHistory& h = qc.hist[static_cast<std::size_t>(i)];
         GfStationStep& S = steps[static_cast<std::size_t>(i)];
         S.live = true;
         for (const RawSlipObs& row : qc.epoch.rows[static_cast<std::size_t>(i)]) {
             if (!row.dual) continue;
-            ++C.samples;
             GfArcJumpArc& arc = h.gf_arcs[row.satellite];
             const double mw_in = (witness_rule || joint) ? row.mw_m : kGfHybNaN;
             if (!joint) {
@@ -612,70 +612,91 @@ std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<b
                 S.arcs.push_back(&arc);
             }
         }
-    }
+    });
+    for (const GfStationStep& S : steps) C.samples += static_cast<long long>(S.stepped.size());
     return steps;
 }
 
-std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vector<GfStationStep>& steps,
-                                                     GfHybridFit& fit) {
-    const GfArcJumpParams& p = qc.params.gf_jump;
-    GfArcJumpCounters& C = qc.counters.gf_jump;
-    std::vector<std::vector<GfHybridLink>> hyb(steps.size());
-    std::vector<double> pool[3], station_if;   // station_if: the ionosphere-free term's s_cs of every line of sight
-    for (std::size_t i = 0; i < steps.size(); ++i) {
-        GfStationStep& S = steps[i];
-        if (!S.live) continue;
-        hyb[i].resize(S.stepped.size());
-        std::vector<double> val[3];
-        for (int t = 0; t < 3; ++t) val[t].assign(S.stepped.size(), kGfHybNaN);
-        for (std::size_t k = 0; k < S.stepped.size(); ++k) {
-            auto& [row_ptr, v] = S.stepped[k];
-            if (!v.tested) continue;
-            const RawSlipObs& row = *row_ptr;
-            GfHybridLink& L = hyb[i][k];
-            L.unit[0] = gfArcJumpSlantFactor(row.elev_deg);
-            L.unit[2] = ifElevMap(row.elev_deg);
-            L.raw[0]  = v.r_m;
-            L.raw[1]  = v.mw_step_m;
-            const auto itf = qc.epoch.if_td_sample.find({static_cast<int>(i), row.satellite, row.sig1 + "_" + row.sig2});
-            if (itf != qc.epoch.if_td_sample.end()) L.raw[2] = itf->second.first;
-            const std::deque<double>* own[3] = {&S.arcs[k]->hyb_gf, &S.arcs[k]->hyb_mw, &S.arcs[k]->hyb_if};
-            for (int t = 0; t < 3; ++t) {
-                val[t][k]    = L.raw[t] / L.unit[t];
-                v.hyb_val[t] = val[t][k];
-                if (own[t]->size() >= static_cast<std::size_t>(p.hybrid_m)) {
-                    double ss = 0.0;
-                    for (double x : *own[t]) ss += x * x;
-                    L.s_own[t] = L.unit[t] * std::sqrt(ss / static_cast<double>(own[t]->size()));
-                }
+namespace {
+
+/// The hybrid form's terms at station @p i.  Writes its terms @p hyb (sized here), its verdicts' history values and
+/// @p out, what it gives to the network's pool, alone.
+void gfStationTerms(const GfArcJumpParams& p, const decltype(RawSlipEpoch::if_td_sample)& if_td_sample, int i,
+                    GfStationStep& S, std::vector<GfHybridLink>& hyb, GfHybridPool& out) {
+    hyb.resize(S.stepped.size());
+    std::vector<double> val[3];
+    for (int t = 0; t < 3; ++t) val[t].assign(S.stepped.size(), kGfHybNaN);
+    for (std::size_t k = 0; k < S.stepped.size(); ++k) {
+        auto& [row_ptr, v] = S.stepped[k];
+        if (!v.tested) continue;
+        const RawSlipObs& row = *row_ptr;
+        GfHybridLink& L = hyb[k];
+        L.unit[0] = gfArcJumpSlantFactor(row.elev_deg);
+        L.unit[2] = ifElevMap(row.elev_deg);
+        L.raw[0]  = v.r_m;
+        L.raw[1]  = v.mw_step_m;
+        const auto itf = if_td_sample.find({i, row.satellite, row.sig1 + "_" + row.sig2});
+        if (itf != if_td_sample.end()) L.raw[2] = itf->second.first;
+        const std::deque<double>* own[3] = {&S.arcs[k]->hyb_gf, &S.arcs[k]->hyb_mw, &S.arcs[k]->hyb_if};
+        for (int t = 0; t < 3; ++t) {
+            val[t][k]    = L.raw[t] / L.unit[t];
+            v.hyb_val[t] = val[t][k];
+            if (own[t]->size() >= static_cast<std::size_t>(p.hybrid_m)) {
+                double ss = 0.0;
+                for (double x : *own[t]) ss += x * x;
+                L.s_own[t] = L.unit[t] * std::sqrt(ss / static_cast<double>(own[t]->size()));
             }
-        }
-        for (std::size_t k = 0; k < S.stepped.size(); ++k) {
-            if (!S.stepped[k].second.tested) continue;
-            GfHybridLink& L = hyb[i][k];
-            for (int t = 0; t < 3; ++t) {
-                if (!std::isfinite(val[t][k])) continue;
-                gfArcJumpLooCentreScale(val[t], k, L.med[t], L.s_cs[t]);
-                if (std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0)
-                    pool[t].push_back(std::abs(val[t][k] - L.med[t]) / L.s_cs[t]);
-            }
-            if (p.own_scale_check && L.s_cs[2] > 0.0) station_if.push_back(L.s_cs[2]);
         }
     }
+    for (std::size_t k = 0; k < S.stepped.size(); ++k) {
+        if (!S.stepped[k].second.tested) continue;
+        GfHybridLink& L = hyb[k];
+        for (int t = 0; t < 3; ++t) {
+            if (!std::isfinite(val[t][k])) continue;
+            gfArcJumpLooCentreScale(val[t], k, L.med[t], L.s_cs[t]);
+            if (std::isfinite(L.s_cs[t]) && L.s_cs[t] > 0.0)
+                out.value[t].push_back(std::abs(val[t][k] - L.med[t]) / L.s_cs[t]);
+        }
+        if (p.own_scale_check && L.s_cs[2] > 0.0) out.station_if.push_back(L.s_cs[2]);
+    }
+}
+
+}  // namespace
+
+std::vector<std::vector<GfHybridLink>> gfHybridTerms(const SlipQcChannel& qc, std::vector<GfStationStep>& steps,
+                                                     GfHybridPool& pool, bool parallel_on, int n_threads) {
+    std::vector<std::vector<GfHybridLink>> hyb(steps.size());
+    std::vector<GfHybridPool> own(steps.size());
+    forEachSlipStation(static_cast<int>(steps.size()), parallel_on, n_threads, [&](int i) {
+        const std::size_t si = static_cast<std::size_t>(i);
+        if (steps[si].live)
+            gfStationTerms(qc.params.gf_jump, qc.epoch.if_td_sample, i, steps[si], hyb[si], own[si]);
+    });
+    for (const GfHybridPool& o : own) {
+        for (int t = 0; t < 3; ++t) pool.value[t].insert(pool.value[t].end(), o.value[t].begin(), o.value[t].end());
+        pool.station_if.insert(pool.station_if.end(), o.station_if.begin(), o.station_if.end());
+    }
+    return hyb;
+}
+
+GfHybridFit gfFitHybridTerms(SlipQcChannel& qc, const GfHybridPool& pool) {
+    const GfArcJumpParams& p = qc.params.gf_jump;
+    GfArcJumpCounters& C = qc.counters.gf_jump;
+    GfHybridFit fit;
     for (int t = 0; t < 3; ++t) {
-        const CrossSectionTail tail = crossSectionTail(pool[t], kGfArcJumpHybridFitP2, kGfArcJumpHybridAlpha);
+        const CrossSectionTail tail = crossSectionTail(pool.value[t], kGfArcJumpHybridFitP2, kGfArcJumpHybridAlpha);
         if (!tail.formed) continue;
         fit.nu[t] = std::max(tail.nu, StudentT::kStudentTMinNu);
-        fit.k[t]  = gfArcJumpMedian(pool[t]) / StudentT::twoSidedQuantile(0.5, fit.nu[t]);
+        fit.k[t]  = gfArcJumpMedian(pool.value[t]) / StudentT::twoSidedQuantile(0.5, fit.nu[t]);
         if (t == 2 && p.own_scale_check) {
             fit.least_own  = gfArcJumpLeastOwnShare(p.hybrid_m, fit.nu[t]);
-            fit.network_if = gfArcJumpMedian(station_if);
+            fit.network_if = gfArcJumpMedian(pool.station_if);
         }
         ++C.hybrid_fits;
         if (tail.cold) ++C.hybrid_fits_cold_nu;
         C.hybrid_nu_sum += fit.nu[t];
     }
-    return hyb;
+    return fit;
 }
 
 namespace {
@@ -899,10 +920,12 @@ void networkSlipDrainGfArcJump(SlipQcChannel& qc,
     const bool hybrid       = p.hybrid_m > 0;
 
     // Every station steps before any decides: the hybrid form's cold terms are fitted on the whole network's pool.
-    std::vector<GfStationStep> steps = gfStepStations(qc, present, n_live, now_s);
-    GfHybridFit fit;
+    std::vector<GfStationStep> steps = gfStepStations(qc, present, n_live, now_s, parallel_on, n_threads);
+    GfHybridPool pool;
     const std::vector<std::vector<GfHybridLink>> hyb =
-        hybrid ? gfHybridTerms(qc, steps, fit) : std::vector<std::vector<GfHybridLink>>(steps.size());
+        hybrid ? gfHybridTerms(qc, steps, pool, parallel_on, n_threads)
+               : std::vector<std::vector<GfHybridLink>>(steps.size());
+    const GfHybridFit fit = hybrid ? gfFitHybridTerms(qc, pool) : GfHybridFit{};
 
     // The decisions, each station by its own task: no answer below writes anything a decision reads.
     const std::vector<GfJointDecisions> decided = gfDecideStations(qc, steps, hyb, fit, parallel_on, n_threads);

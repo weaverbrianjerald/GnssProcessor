@@ -80,6 +80,15 @@ namespace GnssProcessor {
         ++c.detail[k][what];
     }
 
+    void signalRosterN3bAdd(RosterN3bCensus& into, const RosterN3bCensus& from) {
+        for (std::size_t k = 0; k < kRosterN3bSites; ++k) {
+            into.count[k].compared += from.count[k].compared;
+            into.count[k].disagree += from.count[k].disagree;
+            into.fallback[k]       += from.fallback[k];
+            for (const auto& [what, n] : from.detail[k]) into.detail[k][what] += n;
+        }
+    }
+
     namespace {
 
         /// "1,2" for the digits of a band set, ascending.

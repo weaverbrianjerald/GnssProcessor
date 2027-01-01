@@ -298,8 +298,8 @@ struct SigResumption {
 /**
  * @brief Cross-epoch per-station state for the raw-observable instruments.
  *
- * One entry per app station, sized once at run start.  The serial qualification
- * pass mutates it; the per-station LLI accounting fields are incremented by the
+ * One entry per app station, sized once at run start.  The qualification pass
+ * mutates it, each station its own entry; the per-station LLI accounting fields are incremented by the
  * MW drain's LLI qualification in SlipQc.cpp, and the GF and three-carrier tests advance their own arcs.
  * The state snapshot holds it only in its station memory section (network/state/StationMemory.hpp,
  * network.state_snapshot_station_memory_capture): the step scales, the LLI credibility, `prev`,
@@ -1225,6 +1225,11 @@ struct SlipQcChannel {
  *                     receiver does not report pairs with the code of the family member it does report (C1X),
  *                     its own code.  Null or empty (the default): the
  *                     same-name code only, byte-identical.
+ * @param parallel_on  The stations are computed in parallel, each into its own rows; the counts are added in station
+ *                     order.  The lookup @p latch is then called from several threads at once, never from two for
+ *                     one station.  A station whose carriers may put a warning into the log (GLONASS, an unknown
+ *                     band) is computed after the others on the calling thread, so the lines keep their order.
+ * @param n_threads    OpenMP thread count.
  */
 void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>& modeled,
                                   const std::vector<bool>& present,
@@ -1236,12 +1241,14 @@ void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>
                                   SlipQcCounters* cnt = nullptr,
                                   const TrackerLatchLookup* latch = nullptr,
                                   bool band_role_only = false,
-                                  const PhaseFamilyTable* families = nullptr);
+                                  const PhaseFamilyTable* families = nullptr,
+                                  bool parallel_on = false, int n_threads = 1);
 
 /**
  * @brief Of networkQualifyRawObservables, declared further below: adjudicate this epoch's
  *        raw steps, update the per-station empirical scales and the credibility state, and collect gap arc
- *        resumptions.  Serial and station-ordered, so deterministic.
+ *        resumptions.  Each station by its own task, the shared lists and counts put together in station order, so
+ *        deterministic at any thread count.
  *
  * Does nothing unless `ep.computed` is set.  Order of operations per station (the
  * pool-arm pattern):
@@ -1276,6 +1283,8 @@ void networkComputeRawObservables(const std::vector<std::vector<PppObservation>>
  *                    `stepped`, `resumptions` and `sig_resumptions` filled (the other parts have their own writers).
  * @param cnt         Run-end counters; accumulated into.
  * @param scopes      The phases whose loss-of-lock digit is asked, by station; a station without an entry: every phase.
+ * @param parallel_on The stations run in parallel.
+ * @param n_threads   OpenMP thread count.
  */
 /**
  * @brief The phase-minus-code step of each band of one raw row across the epoch (m, absolute values).
@@ -1322,7 +1331,8 @@ void networkQualifyRawObservables(const std::vector<std::vector<PppObservation>>
                                   std::vector<RawSlipHistory>& hist,
                                   RawSlipEpoch& ep,
                                   SlipQcCounters& cnt,
-                                  const std::vector<LossOfLockScope>& scopes = {});
+                                  const std::vector<LossOfLockScope>& scopes = {},
+                                  bool parallel_on = false, int n_threads = 1);
 
 /**
  * @brief Robust scale of a sample of absolute steps: 1.4826·median(|x|).
