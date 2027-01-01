@@ -79,7 +79,8 @@ void RealTimeEngine::armSsrStoreOptions() {
 /**
  * @brief ProductParser / RinexParser construction, receiver-antenna seeding and the product load + cache.  False if the cache load fails.
  *
- * The product files are read only while the process-wide cache is empty.
+ * The product files are read only when nothing in this process has loaded the process-wide cache yet; a load that
+ * found no record (a network on broadcast orbits) counts as loaded.
  *
  * Relocated from the pre-cut RealTimeEngine::initialize
  * (frozen lines 132-181); see scripts/rt_seam_verify.py.
@@ -151,9 +152,10 @@ bool RealTimeEngine::initProducts() {
     // (default) both gates equal realtimeUsesLiveOrbitClockSource(), which is
     // byte-identical to a single gate.
     //
-    // Only the first engine of a process loads.  Every model below reads the
-    // process-wide cache, never this engine's parser, and a loaded cache takes no
-    // second load.  A receiver set up beside a network (the built-in user, a station's
+    // An engine loads only when nothing in this process has loaded the cache yet:
+    // beside a network, the network loads and no engine does.  Every model below reads
+    // the process-wide cache, never this engine's parser, and a loaded cache takes no
+    // second load, also when that load found no record.  A receiver set up beside a network (the built-in user, a station's
     // own receiver in the middle of the run) would therefore read and check every
     // product file, wait for it, and keep a second set of records that nobody reads.
     auto& cache = ProductCache::getInstance();
