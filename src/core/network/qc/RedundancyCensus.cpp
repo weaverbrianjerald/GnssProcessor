@@ -434,8 +434,12 @@ void networkRedundancyCensus(NetworkRun& run, const NetworkEpoch& nep, EpochEven
         const NetworkBlockBaarda& bb_acc = ctx.carry.bb;
         const NetworkCongruence& cg_acc = ctx.carry.cg;
         // The riders multiply by the covariance once a block: packed here once, only read in the loop.
+        // Without the memory for the packed copy they multiply by the covariance itself, with the same bits.
         std::optional<PackedRightFactor> cov_packed;
-        if ((bb_on || cg_on) && !pre_sta.empty()) cov_packed.emplace(cov_free);
+        if ((bb_on || cg_on) && !pre_sta.empty()) {
+            try { cov_packed.emplace(cov_free); }
+            catch (...) { cov_packed.reset(); }
+        }
         const PackedRightFactor* const packed = cov_packed ? &*cov_packed : nullptr;
         #pragma omp parallel for schedule(dynamic) num_threads(n_threads)
         for (long long k = 0; k < static_cast<long long>(pre_sta.size()); ++k) {
