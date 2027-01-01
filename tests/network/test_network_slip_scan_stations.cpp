@@ -35,6 +35,7 @@
 #include <deque>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -491,6 +492,20 @@ TEST(SlipScanStations, TheSharedListsAreTheStationsOwnOneAfterTheOther) {
         log += r.log;
     }
     ASSERT_GE(givers, 3);
+    // By hand, since the reference goes through the same joining: who returned, each once and in station order.
+    std::vector<std::string> returned, signals;
+    for (const GapResumption& g : network.epoch.resumptions) returned.push_back(std::to_string(g.station) + g.satellite);
+    for (const SigResumption& g : network.epoch.sig_resumptions)
+        signals.push_back(std::to_string(g.station) + g.satellite + g.signal);
+    EXPECT_EQ(returned, (std::vector<std::string>{"2G14", "11G05"}));
+    EXPECT_EQ(signals, (std::vector<std::string>{"4G14L1C", "4G14L2W"}));
+    std::set<std::string> steps;
+    for (const SignalStep& x : network.epoch.signal_steps)
+        EXPECT_TRUE(steps.insert(std::to_string(x.station) + x.satellite + x.signal).second) << x.station << x.satellite;
+    long long dual = 0;
+    for (const auto& rows : network.epoch.rows)
+        dual += std::count_if(rows.begin(), rows.end(), [](const RawSlipObs& r) { return r.dual; });
+    EXPECT_EQ(countsOf(network.counters).back() - before.back(), dual);
     EXPECT_TRUE(listsOf(network.epoch) == listsOf(want));
     const std::vector<long long> after = countsOf(network.counters);
     for (std::size_t k = 0; k < counts.size(); ++k) EXPECT_EQ(after[k] - before[k], counts[k]) << "count " << k;
