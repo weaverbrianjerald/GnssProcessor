@@ -205,6 +205,8 @@
  "docs/cards/perf/BLD2-BUILD-TIME-CONTINUED.md": "docs/record/cards/perf/BLD2-BUILD-TIME-CONTINUED.md",
  "docs/cards/perf/JTS-JUMP-TEST-BY-STATION.md": "docs/record/cards/perf/JTS-JUMP-TEST-BY-STATION.md",
  "docs/cards/perf/LRO-LIVE-RECORD-ONLY-OFF.md": "docs/record/cards/perf/LRO-LIVE-RECORD-ONLY-OFF.md",
+ "docs/cards/perf/SIB-SHARED-INVERSE-BLOCKS.md": "docs/record/cards/perf/SIB-SHARED-INVERSE-BLOCKS.md",
+ "docs/cards/perf/SRO-STATION-RESIDUALS-ONCE.md": "docs/record/cards/perf/SRO-STATION-RESIDUALS-ONCE.md",
  "docs/cards/perf/WTH-WRITING-THREAD.md": "docs/record/cards/perf/WTH-WRITING-THREAD.md",
  "docs/cards/queues/CAF-COMMENT-AUDIT-FINDINGS.md": "docs/record/cards/queues/CAF-COMMENT-AUDIT-FINDINGS.md",
  "docs/cards/queues/QPR-00-CHARTER.md": "docs/record/cards/queues/QPR-00-CHARTER.md",

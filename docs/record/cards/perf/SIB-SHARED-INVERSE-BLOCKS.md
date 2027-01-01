@@ -4,15 +4,15 @@
 
 - **id:** SIB
 - **topic:** perf
-- **status:** open
-- **summary:** The inverse of the carried prior's fold and the inverse of the primary solve are taken in blocks of identity columns, one thread a block, on the one factor. One joint solution is kept; the output is meant to be the same bytes at any thread count.
+- **status:** closed
+- **summary:** The inverse of the carried prior's fold and the inverse of the primary solve are taken in blocks of identity columns, one thread a block, on the one factor. One joint solution is kept; the output is the same bytes at any thread count, and the two stages are 23.0 ms shorter with eight bands at 10 threads.
 - **dates in the text:** 2026-12-18, 2026-12-22, 2026-12-31
 - **knobs / posture:** none new. The thread count of the station work (`network.parallel_max_threads`) governs it; one thread gives the whole solve of before. `network.parallel_coupling_prepare` keeps its own caller of the same function.
 - **code:** `include/network/solve/InverseColumns.hpp`, `src/core/network/solve/InverseColumns.cpp` (`ldltInverseColumns` and its guard, moved from `network/carry/CouplingExact`); the sites `NetworkNormalEquations::solveSharedConstrained` and `NetworkEstimator::denseFoldTerms_`; cases in `tests/network/test_shared_inverse_blocks.cpp`.
-- **run dirs:** `D:/GnssProcessorSupport/gates/week_1228/phase2/p2e/`; the profile and the stand-alone program in `phase2/p2c/`.
+- **run dirs:** `D:/GnssProcessorSupport/gates/week_1228/phase2/p2e/`; the profile and the stand-alone program in `phase2/p2c/`; the round's proof `D:/GnssProcessorSupport/gates/merge_r69/` and `D:/GnssProcessorSupport/runs_r69s1/`.
 - **source:** order p2e of the managing session, 2026-12-31 (`D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2e_shared_inverse_blocks.md`); candidate A of `phase2/reports/p2c_01.md`.
 
-**Outcome.** Open (2026-12-31): built, and the same bytes in all 19 networks, 4,340 receiver starts, the eight-band hour and two whole days; every inverse of the last three was split. The split counts of the 19 networks (I2), the proof across thread counts (I4) and the gain (I5) are owed. The two inverses hold 7.4 ms of an epoch with two systems and 34.7 ms with eight bands, on one thread. In a stand-alone program the split inverse was equal to the whole one to the byte in 369 of 369 cases, and at 591 columns it took 3.2 ms at 10 threads for 20.5. The bars ask for the same bytes in the 18 networks of the record, the simulator's stop, the eight-band hour and two whole days, for the split to have run in at least 90 % of the inverses there, and for at least 15 ms an epoch with eight bands.
+**Outcome.** Closed (2026-12-31): taken into round 69, every bar met. The product and every table compared keep their bytes in all 19 networks, 4,340 receiver starts, the eight-band hour and two whole days, and at 1, 4 and 10 threads; every inverse was split at both sites. On a quiet machine the two stages fall from 136.0 to 113.0 ms an epoch with eight bands at 10 threads (bar 15) and from 32.3 to 29.2 with two systems at 4 threads (bar 3, cleared by 0.2 ms). The forecast was missed on both: 29 and 4.7 ms were expected. The gain of the whole epoch is less firm. The piece has no key.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -75,3 +75,32 @@ Inverses split and taken whole, from the run's end:
 In the last 1,500 lines of the log, which these arms bring back, the two new lines are the only unlike ones beside lines with times.
 
 **The guard and the machine.** The order supposed caches that differ between machines. The build fixes the sizes the library reads, so the guard gives one answer everywhere.
+
+## 2026-12-31: the last bars, and round 69
+
+Linux with GCC on the cluster unless said otherwise, tip 549116f (code 008715c) against d12f4f1. Source: `D:/GnssProcessorSupport/gates/week_1228/phase2/reports/hpc_p2_03.md`.
+
+| | result |
+|---|---|
+| I1, last part | passed: the two new run-end lines are the only unlike lines of `stdout` in 19 of 19 networks and in 3 of 3 arms |
+| I2 | passed: every inverse of both sites split in each of the 19 networks, none taken whole |
+| I4 | passed: one product and one `network_events` over seven runs at 1, 4 and 10 threads, for two systems and for eight bands |
+| I5 | passed: see below |
+
+**I5, the gain.** `cn-n-6` held whole, two pairs an arm, the sides interleaved. The engine has no timer for the two inverses alone; read are `solve-glue` (the carried prior's fold is in it) and `cov-inv` together. Milliseconds an epoch, means of the runs:
+
+| arm | threads | control | tip | lower by | the two pairs | bar | forecast |
+|---|---|---|---|---|---|---|---|
+| eight bands, one hour | 10 | 136.0 | 113.0 | 23.0 | 20.3, 25.6 | 15 | 29 |
+| two systems, the second hour | 4 | 32.3 | 29.2 | 3.2 | 3.2, 3.1 | 3 | 4.7 |
+
+- **The forecast was missed on both,** and with two systems the bar is cleared by 0.2 ms.
+- **The whole epoch moves less surely:** with eight bands 4.9 and 38.5 ms lower in the two pairs, where the control's own runs are 16 ms apart; with two systems 4.1 and 1.1 ms.
+- No other stage is slower by over 1 ms.
+
+**In round 69,** joined with card [SRO](SRO-STATION-RESIDUALS-ONCE.md) on top of round 68. Two mends from the second reading: the run-end line of the primary solve reads "primary and held solves", because it also counts the held solves of the fixed cycles; the guard's comment names both test files.
+
+- The cluster, against c5eb55a: 19 of 19 networks and 4,340 of 4,340 receiver starts equal in every table compared; 8,054 unit cases, 0 failed; 0 wrong held and 0 wrong tree links in the three simulator runs (`gates/cluster_drop/done/r69_same/page.md`). Four arms on the paths both pieces were proven on, equal as well: the eight-band hour, the simulator and 2026 day 146 with planted gross lines of sight (40 and 42 epochs with a re-solve on both sides), the simulator's end-to-end day (`done/r69_arms/page.md`).
+- Windows: two networks of the record (2026 day 146 and the simulator, GPS with Galileo, six hours) equal to `runs_r68rec` but for the columns of run times; 8,054 cases, 7,961 passed, 93 skipped, 0 failed; the self-test 112 of 112.
+
+**Not shown.** The path of an exception inside a column block is covered by reading only. The gain was not measured together with card SRO's or with round 68's pieces.
