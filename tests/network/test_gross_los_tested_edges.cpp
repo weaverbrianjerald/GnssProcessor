@@ -190,6 +190,13 @@ struct Bed {
         e.solve.x_s = x;
         return x;
     }
+
+    /// Every station's residuals on the solution @p x, as the within-epoch tier hands them to the screen.
+    StationResiduals residuals(const Eigen::VectorXd& x) {
+        StationResiduals out;
+        networkFormStationResiduals(fx->run(), fx->ep(), idx, x, out);
+        return out;
+    }
 };
 
 }  // namespace
@@ -210,7 +217,7 @@ TEST(GrossLosTestedEdgesSolve, TheStationBlockTheHarvestReadsComesFromTheReSolve
     // The screen's declaring-now test names that one line of sight, on the cold-start bound (the run
     // has emitted nothing: inside the maturity horizon), with code on two bands.
     const std::vector<GrossLosLeftOut> declaring =
-        networkGrossLosDeclaringNow(b.fx->run(), b.fx->ep(), b.idx, x_first);
+        networkGrossLosDeclaringNow(b.fx->run(), b.fx->ep(), b.residuals(x_first));
     ASSERT_EQ(declaring.size(), 1u);
     EXPECT_EQ(declaring[0].station, kFaultSta);
     EXPECT_EQ(declaring[0].sat, sat);
@@ -272,7 +279,7 @@ TEST(GrossLosTestedEdgesSolve, TheStationBlockTheHarvestReadsComesFromTheReSolve
     // On the re-solve the line of sight's residual carries the whole fault (no row pulls it in), so
     // the screen must not re-read it: the screen declares it on the verdict handed over.
     const std::vector<GrossLosLeftOut> on_re =
-        networkGrossLosDeclaringNow(b.fx->run(), b.fx->ep(), b.idx, x_re);
+        networkGrossLosDeclaringNow(b.fx->run(), b.fx->ep(), b.residuals(x_re));
     ASSERT_EQ(on_re.size(), 1u);
     EXPECT_GT(on_re[0].verdict.v_abs_max, declaring[0].verdict.v_abs_max + 1.0);
 
@@ -555,7 +562,7 @@ TEST(GrossLosTestedEdgesConfig, OffTheReleaseRuleIsTheOriginal) {
 TEST(GrossLosTestedEdgesConfig, OffNothingIsLeftOutAndAHandOffIsIgnored) {
     Bed b(false);
     const Eigen::VectorXd x = b.solve({});
-    EXPECT_TRUE(networkGrossLosDeclaringNow(b.fx->run(), b.fx->ep(), b.idx, x).empty());
+    EXPECT_TRUE(networkGrossLosDeclaringNow(b.fx->run(), b.fx->ep(), b.residuals(x)).empty());
 
     // A hand-off in the epoch (none is written with the key off) changes nothing: the screen declares
     // on its own verdict of this solve.

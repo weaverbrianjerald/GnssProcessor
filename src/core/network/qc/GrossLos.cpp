@@ -266,31 +266,18 @@ LocalCarry glFreeze(const LocalCarry& src) {
     return h;
 }
 
-/// One station's code rows on the solve @p x_s, binned per satellite with the screen's statistic.  The walk
+/// One station's code rows on a solve, binned per satellite with the screen's statistic.  The walk
 /// of the screen (networkGrossLosScreen) and of the declaring epoch's leave-out
 /// (networkGrossLosDeclaringNow), so the two read the same rows the same way.
-/// @param est              The estimator of the solve (reconstructStation).
 /// @param R                The station's assembly.
-/// @param est_idx          The station's reduced-system index (>= 0).
-/// @param x_s              The shared solution.
+/// @param v                The station's residuals on the solve (y - A_s x_s - A_r x_r).
 /// @param gl_scale         The code-row σ scale the assembly folded this epoch (undone in the statistic).
 /// @param by_sat           [out] Satellite to its code rows.
 /// @param folded_v_abs_max [in/out, may be null] The largest |v| on a folded row (the unbounded-edge alarm).
-/// @return false when the station has no solution to read (no rows, a shape mismatch or a failed
-///         reconstruction).
-bool glStationCodeRows(const NetworkEstimator& est, const StationAssembly& R, int est_idx,
-                       const Eigen::VectorXd& x_s, const std::map<std::string, double>& gl_scale,
+void glStationCodeRows(const StationAssembly& R, const Eigen::VectorXd& v,
+                       const std::map<std::string, double>& gl_scale,
                        std::map<std::string, std::vector<GrossLosSample>>& by_sat,
                        double* folded_v_abs_max) {
-    if (!R.ok || R.A_s.cols() != x_s.size() || R.y.size() == 0) return false;
-
-    Eigen::VectorXd x_r;
-    try { x_r = est.reconstructStation(static_cast<std::size_t>(est_idx), x_s); }
-    catch (...) { return false; }
-    if (x_r.size() != R.A_r.cols()) return false;
-
-    const Eigen::VectorXd v = R.y - R.A_s * x_s - R.A_r * x_r;
-
     for (Eigen::Index row = 0; row < v.size(); ++row) {
         // Only the code observations are screened: the phase side has its own tiers,
         // the SH tie is a documented 3-sigma artifact, and the pins, prior rows and
@@ -333,6 +320,24 @@ bool glStationCodeRows(const NetworkEstimator& est, const StationAssembly& R, in
         }
         by_sat[row_sat].push_back(GrossLosSample{ row_sig, r, v(row) });
     }
+}
+
+/// One station's residuals on the solve @p x_s, as the screen forms them after the harvest.
+/// @param est     The estimator of the solve (reconstructStation).
+/// @param R       The station's assembly.
+/// @param est_idx The station's reduced-system index (>= 0).
+/// @param x_s     The shared solution.
+/// @param v       [out] y - A_s x_s - A_r x_r.
+/// @return false when the station has no solution to read (no rows, a shape mismatch or a failed
+///         reconstruction).
+bool glStationResiduals(const NetworkEstimator& est, const StationAssembly& R, int est_idx,
+                        const Eigen::VectorXd& x_s, Eigen::VectorXd& v) {
+    if (!R.ok || R.A_s.cols() != x_s.size() || R.y.size() == 0) return false;
+    Eigen::VectorXd x_r;
+    try { x_r = est.reconstructStation(static_cast<std::size_t>(est_idx), x_s); }
+    catch (...) { return false; }
+    if (x_r.size() != R.A_r.cols()) return false;
+    v = R.y - R.A_s * x_s - R.A_r * x_r;
     return true;
 }
 
@@ -406,13 +411,12 @@ bool glStationTierDeclaredAfter(bool prev_gross, int prev_clear_streak, bool sta
 // ---------------------------------------------------------------------------
 
 std::vector<GrossLosLeftOut> networkGrossLosDeclaringNow(const NetworkRun& run, const NetworkEpoch& ep,
-                                                         const std::vector<int>& est_index_of,
-                                                         const Eigen::VectorXd& x_s) {
+                                                         const StationResiduals& residuals) {
     // ---- From the run and the epoch ----
     const NetworkRunContext& ctx = run.ctx;
     const NetworkConfig& nc = run.config.getNetworkConfig();
     const std::vector<NetStation>& stations = run.setup.stations;
-    const NetworkEstimator& est = run.engines.est;
+    const NetworkNormalEquations& kernel = run.engines.est.normals();
     const std::vector<StationAssembly>& asm_res = ep.assembly.asm_res;
     const double tow = ep.se.time.tow;
     // ---- End of the bindings ----
@@ -440,11 +444,12 @@ std::vector<GrossLosLeftOut> networkGrossLosDeclaringNow(const NetworkRun& run, 
     std::vector<StationVerdicts> passes;
     std::map<std::string, int> sat_over_stations;
     for (std::size_t i = 0; i < stations.size() && i < asm_res.size(); ++i) {
-        if (i >= est_index_of.size() || est_index_of[i] < 0) continue;
+        const StationAssembly& R = asm_res[i];
+        if (!R.ok || R.y.size() == 0) continue;
+        const Eigen::VectorXd* v = residuals.read(i, kernel);
+        if (v == nullptr) continue;
         std::map<std::string, std::vector<GrossLosSample>> by_sat;
-        if (!glStationCodeRows(est, asm_res[i], est_index_of[i], x_s, stations[i].gl_code_sigma_scale,
-                               by_sat, nullptr))
-            continue;
+        glStationCodeRows(R, *v, stations[i].gl_code_sigma_scale, by_sat, nullptr);
         if (by_sat.empty()) continue;
         StationVerdicts p;
         p.i = static_cast<int>(i);
@@ -655,9 +660,9 @@ void networkGrossLosScreen(NetworkRun& run, const NetworkEpoch& ep, GrossLosPhas
         // own end, so the map here is the one that was folded, and the statistic undoes the
         // fold with it (glStationCodeRows).
         std::map<std::string, std::vector<GrossLosSample>> by_sat;
-        if (!glStationCodeRows(est, asm_res[i], est_index_of[i], x_s,
-                               stations[i].gl_code_sigma_scale, by_sat, &tal.folded_v_abs_max_m))
-            continue;
+        Eigen::VectorXd v;
+        if (!glStationResiduals(est, asm_res[i], est_index_of[i], x_s, v)) continue;
+        glStationCodeRows(asm_res[i], v, stations[i].gl_code_sigma_scale, by_sat, &tal.folded_v_abs_max_m);
         if (by_sat.empty()) continue;
         ++tal.stations_screened;
 
