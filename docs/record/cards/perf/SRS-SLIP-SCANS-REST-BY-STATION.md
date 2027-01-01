@@ -4,15 +4,15 @@
 
 - **id:** SRS
 - **topic:** perf
-- **status:** open
-- **summary:** The raw slip observables, the stepping of the geometry-free jump test and the terms of its four-value form are computed station by station in parallel; what the stations share is put together in station order. The output is meant to be the same bytes at any thread count.
+- **status:** closed
+- **summary:** The raw slip observables, the stepping of the geometry-free jump test and the terms of its four-value form are computed station by station in parallel; what the stations share is put together in station order. The output is the same bytes at any thread count, and the slip scans are 6.1 ms an epoch shorter at 4 threads.
 - **dates in the text:** 2026-12-18, 2026-12-31
 - **knobs / posture:** none new. The switch of the whole per-station work, `network.parallel_stations`, turns the parallel stages on (with more stations than `network.parallel_min_stations`), and `network.parallel_max_threads` sets the thread count.
 - **code:** `include/network/slip/StationTasks.hpp` (`forEachSlipStation`), `src/core/network/slip/RawObservables.cpp` (`networkComputeRawObservables`, `networkQualifyRawObservables`), `src/core/network/slip/PassASlipScan.cpp` (`passARawObservables`), `src/core/network/slip/GfArcJump.cpp` (`gfStepStations`, `gfHybridTerms`, `gfFitHybridTerms`); cases in `tests/network/test_network_slip_scan_stations.cpp`.
-- **run dirs:** `D:/GnssProcessorSupport/gates/week_1228/phase2/p2f/`.
-- **source:** order p2f of the managing session, 2026-12-31 (`D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2f_slip_scans_rest_by_station.md`); the measurement `phase2/reports/hpc_p2_02.md`, finding 4; card [JTS](../../record/cards/perf/JTS-JUMP-TEST-BY-STATION.md), whose work this continues.
+- **run dirs:** `D:/GnssProcessorSupport/gates/week_1228/phase2/p2f/`; the round's proof `D:/GnssProcessorSupport/gates/merge_r70/` and `D:/GnssProcessorSupport/runs_r70s1/`.
+- **source:** order p2f of the managing session, 2026-12-31 (`D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2f_slip_scans_rest_by_station.md`); the measurement `phase2/reports/hpc_p2_02.md`, finding 4; card [JTS](JTS-JUMP-TEST-BY-STATION.md), whose work this continues.
 
-**Outcome.** Open (pre-registered 2026-12-31). After card JTS the slip scans still hold about 24 ms an epoch on one thread with two systems at 4 threads, and 45 ms with eight bands at 10. About 16 ms of it is work of single stations and is moved into parallel tasks; the ionosphere-free test, 2.5 ms, stays. The builder's proof is in: equal bytes in all 19 networks, 4,340 receiver starts and ten further runs, and at 1, 4 and 10 threads. On a quiet machine with two systems at 4 threads the slip scans fall from 55.3 to 49.2 ms an epoch, 6.1 ms against a bar of 6 and a forecast of 8 to 9; at 10 threads by 9.0.
+**Outcome.** Closed (2026-12-31): taken into round 70, every bar met, the gain by 0.11 ms. The product and every table compared keep their bytes in 19 networks, 4,340 receiver starts and the arms with planted slips, and at 1, 4 and 10 threads. On a quiet machine with two systems at 4 threads the slip scans fall from 55.29 to 49.18 ms an epoch, 6.11 against a bar of 6, and the two pairs, 5.0 and 7.3, lie on both sides of it. The forecast of 8 to 9 ms was missed. At 10 threads the stage is 9.0 ms lower. The ionosphere-free test stays on one thread. The piece has no key.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -69,3 +69,32 @@ Code b9d00e4; e4e5e42 and 6276dbd change the new test file alone, 6691bf3 the te
 | F6 | 6691bf3 | passed: Debug build clean; 7,967 passed, 93 skipped, 0 failed of 8,060 (6 new); self-test 112 of 112; the structure checks and the docs check pass | `p2f/f6/` |
 
 Seven broken copies of the code (returns or steps put in twice, a station dropped, the pool joined from the last station on, the warnings not in turn, the lookups' hits or their census not added) each fail at least one of the new cases (`p2f/mutants_first.txt`, `p2f/mutants.txt`, `p2f/mutants_lookup.txt`). A station with a GLONASS phase has its rows formed on one thread even where no line is written; noted for the GLONASS work.
+
+## 2026-12-31: the gain, and round 70
+
+Read by the HPC session at e4e5e42 against 3a51357, `cn-n-6` held whole, the sides interleaved. Source: `D:/GnssProcessorSupport/gates/week_1228/phase2/reports/hpc_p2_07.md`. F1 to F7 and M1 stand in the table above.
+
+**F5, the gain.** The slip scans' stage by the engine's section timer, milliseconds an epoch:
+
+| arm | threads | control | tip | lower by | the pairs | bar |
+|---|---|---|---|---|---|---|
+| two systems | 4 | 55.29 | 49.18 | 6.11 | 5.0, 7.3 | 6 |
+| two systems | 10 | 40.1 | 31.1 | 9.0 | 9.0, 9.1 | none |
+| eight bands | 10 | 68.4 | 56.0 | 12.4 | one pair | none |
+
+- **The bar is met by 0.11 ms, with its two pairs on both sides of it:** another two pairs could fall on either side. The stage is lower in 118 and 120 of the 120 epochs of the two pairs.
+- **The forecast was missed:** 8 to 9 ms by the managing session, about 7 by the builder.
+- **The whole epoch:** 311.6 to 306.5 ms at 4 threads, 246.2 to 240.3 at 10. The longest epoch is not shorter.
+
+**The three mends of the second reading,** made by the builder in 6691bf3: the comment that names the guard of the waiting rule; seven more fields of the verdicts compared in the cases; a case that drives `passARawObservables` with each of the lookups.
+
+**In round 70,** joined with card [RSP](RSP-RESOLVE-STATIONS-PARALLEL.md) on top of round 69.
+
+- The cluster, against 3a51357: 19 of 19 networks and 4,340 of 4,340 receiver starts equal in every table compared; 8,068 unit cases, 0 failed; 0 wrong held and 0 wrong tree links in the three simulator runs (`gates/cluster_drop/done/r70_same/page.md`). Seven arms on the paths the two pieces were proven on, equal as well: three with planted slips, one of them with `network.roster_tracker` on both sides; three with planted gross lines of sight; the simulator's end-to-end day (`done/r70_arms/page.md`, `done/r70_tracker/page.md`, counted in `gates/merge_r70/arms.txt`).
+- Windows: two networks of the record (2026 day 146 and the simulator, GPS with Galileo, six hours) equal to `runs_r69rec` but for the columns of run times and the numbers of one run-end line (card RSP); 8,068 cases, 7,975 passed, 93 skipped, 0 failed; the self-test 112 of 112.
+
+**Left on one thread, and why.** The ionosphere-free test: its pools run by signal pair over the whole network, and its decisions, events and trace rows stand pair by pair and then station by station, writing shared response state between the events. The fit on the pool, the answers to the flags and every event stay there too.
+
+**Limits.** A station with a GLONASS phase has its rows formed after the loop on one thread. At trace level the lines of `ppp_utils` may mix between stations; no reference file uses that level. The gain was not measured together with card RSP's, nor with the 24 keys of the live overlay off.
+
+**Not built.** Stations with a GLONASS phase inside the loop.

@@ -4,15 +4,15 @@
 
 - **id:** RSP
 - **topic:** perf
-- **status:** open
-- **summary:** A re-solve of the within-epoch tier added every station to the shared system again one by one on one thread. It forms them in parallel, by the build's own forming, and commits them in station order. The output is meant to be the same bytes at any thread count.
+- **status:** closed
+- **summary:** A re-solve of the within-epoch tier added every station to the shared system again one by one on one thread. It forms them in parallel, by the build's own forming, and commits them in station order. The output is the same bytes at any thread count, and a re-solved epoch with eight bands is 325 ms shorter at 10 threads.
 - **dates in the text:** 2026-12-18, 2026-12-22, 2026-12-31
 - **knobs / posture:** none new. `network.parallel_station_normals` with the thread count of the station work governs it; acts wherever an epoch is solved again (`network.raim_within_epoch`, and the test of the held integers after a stop of the network).
 - **code:** `src/core/network/qc/RaimWithinEpoch.cpp` (`weEditStationRows`, `weReaddStation`, `weReaddStations`), `src/core/network/solve/SolveStations.cpp` (`networkStationsFormedAhead`); cases in `tests/network/test_resolve_stations_parallel.cpp`.
-- **run dirs:** `D:/GnssProcessorSupport/gates/week_1228/phase2/p2g/`; the tasks `p2g_record_1` and `p2g_arms_1` under `D:/GnssProcessorSupport/gates/cluster_drop/done/`.
+- **run dirs:** `D:/GnssProcessorSupport/gates/week_1228/phase2/p2g/`; the tasks `p2g_record_1` and `p2g_arms_1` under `D:/GnssProcessorSupport/gates/cluster_drop/done/`; the round's proof `D:/GnssProcessorSupport/gates/merge_r70/` and `D:/GnssProcessorSupport/runs_r70s1/`.
 - **source:** order p2g of the managing session, 2026-12-31 (`D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2g_resolve_stations_parallel.md`); candidate D of the profile `phase2/reports/p2c_01.md`.
 
-**Outcome.** Open (2026-12-31): built; the same bytes shown in everything compared (G1, G2, G5, G6 passed); the thread counts on the engine (G3) and the gain (G4) owed. With eight bands at 10 threads the four longest epochs of an hour (902 to 983 ms against a usual 550) are epochs solved twice, and 306 of the about 370 ms extra go into adding the stations again on one thread. The first solve forms its stations in parallel already; the re-solve takes the same forming. The change is merged for its gain only when a re-solved epoch with eight bands is at least 120 ms shorter.
+**Outcome.** Closed (2026-12-31): taken into round 70, every bar met. The product and every table compared keep their bytes in 19 networks, 4,340 receiver starts and the arms with planted gross lines of sight, and at 1, 4 and 10 threads. With eight bands at 10 threads the epochs solved again fall from 1,121.5 to 796.4 ms in the mean, 325.1 against a bar of 120, more than forecast. Epochs without a re-solve do not change. One run-end line counts the re-solves' stations too. Re-solves that refloat, whiten again or open a position were not compared with the old engine in a run. The piece has no key.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -71,3 +71,38 @@ Code 4eae181, every bar below read at that commit. The cluster's runs are Linux 
 **The unit cases can fail.** With the commits in another order all eight fail; with the owed shared blocks left out on a throw, or the counts booked at the edit, the case of a refused station fails (`phase2/p2g/mutant_*.log`).
 
 **What the arms did not reach.** No re-solve failed in any run: the undo and the refused station are covered by their unit cases alone.
+
+## 2026-12-31: the last bars, and round 70
+
+Read by the HPC session at 4eae181 against 3a51357. Source: `D:/GnssProcessorSupport/gates/week_1228/phase2/reports/hpc_p2_08.md`. G1, G2, G5 and G6 stand in the table above.
+
+| | result |
+|---|---|
+| G3 | passed: one product and one `network_events` over seven runs at 1, 4 and 10 threads, in each of two arms with planted gross lines (eight bands; 2026 day 146) |
+| G4 | passed: see below |
+
+**G4, the gain.** `cn-n-1` held whole, two pairs, the sides interleaved. Mean of the epochs solved again, milliseconds:
+
+| arm | threads | epochs solved again | control | tip | lower by | the pairs | bar |
+|---|---|---|---|---|---|---|---|
+| eight bands, 40 planted gross lines | 10 | 43 | 1,121.5 | 796.4 | 325.1 | 303.2, 347.0 | 120 |
+| two systems, 2026 day 146 with gross lines | 4 | 42 | 443.8 | 380.1 | 63.7 | 73.4, 54.1 | none |
+
+- The control's own two runs of the first arm lie 25.3 ms apart; the bar stood clear of three times that.
+- The gain is over both forecasts: 190 ms by the managing session, 150 to 260 by the builder.
+- The longest epoch falls from 1,433.5 to 1,085.8 ms with eight bands and from 721.5 to 656.5 with two systems. Epochs without a re-solve: 659.1 to 656.1, inside the control's spread.
+
+**In round 70,** joined with card [SRS](SRS-SLIP-SCANS-REST-BY-STATION.md) on top of round 69. Three mends from the second reading, comment text alone:
+
+- `NormalEquations.hpp`: the rows handed to `formStations` live until `addDueBorders` has run, not only until the commit, because the owed shared blocks are formed from them then. The path of a replay that ends early depends on this rule.
+- The header of the unit file: the cases compare thread counts of the same code, not the code before the change.
+- The same header: no case drives an edit that throws, loosened pins, hold rows left out or the within-epoch weights; those rest on the reading.
+
+- The cluster, against 3a51357: 19 of 19 networks and 4,340 of 4,340 receiver starts equal in every table compared; 8,068 unit cases, 0 failed; 0 wrong held and 0 wrong tree links in the three simulator runs (`gates/cluster_drop/done/r70_same/page.md`). Seven arms on the paths the two pieces were proven on, equal as well: three with planted slips, one of them with `network.roster_tracker` on both sides; three with planted gross lines of sight; the simulator's end-to-end day (`done/r70_arms/page.md`, `done/r70_tracker/page.md`, counted in `gates/merge_r70/arms.txt`).
+- Windows: two networks of the record (2026 day 146 and the simulator, GPS with Galileo, six hours) equal to `runs_r69rec` but for the columns of run times and the numbers of one run-end line (card RSP); 8,068 cases, 7,975 passed, 93 skipped, 0 failed; the self-test 112 of 112.
+
+**The run-end line, a ruling.** "Network (PES) station normals: ... formed in parallel, ... committed; ..." keeps its wording and now counts the stations of re-solves, and of the test after a stop, too. Its numbers move in 5 of the 19 networks and in all four of the builder's arms. Accepted by the managing session (`phase2/state/manager10.md`, section 5): the line says how many stations were formed in parallel.
+
+**Not shown.** No run compares the old engine with the new for a re-solve that refloats a satellite, whitens a block again or opens a station's position. The 125 re-solves of the planted arms leave out code rows; the record's 19 networks hold 6 re-solves, each a gross line of sight left out. Those edits rest on the unit cases at several thread counts, on two readings, and on a count of the changed lines (no line of an edit's arithmetic changed). No run had a failed or refused re-solve. The gain was not measured together with card SRS's, nor with the 24 keys of the live overlay off.
+
+**Not built.** A count of the re-solves' stations alone in the run-end line. The edits stay on one thread. The memory of all edited copies held at once was not measured.
