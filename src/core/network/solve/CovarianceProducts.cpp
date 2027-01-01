@@ -24,8 +24,8 @@ namespace GnssProcessor {
 
 namespace {
 
-constexpr Eigen::Index kTile = 12;   ///< rows formed together, three packets
-constexpr Eigen::Index kCols = 4;    ///< right sides formed together
+constexpr Eigen::Index kStripRows = 12;   ///< rows formed together, three packets
+constexpr Eigen::Index kStripSides = 4;    ///< right sides formed together
 
 #ifdef GNSS_COVARIANCE_PRODUCTS
 /// Adds the product of one tile (12 rows) and 4 right sides over one group of @p depth columns to @p res: the chains
@@ -33,7 +33,7 @@ constexpr Eigen::Index kCols = 4;    ///< right sides formed together
 void addTile(const double* a, const double* x, Eigen::Index depth, double* res, Eigen::Index ld) {
     __m256d r00 = _mm256_setzero_pd(), r01 = r00, r02 = r00, r10 = r00, r11 = r00, r12 = r00;
     __m256d r20 = r00, r21 = r00, r22 = r00, r30 = r00, r31 = r00, r32 = r00;
-    for (Eigen::Index k = 0; k < depth; ++k, a += kTile, x += kCols) {
+    for (Eigen::Index k = 0; k < depth; ++k, a += kStripRows, x += kStripSides) {
         const __m256d a0 = _mm256_loadu_pd(a), a1 = _mm256_loadu_pd(a + 4), a2 = _mm256_loadu_pd(a + 8);
         __m256d b = _mm256_broadcast_sd(x);
         r00 = _mm256_fmadd_pd(a0, b, r00); r01 = _mm256_fmadd_pd(a1, b, r01); r02 = _mm256_fmadd_pd(a2, b, r02);
@@ -54,31 +54,31 @@ void addTile(const double* a, const double* x, Eigen::Index depth, double* res, 
 /// C*G with the bits of C*G.col(j) for every column j.
 Eigen::MatrixXd timesColumns(const Eigen::MatrixXd& C, const Eigen::MatrixXd& G) {
     const Eigen::Index n = C.rows(), q = C.cols(), m = G.cols();
-    const Eigen::Index top = n - n % kTile, rest = n - top;
+    const Eigen::Index top = n - n % kStripRows, rest = n - top;
     // Eigen's own cut of the columns (GeneralMatrixVector.h, the column-major product).
     const Eigen::Index group = q < 128 ? q : (static_cast<std::size_t>(n) * sizeof(double) < 32000 ? 16 : 4);
-    const Eigen::Index sets = (m + kCols - 1) / kCols;
-    Eigen::MatrixXd out = Eigen::MatrixXd::Zero(n, sets * kCols);   // whole sets of right sides
-    std::vector<double> x(static_cast<std::size_t>(group * sets * kCols), 0.0);
-    std::vector<double> a(static_cast<std::size_t>(group * kTile));
+    const Eigen::Index sets = (m + kStripSides - 1) / kStripSides;
+    Eigen::MatrixXd out = Eigen::MatrixXd::Zero(n, sets * kStripSides);   // whole sets of right sides
+    std::vector<double> x(static_cast<std::size_t>(group * sets * kStripSides), 0.0);
+    std::vector<double> a(static_cast<std::size_t>(group * kStripRows));
     for (Eigen::Index j0 = 0; top > 0 && j0 < q; j0 += group) {
         const Eigen::Index depth = std::min(group, q - j0);
         for (Eigen::Index c = 0; c < m; ++c) {
-            double* to = x.data() + (c / kCols) * group * kCols + c % kCols;
+            double* to = x.data() + (c / kStripSides) * group * kStripSides + c % kStripSides;
             const double* from = G.data() + c * q + j0;
-            for (Eigen::Index k = 0; k < depth; ++k) to[k * kCols] = from[k];
+            for (Eigen::Index k = 0; k < depth; ++k) to[k * kStripSides] = from[k];
         }
-        for (Eigen::Index i = 0; i < top; i += kTile) {
+        for (Eigen::Index i = 0; i < top; i += kStripRows) {
             for (Eigen::Index k = 0; k < depth; ++k)
-                std::copy_n(C.data() + (j0 + k) * n + i, kTile, a.data() + k * kTile);
+                std::copy_n(C.data() + (j0 + k) * n + i, kStripRows, a.data() + k * kStripRows);
             for (Eigen::Index s = 0; s < sets; ++s)
-                addTile(a.data(), x.data() + s * group * kCols, depth, out.data() + s * kCols * n + i, n);
+                addTile(a.data(), x.data() + s * group * kStripSides, depth, out.data() + s * kStripSides * n + i, n);
         }
     }
     if (rest > 0) {
         // The rows below the last tile are Eigen's: it forms the last of an odd count without packets.  A single
         // row would be taken as an inner product, so one tile goes with it.
-        const Eigen::Index tail = rest == 1 && top > 0 ? rest + kTile : rest;
+        const Eigen::Index tail = rest == 1 && top > 0 ? rest + kStripRows : rest;
         Eigen::VectorXd last(tail);
         for (Eigen::Index c = 0; c < m; ++c) {
             last.noalias() = C.bottomRows(tail) * G.col(c);
