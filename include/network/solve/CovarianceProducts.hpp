@@ -11,7 +11,9 @@
  *    @f$C@f$.  That kernel cuts the columns of @f$C@f$ into groups (16 of them at the widths met here), forms each
  *    element of a group's product as one chain of fused multiply-adds from zero, and adds the groups up in order;
  *  - @ref subtractTransposedProduct leaves out the terms of @f$M^\top a@f$ whose factor in @f$a@f$ is zero, four at
- *    a time as the kernel takes them.  A zero term does not change a chain that began at zero, for a finite @f$M@f$;
+ *    a time as the kernel takes them.  A zero term does not change a chain that began at zero, for a finite @f$M@f$,
+ *    up to the sign of a zero: a chain whose terms all underflowed to a negative zero keeps its sign here, where
+ *    Eigen's next zero term makes it positive.  The redundancies and cofactors formed from it are the same bits;
  *  - @ref PackedRightFactor holds Eigen's own packing of @f$C@f$, and @ref packedProduct runs Eigen's own tile
  *    kernel on it.
  *
@@ -36,6 +38,8 @@ Eigen::VectorXd quadraticForms(const Eigen::MatrixXd& C, const Eigen::MatrixXd& 
 
 /**
  * @brief Subtracts @f$M^\top a@f$ from @p g, with the bits of @c g-M.transpose()*a.
+ *
+ * After an underflow the sign of a zero in @p g can differ from Eigen's; a product with it has the same value.
  *
  * @param M        Left factor, transposed (@c a.size() rows, @c g.size() columns).
  * @param m_finite Whether every entry of @p M is finite; with false no term is left out.
