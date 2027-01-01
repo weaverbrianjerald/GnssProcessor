@@ -172,6 +172,7 @@
 namespace GnssProcessor {
 
 class NetworkNormalEquations;
+class PackedRightFactor;   // network/solve/CovarianceProducts.hpp
 
 // ===========================================================================
 //  Conventions fixed as constants (SPEC §5 lists three knobs, none of them these)
@@ -1003,6 +1004,7 @@ void networkCongruenceSweepStation(NetworkCongruence& acc,
  * @param cls       Per-row classes from the census's classifier.
  * @param resid     Post-fit residuals @f$y - A_s x_s - A_r x_r@f$, in @c R.y's row order.
  * @param cov_free  Datum-frame shared covariance, built once by the census.
+ * @param cov_packed @p cov_free packed for many products, or null (the same bits either way).
  * @return The station's cofactor record: @c formed false (and nothing else set) when the screen
  *         is off or no row qualifies; @c formed true with @c ok false when the cofactor call threw;
  *         otherwise @c Q holds the residual cofactor of the screened rows.
@@ -1012,7 +1014,8 @@ CongruenceCofactor networkCongruenceCofactor(const NetworkCongruence& acc,
                                              std::size_t slot, const StationAssembly& R,
                                              const std::vector<NetRowClass>& cls,
                                              const Eigen::VectorXd& resid,
-                                             const Eigen::MatrixXd& cov_free);
+                                             const Eigen::MatrixXd& cov_free,
+                                             const PackedRightFactor* cov_packed = nullptr);
 
 struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp

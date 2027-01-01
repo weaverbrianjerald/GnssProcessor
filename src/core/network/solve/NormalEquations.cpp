@@ -12,6 +12,7 @@
 #include "network/solve/NormalEquations.hpp"
 
 #include "network/driver/ScopedAccum.hpp"
+#include "network/solve/CovarianceProducts.hpp"   // quadraticForms, packedProduct: Eigen's bits with one reading of the covariance
 #include <Eigen/Core>          // Eigen::setNbThreads / nbThreads (parallel_carry: local GMGᵀ un-pin)
 #include <Eigen/Eigenvalues>   // SelfAdjointEigenSolver (PD-safe fold INC-1c repair backstop)
 
@@ -2755,25 +2756,32 @@ Eigen::VectorXd NetworkNormalEquations::rowRedundancy(
     const bool has_local = st.n_local > 0;
     Eigen::MatrixXd M_now;   // stays empty when the station's solution is kept
     const Eigen::MatrixXd& M = (has_local && n_shared_ > 0) ? stationLocalSolution_(station, M_now) : M_now;
-    for (Eigen::Index i = 0; i < m; ++i) {
-        const Eigen::VectorXd as_i = A_s_rows.row(i).transpose();      // n_shared
-        double lev;
-        if (has_local) {
-            const Eigen::VectorXd ar_i   = A_r_rows.row(i).transpose(); // n_local
-            const Eigen::VectorXd nrr_ar = st.Nrr_ldlt.solve(ar_i);     // N_rr⁻¹ ar_i
-            double lev_local  = ar_i.dot(nrr_ar);                       // ar_iᵀ N_rr⁻¹ ar_i
-            double lev_shared = 0.0;
-            if (n_shared_ > 0) {
-                const Eigen::VectorXd g = as_i - M.transpose() * ar_i;  // as_i − Mᵀ ar_i
-                lev_shared = g.dot(cov_free_xs * g);
+    const bool m_finite = M.allFinite();
+    // The covariance is the large factor: a block of rows goes through one reading of it.
+    constexpr Eigen::Index kRowsAtOnce = 48;
+    Eigen::MatrixXd G;
+    for (Eigen::Index i0 = 0; i0 < m; i0 += kRowsAtOnce) {
+        const Eigen::Index rows = std::min(kRowsAtOnce, m - i0);
+        Eigen::VectorXd lev_local  = Eigen::VectorXd::Zero(rows);   // ar_iᵀ N_rr⁻¹ ar_i
+        Eigen::VectorXd lev_shared = Eigen::VectorXd::Zero(rows);   // g_iᵀ Cov_free g_i, g_i = as_i − Mᵀ ar_i
+        G.resize(n_shared_, rows);
+        for (Eigen::Index k = 0; k < rows; ++k) {
+            Eigen::VectorXd g = A_s_rows.row(i0 + k).transpose();           // as_i
+            if (has_local) {
+                const Eigen::VectorXd ar_i   = A_r_rows.row(i0 + k).transpose(); // n_local
+                const Eigen::VectorXd nrr_ar = st.Nrr_ldlt.solve(ar_i);     // N_rr⁻¹ ar_i
+                lev_local(k) = ar_i.dot(nrr_ar);
+                if (n_shared_ > 0) subtractTransposedProduct(M, m_finite, ar_i, g);
             }
-            lev = lev_shared + lev_local;
-        } else {
-            lev = (n_shared_ > 0) ? as_i.dot(cov_free_xs * as_i) : 0.0;
+            G.col(k) = g;
         }
-        double r_i = 1.0 - w_rows(i) * lev;
-        r_i = std::isfinite(r_i) ? std::min(std::max(r_i, 0.0), 1.0) : 0.0;  // r_i ∈ [0,1]
-        r(i) = r_i;
+        if (n_shared_ > 0) lev_shared = quadraticForms(cov_free_xs, G);
+        for (Eigen::Index k = 0; k < rows; ++k) {
+            const double lev = lev_shared(k) + lev_local(k);
+            double r_i = 1.0 - w_rows(i0 + k) * lev;
+            r_i = std::isfinite(r_i) ? std::min(std::max(r_i, 0.0), 1.0) : 0.0;  // r_i ∈ [0,1]
+            r(i0 + k) = r_i;
+        }
     }
     return r;
 }
@@ -2781,7 +2789,7 @@ Eigen::VectorXd NetworkNormalEquations::rowRedundancy(
 Eigen::MatrixXd NetworkNormalEquations::blockResidualCofactor(
     std::size_t station, const Eigen::MatrixXd& A_s_rows,
     const Eigen::MatrixXd& A_r_rows, const Eigen::VectorXd& w_rows,
-    const Eigen::MatrixXd& cov_free_xs) const {
+    const Eigen::MatrixXd& cov_free_xs, const PackedRightFactor* cov_packed) const {
     if (station >= n_active_) {
         throw std::out_of_range("NetworkNormalEquations::blockResidualCofactor: "
                                 "station index out of range");
@@ -2795,6 +2803,9 @@ Eigen::MatrixXd NetworkNormalEquations::blockResidualCofactor(
     }
     if (cov_free_xs.rows() != n_shared_ || cov_free_xs.cols() != n_shared_) {
         fail("blockResidualCofactor: cov_free_xs size mismatch");
+    }
+    if (cov_packed && (cov_packed->rows() != n_shared_ || cov_packed->cols() != n_shared_)) {
+        fail("blockResidualCofactor: cov_packed size mismatch");
     }
     const Station& st = stations_[station];
     if (A_r_rows.cols() != st.n_local) {
@@ -2816,7 +2827,9 @@ Eigen::MatrixXd NetworkNormalEquations::blockResidualCofactor(
             Eigen::MatrixXd M_now;
             const Eigen::MatrixXd& M = stationLocalSolution_(station, M_now);  // n_local × n_shared
             const Eigen::MatrixXd G = A_s_rows - A_r_rows * M;                 // b × n_shared
-            L.noalias() += G * cov_free_xs * G.transpose();
+            Eigen::MatrixXd GC;                                                // G Cov_free
+            if (cov_packed && packedProduct(G, *cov_packed, GC)) L.noalias() += GC * G.transpose();
+            else L.noalias() += G * cov_free_xs * G.transpose();
         }
     } else if (n_shared_ > 0) {
         L.noalias() = A_s_rows * cov_free_xs * A_s_rows.transpose();
