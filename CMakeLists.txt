@@ -549,6 +549,7 @@ add_library(gnss_core STATIC
     src/core/network/carry/DdPriorBuild.cpp
     src/core/network/solve/SolveGlue.cpp
     src/core/network/solve/HeldStationSolutions.cpp
+    src/core/network/solve/InverseColumns.cpp
     src/core/network/solve/CodeBiasDatum.cpp
     src/core/network/solve/ClockDatum.cpp
     src/core/network/solve/RankGate.cpp
@@ -866,6 +867,7 @@ add_executable(gnss_tests
     tests/network/test_neq_parallel_stages.cpp
     tests/network/test_ordered_product.cpp
     tests/network/test_harvest_coupling_parallel.cpp
+    tests/network/test_shared_inverse_blocks.cpp
     tests/network/test_sbasis_bds_tgd1.cpp
     tests/network/test_sbasis_values_first.cpp
     tests/network/test_pd_safe_fold.cpp

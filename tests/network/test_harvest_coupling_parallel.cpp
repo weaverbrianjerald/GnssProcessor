@@ -32,6 +32,7 @@
 
 #include "network/carry/CouplingExact.hpp"
 #include "network/carry/LocalCarryHarvest.hpp"
+#include "network/solve/InverseColumns.hpp"   // ldltInverseColumns
 #include "network/solve/NormalEquations.hpp"
 #include "../support/CarriedTerms.hpp"   // setCarriedText: a carried term with its identity
 

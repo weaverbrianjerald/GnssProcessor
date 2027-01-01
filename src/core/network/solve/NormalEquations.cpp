@@ -2201,7 +2201,10 @@ Eigen::VectorXd NetworkNormalEquations::solveSharedConstrained(
     if (pt) timers_.solve_ms += perfMsSince(t_fac);
     if (cov_out) {
         ScopedAccum _perf(pt, &timers_.cov_inverse_ms);
-        *cov_out = ldlt.solve(Eigen::MatrixXd::Identity(n_shared_, n_shared_));
+        // The whole inverse of the one factor, its columns over threads at identical bits.
+        bool split = false;
+        *cov_out = ldltInverseColumns(ldlt, n_shared_, inverse_threads_, &split);
+        inverse_counts_.note(split);
     }
     PerfClock::time_point t_sol;
     if (pt) t_sol = PerfClock::now();
