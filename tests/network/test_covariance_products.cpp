@@ -6,12 +6,14 @@
  * Every comparison is of the bytes.  What is pinned:
  *  1. the quadratic forms, for every remainder of the size modulo 12, on both sides of Eigen's change of the column
  *     group at 128 columns, and for every remainder of the number of right sides modulo 4;
- *  2. the transposed product without its zero terms: sparse, dense and empty vectors, a nonzero entry among the last
- *     ones that Eigen takes singly, and a matrix that is not finite, where no term may be left out;
+ *  2. the transposed product without its zero terms: sparse, dense and empty vectors, zeros of either sign, a nonzero
+ *     entry among the last ones that Eigen takes singly, and a matrix that is not finite, where no term may be
+ *     left out;
  *  3. the product by a packed right factor, for block sizes of every tile of Eigen's kernel and depths on both sides
  *     of its depth panel, and the shapes it declines;
  *  4. NetworkNormalEquations::rowRedundancy and blockResidualCofactor, with and without the packed covariance, at 1,
- *     2, 4 and 10 threads reading one packed covariance, against the expressions they had before, written out here;
+ *     2, 4 and 10 threads reading one packed covariance, against the expressions they had before, written out here; a
+ *     station without columns of its own and rows with negative zeros are among the stations;
  *  5. a packed covariance is a copy: it keeps the values it was made from, and one of another size is refused.
  */
 #include <gtest/gtest.h>
@@ -77,12 +79,25 @@ Eigen::MatrixXd sparseRows(std::mt19937_64& rng, Eigen::Index rows, Eigen::Index
     return m;
 }
 
+/// @p m with every zero a negative one.
+Eigen::MatrixXd withNegativeZeros(const Eigen::MatrixXd& m) {
+    return m.unaryExpr([](double v) { return v == 0.0 ? -0.0 : v; });
+}
+
 /// The row redundancies as they were formed before: one row at a time, by Eigen's products.
 Eigen::VectorXd redundancyAsBefore(const NetworkNormalEquations& neq, std::size_t k, const Eigen::MatrixXd& A_s,
                                    const Eigen::MatrixXd& A_r, const Eigen::VectorXd& w, const Eigen::MatrixXd& C) {
+    Eigen::VectorXd r(A_s.rows());
+    if (A_r.cols() == 0) {   // a station without columns of its own
+        for (Eigen::Index i = 0; i < A_s.rows(); ++i) {
+            const Eigen::VectorXd as_i = A_s.row(i).transpose();
+            const double r_i = 1.0 - w(i) * as_i.dot(C * as_i);
+            r(i) = std::isfinite(r_i) ? std::min(std::max(r_i, 0.0), 1.0) : 0.0;
+        }
+        return r;
+    }
     const auto& factor = neq.stationLocalFactor(k);
     const Eigen::MatrixXd M = factor.solve(neq.stationCrossBlock(k).transpose());
-    Eigen::VectorXd r(A_s.rows());
     for (Eigen::Index i = 0; i < A_s.rows(); ++i) {
         const Eigen::VectorXd as_i = A_s.row(i).transpose();
         const Eigen::VectorXd ar_i = A_r.row(i).transpose();
@@ -101,14 +116,18 @@ Eigen::VectorXd redundancyAsBefore(const NetworkNormalEquations& neq, std::size_
 /// The residual cofactor as it was formed before.
 Eigen::MatrixXd cofactorAsBefore(const NetworkNormalEquations& neq, std::size_t k, const Eigen::MatrixXd& A_s,
                                  const Eigen::MatrixXd& A_r, const Eigen::VectorXd& w, const Eigen::MatrixXd& C) {
-    const auto& factor = neq.stationLocalFactor(k);
     const Eigen::Index b = A_s.rows();
     Eigen::MatrixXd L;
-    const Eigen::MatrixXd nrr_ar = factor.solve(A_r.transpose());
-    L.noalias() = A_r * nrr_ar;
-    const Eigen::MatrixXd M = factor.solve(neq.stationCrossBlock(k).transpose());
-    const Eigen::MatrixXd G = A_s - A_r * M;
-    L.noalias() += G * C * G.transpose();
+    if (A_r.cols() == 0) {
+        L.noalias() = A_s * C * A_s.transpose();
+    } else {
+        const auto& factor = neq.stationLocalFactor(k);
+        const Eigen::MatrixXd nrr_ar = factor.solve(A_r.transpose());
+        L.noalias() = A_r * nrr_ar;
+        const Eigen::MatrixXd M = factor.solve(neq.stationCrossBlock(k).transpose());
+        const Eigen::MatrixXd G = A_s - A_r * M;
+        L.noalias() += G * C * G.transpose();
+    }
     Eigen::MatrixXd Q(b, b);
     for (Eigen::Index i = 0; i < b; ++i)
         for (Eigen::Index j = i; j < b; ++j) {
@@ -178,10 +197,14 @@ TEST(CovarianceProducts, TheTransposedProductLeavesNoBitOut) {
                     Eigen::VectorXd a = sparseRows(rng, 1, n, nonzeros).transpose();
                     if (last) a(n - 1) = 0.7;
                     const Eigen::VectorXd start = sparseRows(rng, 1, cols, 3).transpose();
-                    const Eigen::VectorXd want = start - M.transpose() * a;
-                    Eigen::VectorXd got = start;
-                    subtractTransposedProduct(M, true, a, got);
-                    EXPECT_TRUE(sameBytes(got, want)) << n << " x " << cols << ", " << nonzeros << " nonzeros";
+                    for (const bool negative : {false, true}) {   // the sign of the zeros of a
+                        if (negative) a = withNegativeZeros(a);
+                        const Eigen::VectorXd want = start - M.transpose() * a;
+                        Eigen::VectorXd got = start;
+                        subtractTransposedProduct(M, true, a, got);
+                        EXPECT_TRUE(sameBytes(got, want))
+                            << n << " x " << cols << ", " << nonzeros << " nonzeros, negative zeros " << negative;
+                    }
                 }
             }
         }
@@ -226,7 +249,15 @@ TEST(CovarianceProducts, TheStationReadsGiveTheEarlierBytesAtAnyThreadCount) {
     const OneEigenThread pin;
     for (const Eigen::Index n_shared : {40, 129, 342}) {
         std::mt19937_64 rng(14);
-        const std::vector<Rows> stations = stationsOf(rng, 6, n_shared);
+        std::vector<Rows> stations = stationsOf(rng, 6, n_shared);
+        stations[1].A_s = withNegativeZeros(stations[1].A_s);
+        stations[1].A_r = withNegativeZeros(stations[1].A_r);
+        Rows bare;   // no columns of its own, and more rows than one block of 48
+        bare.A_s = withNegativeZeros(sparseRows(rng, 90, n_shared, 3));
+        bare.A_r = Eigen::MatrixXd(90, 0);
+        bare.w = Eigen::VectorXd::Constant(90, 0.8);
+        bare.y = random(rng, 90, 1);
+        stations.push_back(std::move(bare));
         NetworkNormalEquations neq(n_shared);
         neq.addSharedInfo(0.5 * Eigen::MatrixXd::Identity(n_shared, n_shared), Eigen::VectorXd::Zero(n_shared));
         for (const Rows& s : stations) neq.addStationObservations(s.A_s, s.A_r, s.w, s.y);
