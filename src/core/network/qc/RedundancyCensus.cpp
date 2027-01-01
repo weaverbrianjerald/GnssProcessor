@@ -215,6 +215,7 @@ struct CensusStationPre {
     bool            xr_called{false};  ///< the walk reaches the back-substitution
     double          xr_ms{0.0};     ///< its wall time, booked as a covariance consumer by the walk
     Eigen::VectorXd x_r;            ///< the back-substituted locals (empty when the call threw)
+    Eigen::VectorXd resid;          ///< the post-fit residual formed with them (empty when not reached)
     std::vector<BlockBaardaCofactor> bb;   ///< the block census rider's cofactors
     CongruenceCofactor               cg;   ///< the congruence rider's cofactor
 };
@@ -250,7 +251,8 @@ void censusFeedVcf(NetworkVcfEpoch& acc, double tow, const NetStation& st,
 void censusStationPre(const NetworkNormalEquations& kernel, const NetworkBlockBaarda& bb_acc,
                       const NetworkCongruence& cg_acc, bool bb_on, bool cg_on, std::size_t slot,
                       const StationAssembly& R, const Eigen::VectorXd& x_s,
-                      const Eigen::MatrixXd& cov_free, CensusStationPre& pre) noexcept {
+                      const Eigen::MatrixXd& cov_free, const PackedRightFactor* cov_packed,
+                      CensusStationPre& pre) noexcept {
     try {
         const Eigen::Index m = R.y.size();
         try { pre.r = kernel.rowRedundancy(slot, R.A_s, R.A_r, R.w, cov_free); pre.r_ok = true; }
@@ -271,9 +273,9 @@ void censusStationPre(const NetworkNormalEquations& kernel, const NetworkBlockBa
             cls[u] = classifyRow(R, row, &sat[u]);
             if (cls[u] == NetRowClass::IonoShRow) sat[u].clear();
         }
-        const Eigen::VectorXd resid = R.y - R.A_s * x_s - R.A_r * pre.x_r;
-        if (bb_on) pre.bb = networkBlockBaardaCofactors(bb_acc, kernel, slot, R, cls, sat, resid, cov_free);
-        if (cg_on) pre.cg = networkCongruenceCofactor(cg_acc, kernel, slot, R, cls, resid, cov_free);
+        pre.resid = R.y - R.A_s * x_s - R.A_r * pre.x_r;
+        if (bb_on) pre.bb = networkBlockBaardaCofactors(bb_acc, kernel, slot, R, cls, sat, pre.resid, cov_free, cov_packed);
+        if (cg_on) pre.cg = networkCongruenceCofactor(cg_acc, kernel, slot, R, cls, pre.resid, cov_free, cov_packed);
     } catch (...) {
         // An allocation failure: leave the slot as far as it got; the walk recomputes what is missing.
     }
@@ -431,12 +433,20 @@ void networkRedundancyCensus(NetworkRun& run, const NetworkEpoch& nep, EpochEven
         counters.redun_pre_stations += static_cast<long long>(pre_sta.size());
         const NetworkBlockBaarda& bb_acc = ctx.carry.bb;
         const NetworkCongruence& cg_acc = ctx.carry.cg;
+        // The riders multiply by the covariance once a block: packed here once, only read in the loop.
+        // Without the memory for the packed copy they multiply by the covariance itself, with the same bits.
+        std::optional<PackedRightFactor> cov_packed;
+        if ((bb_on || cg_on) && !pre_sta.empty()) {
+            try { cov_packed.emplace(cov_free); }
+            catch (...) { cov_packed.reset(); }
+        }
+        const PackedRightFactor* const packed = cov_packed ? &*cov_packed : nullptr;
         #pragma omp parallel for schedule(dynamic) num_threads(n_threads)
         for (long long k = 0; k < static_cast<long long>(pre_sta.size()); ++k) {
             const std::size_t i = pre_sta[static_cast<std::size_t>(k)];
             censusStationPre(kernel, bb_acc, cg_acc, bb_on, cg_on,
                              static_cast<std::size_t>(est_index_of[i]), asm_res[i], x_s, cov_free,
-                             pre[static_cast<std::size_t>(k)]);
+                             packed, pre[static_cast<std::size_t>(k)]);
         }
     }
 
@@ -618,8 +628,8 @@ void networkRedundancyCensus(NetworkRun& run, const NetworkEpoch& nep, EpochEven
             // Three riders read the residual (the blocks, the congruence screen, the variance
             // factor).  It is formed here once per station from the local solution the estimator
             // holds since the solve (networkHoldStationSolutions; reconstructStation returns it
-            // without a new solve).  The parallel pre-pass forms the same residual once more, for
-            // the two riders' cofactors.
+            // without a new solve).  Where the parallel pre-pass formed it for the two riders' cofactors,
+            // from the same block, solution and locals, its residual is taken.
             Eigen::VectorXd x_r;
             if (p && p->xr_called) {
                 // Booked as the estimator wrapper books it (one covariance-consumer call).
@@ -634,7 +644,10 @@ void networkRedundancyCensus(NetworkRun& run, const NetworkEpoch& nep, EpochEven
                 if (cg_on) ++ctx.counters.cg.no_resid;
                 if (vcf_on) ++ctx.counters.vcf_no_resid;
             } else {
-                const Eigen::VectorXd resid = R.y - R.A_s * x_s - R.A_r * x_r;
+                const bool resid_held = p && p->xr_called && p->resid.size() == m;
+                Eigen::VectorXd resid_now;   // stays empty when the pre-pass holds it
+                if (!resid_held) resid_now = R.y - R.A_s * x_s - R.A_r * x_r;
+                const Eigen::VectorXd& resid = resid_held ? p->resid : resid_now;
                 if (vcf_on)
                     censusFeedVcf(ctx.carry.vcf.ep, se.time.tow, stations[i], R, resid, r);
                 // Source of the RESPONDED label, built once per station.  It is an

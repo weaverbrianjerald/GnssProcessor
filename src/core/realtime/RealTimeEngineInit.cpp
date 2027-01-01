@@ -79,7 +79,10 @@ void RealTimeEngine::armSsrStoreOptions() {
 /**
  * @brief ProductParser / RinexParser construction, receiver-antenna seeding and the product load + cache.  False if the cache load fails.
  *
- * Relocated verbatim from the pre-cut RealTimeEngine::initialize
+ * The product files are read only when nothing in this process has loaded the process-wide cache yet; a load that
+ * found no record (a network on broadcast orbits) counts as loaded.
+ *
+ * Relocated from the pre-cut RealTimeEngine::initialize
  * (frozen lines 132-181); see scripts/rt_seam_verify.py.
  */
 bool RealTimeEngine::initProducts() {
@@ -148,11 +151,22 @@ bool RealTimeEngine::initProducts() {
     // loads SP3 but skips the precise CLK (RTB-4).  With use_precise_orbits=false
     // (default) both gates equal realtimeUsesLiveOrbitClockSource(), which is
     // byte-identical to a single gate.
-    const bool skip_orbit = config_.realtimeUsesLiveOrbitSource();
-    const bool skip_clock = config_.realtimeUsesLiveOrbitClockSource();
-    product_parser_->loadProducts(!skip_orbit, !skip_clock);
-
+    //
+    // An engine loads only when nothing in this process has loaded the cache yet:
+    // beside a network, the network loads and no engine does.  Every model below reads
+    // the process-wide cache, never this engine's parser, and a loaded cache takes no
+    // second load, also when that load found no record.  A receiver set up beside a network (the built-in user, a station's
+    // own receiver in the middle of the run) would therefore read and check every
+    // product file, wait for it, and keep a second set of records that nobody reads.
     auto& cache = ProductCache::getInstance();
+    if (cache.isLoaded()) {
+        log_manager_.getLogger("product_cache")->info(
+            "The run's products are in memory; this receiver reads them and opens no product file");
+    } else {
+        const bool skip_orbit = config_.realtimeUsesLiveOrbitSource();
+        const bool skip_clock = config_.realtimeUsesLiveOrbitClockSource();
+        product_parser_->loadProducts(!skip_orbit, !skip_clock);
+    }
     if (!cache.loadProducts(*product_parser_, log_manager_)) {
         log->error("Failed to initialize product cache");
         return false;

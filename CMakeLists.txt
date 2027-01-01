@@ -422,6 +422,7 @@ add_library(gnss_core STATIC
     src/core/filter/DdPivotManager.cpp
     src/core/filter/CovarianceReReference.cpp
     src/core/network/solve/NormalEquations.cpp
+    src/core/network/solve/CovarianceProducts.cpp
     src/core/network/solve/OrderedProduct.cpp
     src/core/network/solve/NormalEquationsDetached.cpp
     src/core/network/solve/Estimator.cpp
@@ -866,6 +867,8 @@ add_executable(gnss_tests
     tests/network/test_neq_sparse_station_normals.cpp
     tests/network/test_network_conditional_variance_frame.cpp
     tests/network/test_neq_parallel_stages.cpp
+    tests/network/test_covariance_products.cpp
+    tests/network/test_census_sweep_once.cpp
     tests/network/test_ordered_product.cpp
     tests/network/test_harvest_coupling_parallel.cpp
     tests/network/test_shared_inverse_blocks.cpp
@@ -1054,6 +1057,7 @@ add_executable(gnss_tests
     tests/test_code_bias_gap.cpp
     tests/test_code_bias_gap_antenna.cpp
     tests/test_receiver_trace_files.cpp
+    tests/test_receiver_products_in_memory.cpp
     tests/test_disc_mark_scope.cpp
     tests/test_phase_visible_step_test.cpp
     tests/test_phase_step_class_test.cpp

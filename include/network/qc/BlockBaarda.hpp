@@ -164,6 +164,7 @@
 namespace GnssProcessor {
 
 class NetworkNormalEquations;
+class PackedRightFactor;   // network/solve/CovarianceProducts.hpp
 
 /// Geometric mean of a @f$\chi^2_1@f$ variate: the constant hard-coded in
 /// @ref GnssProcessor::NetworkCarryVce "NetworkCarryVce", repeated here so the rescaling in
@@ -898,6 +899,7 @@ void networkBlockBaardaSweepStation(NetworkBlockBaarda& acc,
  * @param sat       Per-row satellite from the same classifier ("" = unnamed).
  * @param resid     Post-fit residuals @f$y - A_s x_s - A_r x_r@f$, in @c R.y's row order.
  * @param cov_free  Datum-frame shared covariance, built once by the census.
+ * @param cov_packed @p cov_free packed for many products, or null (the same bits either way).
  * @return One entry per tested block, in the sweep's block order.  Empty when the accumulator is
  *         not armed or the residual, class or satellite vectors do not cover the rows.
  */
@@ -908,7 +910,8 @@ std::vector<BlockBaardaCofactor> networkBlockBaardaCofactors(const NetworkBlockB
                                                              const std::vector<NetRowClass>& cls,
                                                              const std::vector<std::string>& sat,
                                                              const Eigen::VectorXd& resid,
-                                                             const Eigen::MatrixXd& cov_free);
+                                                             const Eigen::MatrixXd& cov_free,
+                                                             const PackedRightFactor* cov_packed = nullptr);
 
 /**
  * @brief Whether a block's residual cofactor is safe to invert.
