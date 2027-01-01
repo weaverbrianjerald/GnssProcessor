@@ -377,6 +377,7 @@ struct RaimPriorChannelTally {
 
 struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp
+struct StationResiduals;        // network/solve/StationResiduals.hpp
 struct NetworkPostFitHandoff;   // network/solve/SolveGlue.hpp
 
 /**
@@ -466,12 +467,13 @@ inline bool raimStandardizeRow(double& r, bool redun, bool has_ri, double ri, do
  * @param run          The run (the estimator, the knobs, the stations, the phase scale).
  * @param ep           The epoch (the stations' assemblies).
  * @param est_index_of Each station's slot in the solve (-1: not in it).
- * @param x_s          The shared solution.
+ * @param residuals    Every station's residuals on that solve (@ref networkFormStationResiduals).
  * @param shared_datum The shared datum (the Baarda redundancy's input).
  * @return Station index to prominence, for every station with a cell.
  */
 std::map<int, double> networkRaimStationProminence(NetworkRun& run, const NetworkEpoch& ep,
-                                                   const std::vector<int>& est_index_of, const Eigen::VectorXd& x_s,
+                                                   const std::vector<int>& est_index_of,
+                                                   const StationResiduals& residuals,
                                                    const NetworkEstimator::Datum& shared_datum);
 
 /// One station's phase residuals on a solve, beside what their stated noise lets them be (@ref stationMisfitStands).

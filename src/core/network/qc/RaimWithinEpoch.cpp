@@ -7,6 +7,7 @@
 #include "network/qc/RaimWithinEpoch.hpp"
 #include "network/solve/SolveGlue.hpp"   // SolveDatum and the other typed values of the solve
 #include "network/solve/SolveStations.hpp"   // networkCarriedPriorsInstalled
+#include "network/solve/StationResiduals.hpp"   // every station's residuals on the solve that stands
 #include "network/runend/RunEnd.hpp"     // NetworkRunEndView (the run-end report)
 
 #include "network/state/RunContext.hpp"
@@ -94,7 +95,23 @@ struct WeEpochState {
     int            replay_fail_idx{-1};          ///< its index; -1 for the shared system and the solve
     std::set<int>  undo_dropped;                 ///< stations an undo could not re-add
     long long      we_free_replay{0};            ///< carried arcs whose prior the current replay withholds
+    StationResiduals resid;                      ///< every station's residuals on the solve that stands (weResiduals); dropped by weReplay
 };
+
+/// Every station's residuals on the solve that stands: formed by the first check after a solve, read by the
+/// later ones.  Every change of the solve runs through weReplay, which drops them first.
+/// @param run          The run (read).
+/// @param ep           The epoch (read: assembly).
+/// @param est_index_of The station-slot map (read).
+/// @param x_s          The solution that stands (read).
+/// @param st           [in/out] T2's state: resid.
+/// @return The held residuals, valid until the next replay.
+static const StationResiduals& weResiduals(const NetworkRun& run, const NetworkEpoch& ep,
+                                           const std::vector<int>& est_index_of, const Eigen::VectorXd& x_s,
+                                           WeEpochState& st) {
+    if (!st.resid.held) networkFormStationResiduals(run, ep, est_index_of, x_s, st.resid);
+    return st.resid;
+}
 
 // ---- The post-fit slip flag's samples (network.raim_postfit_slip; network/qc/PostFitSlip.hpp) ----
 /// Every station's links with two phase bands of distinct wavelength: the projection of their post-fit residuals at
@@ -238,7 +255,7 @@ static void weClassifyCiRow(const std::vector<char>& ci_cb_col, const StationAss
 /// @param ep           The epoch, read: assembly (asm_res).
 /// @param datum        The clock datum (read: plan).
 /// @param est_index_of The station-slot map (read).
-/// @param st           [in/out] T2's state: the WE-CI pools' outputs are written.
+/// @param st           [in/out] T2's state: the held residuals, and the WE-CI pools' outputs are written.
 /// @param we           [in/out] The outcome: the per-constellation pools are refilled.
 /// @param xs           The solution assessed (read).
 /// @param sigma0_out   [out] The robust sigma0.
@@ -296,6 +313,7 @@ static void weAssess(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& 
     if (we_ci) { ci_sat_code_max.clear(); ci_sta_max.clear(); }
     if (perconst_on) we_sigma0_pool_c.clear();   // re-partition per assess (RTA-10)
     std::map<std::pair<int, std::string>, double> cell_max;
+    const StationResiduals& residuals = weResiduals(run, ep, est_index_of, xs, st);
     for (size_t i = 0; i < stations.size(); ++i) {
         // Prioritized datum: keep the legacy pivot station in the σ̂0 pool, as
         // it carries fault-testable non-anchored arcs; its anchored (pinned)
@@ -307,11 +325,9 @@ static void weAssess(NetworkRun& run, const NetworkEpoch& ep, const SolveDatum& 
         // WE-CI also screens stations with no carried ambiguity (their code
         // and iono rows are data too); with it off, such stations are skipped.
         if (R.pl_amb.empty() && !we_ci) continue;
-        Eigen::VectorXd x_r;
-        try { x_r = est.reconstructStation(static_cast<std::size_t>(est_index_of[i]), xs); }
-        catch (...) { continue; }
-        if (x_r.size() != R.A_r.cols()) continue;
-        const Eigen::VectorXd resid = R.y - R.A_s * xs - R.A_r * x_r;
+        const Eigen::VectorXd* held = residuals.read(i, est.normals());
+        if (held == nullptr) continue;
+        const Eigen::VectorXd& resid = *held;
         Eigen::VectorXd row_r;   // per-row Baarda redundancy, empty when off (B2)
         if (raim_redun) {
             try {
@@ -823,6 +839,7 @@ static Eigen::VectorXd weReplay(NetworkRun& run, const NetworkEpoch& ep, const S
     const std::vector<char>& orig_added = st.orig_added;
     const std::set<int>& undo_dropped = st.undo_dropped;
     // ---- End of the bindings ----
+    st.resid.drop();   // first: from here on the solve they belong to is gone, whether or not this replay lands
     replay_fail_at.clear();
     replay_fail_idx = -1;
     we_free_replay = 0;
@@ -1662,7 +1679,7 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
         if (ctx.knobs.gl_tested_edges && !we_restore_failed) {
             NetworkGrossLosTallies& gtal = ctx.counters.gross_los;
             const std::vector<GrossLosLeftOut> declaring =
-                networkGrossLosDeclaringNow(run, ep, est_index_of, x_s);
+                networkGrossLosDeclaringNow(run, ep, weResiduals(run, ep, est_index_of, x_s, st));
             if (!declaring.empty() && n_adapt >= max_adapt_eff) {
                 ++gtal.te_budget_left;
             } else if (!declaring.empty()) {
@@ -1730,7 +1747,8 @@ EpochAction networkWithinEpochAdapt(NetworkRun& run, const NetworkEpoch& ep, con
         if (ctx.knobs.station_open && !we_restore_failed) {
             StationOpenState& sos = ctx.carry.station_open;
             const std::map<int, double> prom =
-                networkRaimStationProminence(run, ep, est_index_of, x_s, datum.plan.shared_datum);
+                networkRaimStationProminence(run, ep, est_index_of, weResiduals(run, ep, est_index_of, x_s, st),
+                                             datum.plan.shared_datum);
             sos.a_prom = prom;
             sos.a_prom_ep = static_cast<long long>(ctx.counters.n_loop_epochs);
             sos.a_prom_x = x_s;
