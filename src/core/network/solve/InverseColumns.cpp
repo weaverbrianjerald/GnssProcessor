@@ -26,8 +26,9 @@ namespace {
 /// blocks start at multiples of 4, so with @c nr = 4 each column keeps its tile, and the solve over a
 /// block equals the whole solve's columns when the block gets the whole solve's @c kc and @c mc.  This
 /// holds for either accepted tile: SSE2 doubles (@c mr = 4, `GNSS_ARCH=SSE2`) and AVX2 with fused multiply-add
-/// (@c mr = 12, `/arch:AVX2`, the default build).  tests/network/test_harvest_coupling_parallel.cpp checks
-/// it against the whole solve on the tile of the build it runs in.
+/// (@c mr = 12, `/arch:AVX2`, the default build).  Two test files check it against the whole solve on the
+/// tile of the build they run in: tests/network/test_harvest_coupling_parallel.cpp (the function itself)
+/// and tests/network/test_shared_inverse_blocks.cpp (the two inverses of the shared solve).
 bool inverseSplitExact(Eigen::Index n, Eigen::Index width, Eigen::Index last) {
     using Traits = Eigen::internal::gebp_traits<double, double>;
     if (Traits::nr != 4 || width % Traits::nr != 0 || width < 8 || last < 8) return false;
