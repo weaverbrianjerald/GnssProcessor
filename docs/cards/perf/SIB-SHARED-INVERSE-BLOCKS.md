@@ -12,7 +12,7 @@
 - **run dirs:** `D:/GnssProcessorSupport/gates/week_1228/phase2/p2e/`; the profile and the stand-alone program in `phase2/p2c/`.
 - **source:** order p2e of the managing session, 2026-12-31 (`D:/GnssProcessorSupport/gates/week_1228/phase2/orders/p2e_shared_inverse_blocks.md`); candidate A of `phase2/reports/p2c_01.md`.
 
-**Outcome.** Open (2026-12-31): built, the proofs not yet read. The two inverses hold 7.4 ms of an epoch with two systems and 34.7 ms with eight bands, on one thread. In a stand-alone program the split inverse was equal to the whole one to the byte in 369 of 369 cases, and at 591 columns it took 3.2 ms at 10 threads for 20.5. The bars ask for the same bytes in the 18 networks of the record, the simulator's stop, the eight-band hour and two whole days, for the split to have run in at least 90 % of the inverses there, and for at least 15 ms an epoch with eight bands.
+**Outcome.** Open (2026-12-31): built, and the same bytes in all 19 networks, 4,340 receiver starts, the eight-band hour and two whole days; every inverse of the last three was split. The split counts of the 19 networks (I2), the proof across thread counts (I4) and the gain (I5) are owed. The two inverses hold 7.4 ms of an epoch with two systems and 34.7 ms with eight bands, on one thread. In a stand-alone program the split inverse was equal to the whole one to the byte in 369 of 369 cases, and at 591 columns it took 3.2 ms at 10 threads for 20.5. The bars ask for the same bytes in the 18 networks of the record, the simulator's stop, the eight-band hour and two whole days, for the split to have run in at least 90 % of the inverses there, and for at least 15 ms an epoch with eight bands.
 
 > Results are appended TO THIS FILE, below the text, under dated headings.
 
@@ -50,3 +50,28 @@ This piece keeps one joint solution: one factor, every column of its inverse, th
 | I7 | the difference to 9fd41d0 | no reference file, no ledger file, nothing under `src/core/realtime/`, no trace header |
 
 Under the bar of I5 with eight bands the change is not merged for its gain.
+
+## 2026-12-31: results of the builder
+
+All read at the code commit 008715c. Linux with GCC on the cluster, both sides, against d12f4f1, without settings; the forecast was frozen at 17:15:52, before the first task.
+
+| | result | read from |
+|---|---|---|
+| I1 | passed in the products and tables: 19 of 19 networks equal in the product and in every table compared (41 with two systems, 39 with GPS alone); 4,340 of 4,340 receiver starts equal; 8,042 unit cases, 0 failed; the simulator's self-test exits 0. The page does not show `stdout`, so its unlike lines are not read for these 19 | `gates/cluster_drop/done/p2e_record_1/page.md` |
+| I2 | open: the run-end counts of the 19 networks are on the cluster and were asked for | `gates/week_1228/FOR_THE_HPC_SESSION.md`, section 21 |
+| I3 | passed: product and seven tables equal in all three arms; with eight bands 123 and 124 inverses split, 0 taken whole | `done/p2e_arms_1/page.md`; counted again by `phase2/p2e/cmp_arms.py` and `runend.py` |
+| I4, I5 | not run: ordered by the managing session | |
+| I6 | passed: Debug build clean; 8,042 cases, 7,949 passed, 93 skipped, 0 failed, five of them new; self-test 112 of 112; both structure checks and the docs check pass | `phase2/p2e/i6/` |
+| I7 | passed: 15 files, none of the kinds excluded | `git diff 9fd41d0` |
+
+Inverses split and taken whole, from the run's end:
+
+| arm | carried prior | primary solve |
+|---|---:|---:|
+| eight bands, one hour, 120 epochs | 123, 0 | 124, 0 |
+| the simulator's whole day with two stops, 2,458 epochs | 2,461, 0 | 2,462, 0 |
+| 2026 day 145, 2,880 epochs | 2,880, 0 | 2,881, 0 |
+
+In the last 1,500 lines of the log, which these arms bring back, the two new lines are the only unlike ones beside lines with times.
+
+**The guard and the machine.** The order supposed caches that differ between machines. The build fixes the sizes the library reads, so the guard gives one answer everywhere.
