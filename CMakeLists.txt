@@ -1467,6 +1467,7 @@ add_executable(gnss_tests
     tests/network/test_network_gf_arc_jump_hybrid.cpp
     tests/network/test_network_gf_arc_jump_exact.cpp
     tests/network/test_network_gf_arc_jump_stations.cpp
+    tests/network/test_network_slip_scan_stations.cpp
     tests/network/test_network_gf_slip_steps.cpp
     tests/network/test_network_gf_jump_satellite_step.cpp
     tests/network/test_gf_exact_norm_identity.cpp

@@ -700,6 +700,18 @@ void passASecondPhaseWitness(const PassAView& v, int i, NetStation& st, const Pp
     }   // band digit
 }
 
+namespace {
+
+/// What the tracker's lookups of one station count while its rows are formed.
+struct TrackerLookupCounts {
+    RosterN3bCensus n3b;      ///< The latch lookup's reads compared with the roster.
+    long long hits{0};        ///< NetworkSignalRosterCounters::trk_roster_hits.
+    long long fallback{0};    ///< NetworkSignalRosterCounters::trk_roster_fallback.
+    long long none{0};        ///< NetworkSignalRosterCounters::trk_roster_none.
+};
+
+}  // namespace
+
 void passARawObservables(const PassAView& v) {
     NetworkRunContext& ctx = v.ctx;
     const GnssConfig& config_ = v.config_;
@@ -730,14 +742,16 @@ void passARawObservables(const PassAView& v) {
         // states).  Every read is compared with the latch (census site
         // latch_read_tracker, 0 on every census arm), so the tracker names each band as
         // before.
+        // Both lookups are called by the stations' tasks: each station counts into its own entry, added up below.
+        std::vector<TrackerLookupCounts> looked(stations.size());
         const TrackerLatchLookup latch =
-            [&stations, &ctx](int sta, const std::string& system, char band) -> std::string {
+            [&stations, &ctx, &looked](int sta, const std::string& system, char band) -> std::string {
                 if (sta < 0 || sta >= static_cast<int>(stations.size())) return {};
                 const auto& m = stations[static_cast<std::size_t>(sta)].model;
                 if (!m) return {};
                 return signalRosterModelledOr(ctx.roster,
                                               m->latchedCanonicalPhaseOnBandDigit(system, band),
-                                              sta, system, band, 'L', &ctx.counters.sid.n3b,
+                                              sta, system, band, 'L', &looked[static_cast<std::size_t>(sta)].n3b,
                                               RosterN3bSite::LatchReadTracker);
             };
         // The tracker's read of the phase-1 roster (key
@@ -762,19 +776,16 @@ void passARawObservables(const PassAView& v) {
         // (standing invariant 4).
         const bool roster_tracker = config_.networkRosterTracker() && ctx.roster.active;
         const TrackerLatchLookup roster_lu =
-            [&ctx, &stations](int sta, const std::string& system, char band) -> std::string {
-                auto& c = ctx.counters.sid;
+            [&ctx, &stations, &looked](int sta, const std::string& system, char band) -> std::string {
+                if (sta < 0 || sta >= static_cast<int>(stations.size())) return {};
+                TrackerLookupCounts& c = looked[static_cast<std::size_t>(sta)];
                 const std::string m = signalRosterModelledPhase(ctx.roster, sta, system, band);
-                if (!m.empty()) { ++c.trk_roster_hits; return m; }
-                if (sta < 0 || sta >= static_cast<int>(stations.size())) {
-                    ++c.trk_roster_none;
-                    return {};
-                }
+                if (!m.empty()) { ++c.hits; return m; }
                 const auto& mdl = stations[static_cast<std::size_t>(sta)].model;
-                if (!mdl) { ++c.trk_roster_none; return {}; }
+                if (!mdl) { ++c.none; return {}; }
                 const std::string l = mdl->latchedCanonicalPhaseOnBandDigit(system, band);
-                if (l.empty()) ++c.trk_roster_none;
-                else           ++c.trk_roster_fallback;
+                if (l.empty()) ++c.none;
+                else           ++c.fallback;
                 return l;
             };
         networkComputeRawObservables(modeled, present, n_sta_total, *qc.utils, qc.epoch,
@@ -797,7 +808,15 @@ void passARawObservables(const PassAView& v) {
                                      // network.phase_families: a family phase pairs with the
                                      // receiver's own member code.
                                      ctx.roster.phase_families.empty() ? nullptr
-                                                                       : &ctx.roster.phase_families);
+                                                                       : &ctx.roster.phase_families,
+                                     v.parallel_on, v.n_threads);
+        for (const TrackerLookupCounts& c : looked) {
+            auto& sid = ctx.counters.sid;
+            signalRosterN3bAdd(sid.n3b, c.n3b);
+            sid.trk_roster_hits     += c.hits;
+            sid.trk_roster_fallback += c.fallback;
+            sid.trk_roster_none     += c.none;
+        }
         // The slip layer's watched pairs at one receiver of each tracking mode, once
         // (network.phase_families): a family phase read in for a member pairs with the receiver's own code.
         if (!ctx.roster.phase_families.empty() && !ctx.roster.phase_family_pairs_logged)
@@ -811,7 +830,8 @@ void passARawObservables(const PassAView& v) {
             scopes.reserve(stations.size());
             for (const NetStation& st : stations) scopes.push_back(lossOfLockScopeOf(st));
             networkQualifyRawObservables(modeled, present, n_sta_total, qc.epoch_idx,
-                                         qc.params, qc.hist, qc.epoch, qc.counters, scopes);
+                                         qc.params, qc.hist, qc.epoch, qc.counters, scopes,
+                                         v.parallel_on, v.n_threads);
             // The size of each band's step, for the float vehicle's drop of a latched arc.
             if (ctx.knobs.amb_drop_jump_k > 0.0) networkRawSlipBandJumps(qc.epoch, relevel.band_break);
             if (ctx.knobs.amb_drop_gap_cover != NetworkAmbGapCover::Off) networkGapBandBreaks(qc.epoch, relevel.band_break);

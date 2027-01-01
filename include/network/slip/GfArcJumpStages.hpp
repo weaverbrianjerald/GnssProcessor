@@ -6,8 +6,10 @@
  *
  * @ref GnssProcessor::networkSlipDrainGfArcJump "networkSlipDrainGfArcJump" (GfArcJump.hpp, whose file banner states
  * the test and its forms) runs them in this order and then answers the flags station by station:
- *   1. @ref GnssProcessor::gfStepStations "gfStepStations": every present station's arcs take this epoch's sample;
- *   2. @ref GnssProcessor::gfHybridTerms "gfHybridTerms": the hybrid form's terms, and the fit of its cold terms on the
+ *   1. @ref GnssProcessor::gfStepStations "gfStepStations": every present station's arcs take this epoch's sample, in
+ *      parallel over the stations;
+ *   2. @ref GnssProcessor::gfHybridTerms "gfHybridTerms": the hybrid form's terms, in parallel over the stations,
+ *      and then, on one thread, @ref GnssProcessor::gfFitHybridTerms "gfFitHybridTerms": the fit of its cold terms on the
  *      whole network's pool, so no station decides before every station has stepped;
  *   3. @ref GnssProcessor::gfDecideStations "gfDecideStations": each station decides its own lines of sight, in
  *      parallel over the stations.
@@ -42,6 +44,13 @@ struct GfHybridLink {
     double s_own[3]{kNone, kNone, kNone};   ///< the own scale (m)
     double med[3]{kNone, kNone, kNone};     ///< the station's leave-one-out centre (term units)
     double s_cs[3]{kNone, kNone, kNone};    ///< ...and scale (term units)
+};
+
+/// The network's pool of the epoch for the fit of the cold terms: the stations in order, each station's tested lines of
+/// sight in the order of its rows.
+struct GfHybridPool {
+    std::vector<double> value[3];     ///< Each term's standardized values.
+    std::vector<double> station_if;   ///< The ionosphere-free term's s_cs of every line of sight (own_scale_check).
 };
 
 /// The hybrid form's cold terms, fitted on the network's pool of the epoch: each term's degrees of freedom and scale
@@ -83,22 +92,34 @@ struct GfJointDecisions {
  * @param present Per-station presence.
  * @param n_live  Stations with rows and state.
  * @param now_s   The epoch (continuous GPS seconds).
+ * @param parallel_on The stations step in parallel, each its own arcs; the samples are counted after them.
+ * @param n_threads   OpenMP thread count.
  * @return One entry per station below @p n_live.  It points into the channel's rows and arcs.
  */
 std::vector<GfStationStep> gfStepStations(SlipQcChannel& qc, const std::vector<bool>& present, int n_live,
-                                          double now_s);
+                                          double now_s, bool parallel_on, int n_threads);
 
 /**
  * @brief The hybrid form's terms (GfArcJump.hpp, "The hybrid form"): each tested line of sight's three values, its own
- *        scale where its history holds m values, the station's leave-one-out centre and scale, and the fit of the cold
- *        terms' Student t on the network's pool of standardized values.
- * @param qc    The slip-QC channel: the ionosphere-free samples read, the fit counts written.
- * @param steps The stepped stations; each verdict receives its history values (@c hyb_val).
- * @param fit   Receives the epoch's fit.
+ *        scale where its history holds m values, and the station's leave-one-out centre and scale.  Each station by its
+ *        own task; the pool is joined after them, in station order.
+ * @param qc          The slip-QC channel (read: the knobs and the ionosphere-free samples).
+ * @param steps       The stepped stations; each verdict receives its history values (@c hyb_val).
+ * @param pool        Receives the network's standardized values, in station order.
+ * @param parallel_on The stations run in parallel.
+ * @param n_threads   OpenMP thread count.
  * @return The terms, parallel to @p steps and to their lines of sight.
  */
-std::vector<std::vector<GfHybridLink>> gfHybridTerms(SlipQcChannel& qc, std::vector<GfStationStep>& steps,
-                                                     GfHybridFit& fit);
+std::vector<std::vector<GfHybridLink>> gfHybridTerms(const SlipQcChannel& qc, std::vector<GfStationStep>& steps,
+                                                     GfHybridPool& pool, bool parallel_on, int n_threads);
+
+/**
+ * @brief The fit of the cold terms' Student t on the network's pool, on the calling thread.
+ * @param qc   The slip-QC channel (read: the knobs; written: the fit counts).
+ * @param pool The pool of the epoch.
+ * @return The epoch's fit.
+ */
+GfHybridFit gfFitHybridTerms(SlipQcChannel& qc, const GfHybridPool& pool);
 
 /**
  * @brief Every station's decisions under the hybrid or the joint form, each station by its own task.

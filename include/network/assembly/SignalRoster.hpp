@@ -373,6 +373,14 @@ namespace GnssProcessor {
     void signalRosterN3bCount(RosterN3bCensus& c, RosterN3bSite site, bool agree,
                               const std::string& what);
 
+    /**
+     * @brief Add one census to another, site by site: a part of the epoch that counts by station adds its stations' up.
+     *
+     * @param[in,out] into The census added to.
+     * @param from         The census added.
+     */
+    void signalRosterN3bAdd(RosterN3bCensus& into, const RosterN3bCensus& from);
+
     // =====================================================================
     // The plan: what the roster says one epoch modelled
     // =====================================================================

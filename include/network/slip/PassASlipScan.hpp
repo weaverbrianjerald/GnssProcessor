@@ -12,7 +12,8 @@
  *
  * Threading: passAScanStations and the stages it calls (passAScanMw, passAMwDetectOnly,
  * passAMwAdmit, passAMwEvidence) run inside an OpenMP region and write only
- * index-addressed per-station slots. Every other stage is serial and station-ordered.
+ * index-addressed per-station slots. passARawObservables computes and qualifies the stations' rows in parallel and puts
+ * what they share together in station order. Every other stage is serial and station-ordered.
  */
 
 #include "network/slip/SlipQc.hpp"
@@ -66,7 +67,7 @@ struct PassAView {
     SlipQcChannel& qc;                           ///< slip-QC channel (raw observables, history, counters)
     EpochEvents::Slip& slip_ev;                 ///< the epoch's slip events (written)
     int n_sta_total;                            ///< station count
-    bool parallel_on;                           ///< the scan and the jump test's decisions run under OpenMP
+    bool parallel_on;                           ///< the scan, the raw observables and the jump test's station work run under OpenMP
     int n_threads;                              ///< OpenMP thread count
     bool phase_datum_prioritized;               ///< prioritized phase datum or eq34 chain (no special pivot station)
     bool carry_invariant;                        ///< invariant-carry vehicle
@@ -238,7 +239,8 @@ void passASecondPhaseWitness(const PassAView& v, int i, NetStation& st, const Pp
 /**
  * @brief Computes the shared raw slip observables once per epoch, after present[] is final
  *        and before the drains and the observability pre-filter, then qualifies them and
- *        advances the CS-GF authority. Skipped when no consumer asked for them.
+ *        advances the CS-GF authority. Skipped when no consumer asked for them.  The rows are computed and qualified
+ *        in parallel over the stations; lists and counts are joined in station order.
  *
  * @param v The PASS A view of the epoch: the slip-QC channel (raw observables, verdicts, history, counters) and the
  *          band breaks the float drop reads (slip_ev.relevel) are written; modelled rows and presence flags are read.
