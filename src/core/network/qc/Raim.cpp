@@ -12,6 +12,7 @@
  */
 
 #include "network/qc/Raim.hpp"
+#include "network/solve/StationResiduals.hpp"   // the residuals the station prominence reads
 #include "network/carry/ZwdCarry.hpp"   // zwdEventRespond: the wet delay's attribution response
 #include "math/TimeUtils.hpp"              // continuousGpsSeconds (the wet delay's edge record)
 
@@ -1872,7 +1873,8 @@ StationStep networkRaimColumnCensus(StationBuild& build) {
 // ---- End of the PASS B station steps ----
 
 std::map<int, double> networkRaimStationProminence(NetworkRun& run, const NetworkEpoch& ep,
-                                                   const std::vector<int>& est_index_of, const Eigen::VectorXd& x_s,
+                                                   const std::vector<int>& est_index_of,
+                                                   const StationResiduals& residuals,
                                                    const NetworkEstimator::Datum& shared_datum) {
     // ---- From the run and the epoch ----
     const NetworkRunContext& ctx = run.ctx;
@@ -1892,13 +1894,10 @@ std::map<int, double> networkRaimStationProminence(NetworkRun& run, const Networ
         if (est_index_of[i] < 0 || (!phase_datum_prioritized && stations[i].is_pivot)) continue;
         const StationAssembly& R = asm_res[i];
         const std::vector<PlAmb>& pool = R.qc_amb.empty() ? R.pl_amb : R.qc_amb;
-        if (pool.empty() || R.A_s.cols() != x_s.size()) continue;
-        Eigen::VectorXd x_r;
-        try {
-            x_r = est.reconstructStation(static_cast<std::size_t>(est_index_of[i]), x_s);
-        } catch (...) { continue; }
-        if (x_r.size() != R.A_r.cols()) continue;
-        const Eigen::VectorXd resid = R.y - R.A_s * x_s - R.A_r * x_r;
+        if (pool.empty()) continue;
+        const Eigen::VectorXd* held = residuals.read(i, est.normals());
+        if (held == nullptr) continue;
+        const Eigen::VectorXd& resid = *held;
         Eigen::VectorXd row_r;
         if (raim_redun) {
             try {

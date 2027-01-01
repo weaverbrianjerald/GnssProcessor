@@ -16,7 +16,8 @@ struct NetworkRunEndView;
 /**
  * @brief Run-end report: run timing: the epoch-loop wall, the D0 and D0b section timers.
  *
- * The epoch-loop wall line (every run); a line for each of six parallel stages and for the sparse station normals;
+ * The epoch-loop wall line and the two counts of the shared solve's inverses, split and whole (every run); a line for
+ * each of six parallel stages and for the sparse station normals;
  * then, with network.trace_section_timers, the D0 section-timer run totals, the invariant-carry driver's per-op split
  * and census on a carry_invariant run, and the D0b ranking of the `other` sub-blocks. Every time is wall clock.
  *

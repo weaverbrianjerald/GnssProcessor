@@ -932,7 +932,10 @@ bool NetworkEstimator::denseFoldTerms_(const std::vector<SharedPrior>& keys,
                 "diagonal carry for this epoch");
         }
     }
-    Lambda = ldlt.solve(Eigen::MatrixXd::Identity(k, k));
+    // The whole inverse of the one factor, its columns over threads at identical bits.
+    bool split = false;
+    Lambda = ldltInverseColumns(ldlt, k, inverse_threads_, &split);
+    prior_inverse_counts_.note(split);
     Lambda = (dinv.asDiagonal() * Lambda * dinv.asDiagonal()).eval();
     // Explicit symmetry: the kernel symmetrizes only on the post-reduce fast path;
     // the within-epoch RAIM replay re-folds this block before the reduce, and the
@@ -1751,6 +1754,9 @@ void networkEstimatorConfigure(NetworkRun& run, const NetworkEngineSpec& engine_
     // (network.parallel_schur_columns): byte-identical to the serial loop.  The
     // per-station thread budget is 1 unless the per-station parallel path is active.
     est.setSchurColumnThreads(config_.getNetworkConfig().parallel_schur_columns ? n_threads : 1);
+    // The two inverses of the shared solve over column blocks (byte-identical at any thread count,
+    // so without a key); n_threads is 1 unless the per-station parallel path is active.
+    est.setInverseThreads(n_threads);
     // Null-direction read (network.trace_station_pd_null): an eigen-read of
     // the null direction of a block the PD test rejects, so the drop names a parameter
     // instead of a pivot magnitude.  Measure-only; it runs only on an already-rejected

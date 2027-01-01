@@ -87,6 +87,14 @@ int networkRunTimingRunEnd(const NetworkRunEndView& v) {
             log->info("Network (PES) coupling preparation: {} inverse(s) split over column blocks, "
                       "{} declined (the whole solve)",
                       v.ctx.counters.cxu_inverse_split, v.ctx.counters.cxu_inverse_declined);
+        // The two inverses of the shared solve (no key): every run prints how many were split.  The second count holds the
+        // primary solve and the held solves of the fixed cycles.
+        const InverseColumnCounts& prior_inv = est.priorInverseCounts();
+        const InverseColumnCounts& solve_inv = est.normals().inverseCounts();
+        log->info("Network (shared inverse) carried prior: {} inverse(s) split over column blocks, {} taken whole",
+                  prior_inv.split, prior_inv.whole);
+        log->info("Network (shared inverse) primary and held solves: {} inverse(s) split over column blocks, {} taken whole",
+                  solve_inv.split, solve_inv.whole);
         if (pnc.parallel_iono_traces)
             log->info("Network (PES) iono traces: {} station-epoch(s) of trace rows formed in parallel",
                       v.ctx.counters.n_iono_rows_parallel);

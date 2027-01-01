@@ -167,6 +167,7 @@
 
 #include "network/qc/GrossLosTypes.hpp"  // GrossLosSample, GrossLosVerdict, GrossLosLeftOut
 #include "network/solve/Estimator.hpp"   // NetworkEstimator (reconstructStation)
+#include "network/solve/StationResiduals.hpp"   // the residuals the declaring epoch reads
 #include "network/driver/RunTypes.hpp"    // NetStation / StationAssembly
 #include "rinex/MultiRinexSync.hpp"      // SyncedEpoch
 
@@ -640,7 +641,7 @@ struct NetworkRun;              // network/driver/Run.hpp
 struct NetworkEpoch;            // network/driver/Epoch.hpp
 
 /**
- * @brief The lines of sight this screen would declare at this epoch on the solve @p x_s
+ * @brief The lines of sight this screen would declare at this epoch on the solve that stands
  *        (@c network.gross_los_tested_edges: the declaring epoch's leave-out).
  *
  * Called by the within-epoch tier (stage 13) on its current solve, before the emission, the carry
@@ -651,16 +652,14 @@ struct NetworkEpoch;            // network/driver/Epoch.hpp
  * tier.  It writes nothing.  A line of sight already declared is not returned: its rows are already
  * folded at the deweight.
  *
- * @param run          The run (read: ctx, config, stations, estimator).
- * @param ep           The epoch (read: the assembly's rows and the epoch time).
- * @param est_index_of Station to reduced-system index of the current solve (< 0 = absent).
- * @param x_s          The current shared solution.
+ * @param run       The run (read: ctx, config, stations, the kernel's timers).
+ * @param ep        The epoch (read: the assembly's rows and the epoch time).
+ * @param residuals Every station's residuals on the current solve (@ref networkFormStationResiduals).
  * @return One entry per line of sight that would be declared, with the verdict it would be declared on.
  *         Empty when the screen or the key is off.
  */
 std::vector<GrossLosLeftOut> networkGrossLosDeclaringNow(const NetworkRun& run, const NetworkEpoch& ep,
-                                                         const std::vector<int>& est_index_of,
-                                                         const Eigen::VectorXd& x_s);
+                                                         const StationResiduals& residuals);
 
 /**
  * @brief Run the gross-LOS screen for this epoch (the seam).

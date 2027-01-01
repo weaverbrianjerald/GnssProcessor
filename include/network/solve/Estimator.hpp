@@ -531,6 +531,21 @@ public:
     ///                  the serial loop.
     void setSchurColumnThreads(int n_threads) { neq_.setSchurColumnThreads(n_threads); }
 
+    /// @brief Threads for the two inverses of the shared solve: the carried prior's dense fold and the
+    /// covariance of the primary solve (@ref NetworkNormalEquations::setInverseThreads).  Both go through
+    /// @ref GnssProcessor::ldltInverseColumns "ldltInverseColumns" and equal the whole solve bit for bit.
+    /// Configuration-level: set once before the epoch loop; survives @ref beginEpoch / @ref reset.
+    /// @param n_threads Threads for the column blocks; 1 or less takes the whole solve.
+    void setInverseThreads(int n_threads) {
+        inverse_threads_ = n_threads;
+        neq_.setInverseThreads(n_threads);
+    }
+
+    /// @brief Run-cumulative count of the carried prior's inverses (every dense fold and refold), split and
+    ///        whole.  The primary solve's are @ref NetworkNormalEquations::inverseCounts of @ref normals().
+    /// @return The counts.
+    const InverseColumnCounts& priorInverseCounts() const { return prior_inverse_counts_; }
+
     /// @brief Passthrough for the station PD null-direction read
     /// (@ref NetworkNormalEquations::setStationPdNullTrace;
     /// @c network.trace_station_pd_null).  Configuration-level: set
@@ -1845,6 +1860,8 @@ private:
     std::vector<AttribCapture> attrib_shared_;   ///< captured shared-info RHS increments (armed epochs only)
     int seam_threads_{1};                         ///< per-block DD carry-fold fan-out for foldReducedDdPriors() (1 = serial; byte-identical at any count; set by the driver)
     int carry_par_threads_{1};                    ///< network.parallel_carry: within-block per-station fan-out for the fold (1 = off; > 1 gives ULP-level differences on the reduction and stays byte-identical on the middle inverse; set by the driver)
+    int inverse_threads_{1};                      ///< threads of the carried prior's inverse (@ref setInverseThreads); 1 = the whole solve
+    mutable InverseColumnCounts prior_inverse_counts_;  ///< run-cumulative inverses of the dense fold (@ref priorInverseCounts); written on the epoch's main thread only
     double dense_fold_kappa_{1e-6};               ///< relative-pivot bound of the dense border fold (network.dense_fold_kappa); 1e-6 = the historical constant, byte-identical (@ref setDenseFoldKappa)
     double rank_gate_tol_{kNullSpaceTol};         ///< resolved null-space rank-gate tolerance every consumer reads (see @ref rankGateTol; network.rank_gate_tol); defaults to kNullSpaceTol so an unset config is byte-identical (@ref setRankGateTol)
     bool epoch_open_{false};                      ///< set by beginEpoch(), cleared by reset(); registration throws while set
