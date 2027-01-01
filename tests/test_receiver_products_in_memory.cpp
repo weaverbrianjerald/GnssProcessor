@@ -11,7 +11,9 @@
  *  3. receivers that read at once from several threads get the numbers of one thread;
  *  4. a set-up opens no product file: it writes no parsed-product cache, its own parser stays empty, and it succeeds
  *     with the files gone;
- *  5. with an empty cache the set-up loads the files, as a single real-time user needs.
+ *  5. the same beside a network on broadcast orbits, whose load left the tables of orbits and clocks empty: loaded is
+ *     what counts, not filled;
+ *  6. with nothing loaded the set-up loads the files, as a single real-time user needs.
  *
  * Suite @c ReceiverProductsInMemory is owned solely by this file.
  */
@@ -114,6 +116,23 @@ std::string atxText() {
          + col60("   G01", "END OF FREQUENCY") + col60("", "END OF ANTENNA");
 }
 
+/// Two code biases of one satellite.
+std::string biaText() {
+    return
+        "%=BIA 1.00 COD 2024:135:43102 COD 2024:129:00000 2024:130:00000 R 00000000\n"
+        "+BIAS/SOLUTION\n"
+        " OSB  G049 G01           C1C       2024:129:00000 2024:130:00000 ns                 -6.3575      0.0086\n"
+        " OSB  G049 G01           C1W       2024:129:00000 2024:130:00000 ns                 -5.6718      0.0000\n"
+        "-BIAS/SOLUTION\n";
+}
+
+/// Earth rotation at the two ends of the day.
+std::string erpText() {
+    return "  MJD      X-P      Y-P   UT1UTC\n"
+           "60438.00   -5000   430000   -150000\n"
+           "60439.00   -4000   431000   -151000\n";
+}
+
 /// One receiver of a station, set up as the network sets one up: on the configuration derived for a station.
 struct Receiver {
     GnssConfig config;
@@ -124,6 +143,18 @@ struct Receiver {
         ok = engine->initialize();
     }
 };
+
+/// Whether a receiver's own parser holds no record of any kind the day's files have.
+::testing::AssertionResult holdsNoRecord(const Receiver& r) {
+    const ProductParser& p = Access::parser(*r.engine);
+    if (p.getOrbits().empty() && p.getClocks().empty() && p.getAntennas().empty() && p.getBiases().empty()
+        && p.getErps().empty())
+        return ::testing::AssertionSuccess();
+    return ::testing::AssertionFailure() << "read from the files: " << p.getOrbits().size() << " orbits, "
+                                         << p.getClocks().size() << " clocks, " << p.getAntennas().size()
+                                         << " antennas, " << p.getBiases().size() << " biases, " << p.getErps().size()
+                                         << " Earth rotation records";
+}
 
 /// What a receiver computes from the tables: positions, velocities and clocks over the two hours.
 std::vector<double> readingsOf(const Receiver& r) {
@@ -161,6 +192,8 @@ protected:
         disk_cache = root / "cache" / "2024-129" / "parsed_products";
         writeText(root / "2024-129" / "products" / "TST0MGXFIN_20241290000_01D_05M_ORB.SP3", sp3Text());
         writeText(root / "2024-129" / "products" / "TST0MGXFIN_20241290000_01D_30S_CLK.CLK", clkText());
+        writeText(root / "2024-129" / "products" / "TST0MGXFIN_20241290000_01D_01D_OSB.BIA", biaText());
+        writeText(root / "2024-129" / "products" / "TST0MGXFIN_20241290000_01D_12H_ERP.ERP", erpText());
         writeText(root / "static" / "atx" / "test.atx", atxText());
         const fs::path json = gnss_test::tempDir() / "config.json";
         writeText(json, R"({"data_source": "internal",
@@ -183,6 +216,8 @@ protected:
         ASSERT_EQ(ProductCache::getInstance().getOrbitCount(), 2u * kOrbitEpochs);
         ASSERT_GT(ProductCache::getInstance().getClockCount(), 0u);
         ASSERT_EQ(ProductCache::getInstance().getAntennaCount(), 1u);
+        ASSERT_EQ(ProductCache::getInstance().getBiasCount(), 2u);
+        ASSERT_EQ(ProductCache::getInstance().getErpCount(), 2u);
         ASSERT_TRUE(fs::exists(disk_cache));   // the load left its parsed products on the disk
     }
 };
@@ -267,9 +302,7 @@ TEST_F(ReceiverProductsInMemory, ASetUpOpensNoProductFile) {
         const Receiver r(run, log);
         ASSERT_TRUE(r.ok);
         EXPECT_FALSE(fs::exists(disk_cache)) << "the set-up read the product files";
-        EXPECT_TRUE(Access::parser(*r.engine).getOrbits().empty());
-        EXPECT_TRUE(Access::parser(*r.engine).getClocks().empty());
-        EXPECT_TRUE(Access::parser(*r.engine).getAntennas().empty());
+        EXPECT_TRUE(holdsNoRecord(r));
         expected = readingsOf(r);
     }
     fs::remove_all(root / "2024-129" / "products");
@@ -277,6 +310,25 @@ TEST_F(ReceiverProductsInMemory, ASetUpOpensNoProductFile) {
     const Receiver r(run, log);
     ASSERT_TRUE(r.ok);
     EXPECT_TRUE(sameReadings(readingsOf(r), expected));
+}
+
+TEST_F(ReceiverProductsInMemory, ASetUpBesideANetworkOnBroadcastOrbitsOpensNoProductFile) {
+    ProductCache& cache = ProductCache::getInstance();
+    {
+        ProductParser parser(run, log);
+        parser.loadProducts(false, false);   // no precise orbits and no precise clocks
+        ASSERT_TRUE(cache.loadProducts(parser, log));
+    }
+    ASSERT_TRUE(cache.isLoaded());
+    ASSERT_EQ(cache.getOrbitCount(), 0u);
+    ASSERT_EQ(cache.getClockCount(), 0u);
+    fs::remove_all(disk_cache);
+    const Receiver r(run, log);   // its own configuration would read orbits and clocks
+    ASSERT_TRUE(r.ok);
+    EXPECT_FALSE(fs::exists(disk_cache)) << "the set-up read the product files";
+    EXPECT_TRUE(holdsNoRecord(r));
+    EXPECT_EQ(cache.getOrbitCount(), 0u);
+    EXPECT_EQ(cache.getClockCount(), 0u);
 }
 
 TEST_F(ReceiverProductsInMemory, WithAnEmptyCacheTheSetUpLoadsTheFiles) {
