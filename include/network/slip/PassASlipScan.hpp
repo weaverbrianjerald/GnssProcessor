@@ -66,7 +66,7 @@ struct PassAView {
     SlipQcChannel& qc;                           ///< slip-QC channel (raw observables, history, counters)
     EpochEvents::Slip& slip_ev;                 ///< the epoch's slip events (written)
     int n_sta_total;                            ///< station count
-    bool parallel_on;                           ///< the scan runs under OpenMP
+    bool parallel_on;                           ///< the scan and the jump test's decisions run under OpenMP
     int n_threads;                              ///< OpenMP thread count
     bool phase_datum_prioritized;               ///< prioritized phase datum or eq34 chain (no special pivot station)
     bool carry_invariant;                        ///< invariant-carry vehicle
