@@ -78,6 +78,18 @@ void networkSolveStationsTrack(NetworkRun& run, const NetworkEpoch& ep,
 bool networkCarriedPriorsInstalled(bool carry_warm, bool rx_cb_on, bool rx_cb_datum,
                                    const StationAssembly& R);
 
+/**
+ * @brief Whether the stations' normals are formed in parallel ahead of their commits
+ *        (@c network.parallel_station_normals, with the station work on more than one thread).
+ *
+ * The consume and the within-epoch replay ask the same question; both form with
+ * @ref NetworkEstimator::formStations and commit in station order.
+ *
+ * @param run The run: the key, the thread count.
+ * @return false when each station is formed and added in turn.
+ */
+bool networkStationsFormedAhead(const NetworkRun& run);
+
 // ---- End of the PASS B serial stages, declarations ----
 
 /// @brief Run-scope counters of SolveStations, a base of NetworkServiceCounters (network/state/RunContext.hpp).
